@@ -23,6 +23,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/NoZ.Editor.Graphics3D.Tests/NoZ.Editor.Graphics3D.Tests.csproj" />
+    <Project Path="tests/NoZ.Editor.MeshTools.Tests/NoZ.Editor.MeshTools.Tests.csproj" />
     <Project Path="tests/NoZ.Engine.Tests/NoZ.Engine.Tests.csproj" />
   </Folder>
 </Solution>

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A tool without an editor: NoZ.Editor.MeshTools, NoZ.Editor.Import and the engine are all it
+    references, and it uses only what they have public. What needs an editor is tested in
+    NoZ.Editor.Graphics3D.Tests, the edits and the importers too.
+  -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>NoZ.Editor.MeshTools.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NoZ.Editor.MeshTools\NoZ.Editor.MeshTools.csproj" />
+  </ItemGroup>
+</Project>

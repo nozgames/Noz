@@ -13,4 +13,6 @@ build it, `docs/Overview.md` describes the systems, and each folder's README its
   File-scoped namespaces, `Log.*` and never `Console`.
 - Every `.hlsl` has a hand-written `.metal` twin: change both.
 - Delete what is dead. A doc that a change makes wrong is changed in the same commit.
-- Both test projects pass before a commit; a fix leaves its check behind.
+- `NoZ.Editor.Import` and `NoZ.Editor.MeshTools` reference no editor, and no engine or game project
+  references them (`ProjectReferencesTests`).
+- Every test project passes before a commit; a fix leaves its check behind.
