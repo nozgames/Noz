@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("noz")]
 [assembly: InternalsVisibleTo("NoZ.Editor")]
+[assembly: InternalsVisibleTo("NoZ.Editor.Import")]
 [assembly: InternalsVisibleTo("NoZ.Engine.Tests")]
 
 namespace NoZ;

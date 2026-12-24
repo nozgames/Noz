@@ -12,7 +12,7 @@ position = (4.500000,6.500000)
 ```
 
 Positions are in workspace units, Y down. Dragging documents moves them; a save writes the new
-positions. Code: `src/NoZ.Editor/Workspace/DocumentLayout.cs`.
+positions. Code: `src/NoZ.Editor.Import/Workspace/DocumentLayout.cs`.
 
 ## Auto-placement
 

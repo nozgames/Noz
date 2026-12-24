@@ -45,10 +45,10 @@ a ground glow, orbiting motes with trails), `impact_puff.vfx3d` (a dust puff mad
 editor from New > Vfx3D: a burst from a small sphere, size and color over life).
 
 Code: `src/NoZ.Graphics3D/Vfx/` (runtime: `Vfx3D` asset, `VfxWorld3D` simulation and
-drawing, `VfxSystem3D` static facade, `vfx3d.hlsl`), `src/NoZ.Editor.Graphics3D/Vfx/` (text
+drawing, `VfxSystem3D` static facade, `vfx3d.hlsl`), `src/NoZ.Editor.Import/Vfx/` (text
 reader/writer `Vfx3DText`, `Vfx3DValues`, the one vocabulary table `Vfx3DVocabulary`, the
 source model and baker `Vfx3DSource`, the surgical text edits `Vfx3DTextEdit`, the
-inspector's value model `Vfx3DFields`, the document and the editor). Tests:
+inspector's value model `Vfx3DFields`, the document), `src/NoZ.Editor.Graphics3D/Vfx/` (the editor). Tests:
 `tests/NoZ.Editor.Graphics3D.Tests/Vfx/Vfx3D*Tests.cs`.
 
 ## The file

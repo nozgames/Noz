@@ -4,11 +4,11 @@ NoZ is under the MIT license (`LICENSE`). What it has of others, and their terms
 
 | What | Where | License |
 |---|---|---|
-| msdfgen, Viktor Chlumsky | `src/NoZ.Editor/Msdf/`: a port to C# | MIT |
+| msdfgen, Viktor Chlumsky | `src/NoZ.Editor.Import/Msdf/`: a port to C# | MIT |
 | Recast and Detour, Mikko Mononen | `src/NoZ.Engine/Navigation/`: `NavBake*` follows Recast, `NavCrowd`'s avoidance is ported from Detour; both changed | zlib |
-| Windows libm's `acosf`, AMD | `src/NoZ.Editor.Graphics3D/DeterministicMath.cs`, `Acos`: a port to C# | MIT |
-| DirectXMath's `XMMatrixInverse`, Microsoft, as .NET has it | `src/NoZ.Editor.Graphics3D/DeterministicMath.cs`, `Invert`: a port to portable vectors | MIT |
-| Unicode character names | `src/NoZ.Editor/TrueType/UnicodeNames.txt`: made from the Unicode Character Database | Unicode 3.0 |
+| Windows libm's `acosf`, AMD | `src/NoZ.Editor.Import/DeterministicMath.cs`, `Acos`: a port to C# | MIT |
+| DirectXMath's `XMMatrixInverse`, Microsoft, as .NET has it | `src/NoZ.Editor.Import/DeterministicMath.cs`, `Invert`: a port to portable vectors | MIT |
+| Unicode character names | `src/NoZ.Editor.Import/TrueType/UnicodeNames.txt`: made from the Unicode Character Database | Unicode 3.0 |
 | Roboto, The Roboto Project Authors | `assets/editor/fonts/roboto_*.ttf` | SIL OFL 1.1 (`assets/editor/fonts/Roboto-OFL.txt`) |
 | KDL test cases, kdl-org | `tests/NoZ.Editor.Graphics3D.Tests/kdl/`: unchanged, tests only | CC BY-SA 4.0 (`LICENSE.md` there) |
 

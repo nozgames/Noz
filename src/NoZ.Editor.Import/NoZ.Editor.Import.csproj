@@ -1,0 +1,72 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The source formats (.mesh, .palette, .level, .vfx, sprites, fonts, sounds, shaders...): read, written,
+    checked and turned into a game's assets, with the import's stamp and the shader compile. What
+    `import` does, for the editor and for tools without one. No part of the game engine: no engine or
+    game project references it, and it references no editor.
+  -->
+  <PropertyGroup>
+    <AssemblyName>NoZ.Editor.Import</AssemblyName>
+    <RootNamespace>NoZ.Editor</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Clipper2" />
+    <PackageReference Include="LibTessDotNet" />
+    <PackageReference Include="SixLabors.ImageSharp" />
+    <PackageReference Include="CrypticWizard.RandomWordGenerator" />
+  </ItemGroup>
+
+  <!-- DXC compiles HLSL shaders to DXIL for the D3D12 driver. The package is native-only,
+       so it is downloaded (not referenced) and its two DLLs are copied beside the program.
+       DxcVersion is in noz's Directory.Build.props. -->
+  <PropertyGroup>
+    <DxcBinPath>$(NuGetPackageRoot)microsoft.direct3d.dxc\$(DxcVersion)\build\native\bin\x64\</DxcBinPath>
+  </PropertyGroup>
+
+  <!-- Windows only: an import elsewhere (a Mac's) writes shaders without DXIL (Dxc.Available). -->
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+    <PackageDownload Include="Microsoft.Direct3D.DXC" Version="[$(DxcVersion)]" />
+    <None Include="$(DxcBinPath)dxcompiler.dll" Link="dxcompiler.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(DxcBinPath)dxil.dll" Link="dxil.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="TrueType\UnicodeNames.txt" LogicalName="UnicodeNames.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NoZ.Engine\NoZ.Engine.csproj" />
+    <ProjectReference Include="..\NoZ.Graphics3D\NoZ.Graphics3D.csproj" />
+    <ProjectReference Include="..\NoZ.Editor.Graphics3D.Kernel\NoZ.Editor.Graphics3D.Kernel.csproj" />
+    <ProjectReference Include="..\NoZ.Editor.Graphics3D.Anim\NoZ.Editor.Graphics3D.Anim.csproj" />
+  </ItemGroup>
+
+  <!-- The code that makes a level of its source, each file's hash compiled in (Level/LevelImportCode.cs): an
+       import makes the levels again when one changed. Whole folders, so a new
+       file counts by itself: one too many costs a few seconds, one too few leaves old levels in place. -->
+  <Target Name="WriteLevelImportSources" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <LevelImportSourcesFile>$(IntermediateOutputPath)LevelImportCode.Sources.g.cs</LevelImportSourcesFile>
+      <NoZSources>$(MSBuildThisFileDirectory)..\</NoZSources>
+    </PropertyGroup>
+    <ItemGroup>
+      <LevelImportSource Include="Bake\**\*.cs;Level\**\*.cs;Mesh\**\*.cs;Rig\**\*.cs;Textures\**\*.cs;BackgroundImport.cs;DeterministicMath.cs;EntityMeta.cs" />
+      <LevelImportSource Include="$(NoZSources)NoZ.Editor.Graphics3D.Anim\**\*.cs;$(NoZSources)NoZ.Editor.Graphics3D.Kernel\**\*.cs" Exclude="$(DefaultItemExcludes)" />
+      <LevelImportSource Include="$(NoZSources)NoZ.Graphics3D\Levels\Level*.cs;$(NoZSources)NoZ.Graphics3D\Meshes\Mesh*.cs" />
+      <LevelImportSource Include="$(NoZSources)NoZ.Engine\Navigation\*.cs;$(NoZSources)NoZ.Engine\Physics3D\*.cs;$(NoZSources)NoZ.Engine\Math\*.cs;$(NoZSources)NoZ.Engine\Kdl\*.cs" />
+    </ItemGroup>
+    <GetFileHash Files="@(LevelImportSource)">
+      <Output TaskParameter="Items" ItemName="LevelImportHashed" />
+    </GetFileHash>
+    <ItemGroup>
+      <LevelImportLine Include="namespace NoZ.Editor.Graphics3D%3B" />
+      <LevelImportLine Include="public static partial class LevelImportCode { public const string Sources = &quot;&quot;&quot;" />
+      <LevelImportLine Include="@(LevelImportHashed->'%(Filename)%(Extension) %(FileHash)')" />
+      <LevelImportLine Include="&quot;&quot;&quot;%3B }" />
+      <Compile Include="$(LevelImportSourcesFile)" />
+      <FileWrites Include="$(LevelImportSourcesFile)" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(LevelImportSourcesFile)" Lines="@(LevelImportLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+</Project>

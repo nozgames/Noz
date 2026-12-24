@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\NoZ.Editor\NoZ.Editor.csproj" />
+    <ProjectReference Include="..\NoZ.Editor.Import\NoZ.Editor.Import.csproj" />
     <ProjectReference Include="..\NoZ.Editor.Graphics3D.Kernel\NoZ.Editor.Graphics3D.Kernel.csproj" />
     <ProjectReference Include="..\NoZ.Editor.Graphics3D.Anim\NoZ.Editor.Graphics3D.Anim.csproj" />
     <ProjectReference Include="..\NoZ.Graphics3D\NoZ.Graphics3D.csproj" />
@@ -12,33 +13,4 @@
   <ItemGroup>
     <PackageReference Include="SixLabors.ImageSharp" />
   </ItemGroup>
-
-  <!-- The code that makes a level of its source, each file's hash compiled in (Level/LevelImportCode.cs): an
-       import makes the levels again when one changed. Whole folders without the editor's windows, so a new
-       file counts by itself: one too many costs a few seconds, one too few leaves old levels in place. -->
-  <Target Name="WriteLevelImportSources" BeforeTargets="CoreCompile">
-    <PropertyGroup>
-      <LevelImportSourcesFile>$(IntermediateOutputPath)LevelImportCode.Sources.g.cs</LevelImportSourcesFile>
-      <NoZSources>$(MSBuildThisFileDirectory)..\</NoZSources>
-    </PropertyGroup>
-    <ItemGroup>
-      <LevelImportSource Include="**\*.cs" Exclude="$(DefaultItemExcludes);Level\**;Live\**;Vfx\**;**\MeshEdit*.cs;**\View3D*.cs;**\PaletteTextureEditor*.cs;**\*Overlay.cs;**\*Panel.cs;**\*Preview*.cs;**\*Thumbnail*.cs" />
-      <LevelImportSource Include="Level\*.cs" Exclude="Level\LevelEdit*.cs" />
-      <LevelImportSource Include="$(NoZSources)NoZ.Editor.Graphics3D.Anim\**\*.cs;$(NoZSources)NoZ.Editor.Graphics3D.Kernel\**\*.cs" Exclude="$(DefaultItemExcludes)" />
-      <LevelImportSource Include="$(NoZSources)NoZ.Graphics3D\Levels\Level*.cs;$(NoZSources)NoZ.Graphics3D\Meshes\Mesh*.cs" />
-      <LevelImportSource Include="$(NoZSources)NoZ.Engine\Navigation\*.cs;$(NoZSources)NoZ.Engine\Physics3D\*.cs;$(NoZSources)NoZ.Engine\Math\*.cs;$(NoZSources)NoZ.Engine\Kdl\*.cs" />
-    </ItemGroup>
-    <GetFileHash Files="@(LevelImportSource)">
-      <Output TaskParameter="Items" ItemName="LevelImportHashed" />
-    </GetFileHash>
-    <ItemGroup>
-      <LevelImportLine Include="namespace NoZ.Editor.Graphics3D%3B" />
-      <LevelImportLine Include="public static partial class LevelImportCode { public const string Sources = &quot;&quot;&quot;" />
-      <LevelImportLine Include="@(LevelImportHashed->'%(Filename)%(Extension) %(FileHash)')" />
-      <LevelImportLine Include="&quot;&quot;&quot;%3B }" />
-      <Compile Include="$(LevelImportSourcesFile)" />
-      <FileWrites Include="$(LevelImportSourcesFile)" />
-    </ItemGroup>
-    <WriteLinesToFile File="$(LevelImportSourcesFile)" Lines="@(LevelImportLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
-  </Target>
 </Project>

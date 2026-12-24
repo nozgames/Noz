@@ -15,9 +15,9 @@ The sun's own light and its shadow are not in the bake: they stay in the shader 
 | Code | What |
 |---|---|
 | `src/NoZ.Editor.Graphics3D.Kernel/Bake/` | the baker, in the project compiled optimised in every configuration: `BakeScene` (what is lit), `BakeCharts` (the texels), `BakeRayTree`, `LightBaker`, `BakeProbes`, `BakeLook` (layers to light), `BakePreview` |
-| `src/NoZ.Editor.Graphics3D/Bake/` | `LevelBakeInput` (`.level` to `BakeScene`), `LevelBakeFile` (`<level>.lighting`), `LevelBake` (the entry point), `LevelBakeCommand` (the command line), `LevelBakeCompare` (two files held against each other), `LevelBakeKeys` (the settings) |
+| `src/NoZ.Editor.Import/Bake/` | `LevelBakeInput` (`.level` to `BakeScene`), `LevelBakeFile` (`<level>.lighting`), `LevelBake` (the entry point), `LevelBakeCommand` (the command line), `LevelBakeCompare` (two files held against each other), `LevelBakeKeys` (the settings) |
 | `eng/mac/bake.sh`, `eng/mac/bake-there.sh` | the bake on the Mac, from Windows |
-| `src/NoZ.Editor.Graphics3D/Bake/LevelBakeJob.cs`, `Level/LevelEditor.Bake.cs` | the level editor's bake, in the background |
+| `src/NoZ.Editor.Import/Bake/LevelBakeJob.cs`, `src/NoZ.Editor.Graphics3D/Level/LevelEditor.Bake.cs` | the level editor's bake, in the background |
 | `src/NoZ.Graphics3D/Levels/LevelBakedLight.cs` | `LevelBakedLight` (what a `Level3D` carries) and `BakedLight3D` (the running level's, read by `Shapes3D`) |
 | `tests/NoZ.Editor.Graphics3D.Tests/Level/LightBakeTests.cs`, `LevelBakePackTests.cs` | scenes whose light is known; what the import packs |
 

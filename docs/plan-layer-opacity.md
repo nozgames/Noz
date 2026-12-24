@@ -7,8 +7,8 @@ The sprite editor has no per-layer opacity control. Opacity should be a non-dest
 
 | File | Change |
 |------|--------|
-| `src/NoZ.Editor/Sprites/SpriteNode.cs` | Add `Opacity` property + clone support |
-| `src/NoZ.Editor/Sprites/SpriteDocument.File.cs` | Save/load `opacity` keyword for groups and layers |
+| `src/NoZ.Editor.Import/Sprites/SpriteNode.cs` | Add `Opacity` property + clone support |
+| `src/NoZ.Editor.Import/Sprites/SpriteDocument.File.cs` | Save/load `opacity` keyword for groups and layers |
 | `src/NoZ.Editor/Sprites/Pixel/PixelSpriteEditor.cs` | Apply accumulated opacity in `CompositeChildren` |
 | `src/NoZ.Editor/Sprites/Pixel/PixelSpriteEditor.Inspector.cs` | Add LAYER section with opacity slider |
 

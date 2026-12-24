@@ -8,6 +8,7 @@
     <Project Path="src/NoZ.Editor.Graphics3D/NoZ.Editor.Graphics3D.csproj" />
     <Project Path="src/NoZ.Editor.Graphics3D.Anim/NoZ.Editor.Graphics3D.Anim.csproj" />
     <Project Path="src/NoZ.Editor.Graphics3D.Kernel/NoZ.Editor.Graphics3D.Kernel.csproj" />
+    <Project Path="src/NoZ.Editor.Import/NoZ.Editor.Import.csproj" />
     <Project Path="src/NoZ.Engine/NoZ.Engine.csproj" />
     <Project Path="src/NoZ.Generators/NoZ.Generators.csproj" />
     <Project Path="src/NoZ.Graphics3D/NoZ.Graphics3D.csproj" />

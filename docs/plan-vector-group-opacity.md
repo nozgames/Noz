@@ -29,7 +29,7 @@ So the engine side is ready. The work is in the vector editor's mesh pipeline.
 
 The vector editor's rendering is aggressively flattened:
 
-1. [`SpriteGroupProcessor.ProcessLayer`](../src/NoZ.Editor/Sprites/Vector/SpriteGroupProcessor.cs) recursively walks the `ActiveRoot` group and emits a **single flat list** of `LayerPathResult { Contours, Color, IsStroke }`. Parent-scoped boolean ops (subtract / clip) are resolved during this walk. Child groups are inlined into their parent's results.
+1. [`SpriteGroupProcessor.ProcessLayer`](../src/NoZ.Editor.Import/Sprites/Vector/SpriteGroupProcessor.cs) recursively walks the `ActiveRoot` group and emits a **single flat list** of `LayerPathResult { Contours, Color, IsStroke }`. Parent-scoped boolean ops (subtract / clip) are resolved during this walk. Child groups are inlined into their parent's results.
 2. [`VectorSpriteEditor.UpdateMeshFromLayers`](../src/NoZ.Editor/Sprites/Vector/VectorSpriteEditor.Mesh.cs) (≈ lines 142-155) tessellates that list into one batched `_meshVertices` / `_meshIndices` buffer with per-slot `MeshSlotData { VertexOffset, VertexCount, IndexOffset, IndexCount, FillColor }`.
 3. `DrawMesh` (≈ lines 99-120) issues a draw per slot against one transform + shader.
 
@@ -41,7 +41,7 @@ Data + serialization + inspector are small. The renderer is where the real work 
 
 ### 1. Data model
 
-Add to [`SpriteNode`](../src/NoZ.Editor/Sprites/SpriteNode.cs) (line 11, after `Locked`):
+Add to [`SpriteNode`](../src/NoZ.Editor.Import/Sprites/SpriteNode.cs) (line 11, after `Locked`):
 
 ```csharp
 public float Opacity { get; set; } = 1f;
@@ -51,7 +51,7 @@ Update `ClonePropertiesTo` (line 31) to copy it. Putting it on the base class is
 
 ### 2. Serialization
 
-`VectorSpriteDocument.File.cs` (since folded into [`VectorSpriteDocument.cs`](../src/NoZ.Editor/Sprites/Vector/VectorSpriteDocument.cs)):
+`VectorSpriteDocument.File.cs` (since folded into [`VectorSpriteDocument.cs`](../src/NoZ.Editor.Import/Sprites/Vector/VectorSpriteDocument.cs)):
 
 - `ParseGroup` and `ParsePath` learn to read `opacity <float>`.
 - `SaveGroup` and `SavePath` (or whatever the symmetric save methods are named in this file) emit `opacity <f>` only when `!= 1`.
@@ -94,9 +94,9 @@ Nested groups nest pool slots (24 is plenty for editor use).
 
 | File | Change |
 |------|--------|
-| [`SpriteNode.cs`](../src/NoZ.Editor/Sprites/SpriteNode.cs) | Add `Opacity` + update `ClonePropertiesTo` |
+| [`SpriteNode.cs`](../src/NoZ.Editor.Import/Sprites/SpriteNode.cs) | Add `Opacity` + update `ClonePropertiesTo` |
 | `VectorSpriteDocument.File.cs` (now in `VectorSpriteDocument.cs`) | Parse + save `opacity` for groups and paths |
-| [`SpriteGroupProcessor.cs`](../src/NoZ.Editor/Sprites/Vector/SpriteGroupProcessor.cs) | Emit `GroupBegin` / `GroupEnd` markers around `Opacity < 1` groups; multiply path `Opacity` into emitted colors |
+| [`SpriteGroupProcessor.cs`](../src/NoZ.Editor.Import/Sprites/Vector/SpriteGroupProcessor.cs) | Emit `GroupBegin` / `GroupEnd` markers around `Opacity < 1` groups; multiply path `Opacity` into emitted colors |
 | [`VectorSpriteEditor.Mesh.cs`](../src/NoZ.Editor/Sprites/Vector/VectorSpriteEditor.Mesh.cs) | `MeshSlotData` gets a kind discriminator (or a parallel marker list); `DrawMesh` runs an RT stack |
 | Vector editor inspector | New `GROUP` section with opacity slider |
 
@@ -130,6 +130,6 @@ Nested groups nest pool slots (24 is plenty for editor use).
 
 ## Out of scope for this doc
 
-- **Runtime sprite rendering.** Shipped sprites come from [`VectorSpriteDocument.Export`](../src/NoZ.Editor/Sprites/Vector/VectorSpriteDocument.Export.cs) / rasterization into atlas textures — they don't run the live mesh pipeline. Group opacity at runtime would have to be baked during export or handled at atlas-gen time. Not addressed here.
+- **Runtime sprite rendering.** Shipped sprites come from [`VectorSpriteDocument.Export`](../src/NoZ.Editor.Import/Sprites/Vector/VectorSpriteDocument.Export.cs) / rasterization into atlas textures — they don't run the live mesh pipeline. Group opacity at runtime would have to be baked during export or handled at atlas-gen time. Not addressed here.
 - **Blend modes other than alpha** (multiply, screen, etc.) on groups. Same offscreen-composite infrastructure could host them later.
 - **Pixel-layer opacity.** Covered by the existing [plan-layer-opacity.md](plan-layer-opacity.md).

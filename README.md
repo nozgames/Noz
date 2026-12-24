@@ -20,8 +20,10 @@ winget install Microsoft.DotNet.SDK.11
     into a running game, `NoZ.Generators` the source generators
   - `NoZ.Windows`, `NoZ.MacOS`, `NoZ.D3D12`, `NoZ.Metal`, `NoZ.Steam`, `NoZ.Cli` the platforms and drivers
     (`NoZ.Apple`: what the two Apple ones share)
-  - `NoZ.Editor` the editor, `NoZ.Editor.Graphics3D` its 3D editors and import, with `.Kernel` (the hot
-    loops, always optimized) and `.Anim` (clips and levels as text, for tools without an editor)
+  - `NoZ.Editor` the editor, `NoZ.Editor.Graphics3D` its 3D editors
+  - Without an editor, for it and for tools, and no part of the engine: `NoZ.Editor.Import` the source
+    formats and what makes a game's assets of them (`import`); under it `NoZ.Editor.Graphics3D.Kernel` (the hot loops, always optimized)
+    and `.Anim` (clips and levels as text)
   - `Hosts/` the programs: `NoZ.Editor.Desktop`, start-up only
 - `assets/` - `engine/`, `graphics3d/` (each `.hlsl` with a hand-written `.metal` twin) and `editor/`, the
   editor's own. A game imports the first two.

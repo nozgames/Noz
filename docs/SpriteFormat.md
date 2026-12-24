@@ -5,7 +5,7 @@ the engine's own KDL library (`src/NoZ.Engine/Kdl`), in the same style as the na
 (`MeshFormat.md`). It is meant to be read and edited by people and agents as easily as by the
 editor: one anchor per line, colours as hex, paths and groups by name, a stable order, and errors
 with the file, line and column. The editor (`SpriteDocument` and its subclasses, through
-`SpriteFile` in `src/NoZ.Editor/Sprites/`) edits it and the import rasterizes it into the atlas
+`SpriteFile` in `src/NoZ.Editor.Import/Sprites/`) edits it and the import rasterizes it into the atlas
 (`artifacts/assets/sprite/<name>` + `artifacts/assets/atlas/...`); the `.sprite.meta` beside it holds the import
 settings (`[sprite] constrained_size`, `ppu`, ...) as before.
 

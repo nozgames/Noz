@@ -121,7 +121,7 @@ atlas and writes the manifests, then exits:
   import in full; the stamp is deleted before every import starts.
 - A level is also stale when the code that makes one changed (the navigation's bake, the level builder,
   what reads its pieces): `LevelImportCode.Hash`, a hash of those source files taken by the build
-  (`NoZ.Editor.Graphics3D.csproj` lists the folders), stands in each level's header. Only levels are
+  (`NoZ.Editor.Import.csproj` lists the folders), stands in each level's header. Only levels are
   made again by it. There is no number to raise.
 - It reads nothing of the editor's own imported assets (`artifacts/editor/assets`), so it doesn't
   make them first; the editor imports them (a child `import --project <the engine>`) when it opens
