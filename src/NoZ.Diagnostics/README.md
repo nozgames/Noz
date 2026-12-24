@@ -24,7 +24,13 @@ nothing.
   seconds after the start, without a pipe; `Init(args, before)` lets a game set each one up, and `Done` says when
   none is still to come. `framestrip <dir> <count> <every ms> [delay ms]`
   (`FrameStrip.cs`: a game hands its command lines to `FrameStrip.TryCommand`) saves a run of frames, to see a
-  motion that one picture hides. The command `frame` saves one.
+  motion that one picture hides. The command `frame` saves one, `burst` many, by their times.
+- **As a player does it** (`DiagInput.cs`, by the same hand-over: `DiagInput.TryCommand`): `key <name>`,
+  `mouse <x> <y> [click]`, `window <w> <h>`. The command `texts` says where on the screen each text of the UI is.
+- **With another part of the engine**, each a project of its own so that a game without that part doesn't get
+  it: `src/NoZ.Diagnostics.Steam` (`SteamDiag.Json`: how it stands with Steam, for a game's own `net` query) and
+  `src/NoZ.Diagnostics.Graphics3D` (`SsaoDiag`: `ssao`, asked, switched and tuned; `Init` with how the game turns
+  it on and what the player's setting says).
 - **A film of the game's effects** (`--moments`): a project of its own, `src/NoZ.Diagnostics.Graphics3D`, as it needs the
   3D engine: [docs/Vfx3D.md "Moments"](../../docs/Vfx3D.md#moments).
 - `JsonArray.AddNode` (`JsonArrayExtensions.cs`) adds to an array without the reflection that `Add(text)` needs

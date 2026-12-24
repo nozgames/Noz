@@ -2,7 +2,8 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 //  NoZ.Editor.Import and NoZ.Editor.MeshTools are no part of the game engine and need no editor:
-//  which projects may reference them, and what they may reference, however far down.
+//  which projects may reference them, and what they may reference, however far down. And what a game can
+//  leave out comes with nothing it didn't ask for.
 //
 
 using System.Runtime.CompilerServices;
@@ -81,6 +82,16 @@ public class ProjectReferencesTests
         var references = References(Path.Combine(Engine(), "src", name, name + ".csproj"));
         Assert.Contains("NoZ.Engine", references);
         Assert.Empty(references.Intersect(Editors));
+    }
+
+    // Steam, and the 3D engine for a 2D game's diagnostics: only by a project that is named for it.
+    [Fact]
+    public void AGameGetsSteamOnlyByAskingForIt()
+    {
+        var engine = Path.Combine(Engine(), "src");
+        var with = Under(engine, null).Where(p => References(p).Contains("NoZ.Steam")).Select(Path.GetFileNameWithoutExtension);
+        Assert.Equal(["NoZ.Diagnostics.Steam"], with);
+        Assert.DoesNotContain("NoZ.Graphics3D", References(Path.Combine(engine, "NoZ.Diagnostics", "NoZ.Diagnostics.csproj")));
     }
 
     // What lies beside a program that uses them.

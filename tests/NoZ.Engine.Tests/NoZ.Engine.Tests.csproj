@@ -25,6 +25,7 @@
     <ProjectReference Include="..\..\src\NoZ.Diagnostics\NoZ.Diagnostics.csproj" />
     <!-- The Steam transport against a fake Steam, and Valve's struct layouts (Steam/). -->
     <ProjectReference Include="..\..\src\NoZ.Steam\NoZ.Steam.csproj" />
+    <ProjectReference Include="..\..\src\NoZ.Diagnostics.Steam\NoZ.Diagnostics.Steam.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Diagnostics that need Steam's binding: what a game's net query says of it. Apart from
+    NoZ.Diagnostics so that a game without Steam gets none. A shipping build references neither.
+  -->
+  <PropertyGroup>
+    <!-- Native AOT: the trim and AOT analyzers run in every build (a game may publish native). -->
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <AssemblyName>NoZ.Diagnostics.Steam</AssemblyName>
+    <RootNamespace>NoZ.Diagnostics</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NoZ.Diagnostics\NoZ.Diagnostics.csproj" />
+    <ProjectReference Include="..\NoZ.Steam\NoZ.Steam.csproj" />
+  </ItemGroup>
+
+</Project>

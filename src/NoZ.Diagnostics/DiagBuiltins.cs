@@ -1,9 +1,10 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
-//  Engine built-in commands: about, help, quit, log, errors, frame, perf, allocs.
+//  Engine built-in commands: about, help, quit, log, errors, frame, burst, texts, perf, allocs.
 //
 
+using System.Numerics;
 using System.Text.Json.Nodes;
 
 namespace NoZ.Diagnostics;
@@ -44,6 +45,12 @@ internal static class DiagBuiltins
         Diag.AddCommand("allocs", "What --alloc-check has counted: on, frames (looked at so far: none while the application starts), allocating (how many of them allocated), bytes.",
             static r => r.Reply(DiagAllocs.Json()));
 
+        Diag.AddCommand("texts",
+            "{near?: [x, y] window pixels, radius?: px} The texts the UI laid out last frame (a HUD, menus): window {width, height}, " +
+            "texts [{text, rect [x, y, width, height] in window pixels from the top left}]; with near, those whose rect's centre is within radius (default 200) of the point.",
+            Texts);
+
+        DiagBurst.Register();
         DiagFrameProfile.Register();
         DiagJit.Register();
     }
@@ -99,4 +106,27 @@ internal static class DiagBuiltins
             }
         }, TaskScheduler.Default);
     }
+
+    private static readonly List<(string Text, Rect ScreenRect)> _texts = [];
+
+    private static void Texts(DiagRequest r)
+    {
+        ElementTree.GetTexts(_texts);
+        var near = r.Args["near"] is JsonArray a && a.Count == 2 ? new Vector2((float)a[0]!.GetValue<double>(), (float)a[1]!.GetValue<double>()) : (Vector2?)null;
+        var radius = r.GetFloat("radius", 200f, 0f, 100000f);
+        var texts = new JsonArray();
+        foreach (var (text, rect) in _texts)
+        {
+            if (near != null && Vector2.Distance(new Vector2(rect.X + rect.Width * 0.5f, rect.Y + rect.Height * 0.5f), near.Value) > radius) continue;
+            texts.AddNode(new JsonObject { ["text"] = text, ["rect"] = new JsonArray(Round(rect.X), Round(rect.Y), Round(rect.Width), Round(rect.Height)) });
+        }
+        r.Reply(new JsonObject
+        {
+            ["role"] = Diag.Role,
+            ["window"] = new JsonObject { ["width"] = Application.WindowSize.X, ["height"] = Application.WindowSize.Y },
+            ["texts"] = texts,
+        });
+    }
+
+    private static double Round(float f) => Math.Round(f, 4);
 }
