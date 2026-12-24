@@ -25,6 +25,8 @@ public static class Upkeep
 
         var next = Build(app.FullName, project);
         if (next == null || Path.GetFullPath(next).Equals(Path.GetFullPath(here.FullName), StringComparison.OrdinalIgnoreCase)) return null;
+        // This build's running program has had its day; drafts are on disk.
+        if (Game.FindRoot(Directory.GetCurrentDirectory()) is { } root) Front.Ask(root, Front.Request("stop", [], ""), start: false);
         var start = new ProcessStartInfo(Path.Combine(next, "art.exe")) { UseShellExecute = false };
         foreach (var arg in args) start.ArgumentList.Add(arg);
         using var process = Process.Start(start)!;

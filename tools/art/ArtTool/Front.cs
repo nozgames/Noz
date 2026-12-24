@@ -24,7 +24,8 @@ public static class Front
         Console.OutputEncoding = Utf8;
         try
         {
-            if (Upkeep.Newer(args) is { } code) return code;
+            // What the program itself starts, and stopping it, is this build's own business.
+            if (args is not ["stop" or "serve" or "import-now", ..] && Upkeep.Newer(args) is { } code) return code;
             var from = Directory.GetCurrentDirectory();
             var command = args.Length > 0 ? args[0] : "help";
             if (command == "guide") { Console.WriteLine(Calls.Guide); return 0; }
