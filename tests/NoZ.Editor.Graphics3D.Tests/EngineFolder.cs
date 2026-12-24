@@ -3,6 +3,7 @@
 //
 //  Where the engine's sources are: two folders above these tests, on their own or inside a game.
 //  And the game around them, when there is one: a folder above with an editor.cfg and assets/.
+//  An engine has both too (NoZ.slnx tells it): a worktree kept inside another checkout has no game.
 //  Tests on a game's assets are [GameFact]s: skipped, and said so, where no game is.
 //
 
@@ -14,7 +15,7 @@ namespace NoZ.Editor.Graphics3D.Tests;
 internal static class EngineFolder
 {
     public static readonly string Path = Find();
-    public static readonly string? Game = FindGame();
+    public static readonly string? Game = FindGame(Path);
 
     // The tests' own rigged figure: a soft body with its clips beside it, in figure/.
     public static readonly string Figure = File("tests/NoZ.Editor.Graphics3D.Tests/fixtures/character/figure.mesh");
@@ -23,11 +24,14 @@ internal static class EngineFolder
     private static string Find([CallerFilePath] string here = "") =>
         System.IO.Path.GetFullPath(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(here)!, "..", ".."));
 
-    private static string? FindGame()
+    internal static string? FindGame(string engine)
     {
-        for (var dir = Directory.GetParent(Path); dir != null; dir = dir.Parent)
+        for (var dir = Directory.GetParent(engine); dir != null; dir = dir.Parent)
+        {
+            if (System.IO.File.Exists(System.IO.Path.Combine(dir.FullName, "NoZ.slnx"))) return null;
             if (System.IO.File.Exists(System.IO.Path.Combine(dir.FullName, "editor.cfg")) && Directory.Exists(System.IO.Path.Combine(dir.FullName, "assets")))
                 return dir.FullName;
+        }
         return null;
     }
 
