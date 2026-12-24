@@ -1,0 +1,183 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  check: every fault of a mesh in one call (Faults), each with its place in the words `look` takes.
+//  Three verdicts: broken (a fact, in any style), unlike the approved ones (Approved, with both
+//  numbers), not known.
+//
+
+using System.Numerics;
+using System.Text;
+using NoZ.Editor.Graphics3D;
+
+namespace NoZ.Art;
+
+public static class Check
+{
+    public static readonly Call Call = new("check",
+        "What is broken in a mesh, all at once: holes and backwards faces one can see from any side, at rest and in poses of its clips, colours that flicker in one plane, faces that are double, empty or wound against their neighbours, the importer's warnings. Each with its place, ready for `look close=`. And what is unlike the approved ones of its kind, with both numbers. With `picture` each place is seen whole and close. Several meshes: a few words each. Nothing broken does not mean it looks good: look at it.",
+        [
+            new("mesh", ParamKind.List, "one or more meshes, by name or file, `*` for any part of a name (tank_*); name@revision as git has it", Main: true, Needed: true),
+            new("with", ParamKind.List, "meshes the game draws at the same place (a vehicle's gun and wheels): they cover what is open"),
+            new("beside", ParamKind.List, "the approved ones to hold it against, by name or kind (default: its kind's in art.cfg [approved])"),
+            new("since", ParamKind.Text, "only what a git revision (HEAD) didn't have yet: the faults of your own change"),
+            new("clip", ParamKind.List, "look at it in these clips, five moments each"),
+            new("poses", ParamKind.Number, "how many moments of all its clips to look at (default 8, of several meshes 0)"),
+            new("picture", ParamKind.Flag, "a sheet of the first six: whole, close with the faces in magenta, close as it is"),
+            new("all", ParamKind.Flag, "every one, also what is no fault by itself (single layers, seen from below only)"),
+            new("size", ParamKind.Number, "a cell's height in pixels"),
+            new("light", ParamKind.Text, "a level whose light the picture is in"),
+            new("out", ParamKind.Text, "the .png to write"),
+        ], Run);
+
+    private const int Told = 6, ToldOfMany = 3, Pictured = 6;
+
+    public static Answer Run(Studio studio, Args args)
+    {
+        var names = args.List("mesh").SelectMany(n => n.Contains('*') ? studio.Game.Named(n) : [n]).Distinct().ToArray();
+        var several = names.Length > 1;
+        var (text, good) = (new StringBuilder(), new List<string>());
+        var pictured = new List<(Model Model, Finding Finding, string Label)>();
+        var all = args.Flag("all");
+        var with = args.List("with").SelectMany(n => studio.Model(n, args.From).Pose()).Select(s => s with { Faces = null }).ToArray();
+        foreach (var name in names)
+        {
+            Model model;
+            try { model = studio.Model(name, args.From); }
+            catch (ArtException e) when (several) { text.Append($"{name}: can't be read: {e.Message}\n"); continue; }
+            var poses = PosesOf(model, args, several);
+            var found = Faults.Find(model, poses, with);
+            var before = 0;
+            if (args.Text("since") is { Length: > 0 } since)
+            {
+                var older = studio.Made(model.File, Studio.TextAt(model.File, since), since);
+                var old = Faults.Find(older, [.. poses.Where(p => older.Clips.Contains(p.Clip, StringComparer.OrdinalIgnoreCase))], with);
+                before = found.RemoveAll(f => old.Exists(o => Same(o, f)));
+            }
+            if (studio.Form(name, args.From) is { } form) found.Add(new Finding { What = form, Fault = false });
+
+            var faults = found.Count(f => f.Fault);
+            var shown = found.Where(f => f.Fault || all).ToList();
+            var told = all ? shown.Count : several ? ToldOfMany : Told;
+            var aside = found.Count - shown.Count;
+            var where = poses.Count > 0 ? $"at rest and in {poses.Count} poses of {poses.Select(p => p.Clip).Distinct().Count()} clips" : model.Clips.Any() ? "at rest only" : "";
+            var near = Approved.For(studio, model.File, args.List("beside"));
+            var unlike = args.Has("since") ? [] : Approved.Unlike(Measures.Of(model), [.. near.Select(n => Measures.Of(studio.Model(n, args.From)))]);
+            if (shown.Count == 0 && unlike.Count == 0 && several) { good.Add(name); continue; }
+            text.Append($"{name}: {(faults == 0 ? "nothing broken" : faults == 1 ? "broken in 1 place" : $"broken in {faults} places")}{(before > 0 ? $" that wasn't before ({before} there already)" : "")}");
+            if (where.Length > 0 && !several) text.Append($", {where}");
+            text.Append('\n');
+            for (var i = 0; i < Math.Min(told, shown.Count); i++)
+            {
+                text.Append($"{i + 1}. {Describe(model, shown[i])}\n");
+                if (shown[i].Faces.Length > 0) pictured.Add((model, shown[i], several ? $"{model.Name} {i + 1}" : $"{i + 1}"));
+            }
+            if (shown.Count > told) text.Append($"and {shown.Count - told} more, smaller (all=true)\n");
+            if (unlike.Count > 0) text.Append($"unlike {Look.Few(near, 6)}: {string.Join("; ", unlike)}\n");
+            else if (near.Length == 0 && !several && !args.Has("since")) text.Append("not known: whether it is like the approved ones, none are named for its kind (beside=, or art.cfg [approved])\n");
+            if (aside > 0 && !several) text.Append($"no fault by itself: {string.Join("; ", found.Where(f => !f.Fault).GroupBy(f => f.Note.Length > 0 ? $"{f.What}, {f.Note}" : f.What).Select(g => (g.Count() > 1 ? $"{g.Count()} x " : "") + g.Key))} (all=true)\n");
+        }
+        if (good.Count > 0) text.Append($"nothing broken: {Look.Few([.. good], 60)}\n");
+        var answer = new Answer { Text = text.ToString().TrimEnd() };
+        if (args.Flag("picture") && pictured.Count > 0) answer.Pictures.Add(studio.Sheet(Rows(pictured, with, args), (several ? "several" : pictured[0].Model.Name) + "_check", args));
+        return answer;
+    }
+
+    private static List<(string Clip, float Frame)> PosesOf(Model model, Args args, bool several)
+    {
+        if (args.List("clip") is { Length: > 0 } clips)
+            return [.. clips.SelectMany(c => { var last = model.Clip(c).FrameCount - 1; return Enumerable.Range(0, 5).Select(i => (c, MathF.Round(last * i / 4f))); }).Distinct()];
+        return Faults.Poses(model, Math.Clamp((int)(args.Number("poses") ?? (several ? 0 : 8)), 0, 60));
+    }
+
+    private static bool Same(Finding old, Finding now) =>
+        old.What == now.What && old.Clip.Length > 0 == now.Clip.Length > 0 && Vector3.Distance(old.At, now.At) <= MathF.Max(0.03f, MathF.Sqrt(old.Area)) && now.Area <= old.Area * 1.5f + 1e-4f;
+
+    public static string Describe(Model model, Finding f)
+    {
+        var text = new StringBuilder(f.What);
+        if (f.Area > 0) text.Append(FormattableString.Invariant($", {f.Area * 1e4f:0.#} cm2"));
+        if (f.Note.Length > 0 && !f.Note.StartsWith("also", StringComparison.Ordinal)) text.Append($", {f.Note}");
+        if (f.Clip.Length > 0) text.Append(FormattableString.Invariant($", in {f.Clip} frame {f.Frame:0}"));
+        if (f.Note.StartsWith("also", StringComparison.Ordinal)) text.Append($", {f.Note}");
+        if (f.Faces.Length == 0) return text.ToString();
+        text.Append(FormattableString.Invariant($"; near:{f.At.X:0.###},{f.At.Y:0.###},{f.At.Z:0.###},{MathF.Max(MathF.Sqrt(f.Area) * 1.5f, 0.05f):0.##}"));
+        var its = f.Faces.ToHashSet();
+        var (parts, gradients, n) = (new List<string>(), new List<string>(), 0);
+        foreach (var group in model.Source.Groups)
+            foreach (var face in group.Faces)
+                if (its.Contains(n++))
+                {
+                    if (group.Part != null && !parts.Contains(group.Part)) parts.Add(group.Part);
+                    if (!gradients.Contains(face.Gradient)) gradients.Add(face.Gradient);
+                }
+        text.Append(" (").Append(string.Join(", ", parts.Take(3).Concat(gradients.Take(3)))).Append(')');
+        if (f.From != default) text.Append(" seen from ").Append(Side(f.From, model.Yaw));
+        return text.Append("; ").Append(Listed(f.Faces)).ToString();
+    }
+
+    private static string Side(Vector3 from, float yaw)
+    {
+        from = Vector3.Transform(from, Matrix4x4.CreateRotationY(-yaw * (MathF.PI / 180f)));
+        if (MathF.Abs(from.Y) > 0.95f) return from.Y > 0 ? "above" : "below";
+        var side = MathF.Abs(from.Z) >= MathF.Abs(from.X) ? from.Z > 0 ? "the front" : "the back" : from.X > 0 ? "its left" : "its right";
+        return from.Y > 0.5f ? $"above and {side}" : from.Y < -0.5f ? $"below and {side}" : side;
+    }
+
+    // faces:1-3,7 as `close` takes them, shortened where they are many.
+    public static string Listed(IEnumerable<int> faces, int most = 6)
+    {
+        var sorted = faces.Distinct().Order().ToArray();
+        var runs = new List<(int From, int To)>();
+        foreach (var f in sorted)
+            if (runs.Count > 0 && runs[^1].To == f - 1) runs[^1] = (runs[^1].From, f);
+            else runs.Add((f, f));
+        return "faces:" + string.Join(',', runs.Take(most).Select(r => r.From == r.To ? $"{r.From}" : $"{r.From}-{r.To}")) + (runs.Count > most ? $" ... {sorted.Length} in all" : "");
+    }
+
+    private static List<List<Cell>> Rows(List<(Model Model, Finding Finding, string Label)> found, Surface[] with, Args args)
+    {
+        var rows = new List<List<Cell>>();
+        var shown = found.Take(Pictured).ToArray();
+        var across = shown.Length > 2 ? 2 : 1;
+        var height = Sheet.CellHeight([.. shown.Chunk(across).Select(c => (IReadOnlyList<float>)[.. c.SelectMany(_ => new[] { 1f, 1f, 1f })])], Stage.HeightOf(args, 500));
+        foreach (var row in shown.Chunk(across))
+        {
+            var cells = new List<Cell>();
+            foreach (var (model, finding, label) in row)
+            {
+                List<Surface> surfaces = [.. model.Pose(finding.Clip, finding.Frame), .. with];
+                var marked = new bool[model.Source.FaceCount];
+                foreach (var f in finding.Faces) marked[f] = true;
+                var (points, normal) = (new List<Vector3>(), Vector3.Zero);
+                var surface = surfaces[0];
+                for (var i = 0; i < surface.Indices.Length; i++)
+                    if (surface.Faces![i / 3] is >= 0 and var f && marked[f])
+                    {
+                        points.Add(surface.Vertices[surface.Indices[i]].Position);
+                        normal += surface.Vertices[surface.Indices[i]].Normal;
+                    }
+                var whole = Stage.PointsOf(surfaces);
+                var from = finding.From != default ? finding.From : normal.LengthSquared() > 1e-6f ? Vector3.Normalize(normal) : Vector3.Normalize(new Vector3(-0.5f, 0.4f, 1f));
+                var seen = finding.From != default ? finding.Seen : points.Count > 0 ? points[0] : whole[0];
+                const float Degrees = 180f / MathF.PI;
+                var view = new View("", MathF.Atan2(from.X, from.Z) * Degrees, Math.Clamp(MathF.Asin(Math.Clamp(from.Y, -1f, 1f)) * Degrees, -89.5f, 89.5f));
+                var aspect = 1f;
+                var far = Viewpoint.Fit(whole, view, 0f, ref aspect);
+                var reach = MathF.Max(MathF.Sqrt(finding.Area) * 2.5f, far.Distance * 0.02f);
+                // From where the whole is seen: nearer the camera might stand in the coat it looks under.
+                var near = far with { Target = seen };
+                var zoom = MathF.Max(far.Distance * MathF.Tan(Viewpoint.FieldOfView * 0.5f) / reach, 1.6f);
+                var pose = finding.Clip.Length > 0 ? FormattableString.Invariant($" {finding.Clip} {finding.Frame:0}") : "";
+                Add(label + pose, far, marked, 1f);
+                Add(label + " close", near, marked, zoom);
+                Add(label + " as it is", near, null, zoom);
+
+                void Add(string name, Viewpoint camera, bool[]? mark, float closer) =>
+                    cells.Add(new Cell(name, new Shot { Surfaces = surfaces, From = camera, Width = height, Height = height, Marked = mark, Zoom = closer }));
+            }
+            rows.Add(cells);
+        }
+        return rows;
+    }
+}

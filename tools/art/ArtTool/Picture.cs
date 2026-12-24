@@ -125,6 +125,7 @@ public sealed class Shot
     public required Viewpoint From;
     public int Width = 512, Height = 512;
     public bool[]? Marked;                              // faces of the first surface drawn in the mark's colour
+    public float Zoom = 1f;                             // closer without coming nearer: what is before a place stays there
     public bool Clay;                                   // no colours: the form and its shading alone
     public Image<Rgba32>? Image;                        // the answer
 }
@@ -171,7 +172,7 @@ public sealed class Photographer(Host host, Game game)
         far = MathF.Max(far * 1.01f, 0.02f);
         near = Math.Clamp(near * 0.99f, far * 1e-4f, far * 0.99f);
         var view = Matrix4x4.CreateLookAt(eye, camera.Target, up);
-        var projection = Graphics3D.Perspective(Viewpoint.FieldOfView, shot.Width / (float)shot.Height, near, far);
+        var projection = Graphics3D.Perspective(2f * MathF.Atan(MathF.Tan(Viewpoint.FieldOfView * 0.5f) / shot.Zoom), shot.Width / (float)shot.Height, near, far);
 
         // The sun over the camera's left shoulder (35 degrees aside, 40 up), whatever the view.
         const float Aside = 35f * MathF.PI / 180f, High = 40f * MathF.PI / 180f;

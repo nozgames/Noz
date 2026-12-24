@@ -4,7 +4,7 @@ Programs that make and check a game's art. Built beside the engine from its sour
 needs only to have the engine at `src/noz`.
 
 - [`ArtTool`](ArtTool/README.md), started by `art.cmd`: a headless editor for agents: a `.mesh` seen as the game draws it, without an
-  import, and compared with what it was
+  import, checked, and compared with what it was
 - [`MeshConvert`](MeshConvert/README.md) models made elsewhere (GLB, FBX) to `.mesh`, rigs, clips, worn items, icons, pictures, scores
 - `tests/ArtTool.Tests`, `tests/MeshConvert.Tests` their tests, on models and clips made by code
 

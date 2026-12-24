@@ -82,6 +82,13 @@ public sealed class Game
         throw new ArtException($"no mesh `{which}`" + (near.Length > 0 ? $"; there is {string.Join(", ", near)}" : ""));
     }
 
+    // The meshes whose names fit a pattern with `*`.
+    public string[] Named(string pattern)
+    {
+        var names = Meshes().Where(f => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(pattern, Path.GetFileNameWithoutExtension(f))).Select(f => Path.GetFileNameWithoutExtension(f)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        return names.Length > 0 ? names : throw new ArtException($"no mesh is called `{pattern}`");
+    }
+
     public string Short(string path)
     {
         var relative = Path.GetRelativePath(Root, path);

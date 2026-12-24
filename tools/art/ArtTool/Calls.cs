@@ -13,7 +13,7 @@ public static class Calls
     public static readonly Call[] All =
     [
         new("guide", "How to work with these calls, and which to use when. Read it first.", [], (_, _) => new Answer { Text = Guide }),
-        Look.Call, Compare.Call,
+        Look.Call, Check.Call, Compare.Call,
     ];
 
     public static string Guide

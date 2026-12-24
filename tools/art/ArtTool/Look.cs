@@ -15,6 +15,7 @@ public static class Look
             .. Stage.Params,
             new("alone", ParamKind.Flag, "with `close`: draw nothing else"),
             new("mark", ParamKind.Text, "faces to paint magenta, named as in `close`"),
+            new("together", ParamKind.Flag, "several meshes at one place, as the game draws a thing of parts, not side by side"),
             new("props", ParamKind.Flag, "false: without what it holds or wears as a prop"),
         ], Run);
 
@@ -24,9 +25,16 @@ public static class Look
     {
         var names = args.List("mesh");
         var models = names.Select(n => studio.Model(n, args.From)).ToArray();
-        var several = models.Length > 1;
-        var lanes = models.Select((m, i) => Stage.LaneOf(m, several ? names[i] : "", args, Stage.Frames(m, args, several ? 1 : 6),
+        var together = models.Length > 1 && args.Flag("together");
+        var several = models.Length > 1 && !together;
+        var lanes = (together ? models[..1] : models).Select((m, i) => Stage.LaneOf(m, several ? names[i] : "", args, Stage.Frames(m, args, several ? 1 : 6),
             args.Text("mark") is { Length: > 0 } mark ? new Choice(m.Source, mark, m.Props).Faces : null)).ToArray();
+        if (together)
+        {
+            // The first is what `close` and `mark` name; the others stand with it.
+            var rest = models[1..].SelectMany(m => m.Pose()).Select(s => s with { Faces = null }).ToArray();
+            lanes = [lanes[0] with { Moments = [.. lanes[0].Moments.Select(m => m with { Surfaces = [.. m.Surfaces, .. rest], Points = args.Text("close") is { Length: > 0 } ? m.Points : [.. m.Points, .. Stage.PointsOf(rest)] })] }];
+        }
         var film = lanes.Any(l => l.Moments.Length > 1);
         var close = args.Text("close") is { Length: > 0 };
         var stage = new Stage

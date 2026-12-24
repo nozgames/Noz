@@ -26,6 +26,9 @@ that is never shown, ended by `art stop` or half an hour without a call. A chara
 level = harbour             the level whose light pictures are taken in (default: editor.cfg [mesh] picture_level, else the engine's)
 gloss = 1                   what the game sets Shapes3D.Gloss to
 rim = 1                     ... and Shapes3D.Rim for its characters
+
+[approved]                  the finished ones a new one has to fit beside, a line a kind
+characters = zebra, lion
 ```
 
 The rest is `editor.cfg`'s: `[source]`, `[mesh] flat_normals`, `[look] model_neutral`.
@@ -36,4 +39,5 @@ The rest is `editor.cfg`'s: `[source]`, `[mesh] flat_normals`, `[look] model_neu
   into what the game draws, posed.
 - `Stage.cs` every sheet is lanes (meshes or versions) at some moments (rest, a clip's frames) from some views. `Picture.cs` takes the
   pictures, `Sheet.cs` puts them together. `Choice.cs` names faces by words. `Difference.cs` says what changed.
-- `Look.cs`, `Compare.cs` the calls; `Calls.cs` lists them; a new one is an entry there, for the command line, MCP and the help at once.
+- `Faults.cs` what is broken in a mesh, `Approved.cs` what is unlike the approved ones.
+- `Look.cs`, `Check.cs`, `Compare.cs` the calls; `Calls.cs` lists them; a new one is an entry there, for the command line, MCP and the help at once.

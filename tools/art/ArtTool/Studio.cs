@@ -82,6 +82,15 @@ public sealed class Studio(Game game) : IDisposable
 
     private static string Hash(string text) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
 
+    // What is to say of the file's form (MeshFileFormat); null when it is as the editor writes it.
+    public string? Form(string which, string from)
+    {
+        var (path, revision) = Split(which, from);
+        if (revision != null || !File.Exists(path)) return null;
+        try { return MeshFileFormat.Canonical(File.ReadAllText(path), path) == null ? null : "not written as the editor would"; }
+        catch (Exception e) when (e is KdlException or InvalidDataException) { return null; }
+    }
+
     // A file's text at a git revision.
     public static string TextAt(string path, string revision)
     {
