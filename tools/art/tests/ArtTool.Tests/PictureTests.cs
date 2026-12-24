@@ -1,0 +1,91 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  Look and compare with the real engine, all in one hidden window.
+//
+
+using NoZ.Art;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
+using Xunit;
+
+namespace ArtTool.Tests;
+
+public sealed class PictureTests(TestGame game) : IClassFixture<TestGame>
+{
+    private static (int Red, int Green, int Magenta) Count(Image<Rgba32> image, int from = 0, int to = int.MaxValue)
+    {
+        int red = 0, green = 0, magenta = 0;
+        for (var y = 24; y < image.Height; y++)
+            for (var x = from; x < Math.Min(to, image.Width); x++)
+            {
+                var p = image[x, y];
+                if (p.R > 60 && p.R > p.G * 2 && p.B > p.G * 2 && p.B > 60) magenta++;
+                else if (p.R > 40 && p.R > p.G * 2) red++;
+                else if (p.G > 40 && p.G > p.R * 2) green++;
+            }
+        return (red, green, magenta);
+    }
+
+    [PictureFact]
+    public void A_mesh_is_drawn_from_its_file_as_it_is()
+    {
+        using (var front = game.Picture("look", "box", "view=front", "size=200"))
+        {
+            var (red, green, _) = Count(front);
+            Assert.True(red > 4000 && red > green * 5, $"{red} red, {green} green");
+        }
+        using (var back = game.Picture("look", "box", "view=back", "size=200"))
+        {
+            var (red, green, _) = Count(back);
+            Assert.True(green > 4000 && red == 0, $"{red} red, {green} green");
+        }
+        // Another file with the same name is seen at once: nothing is imported, nothing is kept too long.
+        game.Write("assets/painted.mesh", TestGame.Box());
+        game.Picture("look", "painted", "view=front").Dispose();
+        var path = game.Write("assets/painted.mesh", TestGame.Box(front: "green"));
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(2));
+        using var painted = game.Picture("look", "painted", "view=front", "size=200");
+        Assert.Equal(0, Count(painted).Red);
+    }
+
+    [PictureFact]
+    public void A_line_up_is_at_one_scale()
+    {
+        game.Write("assets/half.mesh", TestGame.Box(height: 1f));
+        using var both = game.Picture("look", "box", "half", "view=front", "size=300");
+        var middle = both.Width / 2;
+        var (tall, small) = (Count(both, 0, middle).Red, Count(both, middle).Red);
+        Assert.InRange(tall / (float)small, 1.8f, 2.2f);
+    }
+
+    [PictureFact]
+    public void Compare_shows_what_is_not_committed_and_marks_it()
+    {
+        Assert.Contains("no difference", game.Call("compare", "box").Text);
+        game.Write("assets/box.mesh", TestGame.Box(front: "green"));
+        try
+        {
+            var answer = game.Call("compare", "box", "view=front", "size=200");
+            Assert.False(answer.Failed, answer.Text);
+            Assert.Contains("1 red -> green", answer.Text);
+            using var picture = Image.Load<Rgba32>(answer.Pictures[0]);
+            var (red, _, magenta) = Count(picture);
+            Assert.True(red > 2000 && magenta > 2000, $"{red} red, {magenta} magenta");
+            Assert.Empty(game.Call("compare", "box", "words=1").Pictures);
+        }
+        finally { game.Write("assets/box.mesh", TestGame.Box()); }
+    }
+
+    [PictureFact]
+    public void A_rigged_mesh_is_drawn_and_a_call_that_can_not_be_done_says_why()
+    {
+        game.Write("assets/figure.mesh", TestGame.Rigged());
+        using (var figure = game.Picture("look", "figure", "size=200")) Assert.True(Count(figure).Red > 0);
+        var wrong = game.Call("look", "figure", "clip=jump");
+        Assert.True(wrong.Failed);
+        Assert.Contains("nod", wrong.Text);
+        Assert.Contains("box", game.Call("look", "bo").Text);
+        Assert.True(game.Call("look", "box@nowhere").Failed);
+    }
+}

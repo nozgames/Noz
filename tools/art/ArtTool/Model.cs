@@ -35,13 +35,17 @@ public sealed class Model
     public readonly float Yaw;                          // the import's turn: the views are named from the source's front
     public readonly List<MeshDiagnostic> Diagnostics = [];
 
+    private readonly MeshImportOptions _options;
+    private readonly MeshPalette? _palette;
     private readonly ImportedMesh? _still;
-    private readonly SkinnedMesh? _rigged;
+    private readonly SkinnedMesh? _rest;
     private readonly int[] _faces;
+    private readonly Dictionary<string, SkinnedMesh> _clips = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Model> _props = new(StringComparer.OrdinalIgnoreCase);
 
-    public bool Rigged => _rigged != null;
-    public IReadOnlyList<AnimationClip3D> Clips => _rigged?.Clips ?? [];
+    public bool Rigged => _rest != null;
+    public IEnumerable<string> Clips => Source.Clips.Select(c => c.Name);
+    public IEnumerable<string> Props => _rest?.Props.Select(p => p.Name) ?? [];
 
     // text: the mesh as it is meant to be, null: as the file is.
     public Model(string file, string? text = null)
@@ -50,35 +54,70 @@ public sealed class Model
         Name = Path.GetFileNameWithoutExtension(file);
         Source = text == null ? MeshFile.LoadResolved(file) : MeshFile.ParseResolved(text, file);
         Diagnostics.AddRange(Source.Diagnostics);
-        var meta = MetaOf(file);
-        var options = MeshImportOptions.FromMeta(meta);
-        Yaw = options.Yaw;
-        var palette = MeshDocument.ResolvePalette(Source.Palette, Source.File, Diagnostics);
+        _options = MeshImportOptions.FromMeta(MetaOf(file));
+        Yaw = _options.Yaw;
+        _palette = MeshDocument.ResolvePalette(Source.Palette, Source.File, Diagnostics);
         var faces = new List<int>();
         if (Source.IsRigged)
         {
-            var imported = options.Apply(RigImporter.Import(Source, palette, Name, options.AnimationRate, Diagnostics, null, faces));
-            using var stream = new MemoryStream();
-            SkinnedMesh.Write(stream, imported.Vertices, imported.Indices, imported.JointNames, imported.Parents,
-                imported.InverseBindMatrices, imported.RestPose, imported.RootTransform, imported.Clips,
-                imported.BoundsMin, imported.BoundsMax, options.Texture ? imported.SharedTexture : null, imported.Ragdoll, imported.Sockets, imported.Props, imported.Cameras, imported.Effects, options.Shine);
-            stream.Position = 0;
-            _rigged = SkinnedMesh.Read(stream, Name);
-            foreach (var prop in _rigged.Props)
+            // Without its clips, which take most of the time: each is baked when a picture asks for it.
+            _rest = Bake([], faces);
+            foreach (var prop in _rest.Props)
                 if (!_props.ContainsKey(prop.Asset) && Source.PropFiles.FirstOrDefault(p => Path.GetFileNameWithoutExtension(p).Equals(prop.Asset, StringComparison.OrdinalIgnoreCase)) is { } path)
                     _props[prop.Asset] = new Model(path);
         }
         else
         {
-            _still = options.Apply(MeshImporter.Import(Source, palette, Name, Diagnostics, null, null, faces));
-            if (!options.Texture) _still.Texture = "";
+            _still = _options.Apply(MeshImporter.Import(Source, _palette, Name, Diagnostics, null, null, faces));
+            if (!_options.Texture) _still.Texture = "";
         }
         _faces = [.. faces];
     }
 
-    // The .meta beside it, else (a variant without one) its parent's.
+    // The asset the game loads, with these clips.
+    private SkinnedMesh Bake(List<MeshClipRef> clips, List<int>? faces)
+    {
+        var source = Source.Copy();
+        source.Clips = clips;
+        var imported = _options.Apply(RigImporter.Import(source, _palette, Name, _options.AnimationRate, faces != null ? Diagnostics : [], null, faces));
+        using var stream = new MemoryStream();
+        SkinnedMesh.Write(stream, imported.Vertices, imported.Indices, imported.JointNames, imported.Parents,
+            imported.InverseBindMatrices, imported.RestPose, imported.RootTransform, imported.Clips,
+            imported.BoundsMin, imported.BoundsMax, _options.Texture ? imported.SharedTexture : null, imported.Ragdoll, imported.Sockets, imported.Props, imported.Cameras, imported.Effects, _options.Shine);
+        stream.Position = 0;
+        return SkinnedMesh.Read(stream, Name);
+    }
+
+    private SkinnedMesh WithClip(string clip)
+    {
+        if (_clips.TryGetValue(clip, out var known)) return known;
+        var reference = Source.Clips.Find(c => c.Name.Equals(clip, StringComparison.OrdinalIgnoreCase))
+            ?? throw new ArtException($"`{Name}` has no clip `{clip}`; it has {(Source.Clips.Count == 0 ? "none" : string.Join(", ", Clips))}");
+        return _clips[clip] = Bake([reference], null);
+    }
+
+    public AnimationClip3D Clip(string clip)
+    {
+        if (!Rigged) throw new ArtException($"`{Name}` has no bones, so no clip `{clip}`");
+        return WithClip(clip).Clips[0];
+    }
+
+    // The files it is made from, to know when it is out of date.
+    public IEnumerable<string> Files
+    {
+        get
+        {
+            yield return File;
+            yield return File + ".meta";
+            if (Source.ParentPath is { } parent) { yield return parent; yield return parent + ".meta"; }
+            foreach (var clip in Source.AllClipFiles()) yield return clip;
+            foreach (var prop in _props.Values) foreach (var file in prop.Files) yield return file;
+        }
+    }
+
     private static PropertySet MetaOf(string file)
     {
+        // Its own, else (a variant without one) its parent's.
         for (var depth = 0; depth < 8; depth++)
         {
             if (System.IO.File.Exists(file + ".meta")) return Host.Meta(file);
@@ -88,45 +127,40 @@ public sealed class Model
         return new PropertySet();
     }
 
-    // Its surfaces at rest, or `frame` frames into a clip (a share of it when below 1 with a dot: "0.5").
+    // Its surfaces at rest or at a clip's frame. props: false leaves out what it holds.
     public List<Surface> Pose(string? clip = null, float frame = 0, bool props = true)
     {
-        if (_rigged == null)
-        {
-            if (!string.IsNullOrEmpty(clip)) throw new ArtException($"`{Name}` has no bones, so no clip `{clip}`");
-            return [new Surface(Name, _still!.Vertices, _still.Indices, _still.Texture, _faces)];
-        }
+        if (!string.IsNullOrEmpty(clip) && !Rigged) throw new ArtException($"`{Name}` has no bones, so no clip `{clip}`");
+        if (_still != null) return [new Surface(Name, _still.Vertices, _still.Indices, _still.Texture, _faces)];
 
-        var pose = new JointPose[_rigged.JointCount];
-        Array.Copy(_rigged.RestPose, pose, pose.Length);
-        var index = -1;
+        var mesh = string.IsNullOrEmpty(clip) ? _rest! : WithClip(clip);
+        var pose = new JointPose[mesh.JointCount];
+        Array.Copy(mesh.RestPose, pose, pose.Length);
+        var index = mesh.Clips.Length - 1;
         var time = 0f;
-        if (!string.IsNullOrEmpty(clip))
+        if (index >= 0)
         {
-            index = _rigged.FindClipIndex(clip);
-            if (index < 0) throw new ArtException($"`{Name}` has no clip `{clip}`; it has {string.Join(", ", _rigged.Clips.Select(c => $"{c.Name} ({c.FrameCount})"))}");
-            var c = _rigged.Clips[index];
-            time = Math.Clamp(frame / c.SampleRate, 0f, c.Duration);
-            c.Sample(time, loop: false, pose);
+            time = Math.Clamp(frame / mesh.Clips[0].SampleRate, 0f, mesh.Clips[0].Duration);
+            mesh.Clips[0].Sample(time, loop: false, pose);
         }
-        for (var i = 0; i < _rigged.Props.Length; i++) _rigged.SamplePropClip(i, index, time, pose);
+        for (var i = 0; i < mesh.Props.Length; i++) mesh.SamplePropClip(i, index, time, pose);
         var world = new Matrix4x4[pose.Length];
         var skin = new Matrix4x4[pose.Length];
-        _rigged.ComputeSkin(pose, world, skin);
+        mesh.ComputeSkin(pose, world, skin);
 
-        var surfaces = new List<Surface> { new(Name, Skin(_rigged.Vertices, skin), _rigged.Indices, _rigged.Texture ?? "", _faces) };
+        var surfaces = new List<Surface> { new(Name, Skin(mesh.Vertices, skin), mesh.Indices, mesh.Texture ?? "", _faces) };
         if (!props) return surfaces;
-        for (var i = 0; i < _rigged.Props.Length; i++)
+        for (var i = 0; i < mesh.Props.Length; i++)
         {
-            var prop = _rigged.Props[i];
+            var prop = mesh.Props[i];
             if (!_props.TryGetValue(prop.Asset, out var held)) continue;
-            if (held._rigged != null)
+            if (held._rest != null)
             {
                 var propSkin = new Matrix4x4[prop.JointCount];
-                _rigged.ComputePropSkin(i, world, held._rigged, propSkin);
-                surfaces.Add(new Surface(prop.Name, Skin(held._rigged.Vertices, propSkin), held._rigged.Indices, held._rigged.Texture ?? "", null));
+                mesh.ComputePropSkin(i, world, held._rest, propSkin);
+                surfaces.Add(new Surface(prop.Name, Skin(held._rest.Vertices, propSkin), held._rest.Indices, held._rest.Texture ?? "", null));
             }
-            else surfaces.Add(new Surface(prop.Name, Moved(held._still!.Vertices, _rigged.PropMatrix(i, world)), held._still.Indices, held._still.Texture, null));
+            else surfaces.Add(new Surface(prop.Name, Moved(held._still!.Vertices, mesh.PropMatrix(i, world)), held._still.Indices, held._still.Texture, null));
         }
         return surfaces;
     }

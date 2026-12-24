@@ -80,6 +80,8 @@ public sealed class Host : IApplication, IDisposable
         if (_failed != null) throw new InvalidOperationException(_failed.Message, _failed);
     }
 
+    public void Idle() => Application.Platform.PollEvents();
+
     // A mesh or a target that a frame still under way may draw: freed a few frames on.
     public void Retire(IDisposable resource) => _retired.Add((resource, 3));
 
@@ -104,6 +106,10 @@ public sealed class Host : IApplication, IDisposable
 
     public static PropertySet Meta(string source) =>
         File.Exists(source + ".meta") ? PropertySet.LoadFile(source + ".meta") ?? new PropertySet() : new PropertySet();
+
+    // What a mesh without its colours is made of: light enough to show its shading, dark enough not to burn out.
+    public Texture Clay => _clay ??= Texture.Create(1, 1, [176, 176, 176, 255], name: "clay");
+    private Texture? _clay;
 
     // A palette's texture, again when its source is newer. Its export writes a .png beside the source,
     // so it works on a copy.

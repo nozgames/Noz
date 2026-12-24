@@ -1,0 +1,141 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  What every call works with: the game, the engine once a picture needs it, and the meshes as they
+//  are now: with this program's unsaved edits, else from their files. A mesh is made again only when
+//  a file it is made from has changed. `name@revision` is the mesh as git has it there, `name@file` as
+//  it is on disk.
+//
+
+using System.Diagnostics;
+using System.Text;
+using NoZ.Editor.Graphics3D;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
+
+namespace NoZ.Art;
+
+public sealed class Studio(Game game) : IDisposable
+{
+    private const int KeptModels = 24;
+    private const int KeptPictures = 400;
+
+    public readonly Game Game = game;
+    private Host? _host;
+    private readonly List<(string Key, string Stamp, Model Model)> _models = [];
+    private int _picture;
+
+    public Host Host => _host ??= new Host(Game);
+
+    // Between calls.
+    public void Idle() => _host?.Idle();
+
+    // ---- meshes ----
+
+    // `which` is a mesh's name or file, with or without @revision.
+    public Model Model(string which, string from)
+    {
+        var (path, revision) = Split(which, from);
+        return Made(path, revision == null ? null : TextAt(path, revision), revision ?? "");
+    }
+
+    public (string Path, string? Revision) Split(string which, string from)
+    {
+        var at = which.LastIndexOf('@');
+        return at > 0 ? (Game.Mesh(which[..at], from), which[(at + 1)..]) : (Game.Mesh(which, from), null);
+    }
+
+    public Model Made(string path, string? text, string revision = "")
+    {
+        var key = path + "|" + (text == null ? revision : Hash(text));
+        var at = _models.FindIndex(m => m.Key == key);
+        if (at >= 0)
+        {
+            var known = _models[at];
+            _models.RemoveAt(at);
+            if (known.Stamp == Stamp(known.Model))
+            {
+                _models.Add(known);
+                return known.Model;
+            }
+        }
+        Game.Use();
+        var model = Read(path, text);
+        _models.Add((key, Stamp(model), model));
+        if (_models.Count > KeptModels) _models.RemoveAt(0);
+        return model;
+    }
+
+    private static Model Read(string path, string? text)
+    {
+        try { return new Model(path, text); }
+        catch (Exception e) when (e is KdlException or InvalidDataException) { throw new ArtException(e.Message); }
+    }
+
+    private string Stamp(Model model)
+    {
+        var stamp = new StringBuilder();
+        foreach (var file in model.Files) stamp.Append(File.GetLastWriteTimeUtc(file).Ticks).Append(' ');
+        if (Game.Source(model.Source.Palette, MeshPaletteDocument.Extension) is { } palette) stamp.Append(File.GetLastWriteTimeUtc(palette).Ticks);
+        return stamp.ToString();
+    }
+
+    private static string Hash(string text) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
+
+    // A file's text at a git revision.
+    public static string TextAt(string path, string revision)
+    {
+        if (revision == "file") return File.ReadAllText(path);
+        if (revision.StartsWith('-')) throw new ArtException($"`{revision}` is no revision");
+        var (code, text, error) = Git(Path.GetDirectoryName(path)!, "show", $"{revision}:./{Path.GetFileName(path)}");
+        return code == 0 ? text : throw new ArtException($"git has no {Path.GetFileName(path)} at `{revision}`: {error.Trim().Split('\n')[0]}");
+    }
+
+    public static (int Code, string Output, string Error) Git(string folder, params string[] arguments)
+    {
+        var start = new ProcessStartInfo("git") { WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8 };
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        using var process = Process.Start(start) ?? throw new ArtException("git does not start");
+        process.StandardInput.Close();
+        var error = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return (process.ExitCode, output, error.Result);
+    }
+
+    // ---- pictures ----
+
+    // Takes every cell's picture and puts them on one sheet, in the call's `out` or the tool's own folder.
+    public string Sheet(IReadOnlyList<IReadOnlyList<Cell>> rows, string name, Args args)
+    {
+        new Photographer(Host, Game).Take([.. rows.SelectMany(r => r).Select(c => c.Shot)], args.Text("light"));
+        using var sheet = Art.Sheet.Compose(rows);
+        return Save(sheet, name, args);
+    }
+
+    public string Save(Image<Rgba32> image, string name, Args args)
+    {
+        string path;
+        if (args.Text("out") is { Length: > 0 } wanted)
+        {
+            path = Path.GetFullPath(Path.Combine(args.From, wanted));
+            if (!path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) throw new ArtException($"out: `{wanted}` is no .png");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        }
+        else
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(Game.Work, "pictures"));
+            if (_picture == 0)
+            {
+                var old = folder.GetFiles("*.png").OrderBy(f => f.LastWriteTimeUtc).ToArray();
+                _picture = old.Select(f => int.TryParse(Path.GetFileNameWithoutExtension(f.Name).Split('_')[0], out var n) ? n : 0).DefaultIfEmpty(0).Max();
+                foreach (var file in old.Take(Math.Max(old.Length - KeptPictures, 0))) file.Delete();
+            }
+            path = Path.Combine(folder.FullName, $"{++_picture:0000}_{name}.png");
+        }
+        image.SaveAsPng(path);
+        return path;
+    }
+
+    public void Dispose() => _host?.Dispose();
+}

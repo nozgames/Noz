@@ -56,6 +56,21 @@ public readonly record struct Viewpoint(Vector3 Target, float Yaw, float Pitch, 
         up = Vector3.Cross(toEye, right);
     }
 
+    // How wide a picture from here has to be for all the points, over its height.
+    public float AspectOf(IReadOnlyList<Vector3> points)
+    {
+        Axes(out var right, out _);
+        var toEye = ToEye;
+        var tan = MathF.Tan(FieldOfView * 0.5f) / Margin;
+        var widest = 0.02f;
+        foreach (var p in points)
+        {
+            var at = p - Target;
+            widest = MathF.Max(widest, MathF.Abs(Vector3.Dot(at, right)) / MathF.Max(Distance - Vector3.Dot(at, toEye), 1e-4f));
+        }
+        return Math.Clamp(widest / tan, 0.15f, 3f);
+    }
+
     // The nearest camera of this view that has every point in the picture, the points in its middle.
     // aspect: the picture's width over its height, 0 to take the points' own (between the two limits).
     public static Viewpoint Fit(IReadOnlyList<Vector3> points, View view, float yaw, ref float aspect)
@@ -120,7 +135,7 @@ public sealed class Photographer(Host host, Game game)
     private const int Finer = 2;
     private const int MaxSide = 2048;
     public static readonly Color Paper = Color.FromRgb(0x8C8F94);
-    private static readonly Color Mark = new(1f, 0f, 0.85f, 0.85f);
+    private static readonly Vector4 Mark = new(1f, 0f, 0.85f, 0.8f);
 
     // Each shot's picture, all in one frame (a few where they are many).
     public void Take(IReadOnlyList<Shot> shots, string? level = null)
@@ -180,14 +195,16 @@ public sealed class Photographer(Host host, Game game)
             for (var i = 0; i < shot.Surfaces.Count; i++)
             {
                 var surface = shot.Surfaces[i];
-                var texture = shot.Clay ? null : host.Palette(surface.Texture);
+                var texture = shot.Clay ? host.Clay : host.Palette(surface.Texture);
                 if (i == 0 && shot.Marked != null && surface.Faces != null)
                 {
                     var (marked, rest) = Split(surface, shot.Marked);
-                    Submit(surface, rest, texture, default);
-                    Submit(surface, marked, texture, Mark);
+                    Submit(surface, rest, texture);
+                    Shapes3D.Flash = Mark;
+                    Submit(surface, marked, texture);
+                    Shapes3D.Flash = default;
                 }
-                else Submit(surface, surface.Indices, texture, default);
+                else Submit(surface, surface.Indices, texture);
             }
             Shapes3D.End();
         }
@@ -195,12 +212,12 @@ public sealed class Photographer(Host host, Game game)
         return Graphics.ReadRenderTextureAsync(target);
     }
 
-    private void Submit(Surface surface, uint[] indices, Texture? texture, Color tint)
+    private void Submit(Surface surface, uint[] indices, Texture? texture)
     {
         if (indices.Length == 0) return;
         var mesh = Mesh.Create("art", surface.Vertices, indices, [], surface.Texture);
         host.Retire(mesh);
-        Shapes3D.Mesh(mesh, texture ?? Graphics.WhiteTexture, Matrix4x4.Identity, tint);
+        Shapes3D.Mesh(mesh, texture ?? Graphics.WhiteTexture, Matrix4x4.Identity);
     }
 
     private static (uint[] Marked, uint[] Others) Split(Surface surface, bool[] faces)

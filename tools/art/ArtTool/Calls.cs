@@ -1,0 +1,46 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  Every call, for the command line, the MCP server and the guide alike.
+//
+
+using System.Text.Json.Nodes;
+
+namespace NoZ.Art;
+
+public static class Calls
+{
+    public static readonly Call[] All =
+    [
+        new("guide", "How to work with these calls, and which to use when. Read it first.", [], (_, _) => new Answer { Text = Guide }),
+        Look.Call, Compare.Call,
+    ];
+
+    public static string Guide
+    {
+        get
+        {
+            using var reader = new StreamReader(typeof(Calls).Assembly.GetManifestResourceStream("GUIDE.md")!);
+            return reader.ReadToEnd().TrimEnd();
+        }
+    }
+
+    public static Answer Run(Studio studio, string name, JsonObject values, string from)
+    {
+        try
+        {
+            var call = Find(name);
+            Args.Check(call, values);
+            return call.Run(studio, new Args(values, from));
+        }
+        catch (ArtException e) { return new Answer { Text = e.Message, Failed = true }; }
+        catch (Exception e)
+        {
+            Log.Error($"{name}: {e}");
+            return new Answer { Text = $"{name} failed: {e.Message} ({e.GetType().Name}; .noz/art/log.txt has the rest)", Failed = true };
+        }
+    }
+
+    public static Call Find(string name) =>
+        All.FirstOrDefault(c => c.Name == name) ?? throw new ArtException($"no call `{name}`: {string.Join(", ", All.Select(c => c.Name))}");
+}

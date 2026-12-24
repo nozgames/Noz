@@ -1,0 +1,122 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  The program's four faces: `art <call> ...` (asks the running one, starting it when there is
+//  none), `art serve` (the running one), `art mcp` (the same calls for an MCP client) and
+//  `art stop`. One runs for each game folder and each build of the tool, so worktrees and a newer
+//  build never share one; it ends by itself after half an hour without a call.
+//
+
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
+
+namespace NoZ.Art;
+
+public static class Front
+{
+    private static readonly UTF8Encoding Utf8 = new(false);
+
+    public static int Run(string[] args)
+    {
+        Console.OutputEncoding = Utf8;
+        try
+        {
+            if (Upkeep.Newer(args) is { } code) return code;
+            var from = Directory.GetCurrentDirectory();
+            var command = args.Length > 0 ? args[0] : "help";
+            if (command == "guide") { Console.WriteLine(Calls.Guide); return 0; }
+            if (command is "help" or "--help" or "-h" or "/?") { Console.WriteLine(Help(args.Length > 1 ? args[1] : null)); return 0; }
+            var root = Game.FindRoot(from) ?? throw new ArtException("no game here: neither art.cfg nor editor.cfg in this folder or above it");
+            switch (command)
+            {
+                case "serve": return Server.Run(root);
+                case "mcp": return Mcp.Run(root, from);
+                case "stop": Console.WriteLine(Ask(root, Request("stop", [], from), start: false) == null ? "it was not running" : "stopped"); return 0;
+            }
+            var answer = Read(Ask(root, Request(command, Args.FromWords(Calls.Find(command), args.Skip(1)), from), start: true)!);
+            var writer = answer.Failed ? Console.Error : Console.Out;
+            if (answer.Text.Length > 0) writer.WriteLine(answer.Text);
+            foreach (var picture in answer.Pictures) writer.WriteLine(picture);
+            return answer.Failed ? 1 : 0;
+        }
+        catch (ArtException e)
+        {
+            Console.Error.WriteLine(e.Message);
+            return 1;
+        }
+    }
+
+    public static string Help(string? name)
+    {
+        if (name != null)
+        {
+            var call = Calls.Find(name);
+            return $"{call.Name}: {call.About}\n" + string.Join("\n", call.Params.Select(p => $"  {p.Name,-8}{(p.Main ? "(first word) " : "")}{p.About}"));
+        }
+        return "art <call> <words> name=value ...   (art help <call> for its entries)\n" + string.Join("\n", Calls.All.Select(c => $"  {c.Name,-9}{c.About}")) +
+            "\n  guide    which call to use when: read it first\n  mcp      the same calls for an MCP client, over its standard input and output\n  stop     end the running program (it ends by itself when idle)";
+    }
+
+    // ---- the pipe: a line of JSON there, a line back ----
+
+    public static string PipeName(string root) =>
+        "noz-art-" + Convert.ToHexString(SHA256.HashData(Utf8.GetBytes($"{Path.GetFullPath(root).ToUpperInvariant()}|{AppContext.BaseDirectory.ToUpperInvariant()}|{typeof(Front).Module.ModuleVersionId}")))[..24];
+
+    public static JsonObject Request(string call, JsonObject values, string from) => new() { ["call"] = call, ["args"] = values, ["from"] = from };
+
+    public static JsonObject Write(Answer answer) =>
+        new() { ["text"] = answer.Text, ["failed"] = answer.Failed, ["pictures"] = new JsonArray([.. answer.Pictures.Select(p => (JsonNode)p)]) };
+
+    public static Answer Read(JsonNode node)
+    {
+        var answer = new Answer { Text = (string)node["text"]!, Failed = (bool)node["failed"]! };
+        answer.Pictures.AddRange(node["pictures"]!.AsArray().Select(p => (string)p!));
+        return answer;
+    }
+
+    // Null: none runs and none was to be started.
+    public static JsonNode? Ask(string root, JsonObject request, bool start)
+    {
+        using var pipe = Connect(root, start);
+        if (pipe == null) return null;
+        var bytes = Utf8.GetBytes(request.ToJsonString() + "\n");
+        pipe.Write(bytes);
+        pipe.Flush();
+        using var reader = new StreamReader(pipe, Utf8);
+        return reader.ReadLine() is { } line ? JsonNode.Parse(line) : throw new ArtException("the running program ended before it answered; .noz/art/log.txt says why");
+    }
+
+    private static NamedPipeClientStream? Connect(string root, bool start)
+    {
+        var name = PipeName(root);
+        Process? started = null;
+        for (var clock = Stopwatch.StartNew(); clock.Elapsed < TimeSpan.FromSeconds(60);)
+        {
+            // Not asked for by File.Exists: that opens the pipe, and is a caller that says nothing.
+            var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.CurrentUserOnly);
+            try { pipe.Connect(50); return pipe; }
+            catch (Exception e) when (e is TimeoutException or IOException) { pipe.Dispose(); }
+            if (!start) return null;
+            if (started == null)
+            {
+                // Through the shell, so that it holds on to none of the caller's own handles.
+                started = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "serve") { WorkingDirectory = root, UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden, CreateNoWindow = true });
+            }
+            else if (started.HasExited)
+            {
+                if (started.ExitCode != 0) throw new ArtException($"the program does not start: {LastError(root)}");
+                started = null;                         // another one was there, and may have ended since
+            }
+        }
+        throw new ArtException("the running program does not answer");
+    }
+
+    private static string LastError(string root)
+    {
+        var log = Path.Combine(root, ".noz", "art", "start.txt");
+        return File.Exists(log) ? File.ReadAllText(log).Trim() : "no reason given";
+    }
+}

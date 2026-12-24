@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="ArtTool.Tests" />
+    <EmbeddedResource Include="GUIDE.md" LogicalName="GUIDE.md" />
   </ItemGroup>
 
   <ItemGroup>

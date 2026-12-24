@@ -1,0 +1,39 @@
+# ArtTool
+
+A headless editor for agents: it draws a game's `.mesh` files with the engine and the game's own shaders, palettes and light, from the
+sources as they are. No editor is opened and nothing is imported. Windows only (the D3D12 driver).
+
+```
+src\noz\tools\art\art.cmd guide                 which call to use when: agents read this first (GUIDE.md)
+src\noz\tools\art\art.cmd look zebra lion       words, then the paths of the pictures
+src\noz\tools\art\art.cmd help look             a call's entries
+src\noz\tools\art\art.cmd mcp                   the same calls for an MCP client; its pictures come with the answer
+```
+
+In a game's `.mcp.json`: `"art": { "command": "cmd", "args": ["/c", "src\\noz\\tools\\art\\art.cmd", "mcp"] }`.
+
+`art.cmd` builds the tool the first time (about 20 s) and again whenever its source or the engine's is newer (`Upkeep.cs`), into
+`<engine>/.noz/art/app/<n>`. The first call starts a program that stays (`Server.cs`): one for each game folder and build, with a window
+that is never shown, ended by `art stop` or half an hour without a call. A character of 20,000 faces then takes about 0.3 s a sheet, 1 to
+2 s when its file has changed. What it writes is in `<game>/.noz/art`: compiled shaders and palettes, `pictures/`, `log.txt`.
+
+## What a game says
+
+`art.cfg` in its root, the same file MeshConvert reads; all of it optional:
+
+```
+[look]
+level = harbour             the level whose light pictures are taken in (default: editor.cfg [mesh] picture_level, else the engine's)
+gloss = 1                   what the game sets Shapes3D.Gloss to
+rim = 1                     ... and Shapes3D.Rim for its characters
+```
+
+The rest is `editor.cfg`'s: `[source]`, `[mesh] flat_normals`, `[look] model_neutral`.
+
+## The code
+
+- `Game.cs` the project: names to files, palettes, light. `Host.cs` the engine without an editor. `Model.cs` a `.mesh` made in memory
+  into what the game draws, posed.
+- `Stage.cs` every sheet is lanes (meshes or versions) at some moments (rest, a clip's frames) from some views. `Picture.cs` takes the
+  pictures, `Sheet.cs` puts them together. `Choice.cs` names faces by words. `Difference.cs` says what changed.
+- `Look.cs`, `Compare.cs` the calls; `Calls.cs` lists them; a new one is an entry there, for the command line, MCP and the help at once.
