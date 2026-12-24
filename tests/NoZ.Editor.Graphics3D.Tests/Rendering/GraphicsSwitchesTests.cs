@@ -34,12 +34,12 @@ public class GraphicsSwitchesTests
     [InlineData("2x", true, 2)]
     [InlineData("4", true, 4)]
     [InlineData("8X", true, 8)]
-    [InlineData("16", false, 0)]
-    [InlineData("high", false, 0)]
+    [InlineData("16", false, 1)]
+    [InlineData("high", false, 1)]
     public void MsaaParses(string text, bool ok, int samples)
     {
         Assert.Equal(ok, GraphicsSwitches.TryParseMsaa(text, out var s));
-        if (ok) Assert.Equal(samples, s);
+        Assert.Equal(samples, s);
     }
 
     [Theory]

@@ -72,13 +72,15 @@ public static class GraphicsSwitches
         return false;
     }
 
-    // "off" | "1" -> 1, "2" | "2x" -> 2, 4, 8; else false.
+    // "off" | "1" -> 1, "2" | "2x" -> 2, 4, 8; else false, and 1.
     public static bool TryParseMsaa(ReadOnlySpan<char> s, out int samples)
     {
         samples = 1;
         if (s.Equals("off", StringComparison.OrdinalIgnoreCase)) return true;
         if (s.Length > 0 && (s[^1] == 'x' || s[^1] == 'X')) s = s[..^1];
-        return int.TryParse(s, out samples) && IsMsaa(samples);
+        if (int.TryParse(s, out samples) && IsMsaa(samples)) return true;
+        samples = 1;
+        return false;
     }
 
     public static bool IsMsaa(int samples) => samples is 1 or 2 or 4 or 8;
