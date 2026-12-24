@@ -14,8 +14,11 @@ namespace NoZ;
 // to, so one slab gives at most one time in and one time out. The solid is entered at the last
 // time in, and hit when that comes before the first time out.
 //
-// The times are for a mover that stops Pad short of a surface: in is Pad early, out is late by
-// what the caller gives (a slab thinner than two pads would else be left before it is entered).
+// The times are for a mover that stops Pad short of a surface: in is Pad early, and out is early
+// too, by what the caller gives (Pad, or less for a slab thinner than two pads, which would else be
+// left before it is entered). So a move that only cuts a solid's corner on its way out misses it: a
+// box's own size covers that, a point's doesn't, and what a point went through that way is found by
+// ThinCrossing. The times themselves stay as they are: recorded moves depend on them.
 public struct SweepInterval
 {
     public const float Pad = 1f / 256f;     // m
@@ -36,20 +39,20 @@ public struct SweepInterval
     // from, to: where the point starts and ends along the axis. False when the move never comes
     // within Pad of the slab: it can't touch the solid.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Cross(in Vector3 axis, float from, float to, float low, float high, float latePad, int slab)
+    public bool Cross(in Vector3 axis, float from, float to, float low, float high, float outPad, int slab)
     {
         if (from > high)
         {
             if (!Enter(from - high, to - high, axis, slab)) return false;
-            if (to < low) Leave(low - from, low - to, latePad);
+            if (to < low) Leave(low - from, low - to, outPad);
         }
         else if (from < low)
         {
             if (!Enter(low - from, low - to, -axis, slab)) return false;
-            if (to > high) Leave(from - high, to - high, latePad);
+            if (to > high) Leave(from - high, to - high, outPad);
         }
-        else if (to > high) Leave(from - high, to - high, latePad);
-        else if (to < low) Leave(low - from, low - to, latePad);
+        else if (to > high) Leave(from - high, to - high, outPad);
+        else if (to < low) Leave(low - from, low - to, outPad);
         return true;
     }
 
@@ -71,10 +74,10 @@ public struct SweepInterval
 
     // before, after: the same of the side left by: behind it (0 or less), then in front.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void Leave(float before, float after, float latePad)
+    private void Leave(float before, float after, float outPad)
     {
         _endsOutside = true;
-        _out = MathF.Min(_out, (before + latePad) / (before - after));
+        _out = MathF.Min(_out, (before + outPad) / (before - after));
     }
 
     // The move starts in the solid: the trace says so, and that it went nowhere if it ends there too.

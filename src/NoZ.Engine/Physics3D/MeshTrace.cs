@@ -26,6 +26,11 @@ namespace NoZ;
 // is not a contact. Real edges (ledges, wall ends, convex and concave creases) still clip,
 // because there the mover is not in front of that face, and the face itself keeps its
 // padding, so movers still stop SurfaceEpsilon short of it.
+//
+// Thin traces (a point, no box): the padded slabs leave a strip along a triangle's edges where
+// they miss it (SweepInterval), and rounding opens a seam in the exact ray tests. So a triangle
+// that a thin trace misses is asked again by ThinCrossing, which has no seams, and when the trace
+// would end past such a crossing it stops there instead. Every other result is left as it is.
 public static unsafe class MeshTrace
 {
     private const float Eps = BoxTrace.SurfaceEpsilon;
@@ -44,8 +49,8 @@ public static unsafe class MeshTrace
     {
         // A triangle's slab can be thinner than the pad (zero for a ray against the face): padded
         // in full both ways it would be left before it is entered, and the trace would go through.
-        var latePad = MathF.Min(Eps, (pmax - pmin) * 0.5f + r);
-        return c.Cross(axis, s1, s2, pmin - r, pmax + r, latePad, slab);
+        var outPad = MathF.Min(Eps, (pmax - pmin) * 0.5f + r);
+        return c.Cross(axis, s1, s2, pmin - r, pmax + r, outPad, slab);
     }
 
     // An edge x box-axis axis of a triangle: normalized, with the triangle's extent along it.
@@ -168,9 +173,15 @@ public static unsafe class MeshTrace
         }
     }
 
+    // Of a point trace that never came within the epsilon of a slab, or moved away from it: it
+    // started so close that only rounding may say so. From farther off it is sure.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool Near(float from, float min, float max) => from >= min - Eps && from <= max + Eps;
+
     // ClipTriangle with the triangle's CollisionTriangleData: the same tests in the same order,
-    // the per-triangle numbers read instead of worked out.
-    public static void ClipTriangle(ref TraceResult tr, in CollisionTriangle t, in CollisionTriangleData d, in Vector3 start, in Vector3 end, in Vector3 half, int id, uint contents)
+    // the per-triangle numbers read instead of worked out. True when it isn't hit but a thin trace
+    // (no box) may still cross it (NoteCrossing).
+    public static bool ClipTriangle(ref TraceResult tr, in CollisionTriangle t, in CollisionTriangleData d, in Vector3 start, in Vector3 end, in Vector3 half, int id, uint contents)
     {
         var c = SweepInterval.Begin();
 
@@ -180,17 +191,19 @@ public static unsafe class MeshTrace
         var s1 = Vector3.Dot(n, start);
         var s2 = Vector3.Dot(n, end);
         if (!CheckSlab(ref c, n, s1, s2, plane, plane, rn, Face))
-            return;
+            return Near(s1, plane, plane);
 
-        if (!CheckSlab(ref c, Vector3.UnitX, start.X, end.X, d.Min.X, d.Max.X, half.X, Other)) return;
-        if (!CheckSlab(ref c, Vector3.UnitY, start.Y, end.Y, d.Min.Y, d.Max.Y, half.Y, Other)) return;
-        if (!CheckSlab(ref c, Vector3.UnitZ, start.Z, end.Z, d.Min.Z, d.Max.Z, half.Z, Other)) return;
+        if (!CheckSlab(ref c, Vector3.UnitX, start.X, end.X, d.Min.X, d.Max.X, half.X, Other)) return Near(start.X, d.Min.X, d.Max.X);
+        if (!CheckSlab(ref c, Vector3.UnitY, start.Y, end.Y, d.Min.Y, d.Max.Y, half.Y, Other)) return Near(start.Y, d.Min.Y, d.Max.Y);
+        if (!CheckSlab(ref c, Vector3.UnitZ, start.Z, end.Z, d.Min.Z, d.Max.Z, half.Z, Other)) return Near(start.Z, d.Min.Z, d.Max.Z);
 
         for (var i = 0; i < 9; i++)
             if ((d.Parallel & (1 << i)) == 0 && !CheckAxis(ref c, d.Axes[i], start, end, half))
-                return;
+                return Near(Vector3.Dot(d.Axes[i].Axis, start), d.Axes[i].Min, d.Axes[i].Max);
 
-        if (!c.StartsInside(ref tr, id, contents) && c.Shortens(tr))
+        if (c.StartsInside(ref tr, id, contents))
+            return false;
+        if (c.Shortens(tr))
         {
             if (c.Slab != Face)
             {
@@ -199,11 +212,13 @@ public static unsafe class MeshTrace
                 var back1 = (plane - rn) - s1;
                 var back2 = (plane - rn) - s2;
                 if ((front1 > 0f && front2 > 0f) || (back1 > 0f && back2 > 0f))
-                    return;
+                    return true;
             }
 
             c.Stop(ref tr, id, contents);
+            return false;
         }
+        return true;
     }
 
     // A line (no box) against one triangle of a compact mesh (CollisionMesh.BuildCompact): where
@@ -211,9 +226,9 @@ public static unsafe class MeshTrace
     // the box path pulls back (so it ends where a point trace through ClipTriangle would), but with
     // the triangle's edges exact rather than grown by the epsilon: a line goes through a gap as
     // narrow as it is drawn. Like the face slab, a line ending within the epsilon in front of the
-    // face hits it.
+    // face hits it. True when it isn't hit though the line comes to its plane, as ClipTriangle.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void ClipTriangleRay(ref TraceResult tr, in CollisionTriangle t, in Vector3 start, in Vector3 end, int id, uint contents)
+    public static bool ClipTriangleRay(ref TraceResult tr, in CollisionTriangle t, in Vector3 start, in Vector3 end, int id, uint contents)
     {
         var n = t.Normal;
         var plane = Vector3.Dot(n, t.V0);
@@ -227,27 +242,79 @@ public static unsafe class MeshTrace
             n = -n;
         }
         if (!(d1 > 0f) || d2 >= Eps || d2 >= d1)
-            return;     // on the plane, moving away, or never within the epsilon of it
+            return d1 <= Eps;     // on the plane, moving away, or never within the epsilon of it
         var fraction = (d1 - Eps) / (d1 - d2);
         if (fraction < 0f) fraction = 0f;
         if (fraction >= tr.Fraction)
-            return;
+            return false;
         var cross = d2 < 0f ? d1 / (d1 - d2) : 1f;
         var p = start + (end - start) * cross;
         var normal = t.Normal;
         if (Vector3.Dot(Vector3.Cross(t.V1 - t.V0, p - t.V0), normal) < -EdgeSlack ||
             Vector3.Dot(Vector3.Cross(t.V2 - t.V1, p - t.V1), normal) < -EdgeSlack ||
             Vector3.Dot(Vector3.Cross(t.V0 - t.V2, p - t.V2), normal) < -EdgeSlack)
-            return;
+            return true;
         tr.Fraction = fraction;
         tr.Normal = n;
         tr.HitId = id;
         tr.Contents = contents;
+        return false;
     }
 
     // ClipTriangleRay's slack at a triangle's edges (an edge length times a distance, m^2): a
-    // line along the seam of two triangles hits one of them despite rounding.
+    // line along the seam of two triangles hits one of them despite rounding (near the origin;
+    // farther out the rounding is larger, and ClipMesh's thin crossings hold the seam).
     private const float EdgeSlack = 1e-7f;
+
+    // The nearest triangle a thin trace crosses though the trace's own test missed it.
+    private struct Missed
+    {
+        public int Triangle;
+        public float At;        // where the line crosses it, 0..1; 2: none
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void NoteCrossing(ref Missed missed, in CollisionTriangle t, int index, in Vector3 start, in Vector3 end)
+    {
+        var delta = end - start;
+        if (!ThinCrossing.Triangle(start, delta, t.V0, t.V1, t.V2, out var at) || at > 1f || at >= missed.At)
+            return;
+        // A trace that starts on the surface and leaves it doesn't cross it, whichever side
+        // rounding puts its start.
+        var plane = Vector3.Dot(t.Normal, t.V0);
+        var d1 = Vector3.Dot(t.Normal, start) - plane;
+        var d2 = Vector3.Dot(t.Normal, end) - plane;
+        var leaves = d1 > 0f ? d2 >= d1 : d1 < 0f ? d2 <= d1 : true;
+        if (leaves && at * delta.Length() <= Eps)
+            return;
+        missed.At = at;
+        missed.Triangle = index;
+    }
+
+    // Stops the trace at a crossing it would end past, where the face's own slab stops it.
+    private static void StopAtMissed(ref TraceResult tr, in Missed missed, in CollisionMesh mesh, in Vector3 start, in Vector3 end, int id, uint contents)
+    {
+        if (missed.At > 1f || !ThinCrossing.GoesPast(tr, missed.At))
+            return;
+        ref var t = ref mesh.Triangles[missed.Triangle];
+        var n = t.Normal;
+        var plane = Vector3.Dot(n, t.V0);
+        var d1 = Vector3.Dot(n, start) - plane;
+        var d2 = Vector3.Dot(n, end) - plane;
+        if (d2 > d1)
+        {
+            d1 = -d1;
+            d2 = -d2;
+            n = -n;
+        }
+        var fraction = missed.At;
+        if (d1 > d2)
+            fraction = MathF.Min(fraction, MathF.Max((d1 - Eps) / (d1 - d2), 0f));
+        tr.Fraction = MathF.Min(fraction, MathF.BitDecrement(1f));
+        tr.Normal = n;
+        tr.HitId = id;
+        tr.Contents = contents;
+    }
 
     // Entry parameter of the segment origin + t * delta (t in [0, limit]) into [min, max], or
     // -1 when it misses.
@@ -299,8 +366,10 @@ public static unsafe class MeshTrace
         var delta = end - start;
         var inv = Inverse(delta);
         var grow = half + new Vector3(Eps * 2f);
+        var thin = half == Vector3.Zero && delta != Vector3.Zero;
         // A compact mesh's line traces take the exact ray path.
         var ray = mesh.Data == null && half == Vector3.Zero;
+        var missed = new Missed { At = 2f };
 
         var nodes = mesh.Nodes;
         var stack = stackalloc int[StackSize];
@@ -321,9 +390,11 @@ public static unsafe class MeshTrace
                 {
                     for (var i = 0; i < node.Count; i++)
                     {
-                        ClipTriangleRay(ref tr, tris[i], start, end, id, contents);
+                        var asks = ClipTriangleRay(ref tr, tris[i], start, end, id, contents);
                         if (anyHit && tr.Fraction < 1f)
                             return;
+                        if (asks && thin)
+                            NoteCrossing(ref missed, tris[i], node.Start + i, start, end);
                     }
                     continue;
                 }
@@ -335,9 +406,11 @@ public static unsafe class MeshTrace
                         ref var d = ref data[i];
                         if (!BoxTrace.Overlaps(q.SweepMin, q.SweepMax, d.Min, d.Max))
                             continue;
-                        ClipTriangle(ref tr, tris[i], d, start, end, half, id, contents);
+                        var asks = ClipTriangle(ref tr, tris[i], d, start, end, half, id, contents);
                         if (tr.AllSolid || (anyHit && tr.Fraction < 1f))
                             return;
+                        if (asks && thin)
+                            NoteCrossing(ref missed, tris[i], node.Start + i, start, end);
                     }
                     continue;
                 }
@@ -375,6 +448,7 @@ public static unsafe class MeshTrace
                 stack[sp++] = node.Start + 1;
             }
         }
+        StopAtMissed(ref tr, missed, mesh, start, end, id, contents);
     }
 
     // Sweeps a box against one mesh on its own (no CollisionWorld), for tools and tests.
@@ -389,6 +463,7 @@ public static unsafe class MeshTrace
 
     // Exact (unpadded) nearest ray hit, Moller-Trumbore, both faces. Returns the hit distance
     // along dir (dir need not be unit; distance is in units of dir) and the triangle index.
+    // A seam that rounding opens in that test is held by ThinCrossing.
     public static bool Raycast(in CollisionMesh mesh, in Vector3 origin, in Vector3 dir, float maxDistance, out float distance, out int triangle)
     {
         distance = maxDistance;
@@ -397,6 +472,9 @@ public static unsafe class MeshTrace
             return false;
 
         var inv = Inverse(dir);
+        var lengthSq = dir.LengthSquared();
+        var missed = new Missed { At = float.PositiveInfinity };
+        var grow = new Vector3(Eps * 2f);
         var nodes = mesh.Nodes;
         var stack = stackalloc int[StackSize];
         var sp = 0;
@@ -404,7 +482,7 @@ public static unsafe class MeshTrace
         while (sp > 0)
         {
             ref var node = ref nodes[stack[--sp]];
-            if (SegmentEnter(origin, inv, node.Min, node.Max, distance) < 0f)
+            if (SegmentEnter(origin, inv, node.Min - grow, node.Max + grow, distance) < 0f)
                 continue;
             if (!node.IsLeaf)
             {
@@ -412,9 +490,16 @@ public static unsafe class MeshTrace
                 stack[sp++] = node.Start;
                 continue;
             }
+            var inNode = SegmentEnter(origin, inv, node.Min, node.Max, distance) >= 0f;
             for (var i = node.Start; i < node.Start + node.Count; i++)
             {
                 ref var t = ref mesh.Triangles[i];
+                if (!inNode)
+                {
+                    // Only rounding can have the line in here.
+                    NoteRayCrossing(ref missed, t, i, origin, dir);
+                    continue;
+                }
                 var e1 = t.V1 - t.V0;
                 var e2 = t.V2 - t.V0;
                 var p = Vector3.Cross(dir, e2);
@@ -425,11 +510,19 @@ public static unsafe class MeshTrace
                 var s = origin - t.V0;
                 var u = Vector3.Dot(s, p) * invDet;
                 if (u < 0f || u > 1f)
+                {
+                    if (NearMiss(u < 0f ? -u : u - 1f, det, lengthSq, s, e1, e2))
+                        NoteRayCrossing(ref missed, t, i, origin, dir);
                     continue;
+                }
                 var qv = Vector3.Cross(s, e1);
                 var v = Vector3.Dot(dir, qv) * invDet;
                 if (v < 0f || u + v > 1f)
+                {
+                    if (NearMiss(v < 0f ? -v : u + v - 1f, det, lengthSq, s, e1, e2))
+                        NoteRayCrossing(ref missed, t, i, origin, dir);
                     continue;
+                }
                 var d = Vector3.Dot(e2, qv) * invDet;
                 if (d >= 0f && d < distance)
                 {
@@ -438,7 +531,32 @@ public static unsafe class MeshTrace
                 }
             }
         }
+        // Within the epsilon of a hit it is that hit, seen from the other side of an edge.
+        if (missed.At < distance && (triangle < 0 || (distance - missed.At) * MathF.Sqrt(lengthSq) > Eps))
+        {
+            distance = missed.At;
+            triangle = missed.Triangle;
+        }
         return triangle >= 0;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void NoteRayCrossing(ref Missed missed, in CollisionTriangle t, int index, in Vector3 origin, in Vector3 dir)
+    {
+        if (!ThinCrossing.Triangle(origin, dir, t.V0, t.V1, t.V2, out var at) || at >= missed.At)
+            return;
+        missed.At = at;
+        missed.Triangle = index;
+    }
+
+    // Whether a miss by `outside` (in the triangle's barycentric units) is within what rounding
+    // can do to Raycast's test: a few float steps of the products it is made of.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool NearMiss(float outside, float det, float lengthSq, in Vector3 s, in Vector3 e1, in Vector3 e2)
+    {
+        var miss = outside * det;
+        var e1Sq = e1.LengthSquared();
+        return miss * miss <= 1e-11f * lengthSq * (s.LengthSquared() + e1Sq) * (e1Sq + e2.LengthSquared());
     }
 
     // Inside the volume of a closed mesh. Open meshes have no inside.

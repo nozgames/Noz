@@ -98,7 +98,10 @@ public static class BoxTrace
             !sweep.Cross(Vector3.UnitY, q.Start.Y, q.End.Y, low.Y, high.Y, SurfaceEpsilon, 1) ||
             !sweep.Cross(Vector3.UnitZ, q.Start.Z, q.End.Z, low.Z, high.Z, SurfaceEpsilon, 2))
             return;
-        if (!sweep.StartsInside(ref tr, id, contents) && sweep.Shortens(tr))
+        if (sweep.StartsInside(ref tr, id, contents))
+            return;
+        if (sweep.Shortens(tr) ||
+            (q.Mins == q.Maxs && ThinCrossing.Box(q.Start, q.End, low, high, out var at) && ThinCrossing.GoesPast(tr, at)))
             sweep.Stop(ref tr, id, contents);
     }
 
