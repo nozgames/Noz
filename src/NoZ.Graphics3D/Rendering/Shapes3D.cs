@@ -666,6 +666,64 @@ public static unsafe class Shapes3D
         _params.Ambient = new Vector4(ambient.R, ambient.G, ambient.B, ground);
     }
 
+    // ---- what is drawn, told to tools ----
+    //
+    //      using (Shapes3D.Effect()) DrawSparks();       // left out with the particles (VfxWorld3D.Undrawn)
+    //      using (Shapes3D.Aid()) DrawRingBeneath();     // inside an effect: a mark that helps to see, and is none
+    //      using (Shapes3D.Owner(number)) DrawBody();    // painted flat while Painted is that number
+    //
+    // They nest, they cost a few tests a scope and none a draw, and in a build without NOZ_DIAGNOSTICS they are nothing.
+    // Open them between Begin and End.
+
+    public const int Nobody = -1;
+    public static int Painted = Nobody;     // whose meshes and shapes are drawn in PaintColor (a film asks where the owner is); set between frames
+    public static readonly Color PaintColor = new(1f, 0f, 1f);
+    private static Vector4 Paint => new(PaintColor.R, PaintColor.G, PaintColor.B, 1f);      // as a Flash
+
+    // What code draws as an effect: a picture without effects leaves it out, its shadow and its light round it too.
+    // What only helps to see and stays as long as something is true isn't one: draw it outside, or as an Aid.
+    public static MarkScope Effect() => Mark(effect: true, _painting);
+    public static MarkScope Aid() => Mark(effect: false, _painting);
+
+    // The body, vehicle or thing with this number, any the game likes from 0 on.
+    public static MarkScope Owner(int number) => Mark(effect: false, painted: Painted != Nobody && number == Painted, keep: true);
+
+#if NOZ_DIAGNOSTICS
+    private static bool _leftOut;       // in an effect, and this picture has none
+    private static bool _painting;
+    private static bool Drawing => _active && !_leftOut;
+
+    private static MarkScope Mark(bool effect, bool painted, bool keep = false)
+    {
+        var scope = new MarkScope(_leftOut, _painting);
+        SetMark(keep ? _leftOut : effect && VfxWorld3D.Undrawn, painted);
+        return scope;
+    }
+
+    private static void SetMark(bool leftOut, bool painting)
+    {
+        // Shapes drawn in one go share the level's light at their middle: with the effect left out, the rest must keep its own.
+        if (_active && BakedLight3D.Active) Flush();
+        (_leftOut, _painting) = (leftOut, painting);
+    }
+
+    public readonly struct MarkScope : IDisposable
+    {
+        private readonly bool _leftOutBefore, _paintingBefore;
+        internal MarkScope(bool leftOut, bool painting) => (_leftOutBefore, _paintingBefore) = (leftOut, painting);
+        public void Dispose() => SetMark(_leftOutBefore, _paintingBefore);
+    }
+#else
+    private static bool _painting => false;
+    private static bool Drawing => _active;
+    private static MarkScope Mark(bool effect, bool painted, bool keep = false) => default;
+
+    public readonly struct MarkScope : IDisposable
+    {
+        public void Dispose() { }
+    }
+#endif
+
     public static void Begin(in Matrix4x4 viewProjection)
     {
         if (_vertices == null)
@@ -750,7 +808,7 @@ public static unsafe class Shapes3D
     // color unlit; its alpha goes to the blend.
     public static void Quad(in Vector3 center, in Vector3 halfU, in Vector3 halfV, Color color, float emission = 1f)
     {
-        if (!_active || !Reserve(4, 6))
+        if (!Drawing || !Reserve(4, 6))
             return;
         var n = Vector3.Cross(halfU, halfV);
         AddQuad(center, n.LengthSquared() > 0 ? Vector3.Normalize(n) : Vector3.UnitY, halfU, halfV, color, emission);
@@ -760,7 +818,7 @@ public static unsafe class Shapes3D
     // give a normal at the tip of a strip where the last two corners meet.
     public static void Quad(in Vector3 a, in Vector3 b, in Vector3 c, in Vector3 d, Color color, float emission = 1f)
     {
-        if (!_active || !Reserve(4, 6))
+        if (!Drawing || !Reserve(4, 6))
             return;
         var n = Vector3.Cross(c - a, d - b);
         AddCorners(a, b, c, d, n.LengthSquared() > 0 ? Vector3.Normalize(n) : Vector3.UnitY, color, emission);
@@ -770,13 +828,14 @@ public static unsafe class Shapes3D
     // overlap between them (an alpha fill blends evenly). emission and alpha as Quad.
     public static void Ring(in Vector3 center, in Vector3 normal, float innerRadius, float outerRadius, Color color, float emission = 1f, int segments = 48)
     {
-        if (!_active || outerRadius <= 0f || segments < 3 || !Reserve(segments * 4, segments * 6))
+        if (!Drawing || outerRadius <= 0f || segments < 3 || !Reserve(segments * 4, segments * 6))
             return;
         var n = normal.LengthSquared() > 1e-12f ? Vector3.Normalize(normal) : Vector3.UnitY;
         var reference = MathF.Abs(n.Y) < 0.95f ? Vector3.UnitY : Vector3.UnitX;
         var u = Vector3.Normalize(Vector3.Cross(reference, n));
         var v = Vector3.Cross(n, u);
         var inner = MathF.Max(0f, MathF.Min(innerRadius, outerRadius));
+        if (_painting) (color, emission) = (PaintColor.WithAlpha(color.A), Flat);
         var rgba = new Vector4(color.R, color.G, color.B, color.A);
         var step = MathF.Tau / segments;
         var d0 = u;
@@ -820,7 +879,7 @@ public static unsafe class Shapes3D
     public static void SoftStrip(ReadOnlySpan<StripPoint> points, in Vector3 eye)
     {
         var across = StripAcross.Length;
-        if (!_active || points.Length < 2 || !Reserve(points.Length * across, (points.Length - 1) * (across - 1) * 6, strip: true))
+        if (!Drawing || points.Length < 2 || !Reserve(points.Length * across, (points.Length - 1) * (across - 1) * 6, strip: true))
             return;
         var first = (uint)_vertexCount;
         var side = Vector3.UnitX;
@@ -883,6 +942,11 @@ public static unsafe class Shapes3D
     // A lit Mesh asset at model, drawn right away with its own transform.
     public static void Mesh(Mesh mesh, in Matrix4x4 model)
     {
+        if (_painting)
+        {
+            Mesh(mesh, null, model);
+            return;
+        }
         if (!DrawMesh(mesh.RenderMesh, mesh.Indices.Length, model, Middle(mesh, model)))
             return;
         RecordCaster(mesh.RenderMesh, 0, mesh.Indices.Length, model, -1, mesh.BoundsMin, mesh.BoundsMax, 1f);
@@ -920,7 +984,7 @@ public static unsafe class Shapes3D
     // CastShadows is on; adjacent ranges of the same mesh merge into one draw per cascade.
     public static void ShadowCaster(in RenderMesh mesh, int firstIndex, int indexCount, in Matrix4x4 model, in Vector3 boundsMin, in Vector3 boundsMax)
     {
-        if (_active && mesh.Handle != nuint.Zero && indexCount > 0)
+        if (Drawing && mesh.Handle != nuint.Zero && indexCount > 0)
             RecordCaster(mesh, firstIndex, indexCount, model, -1, boundsMin, boundsMax, 1f);
     }
 
@@ -940,7 +1004,7 @@ public static unsafe class Shapes3D
 
     private static bool DrawMesh(in RenderMesh mesh, int indexCount, in Matrix4x4 model, in Vector3 middle, int firstIndex = 0, Level3D? level = null)
     {
-        if (!_active || _shader == null || mesh.Handle == nuint.Zero || indexCount == 0)
+        if (!Drawing || _shader == null || mesh.Handle == nuint.Zero || indexCount == 0)
             return false;
 
         Flush();
@@ -1003,6 +1067,7 @@ public static unsafe class Shapes3D
     public static void Mesh(Mesh mesh, Texture? texture, in Matrix4x4 model, Color tint, int firstIndex, int indexCount, float shift = 0f, float glow = 1f)
     {
         MeshesAsked?.Add(mesh);
+        if (_painting) texture ??= Graphics.WhiteTexture;       // the untextured shader takes no paint
         firstIndex = Math.Clamp(firstIndex, 0, mesh.Indices.Length);
         indexCount = Math.Clamp(indexCount, 0, mesh.Indices.Length - firstIndex);
         if (texture == null || _texturedShader == null)
@@ -1014,7 +1079,7 @@ public static unsafe class Shapes3D
             }
             return;
         }
-        if (!_active || mesh.RenderMesh.Handle == nuint.Zero || indexCount == 0)
+        if (!Drawing || mesh.RenderMesh.Handle == nuint.Zero || indexCount == 0)
             return;
 
         Flush();
@@ -1043,6 +1108,7 @@ public static unsafe class Shapes3D
             p.Lit.LightDirection.W = 0f;        // no grid on what moves
             p.Lit.Tint = new Vector4(tint.R, tint.G, tint.B, tint.A);
             BakedLight3D.Apply(ref p.Lit, Middle(mesh, model));
+            if (_painting) p.Lit.Flash = Paint;
             Graphics.SetDrawParameters(p);
             Graphics.SetViewProjection(model * _viewProjection);
             Graphics.SetMesh(mesh.RenderMesh);
@@ -1066,7 +1132,7 @@ public static unsafe class Shapes3D
     {
         LastPaletteRow = -1;
         indexCount = indexCount < 0 ? mesh.Indices.Length : Math.Min(indexCount, mesh.Indices.Length);
-        if (!_active || _skinnedShader == null || mesh.RenderMesh.Handle == nuint.Zero || indexCount == 0)
+        if (!Drawing || _skinnedShader == null || mesh.RenderMesh.Handle == nuint.Zero || indexCount == 0)
             return;
         // A palette shorter than the mesh's joints draws when it covers every joint the surface is
         // skinned by: a kit holding a prop of its own (bones after the body's) drawn with the
@@ -1125,6 +1191,7 @@ public static unsafe class Shapes3D
             p.Lit.Model = model;
             p.Lit.Tint = new Vector4(tint.R, tint.G, tint.B, tint.A);
             BakedLight3D.Apply(ref p.Lit, center);
+            if (_painting) p.Lit.Flash = Paint;
             Graphics.SetDrawParameters(p);
             Graphics.SetViewProjection(model * _viewProjection);
             Graphics.SetMesh(mesh.RenderMesh);
@@ -1339,7 +1406,7 @@ public static unsafe class Shapes3D
     // Box from a center and three half-axis vectors. Flat faces: 4 vertices per face.
     private static void AddBox(in Vector3 c, in Vector3 ax, in Vector3 ay, in Vector3 az, Color color, float emission)
     {
-        if (!_active || !Reserve(24, 36))
+        if (!Drawing || !Reserve(24, 36))
             return;
 
         // Faces outward: +X, -X, +Y, -Y, +Z, -Z, each as (normal axis, u axis, v axis) with
@@ -1382,6 +1449,7 @@ public static unsafe class Shapes3D
 
     private static void AddCorners(in Vector3 p0, in Vector3 p1, in Vector3 p2, in Vector3 p3, in Vector3 normal, Color color, float emission)
     {
+        if (_painting) (color, emission) = (PaintColor.WithAlpha(color.A), Flat);
         var rgba = new Vector4(color.R, color.G, color.B, color.A);
 
         var b = (uint)_vertexCount;

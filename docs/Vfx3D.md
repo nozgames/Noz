@@ -51,6 +51,19 @@ source model and baker `Vfx3DSource`, the surgical text edits `Vfx3DTextEdit`, t
 inspector's value model `Vfx3DFields`, the document), `src/NoZ.Editor.Graphics3D/Vfx/` (the editor). Tests:
 `tests/NoZ.Editor.Graphics3D.Tests/Vfx/Vfx3D*Tests.cs`.
 
+## I want ... -> this
+
+| I want it ... | Then |
+| --- | --- |
+| smaller near the eye, so that it never covers a player's view | `renderer { cameraFade near far }`: a silhouette shrinks from `far` metres down to nothing at `near`, anything else (a trail too) fades |
+| never before what one must follow (a player, a ball) | `renderer { yields #true }`, and the game says every frame what to keep clear: `VfxSystem3D.KeepClear(spheres)` |
+| larger for one play (for the one it happened to, say) | `VfxSystem3D.Play(effect, transform, tint, sizeScale)`; with the scale in the transform too, the whole effect |
+| in a colour given when it plays | `tint` of `Play` or `Burst`; an emitter with `renderer { tinted #false }` keeps its own |
+| on a body that moves | `VfxSystem3D.SetTransform(handle, ...)` every frame; `simulationSpace local` for what goes along with it |
+| in a wall's plane | `VfxSystem3D.PlayFacing(effect, point, normal)`, and the emitter `rotation 90 0 0` with `renderer { renderAlignment local }`: +Y is the normal, the shape lies across it |
+| many times a second | `VfxSystem3D.Hold` once, then `Burst` at each place |
+| judged from pictures and numbers | [Moments](#moments) |
+
 ## The file
 
 - A file is lines. A line is a **word**, then **values**, then optionally a `{ ... }` block of
@@ -101,8 +114,7 @@ emitter "name" {
   shape is the particle's one colour. It works in every billboard mode; `startSize3D` with
   `renderAlignment velocity` and `pivot 0 0.5 0` makes a ray or a flame that stands on its root.
   `hollow` opens the shape from the middle: a round of fire that goes out as a ring, a shock ring that
-  thins. Inside a ribbon or a trail `flat #true` is the same: one colour to a hard edge. All of the
-  game's effects are made of these ([the style](../vfx_style.md)).
+  thins. Inside a ribbon or a trail `flat #true` is the same: one colour to a hard edge.
 - `renderer { yields #true }` (the engine's own), for smoke: a particle that stands between the eye and a
   sphere the game keeps clear (`VfxSystem3D.KeepClear`, every frame: its players, say) is drawn no larger
   than what leaves the sphere free, at least a fifth of its size, and grows again as it drifts off. It
@@ -112,7 +124,8 @@ emitter "name" {
   soft across their width.
 - Our additions: `renderer { lit #true }` (lit by the level's sun, ambient and point lights;
   unsaid: on for `renderMode mesh`, off otherwise) and `renderer { cameraFade near far }`
-  (invisible nearer than `near` meters, solid beyond `far`).
+  (gone nearer than `near` meters, whole beyond `far`; between them a silhouette is drawn smaller, never half seen,
+  and everything else fades).
 - Soft particles: Unity turns them on in the project's quality settings and sets the fade on
   the material; ours is one renderer line per emitter, `softParticles near far` (meters: fully
   faded where the particle is `near` or less in front of what is behind it, solid from `far`).
@@ -551,6 +564,64 @@ VfxSystem3D.Shutdown();                                           // before grap
   start their sub-emitters on time, which keep their own bits); only their particles and trails
   aren't drawn. `Play` starts with none hidden; `CountDrawnParticles(handle)` counts what would
   be drawn. The editor's eye uses it; the game never sets it (one AND per emitter run a frame).
+
+## Moments
+
+A game says once, by name, what its effects are there to show: a goal, a shot, a landing. The engine then films each
+one (`src/NoZ.Diagnostics.Graphics3D`; a development build references it, a shipping build doesn't), always
+the same way: steps of a 60th of a second from a fixed seed, at most hidden behind other windows (`--background`).
+
+```csharp
+MomentFilm.Init(args, new MomentStage          // at the start, once; nothing without --moments
+{
+    Ready = () => Game.Playing,
+    Step = seconds => Game.FrameSeconds = seconds,      // the next frame is so long; 0: drawn, and nothing moves
+    Reset = seed => Game.ClearStage(seed),              // nothing left of the moment before
+    Moments = () =>
+    [
+        new Moment("landing")
+        {
+            SetUp = () => Game.Place(player: 3, new Vector3(0f, 4f, 0f)),
+            Play = () => Game.Drop(player: 3),
+            Cue = () => Game.Grounded(player: 3),       // the times count from here; without it from Play
+            Owner = () => 3,
+            Views = [new("own", Game.OwnEyes), new("12m", () => Game.LookFrom(new Vector3(12f, 1.7f, 0f)))],
+            Pictures = [0.05f, 0.2f, 0.4f],
+        },
+        new Moment("sparks") { Parts = [new(sparks, Matrix4x4.Identity)], Views = [new("near", Game.Near)] },
+    ],
+});
+```
+
+- A moment is a name (it names files), `Play` once or `During` before each step (or `Parts`: effects by themselves, moved,
+  delayed or burst), and at least one view. The rest has defaults: `src/NoZ.Diagnostics.Graphics3D/Moment.cs`. Name the
+  views by who sees it and from how far.
+- A clock in whole milliseconds takes `MomentFilm.StepMs` in `Step`. A game with worlds of effects of its own names them
+  in `Worlds`.
+- **What the game draws in code** is marked, or it counts as the scene:
+  - `using (Shapes3D.Effect()) DrawShockRing();` an effect: gone from the pictures without effects.
+  - `using (Shapes3D.Aid()) DrawBallRing();` inside such a scope, an aid to see: it stays as long as something is true
+    and is no effect, so it is in every picture and in no number. Outside one it needs no mark.
+  - `using (Shapes3D.Owner(number)) DrawPlayer(number);` whose the effect is, by the number the moment's `Owner` gives.
+  The scopes nest, allocate nothing, and are empty in a shipping build.
+
+`--moments <folder>` films all of them and quits; `--moments-of landing,hit_*` some; `--moments-fast` measures the kept
+pictures alone, for a look while an effect is made. A smaller `--window` is quicker still: the numbers are shares.
+For each picture: `<moment>-<view>-<ms>.png`, `-bare.png` without the effects, `-owner.png` with the owner painted
+magenta (and without effects). `facts.json`, a view of a moment:
+
+| Number | What it is |
+| --- | --- |
+| `largest`, `largest_at` | the most of the picture the effect changes (0 to 1), and when (s) |
+| `stands` | seconds at 70% of that or more |
+| `sum`, `seen_until` | its size over time (share x seconds); the last time it is seen |
+| `owner`, `times_owner`, `hides` | the owner's share; the effect's largest in owners; seconds that it covers half of them or more |
+| `white`, `middle` | of the effect, what is burnt to white; of the picture's middle ninth, what the effect covers |
+| `before` | what changes though nothing plays: above 0, the game doesn't stand still or the scene has effects of its own |
+
+A moment also has its particles (`peak`, `peak_at`, `gone`, `dropped`, each effect's plays), and `notes` says what makes
+a number worthless: a cue that never came, an owner that isn't in the picture, pools that were full. Judging is
+the game's: the engine has no limits.
 
 ## The editor
 

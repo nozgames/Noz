@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Diagnostics that need the 3D engine: the film of a game's moments (docs/Vfx3D.md). Apart from
+    NoZ.Diagnostics so that a 2D game's channel brings no 3D. A shipping build references neither.
+  -->
+  <PropertyGroup>
+    <!-- Native AOT: the trim and AOT analyzers run in every build (a game may publish native). -->
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <AssemblyName>NoZ.Diagnostics.Graphics3D</AssemblyName>
+    <RootNamespace>NoZ.Diagnostics</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NoZ.Diagnostics\NoZ.Diagnostics.csproj" />
+    <ProjectReference Include="..\NoZ.Graphics3D\NoZ.Graphics3D.csproj" />
+  </ItemGroup>
+
+</Project>

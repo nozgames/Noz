@@ -4,6 +4,7 @@
     <Project Path="src/NoZ.Cli/NoZ.Cli.csproj" />
     <Project Path="src/NoZ.D3D12/NoZ.D3D12.csproj" />
     <Project Path="src/NoZ.Diagnostics/NoZ.Diagnostics.csproj" />
+    <Project Path="src/NoZ.Diagnostics.Graphics3D/NoZ.Diagnostics.Graphics3D.csproj" />
     <Project Path="src/NoZ.Editor/NoZ.Editor.csproj" />
     <Project Path="src/NoZ.Editor.Graphics3D/NoZ.Editor.Graphics3D.csproj" />
     <Project Path="src/NoZ.Editor.Graphics3D.Anim/NoZ.Editor.Graphics3D.Anim.csproj" />

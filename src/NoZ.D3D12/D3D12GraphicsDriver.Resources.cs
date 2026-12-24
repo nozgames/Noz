@@ -2,6 +2,7 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 
+using System.Numerics;
 using System.Runtime.InteropServices;
 using static NoZ.Platform.D3D12.D3D12;
 
@@ -1176,6 +1177,18 @@ public unsafe partial class D3D12GraphicsDriver
     }
 #endif
 
+    private static void SwapRedAndBlue(Span<uint> pixels)
+    {
+        var i = 0;
+        for (; i <= pixels.Length - Vector<uint>.Count; i += Vector<uint>.Count)
+        {
+            var v = new Vector<uint>(pixels[i..]);
+            ((v & new Vector<uint>(0xFF00FF00)) | ((v >> 16) & new Vector<uint>(0xFF)) | ((v & new Vector<uint>(0xFF)) << 16)).CopyTo(pixels[i..]);
+        }
+        for (; i < pixels.Length; i++)
+            pixels[i] = (pixels[i] & 0xFF00FF00) | ((pixels[i] >> 16) & 0xFF) | ((pixels[i] & 0xFF) << 16);
+    }
+
     private void CompleteReadbacks(bool force)
     {
         if (_readbacks.Count == 0)
@@ -1212,12 +1225,11 @@ public unsafe partial class D3D12GraphicsDriver
             else
             {
                 var rowBytes = r.Width * r.BytesPerPixel;
-                var result = new byte[rowBytes * r.Height];
+                var result = GC.AllocateUninitializedArray<byte>(rowBytes * r.Height);
                 for (var y = 0; y < r.Height; y++)
                     Marshal.Copy((nint)(src + y * r.Pitch), result, y * rowBytes, rowBytes);
                 if (r.Bgra)
-                    for (var p = 0; p < result.Length; p += 4)
-                        (result[p], result[p + 2]) = (result[p + 2], result[p]);
+                    SwapRedAndBlue(MemoryMarshal.Cast<byte, uint>(result.AsSpan()));
                 r.Pixels!.SetResult(result);
             }
 

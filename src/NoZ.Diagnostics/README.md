@@ -25,5 +25,7 @@ nothing.
   none is still to come. `framestrip <dir> <count> <every ms> [delay ms]`
   (`FrameStrip.cs`: a game hands its command lines to `FrameStrip.TryCommand`) saves a run of frames, to see a
   motion that one picture hides. The command `frame` saves one.
+- **A film of the game's effects** (`--moments`): a project of its own, `src/NoZ.Diagnostics.Graphics3D`, as it needs the
+  3D engine: [docs/Vfx3D.md "Moments"](../../docs/Vfx3D.md#moments).
 - `JsonArray.AddNode` (`JsonArrayExtensions.cs`) adds to an array without the reflection that `Add(text)` needs
   (docs/Annotate.md "JSON without reflection").
