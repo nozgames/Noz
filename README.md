@@ -99,6 +99,8 @@ dotnet build NoZ.slnx
 dotnet test NoZ.slnx --no-build
 ```
 
+The benchmarks among the tests stay out; `NOZ_BENCH=1` runs them.
+
 The output goes to `artifacts/` (not in git). The engine uses no packages, the editor a few from NuGet
 (images, polygon clipping), which the build fetches by itself.
 
