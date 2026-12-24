@@ -19,7 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\NoZ.Engine\NoZ.Engine.csproj" />
-    <!-- The platform without a window (UI/). -->
+    <!-- NullPlatform: an application without a window (UI/, Platform/). -->
     <ProjectReference Include="..\..\src\NoZ.Cli\NoZ.Cli.csproj" />
     <ProjectReference Include="..\..\src\NoZ.Windows\NoZ.Windows.csproj" />
     <ProjectReference Include="..\..\src\NoZ.Diagnostics\NoZ.Diagnostics.csproj" />

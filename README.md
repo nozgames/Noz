@@ -77,6 +77,10 @@ is built apart. Namespaces don't follow the folders. A package's version is in `
   buffer, so text that changes every frame allocates nothing. `Font.Read` reads a font file without the registry, for tools and tests.
 - The gamepad: the menus' focus, and in play the sticks' maths, the rumble and the zones fitted to a pad:
   [docs/PadFocus.md](docs/PadFocus.md).
+- Full screen or a window (`src/NoZ.Engine/Platform/DisplayMode.cs`): the launch arguments, Alt+Enter,
+  the system's own button, the window's place once it rests. `Configure` before the window, `Init` with
+  what saves the player's choice, `Update` each frame, `Set` from the settings row; a `--background` run
+  stays a window.
 - Saved data (`src/NoZ.Engine/Platform/DesktopFiles.cs`): `SavePersistentData` returns false when
   nothing was saved. `ReadPersistentData` tells a missing file from one it can't read
   (`PersistentRead.Unreadable`, after a few quick retries on a busy file).
