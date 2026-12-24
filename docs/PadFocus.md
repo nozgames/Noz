@@ -33,3 +33,11 @@ A pressed on a `UI.TextInput` opens keys on the screen for it (`src/NoZ.Engine/U
 Checked by the game's `PadFocusTests`: a tree of plain widgets, laid out and given a pad's buttons, nothing drawn.
 
 Nothing here allocates but the text typed.
+
+## The pad in play
+
+Three pieces beside the focus, in `src/NoZ.Engine/Input`. The numbers and the words are the application's; none of them knows what a button does.
+
+- **A stick's reading** (`PadStick.cs`): `Shape` takes off a radial dead zone and leans the direction to the nearest axis, so that a push sideways stays straight; `Look` is the view's turn over a frame's time (a `PadTurn`: the curve, the speeds, the quick turn when held out sideways), the same a second at any frame rate; `AsKeys` is the move, full on the bigger axis at full tilt any way.
+- **The rumble** (`PadRumble.cs`): `Play(kind, rumble, now)` once when something happens, `Update(now, strength)` every frame, always: the motors get the strongest of what still runs. A `Rumble` is how strong each motor is, how long at full, when it is gone, how many times; `Rumble.Between` is one between two others. Each ends by itself; `Stop()` when it isn't play.
+- **Fitting the zones** (`PadFit.cs`): `Start`, then `Update` with the raw sticks each frame until it is true; `PadFit.State` says what to ask of the player (let go, roll them round) and how it ended, and `MoveDeadZone`, `LookDeadZone` and `OuterZone` are `Shape`'s.
