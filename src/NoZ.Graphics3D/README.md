@@ -1,6 +1,6 @@
 # Optional 3D runtime
 
-Reference `NoZ.Graphics3D.csproj` to opt in. It references only `NoZ.Engine`; the engine does not reference this project and excludes `ext/**` from its default items.
+Reference `NoZ.Graphics3D.csproj` to opt in. It references only `NoZ.Engine`; the engine does not reference this project and knows nothing of it.
 
 Types use the shared `NoZ` namespace but live in the optional `NoZ.Graphics3D` assembly. The extension provides:
 
@@ -22,7 +22,7 @@ Types use the shared `NoZ` namespace but live in the optional `NoZ.Graphics3D` a
 - `FootGround` (`FootGround.cs`): the ground under a foot, a short ray down: the level's drawn surfaces that face up (`Build` once a level load, with the collision contents a foot stands on), its collision, or the higher of both. `Probe` is what a game's foot placement asks.
 - `DrawnFeet<TDoing>` (`DrawnFeet.cs`): how far the feet slide as drawn, in the world, and joints that jump between two frames, for any body with up to four feet. `Note` each body after its last joint moved (the two ends of each sole, `FootKind.Paw` for an animal's), `TryCommand` for `footslide on|off|only <entity>|draw 1`, then `Worst`, `Pops`, `Recent`, `Trace`. `TDoing` is the game's own word for what a body was doing. `DrawnFeet.Entities` before the first use; `DrawnFeet.MinMs`, `PawMinMs` and `WindowMs` are settings. Which ends of a sole are given matters: a runner's heel never comes down, so the ball of the foot and the toes' tip see a run's contacts, the heel and the toe joint a walk's roll.
 - `GraphicsSwitches` (`GraphicsSwitches.cs`): what a settings page turns in the engine itself: shadows, MSAA, render scale, frame cap (`FrameCapMode`; Refresh follows the display the window is on). Their words for a settings file, `Apply` after a change, `Update` once a frame. Which is chosen, the presets and the saving are the game's.
-- `PostProcess3D.Ssao(camera, settings)` and `SsaoSettings` — depth-only ambient occlusion, blur and composition on the existing `NoZ.PostProcess` pipeline.
+- `PostProcess3D.RestoreSceneDepth()` — the opaque scene's depth beside the color a post-process pass has made, so that what is drawn next is tested against it (the authored effects do).
 
 The host owns materials, render passes and scene/gameplay organization. Enable depth on the pass and in the mesh shader, and restore the 2D camera before submitting UI. Mesh vertices use positions/normals/tangents/UV0/colors at shader locations 0–4, emission strength at 14, and packed UV1/UV2 at 15. Locations 5–13 remain available for instance data. The importer supplies emission (a `.mesh` part's `emission=`; zero otherwise). Dispose mesh assets before graphics shutdown.
 
@@ -38,7 +38,7 @@ reversed), or `Graphics3D.ReverseZ(projection)` for any 0..1 projection (orthogr
 `Camera3D` applies it after its oblique clip plane). `Graphics3D.NearPlane(projection)` reads the
 near distance back from either convention. Unprojecting: depth 1 is the near plane, 0 the far
 one (`Camera3D.ScreenPointToRay`); the sky is at depth 0, so a depth of 0 means "nothing drawn"
-(SSAO's sky test). The MSAA depth resolve keeps the nearest sample (the maximum). Shadow maps
+(as every shader that reads it knows). The MSAA depth resolve keeps the nearest sample (the maximum). Shadow maps
 are drawn reversed too (`Shadows3D` reverses each cascade's matrix for drawing only, and
 `lighting3d.hlsli` reads `1 - depth` so its comparisons are unchanged).
 
@@ -201,29 +201,9 @@ cbuffer globals : register(b0)
 
 The extension computes the normal matrix, including nonuniform scale. Core only copies opaque bytes via `Graphics.SetDrawParameters`, appending them to the existing 80-byte globals prefix. Parameters are snapshotted with each projection, deduplicated, and preserved through sorting and internal flushes. PushState/PopState also saves/restores them. Call `Graphics.ClearDrawParameters()` to stop supplying them. Blocks must be 16-byte aligned in size and at most 512 bytes; callers own the matching shader layout. `MaxGlobalSnapshots` bounds the snapshot count. Ordinary 2D shaders keep their existing layout and 80-byte uploads; driver buffers grow lazily only when extended data is used.
 
-## SSAO
+## SSAO from what moves
 
-Add this extension's `assets` directory to the host editor's `[source]` list. Its three HLSL shaders (`ssao`, `ssao_blur`, `ssao_composite`) use the ordinary Shader importer and keep their existing runtime names. Import them and load/reload/unload them through the host's usual asset manifest, just like the core post-process shaders. Do not keep duplicate copies of these shaders in the game's source assets.
-
-```csharp
-// One settings instance per view; it can be tuned independently.
-var settings = new SsaoSettings { Radius = 1.25f, Strength = 4.25f };
-
-// Inside the depth-enabled UI.Scene callback, after world geometry:
-PostProcess3D.Ssao(camera, settings);
-```
-
-Update the camera for the scene's render size first and enable `SceneStyle.Depth`. Both single-sample and MSAA scenes are supported by the Direct3D 12 driver: when a multisampled scene pass ends, the driver resolves its nearest depth sample (the maximum, reversed-Z) into the single-sample depth texture consumed by post-processing. Color resolves separately using normal MSAA coverage. No depth-resolve pass is needed for single-sample or depth-disabled rendering. SSAO returns false without starting any passes when disabled, outside a scene, without sampleable depth, or with missing shaders. Settings preserve the original algorithm and default tuning, including half-resolution AO and the grayscale debug view.
-
-The effect captures `PostProcess.CurrentColorTextureHandle` before its first blit and composites onto that input, preserving earlier effects. Depth still comes from the original scene. Core PostProcess only exposes the generic borrowed color handle; it has no dependency on SSAO or this extension. No separate pipeline, render-target pool or shader cache is introduced.
-
-Current renderer limitation: named custom uniforms are not snapshotted per draw. Settings instances are independent, but rendering different SSAO cameras/settings in the same deferred frame is not supported yet; later calls would overwrite the earlier call's uniforms. Use one SSAO view per frame until SSAO's named uniforms are migrated to draw-local parameters.
-
-Editor integration is provided separately by [NoZ.Editor.Graphics3D](../NoZ.Editor.Graphics3D/README.md). Referencing this runtime assembly does not register any editor documents or require an editor dependency.
-
-### SSAO from what moves
-
-`PostProcess3D.Ssao` above needs a `UI.Scene` and post-processing; a game that draws its 3D straight into the Scene pass uses `Ssao3D` (`Ssao3D.cs`, shaders `ssao3d`, `ssao_blur3d` and the debug view `ssao_apply3d`, each with its `.metal` twin). It is contact grounding, not general SSAO: only the draws made while `Ssao3D.Occluding` is on (the caller's characters, corpses and loose props) occlude, and the occlusion only scales the **ambient** light of what is round them. The level never occludes itself here (its contact darkening is its baked light), so with no occluder in view the picture is exactly as with it off.
+`Ssao3D` (`Ssao3D.cs`, shaders `ssao3d`, `ssao_blur3d` and the debug view `ssao_apply3d`, each with its `.metal` twin) is contact grounding, not general SSAO: only the draws made while `Ssao3D.Occluding` is on (the caller's characters, corpses and loose props) occlude, and the occlusion only scales the **ambient** light of what is round them. The level never occludes itself here (its contact darkening is its baked light), so with no occluder in view the picture is exactly as with it off.
 
 Ambient only, because the lit shaders read it. `lighting3d.hlsli` `env_ssao(SV_Position.xy)` (and its `.metali` twin) loads the occlusion at the pixel, and the shader multiplies `occ.x` by it: the factor that already scales the baked light, the probes and the environment's ambient (the capsule shadows' factor). The sun, point lights, emission and glow never see it. `lit3d` (binding 5), `lit3d_textured` and `lit3d_skinned` (binding 14) declare `ssao_texture` and `LIGHTING3D_SSAO`; `Shapes3D.BindSsao` binds `Ssao3D.Texture` there while it records, white otherwise; `env_ssao_on.x` (`Environment3DConstants.Ssao`, set by `Environment3D` from `Ssao3D.Active`) gates the read, so an editor or a draw without it reads 1.
 
@@ -872,7 +852,7 @@ default and the runtime API are in [docs/Vfx3D.md](../../docs/Vfx3D.md).**
 - `assets/shader/vfx3d.hlsl`: instanced particles and trail strips, unlit or lit with
   `lighting3d.hlsli` (environment, point lights), fogged and graded. Include this extension's
   assets directory in the editor sources so `vfx3d` and `restore_scene_depth` import. Before
-  drawing, VFX restore the opaque scene depth if post-processing replaced it (SSAO or water
+  drawing, VFX restore the opaque scene depth if post-processing replaced it (water
   compositing), so particles stay occluded.
 
 ```csharp
