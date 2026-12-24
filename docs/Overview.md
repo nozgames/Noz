@@ -83,6 +83,7 @@ Immediate-mode hierarchical UI built on `ElementTree`. Facade: `UI.cs`. Core: `E
 | `ElementTree.EditableText.cs` | TextBox/TextArea editable text widgets |
 | `UI.cs` | Public facade — delegates to ElementTree, manages camera, text buffer |
 | `UI.Draw.cs` | `DrawTexturedRect` helper, mesh flush (used by ElementTree) |
+| `HudStats.cs` | The stats a player can turn on, top left (FPS and ping; or where the frame went, the net and the player): a game hands in its style and numbers and adds rows of its own |
 
 - **Element types**: Widget, Size, Padding, Fill, Border, Margin, Row, Column, Flex, Align, Clip, Spacer, Opacity, Label, Image, EditableText, Popup, Cursor, Transform, Grid, Scene, Scrollable
 - **Layout**: Flexbox-inspired axis-independent layout. Size modes: Default, Percent, Fixed, Fit. Alignment: Min, Center, Max.

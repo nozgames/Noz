@@ -20,7 +20,7 @@ public ref struct TextLine
 
     public readonly ReadOnlySpan<char> Text => _buffer[.._length];
 
-    public void Add(ReadOnlySpan<char> s)
+    public void Add(scoped ReadOnlySpan<char> s)
     {
         var n = Math.Min(s.Length, _buffer.Length - _length);
         s[..n].CopyTo(_buffer[_length..]);
