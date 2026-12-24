@@ -1,0 +1,110 @@
+version 1
+anim fps=24 end=24 loop=#true
+bone mixamorig:LeftArm {
+    r 0 -107.184 14.157 -46.251
+}
+bone mixamorig:LeftForeArm {
+    r 0 14.348 1.831 -8.426
+}
+bone mixamorig:LeftHand {
+    r 0 -9.868 -26.424 -26.359
+}
+bone mixamorig:LeftHandIndex1 {
+    r 0 -15.486 -2.086 -15.255
+}
+bone mixamorig:LeftHandIndex2 {
+    r 0 -20.132 -1.516 -8.523
+}
+bone mixamorig:LeftHandIndex3 {
+    r 0 -20.132 -1.516 -8.523
+}
+bone mixamorig:LeftHandMiddle1 {
+    r 0 -16.323 -2.07 -14.362
+}
+bone mixamorig:LeftHandMiddle2 {
+    r 0 -21.069 -1.128 -6.061
+}
+bone mixamorig:LeftHandMiddle3 {
+    r 0 -21.069 -1.128 -6.061
+}
+bone mixamorig:LeftHandPinky1 {
+    r 0 -17.219 -2.022 -13.293
+}
+bone mixamorig:LeftHandPinky2 {
+    r 0 -21.305 0.987 5.245
+}
+bone mixamorig:LeftHandPinky3 {
+    r 0 -21.305 0.987 5.245
+}
+bone mixamorig:LeftHandRing1 {
+    r 0 -16.09 -2.077 -14.619
+}
+bone mixamorig:LeftHandRing2 {
+    r 0 -21.731 -0.629 -3.277
+}
+bone mixamorig:LeftHandRing3 {
+    r 0 -21.731 -0.629 -3.277
+}
+bone mixamorig:LeftHandThumb1 {
+    r 0 -9.057 -0.333 -4.204
+}
+bone mixamorig:LeftHandThumb2 {
+    r 0 -8.07 -0.414 -5.867
+}
+bone mixamorig:LeftHandThumb3 {
+    r 0 -8.07 -0.414 -5.867
+}
+bone mixamorig:RightArm {
+    r 0 -4.699 10.306 -6.828
+}
+bone mixamorig:RightForeArm {
+    r 0 -9.491 -1.786 10.478
+}
+bone mixamorig:RightHand {
+    r 0 -158.561 42.899 -144.147
+}
+bone mixamorig:RightHandIndex1 {
+    r 0 -8.436 1.503 20.171
+}
+bone mixamorig:RightHandIndex2 {
+    r 0 -18.225 1.919 11.921
+}
+bone mixamorig:RightHandIndex3 {
+    r 0 -18.225 1.919 11.921
+}
+bone mixamorig:RightHandMiddle1 {
+    r 0 -9.165 1.605 19.83
+}
+bone mixamorig:RightHandMiddle2 {
+    r 0 -20.307 1.457 8.124
+}
+bone mixamorig:RightHandMiddle3 {
+    r 0 -20.307 1.457 8.124
+}
+bone mixamorig:RightHandPinky1 {
+    r 0 -11.568 1.886 18.461
+}
+bone mixamorig:RightHandPinky2 {
+    r 0 -21.978 -0.181 -0.931
+}
+bone mixamorig:RightHandPinky3 {
+    r 0 -21.978 -0.181 -0.931
+}
+bone mixamorig:RightHandRing1 {
+    r 0 -10.85 1.812 18.911
+}
+bone mixamorig:RightHandRing2 {
+    r 0 -21.886 0.412 2.132
+}
+bone mixamorig:RightHandRing3 {
+    r 0 -21.886 0.412 2.132
+}
+bone mixamorig:RightHandThumb1 {
+    r 0 -9.898 -0.122 -1.411
+}
+bone mixamorig:RightHandThumb2 {
+    r 0 -8.186 0.409 5.705
+}
+bone mixamorig:RightHandThumb3 {
+    r 0 -8.186 0.409 5.705
+}

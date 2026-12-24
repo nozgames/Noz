@@ -1,0 +1,103 @@
+// A hard strike on something that breaks, +Y off the surface: a pale moment, a few flat rays and
+// sparks that fall.
+version 1
+previewRadius 1.5
+
+emitter "strike" {
+    position 0 0.03 0
+    duration 0.1
+    looping #false
+    maxParticles 1
+    startLifetime 0.07
+    startSpeed 0
+    startSize 0.34 .. 0.42
+    startRotation 0 .. 360
+    startColor "#F8E6B4"
+    emission { rateOverTime 0; burst { time 0; count 1 } }
+    shape { enabled #false }
+    sizeOverLifetime { size curve { key 0 1; key 0.4 0.9; key 1 0 } }
+    renderer {
+        silhouette octagon
+        maxParticleSize 4
+        sortingFudge -0.2
+    }
+}
+
+emitter "rays" {
+    duration 0.1
+    looping #false
+    maxParticles 5
+    startLifetime 0.13
+    startSpeed 0.2
+    startSize3D #true
+    startSize 0.11
+    startSizeY 0.5 .. 0.78
+    startColor "#EBAA50"
+    emission { rateOverTime 0; burst { time 0; count 5 } }
+    shape { angle 62; radius 0.002 }
+    sizeOverLifetime {
+        separateAxes #true
+        size curve { key 0 0.8; key 0.25 1; key 1 0 }
+        y curve { key 0 0.65; key 0.3 1; key 1 1.1 }
+    }
+    renderer {
+        silhouette diamond
+        renderAlignment velocity
+        pivot 0 0.5 0
+        maxParticleSize 4
+        sortingFudge 0.3
+    }
+}
+
+emitter "rays pale" {
+    duration 0.1
+    looping #false
+    maxParticles 3
+    startLifetime 0.11
+    startSpeed 0.2
+    startSize3D #true
+    startSize 0.07
+    startSizeY 0.35 .. 0.5
+    startColor "#F3D07C"
+    emission { rateOverTime 0; burst { time 0; count 3 } }
+    shape { angle 50; radius 0.002 }
+    sizeOverLifetime {
+        separateAxes #true
+        size curve { key 0 0.8; key 0.25 1; key 1 0 }
+        y curve { key 0 0.65; key 0.3 1; key 1 1.1 }
+    }
+    renderer {
+        silhouette diamond
+        renderAlignment velocity
+        pivot 0 0.5 0
+        maxParticleSize 4
+        sortingFudge 0.1
+    }
+}
+
+emitter "sparks" {
+    duration 0.1
+    looping #false
+    maxParticles 8
+    simulationSpace world
+    startLifetime 0.35 .. 0.6
+    startSpeed 4 .. 7.5
+    startSize 0.05 .. 0.075
+    startColor "#F3D07C"
+    gravityModifier 1.2
+    emission {
+        rateOverTime 0
+        burst { time 0; count 7 .. 8 }
+    }
+    shape { angle 56; radius 0.04 }
+    limitVelocityOverLifetime { speed 100; drag 1.2 }
+    sizeOverLifetime { size curve { key 0 1; key 0.55 0.8; key 1 0 } }
+    renderer {
+        renderMode stretchedBillboard
+        silhouette diamond
+        lengthScale 3
+        velocityScale 0.03
+        maxParticleSize 4
+        sortingFudge -0.05
+    }
+}

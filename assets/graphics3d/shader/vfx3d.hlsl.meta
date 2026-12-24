@@ -1,0 +1,10 @@
+[shader]
+blend = true
+depth = true
+depth_read_only = true
+
+[editor]
+position = (6.000000,-1.500000)
+collection = shaders
+export = true
+

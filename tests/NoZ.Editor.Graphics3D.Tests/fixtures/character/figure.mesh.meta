@@ -1,0 +1,8 @@
+[mesh]
+yaw = 180
+
+[editor]
+export = false
+collection = meshes
+position = (-14.500000,29.500000)
+

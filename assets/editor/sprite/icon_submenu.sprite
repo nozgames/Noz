@@ -1,0 +1,20 @@
+version 1
+path {
+    operation subtract
+    fill "#FFFFFF"
+    contour {
+        a 0.0625 -0.109375
+        a 0.171875 0
+        a 0.0625 0.109375
+        a -0.0078125 -0.0078125
+    }
+}
+path {
+    fill "#FFFFFF"
+    contour {
+        a 0.1015625 -0.1015625
+        a 0.203125 0
+        a 0.1015625 0.1015625
+        a 0.0078125 0.0078125
+    }
+}

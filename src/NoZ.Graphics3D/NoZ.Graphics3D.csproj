@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Native AOT: the trim and AOT analyzers run in every build (the game's docs/publish.md). -->
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <AssemblyName>NoZ.Graphics3D</AssemblyName>
+    <RootNamespace>NoZ</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NoZ.Engine\NoZ.Engine.csproj" />
+  </ItemGroup>
+</Project>

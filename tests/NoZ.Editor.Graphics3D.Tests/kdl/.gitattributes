@@ -1,0 +1,2 @@
+# The suite tests exact bytes (CRLF, CR, BOM): never convert line ends.
+* -text

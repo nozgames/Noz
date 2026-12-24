@@ -1,0 +1,7 @@
+[shader]
+depth = true
+
+[editor]
+collection = shaders
+export = true
+position = (20.500000,0.500000)

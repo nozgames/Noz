@@ -1,0 +1,9 @@
+[editor]
+position = (-8.750000,-9.250000)
+collection = icons
+
+[sprite]
+show_in_skeleton = false
+show_tiling = false
+show_skeleton_overlay = false
+

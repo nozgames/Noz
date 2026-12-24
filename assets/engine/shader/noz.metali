@@ -1,0 +1,64 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  Shared Metal Shading Language for NoZ shaders (the Metal driver, macOS): the .metal twin of
+//  noz.hlsli. Every X.hlsl has an X.metal beside it, written by hand to do exactly what the
+//  HLSL does; the editor stores it in the shader asset (includes inlined) and the Metal driver
+//  compiles it when the shader loads.
+//
+//  Bindings are the .hlsl's: the editor reads the NOZ_* declarations there, never here, so a
+//  .metal names the same numbers:
+//
+//    NOZ_UNIFORM(globals, 0)          constant Globals& globals [[buffer(0)]]
+//    NOZ_UNIFORM(name, b), the first  constant Name& name [[buffer(2)]]
+//      other one, and the second      ... [[buffer(3)]]
+//    NOZ_TEXTURE2D(name, b)           texture2d<float> name [[texture(b)]]
+//    NOZ_TEXTURE2D_ARRAY(name, b)     texture2d_array<float> name [[texture(b)]]
+//    NOZ_TEXTURE_DEPTH(name, b)       depth2d<float> name [[texture(b)]] (Depth32Float)
+//    NOZ_TEXTURE2D_UINT(name, b)      texture2d<uint> name [[texture(b)]] (R32UInt, read)
+//    NOZ_SAMPLER(name, b)             sampler name [[sampler(b)]]
+//    NOZ_SAMPLER_COMPARISON(name, b)  sampler name [[sampler(b)]] (compares GreaterEqual,
+//                                     bilinear, 0 outside the texture)
+//
+//  The functions are vs_main, fs_main and, reading a per-instance stream, vs_instanced. Vertex
+//  inputs are [[stage_in]] with [[attribute(location)]] for `: LOCn`.
+//
+//  Translating HLSL:
+//    - cbuffer packing: a float3 followed by a float shares 16 bytes in HLSL, but a Metal float3
+//      takes 16 alone: write packed_float3 (or float4) where the layouts would differ.
+//    - matrices: the same bytes mean the same matrix. mul(m, v) is m * v, mul(v, m) is v * m.
+//      But float3x3(a, b, c) makes rows in HLSL and columns in Metal, and m[i] is a row in HLSL
+//      and a column in Metal: transpose where a shader builds or indexes matrices.
+//    - Load(int3(x, y, 0)) is read(uint2(x, y)): reading outside a texture gives 0 in HLSL and
+//      anything in Metal, so clamp where a shader may read past the edge.
+//    - SV_Position.w in a fragment is w in HLSL and 1 / w in Metal ([[position]]).
+//    - lerp mix, frac fract, ddx dfdx, ddy dfdy, rcp 1.0 /, clip(x) discard_fragment where x < 0,
+//      atan2(y, x) and fmod are the same. nointerpolation is [[flat]].
+
+#ifndef NOZ_METALI
+#define NOZ_METALI
+
+#include <metal_stdlib>
+using namespace metal;
+
+// Bone texture layout (sprite/texture shaders):
+// - 128 texels wide (64 bones * 2 texels), one row per entity per frame
+// - texel 0: M11, M12, M31, _   texel 1: M21, M22, M32, _
+// - a bone index is row * 64 + local bone; row 0 bone 0 is the identity
+inline float2 noz_bone_transform(texture2d<float> bone_texture, int bone, float2 p)
+{
+    int row = bone / 64;
+    int texel = (bone % 64) * 2;
+    float4 t0 = bone_texture.read(uint2(texel, row));
+    float4 t1 = bone_texture.read(uint2(texel + 1, row));
+    return float2(t0.x, t0.y) * p.x + float2(t1.x, t1.y) * p.y + float2(t0.z, t1.z);
+}
+
+// HLSL's Texture2DArray.Sample takes the layer as a float, rounded to the nearest and clamped
+// to the array.
+inline uint noz_layer(texture2d_array<float> t, float layer)
+{
+    return uint(clamp(rint(layer), 0.0, float(t.get_array_size()) - 1.0));
+}
+
+#endif

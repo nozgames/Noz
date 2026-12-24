@@ -1,0 +1,68 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Native AOT: the trim and AOT analyzers run in every build (the game's docs/publish.md). -->
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <AssemblyName>NoZ.D3D12</AssemblyName>
+    <RootNamespace>NoZ.Platform.D3D12</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NoZ.Engine\NoZ.Engine.csproj" />
+  </ItemGroup>
+
+  <!-- The driver's own shaders (Shaders/*.hlsl) are compiled to DXIL with DXC's dxc.exe when
+       the driver builds, packed into the "NZDX" container the editor writes for shader assets
+       (vs_main, no instanced stage, fs_main), and embedded. Nothing is compiled at run time. -->
+  <PropertyGroup>
+    <DxcExe>$(NuGetPackageRoot)microsoft.direct3d.dxc\$(DxcVersion)\build\native\bin\x64\dxc.exe</DxcExe>
+    <DriverShaderDir>$(BaseIntermediateOutputPath)shaders\</DriverShaderDir>
+    <DxcArgs>-HV 2021 -O3 -Qstrip_debug -Qstrip_reflect -nologo</DxcArgs>
+  </PropertyGroup>
+
+  <!-- dxc.exe runs on Windows only: built elsewhere (the native AOT Mac build, made on the Mac),
+       the driver has no shaders of its own, and it never runs there. -->
+  <!-- An MCP build can run without the OS environment variable. Use the build host itself. -->
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+    <PackageDownload Include="Microsoft.Direct3D.DXC" Version="[$(DxcVersion)]" />
+    <DriverShader Include="Shaders\*.hlsl" />
+    <EmbeddedResource Include="@(DriverShader->'$(DriverShaderDir)%(Filename).nzdx')" LogicalName="NoZ.D3D12.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <UsingTask TaskName="PackDriverShader" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <VertexShader ParameterType="System.String" Required="true" />
+      <PixelShader ParameterType="System.String" Required="true" />
+      <Output ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var vs = File.ReadAllBytes(VertexShader);
+        var ps = File.ReadAllBytes(PixelShader);
+        using (var writer = new BinaryWriter(File.Create(Output)))
+        {
+            writer.Write(0x58445A4Eu);   // "NZDX"
+            writer.Write(1u);            // container version
+            writer.Write((uint)vs.Length); writer.Write(vs);
+            writer.Write(0u);            // no vs_instanced
+            writer.Write((uint)ps.Length); writer.Write(ps);
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="CompileDriverShaders" BeforeTargets="PrepareResources" Condition="$([MSBuild]::IsOSPlatform('Windows'))"
+          Inputs="@(DriverShader);$(MSBuildProjectFullPath)"
+          Outputs="@(DriverShader->'$(DriverShaderDir)%(Filename).nzdx')">
+    <Error Condition="!Exists('$(DxcExe)')" Text="DXC not found at $(DxcExe). Restore the project (the Microsoft.Direct3D.DXC package download)." />
+    <MakeDir Directories="$(DriverShaderDir)" />
+    <Exec Command="&quot;$(DxcExe)&quot; $(DxcArgs) -T vs_6_6 -E vs_main -Fo &quot;$(DriverShaderDir)%(DriverShader.Filename).vs.dxil&quot; &quot;%(DriverShader.FullPath)&quot;" />
+    <Exec Command="&quot;$(DxcExe)&quot; $(DxcArgs) -T ps_6_6 -E fs_main -Fo &quot;$(DriverShaderDir)%(DriverShader.Filename).ps.dxil&quot; &quot;%(DriverShader.FullPath)&quot;" />
+    <PackDriverShader VertexShader="$(DriverShaderDir)%(DriverShader.Filename).vs.dxil"
+                      PixelShader="$(DriverShaderDir)%(DriverShader.Filename).ps.dxil"
+                      Output="$(DriverShaderDir)%(DriverShader.Filename).nzdx" />
+  </Target>
+
+</Project>

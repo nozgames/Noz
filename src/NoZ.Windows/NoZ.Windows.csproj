@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The desktop platform for Windows: the window, its messages, the keyboard, the mouse
+       (raw input for relative mode), controllers (XInput), the clipboard, the cursor, and the
+       sound output (WASAPI), written against the system itself. No package of bindings and no
+       library beside the program: Win32.cs is every function it calls, each with arguments
+       that need no marshalling, and the window's procedure is a function pointer, so it is the
+       same under Native AOT. README.md says how it is used. -->
+  <PropertyGroup>
+    <!-- Native AOT: the trim and AOT analyzers run in every build (the game's docs/publish.md). -->
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <AssemblyName>NoZ.Windows</AssemblyName>
+    <RootNamespace>NoZ.Platform.Windows</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NoZ.Engine\NoZ.Engine.csproj" />
+  </ItemGroup>
+
+</Project>

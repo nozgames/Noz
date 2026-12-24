@@ -1,0 +1,45 @@
+version 1
+palette palette
+bones {
+    bone body { head 0 0 0; length 0.3 }
+    bone mag parent=body { head 0.04 0.1 0; length 0.08 }
+}
+props {
+    prop magazine "magazine.mesh" bone=mag
+}
+vertices {
+    v -0.03 0 -0.025 { w body 1 }
+    v 0.03 0 -0.025 { w body 1 }
+    v 0.03 0.3 -0.025 { w body 1 }
+    v -0.03 0.3 -0.025 { w body 1 }
+    v -0.03 0 0.025 { w body 1 }
+    v 0.03 0 0.025 { w body 1 }
+    v 0.03 0.3 0.025 { w body 1 }
+    v -0.03 0.3 0.025 { w body 1 }
+    v 0.03 0.08 -0.02 { w mag 1 }
+    v 0.045 0.08 -0.02 { w mag 1 }
+    v 0.045 0.13 -0.02 { w mag 1 }
+    v 0.03 0.13 -0.02 { w mag 1 }
+    v 0.03 0.08 0.02 { w mag 1 }
+    v 0.045 0.08 0.02 { w mag 1 }
+    v 0.045 0.13 0.02 { w mag 1 }
+    v 0.03 0.13 0.02 { w mag 1 }
+}
+faces {
+    f 0 3 2 1 gradient=metal_iron_dark
+    f 4 5 6 7 gradient=metal_iron_dark
+    f 0 1 5 4 gradient=metal_iron_dark
+    f 2 3 7 6 gradient=metal_iron_dark
+    f 1 2 6 5 gradient=metal_iron_dark
+    f 0 4 7 3 gradient=metal_iron_dark
+    f 8 11 10 9 gradient=metal_iron_dark
+    f 12 13 14 15 gradient=metal_iron_dark
+    f 8 9 13 12 gradient=metal_iron_dark
+    f 10 11 15 14 gradient=metal_iron_dark
+    f 9 10 14 13 gradient=metal_iron_dark
+    f 8 12 15 11 gradient=metal_iron_dark
+}
+sockets {
+    socket muzzle bone=body { position 0 0.3 0 }
+    socket grip { position 0.03 0.05 0 }
+}

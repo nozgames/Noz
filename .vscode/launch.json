@@ -1,0 +1,16 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Editor",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build editor",
+            "program": "${workspaceFolder}/artifacts/NoZ.Editor.Desktop/bin/Debug/net11.0/noz.dll",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "console": "internalConsole",
+            "stopAtEntry": false
+        }
+    ]
+}

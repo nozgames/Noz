@@ -1,0 +1,893 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  Shared 3D lighting for lit shaders, the Metal twin of lighting3d.hlsli (read that for what
+//  each part does; this is the same arithmetic, line for line).
+//
+//  HLSL reads its resources as globals; here they are parameters. A fragment function takes
+//
+//      constant Environment& environment [[buffer(2)]]     (the first named uniform, b2)
+//      texture2d<float> light_data [[texture(7)]]          (the .hlsl's binding numbers)
+//      depth2d<float> shadow_map [[texture(8)]]            (with LIGHTING3D_SHADOWS)
+//      sampler shadow_sampler [[sampler(9)]]
+//
+//  and passes them on: env_surface(environment, ...), point_lights(environment, light_data, ...),
+//  env_sun_shadow(environment, shadow_map, shadow_sampler, ...). Field names are the HLSL
+//  cbuffer's, so `env_x` there is `E.env_x` here. A receiver of the characters' contact shadows
+//  (LIGHTING3D_CAPSULES) also takes `constant Capsules& capsules [[buffer(3)]]` (the second named
+//  uniform, b3) and passes it to env_capsule_occlusion. A receiver of the screen-space occlusion
+//  (LIGHTING3D_SSAO) takes `texture2d<float> ssao_texture [[texture(n)]]` and passes it to env_ssao.
+
+#ifndef NOZ_LIGHTING3D_METALI
+#define NOZ_LIGHTING3D_METALI
+
+#include "noz.metali"
+
+struct Environment
+{
+    float4 env_sun_direction;   // xyz: direction the sun's light travels; w: 1 = environment active
+    float4 env_sun_color;       // rgb: color * intensity; w: 1 = fog on
+    float4 env_ambient_up;      // rgb; w: sky zenith curve
+    float4 env_ambient_down;    // rgb; w: cos of the sun disc radius
+    float4 env_sky_zenith;      // rgb; w: sun glow
+    float4 env_sky_horizon;     // rgb; w: saturation
+    float4 env_sky_ground;      // rgb; w: fog sun scatter
+    float4 env_fog_color;       // rgb; w: distance fog density (1/m)
+    float4 env_fog;             // x: start (m), y: height fog density, z: height fog base (y), w: height falloff
+    float4 env_grade;           // rgb: tint * exposure; w: 1 = sky on
+    float4 env_camera;          // xyz: camera position; w: time (s)
+    float4 env_clusters;        // x: tiles x, y: tiles y, z: slices, w: light count
+    float4 env_cluster_depth;   // x: cluster near (m), y: slice scale, z: max lights per pixel, w: grade contrast
+    float4x4 env_view_projection;
+    float4 env_cloud_color;     // rgb: sunlit clouds; w: coverage
+    float4 env_cloud_shade;     // rgb: shaded clouds; w: scale
+    float4x4 env_shadow_matrix[4];  // world -> each cascade's light clip (Shadows3D)
+    float4 env_shadow;          // x: strength (0 = no shadows), y: distance (view depth, m), z: cascade blend band, w: cascade resolution
+    float4 env_shadow_splits;   // far view depth of cascades 0..3
+    float4 env_shadow_cascade[4];   // x: texel (m), y: depth range (m), z: normal offset (m), w: depth bias (depth units)
+    float4 env_shadow_filter;   // x: smallest penumbra (m), y: largest (m), z: penumbra per meter of blocker distance, w: 1 / atlas width
+    float4 env_shadow_tile[4]; // where each cascade, or each tile of the static scene's map, lies in its atlas: xy: first texel, z: texels a side, w: 1 / atlas height
+    float4 env_shadow_static;  // x: 1 = the static scene's fixed map (Shadows3D.Static.cs; 0 = cascades), y: texels a pixel covers before the coarser tile, z: smallest filter half width (texels), w: width of the blend at a tile's edge (texels)
+    uint4 env_shadow_live[4];  // a bit for each of 16 x 16 cells of a tile that the live map holds anything in: [0..1] tiles 0 and 1, [2..3] tile 2
+    float4 env_shade_tone;      // rgb: shadow tone (split-tone target); w: shade desaturation
+    float4 env_tone;            // x: split-tone amount, y: share of a level lamp's colour cast characters lose (point_lights), z: tonemap knee, w: 1 = hue-preserving tonemap
+    float4 env_sky_look;        // x: sky mid desaturation, y: sun disc tint, z: share of the ambient's and the sun's colour cast that models lose (env_own_colours), w: how much of the pale band over the horizon is left out
+    // The rim on characters and held weapons (Environment3D.Rim*; zero = off):
+    float4 env_rim;             // x: rim strength (0 = off), y: rim width (fresnel), z: rim floor (away from the backlight), w: unused
+    // Screen-space occlusion from what moves (Ssao3D):
+    float4 env_ssao_on;         // x: 1 = screen-space occlusion this frame (env_ssao), yzw: unused
+    // Characters in sun shadow (Environment3D.ShadeForm*; zero = off):
+    float4 env_shade_form;      // x: strength of the shade light (0 = off), y: its lift toward straight up, z: warmth, w: reach (m) when a draw gives none
+    // The sun in the air (SunShafts3D; zero = off):
+    float4 env_shafts;          // rgb: their light; w: how far they reach (m), 0 = off
+    float4 env_shafts_look;     // x: haze a metre of sun, y: metres of shade before a sunny stretch that show half of it, z: how much they gather toward the sun, w: what that is where the view turns away from it (none from there)
+    float4 env_sky_low;         // rgb: the last light low in the sky (0 = none); w: where, radians round Y from -Z to -X
+    float4 env_sky_low_look;    // x: how high it reaches (the sine of the angle), y: how much of it falls on the level above Shapes3D.LevelUpper and on the crowd, z: 1 = grain on the sky
+    // The palette's materials (Materials3D; zero = off):
+    float4 env_material_on;     // x: the sun's and the lamps' shine (0 off), yz: free, w: 1 = facets drawn as ids
+    float4 env_material_shape;  // x: highlight power at tight 0, y: at tight 1, z: columns of the palette's gradients, w: its rows
+    uint4 env_materials[32];    // a slot's material, shine | metal << 8 | tight << 16, four slots a uint4 (MATERIAL_SLOTS)
+};
+
+#define LIGHT_TEXTURE_WIDTH 1024u
+#define LIGHT_CLUSTER_ROW 1u
+#define LIGHT_INDEX_ROW 3u
+// Wrapped diffuse for point lights: softer, rounder pools that suit the flat-color art.
+#define LIGHT_WRAP 0.3
+
+static bool env_active(constant Environment& E)
+{
+    return E.env_sun_direction.w > 0.5;
+}
+
+static float2 env_low_from(constant Environment& E)
+{
+    return float2(-sin(E.env_sky_low.w), -cos(E.env_sky_low.w));
+}
+
+static float3 env_low_light(constant Environment& E, float2 facing)
+{
+    return E.env_sky_low.rgb * (E.env_sky_low_look.y * saturate(dot(facing, env_low_from(E))));
+}
+
+static float3 env_ambient(constant Environment& E, float3 n)
+{
+    return mix(E.env_ambient_down.rgb, E.env_ambient_up.rgb, n.y * 0.5 + 0.5);
+}
+
+// A model keeps its own colours in a place whose light has one (lighting3d.hlsli env_own_colours).
+static float3 env_own_colours(constant Environment& E, float3 light)
+{
+    float white = dot(light, float3(1.0, 1.0, 1.0) / 3.0);
+    return mix(light, float3(white, white, white), E.env_sky_look.z);
+}
+
+static float3 env_sun(constant Environment& E, float3 n)
+{
+    return E.env_sun_color.rgb * saturate(dot(n, -E.env_sun_direction.xyz));
+}
+
+// Baked light (docs/BakedLight.md) in place of the environment's two ambient colours: the
+// level's own surfaces read it from textures (lit3d), everything else has it in its draw's
+// parameters, from the probes round its middle (BakedLight3D): the light from six sides, and how
+// much of each lamp channel gets there (point_lights).
+struct BakedProbe
+{
+    bool on;        // this draw has it
+    float3 key;     // the light from the side the shade form comes from (env_surface_shade_ao)
+};
+
+// Six sides by the normal's share of each (an ambient cube).
+static float3 baked_cube(float3 n, float4 xp, float4 xn, float4 yp, float4 yn, float4 zp, float4 zn)
+{
+    float3 n2 = n * n;
+    return (n.x < 0.0 ? xn.rgb : xp.rgb) * n2.x + (n.y < 0.0 ? yn.rgb : yp.rgb) * n2.y + (n.z < 0.0 ? zn.rgb : zp.rgb) * n2.z;
+}
+
+// What a thing in the shade has from its brightest sides: the middle of the cube's light from
+// the sun's side lifted toward the sky, warmed as the shade form is, the luminance kept.
+static float3 baked_key(constant Environment& E, float4 xp, float4 xn, float4 yp, float4 yn, float4 zp, float4 zn)
+{
+    float3 d = normalize(mix(-E.env_sun_direction.xyz, float3(0.0, 1.0, 0.0), E.env_shade_form.y));
+    float3 light = baked_cube(d, xp, xn, yp, yn, zp, zn);
+    float3 warm = E.env_sun_color.rgb / max(dot(E.env_sun_color.rgb, float3(0.2126, 0.7152, 0.0722)), 1e-3);
+    return light * mix(float3(1.0, 1.0, 1.0), warm, E.env_shade_form.z);
+}
+
+// The shade's base (lighting3d.hlsli env_shade_base): the level's shade desaturation.
+static float3 env_shade_base(constant Environment& E, float3 base, float draw_rim)
+{
+    float luma = dot(base, float3(0.2126, 0.7152, 0.0722));
+    return mix(base, float3(luma, luma, luma), E.env_shade_tone.w);
+}
+
+// Rim (lighting3d.hlsli env_rim_light): continuous, the pixel moves toward its fully sunlit
+// colour where the surface grazes the view, strongest backlit. A draw_rim above 1: a pale edge too.
+#define RIM_PALE_NEAR 0.3
+#define RIM_PALE_FAR 0.75
+#define RIM_PALE_REACH 60.0
+static float3 env_rim_light(constant Environment& E, float3 lit, float3 base, float3 n, float3 world_position, float draw_rim, float3 shade)
+{
+    if (draw_rim <= 0.0 || E.env_rim.x <= 0.0)
+        return lit;
+    float3 to_camera = E.env_camera.xyz - world_position;
+    float3 v = to_camera * rsqrt(max(dot(to_camera, to_camera), 1e-8));
+    float fresnel = 1.0 - saturate(dot(n, v));
+    float rim = smoothstep(1.0 - E.env_rim.y, 1.0, fresnel);
+    float backlight = saturate(dot(-v, -E.env_sun_direction.xyz));
+    float mask = mix(E.env_rim.z, 1.0, backlight);
+    float3 target = env_shade_base(E, base, draw_rim) * shade + base * env_own_colours(E, E.env_sun_color.rgb);
+    lit = mix(lit, max(lit, target), saturate(rim * mask * E.env_rim.x * min(draw_rim, 1.0)));
+    float lift = draw_rim - 1.0;
+    if (lift <= 0.0)
+        return lit;
+    // The pale edge: the draw's own colour made lighter, whichever way the light comes. A far body's edge is
+    // thinner than a pixel, so it reaches further in there.
+    float inward = mix(RIM_PALE_NEAR, RIM_PALE_FAR, saturate(length(to_camera) / RIM_PALE_REACH));
+    float3 pale = mix(target, float3(1.0, 1.0, 1.0), E.env_rim.w);
+    return mix(lit, max(lit, pale), smoothstep(1.0 - inward, 1.0, fresnel) * saturate(lift));
+}
+
+static float3 env_surface_ao(constant Environment& E, float3 base, float3 n, float sun_shadow, float2 occ, float draw_rim, float3 shade)
+{
+    float sun = saturate(dot(n, -E.env_sun_direction.xyz)) * sun_shadow;
+    return env_shade_base(E, base, draw_rim) * shade * occ.x + base * E.env_sun_color.rgb * sun * occ.y;
+}
+
+static float3 env_surface(constant Environment& E, float3 base, float3 n, float sun_shadow, float draw_rim = 0.0)
+{
+    return env_surface_ao(E, base, n, sun_shadow, float2(1.0, 1.0), draw_rim, env_ambient(E, n));
+}
+
+// The mean over a body of the shade form's light (key), taken back from the light it is made of.
+#define SHADE_FORM_MEAN 0.3
+// A character's light with the shade light where it stands in the sun's shadow (lighting3d.hlsli
+// env_surface_shade_ao). Uniform control flow.
+static float3 env_surface_shade_ao(constant Environment& E, float3 base, float3 n, float sun_shadow, float2 occ, float draw_rim, float shaded, float3 shade, BakedProbe probe)
+{
+    float sun = saturate(dot(n, -E.env_sun_direction.xyz)) * sun_shadow;
+    float3 key_dir = normalize(mix(-E.env_sun_direction.xyz, float3(0.0, 1.0, 0.0), E.env_shade_form.y));
+    float key = saturate(dot(n, key_dir));
+    float amount = E.env_shade_form.x * shaded * saturate(1.0 - sun);
+    float3 sun_color = env_own_colours(E, E.env_sun_color.rgb);
+    float3 key_color = mix(env_own_colours(E, E.env_ambient_up.rgb), sun_color, E.env_shade_form.z);
+    if (probe.on)
+    {
+        // The probes say what light there is here: the form is made of it, not added to it.
+        key_color = probe.key;
+        shade *= 1.0 - SHADE_FORM_MEAN * amount;
+    }
+    float3 rgb = env_shade_base(E, base, draw_rim) * shade * occ.x + base * sun_color * sun * occ.y;
+    return rgb + base * key_color * (key * amount * occ.y);
+}
+
+#ifdef LIGHTING3D_SHADOWS
+
+#define SHADOW_CASCADES 4u
+
+// Integral of a unit tent over [-1, t] (t clamped to -1 .. 1).
+static float shadow_tent_cdf(float t)
+{
+    t = clamp(t, -1.0, 1.0);
+    return t < 0.0 ? 0.5 * (1.0 + t) * (1.0 + t) : 1.0 - 0.5 * (1.0 - t) * (1.0 - t);
+}
+
+// 1 lit .. 0 in shadow, from cascade c, or tile c of the fixed map. dpdx, dpdy: screen derivatives
+// of the world position.
+static float shadow_cascade(constant Environment& E, depth2d<float> map, depth2d<float> base_map, sampler point_sampler,
+                            uint c, float3 world_position, float3 n, float ndl, float3 dpdx, float3 dpdy)
+{
+    float4 cascade = E.env_shadow_cascade[c];     // texel (m), depth range (m), normal offset (m), depth bias
+    float4x4 light = E.env_shadow_matrix[c];
+    float4 tile = E.env_shadow_tile[c];
+    float res = tile.z;
+
+    float3 p = world_position + n * (cascade.z * (0.5 + sqrt(saturate(1.0 - ndl * ndl))));
+    float3 s = (light * float4(p, 1.0)).xyz;
+    float2 tc = float2(s.x * 0.5 + 0.5, 0.5 - s.y * 0.5) * res - 0.5;     // texel centers at integers
+    float z0 = s.z - cascade.w;
+
+    // Receiver plane: depth change per texel of offset in the map.
+    float3 sx = (light * float4(dpdx, 0.0)).xyz;
+    float3 sy = (light * float4(dpdy, 0.0)).xyz;
+    float2 ux = float2(sx.x, -sx.y) * (0.5 * res);
+    float2 uy = float2(sy.x, -sy.y) * (0.5 * res);
+    float det = ux.x * uy.y - ux.y * uy.x;
+    float2 slope = abs(det) > 1e-8 ? float2(sx.z * uy.y - ux.y * sy.z, ux.x * sy.z - uy.x * sx.z) / det : float2(0.0, 0.0);
+    // At most a 76 degree slope (tan 4): steeper, and the sun barely lights the surface anyway.
+    // In the fixed map 86 degrees: its texels are small enough for what is cast on such a wall to show.
+    float max_slope = (E.env_shadow_static.x > 0.0 ? 14.0 : 4.0) * cascade.x / cascade.y;
+    float slope_len = length(slope);
+    if (slope_len > max_slope)
+        slope *= max_slope / slope_len;
+
+    // The 8 x 8 block of texels base .. base + 7 (cell k's center is k texels from base).
+    float2 base = floor(tc) - 3.0;
+    float2 off = base - tc;                     // offset of cell 0's center from the pixel (texels)
+    float2 origin = tile.xy + base + 1.0;
+    float2 atlas = float2(E.env_shadow_filter.w, tile.w);
+
+    float zx[8];
+    float zy[8];
+    for (uint k = 0; k < 8; k++)
+    {
+        zx[k] = slope.x * (off.x + float(k));
+        zy[k] = slope.y * (off.y + float(k));
+    }
+
+    // Depths, in cell order: d[j * 4 + i] holds cells (2i, 2j) w, (2i+1, 2j) z, (2i, 2j+1) x, (2i+1, 2j+1) y.
+    // The map is reversed-Z like every depth target (Shadows3D); 1 - depth is the standard 0..1
+    // depth of env_shadow_matrix that everything here compares with.
+    // shadow_base is the map that is always read: the fixed one, or the cascades'. The fixed map
+    // and the live one match texel for texel, so the nearer of the two counts (reversed: the
+    // larger); the live one is read only in the cells something was drawn in (none with cascades),
+    // gather by gather: two whole blocks of depths at once cost every lit pixel registers.
+    uint2 cell = uint2(saturate(tc / res) * 15.999);
+    uint bit = cell.y * 16u + cell.x;
+    bool moving = ((E.env_shadow_live[(c < 2u ? 0u : 2u) + (bit >> 7)][(bit >> 5) & 3u] >> (bit & 31u)) & 1u) != 0u;
+    float4 d[16];
+    for (uint g = 0; g < 16; g++)
+    {
+        float2 at = (origin + float2(float(g & 3u) * 2.0, float(g >> 2) * 2.0)) * atlas;
+        float4 depth = base_map.gather(point_sampler, at);
+        if (moving)
+            depth = max(depth, map.gather(point_sampler, at));
+        d[g] = 1.0 - depth;
+    }
+
+    // Blocker search over the block (tent of half width 3.5 texels).
+    float wx[8];
+    float wy[8];
+    float prev_x = shadow_tent_cdf((off.x - 0.5) / 3.5);
+    float prev_y = shadow_tent_cdf((off.y - 0.5) / 3.5);
+    for (uint k2 = 0; k2 < 8; k2++)
+    {
+        float nx = shadow_tent_cdf((off.x + float(k2) + 0.5) / 3.5);
+        float ny = shadow_tent_cdf((off.y + float(k2) + 0.5) / 3.5);
+        wx[k2] = nx - prev_x;
+        wy[k2] = ny - prev_y;
+        prev_x = nx;
+        prev_y = ny;
+    }
+    float blocked = 0.0;
+    float blocker_distance = 0.0;
+    for (uint b = 0; b < 16; b++)
+    {
+        uint i0 = (b & 3u) * 2u;
+        uint j0 = (b >> 2) * 2u;
+        float4 z = z0 + float4(zx[i0] + zy[j0 + 1], zx[i0 + 1] + zy[j0 + 1], zx[i0 + 1] + zy[j0], zx[i0] + zy[j0]);
+        float4 w = float4(wx[i0] * wy[j0 + 1], wx[i0 + 1] * wy[j0 + 1], wx[i0 + 1] * wy[j0], wx[i0] * wy[j0]);
+        float4 wb = w * (1.0 - step(z, d[b]));
+        blocked += dot(wb, float4(1.0));
+        blocker_distance += dot(wb, z - d[b]);
+    }
+    if (blocked < 1e-4)
+        return 1.0;
+    if (blocked > 0.9999)
+        return 0.0;
+
+    float meters = blocker_distance / blocked * cascade.y;
+    float width = clamp(E.env_shadow_filter.x + meters * E.env_shadow_filter.z, E.env_shadow_filter.x, E.env_shadow_filter.y);
+    // At least E.env_shadow_static.z texels each side (Shadows3D.MinFilterTexels): coarser maps more,
+    // so their texel steps stay blurred instead of showing as blocks.
+    float h = clamp(0.5 * width / cascade.x, E.env_shadow_static.z, 3.5);
+    float2 hh = float2(h, h);
+    if (E.env_shadow_static.x > 0.0)
+    {
+        // A pixel that covers more than that is filtered over what it covers. On a surface the sun
+        // only grazes a texel is drawn out into a long stripe, so its steps show as teeth along a
+        // straight edge unless the filter is wider.
+        float least = max(h, mix(2.5, 1.0, saturate(ndl * 2.5 - 0.875)));
+        hh = clamp(max(max(hh, least), 0.5 * (abs(ux) + abs(uy))), h, 3.5);
+    }
+
+    prev_x = shadow_tent_cdf((off.x - 0.5) / hh.x);
+    prev_y = shadow_tent_cdf((off.y - 0.5) / hh.y);
+    for (uint k3 = 0; k3 < 8; k3++)
+    {
+        float nx = shadow_tent_cdf((off.x + float(k3) + 0.5) / hh.x);
+        float ny = shadow_tent_cdf((off.y + float(k3) + 0.5) / hh.y);
+        wx[k3] = nx - prev_x;
+        wy[k3] = ny - prev_y;
+        prev_x = nx;
+        prev_y = ny;
+    }
+    float lit = 0.0;
+    for (uint f = 0; f < 16; f++)
+    {
+        uint i0 = (f & 3u) * 2u;
+        uint j0 = (f >> 2) * 2u;
+        float4 z = z0 + float4(zx[i0] + zy[j0 + 1], zx[i0 + 1] + zy[j0 + 1], zx[i0 + 1] + zy[j0], zx[i0] + zy[j0]);
+        float4 w = float4(wx[i0] * wy[j0 + 1], wx[i0 + 1] * wy[j0 + 1], wx[i0 + 1] * wy[j0], wx[i0] * wy[j0]);
+        lit += dot(w, step(z, d[f]));
+    }
+    return saturate(lit);
+}
+
+// How much of the sun reaches a surface: 1 .. 0 (the environment's strength applied). Call it
+// in uniform control flow (it takes screen derivatives).
+static float env_sun_shadow(constant Environment& E, depth2d<float> shadow_map, depth2d<float> shadow_base, sampler shadow_sampler,
+                            float3 world_position, float3 n)
+{
+    float3 dpdx = dfdx(world_position);
+    float3 dpdy = dfdy(world_position);
+    if (E.env_shadow.x <= 0.0)
+        return 1.0;
+    float ndl = dot(n, -E.env_sun_direction.xyz);
+    if (ndl <= 0.0)
+        return 1.0;     // facing away: no sun to shadow
+    // One map nearly everywhere, and a second one blended in where one gives way to the next.
+    uint first = 0;
+    uint second = 1;
+    float t = 0.0;      // how much of the second
+    float there = 1.0;  // how much of both; the rest is lit
+    if (E.env_shadow_static.x > 0.0)
+    {
+        // The room's tile where the pixel lies in it, the whole level's outside.
+        float3 p = (E.env_shadow_matrix[0] * float4(world_position, 1.0)).xyz;
+        float2 edge = (0.5 - 0.5 * abs(p.xy)) * E.env_shadow_tile[0].z - 8.0;
+        float room = saturate(min(edge.x, edge.y) / E.env_shadow_static.w);
+        // Its coarser twin where the pixel covers many texels.
+        float2 px = (E.env_shadow_matrix[0] * float4(dpdx, 0.0)).xy;
+        float2 py = (E.env_shadow_matrix[0] * float4(dpdy, 0.0)).xy;
+        float covers = sqrt(max(dot(px, px), dot(py, py))) * 0.5 * E.env_shadow_tile[0].z;
+        float coarser = saturate(covers / E.env_shadow_static.y * 5.0 - 4.0);
+        first = coarser < 1.0 ? 0u : 1u;
+        t = coarser < 1.0 ? coarser : 0.0;
+        if (room < 1.0)
+        {
+            first = coarser < 0.5 ? 0u : 1u;
+            second = 2u;
+            t = 1.0 - room;
+        }
+        // Outside the whole level's tile nothing can be in shadow (ShadowSceneFit.ShadowedArea).
+        if (room <= 0.0)
+        {
+            float3 q = (E.env_shadow_matrix[2] * float4(world_position, 1.0)).xyz;
+            float2 inside = (0.5 - 0.5 * abs(q.xy)) * E.env_shadow_tile[2].z - 8.0;
+            if (min(inside.x, inside.y) <= 0.0)
+                return 1.0;
+            first = 2u;
+            t = 0.0;
+        }
+    }
+    else
+    {
+        float d = (E.env_view_projection * float4(world_position, 1.0)).w;
+        float distance = E.env_shadow.y;
+        if (d >= distance)
+            return 1.0;
+
+        // The first cascade that reaches d; near its far end, blend into the next one.
+        for (uint i = 0; i < SHADOW_CASCADES - 1; i++)
+            first += d >= E.env_shadow_splits[i] ? 1u : 0u;
+        if (first < SHADOW_CASCADES - 1)
+        {
+            float far = E.env_shadow_splits[first];
+            float near = first > 0 ? E.env_shadow_splits[first - 1] : 0.0;
+            float band = E.env_shadow.z * (far - near);
+            t = saturate((d - (far - band)) / max(band, 1e-3));
+            second = first + 1;
+        }
+        there = 1.0 - saturate((d - distance * 0.85) / (distance * 0.15));
+    }
+    float s = shadow_cascade(E, shadow_map, shadow_base, shadow_sampler, first, world_position, n, ndl, dpdx, dpdy);
+    if (t > 0.0)
+        s = mix(s, shadow_cascade(E, shadow_map, shadow_base, shadow_sampler, second, world_position, n, ndl, dpdx, dpdy), t);
+    s = mix(1.0, s, there);
+    return mix(1.0, s, E.env_shadow.x);
+}
+
+// Whether the sun reaches a point in open air (lighting3d.hlsli env_sun_visible_at): one 2 x 2
+// gather, bilinear. No derivatives.
+static float env_sun_visible_at(constant Environment& E, depth2d<float> shadow_map, depth2d<float> shadow_base, sampler shadow_sampler, float3 p)
+{
+    if (E.env_shadow.x <= 0.0)
+        return 1.0;
+    float d = (E.env_view_projection * float4(p, 1.0)).w;
+    float distance = E.env_shadow.y;
+    bool fixed_map = E.env_shadow_static.x > 0.0;
+    if (!fixed_map && (d <= 0.0 || d >= distance))
+        return 1.0;
+    uint c = 0;
+    for (uint i = 0; i < SHADOW_CASCADES - 1; i++)
+        c += d >= E.env_shadow_splits[i] ? 1u : 0u;
+    if (fixed_map)
+    {
+        float3 q = (E.env_shadow_matrix[0] * float4(p, 1.0)).xyz;
+        c = max(abs(q.x), abs(q.y)) < 0.99 ? 0u : 2u;
+    }
+    float4 tile = E.env_shadow_tile[c];
+    float res = tile.z;
+    float3 s = (E.env_shadow_matrix[c] * float4(p, 1.0)).xyz;
+    float2 tc = float2(s.x * 0.5 + 0.5, 0.5 - s.y * 0.5) * res - 0.5;
+    float2 base = floor(tc);
+    if (base.x < 0.0 || base.y < 0.0 || base.x >= res - 1.0 || base.y >= res - 1.0)
+        return 1.0;
+    float2 f = tc - base;
+    float2 atlas = float2(E.env_shadow_filter.w, tile.w);
+    // Texels (base, base + 1): w (0, 0), z (1, 0), x (0, 1), y (1, 1) (shadow_cascade's order).
+    float2 at = (tile.xy + base + 1.0) * atlas;
+    float4 depth = shadow_base.gather(shadow_sampler, at);
+    if (fixed_map)
+        depth = max(depth, shadow_map.gather(shadow_sampler, at));
+    depth = 1.0 - depth;
+    float4 lit = step(float4(s.z - E.env_shadow_cascade[c].w), depth);
+    float v = dot(lit, float4((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y)));
+    if (!fixed_map)
+        v = mix(v, 1.0, saturate((d - distance * 0.85) / (distance * 0.15)));
+    return mix(1.0, v, E.env_shadow.x);
+}
+
+// How far a character's draw stands in the sun's shadow (lighting3d.hlsli env_character_shade).
+static float env_character_shade(constant Environment& E, depth2d<float> shadow_map, depth2d<float> shadow_base, sampler shadow_sampler,
+                                 float3 world_position, float draw_rim, float reach)
+{
+    if (draw_rim <= 0.0 || E.env_shade_form.x <= 0.0 || !env_active(E))
+        return 0.0;
+    float r = reach > 0.0 ? reach : E.env_shade_form.w;
+    return 1.0 - env_sun_visible_at(E, shadow_map, shadow_base, shadow_sampler, world_position - E.env_sun_direction.xyz * r);
+}
+#endif
+
+#ifdef LIGHTING3D_CAPSULES
+// The characters' contact shadows (lighting3d.hlsli env_capsule_occlusion, CapsuleShadows3D).
+#define CAPSULES_MAX 64
+#define CAPSULE_TILES_X 16
+#define CAPSULE_TILES_Y 8
+#define CAPSULE_TILES (CAPSULE_TILES_X * CAPSULE_TILES_Y)
+struct Capsules
+{
+    float4 capsule_params;      // x: count, y: strength (a scale on each capsule's occlusion; 0 = off), z: reach (radii), w: share on direct light
+    float4 capsule_data[CAPSULES_MAX * 2];      // per capsule: (a, radius), (b, its own strength 0..1)
+    uint4 capsule_tiles[CAPSULE_TILES / 2];     // per screen tile (CAPSULE_TILES_X x CAPSULE_TILES_Y): a 64-bit mask of the capsules reaching into it
+};
+
+static float capsule_one(constant Capsules& C, float3 p, float3 n, uint i, float reach, float strength)
+{
+    float4 a = C.capsule_data[i * 2];
+    float4 b = C.capsule_data[i * 2 + 1];
+    float3 ab = b.xyz - a.xyz;
+    float t = saturate(dot(p - a.xyz, ab) / max(dot(ab, ab), 1e-6));
+    float3 to = a.xyz + ab * t - p;
+    float d2 = dot(to, to);
+    float r2 = a.w * a.w;
+    float reach2 = r2 * reach * reach;
+    if (d2 >= reach2)
+        return 1.0;
+    float cosine = saturate(dot(n, to) * rsqrt(max(d2, 1e-8)));
+    float window = 1.0 - d2 / reach2;
+    float occlusion = r2 / max(d2, r2) * cosine * window * window;
+    return 1.0 - saturate(occlusion * b.w * strength);
+}
+
+static float2 env_capsule_occlusion(constant Environment& E, constant Capsules& C, float3 p, float3 n)
+{
+    if (C.capsule_params.x < 0.5 || C.capsule_params.y <= 0.0 || !env_active(E))
+        return float2(1.0, 1.0);
+    // The capsules reaching this pixel's screen tile (CapsuleShadows3D, with the same camera).
+    float4 clip = E.env_view_projection * float4(p, 1.0);
+    float2 ndc = clip.xy / max(clip.w, 1e-4);
+    uint tx = (uint)clamp(floor((ndc.x * 0.5 + 0.5) * CAPSULE_TILES_X), 0.0, CAPSULE_TILES_X - 1.0);
+    uint ty = (uint)clamp(floor((ndc.y * 0.5 + 0.5) * CAPSULE_TILES_Y), 0.0, CAPSULE_TILES_Y - 1.0);
+    uint tile = ty * CAPSULE_TILES_X + tx;
+    uint4 cell = C.capsule_tiles[tile >> 1];
+    uint2 mask = (tile & 1) != 0 ? cell.zw : cell.xy;
+    float reach = C.capsule_params.z;
+    float strength = C.capsule_params.y;
+    float vis = 1.0;
+    while (mask.x != 0u)
+    {
+        uint i = ctz(mask.x);
+        mask.x &= mask.x - 1u;
+        vis *= capsule_one(C, p, n, i, reach, strength);
+    }
+    while (mask.y != 0u)
+    {
+        uint i = 32u + ctz(mask.y);
+        mask.y &= mask.y - 1u;
+        vis *= capsule_one(C, p, n, i, reach, strength);
+    }
+    return float2(vis, mix(1.0, vis, C.capsule_params.w));
+}
+#endif
+
+#ifdef LIGHTING3D_SSAO
+// The occlusion of this pixel by what moves (lighting3d.hlsli env_ssao, Ssao3D): 1 open; a shader
+// that takes it defines LIGHTING3D_SSAO and passes its ssao_texture and [[position]].xy.
+static float env_ssao(constant Environment& E, texture2d<float> ssao_texture, float2 pixel)
+{
+    if (E.env_ssao_on.x < 0.5)
+        return 1.0;
+    uint w = ssao_texture.get_width();
+    uint h = ssao_texture.get_height();
+    if (w < 2u)
+        return 1.0;
+    uint2 p = min(uint2(pixel), uint2(w - 1u, h - 1u));
+    return ssao_texture.read(p).r;
+}
+#endif
+
+static float4 light_texel(texture2d<float> light_data, uint linear_index)
+{
+    return light_data.read(uint2(linear_index % LIGHT_TEXTURE_WIDTH, linear_index / LIGHT_TEXTURE_WIDTH));
+}
+
+// The cluster of a world point, seen by the world camera (Lights3D.ClusterOf).
+static uint light_cluster(constant Environment& E, float3 world_position)
+{
+    float4 clip = E.env_view_projection * float4(world_position, 1.0);
+    float w = max(clip.w, 1e-4);
+    float2 ndc = clip.xy / w;
+    uint tx = (uint)clamp(floor((ndc.x * 0.5 + 0.5) * E.env_clusters.x), 0.0, E.env_clusters.x - 1.0);
+    uint ty = (uint)clamp(floor((ndc.y * 0.5 + 0.5) * E.env_clusters.y), 0.0, E.env_clusters.y - 1.0);
+    uint slice = 0;
+    if (clip.w >= E.env_cluster_depth.x)
+        slice = (uint)min(E.env_clusters.z - 1.0, 1.0 + floor(log(clip.w / E.env_cluster_depth.x) * E.env_cluster_depth.y));
+    return (slice * (uint)E.env_clusters.y + ty) * (uint)E.env_clusters.x + tx;
+}
+
+// Sum of the point and spot lights reaching a surface (multiply by the base color).
+static float3 point_lights(constant Environment& E, texture2d<float> light_data, float3 world_position, float3 n, float4 lamps = float4(1.0, 1.0, 1.0, 1.0), float draw_rim = 0.0)
+{
+    float3 sum = float3(0.0, 0.0, 0.0);
+    if (E.env_clusters.w < 0.5)
+        return sum;
+
+    uint cluster = light_cluster(E, world_position);
+    float4 cell = light_texel(light_data, LIGHT_TEXTURE_WIDTH * LIGHT_CLUSTER_ROW + (cluster >> 1));
+    float2 range = (cluster & 1) != 0 ? cell.zw : cell.xy;
+    uint offset = (uint)range.x;
+    uint count = min((uint)range.y, (uint)E.env_cluster_depth.z);
+
+    for (uint i = 0; i < count; i++)
+    {
+        uint k = offset + i;
+        float4 packed = light_texel(light_data, LIGHT_TEXTURE_WIDTH * LIGHT_INDEX_ROW + (k >> 2));
+        uint c = k & 3;
+        uint index = (uint)(c == 0 ? packed.x : c == 1 ? packed.y : c == 2 ? packed.z : packed.w);
+        float4 a = light_texel(light_data, index * 3);          // position, radius
+        float3 to_light = a.xyz - world_position;
+        float d2 = dot(to_light, to_light);
+        float r2 = a.w * a.w;
+        if (d2 >= r2)
+            continue;
+        float4 b = light_texel(light_data, index * 3 + 1);      // color * intensity, spot cos inner + 4 * lamp channel + Lights3D.LevelFlag for a level's lamp
+        float4 s = light_texel(light_data, index * 3 + 2);      // spot direction, spot cos outer
+        bool level = b.w > 24.0;
+        float inner = level ? b.w - 32.0 : b.w;
+        float channel = floor((inner + 2.0) * 0.25);  // 0: shines through walls, 1..4: how much gets here is in lamps
+        float x = d2 / r2;
+        float falloff = (1.0 - x) * (1.0 - x);
+        float3 l = to_light * rsqrt(max(d2, 1e-6));
+        float diffuse = saturate((dot(n, l) + LIGHT_WRAP) / (1.0 + LIGHT_WRAP));
+        float cone = 1.0;
+        if (s.w > -1.5)
+            cone = smoothstep(s.w, inner - 4.0 * channel, dot(-l, s.xyz));
+        float amount = falloff * diffuse * cone;
+        if (channel > 0.5)
+            amount *= lamps[(uint)channel - 1u];
+        float3 rgb = b.rgb;
+        if (level && draw_rim > 0.0)     // a level's lamp on a character: part of its colour cast goes (Environment3D.CharacterLampNeutral)
+            rgb = mix(rgb, dot(rgb, float3(0.2126, 0.7152, 0.0722)), E.env_tone.y);
+        sum += rgb * amount;
+    }
+    return sum;
+}
+
+// Emission: 0 lit, 1 the color unlit, above 1 the color brighter than itself.
+// ---- Materials (Materials3D.cs; lighting3d.hlsli says what each part does) ----
+#define MATERIAL_SLOTS 128u
+
+struct Material3D
+{
+    float shine;
+    float metal;
+    float tight;
+};
+
+static uint env_material_slot(constant Environment& E, float2 uv)
+{
+    uint2 grid = uint2(max(E.env_material_shape.zw, float2(1.0, 1.0)));
+    uint2 cell = min(uint2(saturate(uv) * float2(grid)), grid - 1u);
+    return cell.y * grid.x + cell.x;
+}
+
+static Material3D env_material(constant Environment& E, float2 uv)
+{
+    uint slot = env_material_slot(E, uv);
+    uint packed = slot < MATERIAL_SLOTS ? E.env_materials[slot >> 2][slot & 3u] : 0u;
+    Material3D m;
+    m.shine = (packed & 255u) / 255.0;
+    m.metal = ((packed >> 8) & 255u) / 255.0;
+    m.tight = ((packed >> 16) & 255u) / 255.0;
+    return m;
+}
+
+static float3 env_material_facet(constant Environment& E, float3 n, float2 uv)
+{
+    uint slot = env_material_slot(E, uv);
+    return float3(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, ((slot & 127u) * 2u + (n.z < 0.0 ? 1u : 0u)) / 255.0);
+}
+
+static float material_lobe(float3 n, float3 v, float3 l, float power)
+{
+    float3 h = v + l;
+    h *= rsqrt(max(dot(h, h), 1e-8));
+    return pow(saturate(dot(n, h)), power) * saturate(dot(n, l) * 4.0);
+}
+
+static float3 material_lamps(constant Environment& E, texture2d<float> light_data, float3 at, float3 n, float3 v, float power, float4 lamps, float draw_rim)
+{
+    float3 sum = float3(0.0, 0.0, 0.0);
+    uint cluster = light_cluster(E, at);
+    float4 cell = light_texel(light_data, LIGHT_TEXTURE_WIDTH * LIGHT_CLUSTER_ROW + (cluster >> 1));
+    float2 range = (cluster & 1) != 0 ? cell.zw : cell.xy;
+    uint offset = (uint)range.x;
+    uint count = min((uint)range.y, (uint)E.env_cluster_depth.z);
+    for (uint i = 0; i < count; i++)
+    {
+        uint k = offset + i;
+        float4 packed = light_texel(light_data, LIGHT_TEXTURE_WIDTH * LIGHT_INDEX_ROW + (k >> 2));
+        uint c = k & 3;
+        uint index = (uint)(c == 0 ? packed.x : c == 1 ? packed.y : c == 2 ? packed.z : packed.w);
+        float4 a = light_texel(light_data, index * 3);
+        float3 to_light = a.xyz - at;
+        float d2 = dot(to_light, to_light);
+        float r2 = a.w * a.w;
+        if (d2 >= r2)
+            continue;
+        float4 b = light_texel(light_data, index * 3 + 1);
+        float4 s = light_texel(light_data, index * 3 + 2);
+        bool level = b.w > 24.0;
+        float inner = level ? b.w - 32.0 : b.w;
+        float channel = floor((inner + 2.0) * 0.25);
+        float x = d2 / r2;
+        float3 l = to_light * rsqrt(max(d2, 1e-6));
+        float cone = 1.0;
+        if (s.w > -1.5)
+            cone = smoothstep(s.w, inner - 4.0 * channel, dot(-l, s.xyz));
+        float amount = (1.0 - x) * (1.0 - x) * cone * material_lobe(n, v, l, power);
+        if (channel > 0.5)
+            amount *= lamps[(uint)channel - 1u];
+        float3 rgb = b.rgb;
+        if (level && draw_rim > 0.0)
+            rgb = mix(rgb, dot(rgb, float3(0.2126, 0.7152, 0.0722)), E.env_tone.y);
+        sum += rgb * amount;
+    }
+    return sum;
+}
+
+static float3 env_material_light(constant Environment& E, texture2d<float> light_data, Material3D m, float3 base, float3 n, float4 shine, float sun_shadow,
+    float4 lamps, float draw_rim)
+{
+    float3 to_eye = E.env_camera.xyz - shine.xyz;
+    float3 v = to_eye * rsqrt(max(dot(to_eye, to_eye), 1e-8));
+    float3 add = float3(0.0, 0.0, 0.0);
+    if (E.env_material_on.x > 0.0 && m.shine > 0.0)
+    {
+        float3 hue = base / max(max(base.r, max(base.g, base.b)), 0.02);
+        float power = mix(E.env_material_shape.x, E.env_material_shape.y, m.tight);
+        float3 light = env_own_colours(E, E.env_sun_color.rgb) * (material_lobe(n, v, -E.env_sun_direction.xyz, power) * sun_shadow);
+        if (E.env_clusters.w > 0.5)
+            light += material_lamps(E, light_data, shine.xyz, n, v, power, lamps, draw_rim);
+        add += light * mix(float3(1.0, 1.0, 1.0), hue, m.metal) * (m.shine * E.env_material_on.x);
+    }
+    return add * shine.w;
+}
+
+static float3 env_emissive(float3 lit, float3 color, float emission)
+{
+    return mix(lit, color * max(emission, 1.0), saturate(emission));
+}
+
+// The greybox grid (docs/LevelFormat.md `grid`): lines at whole metres of the world on every face
+// of a level, thin each metre, strong each 4 m across and each 3 m up (the kit's cell and its storey), so
+// they meet across pieces whatever their size or scale. How much darker the surface gets there, 0 to 1.
+// A line is a pixel or two wide at least and fades out where a metre is only some pixels: no shimmer.
+static float env_grid(float3 p, float3 n)
+{
+    float3 pixel = max(fwidth(p), 1e-5);            // metres a pixel spans, per axis
+    float3 lies = saturate((1.0 - abs(n)) * 3.0);   // the axes that lie in the surface
+    float3 to_thin = abs(fract(p + 0.5) - 0.5);
+    float3 thin = (1.0 - saturate(to_thin / pixel - 0.1)) * (1.0 - smoothstep(0.1, 0.3, pixel));
+    float3 step = float3(4.0, 3.0, 4.0);
+    float3 to_strong = abs(fract(p / step + 0.5) - 0.5) * step;
+    float3 strong = (1.0 - saturate((to_strong - 0.015) / pixel - 0.4)) * (1.0 - smoothstep(0.4, 1.2, pixel));
+    float3 on = max(thin * 0.24, strong * 0.62) * lies;
+    return max(on.x, max(on.y, on.z));
+}
+
+// 0..1: how much fog lies between the camera and a world point.
+static float env_fog_amount(constant Environment& E, float3 world_position)
+{
+    float3 v = world_position - E.env_camera.xyz;
+    float dist = length(v);
+    float depth = E.env_fog_color.w * max(dist - E.env_fog.x, 0.0);
+    if (E.env_fog.y > 0.0)
+    {
+        // Exponential height fog integrated along the ray.
+        float falloff = E.env_fog.w;
+        float h0 = max(E.env_camera.y - E.env_fog.z, -20.0);
+        float k = falloff * v.y;
+        float f = abs(k) > 1e-4 ? (1.0 - exp(-k)) / k : 1.0 - 0.5 * k;
+        depth += E.env_fog.y * exp(-falloff * h0) * dist * f;
+    }
+    return 1.0 - exp(-depth);
+}
+
+// The fog color looking along dir: the sun tints the fog toward it.
+static float3 env_fog_tint(constant Environment& E, float3 dir)
+{
+    float s = pow(saturate(dot(dir, -E.env_sun_direction.xyz)), 8.0) * E.env_sky_ground.w;
+    return mix(E.env_fog_color.rgb, saturate(E.env_sun_color.rgb), s);
+}
+
+// Exposure and tint, contrast, saturation, split toning and a soft shoulder (lighting3d.hlsli).
+static float3 env_grade_color(constant Environment& E, float3 rgb)
+{
+    const float3 LUMA = float3(0.2126, 0.7152, 0.0722);
+    rgb *= E.env_grade.rgb;
+    rgb = max((rgb - 0.45) * E.env_cluster_depth.w + 0.45, 0.0);
+    float luma = dot(rgb, LUMA);
+    rgb = max(mix(float3(luma, luma, luma), rgb, E.env_sky_horizon.w), 0.0);
+    if (E.env_tone.x > 0.0)
+    {
+        float3 tone = E.env_shade_tone.rgb / max(dot(E.env_shade_tone.rgb, LUMA), 1e-3);
+        float t = saturate(1.0 - luma / 0.6);
+        rgb = mix(rgb, luma * tone, t * t * E.env_tone.x);
+    }
+    float knee = E.env_tone.z > 0.0 ? E.env_tone.z : 0.8;
+    if (E.env_tone.w > 0.5)
+    {
+        float m = max(rgb.r, max(rgb.g, rgb.b));
+        float mc = m <= knee ? m : knee + (1.0 - knee) * (1.0 - exp(-(m - knee) / (1.0 - knee)));
+        return rgb * (mc / max(m, 1e-4));
+    }
+    float3 over = max(rgb - knee, 0.0);
+    return min(rgb, knee) + (1.0 - knee) * (1.0 - exp(-over / (1.0 - knee)));
+}
+
+// Fog then grade; identity without an environment. Emissive surfaces keep some glow through fog.
+static float3 env_finish(constant Environment& E, float3 rgb, float3 world_position, float emission)
+{
+    if (!env_active(E))
+        return rgb;
+    if (E.env_sun_color.w > 0.5)
+    {
+        float fog = env_fog_amount(E, world_position) * (1.0 - 0.6 * saturate(emission));
+        rgb = mix(rgb, env_fog_tint(E, normalize(world_position - E.env_camera.xyz)), fog);
+    }
+    return env_grade_color(E, rgb);
+}
+
+#ifdef LIGHTING3D_SHAFTS
+// The sun in the air between the camera and a world point (lighting3d.hlsli env_sun_shafts): a shader
+// that takes them defines LIGHTING3D_SHAFTS before the include and gives env_finish the shafts'
+// texture and a linear sampler.
+#ifndef LIGHTING3D_SHAFTS_SHARE
+#define LIGHTING3D_SHAFTS_SHARE 1.0
+#endif
+#define SHAFT_WIDTH 320.0
+#define SHAFT_HEIGHT 180.0
+#define SHAFT_KNOWN 4.0
+#define SHAFT_FADE 8.0
+constant float4 ShaftFrom[4] = {
+    float4(0.0000000, 0.0156250, 0.0441942, 0.0811899),
+    float4(0.1250000, 0.1746928, 0.2296397, 0.2893790),
+    float4(0.3535534, 0.4218750, 0.4941059, 0.5700449),
+    float4(0.6495191, 0.7323776, 0.8184876, 0.9077305)
+};
+constant float4 ShaftLength[4] = {
+    float4(0.0156250, 0.0285692, 0.0369957, 0.0438101),
+    float4(0.0496928, 0.0549469, 0.0597394, 0.0641743),
+    float4(0.0683216, 0.0722309, 0.0759390, 0.0794742),
+    float4(0.0828585, 0.0861100, 0.0892429, 0.0922695)
+};
+// How much of a sunny stretch shows by the shade the ray went through before it (metres): half
+// at k metres. Thin shade counts for little (k > 0, squared): a ray that only grazes an edge, the
+// volume's soft shade round every wall top, or one thin shadow, lights up nothing behind it, so no
+// bright rim hugs a silhouette against the sunny air beyond it. k < 0: as before 2026-12-20, every
+// metre alike (shafts old 1, comparisons).
+static float shaft_seen(float before, float k)
+{
+    if (k < 0.0)
+        return before / (before - k);
+    return before * before / (before * before + k * k);
+}
+static float3 env_sun_shafts(constant Environment& E, texture2d<float> sun_shafts, sampler shafts_sampler, float3 rgb, float3 world_position)
+{
+    float4 clip = E.env_view_projection * float4(world_position, 1.0);
+    if (E.env_shafts.w <= 0.0 || clip.w <= 0.0)
+        return rgb;
+    float2 uv = float2(clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5);
+    float2 edge = 0.5 / float2(SHAFT_WIDTH, SHAFT_HEIGHT);
+    uv = clamp(uv, edge, 1.0 - edge) * float2(0.25, 0.5);
+    float3 ray = world_position - E.env_camera.xyz;
+    float dist = length(ray);
+    float toward = pow(saturate(dot(ray, -E.env_sun_direction.xyz) / max(dist, 1e-3) * 0.5 + 0.5), E.env_shafts_look.z);
+    if (toward <= E.env_shafts_look.w)
+        return rgb;
+    float reach = min(dist / E.env_shafts.w, 1.0);
+    float lit = 0.0;
+    float shade = 0.0;
+    // The shade is remembered less the farther the ray has gone in the sun since (SHAFT_FADE m):
+    // a shaft is sunlit air with shade before it, not the open sun past the last wall a ray
+    // crossed (the pale veil it laid on far mesas over every wall top). Not as before (old: k < 0).
+    float fade = E.env_shafts_look.y < 0.0 ? 0.0 : 1.0 / SHAFT_FADE;
+    for (int i = 0; i < 4; i++)
+    {
+        float4 held = sun_shafts.sample(shafts_sampler, uv + float2(0.25 * float(i), 0.0), level(0.0));
+        float4 crossed = sun_shafts.sample(shafts_sampler, uv + float2(0.25 * float(i), 0.5), level(0.0));
+        float4 share = saturate(held / max(crossed, 1e-3));
+        float4 part = clamp(reach - ShaftFrom[i], 0.0, ShaftLength[i]) * E.env_shafts.w * saturate(crossed * SHAFT_KNOWN);
+        for (int c = 0; c < 4; c++)
+        {
+            float sun = part[c] * share[c];
+            float dark = part[c] - sun;
+            lit += sun * shaft_seen(shade * exp(-0.5 * sun * fade) + 0.5 * dark, E.env_shafts_look.y);
+            shade = shade * exp(-sun * fade) + dark;
+        }
+    }
+    float amount = 1.0 - exp(-lit * E.env_shafts_look.x);
+    amount *= (toward - E.env_shafts_look.w) / (1.0 - E.env_shafts_look.w);
+    return rgb + E.env_shafts.rgb * (amount * LIGHTING3D_SHAFTS_SHARE) * saturate(1.0 - rgb);
+}
+
+// env_finish with the sun in the air.
+static float3 env_finish(constant Environment& E, float3 rgb, float3 world_position, float emission,
+                         texture2d<float> sun_shafts, sampler shafts_sampler)
+{
+    if (!env_active(E))
+        return rgb;
+    if (E.env_sun_color.w > 0.5)
+    {
+        float fog = env_fog_amount(E, world_position) * (1.0 - 0.6 * saturate(emission));
+        rgb = mix(rgb, env_fog_tint(E, normalize(world_position - E.env_camera.xyz)), fog);
+    }
+    rgb = env_sun_shafts(E, sun_shafts, shafts_sampler, rgb, world_position);
+    return env_grade_color(E, rgb);
+}
+#endif
+
+#endif

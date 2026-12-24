@@ -1,0 +1,8 @@
+[shader]
+blend = true
+
+[editor]
+position = (9.000000,-1.500000)
+collection = shaders
+export = true
+

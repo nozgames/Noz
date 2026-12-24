@@ -1,0 +1,26 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NoZ.Apple/NoZ.Apple.csproj" />
+    <Project Path="src/NoZ.Cli/NoZ.Cli.csproj" />
+    <Project Path="src/NoZ.D3D12/NoZ.D3D12.csproj" />
+    <Project Path="src/NoZ.Diagnostics/NoZ.Diagnostics.csproj" />
+    <Project Path="src/NoZ.Editor/NoZ.Editor.csproj" />
+    <Project Path="src/NoZ.Editor.Graphics3D/NoZ.Editor.Graphics3D.csproj" />
+    <Project Path="src/NoZ.Editor.Graphics3D.Anim/NoZ.Editor.Graphics3D.Anim.csproj" />
+    <Project Path="src/NoZ.Editor.Graphics3D.Kernel/NoZ.Editor.Graphics3D.Kernel.csproj" />
+    <Project Path="src/NoZ.Engine/NoZ.Engine.csproj" />
+    <Project Path="src/NoZ.Generators/NoZ.Generators.csproj" />
+    <Project Path="src/NoZ.Graphics3D/NoZ.Graphics3D.csproj" />
+    <Project Path="src/NoZ.MacOS/NoZ.MacOS.csproj" />
+    <Project Path="src/NoZ.Metal/NoZ.Metal.csproj" />
+    <Project Path="src/NoZ.Steam/NoZ.Steam.csproj" />
+    <Project Path="src/NoZ.Windows/NoZ.Windows.csproj" />
+  </Folder>
+  <Folder Name="/src/Hosts/">
+    <Project Path="src/Hosts/NoZ.Editor.Desktop/NoZ.Editor.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NoZ.Editor.Graphics3D.Tests/NoZ.Editor.Graphics3D.Tests.csproj" />
+    <Project Path="tests/NoZ.Engine.Tests/NoZ.Engine.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,12 @@
+version 1
+path {
+    fill "#000000"
+    stroke "#FFFFFF" width=2
+    strokejoin miter
+    contour {
+        a -0.0008177757 -0.0023975372
+        a 0.28880358 0.1491127
+        a 0.14038563 0.1882782
+        a 0.0692687 0.32432842
+    }
+}

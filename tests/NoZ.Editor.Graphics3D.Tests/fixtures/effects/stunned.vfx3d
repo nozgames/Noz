@@ -1,0 +1,125 @@
+// Stunned: stars circling over a head. Looping, local space, played on the head. The ring turns
+// round the effect's +Y; each star is two flat diamonds, a paler pair inside them, fed at one fixed
+// point so four go round evenly.
+version 1
+previewRadius 0.8
+
+emitter "stars" {
+    duration 1.2
+    looping #true
+    prewarm #true
+    maxParticles 6
+    startLifetime 1.2
+    startSpeed 0
+    startSize3D #true
+    startSize 0.12
+    startSizeY 0.3
+    startRotation 0
+    startColor "#CBA25B"
+    emission { rateOverTime 3.3333 }
+    shape {
+        shapeType circle
+        arc 0
+        radius 0.36
+        radiusThickness 0
+    }
+    velocityOverLifetime { orbitalY 5.2 }
+    sizeOverLifetime { size curve { key 0 0; key 0.12 1; key 0.88 1; key 1 0 } }
+    rotationOverLifetime { angularVelocity 140 }
+    renderer {
+        silhouette diamond
+        minParticleSize 0.014
+        maxParticleSize 4
+        sortingFudge 0
+    }
+}
+
+emitter "stars across" {
+    duration 1.2
+    looping #true
+    prewarm #true
+    maxParticles 6
+    startLifetime 1.2
+    startSpeed 0
+    startSize3D #true
+    startSize 0.12
+    startSizeY 0.3
+    startRotation 90
+    startColor "#CBA25B"
+    emission { rateOverTime 3.3333 }
+    shape {
+        shapeType circle
+        arc 0
+        radius 0.36
+        radiusThickness 0
+    }
+    velocityOverLifetime { orbitalY 5.2 }
+    sizeOverLifetime { size curve { key 0 0; key 0.12 1; key 0.88 1; key 1 0 } }
+    rotationOverLifetime { angularVelocity 140 }
+    renderer {
+        silhouette diamond
+        minParticleSize 0.014
+        maxParticleSize 4
+        sortingFudge 0
+    }
+}
+
+emitter "hearts" {
+    duration 1.2
+    looping #true
+    prewarm #true
+    maxParticles 6
+    startLifetime 1.2
+    startSpeed 0
+    startSize3D #true
+    startSize 0.06
+    startSizeY 0.18
+    startRotation 0
+    startColor "#F5E0A3"
+    emission { rateOverTime 3.3333 }
+    shape {
+        shapeType circle
+        arc 0
+        radius 0.36
+        radiusThickness 0
+    }
+    velocityOverLifetime { orbitalY 5.2 }
+    sizeOverLifetime { size curve { key 0 0; key 0.12 1; key 0.88 1; key 1 0 } }
+    rotationOverLifetime { angularVelocity 140 }
+    renderer {
+        silhouette diamond
+        minParticleSize 0.014
+        maxParticleSize 4
+        sortingFudge -0.2
+    }
+}
+
+emitter "hearts across" {
+    duration 1.2
+    looping #true
+    prewarm #true
+    maxParticles 6
+    startLifetime 1.2
+    startSpeed 0
+    startSize3D #true
+    startSize 0.06
+    startSizeY 0.18
+    startRotation 90
+    startColor "#F5E0A3"
+    emission { rateOverTime 3.3333 }
+    shape {
+        shapeType circle
+        arc 0
+        radius 0.36
+        radiusThickness 0
+    }
+    velocityOverLifetime { orbitalY 5.2 }
+    sizeOverLifetime { size curve { key 0 0; key 0.12 1; key 0.88 1; key 1 0 } }
+    rotationOverLifetime { angularVelocity 140 }
+    renderer {
+        silhouette diamond
+        minParticleSize 0.014
+        maxParticleSize 4
+        sortingFudge -0.2
+    }
+}

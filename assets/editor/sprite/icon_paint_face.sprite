@@ -1,0 +1,38 @@
+version 1
+path {
+    fill "#FFFFFF"
+    contour {
+        a 0.03 0.03
+        a 0.17 0.03
+        a 0.17 0.17
+        a 0.03 0.17
+    }
+}
+path {
+    fill "#FFFFFF"
+    contour {
+        a -0.012 -0.2
+        a 0.012 -0.2
+        a 0.012 0.2
+        a -0.012 0.2
+    }
+}
+path {
+    fill "#FFFFFF"
+    contour {
+        a -0.2 -0.012
+        a 0.2 -0.012
+        a 0.2 0.012
+        a -0.2 0.012
+    }
+}
+path {
+    fill "#00000000"
+    stroke "#FFFFFF" width=3
+    contour {
+        a -0.2 -0.2
+        a 0.2 -0.2
+        a 0.2 0.2
+        a -0.2 0.2
+    }
+}

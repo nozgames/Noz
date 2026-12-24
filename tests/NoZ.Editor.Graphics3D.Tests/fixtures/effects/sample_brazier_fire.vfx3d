@@ -1,0 +1,115 @@
+// The standing brazier at preview scale. Keep a hard silhouette even with bloom off.
+version 1
+previewRadius 1.6
+
+emitter "fire" {
+    duration 2
+    looping #true
+    prewarm #true
+    position 0 -0.117 0
+    startLifetime 0.56 .. 0.84
+    startSpeed 0.42 .. 0.86
+    startSize 0.359 .. 0.5
+    startRotation3D #true
+    startRotationX -90 .. 90
+    startRotationY 0 .. 360
+    startRotation 0 .. 360
+    startColor 1.1 1.03 1
+    maxParticles 20
+
+    emission { rateOverTime 17 }
+    shape {
+        shapeType cone
+        angle 14
+        radius 0.091
+    }
+    velocityOverLifetime {
+        linearY 0.53 .. 0.62
+    }
+    rotationOverLifetime {
+        separateAxes #true
+        x -75 .. 75
+        y -110 .. 110
+        angularVelocity -115 .. 115
+    }
+    noise {
+        separateAxes #true
+        strength 0.7
+        strengthY 0.29
+        strengthZ 0.7
+        frequency 2.2
+        scrollSpeed 1.45
+    }
+    colorOverLifetime {
+        color gradient {
+            key 0 "#FFDA8C"
+            key 0.26 "#FFD458"
+            key 0.48 "#FFAE36"
+            key 0.61 "#FF6C2B"
+            key 0.76 "#FF3729"
+            key 1 "#E81620"
+            alpha { key 0 0; key 0.065 0.68; key 0.35 0.48; key 0.59 0.36; key 0.81 0.24; key 1 0 }
+        }
+    }
+    sizeOverLifetime {
+        size curve { key 0 0.74; key 0.18 1.16; key 0.46 0.88; key 0.8 0.45; key 1 0.12 }
+    }
+    renderer {
+        renderMode mesh
+        mesh "vfx_puff"
+        texture "palette"
+        lit #false
+        blend alpha
+        sortMode youngestInFront
+    }
+}
+
+emitter "sparks" {
+    duration 2
+    looping #true
+    prewarm #true
+    simulationSpace world
+    position 0 0.16 0
+    startLifetime 0.67 .. 1.1
+    startSpeed 0.52 .. 1.08
+    startSize3D #true
+    startSize 0.007 .. 0.014
+    startSizeY 0.025 .. 0.058
+    startSizeZ 0.007 .. 0.014
+    startRotation3D #true
+    startRotationX -26 .. 26
+    startRotationY 0 .. 360
+    startRotation -24 .. 24
+    startColor "#FFF282" .. "#FFC038"
+    maxParticles 8
+
+    emission { rateOverTime 4 }
+    shape {
+        shapeType cone
+        angle 21
+        radius 0.21
+    }
+    velocityOverLifetime { linearY 0.25 .. 0.48 }
+    noise {
+        strength 0.38
+        frequency 1.6
+        scrollSpeed 0.9
+    }
+    rotationOverLifetime { angularVelocity -65 .. 65 }
+    colorOverLifetime {
+        color gradient {
+            key 0 "#FFFFFF"
+            key 0.58 "#FFCC5D"
+            key 1 "#FF5D2E"
+            alpha { key 0 0; key 0.1 0.86; key 0.63 0.8; key 1 0 }
+        }
+    }
+    sizeOverLifetime { size curve { key 0 0.8; key 0.18 1; key 0.76 0.69; key 1 0 } }
+    renderer {
+        renderMode mesh
+        mesh "vfx_puff"
+        lit #false
+        blend additive
+        sortingFudge -0.3
+    }
+}

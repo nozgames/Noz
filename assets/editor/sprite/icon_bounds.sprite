@@ -1,0 +1,64 @@
+version 1
+path {
+    fill "#FFFFFF00"
+    stroke "#FFFFFF" width=4
+    contour {
+        a 0 -0.21
+        a 0.182 -0.105
+        a 0.182 0.105
+        a 0 0.21
+        a -0.182 0.105
+        a -0.182 -0.105
+    }
+}
+path {
+    fill "#FFFFFF00"
+    stroke "#FFFFFF" width=4
+    contour open=#true {
+        a 0 0
+        a 0.182 -0.105
+    }
+}
+path {
+    fill "#FFFFFF00"
+    stroke "#FFFFFF" width=4
+    contour open=#true {
+        a 0 0
+        a 0 0.21
+    }
+}
+path {
+    fill "#FFFFFF00"
+    stroke "#FFFFFF" width=4
+    contour open=#true {
+        a 0 0
+        a -0.182 -0.105
+    }
+}
+path {
+    fill "#FFFFFF"
+    contour {
+        a -0.04 -0.145
+        a 0.04 -0.145
+        a 0.04 -0.065
+        a -0.04 -0.065
+    }
+}
+path {
+    fill "#FFFFFF"
+    contour {
+        a 0.051 0.012
+        a 0.131 0.012
+        a 0.131 0.092
+        a 0.051 0.092
+    }
+}
+path {
+    fill "#FFFFFF"
+    contour {
+        a -0.131 0.012
+        a -0.051 0.012
+        a -0.051 0.092
+        a -0.131 0.092
+    }
+}

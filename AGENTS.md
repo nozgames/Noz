@@ -1,0 +1,16 @@
+# NoZ: for every agent
+
+The engine and editor that several games and tools share. `README.md` says what is where and how to
+build it, `docs/Overview.md` describes the systems, and each folder's README its own part.
+
+- **No game's name, asset or rule in here.** What only one game needs is that game's; what differs
+  between games is a setting with a default.
+- **A change here reaches every game.** Don't rename or remove what a game calls without saying so in
+  the commit's message, with what a game does instead.
+- A new number for a file format (`.level`, `.mesh`, an asset's version) is taken here, never in a
+  game: two games that raise the same one would merge without a conflict and read each other wrong.
+- C# written like C. No managed allocation per frame while playing. Metres, right-handed, Y up.
+  File-scoped namespaces, `Log.*` and never `Console`.
+- Every `.hlsl` has a hand-written `.metal` twin: change both.
+- Delete what is dead. A doc that a change makes wrong is changed in the same commit.
+- Both test projects pass before a commit; a fix leaves its check behind.

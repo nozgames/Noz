@@ -1,0 +1,10 @@
+# Everything built, imported or temporary
+/artifacts/
+bin/
+obj/
+
+.vs/
+.idea
+/.orca/
+.claude/settings.local.json
+__pycache__/

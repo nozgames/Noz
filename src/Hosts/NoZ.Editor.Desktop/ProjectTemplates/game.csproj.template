@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>{{GAME_ASSEMBLY_NAME}}</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\noz\src\NoZ.Engine\NoZ.Engine.csproj" />
+    <ProjectReference Include="..\noz\src\NoZ.Generators\NoZ.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\library\**\*" LinkBase="assets.library" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <TrimmerRootAssembly Include="{{GAME_ASSEMBLY_NAME}}" />
+  </ItemGroup>
+
+</Project>

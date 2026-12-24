@@ -1,0 +1,43 @@
+<Project>
+  <!-- A game's own Directory.Build.props (two folders up: <game>/src/noz) comes first when there is
+       one, so its rules (where bin/ and obj/ go) hold for these projects too. -->
+  <PropertyGroup>
+    <NoZHost>$(MSBuildThisFileDirectory)..\..\Directory.Build.props</NoZHost>
+  </PropertyGroup>
+  <Import Project="$(NoZHost)" Condition="Exists('$(NoZHost)')" />
+
+  <!-- On its own, the engine builds into artifacts/<project>/. -->
+  <PropertyGroup Condition="!Exists('$(NoZHost)')">
+    <BaseOutputPath>$(MSBuildThisFileDirectory)artifacts\$(MSBuildProjectName)\bin\</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)artifacts\$(MSBuildProjectName)\obj\</BaseIntermediateOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin\**;obj\**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- The host repository's Directory.Build.props names the framework when there is one; built on its own, the engine targets this one. -->
+    <TargetFramework Condition="'$(TargetFramework)' == ''">net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+
+    <!-- Speed up builds -->
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <!-- A project whose public surface didn't change leaves its dependents compiled: a change
+         inside the engine rebuilds the editor in ~1.5 s instead of ~5 s. -->
+    <ProduceReferenceAssembly>true</ProduceReferenceAssembly>
+    <GenerateMSBuildEditorConfigFile>false</GenerateMSBuildEditorConfigFile>
+
+    <!-- Diagnostics seams (DiagHooks) are compiled in unless -p:NoZDiagnostics=false (shipping). -->
+    <NoZDiagnostics Condition="'$(NoZDiagnostics)' == ''">true</NoZDiagnostics>
+    <DefineConstants Condition="'$(NoZDiagnostics)' == 'true'">$(DefineConstants);NOZ_DIAGNOSTICS</DefineConstants>
+
+    <!-- DXC (Microsoft.Direct3D.DXC, native only: downloaded, not referenced) compiles HLSL to
+         DXIL: the editor's shader importer and the D3D12 driver's own shaders at build time. -->
+    <DxcVersion>1.8.2505.32</DxcVersion>
+  </PropertyGroup>
+
+  <!-- The NuGet audit suppressions (SixLabors.ImageSharp pinned at 3.1.12): one list, shared
+       with the game's Directory.Build.props. -->
+  <Import Project="$(MSBuildThisFileDirectory)NuGetAudit.props" Condition="'$(NoZNuGetAuditImported)' != 'true'" />
+</Project>

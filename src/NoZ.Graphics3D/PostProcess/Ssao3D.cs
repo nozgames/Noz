@@ -1,0 +1,425 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  Screen-space ambient occlusion from what moves: characters, corpses, a keg on the ground darken
+//  the floor and the walls right round them, on the ambient light alone. The level never occludes
+//  itself here (its contact darkening is its baked light), and the sun, the lamps,
+//  emission and glow are never dimmed: the lit shaders read the occlusion by screen position and
+//  scale only the ambient by it (lighting3d.hlsli env_ssao; occ.x, the same factor the capsule
+//  shadows scale).
+//
+//  So the occlusion has to exist before the scene pass shades anything. Render-texture passes run
+//  on the GPU before the scene pass whatever the order they are recorded in (as Shadows3D's map
+//  and Glow3D's picture), so the frame records the world as usual, each lit draw binding Texture
+//  (Shapes3D.BindSsao), and Render, after the last of them, records the passes that fill it:
+//
+//      depth     Shapes3D's opaque draws between Begin and Render, depth only, at the scene's size:
+//                every one into one target (what each pixel shows), those made while Occluding
+//                into a second (the occluders alone)
+//      ssao3d    each pixel's occlusion by the occluders within Radius in front of its surface
+//                (normals from the first depth, samples from the second: the level's own corners
+//                count for nothing); a pixel that is itself an occluder's gets none unless
+//                OccludersReceive; faded in from NearFadeStart..NearFadeEnd metres from the eye
+//                (no dark wedge on a wall at the lens) and out from FadeStart..FadeEnd
+//      blur      ssao_blur3d twice (across, then down): a box four texels wide, weighed by depth,
+//                leaving out the occluders' own pixels
+//
+//  Without an occluder drawn this frame it only clears the texture to white (one cheap pass).
+//
+//  Frame use (a perspective projection; one view a frame):
+//      Ssao3D.SetSize(Graphics.RenderSize);      // every frame, before Environment3D.Update (env_ssao_on)
+//      Shapes3D.Begin(viewProjection); Ssao3D.Begin();
+//      ... the world ...; Ssao3D.Occluding = true; ... characters, kegs ...; Ssao3D.Occluding = false;
+//      Ssao3D.Render(viewProjection, projection);     // after the last lit draw that should get it
+//      ... the view model (gets white) ...
+//      Ssao3D.DrawDebug(order);                       // only with Debug / DebugDepth
+//
+//  Nothing allocates but SetSize. Off (Enabled false) draws and records nothing.
+//
+
+using System.Numerics;
+using System.Runtime.InteropServices;
+using NoZ.Platform;
+
+namespace NoZ;
+
+public static class Ssao3D
+{
+    public const string ShaderName = "ssao3d";
+    public const string BlurShaderName = "ssao_blur3d";
+    public const string ApplyShaderName = "ssao_apply3d";      // the debug view
+    public const int MaxDraws = 2048;
+    public const int MaxSamples = 32;
+
+    // A subtle contact under feet and bases (docs: graphics3d README "SSAO from what moves").
+    public const float DefaultRadius = 0.4f;        // m: how far an occluder counts
+    public const float DefaultStrength = 1f;
+    public const float DefaultBias = 0.15f;         // the sine of the angle an occluder must stand above the surface
+    public const float DefaultThickness = 0.01f;    // m an occluder must stand above the surface
+    public const float DefaultMaxDarkening = 0.1f;  // the most it takes from the ambient
+    public const int DefaultSamples = 24;           // eight directions of three steps
+    public const float DefaultNearFadeStart = 0.6f; // m: nothing nearer the eye than this
+    public const float DefaultNearFadeEnd = 1.5f;   // full from here
+    public const float DefaultFadeStart = 25f;      // m: full to here, none past FadeEnd
+    public const float DefaultFadeEnd = 40f;
+
+    public static bool Enabled { get; set; }
+    public static float Radius { get; set; } = DefaultRadius;
+    public static float Strength { get; set; } = DefaultStrength;
+    public static float Bias { get; set; } = DefaultBias;
+    public static float Thickness { get; set; } = DefaultThickness;
+    public static float MaxDarkening { get; set; } = DefaultMaxDarkening;
+    public static int Samples { get; set; } = DefaultSamples;
+    public static float NearFadeStart { get; set; } = DefaultNearFadeStart;
+    public static float NearFadeEnd { get; set; } = DefaultNearFadeEnd;
+    public static float FadeStart { get; set; } = DefaultFadeStart;
+    public static float FadeEnd { get; set; } = DefaultFadeEnd;
+    // An occluder's own pixels get it too (a body from its own arms and from another body).
+    public static bool OccludersReceive { get; set; }
+    // The draws recorded while this is on occlude; the rest only receive. The caller sets it
+    // around its characters and props (Begin turns it off).
+    public static bool Occluding { get; set; }
+    // The occlusion alone in grey over the scene (DrawDebug); an occluder's own open pixels blue.
+    public static bool Debug { get; set; }
+    // Instead: every draw's depth in 1 m bands, the occluders' in red.
+    public static bool DebugDepth { get; set; }
+
+    public static void ResetSettings()
+    {
+        Radius = DefaultRadius;
+        Strength = DefaultStrength;
+        Bias = DefaultBias;
+        Thickness = DefaultThickness;
+        MaxDarkening = DefaultMaxDarkening;
+        Samples = DefaultSamples;
+        NearFadeStart = DefaultNearFadeStart;
+        NearFadeEnd = DefaultNearFadeEnd;
+        FadeStart = DefaultFadeStart;
+        FadeEnd = DefaultFadeEnd;
+        OccludersReceive = false;
+        Debug = false;
+        DebugDepth = false;
+    }
+
+    private struct Item
+    {
+        public RenderMesh Mesh;
+        public int FirstIndex;
+        public int IndexCount;
+        public int PaletteRow;      // Shapes3D's joint palette row, -1 = a static mesh
+        public bool Occluder;
+        public Matrix4x4 Model;
+    }
+
+    // Mirrored by ssao3d after its 80-byte header.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct AoParams
+    {
+        public Vector4 Projection;  // x: P11, y: P22, z, w: a depth z is at distance z_w = x / (z - y) (Depth)
+        public Vector4 Tuning;      // x: radius (m), y: strength, z: bias, w: max darkening
+        public Vector4 Options;     // x: samples, y: thickness (m), z, w: the depths' size
+        public Vector4 Fade;        // x, y: near fade (m), z, w: far fade (m)
+        public Vector4 Mode;        // x: 1 = occluders receive
+    }
+
+    // Mirrored by ssao_blur3d.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BlurParams
+    {
+        public Vector4 Depth;       // xy: as AoParams.Projection.zw; zw: unused
+        public Vector4 Step;        // xy: the direction in texels; zw: the target's size
+    }
+
+    // Mirrored by ssao_apply3d (the debug view).
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DebugParams
+    {
+        public Vector4 Depth;       // xy: as AoParams.Projection.zw; zw: the targets' size
+        public Vector4 Mode;        // x: 1 the occlusion, 2 the depths
+    }
+
+    private static Shader? _aoShader, _blurShader, _debugShader;
+    private static int _aoDepthSlot = -1, _aoOccSlot = -1, _blurAoSlot = -1, _blurDepthSlot = -1;
+    private static int _debugAoSlot = -1, _debugDepthSlot = -1, _debugOccSlot = -1;
+    private static RenderTexture? _depth, _occ, _ao, _blur;
+    private static RenderMesh _mesh;
+    private static Item[] _items = [];
+    private static int _count;
+    private static int _occluders;
+    private static int _gpuSection = -1;
+    private static Vector2Int _sceneSize;
+    private static Vector2 _depthTerms;
+
+    public static bool IsInitialized => _debugShader != null && _mesh.Handle != nuint.Zero;
+    // On, with its targets made for this frame (SetSize): the frame's lit draws read it
+    // (Environment3D sets env_ssao_on from this).
+    public static bool Active => Enabled && IsInitialized && _ao != null;
+    // Between Begin and Render: Shapes3D's opaque draws are kept and the lit draws bind Texture.
+    public static bool Recording { get; private set; }
+    // The occlusion the lit draws read while Recording (Shapes3D.BindSsao), else none (white).
+    public static nuint Texture => Recording && _ao != null ? _ao.Handle : nuint.Zero;
+    // Of the last Render: the draws drawn again, the occluders among them, whether it computed
+    // any, those that found no room.
+    public static int LastDraws { get; private set; }
+    public static int LastOccluders { get; private set; }
+    public static bool LastDrawn { get; private set; }
+    public static int Dropped { get; private set; }
+    public static int Draws { get; private set; }       // frames it computed, since start
+    public static Vector2Int Size => _depth != null ? new Vector2Int(_depth.Width, _depth.Height) : default;
+
+    // After the graphics driver is up: the loaded shaders (not owned).
+    public static void Init(Shader? ao, Shader? blur, Shader? debug)
+    {
+        Shutdown();
+        if (ao == null || blur == null || debug == null) return;
+        _aoDepthSlot = Shapes3D.FindTextureSlot(ao, "ao_depth");
+        _aoOccSlot = Shapes3D.FindTextureSlot(ao, "occ_depth");
+        _blurAoSlot = Shapes3D.FindTextureSlot(blur, "ao_source");
+        _blurDepthSlot = Shapes3D.FindTextureSlot(blur, "ao_depth");
+        _debugAoSlot = Shapes3D.FindTextureSlot(debug, "ao_texture");
+        _debugDepthSlot = Shapes3D.FindTextureSlot(debug, "ao_depth");
+        _debugOccSlot = Shapes3D.FindTextureSlot(debug, "occ_depth");
+        if (_aoDepthSlot < 0 || _aoOccSlot < 0 || _blurAoSlot < 0 || _blurDepthSlot < 0 || _debugAoSlot < 0 || _debugDepthSlot < 0 || _debugOccSlot < 0)
+        {
+            Log.Error("Ssao3D: a shader lacks its texture (import again); no SSAO.");
+            return;
+        }
+        _aoShader = ao;
+        _blurShader = blur;
+        _debugShader = debug;
+        _gpuSection = FrameProfiler.RegisterSection("ssao");
+        _items = new Item[MaxDraws];
+        Graphics.PreparePipeline<MeshVertex3D>(ao, BlendMode.None, PipelineTarget.Of(TextureFormat.BGRA8));
+        Graphics.PreparePipeline<MeshVertex3D>(blur, BlendMode.None, PipelineTarget.Of(TextureFormat.BGRA8));
+        ReadOnlySpan<MeshVertex3D> vertices =
+        [
+            new(new Vector3(-1, -1, 0), Vector3.UnitZ, default, default, Vector4.One),
+            new(new Vector3(3, -1, 0), Vector3.UnitZ, default, default, Vector4.One),
+            new(new Vector3(-1, 3, 0), Vector3.UnitZ, default, default, Vector4.One),
+        ];
+        ReadOnlySpan<uint> indices = [0u, 1u, 2u];
+        _mesh = Graphics.CreateMesh<MeshVertex3D>(3, 3, BufferUsage.Static, "Ssao3D", MeshIndexFormat.UInt32);
+        Graphics.UpdateMesh(_mesh, vertices, indices);
+    }
+
+    public static void Shutdown()
+    {
+        DisposeTargets();
+        if (_mesh.Handle != nuint.Zero) Graphics.DestroyMesh(_mesh);
+        _mesh = default;
+        _aoShader = _blurShader = _debugShader = null;
+        Recording = false;
+        _count = 0;
+    }
+
+    private static void DisposeTargets()
+    {
+        _depth?.Dispose();
+        _occ?.Dispose();
+        _ao?.Dispose();
+        _blur?.Dispose();
+        _depth = _occ = _ao = _blur = null;
+        _sceneSize = default;
+    }
+
+    // The scene pass's size in pixels (Graphics.RenderSize), every frame: true when the targets
+    // were made again for it (the first frame it is on, a resize), which allocates. Off, it frees them.
+    public static bool SetSize(Vector2Int size)
+    {
+        if (!Enabled || !IsInitialized || size.X < 1 || size.Y < 1)
+        {
+            if (_depth != null && !Enabled) DisposeTargets();
+            return false;
+        }
+        if (_depth != null && size == _sceneSize)
+            return false;
+        DisposeTargets();
+        _depth = RenderTexture.Create(size.X, size.Y, 1, TextureFormat.Depth32F, "Ssao3D depth");
+        _occ = RenderTexture.Create(size.X, size.Y, 1, TextureFormat.Depth32F, "Ssao3D occluders");
+        _ao = RenderTexture.Create(size.X, size.Y, 1, TextureFormat.BGRA8, "Ssao3D");
+        _blur = RenderTexture.Create(size.X, size.Y, 1, TextureFormat.BGRA8, "Ssao3D blur");
+        _sceneSize = size;
+        return true;
+    }
+
+    // Each frame after Shapes3D.Begin, before the world's first draw.
+    public static void Begin()
+    {
+        _count = 0;
+        _occluders = 0;
+        LastDraws = 0;
+        LastOccluders = 0;
+        LastDrawn = false;
+        Occluding = false;
+        Recording = Active;
+    }
+
+    // Shapes3D, while Recording: one opaque draw.
+    internal static void Add(in RenderMesh mesh, int firstIndex, int indexCount, in Matrix4x4 model, int paletteRow)
+    {
+        if (!Recording || indexCount <= 0 || mesh.Handle == nuint.Zero) return;
+        if (_count >= MaxDraws)
+        {
+            Dropped++;
+            return;
+        }
+        _items[_count++] = new Item { Mesh = mesh, FirstIndex = firstIndex, IndexCount = indexCount, PaletteRow = paletteRow, Occluder = Occluding, Model = model };
+        if (Occluding) _occluders++;
+    }
+
+    // Stops recording without computing (a frame that ends early, the title's level view): the
+    // texture the draws so far bound is cleared to white, so they read no occlusion.
+    public static void Clear()
+    {
+        var recording = Recording;
+        Recording = false;
+        Occluding = false;
+        _count = 0;
+        _occluders = 0;
+        if (recording && _ao != null && !Graphics.IsRenderTexturePassActive)
+            ClearTarget();
+    }
+
+    private static void ClearTarget()
+    {
+        Graphics.BeginPass(_ao!, Color.White);
+        Graphics.EndPass();
+    }
+
+    // Stops recording and records the passes that fill Texture (they run before the scene pass).
+    // Call once a frame after the last lit draw that should get it, outside a render texture pass.
+    // True when it computed occlusion (there was an occluder).
+    public static bool Render(in Matrix4x4 viewProjection, in Matrix4x4 projection)
+    {
+        var count = _count;
+        var occluders = _occluders;
+        var recording = Recording;
+        Recording = false;
+        Occluding = false;
+        _count = 0;
+        _occluders = 0;
+        if (!recording || _depth == null || _occ == null || _ao == null || _blur == null || !IsInitialized || Graphics.IsRenderTexturePassActive)
+            return false;
+        if (occluders == 0 || count == 0 || projection.M34 == 0f)
+        {
+            ClearTarget();
+            return false;
+        }
+
+        _depthTerms = new Vector2(projection.M43, -projection.M33);      // z = x / d + y (HiddenOutline3D.DepthTerms)
+        var size = new Vector2(_depth.Width, _depth.Height);
+
+        // Every recorded draw's depth, then the occluders' alone.
+        DepthPass(_depth, viewProjection, count, occludersOnly: false);
+        DepthPass(_occ, viewProjection, count, occludersOnly: true);
+        LastDraws = count;
+        LastOccluders = occluders;
+
+        // The occlusion.
+        Graphics.BeginPass(_ao, Color.White);
+        Graphics.GpuMark(_gpuSection);
+        using (Graphics.PushState())
+        {
+            Graphics.SetSortGroup(0);
+            Graphics.SetShader(_aoShader!);
+            Graphics.SetBlendMode(BlendMode.None);
+            Graphics.SetTexture(_depth.Handle, _aoDepthSlot);
+            Graphics.SetTextureFilter(TextureFilter.Point, _aoDepthSlot);
+            Graphics.SetTexture(_occ.Handle, _aoOccSlot);
+            Graphics.SetTextureFilter(TextureFilter.Point, _aoOccSlot);
+            var nearEnd = MathF.Max(NearFadeEnd, NearFadeStart + 0.01f);
+            var farEnd = MathF.Max(FadeEnd, FadeStart + 0.01f);
+            Graphics.SetDrawParameters(new AoParams
+            {
+                Projection = new Vector4(projection.M11, projection.M22, _depthTerms.X, _depthTerms.Y),
+                Tuning = new Vector4(MathF.Max(Radius, 0.01f), MathF.Max(Strength, 0f), Math.Clamp(Bias, 0f, 0.95f), Math.Clamp(MaxDarkening, 0f, 1f)),
+                Options = new Vector4(Math.Clamp(Samples, 1, MaxSamples), MathF.Max(Thickness, 0f), size.X, size.Y),
+                Fade = new Vector4(NearFadeStart, nearEnd, FadeStart, farEnd),
+                Mode = new Vector4(OccludersReceive ? 1f : 0f, 0f, 0f, 0f),
+            });
+            FullScreen(0);
+        }
+        Graphics.EndPass();
+
+        // Blurred across into _blur, then down back into _ao (the texture the draws bound).
+        Blur(_ao, _blur, new Vector2(1f, 0f));
+        Blur(_blur, _ao, new Vector2(0f, 1f));
+        LastDrawn = true;
+        Draws++;
+        return true;
+    }
+
+    private static void DepthPass(RenderTexture target, in Matrix4x4 viewProjection, int count, bool occludersOnly)
+    {
+        Graphics.BeginPass(target, Color.Transparent);
+        Graphics.GpuMark(_gpuSection);
+        Graphics.SetSortGroup(0);
+        for (var i = 0; i < count; i++)
+        {
+            ref readonly var item = ref _items[i];
+            if (occludersOnly && !item.Occluder) continue;
+            Shapes3D.DrawShadowCaster(new ShadowCaster
+            {
+                Mesh = item.Mesh, FirstIndex = item.FirstIndex, IndexCount = item.IndexCount, Model = item.Model, PaletteRow = item.PaletteRow,
+            }, viewProjection);
+        }
+        Graphics.EndPass();
+    }
+
+    private static void Blur(RenderTexture from, RenderTexture to, Vector2 direction)
+    {
+        Graphics.BeginPass(to, Color.White);
+        Graphics.GpuMark(_gpuSection);
+        using (Graphics.PushState())
+        {
+            Graphics.SetSortGroup(0);
+            Graphics.SetShader(_blurShader!);
+            Graphics.SetBlendMode(BlendMode.None);
+            Graphics.SetTexture(from.Handle, _blurAoSlot);
+            Graphics.SetTextureFilter(TextureFilter.Point, _blurAoSlot);
+            Graphics.SetTexture(_depth!.Handle, _blurDepthSlot);
+            Graphics.SetTextureFilter(TextureFilter.Point, _blurDepthSlot);
+            Graphics.SetDrawParameters(new BlurParams
+            {
+                Depth = new Vector4(_depthTerms.X, _depthTerms.Y, 0f, 0f),
+                Step = new Vector4(direction.X, direction.Y, to.Width, to.Height),
+            });
+            FullScreen(0);
+        }
+        Graphics.EndPass();
+    }
+
+    // Debug / DebugDepth: the last Render's occlusion (or depths) over the scene where this sorts
+    // (the current layer and sort group, at order), in the scene pass. False when it drew nothing.
+    public static bool DrawDebug(ushort order)
+    {
+        if (!(Debug || DebugDepth) || !LastDrawn || _ao == null || _depth == null || _occ == null || !IsInitialized || Graphics.IsRenderTexturePassActive)
+            return false;
+        using (Graphics.PushState())
+        {
+            Graphics.SetShader(_debugShader!);
+            Graphics.SetBlendMode(BlendMode.None);
+            Graphics.SetTexture(_ao.Handle, _debugAoSlot);
+            Graphics.SetTextureFilter(TextureFilter.Point, _debugAoSlot);
+            Graphics.SetTexture(_depth.Handle, _debugDepthSlot);
+            Graphics.SetTextureFilter(TextureFilter.Point, _debugDepthSlot);
+            Graphics.SetTexture(_occ.Handle, _debugOccSlot);
+            Graphics.SetTextureFilter(TextureFilter.Point, _debugOccSlot);
+            Graphics.SetDrawParameters(new DebugParams
+            {
+                Depth = new Vector4(_depthTerms.X, _depthTerms.Y, _ao.Width, _ao.Height),
+                Mode = new Vector4(DebugDepth ? 2f : 1f, 0f, 0f, 0f),
+            });
+            FullScreen(order);
+            Graphics.ClearDrawParameters();
+        }
+        return true;
+    }
+
+    private static void FullScreen(ushort order)
+    {
+        Graphics.SetViewProjection(Matrix4x4.Identity);
+        Graphics.SetMesh(_mesh);
+        Graphics.DrawElements(3, 0, order);
+    }
+}

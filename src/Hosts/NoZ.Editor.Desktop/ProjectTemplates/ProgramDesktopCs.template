@@ -1,0 +1,35 @@
+//
+//  {{PROJECT_NAME}} - Copyright(c) 2026
+//
+
+using NoZ;
+using NoZ.Platform;
+using NoZ.Platform.D3D12;
+using NoZ.Platform.Windows;
+using {{NAMESPACE}};
+
+Application.Init(new ApplicationConfig
+{
+    Title = "{{PROJECT_NAME}}",
+    Platform = new WindowsPlatform(),
+    AudioBackend = new WasapiAudioDriver(),
+    Vtable = new GameVtable(),
+    ResourceAssembly = typeof(GameVtable).Assembly,
+    UI = new UIConfig
+    {
+        DefaultFont = "roboto_medium",
+        ScaleMode = UIScaleMode.ConstantPixelSize,
+        ReferenceResolution = new(1920, 1080),
+        ScreenMatchMode = ScreenMatchMode.MatchWidthOrHeight,
+        MatchWidthOrHeight = 0.5f
+    },
+    Graphics = new GraphicsConfig
+    {
+        Driver = new D3D12GraphicsDriver()
+    }
+});
+
+Game.Init();
+Application.Run();
+Game.Shutdown();
+Application.Shutdown();

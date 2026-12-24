@@ -1,0 +1,114 @@
+// Healing taken (the Medkit Drop, ClientGame.Deployables.cs): a green ring runs out over the floor
+// and small green crosses rise through it. Also the format's heal sample.
+version 1
+previewRadius 1.6
+
+emitter "ring" {
+    position 0 0.04 0
+    duration 0.1
+    looping #false
+    maxParticles 1
+    startLifetime 0.42
+    startSpeed 0
+    startSize 2.7
+    startRotation 0 .. 360
+    startColor "#77BE86"
+    emission { rateOverTime 0; burst { time 0; count 1 } }
+    shape { enabled #false }
+    sizeOverLifetime { size curve { key 0 0.25; key 0.4 0.8; key 1 1 } }
+    renderer {
+        renderMode horizontalBillboard
+        silhouette octagon
+        hollow curve { key 0 0.55; key 0.4 0.85; key 1 1 }
+        maxParticleSize 4
+        sortingFudge 0.4
+    }
+}
+
+emitter "ring pale" {
+    position 0 0.045 0
+    duration 0.1
+    looping #false
+    maxParticles 1
+    startLifetime 0.36
+    startSpeed 0
+    startSize 1.8
+    startRotation 0 .. 360
+    startColor "#AEDDA9"
+    emission { rateOverTime 0; burst { time 0; count 1 } }
+    shape { enabled #false }
+    sizeOverLifetime { size curve { key 0 0.25; key 0.4 0.8; key 1 1 } }
+    renderer {
+        renderMode horizontalBillboard
+        silhouette octagon
+        hollow curve { key 0 0.6; key 0.4 0.88; key 1 1 }
+        maxParticleSize 4
+        sortingFudge 0.3
+    }
+}
+
+emitter "crosses" {
+    duration 0.1
+    looping #false
+    maxParticles 6
+    startLifetime 0.75 .. 1.05
+    startSpeed 0
+    startSize 0.2 .. 0.28
+    startColor "#4E9E6B"
+    emission { rateOverTime 0; burst { time 0; count 6 } }
+    shape { shapeType circle; radius 0.75 }
+    velocityOverLifetime { linearY 0.9 .. 1.5 }
+    sizeOverLifetime { size curve { key 0 0; key 0.2 1; key 0.55 0.9; key 1 0 } }
+    renderer {
+        silhouette cross
+        maxParticleSize 4
+        sortingFudge 0
+    }
+}
+
+emitter "crosses pale" {
+    duration 0.1
+    looping #false
+    maxParticles 5
+    startLifetime 0.65 .. 0.95
+    startSpeed 0
+    startSize 0.13 .. 0.18
+    startColor "#AEDDA9"
+    emission {
+        rateOverTime 0
+        burst { time 0.06; count 5 }
+    }
+    shape { shapeType circle; radius 0.6 }
+    velocityOverLifetime { linearY 1 .. 1.7 }
+    sizeOverLifetime { size curve { key 0 0; key 0.2 1; key 0.55 0.9; key 1 0 } }
+    renderer {
+        silhouette cross
+        maxParticleSize 4
+        sortingFudge -0.1
+    }
+}
+
+emitter "streaks" {
+    duration 0.1
+    looping #false
+    maxParticles 8
+    startLifetime 0.45 .. 0.65
+    startSpeed 0
+    startSize3D #true
+    startSize 0.06 .. 0.09
+    startSizeY 0.35 .. 0.55
+    startColor "#77BE86"
+    emission { rateOverTime 0; burst { time 0; count 8 } }
+    shape {
+        shapeType circle
+        radius 0.8
+        radiusThickness 0.3
+    }
+    velocityOverLifetime { linearY 2 .. 3.2 }
+    sizeOverLifetime { size curve { key 0 0; key 0.2 1; key 0.55 0.9; key 1 0 } }
+    renderer {
+        silhouette diamond
+        maxParticleSize 4
+        sortingFudge 0.2
+    }
+}

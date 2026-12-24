@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Agent diagnostics: named-pipe JSON command channel, log capture, frame capture, perf.
+    Opt-in assembly. Core noz only exposes the seams (DiagHooks, Log.Listener) and never
+    references this project. Diagnostics code may allocate.
+  -->
+  <PropertyGroup>
+    <!-- Native AOT: the trim and AOT analyzers run in every build (the game's docs/publish.md). -->
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <AssemblyName>NoZ.Diagnostics</AssemblyName>
+    <RootNamespace>NoZ.Diagnostics</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NoZ.Engine\NoZ.Engine.csproj" />
+  </ItemGroup>
+
+</Project>

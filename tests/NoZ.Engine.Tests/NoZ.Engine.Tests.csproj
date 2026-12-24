@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>NoZ.Network.Tests</RootNamespace>
+    <!-- AllocationTests compare GC.GetAllocatedBytesForCurrentThread before and after a loop.
+         With background GC, a collection triggered by another thread (the test classes run in
+         parallel) can retire this thread's half-used allocation context and the counter jumps by
+         the unused tail (up to ~8 KB) although the thread allocated nothing. Blocking GCs don't. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NoZ.Engine\NoZ.Engine.csproj" />
+    <!-- The Steam transport against a fake Steam, and Valve's struct layouts (Steam/). -->
+    <ProjectReference Include="..\..\src\NoZ.Steam\NoZ.Steam.csproj" />
+  </ItemGroup>
+
+</Project>

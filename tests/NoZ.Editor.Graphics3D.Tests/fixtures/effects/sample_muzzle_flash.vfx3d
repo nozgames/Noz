@@ -1,0 +1,150 @@
+// Muzzle sample. A compact orange crown over a warm pin with a narrow forward streak,
+// a wider petal spray and a delayed smoke puff. +Y points along the barrel.
+version 1
+previewRadius 0.6
+
+emitter "flash" {
+    position 0 0.055 0
+    duration 0.1
+    looping #false
+    maxParticles 4
+    startLifetime 0.045 .. 0.065
+    startSpeed 0
+    startSize 0.32 .. 0.42
+    startRotation 0 .. 360
+    startColor "#FFFFFF"
+    emission {
+        rateOverTime 0
+        burst { time 0; count 1 }
+    }
+    shape {
+        enabled #false
+    }
+    colorOverLifetime {
+        color gradient { key 0 "#FFFFFF"; key 1 "#FFFFFF"; alpha { key 0 1; key 0.55 1; key 1 0 } }
+    }
+    sizeOverLifetime {
+        size curve { key 0 0.44; key 0.28 1.12; key 1 0.59 }
+    }
+    renderer {
+        sortingFudge -0.13
+        texture "vfx_flash"
+        blend alpha
+    }
+}
+
+emitter "core" {
+    position 0 0.055 0
+    duration 0.1
+    looping #false
+    maxParticles 2
+    startLifetime 0.05 .. 0.07
+    startSpeed 0
+    startSize 0.1 .. 0.14
+    startColor "#FFF1C2"
+    emission {
+        rateOverTime 0
+        burst { time 0; count 1 }
+    }
+    shape {
+        enabled #false
+    }
+    colorOverLifetime {
+        color gradient { key 0 "#FFFFFF"; key 1 "#FFFFFF"; alpha { key 0 1; key 1 0 } }
+    }
+    renderer {
+        sortingFudge -0.2
+        texture "vfx_dot_soft"
+        blend additive
+    }
+}
+
+emitter "streaks" {
+    duration 0.1
+    looping #false
+    maxParticles 8
+    startLifetime 0.03 .. 0.05
+    startSpeed 18 .. 28
+    startSize 0.055 .. 0.086
+    startColor "#FFE272"
+    emission {
+        rateOverTime 0
+        burst { time 0; count 2 .. 4 }
+    }
+    shape {
+        angle 9
+        radius 0.01
+    }
+    colorOverLifetime {
+        color gradient { key 0 "#FFFFFF"; key 1 "#FFFFFF"; alpha { key 0 1; key 0.33 0.89; key 1 0 } }
+    }
+    sizeOverLifetime { size curve { key 0 0.27; key 0.37 1; key 1 0.21 } }
+    renderer {
+        renderMode stretchedBillboard
+        velocityScale 0.008
+        lengthScale 1.91
+        texture "vfx_lance"
+        blend additive
+    }
+}
+
+emitter "petals" {
+    duration 0.1
+    looping #false
+    maxParticles 8
+    startLifetime 0.035 .. 0.05
+    startSpeed 7 .. 11
+    startSize 0.042 .. 0.071
+    startColor "#FFAD21" .. "#FFD653"
+    emission {
+        rateOverTime 0
+        burst { time 0; count 4 .. 6 }
+    }
+    shape {
+        angle 80
+        radius 0.01
+    }
+    colorOverLifetime {
+        color gradient { key 0 "#FFFFFF"; key 1 "#FFFFFF"; alpha { key 0 1; key 1 0 } }
+    }
+    sizeOverLifetime { size curve { key 0 0.25; key 0.37 1; key 1 0.21 } }
+    renderer {
+        renderMode stretchedBillboard
+        velocityScale 0.014
+        lengthScale 1.8
+        texture "vfx_lance"
+        blend additive
+    }
+}
+
+emitter "smoke" {
+    duration 0.1
+    looping #false
+    maxParticles 6
+    startLifetime 0.35 .. 0.55
+    startSpeed 0.8 .. 1.6
+    startSize 0.12 .. 0.2
+    startRotation -31 .. 31
+    startColor "#CFC8C2"
+    emission {
+        rateOverTime 0
+        burst { time 0; count 2 .. 3 }
+    }
+    shape {
+        angle 15
+        radius 0.02
+    }
+    colorOverLifetime {
+        color gradient { key 0 "#FFFFFF"; key 1 "#FFFFFF"; alpha { key 0 0; key 0.14 0.66; key 0.56 0.37; key 1 0 } }
+    }
+    sizeOverLifetime {
+        size curve { key 0 0.6 tangent=2; key 1 2.2 tangent=0 }
+    }
+    textureSheetAnimation {
+        numTilesX 4
+        numTilesY 4
+    }
+    renderer {
+        texture "vfx_billow_sheet"
+    }
+}

@@ -1,0 +1,54 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  The dissolve of lit3d_textured and lit3d_skinned (Metal twin of dissolve3d.hlsli; see it for
+//  the parameters).
+
+#ifndef NOZ_DISSOLVE3D_METALI
+#define NOZ_DISSOLVE3D_METALI
+
+static float dissolve_hash(float3 p)
+{
+    p = fract(p * 0.3183099 + float3(0.71, 0.113, 0.419));
+    p *= 17.0;
+    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+static float dissolve_noise(float3 x)
+{
+    float3 i = floor(x);
+    float3 f = fract(x);
+    f = f * f * (3.0 - 2.0 * f);
+    float x00 = mix(dissolve_hash(i + float3(0.0, 0.0, 0.0)), dissolve_hash(i + float3(1.0, 0.0, 0.0)), f.x);
+    float x10 = mix(dissolve_hash(i + float3(0.0, 1.0, 0.0)), dissolve_hash(i + float3(1.0, 1.0, 0.0)), f.x);
+    float x01 = mix(dissolve_hash(i + float3(0.0, 0.0, 1.0)), dissolve_hash(i + float3(1.0, 0.0, 1.0)), f.x);
+    float x11 = mix(dissolve_hash(i + float3(0.0, 1.0, 1.0)), dissolve_hash(i + float3(1.0, 1.0, 1.0)), f.x);
+    return mix(mix(x00, x10, f.y), mix(x01, x11, f.y), f.z);
+}
+
+static float dissolve_value(float3 p, float4 dissolve, float4 dissolve_axis)
+{
+    float3 q = p * dissolve.z;
+    float n = dissolve_noise(q) * 0.65 + dissolve_noise(q * 2.13 + float3(17.3, 5.1, 11.7)) * 0.35;
+    n = saturate((n - 0.22) / 0.56);
+    float g = saturate(dot(p, dissolve_axis.xyz) + dissolve_axis.w);
+    return mix(n, g, dissolve.w);
+}
+
+static float dissolve_cut(float4 dissolve)
+{
+    return dissolve.x * (1.0 + dissolve.y);
+}
+
+static float3 dissolve_shade(float3 rgb, float v, float4 dissolve, float4 dissolve_color)
+{
+    float cut = dissolve_cut(dissolve);
+    float onset = saturate(dissolve.x * 8.0);
+    float burnt = (1.0 - saturate((v - cut) / max(dissolve_color.a, 1e-4))) * onset;
+    rgb *= 1.0 - 0.7 * burnt * burnt;
+    float t = saturate((cut - v) / dissolve.y);
+    float glow = smoothstep(0.0, 1.0, t);
+    return mix(rgb, dissolve_color.rgb * (0.55 + 0.9 * t), glow);
+}
+
+#endif

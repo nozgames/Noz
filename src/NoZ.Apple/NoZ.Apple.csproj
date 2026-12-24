@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What the macOS platform and the Metal driver share: the Objective-C runtime (ObjC.cs), reached
+       through its C functions, so it compiles on any machine. -->
+  <PropertyGroup>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <RootNamespace>NoZ.Platform.Apple</RootNamespace>
+  </PropertyGroup>
+
+</Project>

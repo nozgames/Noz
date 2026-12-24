@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Steam: Valve's steam_api library reached through its flat C functions (steam_api_flat.h),
+       loaded with NativeLibrary at start and called through unmanaged function pointers, so a
+       missing library only means "Steam off", and it is the same under Native AOT. No package.
+       What it is for and how it is used: README.md. The library itself is copied
+       beside the game by the game's desktop project, from external/steamworks. -->
+  <PropertyGroup>
+    <!-- Native AOT: the trim and AOT analyzers run in every build (the game's docs/publish.md). -->
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <AssemblyName>NoZ.Steam</AssemblyName>
+    <RootNamespace>NoZ.Platform.Steam</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NoZ.Engine\NoZ.Engine.csproj" />
+  </ItemGroup>
+
+</Project>

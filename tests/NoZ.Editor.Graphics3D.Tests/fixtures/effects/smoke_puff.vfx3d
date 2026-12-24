@@ -1,0 +1,65 @@
+// A rolling smoke bank. Faceted puffs swell, shed small lobes and clear as they rise.
+// A 4 by 4 sheet drives the break-up while noise turns the whole cloud.
+version 1
+previewRadius 2
+
+emitter "puff" {
+    duration 1
+    looping #false
+    simulationSpace world
+    startLifetime 1.6 .. 2.6
+    startSpeed 0.54 .. 1.45
+    startSize 1.27 .. 1.72
+    startRotation -23 .. 23
+    startColor "#BFBBC6" .. "#F6DDC3"
+    maxParticles 64
+
+    emission {
+        rateOverTime 0
+        burst { time 0; count 6 .. 9 }
+    }
+    shape {
+        shapeType sphere
+        radius 0.25
+    }
+    limitVelocityOverLifetime {
+        speed 100                       // no cap (Unity's default is 1 m/s), only drag:
+        drag 1.8                        // the burst's push dies off quickly
+    }
+    forceOverLifetime {
+        y 0.9                           // smoke rises
+        space world
+    }
+    colorOverLifetime {
+        color gradient {
+            key 0 "#FFFFFF"
+            key 1 "#D0D0D0"
+            alpha { key 0 0; key 0.08 0.8; key 0.4 0.63; key 0.78 0.28; key 1 0 }
+        }
+    }
+    sizeOverLifetime {
+        size curve {
+            key 0 0.45 outTangent=3     // swells fast, then slowly
+            key 1 1.7 inTangent=0.4
+        }
+    }
+    rotationOverLifetime {
+        angularVelocity -24 .. 24
+    }
+    noise {
+        strength 0.35
+        frequency 0.9
+        scrollSpeed 0.4
+    }
+    textureSheetAnimation {
+        numTilesX 4
+        numTilesY 4
+    }
+    renderer {
+        texture "vfx_billow_sheet"
+        blend alpha
+        sortMode distance
+        lit #true                       // shaded by the level's sun, ambient and lights
+        cameraFade 0.3 1                // no smoke wall when it reaches the camera
+    }
+}

@@ -1,0 +1,72 @@
+// Sparks: a one-shot burst of hot streaks thrown up and out of a surface, falling under
+// gravity and cooling from white-yellow to red as they die, over a short flash.
+// Play it with the effect's +Y along the surface normal (VfxSystem3D.PlayFacing).
+version 1
+previewRadius 1.5
+
+emitter "sparks" {
+    duration 1
+    looping #false
+    simulationSpace world               // sparks stay where they flew, the effect can move on
+    startLifetime 0.35 .. 0.8
+    startSpeed 3 .. 8
+    startSize 0.04 .. 0.07
+    startColor "#FFE599" .. "#FF8932"
+    gravityModifier 1.2
+    maxParticles 200
+
+    emission {
+        rateOverTime 0
+        burst { time 0; count 28 .. 40 }
+        burst { time 0.06; count 6 .. 10 }
+    }
+    shape {
+        shapeType cone
+        angle 55
+        radius 0.04
+    }
+    limitVelocityOverLifetime {
+        speed 100                       // Unity's default limit is 1 m/s: lift it, keep only the drag
+        drag 1.2                        // air slows them
+    }
+    colorOverLifetime {
+        color gradient {
+            key 0 "#FFFFFF"
+            key 0.5 "#FFC060"
+            key 1 "#FF3010"
+            alpha { key 0 1; key 0.7 1; key 1 0 }
+        }
+    }
+    sizeOverLifetime {
+        size curve { key 0 1; key 1 0.3 }
+    }
+    renderer {
+        texture "vfx_lance"
+        renderMode stretchedBillboard
+        lengthScale 1.85
+        velocityScale 0.048 // faster sparks draw longer
+        blend additive
+    }
+}
+
+emitter "flash" {
+    duration 0.2
+    looping #false
+    startLifetime 0.09
+    startSpeed 0
+    startSize 0.62 .. 0.8
+    startRotation 0 .. 360
+    startColor "#FFFFFF"
+    emission {
+        rateOverTime 0
+        burst { time 0; count 1 }
+    }
+    shape { enabled #false }
+    sizeOverLifetime { size curve { key 0 0.53; key 0.18 1.12; key 1 0.56 } }
+    colorOverLifetime { color gradient { key 0 "#FFFFFF"; alpha { key 0 1; key 0.37 1; key 1 0 } } }
+    renderer {
+        texture "vfx_flash"
+        sortingFudge -0.1
+        blend alpha
+    }
+}

@@ -1,0 +1,174 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  Lit, textured opaque shader for Mesh assets (Metal twin of lit3d_textured.hlsl). The dissolve
+//  is only in the variant lit3d_textured_dissolve.metal (LIT3D_DISSOLVE): a shader that can
+//  discard loses hidden surface removal and early depth testing on every pixel it draws.
+
+#define LIGHTING3D_SHAFTS
+#define LIGHTING3D_SSAO
+#define LIGHTING3D_SHAFTS_SHARE 0.35
+#define LIGHTING3D_SHADOWS
+#define LIGHTING3D_CAPSULES
+#include "../../engine/shader/lighting3d.metali"
+#include "../../engine/shader/cloth3d.hlsli"
+#ifdef LIT3D_DISSOLVE
+#include "dissolve3d.metali"
+#endif
+
+struct Globals
+{
+    float4x4 projection;
+    float time;
+    packed_float3 globals_pad;
+    float4x4 normal_to_world;   // byte 80
+    float4x4 model;             // byte 144
+    float4 light_direction;     // xyz: direction the light travels (zero: default light); w: grid strength (a greybox level's piece in the editor: env_grid)
+    float4 light_color;         // rgb
+    float4 ambient;             // rgb: sky ambient; a: ground ambient scale
+    float4 tint;                // rgb: tint color; a: how far the base color moves toward base * tint
+    float4 flash;               // rgb: hit flash color; a: how far the finished color moves to it (Shapes3D.Flash)
+    float4 dissolve;            // x: amount (0 off), y: edge width, z: noise cells per object unit, w: gradient share (Shapes3D.Dissolve, dissolve3d.metali)
+    float4 dissolve_axis;       // xyz: gradient axis per object unit; w: offset
+    float4 dissolve_color;      // rgb: the burning edge; a: char band width
+    float4 surface;             // y: a character's shade reach (m, Shapes3D.ShadeReach; 0: the environment's); w: how far the texture is taken from further down (v)
+    float4 probe_xp;            // the baked light of open air round the draw's middle (BakedLight3D): from +x; w: 1 = there is any
+    float4 probe_xn;            // ... from -x, and so on
+    float4 probe_yp;
+    float4 probe_yn;
+    float4 probe_zp;
+    float4 probe_zn;
+    float4 probe_lamps;         // how much of each lamp channel gets there
+    float4 shine;               // the palette's materials (Shapes3D.Shine): xyz the point the draw's view and lamps are taken from, w its strength (0: none)
+};
+
+struct VertexInput
+{
+    float3 position [[attribute(0)]];
+    float3 normal [[attribute(1)]];
+    float2 uv0 [[attribute(3)]];
+    float4 color [[attribute(4)]];
+    float emission [[attribute(14)]];
+};
+
+struct VertexOutput
+{
+    float4 position [[position]];
+    float3 world_normal;
+    float2 uv;
+    float4 color;
+    float3 world_position;
+    float emission;
+#ifdef LIT3D_DISSOLVE
+    float3 object_position;
+#endif
+};
+
+vertex VertexOutput vs_main(VertexInput input [[stage_in]], constant Globals& globals [[buffer(0)]])
+{
+    float3 pos = cloth_position(input.position, input.normal, input.uv0, globals.time);
+    VertexOutput output;
+    output.position = globals.projection * float4(pos, 1.0);
+    output.world_normal = (globals.normal_to_world * float4(input.normal, 0.0)).xyz;
+    output.uv = input.uv0 + float2(0.0, globals.surface.w);
+    output.color = input.color;
+    output.world_position = (globals.model * float4(pos, 1.0)).xyz;
+    output.emission = input.emission;
+#ifdef LIT3D_DISSOLVE
+    output.object_position = input.position;
+#endif
+    return output;
+}
+
+fragment float4 fs_main(VertexOutput input [[stage_in]],
+                        constant Globals& globals [[buffer(0)]],
+                        constant Environment& environment [[buffer(2)]],
+                        texture2d<float> base_color_texture [[texture(1)]],
+                        sampler base_color_sampler [[sampler(2)]],
+                        texture2d<float> light_data [[texture(7)]],
+                        depth2d<float> shadow_map [[texture(8)]],
+                        sampler shadow_sampler [[sampler(9)]],
+                        depth2d<float> shadow_base [[texture(11)]],
+                        constant Capsules& capsules [[buffer(3)]],
+                        texture2d<float> sun_shafts [[texture(12)]],
+                        sampler sun_shafts_sampler [[sampler(13)]],
+                        texture2d<float> ssao_texture [[texture(14)]])
+{
+#ifdef LIT3D_DISSOLVE
+    // A dissolve (Shapes3D.Dissolve): cut before anything is lit.
+    float dissolve_v = 1.0;
+    if (globals.dissolve.x > 0.0)
+    {
+        dissolve_v = dissolve_value(input.object_position, globals.dissolve, globals.dissolve_axis);
+        if (dissolve_v < dissolve_cut(globals.dissolve) - globals.dissolve.y)
+            discard_fragment();
+    }
+#endif
+
+    float3 light_dir = globals.light_direction.xyz;
+    float3 light_rgb = globals.light_color.rgb;
+    float4 amb = globals.ambient;
+    if (dot(light_dir, light_dir) < 1e-8 && !env_active(environment))
+    {
+        light_dir = normalize(float3(-0.35, -1.0, -0.55));
+        light_rgb = float3(0.75, 0.72, 0.66);
+        amb = float4(0.42, 0.46, 0.52, 0.55);
+    }
+
+    float4 base = base_color_texture.sample(base_color_sampler, input.uv) * input.color;
+    base.rgb *= mix(float3(1.0, 1.0, 1.0), globals.tint.rgb, saturate(globals.tint.a));
+
+    float3 n = normalize(input.world_normal);
+    float ndl = saturate(dot(n, -light_dir));
+    float hemi = n.y * 0.5 + 0.5;
+    // Occlusion (lighting3d.hlsli occ): x on the ambient, y on direct light; open = (1, 1).
+    float2 occ = float2(1.0, 1.0);
+    if (globals.light_color.w <= 0.0)
+        occ *= env_capsule_occlusion(environment, capsules, input.world_position, n);      // the characters' contact shadows on the world
+    occ.x *= env_ssao(environment, ssao_texture, input.position.xy);   // what moves, on the ambient alone (Ssao3D)
+    // The light that does not come straight from the sun or a lamp: the environment's ambient, or
+    // what the level's probes say where this stands (BakedLight3D, lighting3d.hlsli).
+    float3 shade = env_own_colours(environment, env_ambient(environment, n));
+    float4 lamps = float4(1.0, 1.0, 1.0, 1.0);
+    BakedProbe probe;
+    probe.on = globals.probe_xp.w > 0.5;
+    probe.key = float3(0.0, 0.0, 0.0);
+    if (probe.on)
+    {
+        shade = baked_cube(n, globals.probe_xp, globals.probe_xn, globals.probe_yp, globals.probe_yn, globals.probe_zp, globals.probe_zn);
+        probe.key = baked_key(environment, globals.probe_xp, globals.probe_xn, globals.probe_yp, globals.probe_yn, globals.probe_zp, globals.probe_zn);
+        lamps = globals.probe_lamps;
+    }
+    float3 lit = base.rgb * (amb.rgb * mix(amb.a, 1.0, hemi) * occ.x + light_rgb * ndl * occ.y);
+    float sun_shadow = 1.0;
+    if (env_active(environment))
+    {
+        sun_shadow = env_sun_shadow(environment, shadow_map, shadow_base, shadow_sampler, input.world_position, n);
+        lit += env_surface_shade_ao(environment, base.rgb, n, sun_shadow, occ, globals.light_color.w,
+            env_character_shade(environment, shadow_map, shadow_base, shadow_sampler, input.world_position, globals.light_color.w, globals.surface.y), shade, probe);     // a held weapon in shade keeps its form
+    }
+    if (environment.env_clusters.w > 0.5)
+        lit += base.rgb * point_lights(environment, light_data, input.world_position, n, lamps, globals.light_color.w) * occ.y;
+    // The palette's materials, on a draw that asks (Materials3D): the highlights.
+    if (globals.shine.w > 0.0 && dot(environment.env_material_on, float4(1.0, 0.0, 0.0, 1.0)) > 0.0)
+    {
+        if (environment.env_material_on.w > 0.5)
+            return float4(env_material_facet(environment, n, input.uv), 1.0);
+        lit += env_material_light(environment, light_data, env_material(environment, input.uv), base.rgb, n, globals.shine, sun_shadow,
+            lamps, globals.light_color.w);
+    }
+    lit = env_rim_light(environment, lit, base.rgb, n, input.world_position, globals.light_color.w, shade);
+    if (globals.light_direction.w > 0.0)
+        lit *= 1.0 - env_grid(input.world_position, n) * globals.light_direction.w;
+    // Mesh emission only with an environment, so meshes look as they did without one.
+    float3 rgb = env_active(environment) ? env_emissive(lit, base.rgb, input.emission) : lit;
+    rgb = env_finish(environment, rgb, input.world_position, input.emission, sun_shafts, sun_shafts_sampler);
+    // A hit flash (Shapes3D.Flash): toward its color, a little of the sun's shape kept.
+    float flash_form = 0.8 + 0.2 * saturate(dot(n, -light_dir));
+    rgb = mix(rgb, globals.flash.rgb * flash_form, saturate(globals.flash.a));
+#ifdef LIT3D_DISSOLVE
+    if (globals.dissolve.x > 0.0)
+        rgb = dissolve_shade(rgb, dissolve_v, globals.dissolve, globals.dissolve_color);
+#endif
+    return float4(rgb, 1.0);
+}

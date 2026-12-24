@@ -1,0 +1,23 @@
+version 1
+palette palette
+vertices {
+    v 0 -0.02 -0.015
+    v 0.08 -0.02 -0.015
+    v 0.08 0.02 -0.015
+    v 0 0.02 -0.015
+    v 0 -0.02 0.015
+    v 0.08 -0.02 0.015
+    v 0.08 0.02 0.015
+    v 0 0.02 0.015
+}
+faces {
+    f 0 3 2 1 gradient=wood_weathered_brown
+    f 4 5 6 7 gradient=wood_weathered_brown
+    f 0 1 5 4 gradient=wood_weathered_brown
+    f 2 3 7 6 gradient=wood_weathered_brown
+    f 1 2 6 5 gradient=wood_weathered_brown
+    f 0 4 7 3 gradient=wood_weathered_brown
+}
+sockets {
+    socket feed { position 0.01 0 0 }
+}

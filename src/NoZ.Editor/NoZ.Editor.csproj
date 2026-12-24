@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>NoZ.Editor</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Clipper2" />
+    <PackageReference Include="LibTessDotNet" />
+    <PackageReference Include="SixLabors.ImageSharp" />
+    <PackageReference Include="CrypticWizard.RandomWordGenerator" />
+  </ItemGroup>
+
+  <!-- DXC compiles HLSL shaders to DXIL for the D3D12 driver. The package is native-only,
+       so it is downloaded (not referenced) and its two DLLs are copied beside the editor.
+       DxcVersion is in noz's Directory.Build.props. -->
+  <PropertyGroup>
+    <DxcBinPath>$(NuGetPackageRoot)microsoft.direct3d.dxc\$(DxcVersion)\build\native\bin\x64\</DxcBinPath>
+  </PropertyGroup>
+
+  <!-- Windows only: an import elsewhere (a Mac's) writes shaders without DXIL (Dxc.Available). -->
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+    <PackageDownload Include="Microsoft.Direct3D.DXC" Version="[$(DxcVersion)]" />
+    <None Include="$(DxcBinPath)dxcompiler.dll" Link="dxcompiler.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(DxcBinPath)dxil.dll" Link="dxil.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NoZ.Engine\NoZ.Engine.csproj" />
+    <!-- Annotation mode (EditorRecorder); the editor is never shipped, so always in. -->
+    <ProjectReference Include="..\NoZ.Diagnostics\NoZ.Diagnostics.csproj" />
+    <ProjectReference Include="..\NoZ.Windows\NoZ.Windows.csproj" />
+    <ProjectReference Include="..\NoZ.D3D12\NoZ.D3D12.csproj" />
+    <ProjectReference Include="..\NoZ.Generators\NoZ.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="TrueType\UnicodeNames.txt" LogicalName="UnicodeNames.txt" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,142 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  What the overlay shaders share (line3d, point3d, grid3d), the Metal twin of overlay3d.hlsli:
+//  the view after projection and time (viewport, view_eye, view_forward, view_depth: x the depth
+//  offset, y the fade), the depth offset toward the eye, the see-through depth, the fade and
+//  hidden (negative size) segments and dots.
+
+#ifndef NOZ_OVERLAY3D_METALI
+#define NOZ_OVERLAY3D_METALI
+
+#include "../../engine/shader/noz.metali"
+
+// The world size of a pixel at a point.
+inline float overlay_pixel_size(float3 world, float4 eye, float4 forward)
+{
+    if (eye.w > 0.5)
+        return forward.w * max(dot(world - eye.xyz, forward.xyz), 0.0);
+    return forward.w;
+}
+
+// The point pulled toward the eye by `pixels` of its pixel size: in perspective a share of the
+// way to the eye (its depth shrinks by that share, as a pixel's size grows with depth), in
+// orthographic a constant step against the view. Both are affine, so a pulled triangle is the
+// triangle pulled.
+inline float3 overlay_pull(float3 world, float4 eye, float4 forward, float pixels)
+{
+    if (eye.w > 0.5)
+        return world + (eye.xyz - world) * min(pixels * forward.w, 0.5);
+    return world - forward.xyz * (pixels * forward.w);
+}
+
+// A clip position with its depth on the near plane (see-through).
+inline float4 overlay_see_through(float4 clip)
+{
+    clip.z = clip.w;
+    return clip;
+}
+
+// Outside the depth range: a hidden segment's or dot's corners (clipped).
+constant float4 OVERLAY_CLIPPED = float4(0.0, 0.0, -2.0, 1.0);
+
+// An overlay's alpha after the view's fade (view_depth.y).
+inline float overlay_fade(float alpha, float4 depth)
+{
+    return alpha * saturate(1.0 - depth.y);
+}
+
+// A corner of a segment's quad: see overlay3d.hlsli.
+struct OverlayLineCorner
+{
+    float4 position;
+    float2 across;
+    float end;                  // where this corner's end lies along the segment: 0 a, 1 b
+};
+
+inline OverlayLineCorner overlay_line_corner(float2 corner, float4 seg_a, float4 seg_b, float4x4 projection,
+    float4 viewport, float4 eye, float4 forward, float4 depth)
+{
+    OverlayLineCorner output;
+    if (seg_a.w < 0.0)
+    {
+        output.position = OVERLAY_CLIPPED;
+        output.across = float2(0.0);
+        output.end = 0.0;
+        return output;
+    }
+    float3 wa = seg_a.xyz;
+    float3 wb = seg_b.xyz;
+    bool see_through = viewport.w > 0.5;
+    if (!see_through)
+    {
+        wa = overlay_pull(wa, eye, forward, depth.x);
+        wb = overlay_pull(wb, eye, forward, depth.x);
+    }
+    float4 a = projection * float4(wa, 1.0);
+    float4 b = projection * float4(wb, 1.0);
+    if (corner.x > 0.0)
+    {
+        float4 t = a; a = b; b = t;
+    }
+    float na = a.w - a.z;
+    float nb = b.w - b.z;
+    if (na < 0.0 && nb < 0.0)
+    {
+        output.position = float4(0.0, 0.0, -2.0, 1.0);
+        output.across = float2(0.0);
+        output.end = 0.0;
+        return output;
+    }
+    // This end's share of the way to the other: more than 0 where the near plane cut it.
+    float cut = na < 0.0 ? na / (na - nb) : 0.0;
+    if (na < 0.0) a = mix(a, b, cut);
+    if (nb < 0.0) b = mix(b, a, nb / (nb - na));
+
+    float2 half_size = viewport.xy * 0.5;
+    float2 pa = a.xy / a.w * half_size;
+    float2 pb = b.xy / b.w * half_size;
+    float2 dir = pb - pa;
+    float len = length(dir);
+    dir = len > 1e-5 ? dir / len : float2(1.0, 0.0);
+    float2 normal = float2(-dir.y, dir.x);
+    float half_width = (seg_a.w > 0.0 ? seg_a.w : viewport.z) * 0.5;
+    float extent = half_width + 1.0;
+    float side = corner.y * -corner.x;
+    float2 offset = normal * side * extent - dir * half_width;
+    output.position = float4((pa + offset) / half_size * a.w, a.z, a.w);
+    if (see_through) output.position = overlay_see_through(output.position);
+    output.across = float2(corner.y * extent, half_width);
+    output.end = corner.x > 0.0 ? 1.0 - cut : cut;
+    return output;
+}
+
+// A corner of a dot's quad: see overlay3d.hlsli.
+struct OverlayPointCorner
+{
+    float4 position;
+    float3 local;
+};
+
+inline OverlayPointCorner overlay_point_corner(float2 corner, float4 p, float4x4 projection,
+    float4 viewport, float4 eye, float4 forward, float4 depth)
+{
+    OverlayPointCorner output;
+    if (p.w < 0.0)
+    {
+        output.position = OVERLAY_CLIPPED;
+        output.local = float3(0.0);
+        return output;
+    }
+    bool see_through = viewport.w > 0.5;
+    float3 world = see_through ? p.xyz : overlay_pull(p.xyz, eye, forward, depth.x);
+    float4 clip = projection * float4(world, 1.0);
+    float radius = (p.w > 0.0 ? p.w : viewport.z) * 0.5;
+    float extent = radius + 1.0;
+    clip.xy += corner * extent / (viewport.xy * 0.5) * clip.w;
+    output.position = see_through && clip.z <= clip.w ? overlay_see_through(clip) : clip;
+    output.local = float3(corner * extent, radius);
+    return output;
+}
+
+#endif

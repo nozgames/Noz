@@ -1,0 +1,468 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+
+using System.Numerics;
+using System.Runtime.CompilerServices;
+
+namespace NoZ;
+
+// Swept AABB against a CollisionMesh.
+//
+// Each triangle grown by the mover's box (their Minkowski sum) is a convex polytope whose
+// face normals are among 13 axes: the triangle normal, the 3 box axes and the 9 cross
+// products of a triangle edge with a box axis. Each axis gives a slab, and the mover's center
+// is swept as a point through them (SweepInterval), as BoxTrace does for boxes. Triangles are
+// two-sided and zero-thickness.
+//
+// Internal edges: a mover resting SurfaceEpsilon in front of a surface made of several
+// triangles is within the padding of their other planes too (box-axis planes at the
+// triangle's bounds, edge bevels), so a padded hit can come back with one of those normals
+// even though the mover never touches the triangle: a ground probe on a triangulated 60
+// degree slope would see the flat top of a triangle's bounds (normal +Y, walkable), and a
+// mover sliding across a shared edge could stop on it (a "snag"). A hit on any plane other
+// than the triangle's own face is therefore dropped when the mover stays strictly in front of
+// that face for the whole move: the exact (unpadded) test says the face separates them, so it
+// is not a contact. Real edges (ledges, wall ends, convex and concave creases) still clip,
+// because there the mover is not in front of that face, and the face itself keeps its
+// padding, so movers still stop SurfaceEpsilon short of it.
+public static unsafe class MeshTrace
+{
+    private const float Eps = BoxTrace.SurfaceEpsilon;
+    private const int StackSize = CollisionMesh.MaxDepth + 8;
+
+    // Direction of the inside/outside ray for closed meshes; skewed so it rarely runs exactly
+    // along an edge of axis-aligned geometry.
+    private static readonly Vector3 InsideRayDirection = Vector3.Normalize(new Vector3(0.1234f, 1f, 0.0567f));
+
+    private const int Face = 0, Other = 1;      // SweepInterval.Slab: the triangle's own plane, or any other
+
+    // The slab of one axis: the triangle's projection [pmin, pmax] grown by the box's support
+    // radius r. s1/s2 are the mover center's projections at start and end.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool CheckSlab(ref SweepInterval c, in Vector3 axis, float s1, float s2, float pmin, float pmax, float r, int slab)
+    {
+        // A triangle's slab can be thinner than the pad (zero for a ray against the face): padded
+        // in full both ways it would be left before it is entered, and the trace would go through.
+        var latePad = MathF.Min(Eps, (pmax - pmin) * 0.5f + r);
+        return c.Cross(axis, s1, s2, pmin - r, pmax + r, latePad, slab);
+    }
+
+    // An edge x box-axis axis of a triangle: normalized, with the triangle's extent along it.
+    // False when the edge is parallel to the box axis (no separating plane). The fast path's
+    // CollisionTriangleData is made by this same code, so both paths see the same numbers.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool PrepareAxis(ref Vector3 axis, in CollisionTriangle t, out float pmin, out float pmax)
+    {
+        pmin = pmax = 0f;
+        var lengthSq = axis.LengthSquared();
+        if (lengthSq < 1e-12f)
+            return false;
+        axis *= 1f / MathF.Sqrt(lengthSq);
+        var p0 = Vector3.Dot(axis, t.V0);
+        var p1 = Vector3.Dot(axis, t.V1);
+        var p2 = Vector3.Dot(axis, t.V2);
+        pmin = MathF.Min(p0, MathF.Min(p1, p2));
+        pmax = MathF.Max(p0, MathF.Max(p1, p2));
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool CheckAxis(ref SweepInterval c, Vector3 axis, in CollisionTriangle t, in Vector3 start, in Vector3 end, in Vector3 half)
+    {
+        if (!PrepareAxis(ref axis, t, out var pmin, out var pmax))
+            return true;    // edge parallel to this box axis: no separating plane
+        var r = MathF.Abs(axis.X) * half.X + MathF.Abs(axis.Y) * half.Y + MathF.Abs(axis.Z) * half.Z;
+        return CheckSlab(ref c, axis, Vector3.Dot(axis, start), Vector3.Dot(axis, end), pmin, pmax, r, Other);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool CheckAxis(ref SweepInterval c, in TriangleAxis a, in Vector3 start, in Vector3 end, in Vector3 half)
+    {
+        var axis = a.Axis;
+        var r = MathF.Abs(axis.X) * half.X + MathF.Abs(axis.Y) * half.Y + MathF.Abs(axis.Z) * half.Z;
+        return CheckSlab(ref c, axis, Vector3.Dot(axis, start), Vector3.Dot(axis, end), a.Min, a.Max, r, Other);
+    }
+
+    // A triangle's CollisionTriangleData (CollisionMesh.Build).
+    public static void Prepare(in CollisionTriangle t, out CollisionTriangleData d)
+    {
+        d = default;
+        d.Min = Vector3.Min(t.V0, Vector3.Min(t.V1, t.V2));
+        d.Max = Vector3.Max(t.V0, Vector3.Max(t.V1, t.V2));
+        d.Plane = Vector3.Dot(t.Normal, t.V0);
+        var i = 0;
+        PrepareEdge(ref d, ref i, t.V1 - t.V0, t);
+        PrepareEdge(ref d, ref i, t.V2 - t.V1, t);
+        PrepareEdge(ref d, ref i, t.V0 - t.V2, t);
+    }
+
+    private static void PrepareEdge(ref CollisionTriangleData d, ref int i, in Vector3 e, in CollisionTriangle t)
+    {
+        PrepareOne(ref d, i++, new Vector3(0f, e.Z, -e.Y), t);
+        PrepareOne(ref d, i++, new Vector3(-e.Z, 0f, e.X), t);
+        PrepareOne(ref d, i++, new Vector3(e.Y, -e.X, 0f), t);
+    }
+
+    private static void PrepareOne(ref CollisionTriangleData d, int i, Vector3 axis, in CollisionTriangle t)
+    {
+        if (!PrepareAxis(ref axis, t, out var pmin, out var pmax))
+        {
+            d.Parallel |= 1 << i;
+            return;
+        }
+        d.Axes[i] = new TriangleAxis { Axis = axis, Min = pmin, Max = pmax };
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool CheckEdge(ref SweepInterval c, in Vector3 e, in CollisionTriangle t, in Vector3 start, in Vector3 end, in Vector3 half)
+    {
+        // e x X, e x Y, e x Z.
+        return CheckAxis(ref c, new Vector3(0f, e.Z, -e.Y), t, start, end, half) &&
+               CheckAxis(ref c, new Vector3(-e.Z, 0f, e.X), t, start, end, half) &&
+               CheckAxis(ref c, new Vector3(e.Y, -e.X, 0f), t, start, end, half);
+    }
+
+    // Clips the running trace against one triangle. start/end are the mover's box center,
+    // half its half extents.
+    public static void ClipTriangle(ref TraceResult tr, in CollisionTriangle t, in Vector3 start, in Vector3 end, in Vector3 half, int id, uint contents)
+    {
+        var c = SweepInterval.Begin();
+
+        // Face slab first, so it wins ties (the surface's normal, not an edge's).
+        var n = t.Normal;
+        var plane = Vector3.Dot(n, t.V0);
+        var rn = MathF.Abs(n.X) * half.X + MathF.Abs(n.Y) * half.Y + MathF.Abs(n.Z) * half.Z;
+        var s1 = Vector3.Dot(n, start);
+        var s2 = Vector3.Dot(n, end);
+        if (!CheckSlab(ref c, n, s1, s2, plane, plane, rn, Face))
+            return;
+
+        // Box axes.
+        var tmin = Vector3.Min(t.V0, Vector3.Min(t.V1, t.V2));
+        var tmax = Vector3.Max(t.V0, Vector3.Max(t.V1, t.V2));
+        if (!CheckSlab(ref c, Vector3.UnitX, start.X, end.X, tmin.X, tmax.X, half.X, Other)) return;
+        if (!CheckSlab(ref c, Vector3.UnitY, start.Y, end.Y, tmin.Y, tmax.Y, half.Y, Other)) return;
+        if (!CheckSlab(ref c, Vector3.UnitZ, start.Z, end.Z, tmin.Z, tmax.Z, half.Z, Other)) return;
+
+        // Edge x box axis.
+        if (!CheckEdge(ref c, t.V1 - t.V0, t, start, end, half)) return;
+        if (!CheckEdge(ref c, t.V2 - t.V1, t, start, end, half)) return;
+        if (!CheckEdge(ref c, t.V0 - t.V2, t, start, end, half)) return;
+
+        if (!c.StartsInside(ref tr, id, contents) && c.Shortens(tr))
+        {
+            if (c.Slab != Face)
+            {
+                // Internal-edge filter: the mover stays strictly in front of one face of the
+                // triangle, so it never touches it; only the epsilon padding made this a hit.
+                var front1 = s1 - (plane + rn);
+                var front2 = s2 - (plane + rn);
+                var back1 = (plane - rn) - s1;
+                var back2 = (plane - rn) - s2;
+                if ((front1 > 0f && front2 > 0f) || (back1 > 0f && back2 > 0f))
+                    return;
+            }
+
+            c.Stop(ref tr, id, contents);
+        }
+    }
+
+    // ClipTriangle with the triangle's CollisionTriangleData: the same tests in the same order,
+    // the per-triangle numbers read instead of worked out.
+    public static void ClipTriangle(ref TraceResult tr, in CollisionTriangle t, in CollisionTriangleData d, in Vector3 start, in Vector3 end, in Vector3 half, int id, uint contents)
+    {
+        var c = SweepInterval.Begin();
+
+        var n = t.Normal;
+        var plane = d.Plane;
+        var rn = MathF.Abs(n.X) * half.X + MathF.Abs(n.Y) * half.Y + MathF.Abs(n.Z) * half.Z;
+        var s1 = Vector3.Dot(n, start);
+        var s2 = Vector3.Dot(n, end);
+        if (!CheckSlab(ref c, n, s1, s2, plane, plane, rn, Face))
+            return;
+
+        if (!CheckSlab(ref c, Vector3.UnitX, start.X, end.X, d.Min.X, d.Max.X, half.X, Other)) return;
+        if (!CheckSlab(ref c, Vector3.UnitY, start.Y, end.Y, d.Min.Y, d.Max.Y, half.Y, Other)) return;
+        if (!CheckSlab(ref c, Vector3.UnitZ, start.Z, end.Z, d.Min.Z, d.Max.Z, half.Z, Other)) return;
+
+        for (var i = 0; i < 9; i++)
+            if ((d.Parallel & (1 << i)) == 0 && !CheckAxis(ref c, d.Axes[i], start, end, half))
+                return;
+
+        if (!c.StartsInside(ref tr, id, contents) && c.Shortens(tr))
+        {
+            if (c.Slab != Face)
+            {
+                var front1 = s1 - (plane + rn);
+                var front2 = s2 - (plane + rn);
+                var back1 = (plane - rn) - s1;
+                var back2 = (plane - rn) - s2;
+                if ((front1 > 0f && front2 > 0f) || (back1 > 0f && back2 > 0f))
+                    return;
+            }
+
+            c.Stop(ref tr, id, contents);
+        }
+    }
+
+    // A line (no box) against one triangle of a compact mesh (CollisionMesh.BuildCompact): where
+    // it crosses the triangle, both faces, pulled back SurfaceEpsilon along the face's normal as
+    // the box path pulls back (so it ends where a point trace through ClipTriangle would), but with
+    // the triangle's edges exact rather than grown by the epsilon: a line goes through a gap as
+    // narrow as it is drawn. Like the face slab, a line ending within the epsilon in front of the
+    // face hits it.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void ClipTriangleRay(ref TraceResult tr, in CollisionTriangle t, in Vector3 start, in Vector3 end, int id, uint contents)
+    {
+        var n = t.Normal;
+        var plane = Vector3.Dot(n, t.V0);
+        var d1 = Vector3.Dot(n, start) - plane;
+        var d2 = Vector3.Dot(n, end) - plane;
+        if (d1 < 0f)
+        {
+            // Starts behind: the back face, seen from the start's side.
+            d1 = -d1;
+            d2 = -d2;
+            n = -n;
+        }
+        if (!(d1 > 0f) || d2 >= Eps || d2 >= d1)
+            return;     // on the plane, moving away, or never within the epsilon of it
+        var fraction = (d1 - Eps) / (d1 - d2);
+        if (fraction < 0f) fraction = 0f;
+        if (fraction >= tr.Fraction)
+            return;
+        var cross = d2 < 0f ? d1 / (d1 - d2) : 1f;
+        var p = start + (end - start) * cross;
+        var normal = t.Normal;
+        if (Vector3.Dot(Vector3.Cross(t.V1 - t.V0, p - t.V0), normal) < -EdgeSlack ||
+            Vector3.Dot(Vector3.Cross(t.V2 - t.V1, p - t.V1), normal) < -EdgeSlack ||
+            Vector3.Dot(Vector3.Cross(t.V0 - t.V2, p - t.V2), normal) < -EdgeSlack)
+            return;
+        tr.Fraction = fraction;
+        tr.Normal = n;
+        tr.HitId = id;
+        tr.Contents = contents;
+    }
+
+    // ClipTriangleRay's slack at a triangle's edges (an edge length times a distance, m^2): a
+    // line along the seam of two triangles hits one of them despite rounding.
+    private const float EdgeSlack = 1e-7f;
+
+    // Entry parameter of the segment origin + t * delta (t in [0, limit]) into [min, max], or
+    // -1 when it misses.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float SegmentEnter(in Vector3 origin, in Vector3 inv, in Vector3 min, in Vector3 max, float limit)
+    {
+        float t0 = 0f, t1 = limit;
+        for (var axis = 0; axis < 3; axis++)
+        {
+            var o = CollisionMesh.Component(origin, axis);
+            var lo = CollisionMesh.Component(min, axis);
+            var hi = CollisionMesh.Component(max, axis);
+            var iv = CollisionMesh.Component(inv, axis);
+            if (float.IsInfinity(iv))
+            {
+                if (o < lo || o > hi)
+                    return -1f;
+                continue;
+            }
+            var a = (lo - o) * iv;
+            var b = (hi - o) * iv;
+            if (a > b) (a, b) = (b, a);
+            if (a > t0) t0 = a;
+            if (b < t1) t1 = b;
+            if (t0 > t1)
+                return -1f;
+        }
+        return t0;
+    }
+
+    private static Vector3 Inverse(in Vector3 d) => new(
+        d.X != 0f ? 1f / d.X : float.PositiveInfinity,
+        d.Y != 0f ? 1f / d.Y : float.PositiveInfinity,
+        d.Z != 0f ? 1f / d.Z : float.PositiveInfinity);
+
+    // Clips the running trace against a whole mesh (BVH walk, nearest child first, pruned by
+    // the current fraction). Never allocates.
+    // anyHit: stop at the first triangle that shortens the trace (the caller only asks whether
+    // anything is hit: the fraction only ever shrinks, so it is under 1 at the end iff it is now).
+    public static void ClipMesh(ref TraceResult tr, in TraceQuery q, in CollisionMesh mesh, int id, uint contents, bool anyHit = false)
+    {
+        if (mesh.NodeCount == 0)
+            return;
+
+        var half = (q.Maxs - q.Mins) * 0.5f;
+        var center = (q.Maxs + q.Mins) * 0.5f;
+        var start = q.Start + center;
+        var end = q.End + center;
+        var delta = end - start;
+        var inv = Inverse(delta);
+        var grow = half + new Vector3(Eps * 2f);
+        // A compact mesh's line traces take the exact ray path.
+        var ray = mesh.Data == null && half == Vector3.Zero;
+
+        var nodes = mesh.Nodes;
+        var stack = stackalloc int[StackSize];
+        var sp = 0;
+        stack[sp++] = 0;
+        while (sp > 0)
+        {
+            ref var node = ref nodes[stack[--sp]];
+            if (!BoxTrace.Overlaps(q.SweepMin, q.SweepMax, node.Min, node.Max))
+                continue;
+            if (SegmentEnter(start, inv, node.Min - grow, node.Max + grow, tr.Fraction) < 0f)
+                continue;
+
+            if (node.IsLeaf)
+            {
+                var tris = mesh.Triangles + node.Start;
+                if (ray)
+                {
+                    for (var i = 0; i < node.Count; i++)
+                    {
+                        ClipTriangleRay(ref tr, tris[i], start, end, id, contents);
+                        if (anyHit && tr.Fraction < 1f)
+                            return;
+                    }
+                    continue;
+                }
+                if (mesh.Data != null)
+                {
+                    var data = mesh.Data + node.Start;
+                    for (var i = 0; i < node.Count; i++)
+                    {
+                        ref var d = ref data[i];
+                        if (!BoxTrace.Overlaps(q.SweepMin, q.SweepMax, d.Min, d.Max))
+                            continue;
+                        ClipTriangle(ref tr, tris[i], d, start, end, half, id, contents);
+                        if (tr.AllSolid || (anyHit && tr.Fraction < 1f))
+                            return;
+                    }
+                    continue;
+                }
+                for (var i = 0; i < node.Count; i++)
+                {
+                    ref var t = ref tris[i];
+                    if (!BoxTrace.Overlaps(q.SweepMin, q.SweepMax, Vector3.Min(t.V0, Vector3.Min(t.V1, t.V2)), Vector3.Max(t.V0, Vector3.Max(t.V1, t.V2))))
+                        continue;
+                    ClipTriangle(ref tr, t, start, end, half, id, contents);
+                    if (tr.AllSolid || (anyHit && tr.Fraction < 1f))
+                        return;
+                }
+                continue;
+            }
+
+            // Visit the child the sweep enters first first (push it last).
+            ref var a = ref nodes[node.Start];
+            ref var b = ref nodes[node.Start + 1];
+            var ta = SegmentEnter(start, inv, a.Min - grow, a.Max + grow, tr.Fraction);
+            var tb = SegmentEnter(start, inv, b.Min - grow, b.Max + grow, tr.Fraction);
+            if (ta < 0f && tb < 0f)
+                continue;
+            if (ta < 0f)
+                stack[sp++] = node.Start + 1;
+            else if (tb < 0f)
+                stack[sp++] = node.Start;
+            else if (ta <= tb)
+            {
+                stack[sp++] = node.Start + 1;
+                stack[sp++] = node.Start;
+            }
+            else
+            {
+                stack[sp++] = node.Start;
+                stack[sp++] = node.Start + 1;
+            }
+        }
+    }
+
+    // Sweeps a box against one mesh on its own (no CollisionWorld), for tools and tests.
+    public static void Trace(out TraceResult tr, in CollisionMesh mesh, in Vector3 start, in Vector3 end, in Vector3 mins, in Vector3 maxs, int id = 0, uint contents = 1)
+    {
+        var q = new TraceQuery(start, end, mins, maxs, uint.MaxValue);
+        tr = BoxTrace.Begin(q);
+        if (BoxTrace.Overlaps(q.SweepMin, q.SweepMax, mesh.Min, mesh.Max))
+            ClipMesh(ref tr, q, mesh, id, contents);
+        BoxTrace.Finish(ref tr, q);
+    }
+
+    // Exact (unpadded) nearest ray hit, Moller-Trumbore, both faces. Returns the hit distance
+    // along dir (dir need not be unit; distance is in units of dir) and the triangle index.
+    public static bool Raycast(in CollisionMesh mesh, in Vector3 origin, in Vector3 dir, float maxDistance, out float distance, out int triangle)
+    {
+        distance = maxDistance;
+        triangle = -1;
+        if (mesh.NodeCount == 0)
+            return false;
+
+        var inv = Inverse(dir);
+        var nodes = mesh.Nodes;
+        var stack = stackalloc int[StackSize];
+        var sp = 0;
+        stack[sp++] = 0;
+        while (sp > 0)
+        {
+            ref var node = ref nodes[stack[--sp]];
+            if (SegmentEnter(origin, inv, node.Min, node.Max, distance) < 0f)
+                continue;
+            if (!node.IsLeaf)
+            {
+                stack[sp++] = node.Start + 1;
+                stack[sp++] = node.Start;
+                continue;
+            }
+            for (var i = node.Start; i < node.Start + node.Count; i++)
+            {
+                ref var t = ref mesh.Triangles[i];
+                var e1 = t.V1 - t.V0;
+                var e2 = t.V2 - t.V0;
+                var p = Vector3.Cross(dir, e2);
+                var det = Vector3.Dot(e1, p);
+                if (MathF.Abs(det) < 1e-20f)
+                    continue;
+                var invDet = 1f / det;
+                var s = origin - t.V0;
+                var u = Vector3.Dot(s, p) * invDet;
+                if (u < 0f || u > 1f)
+                    continue;
+                var qv = Vector3.Cross(s, e1);
+                var v = Vector3.Dot(dir, qv) * invDet;
+                if (v < 0f || u + v > 1f)
+                    continue;
+                var d = Vector3.Dot(e2, qv) * invDet;
+                if (d >= 0f && d < distance)
+                {
+                    distance = d;
+                    triangle = i;
+                }
+            }
+        }
+        return triangle >= 0;
+    }
+
+    // Inside the volume of a closed mesh. Open meshes have no inside.
+    // Casts one ray: hitting the back of a face first means inside; for inverted (inward-facing)
+    // meshes a miss means outside the shell, which is the solid side.
+    public static bool ContainsPoint(in CollisionMesh mesh, in Vector3 point)
+    {
+        if (!mesh.IsClosed)
+            return false;
+        if (point.X < mesh.Min.X || point.Y < mesh.Min.Y || point.Z < mesh.Min.Z ||
+            point.X > mesh.Max.X || point.Y > mesh.Max.Y || point.Z > mesh.Max.Z)
+            return mesh.IsInverted;
+
+        var dir = InsideRayDirection;
+        var reach = (mesh.Max - mesh.Min).Length() * 2f + 1f;
+        if (!Raycast(mesh, point, dir, reach, out _, out var triangle))
+            return mesh.IsInverted;
+        return Vector3.Dot(dir, mesh.Triangles[triangle].Normal) > 0f;
+    }
+
+    // True if the box [mins, maxs] at position touches any triangle of the mesh.
+    public static bool OverlapsBox(in CollisionMesh mesh, in Vector3 position, in Vector3 mins, in Vector3 maxs)
+    {
+        Trace(out var tr, mesh, position, position, mins, maxs);
+        return tr.StartSolid;
+    }
+}

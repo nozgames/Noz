@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The macOS platform: the application, its window, a view on a Metal layer, the keyboard,
+       the mouse, text, the pasteboard and the cursor on AppKit, and the sound's output on a
+       Core Audio output unit. No package of bindings and no Apple workload: AppKit is reached
+       through the Objective-C runtime (../NoZ.Apple/ObjC.cs, shared with the Metal driver) and
+       Core Audio through its C functions, so this compiles anywhere and runs on a Mac with
+       Apple's processor. README.md says more. -->
+  <PropertyGroup>
+    <!-- Native AOT: the trim and AOT analyzers run in every build (the game's docs/publish.md). -->
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <AssemblyName>NoZ.MacOS</AssemblyName>
+    <RootNamespace>NoZ.Platform.MacOS</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NoZ.Engine\NoZ.Engine.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NoZ.Apple\NoZ.Apple.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,41 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  Shared by the hidden outline's shaders, the Metal twin of hidden3d.hlsli: a mask pixel is the
+//  thing's id in the top 8 bits and, in the low 24, how near the scene must be there to hide it
+//  (1 / 4096 m steps): its own distance less a margin, for a point under its ground the distance to that ground.
+
+#ifndef HIDDEN3D_METALI
+#define HIDDEN3D_METALI
+
+constant float HiddenSteps = 4096.0;
+constant uint HiddenDistanceMask = 0xFFFFFFu;
+
+struct HiddenVarying
+{
+    float4 position [[position]];
+    float3 world;
+    float distance;                 // from the camera along the view (a perspective clip w)
+};
+
+static HiddenVarying hidden_vertex(float3 position, float4x4 clip_from_object, float4x4 world_from_object)
+{
+    HiddenVarying output;
+    output.position = clip_from_object * float4(position, 1.0);
+    output.world = (world_from_object * float4(position, 1.0)).xyz;
+    output.distance = output.position.w;
+    return output;
+}
+
+static uint hidden_texel(HiddenVarying input, float4 eye, float4 margin, float id)
+{
+    float allowed = margin.x + margin.y * input.distance;
+    float over = eye.y - (eye.w + margin.z);        // the eye over the top of the ground's slack
+    float under = eye.w + margin.z - input.world.y; // and this point under it
+    if (over > 0.0 && under > 0.0)
+        allowed = max(allowed, input.distance * under / (over + under));
+    float steps = clamp((input.distance - allowed) * HiddenSteps, 1.0, float(HiddenDistanceMask));
+    return (uint(id) << 24) | uint(steps);
+}
+
+#endif

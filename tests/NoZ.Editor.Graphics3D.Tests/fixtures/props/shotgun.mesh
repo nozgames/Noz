@@ -1,0 +1,39 @@
+version 1
+palette palette
+bones {
+    bone body { head 0 0 0; length 0.4 }
+    bone shell parent=body { head 0 0.15 0.06; length 0.05 }
+}
+vertices {
+    v -0.02 0 0.04 { w body 1 }
+    v 0.02 0 0.04 { w body 1 }
+    v 0.02 0.4 0.04 { w body 1 }
+    v -0.02 0.4 0.04 { w body 1 }
+    v -0.02 0 0.08 { w body 1 }
+    v 0.02 0 0.08 { w body 1 }
+    v 0.02 0.4 0.08 { w body 1 }
+    v -0.02 0.4 0.08 { w body 1 }
+    v -0.012 0.14 0.05 { w shell 1 }
+    v 0.012 0.14 0.05 { w shell 1 }
+    v 0.012 0.17 0.05 { w shell 1 }
+    v -0.012 0.17 0.05 { w shell 1 }
+    v -0.012 0.14 0.07 { w shell 1 }
+    v 0.012 0.14 0.07 { w shell 1 }
+    v 0.012 0.17 0.07 { w shell 1 }
+    v -0.012 0.17 0.07 { w shell 1 }
+}
+faces {
+    f 0 3 2 1 gradient=wood_weathered_brown
+    f 4 5 6 7 gradient=wood_weathered_brown
+    f 0 1 5 4 gradient=wood_weathered_brown
+    f 2 3 7 6 gradient=wood_weathered_brown
+    f 1 2 6 5 gradient=wood_weathered_brown
+    f 0 4 7 3 gradient=wood_weathered_brown
+    f 8 11 10 9 gradient=metal_iron_dark
+    f 12 13 14 15 gradient=metal_iron_dark
+    f 8 9 13 12 gradient=metal_iron_dark
+    f 10 11 15 14 gradient=metal_iron_dark
+    f 9 10 14 13 gradient=metal_iron_dark
+    f 8 12 15 11 gradient=metal_iron_dark
+}
+

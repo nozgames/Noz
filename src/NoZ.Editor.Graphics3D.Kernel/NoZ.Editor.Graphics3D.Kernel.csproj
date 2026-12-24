@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The editor's hot geometry kernels (MeshRayTree; the level light bake in Bake/), compiled
+    optimized in every configuration: the import and the editor run Debug builds, where the rest
+    of the editor stays debuggable and these loops would run ~2x slower. Plain System.Numerics,
+    no references; the results are the same bits either way (IEEE float, no fast-math).
+  -->
+  <PropertyGroup>
+    <AssemblyName>NoZ.Editor.Graphics3D.Kernel</AssemblyName>
+    <RootNamespace>NoZ.Editor.Graphics3D</RootNamespace>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+</Project>

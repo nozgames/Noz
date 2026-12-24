@@ -1,0 +1,64 @@
+version 1
+palette palette
+bones {
+    bone root { head 0 0 0; length 0.5 }
+    bone arm parent=root { head 0 1 0; rot 0 0 -90; length 0.5 }
+    bone weapon parent=arm { head 0.5 1 0; rot 0 0 -90; length 0.2 }
+}
+clips {
+    clip reload reload.anim
+    clip pump pump.anim
+}
+props {
+    prop gun "gun.mesh" bone=weapon
+    prop shotgun "shotgun.mesh" bone=weapon
+}
+vertices {
+    v -0.05 0 -0.05 { w root 1 }
+    v 0.05 0 -0.05 { w root 1 }
+    v 0.05 0.9 -0.05 { w root 1 }
+    v -0.05 0.9 -0.05 { w root 1 }
+    v -0.05 0 0.05 { w root 1 }
+    v 0.05 0 0.05 { w root 1 }
+    v 0.05 0.9 0.05 { w root 1 }
+    v -0.05 0.9 0.05 { w root 1 }
+    v 0 0.95 -0.05 { w arm 1 }
+    v 0.45 0.95 -0.05 { w arm 1 }
+    v 0.45 1.05 -0.05 { w arm 1 }
+    v 0 1.05 -0.05 { w arm 1 }
+    v 0 0.95 0.05 { w arm 1 }
+    v 0.45 0.95 0.05 { w arm 1 }
+    v 0.45 1.05 0.05 { w arm 1 }
+    v 0 1.05 0.05 { w arm 1 }
+    v 0.45 0.88 -0.04 { w arm 1 }
+    v 0.55 0.88 -0.04 { w arm 1 }
+    v 0.55 0.98 -0.04 { w arm 1 }
+    v 0.45 0.98 -0.04 { w arm 1 }
+    v 0.45 0.88 0.04 { w arm 1 }
+    v 0.55 0.88 0.04 { w arm 1 }
+    v 0.55 0.98 0.04 { w arm 1 }
+    v 0.45 0.98 0.04 { w arm 1 }
+}
+faces {
+    f 0 3 2 1 gradient=tan_flat_dark_earth
+    f 4 5 6 7 gradient=tan_flat_dark_earth
+    f 0 1 5 4 gradient=tan_flat_dark_earth
+    f 2 3 7 6 gradient=tan_flat_dark_earth
+    f 1 2 6 5 gradient=tan_flat_dark_earth
+    f 0 4 7 3 gradient=tan_flat_dark_earth
+    f 8 11 10 9 gradient=tan_flat_dark_earth
+    f 12 13 14 15 gradient=tan_flat_dark_earth
+    f 8 9 13 12 gradient=tan_flat_dark_earth
+    f 10 11 15 14 gradient=tan_flat_dark_earth
+    f 9 10 14 13 gradient=tan_flat_dark_earth
+    f 8 12 15 11 gradient=tan_flat_dark_earth
+    f 16 19 18 17 gradient=tan_flat_dark_earth
+    f 20 21 22 23 gradient=tan_flat_dark_earth
+    f 16 17 21 20 gradient=tan_flat_dark_earth
+    f 18 19 23 22 gradient=tan_flat_dark_earth
+    f 17 18 22 21 gradient=tan_flat_dark_earth
+    f 16 20 23 19 gradient=tan_flat_dark_earth
+}
+sockets {
+    socket palm bone=weapon { position 0 0.05 0 }
+}

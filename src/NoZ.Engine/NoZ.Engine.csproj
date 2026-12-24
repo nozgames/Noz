@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Native AOT: the trim and AOT analyzers run in every build (the game's docs/publish.md). -->
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <RootNamespace>NoZ</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NoZ.Generators\NoZ.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <!-- A game's tests that read the engine's internals: <NoZGameTests>MyGame.Tests</NoZGameTests> in the
+       game's Directory.Build.props. -->
+  <Target Name="GameTestsSeeInternals" BeforeTargets="CoreCompile" Condition="'$(NoZGameTests)' != ''">
+    <ItemGroup>
+      <_GameTests Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>$(NoZGameTests)</_Parameter1></_GameTests>
+      <Compile Include="$(IntermediateOutputPath)GameTests.g.cs" />
+    </ItemGroup>
+    <WriteCodeFragment Language="C#" AssemblyAttributes="@(_GameTests)" OutputFile="$(IntermediateOutputPath)GameTests.g.cs" />
+  </Target>
+
+</Project>

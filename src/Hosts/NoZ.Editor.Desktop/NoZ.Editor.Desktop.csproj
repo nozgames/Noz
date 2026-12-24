@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>noz</AssemblyName>
+    <ApplicationIcon>nozed.ico</ApplicationIcon>
+    <!-- System.Text.Json without reflection in every build, as the Release (native AOT) one has it:
+         a call that needs a type's metadata from reflection (JsonArray.Add<T>, an anonymous
+         object serialized) then fails in a Debug run and the tests too, not only in Release
+         (2026-12-20: F11 notes taken in a Release editor lost their state). -->
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\NoZ.Editor\NoZ.Editor.csproj" />
+    <ProjectReference Include="..\..\NoZ.Editor.Graphics3D\NoZ.Editor.Graphics3D.csproj" />
+  </ItemGroup>
+
+  <!-- Release on Windows; elsewhere (a Mac's headless import, the game's docs/mac.md) a plain build for the
+       machine it runs on. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' and $([MSBuild]::IsOSPlatform('Windows'))">
+    <PublishAot>true</PublishAot>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <StripSymbols>true</StripSymbols>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IlcTrimMetadata>true</IlcTrimMetadata>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="ProjectTemplates\*.template" LogicalName="ProjectTemplates.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- Where the editor's sources are (Program.FindEditorPath), beside the executable: a build whose
+       output is outside the source tree (a host repository's Directory.Build.props may put it
+       anywhere) still finds them, and through them its project's editor.cfg and own assets. -->
+  <Target Name="RecordEditorPath" AfterTargets="CopyFilesToOutputDirectory">
+    <WriteLinesToFile File="$(OutDir)noz.editor.path" Lines="$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\NoZ.Editor'))" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <FileWrites Include="$(OutDir)noz.editor.path" />
+    </ItemGroup>
+  </Target>
+
+</Project>

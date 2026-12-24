@@ -1,0 +1,160 @@
+// A Sentry Turret breaking up (ClientGame.Deployables.cs), +Y up: a flash, sparks that skip off the
+// ground and bits of its iron. Also the format's collision sample.
+version 1
+previewRadius 0.8
+
+emitter "strike" {
+    position 0 0.05 0
+    duration 0.1
+    looping #false
+    maxParticles 1
+    startLifetime 0.08
+    startSpeed 0
+    startSize 0.28 .. 0.34
+    startRotation 0 .. 360
+    startColor "#F8E6B4"
+    emission { rateOverTime 0; burst { time 0; count 1 } }
+    shape { enabled #false }
+    sizeOverLifetime { size curve { key 0 1; key 0.4 0.9; key 1 0 } }
+    renderer {
+        silhouette octagon
+        maxParticleSize 4
+        sortingFudge -0.2
+    }
+}
+
+emitter "rays" {
+    duration 0.1
+    looping #false
+    maxParticles 4
+    startLifetime 0.15
+    startSpeed 0.2
+    startSize3D #true
+    startSize 0.17
+    startSizeY 0.65 .. 0.95
+    startColor "#E08C3E"
+    emission { rateOverTime 0; burst { time 0; count 4 } }
+    shape { angle 74; radius 0.002 }
+    sizeOverLifetime {
+        separateAxes #true
+        size curve { key 0 0.8; key 0.25 1; key 1 0 }
+        y curve { key 0 0.65; key 0.3 1; key 1 1.1 }
+    }
+    renderer {
+        silhouette diamond
+        renderAlignment velocity
+        pivot 0 0.5 0
+        maxParticleSize 4
+        sortingFudge 0.3
+    }
+}
+
+emitter "rays pale" {
+    duration 0.1
+    looping #false
+    maxParticles 2
+    startLifetime 0.13
+    startSpeed 0.2
+    startSize3D #true
+    startSize 0.1
+    startSizeY 0.42 .. 0.65
+    startColor "#F3D07C"
+    emission { rateOverTime 0; burst { time 0; count 2 } }
+    shape { angle 60; radius 0.002 }
+    sizeOverLifetime {
+        separateAxes #true
+        size curve { key 0 0.8; key 0.25 1; key 1 0 }
+        y curve { key 0 0.65; key 0.3 1; key 1 1.1 }
+    }
+    renderer {
+        silhouette diamond
+        renderAlignment velocity
+        pivot 0 0.5 0
+        maxParticleSize 4
+        sortingFudge 0.1
+    }
+}
+
+emitter "sparks" {
+    duration 0.1
+    looping #false
+    maxParticles 5
+    simulationSpace world
+    startLifetime 0.45 .. 0.7
+    startSpeed 4 .. 8
+    startSize 0.06 .. 0.09
+    startColor "#F3D07C"
+    gravityModifier 1.2
+    emission {
+        rateOverTime 0
+        burst { time 0; count 4 .. 5 }
+    }
+    shape { angle 52; radius 0.04 }
+    limitVelocityOverLifetime { speed 100; drag 1.4 }
+    sizeOverLifetime { size curve { key 0 1; key 0.55 0.8; key 1 0 } }
+    collision {
+        type world
+        dampen 0.4
+        bounce 0.2 .. 0.4
+        minKillSpeed 0.3
+        collisionQuality low
+    }
+    renderer {
+        renderMode stretchedBillboard
+        silhouette diamond
+        lengthScale 3
+        velocityScale 0.03
+        maxParticleSize 4
+        sortingFudge -0.05
+    }
+}
+
+emitter "iron" {
+    duration 0.1
+    looping #false
+    maxParticles 5
+    simulationSpace world
+    startLifetime 0.5 .. 0.75
+    startSpeed 2.6 .. 5
+    startSize 0.08 .. 0.13
+    startRotation 0 .. 360
+    startColor "#5E5249"
+    gravityModifier 2
+    emission {
+        rateOverTime 0
+        burst { time 0; count 4 .. 5 }
+    }
+    shape { angle 60; radius 0.08 }
+    sizeOverLifetime { size curve { key 0 1; key 0.7 1; key 1 0 } }
+    rotationOverLifetime { angularVelocity -540 .. 540 }
+    collision {
+        type world
+        dampen 0.4
+        bounce 0.2 .. 0.4
+        minKillSpeed 0.3
+        collisionQuality low
+    }
+    renderer { silhouette chip; maxParticleSize 4 }
+}
+
+emitter "smoke" {
+    duration 0.1
+    looping #false
+    maxParticles 3
+    simulationSpace world
+    startLifetime 0.45 .. 0.65
+    startSpeed 1 .. 2.2
+    startSize 0.3 .. 0.42
+    startRotation 0 .. 360
+    startColor "#968B80"
+    emission { rateOverTime 0; burst { time 0; count 3 } }
+    shape { angle 50; radius 0.08 }
+    limitVelocityOverLifetime { speed 100; drag 5 }
+    sizeOverLifetime { size curve { key 0 0.4; key 0.18 0.92; key 0.45 1; key 1 0 } }
+    rotationOverLifetime { angularVelocity -40 .. 40 }
+    renderer {
+        silhouette octagon
+        maxParticleSize 4
+        sortingFudge 0.6
+    }
+}

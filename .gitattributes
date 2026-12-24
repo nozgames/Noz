@@ -1,0 +1,8 @@
+# Text the editor writes or packs: LF in every checkout, so a save or an import doesn't
+# depend on core.autocrlf.
+*.mesh text eol=lf
+*.anim text eol=lf
+*.level text eol=lf
+*.metal text eol=lf
+*.metali text eol=lf
+*.sh text eol=lf

@@ -1,0 +1,73 @@
+// Ribbon trail: one ribbon through a stream of particles (trails mode ribbon), born at the
+// emitter and orbiting a point beside it, so the ribbon swirls up in a spiral. Particles
+// themselves are not drawn (renderMode none): only the ribbon, tapering and fading at its tail.
+version 1
+previewRadius 1.5
+
+emitter "swirl" {
+    duration 2
+    looping #true
+    startLifetime 1.1
+    startSpeed 0
+    startSize 0.215
+    startColor "#BDF8FF"
+    maxParticles 128
+
+    emission {
+        rateOverTime 60
+    }
+    shape { enabled #false }            // born at the emitter
+    velocityOverLifetime {
+        orbitalY 5                      // radians per second about the offset point
+        offsetX 0.6                     // the orbit's center, beside the emitter
+        linearY 1.3                     // and climbing
+    }
+    trails {
+        mode ribbon
+        texture "vfx_ribbon"
+        widthOverTrail curve { key 0 0.23; key 0.12 1; key 0.62 0.68; key 1 0 }
+        colorOverTrail gradient {
+            key 0 "#FFFFFF"
+            key 0.39 "#33DFFF"
+            key 1 "#8534FF"
+            alpha { key 0 1; key 0.48 1; key 1 0 }
+        }
+        blend alpha
+    }
+    renderer {
+        renderMode none
+    }
+}
+
+// The same idea per particle: three sparks spiralling up, each with its own trail.
+emitter "motes" {
+    duration 2
+    looping #true
+    startLifetime 1.2
+    startSpeed 0
+    startSize 0.126
+    startColor "#C2A1FF"
+    emission {
+        rateOverTime 0
+        burst { time 0; count 3; cycles infinite; interval 0.4 }
+    }
+    shape { shapeType circle; radius 0.35; radiusThickness 0 }
+    velocityOverLifetime {
+        orbitalY -3
+        linearY 0.9
+    }
+    sizeOverLifetime { size curve { key 0 0.15; key 0.2 1; key 0.84 0.75; key 1 0 } }
+    rotationOverLifetime { angularVelocity 126 }
+    trails {
+        mode particles
+        lifetime 0.35
+        minimumVertexDistance 0.04
+        widthOverTrail curve { key 0 0.22; key 1 0 }
+        colorOverTrail gradient { key 0 "#FFFFFF"; alpha { key 0 1; key 1 0 } }
+        blend additive
+    }
+    renderer {
+        texture "vfx_gleam"
+        blend additive
+    }
+}

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Metal graphics driver (macOS). Pure C#: Metal is reached through objc_msgSend
+       (Metal.cs, on ../NoZ.Apple/ObjC.cs), so this compiles on any machine and runs where libobjc
+       and Metal are. -->
+  <PropertyGroup>
+    <!-- Native AOT: the trim and AOT analyzers run in every build (the game's docs/publish.md). -->
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <AssemblyName>NoZ.Metal</AssemblyName>
+    <RootNamespace>NoZ.Platform.Metal</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NoZ.Engine\NoZ.Engine.csproj" />
+  </ItemGroup>
+
+  <!-- The Objective-C runtime, shared with the macOS platform. -->
+  <ItemGroup>
+    <ProjectReference Include="..\NoZ.Apple\NoZ.Apple.csproj" />
+  </ItemGroup>
+
+</Project>

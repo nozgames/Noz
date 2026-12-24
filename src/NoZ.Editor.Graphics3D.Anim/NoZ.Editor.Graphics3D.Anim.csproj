@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A clip as text and its pose at a frame (AnimFile, AnimEdits, AnimSampler): the one
+    evaluation the importer's bake, the mesh editor's preview and tools/MeshConvert share, so a
+    tool poses a clip as the game plays it (its `edits` too); and which vertices of a mesh can be
+    joined (MeshWeld), for the mesh editor and MeshConvert's `weld` alike; and a level as text (LevelFile,
+    in Level/), for MeshConvert's `surface`. The engine and its graphics3d
+    extension only (KDL, JointPose): no editor, no platform, so MeshConvert can reference it on a
+    Mac as on Windows. Same namespace as the editor's graphics3d.
+  -->
+  <PropertyGroup>
+    <AssemblyName>NoZ.Editor.Graphics3D.Anim</AssemblyName>
+    <RootNamespace>NoZ.Editor.Graphics3D</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NoZ.Engine\NoZ.Engine.csproj" />
+    <ProjectReference Include="..\NoZ.Graphics3D\NoZ.Graphics3D.csproj" />
+  </ItemGroup>
+</Project>

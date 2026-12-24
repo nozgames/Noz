@@ -1,0 +1,12 @@
+[editor]
+position = (-11.716962,-6.878133)
+collection = icons
+
+[mesh]
+palette = 0
+
+[sprite]
+show_in_skeleton = false
+show_tiling = false
+show_skeleton_overlay = false
+
