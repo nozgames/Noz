@@ -43,7 +43,7 @@ public struct Lit3DParams
     public Vector4 Dissolve;        // lit3d_textured / lit3d_skinned (Shapes3D.Dissolve): x amount 0..1 (0 off), y edge width, z noise cells per object unit, w gradient share
     public Vector4 DissolveAxis;    // xyz: object-space gradient axis (per object unit), w: offset; the gradient is saturate(dot(p, xyz) + w), cut first where low
     public Vector4 DissolveColor;   // rgb: the burning edge's colour (may pass 1); a: char band width ahead of the edge
-    public Vector4 Surface;         // lit3d: x 1 = the vertex colour's alpha is baked ambient occlusion (Mesh assets, levels: DrawMesh), 0 = blend alpha (the immediate shapes); y: shade reach (m, Shapes3D.ShadeReach; lit3d_textured, lit3d_skinned); lit3d: y with x 1 = metres between a level's strong grid lines (LevelEnvironment.GridMajor; 0 = the plain grid), z 1 and up = a level's own light textures (Shapes3D.Level), the part over 1 how much of the AO darkens them too, w their scale
+    public Vector4 Surface;         // lit3d: x 1 = a mesh asset or a level (DrawMesh), drawn opaque: the vertex colour's alpha is not read; 0 = that alpha blends (the immediate shapes); y with x 1: metres between a level's strong grid lines (LevelEnvironment.GridMajor; 0 = the plain grid); z 1 = a level's own light textures (BakedLight3D), w their scale. lit3d_textured, lit3d_skinned: y the shade reach (m, Shapes3D.ShadeReach), z the texture's gloss (Shapes3D.Gloss), w the shift of its v
     public Vector4 ProbeXp;         // the level's baked light where the draw stands (BakedLight3D.Apply): rgb from +X, w 1 = there is any (0: the environment's ambient)
     public Vector4 ProbeXn;         // ... from -X, and so on
     public Vector4 ProbeYp;

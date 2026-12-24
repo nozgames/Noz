@@ -125,7 +125,7 @@ differs and the command.
   Vertices are shared wherever position, normal and UV agree. A project can turn every face flat
   whatever its file says: `editor.cfg` `[mesh] flat_normals = true` (a style test; off by
   default) gives every corner its face's normal, the smooth flags, angles and sharp edges
-  unread (the import, the editor's surface and the baked occlusion and light alike;
+  unread (the import, the editor's surface and a level's baked light alike;
   `src/NoZ.Editor.Graphics3D/README.md` "Flat normals: a project switch").
   A mesh that says `shading own` ("Nodes" above) keeps its own marks in all of these.
 - **Colour:** the palette's layout (`size`, gradient slots of `gradient_size` (256 x 8; the width a
