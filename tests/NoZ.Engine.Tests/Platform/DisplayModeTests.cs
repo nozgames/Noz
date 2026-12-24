@@ -245,4 +245,26 @@ public sealed class DisplayModeTests : IDisposable
         for (var i = 0; i < 100; i++) Frame();
         Assert.Equal(0, _rests);
     }
+
+    // Another size, as from the mouse or maximized: told once. An agent's window isn't the player's.
+    [Theory]
+    [InlineData("", 1)]
+    [InlineData("--background", 0)]
+    public void AnotherSizeIsToldOnceButNotAnAgents(string args, int told)
+    {
+        Start(false, args.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        var delta = typeof(Time).GetProperty(nameof(Time.UnscaledDeltaTime))!;
+        var before = Time.UnscaledDeltaTime;
+        delta.SetValue(null, 0.05f);
+        try
+        {
+            _platform.SetWindowSize(1920, 1040);
+            for (var i = 0; i < 60; i++) Frame();
+        }
+        finally
+        {
+            delta.SetValue(null, before);
+        }
+        Assert.Equal(told, _rests);
+    }
 }

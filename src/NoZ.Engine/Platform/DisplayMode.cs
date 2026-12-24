@@ -13,8 +13,11 @@
 //  the key then only change what it remembers, so an agent's game never covers the screen.
 //
 //  The player's change (the row, the key, the Mac's green button or Ctrl+Cmd+F, which the
-//  platform reports through Application.IsFullscreen) is told at once. So are the window's place
-//  and size, once it has been left alone for a moment: a game that is killed keeps them.
+//  platform reports through Application.IsFullscreen) is told at once. That the window has another
+//  place or size, or was maximized, is told once it has been left alone for a moment, so that a game
+//  that is killed keeps it: the game saves Application.GetWindowPlace() then (WindowPlace, for
+//  ApplicationConfig.Place at the next start), or where the platform has none (null: a Mac)
+//  WindowedPosition and WindowedSize. A --background run's window is never told: it isn't the player's.
 //
 
 namespace NoZ;
@@ -62,7 +65,8 @@ public static class DisplayMode
 
     // Once the engine is up: Alt+Enter is this code's from now. `remember` is told every choice of
     // the player's, also one that changes nothing (after --windowed the remembered one may differ
-    // from On); `windowRests` that the window came to rest somewhere new, once for each place.
+    // from On); `windowRests` that the window came to rest somewhere new, once for each place
+    // (never in a --background run).
     public static void Init(Action<bool> remember, Action? windowRests = null)
     {
         (_remember, _windowRests) = (remember, windowRests);
@@ -105,7 +109,7 @@ public static class DisplayMode
             AllocCheck.SkipFrame();
         }
 
-        if (Rests((Application.WindowedPosition, Application.WindowedSize), Time.UnscaledDeltaTime))
+        if (!Locked && Rests((Application.WindowedPosition, Application.WindowedSize), Time.UnscaledDeltaTime))
             _windowRests?.Invoke();
     }
 
