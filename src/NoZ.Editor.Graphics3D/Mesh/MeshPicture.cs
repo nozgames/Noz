@@ -4,7 +4,7 @@
 //  A picture of an exported mesh as the game draws it, for a page or a document (the design
 //  site's pictures): the library asset (a SkinnedMesh posed at a clip's frame, or a Mesh), its
 //  props on their bones (as the kit carries them: offsets, scale, the clip's keys on their joints,
-//  a prop's own clip), and optionally a weapon held in a closed fist (the game's enemy weapons),
+//  a prop's own clip), and optionally a weapon held in a closed fist,
 //  drawn with the preview material (lit3d_textured: the palette's gradients, the vertex colours)
 //  under a level's environment, with the rim on characters and held
 //  weapons as the game draws it; the background transparent, the edges anti-aliased (4x MSAA, drawn at twice the size
@@ -376,11 +376,11 @@ public static class MeshPicture
         return true;
     }
 
-    // A clip's moment on the upper body (the game's CharacterRig upper-body mask: Spine 0.3,
+    // A clip's moment on the upper body (Mixamo's joints: Spine 0.3,
     // Spine1 0.6, Spine2 and everything under it 1), "<clip>@<frame>|<marker>|end". Not additive:
-    // the clip's pose blended in (the scout's carry, the throw's first frame, over his idle);
-    // additive: the clip's change from its first frame added (HitReact.AddLayer: the
-    // guard's shield at the raise's guard marker over his idle).
+    // the clip's pose blended in (how something is carried, over an idle);
+    // additive: the clip's change from its first frame added (a
+    // shield raised, at the clip's own marker, over an idle).
     private static void Layer(SkinnedMesh mesh, string spec, JointPose[] pose, bool additive)
     {
         var at = spec.IndexOf('@');

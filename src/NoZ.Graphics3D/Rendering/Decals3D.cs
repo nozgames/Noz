@@ -114,7 +114,7 @@ public struct DecalParams
 public static unsafe class Decals3D
 {
     public const string ShaderName = "decal3d";
-    public const int MaxDecals = 128;      // ground marks plus the bullet holes (ClientGame.RifleFx.cs keeps at most 64)
+    public const int MaxDecals = 128;      // all of a frame's: marks on the ground, scorches, bullet holes
     public const int MaxLayers = 6;
 
     private static readonly DecalParams[] _decals = new DecalParams[MaxDecals];

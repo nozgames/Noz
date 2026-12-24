@@ -157,8 +157,8 @@ public static unsafe class Dxc
         }
     }
 
-    // DXC is Windows DLLs, and only the D3D12 driver reads DXIL: an import elsewhere (a Mac's,
-    // the game's docs/mac.md) writes the shader asset with no code, which the Metal driver never reads and
+    // DXC is Windows DLLs, and only the D3D12 driver reads DXIL: an import elsewhere (a Mac's)
+    // writes the shader asset with no code, which the Metal driver never reads and
     // the D3D12 driver refuses by name; a Windows import exports such an asset again
     // (ShaderDocument.IsExportIncomplete).
     public static bool Available => OperatingSystem.IsWindows();

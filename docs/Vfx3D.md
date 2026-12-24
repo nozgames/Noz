@@ -37,7 +37,8 @@ emitter "sparks" {
 }
 ```
 
-Samples (read them; they are commented): `assets/vfx/sparks.vfx3d` (stretched billboards,
+Samples, in `tests/NoZ.Editor.Graphics3D.Tests/fixtures/effects/` (read them; they are commented; their textures aren't
+here): `sparks.vfx3d` (stretched billboards,
 gravity, two bursts, a flash), `smoke_puff.vfx3d` (a 4x4 flipbook, noise, size and color over
 life, lit, camera fade), `ribbon_trail.vfx3d` (a ribbon through orbiting particles, and
 per-particle trails), `ember_aura.vfx3d` (a looping, prewarmed aura in local space: embers,
@@ -518,7 +519,7 @@ VfxSystem3D.Shutdown();                                           // before grap
   not the particles (Unity's Shape scaling mode, the default): an effect played at 0.3 is a
   wider or narrower spray of the same particles. An emitter with `scalingMode hierarchy` sizes
   its particles by that scale too, so a fire bound to a mesh or placed at `scale 0.53` is that
-  fire at 0.53 (`brazier_fire`, `hearth_fire`, `candle_fire`). A local mesh particle is
+  fire at 0.53. A local mesh particle is
   drawn at the transform's scale in either mode. `Play(effect, transform, tint, sizeScale)`
   scales every particle's start size by a number of its own, on top of that (a size inherited
   by a sub-emitter is scaled once); use it for effects in the Shape mode. Sizes are fixed at a
@@ -737,7 +738,7 @@ while it is edited here is put together with the edits, setting by setting (`Vfx
   the props in the preview material's own light. **Scene World** (the header's toggle, `vfx
   world 1`; off by default, remembered for the vfx editor) shows the game's look instead: the
   sky behind, props lit by the sun and ambient, fog and grade on props and particles alike, from
-  the level named by `editor.cfg` `[vfx3d] preview_level = courtyard` (the scene world;
+  the level named by `editor.cfg` `[vfx3d] preview_level = <level>` (the scene world;
   without one, the engine's default environment). Solid and Wireframe ignore worlds, as
   Blender's do. Either way the view is an 8-bit target as the game's scene (every blend stops
   at 1 per channel, alpha too). The stand menu (the view's header; it opens below its button):
@@ -798,9 +799,7 @@ script is skipped`) and written to stderr even without `--log-console`; the step
 don't run (not the click or typing that would land on whatever the mouse was left over, not a
 `save`); with `--quit-after` or a `quit` still to come the editor quits at once, and the run
 exits with code 1 (`EditorAutomation.Failed`, `FailedLine`, `Failure`). `vfx new <name>` writes the new file at once (beside the other effects in the workspace, in
-their collection), so a test run leaves it behind. `frost_burst` was made this way (a script of clicks and typing, no text
-written), as the five `sample_*` effects first were (since reworked onto the texture library by
-hand).
+their collection), so a test run leaves it behind.
 
 For a repeatable still, `vfx at 0.17 123` resets the random stream, simulation clock and counters,
 then plays to 170 ms and pauses. On a stand, `vfx at 0.17 123 2.8 0.2` also moves the source
@@ -810,17 +809,10 @@ offset in preview radii. Supply the previous preview radius in metres as a fifth
 to keep the same camera scale after changing `previewRadius`. In a nested mesh the camera
 centres on the binding. The `state` reply
 includes preview bounds in pixels, errors, unresolved assets, particle counts, trails and collisions.
-A game's tool can combine these steps in `vfx_sheet`.
-Use `--preset stand` for the effect's reviewed camera and timing (the game's `tools/vfx/views.json`).
-Run `vfx_audit <effect>` to find other presets, including views on the actual mesh.
-The `--compare` option uses an earlier capture's settings.
+A game's tool can combine these steps into a sheet, with a camera and timing kept for each effect.
 
-For a fire close-up use `drive vfx_sheet brazier_fire --preset sconce_close`. Check the
-fuel line, the silhouette as pieces lift away and the gaps between sparks. The editor shows
-the uncomposited particles. In a level with glow, set a fixed camera and run
-`drive vfx_scene host --times 0 .16 .36 .61` to see the same particles with glow off and on.
-The tool restores the freeze and glow switches, but advances particles by the last offset.
-Gameplay continues during the capture.
+For a fire close-up check the fuel line, the silhouette as pieces lift away and the gaps between sparks. The editor
+shows the uncomposited particles: how they glow is seen in a level with `glow`.
 
 Reimporting an effect invalidates its active handles. The world retires those plays before
 the next play, update or draw, including when paused. This lets you change the emitter count
@@ -835,13 +827,12 @@ dotnet run --project src/Hosts/NoZ.Editor.Desktop/NoZ.Editor.Desktop.csproj -- -
 
 - Start from the closest sample; change one module at a time; import
   (`dotnet run --project src/Hosts/NoZ.Editor.Desktop/NoZ.Editor.Desktop.csproj -- import --project <root>`)
-  and look (`exec host vfx <name> 3 floor age=0.3`, then a screenshot).
+  and look (the editor's `vfx at` and `shot`, below "Automated runs"; in a game, its own command that plays one).
 - One-shots: `looping #false`, `emission { rateOverTime 0; burst { ... } }`, a short `duration`.
   Loops: `looping #true`, a rate, and `prewarm #true` if it should already be going.
 - Sparks and impacts look right in `simulationSpace world`; auras and attached effects in local.
-- A game's effects are flat vector shapes in one colour each, alpha blended (`silhouette`,
-  `lit #false`): what they look like, their palette and their budgets are in
-  the game's style page, and `drive.cmd vfx_check` holds them to it.
+- What a game's effects look like (textured, or flat shapes in one colour each: `silhouette`, `lit #false`), their
+  palette and their budgets are that game's; read its style page first.
 - A ray rooted at the event: `startSize3D #true`, `startSizeY` its length, `renderAlignment
   velocity`, `pivot 0 0.5 0`, a small `startSpeed`. Its emitter's `rotation` aims it.
 - A shape larger than half the screen's height needs `maxParticleSize 4` (the default stops it at 0.5).
@@ -849,15 +840,12 @@ dotnet run --project src/Hosts/NoZ.Editor.Desktop/NoZ.Editor.Desktop.csproj -- -
 - Keep counts honest: a burst of 30 is plenty for an impact; `maxParticles` bounds an emitter.
 - `blend additive` washes out on a sunlit floor: the scene is 8-bit and the floor is at about
   0.5 already (see Conventions). An effect's light on its surroundings is a point light's.
-- For a fire (`brazier_fire`, `fire_patch`), draw billboards with `silhouette diamond` in three
+- For a fire in flat shapes, draw billboards with `silhouette diamond` in three
   layers of one flat colour each, `lit #false`, `blend alpha`: the darkest tallest and behind
   (`sortingFudge` above 0), the palest low and in front. Grow and pinch them out with
   `sizeOverLifetime`, never with alpha, and sink the foot: a `pivot` y of about 0.15 to 0.3
   hides the diamond's lower point in the ground or the fuel.
-- Textures and particle meshes are still in the format (`texture`, `renderMode mesh`), but no
-  effect the game plays uses them. Those in `assets/vfx` come from `tools/vfx/cel_shapes.py`
-  and `particle_textures.py`.
 - Debris and sparks that should skip off the ground: `collision { type world; bounce 0.3 .. 0.5;
   dampen 0.2; minKillSpeed 0.5; collisionQuality medium }`. `softParticles` is for a textured
   card that cuts the floor; a flat shape keeps its hard edge there.
-- `sample_impact_sparks` has sparks that bounce off the level (collision type world).
+- `sample_impact_sparks` (with the samples) has sparks that bounce off the level (collision type world).

@@ -125,7 +125,7 @@ public static partial class EditorApplication
     public static void Run(EditorApplicationConfig config, string[] args)
     {
         // The editor's window runs on Windows only (Win32, Direct3D 12). Its headless commands
-        // (import, bake) run anywhere .NET does: a Mac imports with them (the game's docs/mac.md).
+        // (import, bake) run anywhere .NET does: a Mac imports with them.
         if (!OperatingSystem.IsWindows())
         {
             Log.ConsoleOutput = true;

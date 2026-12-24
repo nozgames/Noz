@@ -73,10 +73,8 @@ default properties). It is the level's `LevelEntity`. Its boxes are cut out of t
 of their own, unless its properties say `nav=none`.
 
 **`clip`** is a box of collision of its kind: the importer makes its 12 triangles.
-A `slideclip` lies on a top nobody is to stay on (a pile of logs, a roof: the game's tests
-"Nobody stays out of reach"). It stops players alone, like a `playerclip`, and is never ground to them:
-who lands on it is pushed off it (`PlayerMove.SlideOff`), without a jump, a second double jump or the
-dash back. Lay thin boxes just over the top, tilted a little (10 to 20 degrees), high in the middle and
+A `slideclip` lies on a top nobody is to stay on (a pile of logs, a roof). It stops players alone, like a `playerclip`, and is never ground to them:
+who lands on it is to be pushed off it, which is the game's movement to do. Lay thin boxes just over the top, tilted a little (10 to 20 degrees), high in the middle and
 down to both sides, or down to one side where the other is a wall: the tilt under the body's middle says
 which way it goes. A steep box needs no more tilt than the thing's own side has. Make sure the way off
 is clear for a body's width (0.94 m), or it is held between two things.
@@ -101,7 +99,7 @@ air where the sun gets past a wall or through a gap, `sun_shaft_distance` how fa
 sun and the fixed shadow map (graphics3d README "Sun shafts"). `glow` (0 = none; 1 is plain to see,
 never loud) is the light round what gives light: flames, lamps, portals, bright effects (README "Glow").
 
-`grid` (0 = none, 1 = plain) draws the world's metres on every lit surface, for a grey box: a thin line each metre, a
+Without a `grid_major`, `grid` (1 = plain) draws them on every lit surface: a thin line each metre, a
 strong one each 4 m, and each 3 m in height (a game built to another cell and storey sets `Environment3D.GridAcross` and
 `GridUp`, and `editor.cfg` `[look] grid_across`, `grid_up`, so that its editor draws the same). It is worked out from the world position, so it lines up across pieces and
 doesn't stretch with a scaled one; far off it fades instead of shimmering. In the editor, in Material shading.
@@ -130,10 +128,9 @@ particle mesh is missing.
 After an external import, `level effects reload` restarts the automatic previews from disk.
 This also clears old drop counters and missing references. The document stays open.
 
-For a saved room already open in the editor, `drive level_check --effects 9` checks the
-document, pieces, live effects and lighting in one call. `level expect canonical` reports
+`level expect canonical` reports
 the first line that would change on save. `level expect pieces` waits for piece imports
-and names a broken reference. Use `--skipBake true` on rooms that use dynamic lighting only.
+and names a broken reference.
 The check switches to Material Preview and leaves the camera and selection in place.
 
 A placed `mesh` that carries effects (`MeshFormat.md`, "Effects") gives the level one placed

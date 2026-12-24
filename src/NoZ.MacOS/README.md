@@ -2,9 +2,8 @@
 
 `MacPlatform` implements `IPlatform` and `IMetalPlatform` on AppKit, and `AppleAudioDriver`
 implements `IAudioDriver` on a Core Audio output unit, for macOS on Apple silicon. A game picks
-them when `OperatingSystem.IsMacOS()` (`src/platform/desktop/Program.cs`), with the Metal graphics
-driver (`src/NoZ.Metal`). How to build, deploy and run the game on a Mac: the game's `docs/mac.md` at
-the repo root.
+them when `OperatingSystem.IsMacOS()` in its start-up, with the Metal graphics
+driver (`src/NoZ.Metal`). Building, deploying and running it on a Mac is the game's own.
 
 No package of bindings and no Apple workload. AppKit is Objective-C, reached through the runtime's
 C functions and `objc_msgSend` cast to each message's signature (`../NoZ.Apple/ObjC.cs`, one source
@@ -72,7 +71,7 @@ plain C. So this compiles on Windows and runs on a Mac.
 ## Not here
 
 - **Gamepads.** No GameController support: a game reads no gamepad input. `PlatformConfig.Gamepads`
-  is ignored. What it takes: the game's `docs/mac.md` "Gamepads".
+  is ignored.
 - **Unseen windows.** A window that is covered, minimized or behind a locked screen runs as fast as
   it can; there is no throttle while it isn't seen.
 - **Editor.** The editor stays on Windows.

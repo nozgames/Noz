@@ -141,7 +141,7 @@ public class DeterministicMathTests
     private static uint Bits(float f) => BitConverter.SingleToUInt32Bits(f);
     private static float Float(uint u) => BitConverter.UInt32BitsToSingle(u);
 
-    // Built and read field by field, not through the indexer (the game's docs/mac.md: a vector's indexer
+    // Built and read field by field, not through the indexer (a vector's indexer
     // wrote the wrong element under .NET 10 on osx-arm64).
     private static Matrix4x4 Matrix(uint[] m) => Matrix(Array.ConvertAll(m, Float));
 

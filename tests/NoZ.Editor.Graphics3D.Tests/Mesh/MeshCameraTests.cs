@@ -5,9 +5,9 @@
 //  byte (near/far only when not the defaults, rotation only when turned); bad lenses and names
 //  given twice are reported; a variant inherits its parent's; an import writes the CMRA chunk and
 //  the runtime finds a camera by name and gives its frame (on a bone: where the pose puts it) and
-//  lens; assets without the chunk load as before. The arms' block reproduces the game's view
-//  model (ViewModelMotion.PoseMatrix with the solved aim, mirrored here): the inverse of the
-//  camera's rest frame is the arms' local matrix, its projection the game's lens. The active
+//  lens; assets without the chunk load as before. A first person's arms are drawn through their
+//  camera as through a game's own matrix (PoseMatrix here): the inverse of the camera's rest frame
+//  is the arms' local matrix, its projection the game's lens. The active
 //  camera is a radio (MeshCameraChoice), and at rest G / R move and turn a camera as a socket.
 //
 
@@ -199,9 +199,8 @@ public class MeshCameraTests
 
     // ---- the arms ----
 
-    // The game's view model (src/game/client/ViewModelMotion.cs PoseMatrix, mirrored): the arms are
-    // drawn at local * cameraToWorld, local = T(-pivot) RZ RY RX T(pivot + offset), the angles the
-    // aim SolveAim settles on for the default parts (measured in the game), no base offset.
+    // How a game may place a first person's arms: drawn at local * cameraToWorld,
+    // local = T(-pivot) RZ RY RX T(pivot), the angles that point the gun at the middle of the screen.
     private static readonly Vector3 Pivot = new(0.14f, -0.24f, -0.36f);
 
     private static Matrix4x4 PoseMatrix(Vector3 angles)
@@ -214,8 +213,7 @@ public class MeshCameraTests
             * Matrix4x4.CreateTranslation(Pivot);
     }
 
-    // The first person's one camera in assets/viewmodel/arms.mesh, the eye every gun is seen
-    // through (in its file space; arms.mesh.meta turns it 180 degrees about Y at import, yaw = 180).
+    // The camera that says the same in the mesh's file space (its .meta turns it 180 degrees about Y at import, yaw = 180).
     internal const string ArmsCameras = """
         cameras {
             camera eye fov=54 { position -0.02149 0.02091 0.0069; rotation -3.3975 -176.4741 0 }
@@ -225,7 +223,7 @@ public class MeshCameraTests
 
     [Theory]
     [InlineData("eye", 3.3975f, -3.5259f, 54f)]
-    public void TheArmsCamerasAreTheGamesViewModel(string name, float pitch, float yaw, float fov)
+    public void AnArmsCameraIsTheGamesOwnMatrix(string name, float pitch, float yaw, float fov)
     {
         var imported = new MeshImportOptions { Yaw = 180 }.Apply(Import(Rigged.Replace(Cameras.ReplaceLineEndings("\n"), ArmsCameras.ReplaceLineEndings("\n")), out var diagnostics));
         Assert.DoesNotContain(diagnostics, d => d.Message.Contains("camera"));

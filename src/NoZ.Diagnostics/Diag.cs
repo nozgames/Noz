@@ -1,7 +1,7 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
-//  Agent diagnostics (the game's docs/agent_testing.md). Inert unless the process was started with
+//  Agent diagnostics (README.md). Inert unless the process was started with
 //  --diag <pipeName>: then one background thread serves the named pipe \\.\pipe\<pipeName>
 //  (current user only, one client at a time) and queues requests, which run on the main thread
 //  at DiagHooks.FrameEnd. Being attached changes nothing about the game by itself.

@@ -113,8 +113,7 @@ differs and the command.
   unless the mesh says, or a variant's parent does): so a box, a wall or a crate with no flags
   and no marks stays crisp, and a cylinder's sides or a garment's folds shade round while its
   caps and hard creases stay hard. That angle is for faces with no `smooth` flag; a face written
-  `smooth=#true` (its own flag or its group's) has none, only its marked edges are sharp (the
-  files written before 2026-12-20, every authored smooth surface, shade as they always did),
+  `smooth=#true` (its own flag or its group's) has none, only its marked edges are sharp,
   unless the mesh writes its own `smooth_angle`, which then applies to it too. A flat face (`smooth=#false`) has the face's normal (Newell's
   normal of the polygon) at every corner. Each face goes by its own file's angle (a kit's body
   and items may differ); an edge between faces of two angles is sharp (so where a
@@ -241,7 +240,7 @@ doesn't know is an error.
 **The Mesh asset** keeps the drawn parts only (`render`, `both`): collision and shot parts are
 not primitives and take no part in smooth normals. Emission
 is per vertex (`MeshVertex3D.EmissionStrength`), so a prop's flame glows wherever the mesh is
-drawn (a brazier entity: the game finds its `kit_brazier_flame` and `kit_brazier_ember` parts by
+drawn (a brazier entity: a game finds the parts that go dark by
 name).
 
 **A level** takes every part (`ScenePieceLibrary.FromMesh`, the collection rules of
@@ -962,13 +961,10 @@ included), `CameraRestMatrix(index)`, `CameraView(frame)` (its inverse: model to
 camera sees it: `model = Invert(CameraRestMatrix(i)) * motion * cameraToWorld`, projected with
 `Projection(Cameras[i], aspect)`. Nothing allocates per frame.
 
-**The arms' cameras** (`assets/viewmodel/arms.mesh`, yaw 180 in its `.meta`) are the game's view
-model as `ClientViewModel` draws it at rest: `ViewModelMotion.PoseMatrix` with the aim
-`SolveAim` settles on for the default parts (rifle pitch 3.3975, yaw -3.5259; shotgun 3.2542,
--3.5638), no base offset, and its lens (rifle 54, shotgun 40; the game also squeezes depth into
-0.9..1 with `DepthRange`, which moves no pixel). In file space: rotation (-pitch, -yaw - 180, 0),
-position the rendered frame's translation with X and Z negated (`MeshCameraTests` checks
-it against the game's maths).
+**First-person arms** put their camera where the game's eye is, so that the editor shows them as the player sees them. A
+game that places its arms by a transform of its own writes that transform's inverse here: in file space the rotation
+(-pitch, -yaw - 180, 0) for a mesh turned 180 degrees at import, the position its translation with X and Z negated
+(`MeshCameraTests` checks one).
 
 **Editor** (`MeshEditor.Cameras.cs`, `View3D.Lens.cs`):
 
@@ -1021,13 +1017,6 @@ A game that wants it:
 
 A colour that one scheme gets, every scheme needs in the same column. The import checks none of this: a test
 of the game's own can.
-
-### The ball in the hands
-
-The arms are put round a carried ball by IK, for any size of it: where it lies and which side of it each
-hand is on are rows of `HoldTable` (`docs/animation.md`), not clips. A character needs Mixamo's joints of
-both arms with a thumb and a middle finger, which say where a palm looks. Look at a run and a jump
-(`exec <inst> playerlook ball 1`, `motion drive`).
 
 ## Ragdoll
 

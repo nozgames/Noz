@@ -30,8 +30,6 @@ A pressed on a `UI.TextInput` opens keys on the screen for it (`src/NoZ.Engine/U
 
 `PadNavigation.Reachable` walks every up, down, left and right step from a start (breadth-first; a slider keeps left and right for itself) and counts what it reaches: a screen where it reaches every target has nothing only the mouse can reach. A game's `pad` query reports it per screen; its tests hold every menu to it.
 
-Checked by the game's `PadFocusTests`: a tree of plain widgets, laid out and given a pad's buttons, nothing drawn.
-
 Nothing here allocates but the text typed.
 
 ## The pad in play

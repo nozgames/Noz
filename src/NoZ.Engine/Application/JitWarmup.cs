@@ -1,7 +1,7 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
-//  A build run by the JIT (a developer's, docs/launching.md) compiles a method at its first call,
+//  A build run by the JIT (a developer's) compiles a method at its first call,
 //  on the thread that calls it: the first enemy, shot or kill of a run was a frame of 10 to 40 ms.
 //  Here every method of the program's own assemblies (the platform's and graphics driver's too)
 //  is compiled ahead by a few low priority

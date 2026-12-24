@@ -2,9 +2,8 @@
 
 Steam's networking for the engine: Valve's `steam_api` library through its flat C functions
 (`steam_api_flat.h`), and a transport (`SteamTransport : INetTransport`) that carries the game's
-packets over Steam's peer-to-peer sockets, through Valve's relay. How a game uses it:
-the game's `docs/steam.md`. The SDK it is written against:
-the game's `external/README.md` (1.65).
+packets over Steam's peer-to-peer sockets, through Valve's relay. It is written against the
+Steamworks SDK 1.65, which a game brings itself (it is Valve's, and not in here).
 
 No package. `SteamNative.Load` opens the library with `NativeLibrary.TryLoad` and looks up every
 function it calls into unmanaged function pointers; a missing library, one that isn't Valve's, or
@@ -29,7 +28,7 @@ AOT. C++ `bool` is a `byte` here.
 `SteamApi.RunCallbacks` runs once a frame before the server (the game calls it): Steam's own work,
 then each callback in turn (`SteamAPI_ManualDispatch_GetNextCallback`), on this thread, with no
 delegate. A connection's change (`SteamNetConnectionStatusChangedCallback_t`, 1221) goes to the
-transport that owns it; the relay's status (1281) is kept for the log and `query <inst> net`.
+transport that owns it; the relay's status (1281) is kept for the log and a game's diagnostics.
 Then the server and the client poll the transport like any other: `TryReceive` reads messages from
 the poll group into their buffer and releases each, `Send` sends unreliable with no delay. Nothing
 is allocated in a frame; a log line when a connection changes is the only text.
@@ -60,13 +59,13 @@ it has none; the engine knows none) and, in a development build, the name of a f
 that a run from there gets its `steam_appid.txt`. Each frame before the server `SteamApi.RunCallbacks`, its own
 friends' page, `SteamGame.LogPeers`. `SteamApi.Listen` as one of the host's transports, `SteamApi.Connect` for a
 `steam:<number>` address, `SteamApi.Shutdown` at quit, and Valve's library
-(`external/steamworks/redistributable_bin/`) copied beside the program. The words for a `SteamState` are the
+(the SDK's `redistributable_bin/`) copied beside the program. The words for a `SteamState` are the
 game's. What the friends of `FakeSteamSocial` say and open (`Person.Presence`, `SetLobby`) is in the game's own
 language, so the game writes it.
 
 ## Tests
 
-`tests/NoZ.Engine.Tests/Steam/` (`drive.cmd test network --filter Steam`):
+`tests/NoZ.Engine.Tests/Steam/`; the ones that need the SDK's own files are skipped without them:
 
 - `SteamLayoutTests`: the tables against `steam_layout.cpp`'s output on both systems (committed,
   and compiled and run again with this system's compiler: MSVC on Windows, clang++ on a Mac);

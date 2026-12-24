@@ -60,7 +60,7 @@ is built apart. Namespaces don't follow the folders. A package's version is in `
     (`BakedLight3D.CharacterNeutral`). A frame's own lights (a muzzle flash, fire) keep their
     colour. `lighting3d.hlsli` / `.metali` (`point_lights`) read it from `Environment3D.Tone.y`.
   - **Review and picture cameras.** `LevelReviewCamera` reads a level's `qa_*` review markers and
-    its picture camera `camera_portal`. Both the game and the editor's `level shots` use it.
+    its picture camera `camera_portal` (names a project can change). Both the game and the editor's `level shots` use it.
     See [LevelFormat.md](docs/LevelFormat.md) "The picture camera".
   - **Gates in the navmesh.** `LevelNavBake` gives each marker named by the level's
     `area_markers` prefix (a gate) an area of its own (`MarkerArea`). A shut gate then closes

@@ -82,20 +82,15 @@ Startup: +12791 ms done, longest pump gap 550 ms; GC paused 2398 ms in all, heap
 
 The game doesn't turn it on: its calls cost a static read and allocate nothing.
 
-## The check
+## Checking it
 
-`eng\editor-startup-check.ps1` builds the editor (as `editor.cmd` does), starts it in the
-background on this project a few times and fails when its window went unanswered longer than
-`-MaxGapMs` (1000 by default) until the timeline's end, measured from outside (a thread sending the
-window `WM_NULL` every 20 ms and timing the answers) and inside (the timeline's longest gap):
-
-```bat
-powershell -NoProfile -ExecutionPolicy Bypass -File eng\editor-startup-check.ps1 -Configuration Debug -Runs 3
-```
+Start it in the background a few times and hold two numbers to a limit (a second is plenty) until the timeline's end:
+from outside, the longest time the window went unanswered (a thread that sends it `WM_NULL` every 20 ms and times the
+answers); from inside, the timeline's longest gap.
 
 ## The command-line import
 
-`noz import --project <p> [--clean] [--force] [--times]` (`import.cmd`, `editor import`;
+`noz import --project <p> [--clean] [--force] [--times]` (
 `ProjectImport.Run`, `Project.ImportAll`) loads every document, exports what is stale, packs the
 atlas and writes the manifests, then exits:
 
@@ -131,7 +126,7 @@ atlas and writes the manifests, then exits:
   atlas`) and is left without frames; every sprite draw (`Graphics.Draw`, `DrawFlat`, `DrawRaw`,
   `DrawSliced`) returns before reading a frame it doesn't have, so it draws nothing instead of
   crashing (`MissingSpriteTests`).
-- It runs on a Mac too (`./import.sh` in a game, the game's docs/mac.md "Playing on a Mac"), where the
+- It runs on a Mac too, where the
   editor's window doesn't (`EditorApplication.Run` exits off Windows; `import` is routed before
   it). With no DXC there (`Dxc.Available`: Windows DLLs) a shader asset is written with no DXIL,
   its bindings and vertex hash still read from the HLSL's text and its Metal source packed as

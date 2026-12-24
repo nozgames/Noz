@@ -4,8 +4,7 @@
 It sits beside the Direct3D 12 driver (`src/NoZ.D3D12`), is laid out the same way file for
 file, and draws the same frames: the same assets, the same engine calls and the same pixels
 within MSAA and floating-point noise. A game picks it at startup when
-`OperatingSystem.IsMacOS()` (`src/platform/desktop/Program.cs`). How to build, deploy and run the
-game on a Mac: the game's `docs/mac.md` at the repo root.
+`OperatingSystem.IsMacOS()`. Building, deploying and running it on a Mac is the game's own.
 
 ## Files
 
@@ -85,16 +84,14 @@ The translation rules (cbuffer packing and `packed_float3`, matrix order, `Load`
 `SV_Position.w`, intrinsics) are at the top of `assets/engine/shader/noz.metali`.
 `lighting3d.metali` is the twin of `lighting3d.hlsli`. Every `X.hlsl` has a hand-written
 `X.metal` beside it that does exactly the same thing. Change both together, re-import
-(`editor import`, `./import.sh` on a Mac; the compiled shaders are imported output, not in git).
+(`import`; the compiled shaders are imported output, not in git).
 
 ## Checking and debugging on a Mac
 
-- `eng/mac/mac.sh shadercheck [files]` compiles every `.metal` there (or the given ones) as
-  the driver does, with fast and safe math. It needs no game and no import.
 - `NOZ_METAL_SOURCE=<folder>` makes the driver compile `<folder>/<name>.metal` (includes already
   inlined) in place of the asset's source, and logs it. This lets you try a shader change on
   the Mac without re-importing.
-- `MTL_DEBUG_LAYER=1` (through `MAC_ENV` in `mac.sh run`) turns on Apple's API validation.
+- `MTL_DEBUG_LAYER=1` turns on Apple's API validation.
 - A game's `metal` diag command reports:
   - the device
   - whether frames go to the window

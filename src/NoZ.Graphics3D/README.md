@@ -49,7 +49,7 @@ second and more. So each module here declares the states it draws in at its `Ini
 (`Graphics.PreparePipeline<TVertex[, TInstance]>(shader, blend, target, depthMode, colorWrite)`), and
 the driver makes them on other threads while the game loads. Add a line there with every new shader,
 blend, depth mode or target. One that is missing is still made, at its first draw, and shows as a
-`pso` event (docs/perf.md "Made ready while the game starts").
+`pso` event.
 
 ## Scene MSAA
 
@@ -131,8 +131,7 @@ paints everything up-facing in its box, so give it the gameplay's real height ra
 
 Generic GPU facilities (vertex layouts, buffers, depth attachments, matrix submission, texture sampling, and post-process blits) remain in core. They do not require camera, mesh-asset, scene, lighting, or prefab concepts.
 
-Lighting models, shadow generation, light ownership and their shaders belong to
-the host game, not this extension.
+A game with a lit shader of its own binds the frame's lights and shadows to it ("A shader of the game's own").
 
 ## Shells
 
@@ -215,7 +214,7 @@ The occlusion has to exist before the scene pass shades, and it does: render-tex
 
 With no occluder recorded that frame it only clears the texture to white. Draws made after `Render` (a game's first-person gun) bind white. `DrawDebug(order)` in the scene pass shows `Debug`, the occlusion in grey (an occluder's own pixels blue), or `DebugDepth`, every draw's depth in 1 m bands with the occluders' in red.
 
-Defaults: `Radius` 0.4 m, `Strength` 1, `Bias` 0.15, `Thickness` 0.01 m, `MaxDarkening` 0.1 (of the ambient), `Samples` 24, near fade 0.6..1.5 m, far fade 25..40 m. A game does well with it on or off and nothing between, off in its lowest graphics preset: on is radius 0.5 m, strength 1.4, max darkening 0.16 (HIGH below; LOW and MEDIUM were tried and dropped). At a gate in shade, the floor right round the feet and a keg loses a median 5 to 6 % of its brightness (LOW and MEDIUM took 2 to 3 % and 3 to 4 %). The first trial, which multiplied the whole colour by occlusion from every corner of the level, took 34 to 41 % there. Cost on an RTX 4090 at 1920x1080, 4x MSAA, Release, at the gate with two characters and a keg: about 0.36 ms of GPU when on (the two depth passes and the three full-screen passes, mostly fixed; LOW and MEDIUM were 0.29 and 0.32). Off, nothing is recorded and it costs nothing.
+Defaults: `Radius` 0.4 m, `Strength` 1, `Bias` 0.15, `Thickness` 0.01 m, `MaxDarkening` 0.1 (of the ambient), `Samples` 24, near fade 0.6..1.5 m, far fade 25..40 m. A game does well with it on or off and nothing between, off in its lowest graphics preset; plain to see is radius 0.5 m, strength 1.4, max darkening 0.16, which takes a median 5 to 6 % of the brightness off a shaded floor right round a figure's feet. Multiplying the whole colour by occlusion from everything, the level too, takes 34 to 41 % there: too much. Cost of that on an RTX 4090 at 1920x1080, 4x MSAA, Release, two characters and a barrel: about 0.36 ms of GPU (the two depth passes and the three full-screen passes, mostly fixed). Off, nothing is recorded and it costs nothing.
 
 ## Skinned meshes and skeletal animation
 
@@ -266,8 +265,8 @@ pattern sticks to an animated or ragdolled body. A draw dissolved past
 A game's corpses can go with it. The base shaders have no
 dissolve on purpose: a pixel shader that can `clip`/`discard_fragment` runs without early depth
 testing (and without hidden surface removal on Apple GPUs) for every pixel it draws, dissolving
-or not. With the clip in `lit3d_textured` itself the whole world paid for it (2026-12-07:
-`courtyard` 0.57 -> 0.67 ms a frame on an RTX 4090, the base 0.70 -> 0.81 ms on an M6).
+or not. With the clip in `lit3d_textured` itself the whole world paid for it (a large
+level 0.57 -> 0.67 ms a frame on an RTX 4090, the base 0.70 -> 0.81 ms on an M6).
 
 ## Ragdoll
 
@@ -609,19 +608,17 @@ sun_shafts3d)` once; the rest is called by `Environment3D.Update` and `Shadows3D
 Four rules keep it from washing out a fight and from hugging silhouettes:
 
 - A sunny stretch counts only by the shade the ray went through *before* it (across open sunny ground
-  there is none), and by its square: `shade² / (shade² + 3²)` in metres (`shafts shade <m>` tries
+  there is none), and by its square: `shade² / (shade² + 3²)` in metres (`SunShafts3D` takes
   another), so the blurred penumbra a ray grazes over a wall's top (a few centimetres of shade) lights
-  nothing behind it. That graze was the pale rim along every crown and gallery against the far mesas.
+  nothing behind it. That graze was the pale rim along every crown and gallery against what lies far behind it.
 - That shade fades by the sun the ray crosses after it (by e every 8 m, `SHAFT_FADE`), so a wall's
-  shade lights a shaft right behind it and not the whole open court and the mesas 30 m beyond (the
-  flat veil on the distant cliffs).
+  shade lights a shaft right behind it and not the whole open court and what lies 30 m beyond (a
+  flat veil on the distance).
 - Characters and props take 0.35 of it and so stay dark before a bright shaft.
-- The sky takes none (it was a white halo round every roof).
+- The sky takes none (it would be a white halo round every roof).
 
-What moves casts no shaft. No fixed map (shadows off, cascades) or the editor's view: no shafts. Diag
-(client-local): `shafts 0|1`, `shafts depth 0|1` (the rays stop at the surface or run their whole
-length), `shafts old 0|1` (the rules before 2026-12-20: shade counted linearly, never fading, no
-depth), `shafts shade <m>` (0 = 3 m); the reply says how many draws the rays' depth took and dropped.
+What moves casts no shaft. No fixed map (shadows off, cascades) or the editor's view: no shafts. `SunShafts3D`'s
+switches compare: on or off, the rays stopping at the surface or running their whole length, another shade.
 
 ### Glow
 
@@ -665,8 +662,7 @@ middle. Without one nothing changes. `docs/BakedLight.md`.
 
 ### The rim
 
-There is no toon (cel) shading: it was removed on 2026-12-20 (the user: "i would also like to
-remove toon shading completely, as faceted it looks really bad"). Every lit shader lights each
+There is no toon (cel) shading: bands look bad on faceted meshes. Every lit shader lights each
 face plainly and continuously: the sun's N.L times its shadow, point lights and the per-draw light,
 with no bands.
 
@@ -697,12 +693,11 @@ texture's alpha does nothing.
 
 ### Materials: shine by facet
 
-The user kept it on the rifle and wanted it on every gun (2026-12-23; docs/art_style.md "What shines"). A material belongs to a colour of the shared palette (a gradient, `palette.palette`), not to a mesh:
+A material belongs to a colour of the shared palette (a gradient, `palette.palette`), not to a mesh:
 three numbers, `shine` (0 none .. 1 the light's own colour), `metal` (0 polymer .. 1 bare metal: its
 highlight takes its colour) and `tight` (0 a broad highlight .. 1 a small
 one). They are a `shine` line under the gradient in the `.palette`, edited beside the colour (the
-editor's graphics3d README "Shine"): an art setting, so not a row of the game's `src/data`, which
-keeps the effect's settings (`ShineTable`, `src/data/Materials.cs`). The palette's export writes them
+editor's graphics3d README "Shine"): an art setting, while the effect's own are `Materials3D`'s. The palette's export writes them
 after the texture's pixels (`Materials3D.WriteChunk`, `Texture.Extra`), and the game gives them to
 `Materials3D.Load` at start and when an asset is reloaded, which packs them into the environment constants (`env_materials`, 128 slots of one `uint`, and
 `env_material_on` / `env_material_shape`): no new texture, no new read but that table. A colour
@@ -717,7 +712,7 @@ shaders (`lit3d_textured`, `lit3d_skinned`, `env_material_light` in `lighting3d.
 - **Shine**: a Blinn lobe of the sun (times its shadow at the pixel) and of the lamps in the point's
   cluster, its power `PowerBroad` (10) to `PowerTight` (48) by `tight`; a metal's tinted to its hue.
 
-Tried and dropped by the user (2026-12-22): metal that also reflects the room (the probes' colour in
+Tried and dropped: metal that also reflects the room (the probes' colour in
 the mirrored direction). One flat colour a facet shows nothing to recognise, so added it read as
 brighter light, and in place of the ambient it barely showed.
 
@@ -730,15 +725,15 @@ adds no gradient inside a facet. `Isolate` (UI previews) has none. The editor's 
 its Studio light: the shaders' default light, given in `SunDirection` and `SunColor` with w 0.
 
 A game may ask for it on its players' guns alone, in first and third person. Off draws exactly what was
-drawn without it (compared pixel for pixel, 2026-12-22); on, a rifle's pass costs 0.06 ms more GPU time (RTX 4090, 2560x1440,
-0.13 to 0.19 ms); three other players' guns in view add 0.001 ms to theirs (2026-12-23).
+drawn without it (compared pixel for pixel); on, a rifle's pass costs 0.06 ms more GPU time (RTX 4090, 2560x1440,
+0.13 to 0.19 ms); three other players' guns in view add 0.001 ms to theirs.
 
 ### Characters in shade
 
-In a room mostly in shadow, characters look flat and not grounded (seen in play, 2026-12-15).
+In a room mostly in shadow, characters look flat and not grounded.
 
-**Diagnosis** (2026-12-15, when the game still had toon shading), from matched shots of the same
-enemies in the sun and in a wall's shadow,
+**Diagnosis**, from matched shots of the same
+figures in the sun and in a wall's shadow,
 most to least:
 
 1. **No form in shade.** The sun's light is its N.L times its shadow; in a cast shadow that is
@@ -793,8 +788,8 @@ most to least:
   its form and its lit side faces where the light comes from; it stays well darker and cooler
   than one in the sun, and the line where the shadow crosses a body still shows (the test is per
   pixel). `Shapes3D.ShadeReach` (`Lit3DParams.Surface.y`) sets the reach per draw (0: the
-  environment's `ShadeFormReach`, 1.2 m); the game gives each enemy its box's width plus 0.4 m
-  (a figure 0.9, a guard 1.0, the boss 1.5) and players theirs. The rim is unchanged. This is
+  environment's `ShadeFormReach`, 1.2 m); a body's width plus 0.4 m
+  does well (0.9 for a person, 1.5 for one twice as wide). The rim is unchanged. This is
   the Guilty Gear / TF2 idea (a character's light is not the scene's sun) limited to where the
   sun is gone.
 - **Contact shadows** (`CapsuleShadows3D`, off by default, `lighting3d.hlsli` `env_capsule_occlusion`; the world:
@@ -814,12 +809,12 @@ most to least:
   them one sees three plain colours (floor, level, above) more the flatter one looks, and banks of lamps as soft
   upright streaks (`lamp_gleam`). No picture is drawn again, so it costs next to nothing. Off without a strength.
 
-Cost, Release at 1600 x 900, 4x MSAA, 31 enemies in small_room (frozen, fixed view; GPU means of
+Cost, Release at 1600 x 900, 4x MSAA, 31 characters in a room (frozen, fixed view; GPU means of
 three 120-frame A/B pairs): 0.571 ms off, 0.621 ms on (+0.05 ms): the level pass +0.034 ms
-(contact shadows), objects +0.013 ms. The untiled first version cost +0.35 ms.
+(contact shadows), objects +0.013 ms. Untiled, the capsules cost +0.35 ms.
 
-**Rejected**: brightening the shade or regrading the level (the user likes the light; the brief
-said not to); a blob decal under each character (Decals3D is projected and would work on steps,
+**Rejected**: brightening the shade or regrading the level (it changes the whole picture for the
+characters' sake); a blob decal under each character (Decals3D is projected and would work on steps,
 but doubles up under the sun's shadow and is a flat sticker); screen-space contact shadows (a sun
 trace: nothing in shade); a shade-only rim from the ambient (TF2's; the rim already reads,
 the form was what was missing); a depth prepass for real screen-space AO on characters (bigger:
@@ -827,7 +822,7 @@ a new pass over every opaque draw, ~0.2-0.4 ms, for a softer and less controllab
 
 ### No baked ambient occlusion
 
-There is none (removed 2026-12-21: the game looks better without it). Imported meshes, skinned
+There is none on the vertices. Imported meshes, skinned
 meshes and levels carry open vertices (colour alpha 1, which the lit shaders no longer read as
 occlusion); `occ` starts at 1 and only the capsule contact shadows and the SSAO above lower it.
 `lit3d`'s `Lit3DParams.Surface.x` still marks a mesh draw (`Shapes3D.Mesh`: mesh assets and the
@@ -894,7 +889,7 @@ A level's placed meshes' effects are `Level3D.Effects` (`LevelEffect`: name, ass
   such asset loaded).
 
 ```csharp
-fx.Update(entity, kegMesh, world);                                   // where it is drawn
+fx.Update(entity, barrelMesh, world);                                // where it is drawn
 fx.Update(entity, kit, place, jointWorld, MeshEffectPlayer3D.NoProps);
 fx.EndFrame();                                                       // then VfxSystem3D.Update
 ```

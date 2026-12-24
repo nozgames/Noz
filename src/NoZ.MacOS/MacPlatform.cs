@@ -204,7 +204,7 @@ public unsafe partial class MacPlatform : IPlatform, IMetalPlatform
             PoolPop(pool);
         }
 
-        // Asked to end by a signal (`kill`, mac.sh stop, a session logging out), the application
+        // Asked to end by a signal (`kill`, a session logging out), the application
         // ends as it does when its window is closed or its menu says Quit, so what a game saves
         // as it quits is saved.
         _signals =

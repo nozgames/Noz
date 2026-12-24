@@ -754,7 +754,7 @@ Material3D env_material(float2 uv)
 }
 
 // The facet as an id (Materials3D.Facets): its normal and its slot, the same for every pixel of
-// one flat facet of one colour (tools/pictures imgtool.py facets).
+// one flat facet of one colour.
 float3 env_material_facet(float3 n, float2 uv)
 {
     uint slot = env_material_slot(uv);

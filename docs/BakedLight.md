@@ -16,36 +16,16 @@ The sun's own light and its shadow are not in the bake: they stay in the shader 
 |---|---|
 | `src/NoZ.Editor.Graphics3D.Kernel/Bake/` | the baker, in the project compiled optimised in every configuration: `BakeScene` (what is lit), `BakeCharts` (the texels), `BakeRayTree`, `LightBaker`, `BakeProbes`, `BakeLook` (layers to light), `BakePreview` |
 | `src/NoZ.Editor.Import/Bake/` | `LevelBakeInput` (`.level` to `BakeScene`), `LevelBakeFile` (`<level>.lighting`), `LevelBake` (the entry point), `LevelBakeCommand` (the command line), `LevelBakeCompare` (two files held against each other), `LevelBakeKeys` (the settings) |
-| `eng/mac/bake.sh`, `eng/mac/bake-there.sh` | the bake on the Mac, from Windows |
 | `src/NoZ.Editor.Import/Bake/LevelBakeJob.cs`, `src/NoZ.Editor.Graphics3D/Level/LevelEditor.Bake.cs` | the level editor's bake, in the background |
 | `src/NoZ.Graphics3D/Levels/LevelBakedLight.cs` | `LevelBakedLight` (what a `Level3D` carries) and `BakedLight3D` (the running level's, read by `Shapes3D`) |
 | `tests/NoZ.Editor.Graphics3D.Tests/Level/LightBakeTests.cs`, `LevelBakePackTests.cs` | scenes whose light is known; what the import packs |
 
 ## On the Mac
 
-**Agents bake on the Mac**, from the worktree whose level it is (Git Bash):
+The bake runs on a Mac as well (the editor's commands do, its window doesn't) and is several times faster there than on a
+PC that others work on: every core, with nothing shared. How a level gets there and its file back is the game's own script.
 
-```bash
-eng/mac/mac.sh bake <level> [<level>...]     # <level>.lighting beside each .level, when it is done
-eng/mac/mac.sh bake <level> --draft          # coarse, about 10 s: to try, never to keep
-eng/mac/mac.sh bake stop                     # end this worktree's bake
-eng/mac/mac.sh bake clean                    # before the worktree goes: its folder there
-```
-
-Then `import`, as after any bake. On the PC (the command below) an agent bakes only when the Mac can't
-be reached, and says so in its report: beside other agents' work a room took 41 to 51 minutes there. The
-user bakes where they like: `editor bake <level>` here, `editor bake <level> --on mac` there.
-
-- **What is baked** is the worktree as it is, uncommitted changes too, sent as `mac.sh play` sends it
-  (the game's docs/mac.md): about 30 s the first time, then the changed files. The import is not needed.
-- **All of the Mac's cores, one level after another.** A bake waits in line behind a publish, a test
-  run or another worktree's bake there, and says what it waits for.
-- **A file comes back whole or not at all**: fetched beside the build output, its hash compared, then
-  moved into place. A level that fails leaves its file as it was, says why, and the others go on (exit 1).
-- **Nothing is left running** by a call that was stopped or a connection that was lost: the bake there
-  ends within seconds (a minute when the line just goes silent).
-
-| Level (Apple M6, 2026-12-23) | Texels | Rays | Bake | of it the final gather |
+| Level (Apple M6) | Texels | Rays | Bake | of it the final gather |
 |---|---|---|---|---|
 | `arcade` | 2.77 M | 4,175 M | 75 s | 35 s |
 | `base` | 2.53 M | 4,217 M | 84 s | 38 s |
@@ -83,18 +63,18 @@ A draft of the arcade against its bake: mean 2.6, 30 % over 2.
 ```bat
 noz bake <level>...                      # bakes each, writes <level>.lighting beside the .level
 noz bake <level>... --check              # says current, stale or missing for each; exit 1 when one is not current or a draft
-noz bake --check --all                   # every level that has a lighting file (what publish asks)
+noz bake --check --all                   # every level that has a lighting file (what a release asks)
 noz bake <level> --draft                 # 0.2 m, few rays: for trying a change of the baker, never to keep
 noz bake <level> --use --out <file> --preview <folder> --views <file> [--size <w>x<h>]
                  [--figures "x,y,z; ..."] [--look bake_min=0.4,bake_bounce=1.2] [--pick "<view>:<x>,<y>; ..."]
 ```
 
 While it runs it names each stage and, every 10 s, how far it is. `noz` is the editor's executable (`artifacts/NoZ.Editor.Desktop/bin/<config>/net11.0/win-x64/noz.exe`),
-run from the project's folder or with `--project`; `editor bake <level>` is the same for a person. Also `--texel <m>`, `--threads <n>`.
+run from the project's folder or with `--project`. Also `--texel <m>`, `--threads <n>`.
 
 The **preview** casts the level from each camera of `--views` (a line is
-`<name> <x> <y> <z> <pitch> <yaw> <fov>`, the arguments of the game's `freecam`) and writes three
-pictures: `_flat` (as the game lights it today), `_light` (the baked light alone) and `_full`
+`<name> <x> <y> <z> <pitch> <yaw> <fov>`, position in metres, angles in degrees) and writes three
+pictures: `_flat` (without the bake), `_light` (the baked light alone) and `_full`
 (baked light, sun, lamps and colours). It reads the same 8-bit texture and bilinear weights the
 shader will. `--figures` stands a person-sized dummy lit by the probes at each point. `--look`
 tries settings without writing them, `--pick` names what a pixel shows.
@@ -123,8 +103,8 @@ The minimum is a soft floor, `(light^4 + min^4)^(1/4)`: no visible edge where it
 shape stays readable just above it.
 
 **Tuning.** Edit the `.level`, `import`, and the running game reloads it: look keys take no bake.
-`envset` in the game changes what is not baked (grade, sun, characters' floor) but not the surfaces,
-whose light the import put together. Changing a lamp, the sun's direction or a piece needs a bake.
+What a running game sets in `Environment3D` changes what is not baked (grade, sun, characters' floor) but not the
+surfaces, whose light the import put together. Changing a lamp, the sun's direction or a piece needs a bake.
 A level's flat ambient is usually set bright to make up for the bounce it lacks; with a bake, lower
 and cool `ambient_up`, warm `sun_color`, and let the bounce fill in (`outdoor`).
 
@@ -199,15 +179,15 @@ visibility weighted by the light it gives at that texel, so the two lamps times 
 to what they should: there is no seam where one lamp gives way to the other, only, in places, a
 lamp's shadow tinted by the other's colour.
 
-| Light | Today | With the bake |
+| Light | Without | With the bake |
 |---|---|---|
 | `light` nodes of the `.level` | level light | mask and bounce |
-| lights carried by placed pieces (sconces, cookfire) | level light | mask and bounce |
+| lights carried by placed pieces (sconces, a cookfire) | level light | mask and bounce |
 | glowing parts (`emission`) | glow only | light what is round them (not within 0.7 m of a lamp: that lamp is their light) |
-| braziers, portals, doors, reward stations | entity lights | unchanged: they can go out, move or be destroyed |
+| what entities carry (braziers, doors) | entity lights | unchanged: they can go out, move or be destroyed |
 | muzzle flashes, blasts, effects | live | unchanged |
 
-The bounce of a lamp that goes out stays. No level lamp does today; one that must should be an entity.
+The bounce of a lamp that goes out stays: one that must go out should be an entity.
 
 ### Probes
 
@@ -234,7 +214,7 @@ the Mac. The first-person arms and gun read at the eye.
 | drawn parts | yes | the texture |
 | parts with `noshadow` (grass, small decor) | no | the texture |
 | cloth that moves (`wind_cloth`) | no | the probes |
-| entities: doors, kegs, braziers, portals | no | the probes |
+| entities: doors, barrels, braziers | no | the probes |
 | collision-only and shot-only parts | no | |
 
 Doors are entities, so a gateway is baked open. A back face met from inside is dark, not light.
@@ -277,8 +257,7 @@ four pieces of `outdoor` and baking again added the whole 7.5 MB to a packed rep
 **Git LFS** (`.gitattributes`: `*.lighting filter=lfs diff=lfs merge=lfs -text`), as the sounds are,
 and a normal checkout fetches them. Where it didn't, a pointer
 file stands in its place and is refused by name: the import warns and writes the level without baked
-light (once: it knows the file again), until `git lfs pull` has fetched it; `bake --check` fails, and so does
-`publish`, with `--allow-stale` too. Commit a level's lighting file with the level it was baked for;
+light (once: it knows the file again), until `git lfs pull` has fetched it; `bake --check` fails. Commit a level's lighting file with the level it was baked for;
 drafts and trials stay out of `assets/`.
 
 Reading one at import costs 0.6 s (`outdoor`) to 1.1 s (courtyard), fitting it to the level 0.1 to
@@ -301,14 +280,13 @@ finds in the file is its light:
   something beside it moved: a soft dark patch, or a missing one;
 - a moved, new or edited piece is lit from the bake's probes, like an enemy: smooth, right for the
   place, without detail;
-- a new or moved lamp shines through walls, as today, and gives no bounce.
+- a new or moved lamp shines through walls and gives no bounce.
 
 So a level rearranged for gameplay stays playable and sane until someone bakes it again.
 
 ## Contact: the bake alone
 
-There is no vertex ambient occlusion on the pieces (removed 2026-12-21: the game looks better
-without it; until then `bake_crease` kept a share of it on the baked light). Creases and contacts
+There is no vertex ambient occlusion on the pieces. Creases and contacts
 are the bake's own, as fine as its texels; what moves keeps the probes' light, the capsule contact
 shadows and the screen-space AO round it.
 
@@ -317,8 +295,7 @@ shadows and the screen-space AO round it.
 `LevelDocument` takes `<level>.lighting` as one more source, fits it to the level's pieces, puts the
 layers together with the settings and writes the result at the end of the `Level3D` (version 10;
 nothing for a level without a bake): the light atlas and the mask atlas (RGBA8, no mips), the
-light's scale, each lamp's channel and the probes (and a reserved float where the crease share
-was, written 0 so the format stays the same). Each vertex has its place in
+light's scale, each lamp's channel and the probes (and a reserved float, written 0). Each vertex has its place in
 the atlas in `TexCoord1`, already in the vertex, so none grows; a vertex shared by two charts is
 split. A stale one logs a line: ``room: its lighting file is stale: 3 piece(s) moved or new (...); run
 `editor bake room` ``.
@@ -336,22 +313,20 @@ split vertices).
   first-person arms and gun are lit as at the eye, since they reach through walls.
 - **Characters and held weapons** (draws with `Shapes3D.Rim`) stay readable in the darkest corner:
   their light levels off at 0.95 of the open floor's (`CharacterLight`) and loses 0.4 of its colour
-  cast (`CharacterNeutral`). Without it they were half as bright as before under the bridge, dark on
-  dark. The shade form (README "Characters in shade") takes its colour from the probes' brightest
+  cast (`CharacterNeutral`). Without it they are dark on dark under a bridge. The shade form (README "Characters in shade") takes its colour from the probes' brightest
   side and gives back some of the ambient, so a character is not lit twice.
 - **Lit particles** (`renderer { lit #true }`: smoke, dust, chips) take the probes at their middle, the
-  lamps by their masks, and the sun only where its shadow map lets it through (`vfx3d`); before, a
-  puff under a roof stood in full sun. Unlit ones are drawn as painted.
+  lamps by their masks, and the sun only where its shadow map lets it through (`vfx3d`), so a
+  puff under a roof isn't in full sun. Unlit ones are drawn as painted.
 - **Paint on a surface** (`Decals3D.Painted()` after `Begin`: blood, scorches, bullet holes) is darkened and
   tinted as the surface is: the light there over that of an open sunlit floor, which the colours are
-  picked on. Every other decal is unlit, so telegraphs and spawn marks read the same everywhere.
+  picked on. Every other decal is unlit, so a game's warnings and marks on the ground read the same everywhere.
 - **Not lit by it yet**: the level editor's own view.
 
-Game console, client-local: `bake 0|1` (alone: toggles), `bake character <x>`, `bake neutral <x>`,
-`bake reset`. `bake 0` shows the level's present environment without its bake, which is not how a
+`BakedLight3D.Enabled` off shows the level's present environment without its bake, which is not how a
 level looked before it was tuned for one.
 
-**What it costs** (`outdoor`, Release, toon shading off (since removed), bake on against off):
+**What it costs** (`outdoor`, Release, bake on against off):
 
 | | GPU | CPU |
 |---|---|---|
@@ -374,10 +349,10 @@ one as it was; a draft replaces it, and the section then says so.
 Script: `level bake [draft]`, `level bake cancel|state|wait`,
 `level expect bake current|stale|missing|baking`.
 
-## Publishing
+## Before a release
 
-`publish` runs `noz bake --check --all` after its import and stops on a lighting file that is stale, a
-draft or unreadable, naming the level. `--allow-stale` lets a stale one or a draft through. A level that was never baked passes.
+A game's own release script should run `noz bake --check --all` after its import: it fails on a lighting file that is
+stale, a draft or unreadable, and names the level. A level that was never baked passes.
 
 ## Left
 

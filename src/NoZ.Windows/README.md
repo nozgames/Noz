@@ -21,7 +21,7 @@ Graphics = new GraphicsConfig { Driver = new D3D12GraphicsDriver() },   // takes
 | `WindowsPlatform.Input.cs` | Keys by scan code (position: WASD on any layout), AltGr, Alt+F4, both-Shift release; text from `WM_CHAR`/`WM_UNICHAR` (ASCII strings cached, no allocation); mouse buttons with click counts, wheel, capture, enter/leave; **relative mouse mode** |
 | `WindowsPlatform.Background.cs` | `PlatformConfig.Background` windows and `NOZ_REAL_INPUT` |
 | `WindowsPlatform.Place.cs` | A window opened where it was (`PlatformConfig.Place`, `GetWindowPlace`) |
-| `WindowsPlatform.Gamepad.cs` | XInput's four slots and four for PlayStation pads (`PlatformConfig.Gamepads`): the pad in use (`GamepadPick`) as a `GamepadReport`, turned into events by the engine's `GamepadEvents.Diff` (the conversion the diagnostics' fake pad shares), and read again when asked (`ReadGamepad`); one found or lost is a `GamepadConnected` / `GamepadDisconnected` event, every button let go first. A thread of its own looks for new pads and tells the motors (`src/game/client/pad/README.md`) |
+| `WindowsPlatform.Gamepad.cs` | XInput's four slots and four for PlayStation pads (`PlatformConfig.Gamepads`): the pad in use (`GamepadPick`) as a `GamepadReport`, turned into events by the engine's `GamepadEvents.Diff` (the conversion the diagnostics' fake pad shares), and read again when asked (`ReadGamepad`); one found or lost is a `GamepadConnected` / `GamepadDisconnected` event, every button let go first. A thread of its own looks for new pads and tells the motors ([PadFocus.md](../../docs/PadFocus.md) has the rumble's maths) |
 | `HidPad.cs` | A PlayStation pad through HID: found by its path, opened shared, a thread that waits for each report (`SonyPad` reads it), its motors, gone when the reading fails |
 | `WindowsPlatform.System.cs` | Clipboard, cursors, input method on/off for text fields, `OpenURL`, asset and persistent-data files (`DesktopFiles` in the engine) |
 | `WasapiAudioDriver.cs` | Shared-mode event-driven stream on the default output, fed by its own thread from the engine's `SoftwareMixer` |
@@ -57,7 +57,7 @@ that is there. `PlatformConfig.Fullscreen` starts full screen.
 
 Alt+Enter is the engine's (`Input.FullscreenKey`, for an application that wants it): eaten before
 anything reads Enter, and counted once however long it is held. `FullscreenWindowTests`
-(in the game's tests) checks all this with a real window on a desktop of its own, unseen.
+(`tests/NoZ.Engine.Tests/Platform`) checks all this with a real window on a desktop of its own, unseen.
 
 ## Title bar
 
@@ -66,7 +66,7 @@ system's own buttons (`DwmSetWindowAttribute`, `DWMWA_USE_IMMERSIVE_DARK_MODE`, 
 Windows 10 before 2004; nothing on older systems). `CaptionColor` then paints the bar and the
 window's border in that colour from Windows 11 (`DWMWA_CAPTION_COLOR` / `DWMWA_BORDER_COLOR`), so
 a strip of the same colour at the top of the client area reads as one with it (the editor uses
-its toolbar's `EditorStyle.Palette.Panel`; the game leaves it at the dark default). Both are set
+its toolbar's `EditorStyle.Palette.Panel`). Both are set
 right after `CreateWindowExW`, before the window is first shown, so it never shows light; what the
 system refuses is left out quietly. On a Mac, `DarkCaption` gives the window the dark appearance.
 
