@@ -35,6 +35,15 @@ public class PadRumbleTests : IDisposable
     }
 
     [Fact]
+    public void WithoutANumberOfPulsesItIsFeltOnce()
+    {
+        PadRumble.Play(1, new Rumble { Low = 1f, HoldMs = 100, Ms = 300, GapMs = 50 }, 1000);
+        Assert.Equal(1f, At(1050).Low);
+        Assert.Equal(0f, At(1300).Low);
+        Assert.False(PadRumble.Runs(1, 1360));
+    }
+
+    [Fact]
     public void ItIsFullThenFallsAndEndsByItself()
     {
         PadRumble.Play(3, Knock, 1000);

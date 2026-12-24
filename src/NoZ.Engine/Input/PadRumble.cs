@@ -11,15 +11,22 @@
 namespace NoZ;
 
 // One thing felt: the slow heavy motor (Low) and the quick light one (High), 0..1, at full for
-// HoldMs, then falling to nothing at Ms; Pulses of it, GapMs apart. A motor needs about 50 ms to be
-// felt at all.
+// HoldMs, then falling to nothing at Ms; Pulses of it (none given: one), GapMs apart. A motor needs
+// about 50 ms to be felt at all.
 public struct Rumble
 {
     public float Low, High;
     public int HoldMs, Ms;
     public int Pulses, GapMs;
 
-    public readonly int TotalMs => Pulses * Ms + (Pulses - 1) * GapMs;
+    public readonly int TotalMs
+    {
+        get
+        {
+            var pulses = Math.Max(1, Pulses);
+            return pulses * Ms + (pulses - 1) * GapMs;
+        }
+    }
 
     // How much of it there is so long after it began, 0..1.
     public readonly float LevelAt(int elapsedMs)
