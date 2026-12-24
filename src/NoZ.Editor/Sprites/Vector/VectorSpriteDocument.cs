@@ -25,8 +25,6 @@ public partial class VectorSpriteDocument : SpriteDocument
 
     private readonly List<SpritePath> _visiblePathsCache = new();
 
-    public override DocumentEditor CreateEditor() => new VectorSpriteEditor(this);
-
     public override Color32 GetPixelAt(Vector2 worldPos)
     {
         var size = RasterBounds.Size;

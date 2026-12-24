@@ -216,8 +216,14 @@ public static class Undo
     private static int _currentGroupId = -1;
     private static UndoStack? _lastRecordStack;
 
-    public static bool CanUndo => ActiveStack?.CanUndo ?? false;
-    public static bool CanRedo => ActiveStack?.CanRedo ?? false;
+    // Whose steps are undone: the document open in an editor, null in the workspace. And what is
+    // told of a step taken back once the documents have been. Both are the editor's (Workspace.Init).
+    public static Func<Document?>? EditedDocument { get; set; }
+    public static Action? Undone { get; set; }
+    private static Document? Edited => EditedDocument?.Invoke();
+
+    public static bool CanUndo => ActiveStack.CanUndo;
+    public static bool CanRedo => ActiveStack.CanRedo;
 
     public static void BeginGroup()
     {
@@ -235,8 +241,8 @@ public static class Undo
         if (_currentGroupId != -1)
         {
             // Groups stay together on one stack
-            if (Workspace.State == WorkspaceState.Edit)
-                stack = Workspace.ActiveDocument!.UndoHistory;
+            if (Edited is { } edited)
+                stack = edited.UndoHistory;
             else
                 stack = _workspaceStack;
         }
@@ -268,7 +274,7 @@ public static class Undo
     // change the document's version, so it never marks it modified or makes it save.
     public static void RecordState(Document doc)
     {
-        var stack = _currentGroupId != -1 && Workspace.State == WorkspaceState.Edit ? Workspace.ActiveDocument!.UndoHistory
+        var stack = _currentGroupId != -1 && Edited is { } edited ? edited.UndoHistory
             : doc.IsEditing ? doc.UndoHistory : _workspaceStack;
         stack.Record(doc, _currentGroupId, modifies: false);
         _lastRecordStack = stack;
@@ -276,11 +282,7 @@ public static class Undo
 
     public static bool DoUndo()
     {
-        var stack = ActiveStack;
-        if (stack == null)
-            return false;
-
-        var result = stack.DoUndo(_pendingCallbacks);
+        var result = ActiveStack.DoUndo(_pendingCallbacks);
         if (result)
             CallPendingCallbacks();
         return result;
@@ -288,11 +290,7 @@ public static class Undo
 
     public static bool DoRedo()
     {
-        var stack = ActiveStack;
-        if (stack == null)
-            return false;
-
-        var result = stack.DoRedo(_pendingCallbacks);
+        var result = ActiveStack.DoRedo(_pendingCallbacks);
         if (result)
             CallPendingCallbacks();
         return result;
@@ -325,17 +323,14 @@ public static class Undo
         _lastRecordStack = null;
     }
 
-    private static UndoStack? ActiveStack =>
-        Workspace.State == WorkspaceState.Edit
-            ? Workspace.ActiveDocument?.UndoHistory
-            : _workspaceStack;
+    private static UndoStack ActiveStack => Edited?.UndoHistory ?? _workspaceStack;
 
     private static void CallPendingCallbacks()
     {
         foreach (var doc in _pendingCallbacks)
             doc.OnUndoRedo();
 
-        Workspace.ActiveEditor?.OnUndoRedo();
+        Undone?.Invoke();
         _pendingCallbacks.Clear();
     }
 

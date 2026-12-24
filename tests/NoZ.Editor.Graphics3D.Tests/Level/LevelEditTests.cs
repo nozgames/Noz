@@ -170,8 +170,8 @@ public class LevelEditTests
         var pivot = (a.Position + b.Position) * 0.5f;
         Assert.Equal(new Vector3(6, 0, -10), pivot);
         var delta = Turn(pivot, Vector3.UnitY, 90f);
-        var pa = LevelEdit.Apply(a.Kind, LevelObjectPose.Of(a), delta);
-        var pb = LevelEdit.Apply(b.Kind, LevelObjectPose.Of(b), delta);
+        var pa = LevelTransform.Apply(a.Kind, LevelObjectPose.Of(a), delta);
+        var pb = LevelTransform.Apply(b.Kind, LevelObjectPose.Of(b), delta);
         // +90 about +Y takes +X to -Z: the pair stands along Z, either side of the pivot.
         Assert.Equal(new Vector3(6, 0, -8), pa.Position);
         Assert.Equal(new Vector3(6, 0, -12), pb.Position);
@@ -189,7 +189,7 @@ public class LevelEditTests
         for (var i = 0; i < 4; i++)
         {
             var pivot = new Vector3(0.3f, 0f, 0.7f);
-            pose = LevelEdit.Apply(tower.Kind, pose, Turn(pivot, Vector3.UnitY, 90f));
+            pose = LevelTransform.Apply(tower.Kind, pose, Turn(pivot, Vector3.UnitY, 90f));
         }
         // Four quarter turns: exactly where it began, bit for bit.
         Assert.Equal(start.Position, pose.Position);
@@ -228,7 +228,7 @@ public class LevelEditTests
         var tower = level.Find("tower")!;
         var start = LevelObjectPose.Of(tower);
         var delta = Turn(tower.Position, Vector3.UnitX, 30f);
-        var pose = LevelEdit.Apply(tower.Kind, start, delta);
+        var pose = LevelTransform.Apply(tower.Kind, start, delta);
         Assert.NotNull(pose.Rotation);
         var want = LevelFile.RotationMatrix(start.Yaw, start.Rotation) * Matrix4x4.CreateFromQuaternion(delta.Rotation);
         var got = LevelFile.RotationMatrix(pose.Yaw, pose.Rotation);
@@ -242,7 +242,7 @@ public class LevelEditTests
         var level = Level();
         var clip = level.Find("floor")!;
         var delta = View3DTransformDelta.None(clip.Position) with { Scale = new Vector3(2f) };
-        var pose = LevelEdit.Apply(clip.Kind, LevelObjectPose.Of(clip), delta);
+        var pose = LevelTransform.Apply(clip.Kind, LevelObjectPose.Of(clip), delta);
         Assert.Equal(new Vector3(40, 2, 40), pose.Size);
         Assert.Equal(clip.Position, pose.Position);
     }
@@ -253,7 +253,7 @@ public class LevelEditTests
         // A mesh turned 90 degrees: scaling world X scales its local Z.
         var obj = new LevelObject { Kind = LevelObjectKind.Mesh, Yaw = 90f };
         var delta = View3DTransformDelta.None(Vector3.Zero) with { Scale = new Vector3(2f, 1f, 1f) };
-        var pose = LevelEdit.Apply(obj.Kind, LevelObjectPose.Of(obj), delta);
+        var pose = LevelTransform.Apply(obj.Kind, LevelObjectPose.Of(obj), delta);
         Assert.Equal(new Vector3(1, 1, 2), pose.Scale);
     }
 
@@ -262,7 +262,7 @@ public class LevelEditTests
     {
         var obj = new LevelObject { Kind = LevelObjectKind.Mesh };
         var delta = View3DTransformDelta.None(Vector3.Zero) with { Translation = new Vector3(0.123456f, 0f, 1.000049f) };
-        var pose = LevelEdit.Apply(obj.Kind, LevelObjectPose.Of(obj), delta);
+        var pose = LevelTransform.Apply(obj.Kind, LevelObjectPose.Of(obj), delta);
         Assert.Equal(new Vector3(0.1235f, 0f, 1f), pose.Position);
     }
 
@@ -302,9 +302,9 @@ public class LevelEditTests
     [Fact]
     public void PlacementSnapsAcrossAndKeepsAFloorsHeight()
     {
-        Assert.Equal(new Vector3(1.5f, 0.37f, -2f), LevelEdit.SnapPlacement(new Vector3(1.4f, 0.37f, -2.2f), Vector3.UnitY, 0.5f));
+        Assert.Equal(new Vector3(1.5f, 0.37f, -2f), LevelTransform.SnapPlacement(new Vector3(1.4f, 0.37f, -2.2f), Vector3.UnitY, 0.5f));
         // On a wall the height snaps too.
-        Assert.Equal(new Vector3(1.5f, 1f, -2f), LevelEdit.SnapPlacement(new Vector3(1.4f, 1.1f, -2.2f), Vector3.UnitX, 0.5f));
+        Assert.Equal(new Vector3(1.5f, 1f, -2f), LevelTransform.SnapPlacement(new Vector3(1.4f, 1.1f, -2.2f), Vector3.UnitX, 0.5f));
     }
 
     // ---- names ----

@@ -37,7 +37,7 @@ public static class LevelBakeJob
 
     // What a check does and how it hands back (the tests' own).
     public static Func<string, EditorConfig, (LevelBakeState State, bool Draft, string Text)> Look { get; set; } = (level, config) => LevelBake.Check(level, config);
-    public static Action<Action> Post { get; set; } = EditorApplication.RunOnMainThread;
+    public static Action<Action> Post { get; set; } = MainThread.Post;
 
     // Looks again at how the bake stands to the level's file: an editor opening, its import done.
     // However often that is, a level has one check running and one waiting.
@@ -51,7 +51,7 @@ public static class LevelBakeJob
     private static void Run(string level, Known known)
     {
         known.Looking = true;
-        var config = EditorApplication.Config;
+        var config = Project.Config;
         Task.Run(() =>
         {
             LevelBakeState? state = null;
@@ -86,7 +86,7 @@ public static class LevelBakeJob
         Running = level;
         var cancel = _cancel = new CancellationTokenSource();
         lock (_lock) _progress = new BakeProgress("starting", 0f);
-        var config = EditorApplication.Config;
+        var config = Project.Config;
         var name = Path.GetFileNameWithoutExtension(level);
         // Two cores stay with the editor.
         var settings = (draft ? BakeSettings.Draft : new BakeSettings()) with { MaxThreads = Math.Max(Environment.ProcessorCount - 2, 1) };
@@ -106,7 +106,7 @@ public static class LevelBakeJob
             {
                 problem = $"failed: {e.Message}";
             }
-            EditorApplication.RunOnMainThread(() =>
+            MainThread.Post(() =>
             {
                 Running = null;
                 _cancel = null;

@@ -24,8 +24,6 @@ public sealed partial class MeshPaletteDocument : PaletteTextureDocument
     {
         Type = AssetType.Texture, Name = "Palette", Extensions = [Extension], CompanionExtensions = [".png"],
         Factory = _ => new MeshPaletteDocument(),
-        EditorFactory = doc => new PaletteTextureEditor((MeshPaletteDocument)doc),
-        CreateNew = position => CreateNew(position: position), Icon = () => EditorAssets.Sprites.IconPalette,
     });
 
     public new static Document? CreateNew(string? name = null, System.Numerics.Vector2? position = null) =>

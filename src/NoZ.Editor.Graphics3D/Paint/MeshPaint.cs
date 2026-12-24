@@ -464,7 +464,7 @@ public sealed class MeshPaint
         _changed.Clear();
         for (var v = 0; v < nv; v++)
         {
-            _inView[v] = View3D.Project(view.ViewProjection, view.Pixels, _positions[v], out _pixels[v]);
+            _inView[v] = ViewProjection3D.Project(view.ViewProjection, view.Pixels, _positions[v], out _pixels[v]);
             var toward = view.Perspective ? view.Eye - _positions[v] : view.Toward;
             _front[v] = Vector3.Dot(toward, _normals[v]) > 0f;
         }
@@ -846,7 +846,7 @@ public sealed class MeshPaint
     // Whether the brush could paint vertex v in this view (tests, the verb's info).
     public bool CanReach(int v, in MeshPaintView view)
     {
-        if (!_vertexPaintable[v] || !View3D.Project(view.ViewProjection, view.Pixels, _positions[v], out _)) return false;
+        if (!_vertexPaintable[v] || !ViewProjection3D.Project(view.ViewProjection, view.Pixels, _positions[v], out _)) return false;
         var toward = view.Perspective ? view.Eye - _positions[v] : view.Toward;
         return Vector3.Dot(toward, _normals[v]) > 0f && IsUnoccluded(_positions[v], view);
     }

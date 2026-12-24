@@ -54,13 +54,13 @@ internal sealed partial class MeshEditor
 
     // The kit's own painting or weighting asked from inside (a remembered mode, a mode ended):
     // never; what a person asks goes to the body first (MeshEditor.KitBody.cs).
-    private bool RefuseKit(MeshEditorMode mode) => IsKit && MeshKitPart.EditsSurface(mode);
+    private bool RefuseKit(MeshEditorMode mode) => IsKit && MeshEditorModes.EditsSurface(mode);
 
     // Each frame: a kit is never left in a mode that edits the surface (the mode after Animate
     // or Ragdoll ends, a remembered one from before the file became a kit): View instead.
     private void HoldKitMode()
     {
-        if (IsKit && !IsViewing && MeshKitPart.EditsSurface(CurrentMode)) EnterView();
+        if (IsKit && !IsViewing && MeshEditorModes.EditsSurface(CurrentMode)) EnterView();
     }
 
     private void OpenItem(int index)

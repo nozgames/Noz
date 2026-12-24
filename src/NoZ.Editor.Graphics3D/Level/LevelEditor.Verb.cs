@@ -185,7 +185,7 @@ internal sealed partial class LevelEditor
                 for (var i = 6; i < args.Length; i++)
                 {
                     var eq = args[i].IndexOf('=');
-                    if (eq > 0) props.Add(new KdlProperty(args[i][..eq], ParseValue(args[i][(eq + 1)..])));
+                    if (eq > 0) props.Add(new KdlProperty(args[i][..eq], LevelEdit.ParseValue(args[i][(eq + 1)..])));
                     else yaw = Float(args[i]);
                 }
                 return AddObject(item, at, yaw, props) == null ? $"level: can't add `{args[2]}`" : null;
@@ -350,7 +350,7 @@ internal sealed partial class LevelEditor
                 return Rename(obj, args[4]) ? null : $"level: can't rename `{obj.Name}` to `{args[4]}`";
             case "prop" when args.Length > 5:
                 obj.Props.RemoveAll(p => p.Name == args[4]);
-                obj.Props.Add(new KdlProperty(args[4], ParseValue(string.Join(' ', args.Skip(5)))));
+                obj.Props.Add(new KdlProperty(args[4], LevelEdit.ParseValue(string.Join(' ', args.Skip(5)))));
                 break;
             default:
                 Undo.Cancel();

@@ -27,7 +27,7 @@ using System.Text;
 
 namespace NoZ.Editor.Graphics3D;
 
-public sealed class LevelDocument : Document, IBackgroundImportDocument, IThumbnailDocument
+public sealed class LevelDocument : Document, IBackgroundImportDocument
 {
     private const int MaxLoggedDiagnostics = 12;
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
@@ -38,6 +38,7 @@ public sealed class LevelDocument : Document, IBackgroundImportDocument, IThumbn
     public static Func<string, string?>? EntitySources { get; set; }
 
     private LevelBuildStats? _stats;
+    internal LevelBuildStats? Stats => _stats;     // of the export this session (null: none)
 
     public LevelFile Level { get; private set; } = new();
     public string? SourceError { get; private set; }
@@ -51,10 +52,6 @@ public sealed class LevelDocument : Document, IBackgroundImportDocument, IThumbn
     public void MarkChanged() => Revision++;
     private (DateTime Time, long Length, string[] Sources)? _sources;
 
-    public LevelDocument() => Thumbnail = new MeshThumbnail(this, PrepareThumbnailAsync);
-
-    public MeshThumbnail Thumbnail { get; }
-
     public static void RegisterDef()
     {
         DocumentDef<LevelDocument>.Register(new DocumentDef
@@ -64,8 +61,6 @@ public sealed class LevelDocument : Document, IBackgroundImportDocument, IThumbn
             Aliases = ["NativeLevel"],     // the name .meta files written before it lost its prefix hold (assets/level/**)
             Extensions = [LevelFile.Extension],
             Factory = _ => new LevelDocument(),
-            EditorFactory = document => new LevelEditor((LevelDocument)document),
-            Icon = () => EditorAssets.Sprites.AssetIconMesh,
         });
     }
 
@@ -262,7 +257,7 @@ public sealed class LevelDocument : Document, IBackgroundImportDocument, IThumbn
     // Reads, loads the pieces and builds (any thread) and returns the writing of the asset.
     private Action<string, PropertySet> PrepareExport(CancellationToken cancellationToken = default)
     {
-        var result = Build(Path, Name, Path + ".meta", EditorApplication.Config, cancellationToken);
+        var result = Build(Path, Name, Path + ".meta", Project.Config, cancellationToken);
         return (outputPath, _) =>
         {
             File.WriteAllBytes(outputPath, result.Bytes);
@@ -304,54 +299,5 @@ public sealed class LevelDocument : Document, IBackgroundImportDocument, IThumbn
         return LevelBuilder.BuildCollectionRules(name, assembly.Nodes, assembly.Markers, assembly.Entities,
             assembly.Environment, assembly.Lights, nav, LevelBuilder.EntityKinds(project),
             assembly.Effects, LevelMarkerKinds.Of(project), baked);
-    }
-
-    // ---- workspace ----
-
-    public override void Draw()
-    {
-        if (!Thumbnail.DrawWorkspace(Bounds))
-            MeshThumbnail.DrawPlaceholder(Thumbnail, EditorAssets.Sprites.AssetIconMesh);
-    }
-
-    public override bool DrawThumbnail()
-    {
-        if (!Thumbnail.DrawUI())
-            UI.Image(EditorAssets.Sprites.AssetIconMesh, EditorStyle.Control.Icon);
-        return true;
-    }
-
-    // The exported level's render triangles from above at 3/4 (ThumbnailView.Level).
-    private Task<ThumbnailGeometry?> PrepareThumbnailAsync(CancellationToken cancellationToken)
-    {
-        var library = System.IO.Path.Combine(Project.OutputPath, "level", Name);
-        if (!File.Exists(library))
-            return Task.FromResult<ThumbnailGeometry?>(null);
-        return MeshThumbnail.ParseAsync(() =>
-        {
-            Level3D level;
-            using (var stream = new BufferedStream(File.OpenRead(library), 1 << 16))
-                level = Level3D.Read(stream, Name);
-            return MeshThumbnail.FromMesh(level.Vertices, level.Indices, ThumbnailView.Level);
-        }, cancellationToken);
-    }
-
-    public override void Dispose()
-    {
-        Thumbnail.Release();
-        base.Dispose();
-    }
-
-    public override void InspectorUI()
-    {
-        using (EditorInspector.BeginSection("LEVEL"))
-        {
-            if (EditorInspector.IsSectionCollapsed)
-                return;
-            Thumbnail.Want();
-            var style = EditorStyle.Text.Primary;
-            using (EditorInspector.BeginProperty("Import"))
-                UI.Text(_stats?.ToString() ?? "Not exported this session", style);
-        }
     }
 }

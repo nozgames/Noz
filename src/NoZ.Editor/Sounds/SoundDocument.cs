@@ -6,6 +6,23 @@ using System.Text;
 
 namespace NoZ.Editor;
 
+// What the waveform editor draws and trims: a sound, or a composite's layer.
+internal interface IWaveformSource
+{
+    float[]? GetMonoSamples();
+    int SampleRate { get; }
+    float Duration { get; }
+
+    float TrimStart { get; set; }
+    float TrimEnd { get; set; }
+    float FadeIn { get; set; }
+    float FadeOut { get; set; }
+    float Offset { get; set; }
+    bool OffsetEnabled { get; }
+
+    float NormalizeScale { get; }
+}
+
 public class SoundLayer : IWaveformSource
 {
     public DocumentRef<SoundDocument> SoundRef;
@@ -93,15 +110,6 @@ public class SoundDocument : Document, IWaveformSource
             Name = "Sound",
             Extensions = [Extension, ".wav"],
             Factory = _ => new SoundDocument(),
-            EditorFactory = doc =>
-            {
-                var soundDoc = (SoundDocument)doc;
-                return soundDoc.IsComposite
-                    ? new CompositeSoundEditor(soundDoc)
-                    : new SoundEditor(soundDoc);
-            },
-            CanEdit = _ => true,
-            Icon = () => EditorAssets.Sprites.AssetIconSound,
         });
     }
 
@@ -309,17 +317,6 @@ public class SoundDocument : Document, IWaveformSource
         writer.Write(PitchMin);
         writer.Write(PitchMax);
         writer.Write(pcmData);
-    }
-
-    public override void Draw()
-    {
-        using (Graphics.PushState())
-        {
-            Graphics.SetShader(EditorAssets.Shaders.Sprite);
-            Graphics.SetLayer(EditorLayer.Document);
-            Graphics.SetColor(Color.White);
-            Graphics.Draw(EditorAssets.Sprites.AssetIconSound);
-        }
     }
 
     public override bool CanPlay => IsComposite ? Layers.Any(l => l.SoundRef.IsResolved) : Samples != null;

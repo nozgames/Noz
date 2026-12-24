@@ -84,15 +84,14 @@ using System.Text;
 
 namespace NoZ.Editor.Graphics3D;
 
-public partial class MeshDocument : Document, IThumbnailDocument
+public partial class MeshDocument : Document
 {
-    internal static Action<MeshDocument>? InspectorActions { get; set; }
-
     private ImportedMesh? _imported;
     private MeshImportOptions _options = new();
-    private Vector2Int _textureSize;
-
-    public MeshDocument() => Thumbnail = new MeshThumbnail(this, PrepareThumbnailAsync);
+    // What the statistics show of the last import or export.
+    internal ImportedMesh? Imported => _imported;
+    internal MeshImportOptions ImportOptions => _options;
+    internal Vector2Int TextureSize { get; private set; }
 
     public EntityMeta? Entity { get; set; }
     private string? _entityError;       // the .meta's [entity] couldn't be read: not edited, not saved
@@ -174,64 +173,14 @@ public partial class MeshDocument : Document, IThumbnailDocument
         }
     }
 
-    public MeshThumbnail Thumbnail { get; }
-
     public int VertexCount => _imported?.Vertices.Length ?? 0;
     public int IndexCount => _imported?.Indices.Length ?? 0;
     public int PrimitiveCount => _imported?.Primitives.Length ?? 0;
     public MeshChannels Channels => _imported?.Channels ?? MeshChannels.Unknown;
-    public virtual void UpdatePreview() { }
-
     // The texture the views and the thumbnail draw this mesh with whatever its export writes
     // (a .mesh: its palette); empty: the one the exported asset or the import names.
     // Its palette, whatever the .meta's `texture` says (the export's choice, not the look).
     public string PreviewTexture => SourceError == null ? Source.Palette : "";
-
-    // How the thumbnail looks at it (a rigged .mesh: as a character, from its front).
-    protected virtual ThumbnailView ThumbnailView => ThumbnailView.Object;
-
-    private static bool _exportWatched;
-
-    // The verbs and hooks every mesh document shares (MeshDocument.RegisterDef).
-    protected static void RegisterShared()
-    {
-        MeshEntityPanel.RegisterVerb();
-        EditorAutomation.RegisterVerb("meshimports", RunImportsVerb);
-        if (!_exportWatched)
-        {
-            _exportWatched = true;
-            Project.OnExported += document => { if (document is MeshDocument mesh) mesh.ImportError = null; };
-        }
-    }
-
-    // meshimports [reset|expect <n>]: the imports run (since the last reset) and each mesh
-    // document's import (revision, current or pending); expect fails unless n ran since the reset.
-    private static int _importsAtReset;
-
-    private static string? RunImportsVerb(string[] a)
-    {
-        const string usage = "meshimports [reset|expect <n>]";
-        if (a.Length == 2 && a[1].Equals("reset", StringComparison.OrdinalIgnoreCase))
-        {
-            _importsAtReset = SourceImports;
-            Log.Info($"meshimports: reset at {_importsAtReset}");
-            return null;
-        }
-        int? expect = null;
-        if (a.Length == 3 && a[1].Equals("expect", StringComparison.OrdinalIgnoreCase) && int.TryParse(a[2], out var n)) expect = n;
-        else if (a.Length != 1) return usage;
-        var since = SourceImports - _importsAtReset;
-        var lines = new System.Text.StringBuilder();
-        foreach (var document in Project.Documents)
-        {
-            if (document is not MeshDocument mesh) continue;
-            lines.Append($"\n  {mesh.Name}: {mesh.SourceImportCount} imports, revision {mesh.SourceImportRevision}, " +
-                (mesh.IsSourceImportCurrent ? "current" : mesh.IsSourceImportPending ? "pending" : mesh._sourceImport != null ? "stale" : "none") +
-                (mesh._sourceImport is { } import ? FormattableString.Invariant($", {import.Mesh.Vertices.Length} vertices, sources {(import.Sources != null ? "yes" : "no")}") : ""));
-        }
-        Log.Info($"meshimports: {SourceImports} run, {since} since the reset; props imported by editors {MeshPropImports.ImportedHere}{lines}");
-        return expect is { } e && e != since ? $"meshimports: expected {e} imports since the reset, {since} ran" : null;
-    }
 
     public void ReportImportError(Exception error)
     {
@@ -280,7 +229,7 @@ public partial class MeshDocument : Document, IThumbnailDocument
     private static void Post(Action action)
     {
         if (PostToEditorThread != null) PostToEditorThread(action);
-        else EditorApplication.RunOnMainThread(action);
+        else MainThread.Post(action);
     }
 
     private MeshSourceImport? _sourceImport;
@@ -575,118 +524,29 @@ public partial class MeshDocument : Document, IThumbnailDocument
         _options = options;
     }
 
-    public override void Draw()
+    // The exported asset read again (the thumbnail's), for the statistics when nothing was imported
+    // this session.
+    internal void TakeExported(Mesh mesh, Vector2Int textureSize)
     {
-        if (!Thumbnail.DrawWorkspace(Bounds))
-            MeshThumbnail.DrawPlaceholder(Thumbnail, EditorAssets.Sprites.AssetIconMesh);
-    }
-
-    public override bool DrawThumbnail()
-    {
-        if (!Thumbnail.DrawUI())
-            UI.Image(EditorAssets.Sprites.AssetIconMesh, EditorStyle.Control.Icon);
-        return true;
-    }
-
-    // The workspace inspector (the mesh selected, not open): one STATISTICS section, read-only,
-    // what the mesh holds and its state, a line only when it applies. Everything that edits the
-    // mesh (the entity panel, New variant, props, clips) is the mesh editor's: its outliner, its
-    // inspector's ENTITY and DETAILS.
-    public override void InspectorUI()
-    {
-        using (EditorInspector.BeginSection("STATISTICS"))
+        if (_imported != null) return;
+        _imported = new ImportedMesh
         {
-            if (!EditorInspector.IsSectionCollapsed)
-            {
-                StatusRowsUI();
-                CountRowsUI();
-            }
-        }
-        InspectorActionsUI();
+            Channels = mesh.Channels,
+            Texture = mesh.Texture,
+            Vertices = mesh.Vertices,
+            Indices = mesh.Indices,
+            Primitives = mesh.Primitives,
+            BoundsMin = mesh.BoundsMin,
+            BoundsMax = mesh.BoundsMax,
+            Effects = mesh.Effects,
+        };
+        TextureSize = textureSize;
     }
 
-    internal void InspectorActionsUI() => InspectorActions?.Invoke(this);
+    internal string LibraryPath => System.IO.Path.Combine(Project.OutputPath, "mesh", Name);
 
-    // The exported mesh's numbers (STATISTICS; the mesh editor's DETAILS, beside the source's
-    // own vertices: vertexLabel tells them apart).
-    protected void StatisticsRowsUI(string vertexLabel = "Vertices")
-    {
-        if (_imported == null)
-            Thumbnail.Want();     // the statistics come with the thumbnail's geometry
-        var valueStyle = EditorStyle.Text.Primary;
-        using (EditorInspector.BeginProperty(vertexLabel)) UI.Text($"{VertexCount:N0}", valueStyle);
-        using (EditorInspector.BeginProperty("Triangles")) UI.Text($"{IndexCount / 3:N0}", valueStyle);
-        MeshStatisticsInspector.DrawChannels(Channels, _imported == null ? "None" : null);
-        if (_imported != null)
-        {
-            var size = _imported.BoundsMax - _imported.BoundsMin;
-            using (EditorInspector.BeginProperty("Size")) UI.Text($"{size.X:0.###} x {size.Y:0.###} x {size.Z:0.###}", valueStyle);
-        }
-        if (_options.ChangesGeometry)
-            using (EditorInspector.BeginProperty("Import")) UI.Text($"height {_options.Height:0.###}  yaw {_options.Yaw:0.#}  origin {_options.Origin}", valueStyle);
-        if (_textureSize != Vector2Int.Zero)
-            using (EditorInspector.BeginProperty("Texture")) UI.Text($"{_imported?.Texture} {_textureSize.X} × {_textureSize.Y}", valueStyle);
-    }
-
-    private string LibraryPath => System.IO.Path.Combine(Project.OutputPath, "mesh", Name);
-
-    // The thumbnail's geometry (editor thread; the work runs on workers): the exported asset when
-    // the mesh exports one; otherwise (a kit piece, a rigged .mesh) from the document's import (SourceImport: when it isn't there
-    // yet the icon stays, and the import landing draws it). Statistics come along when the
-    // session has none. A mesh with props: its import, and each prop's once it is there, without
-    // the props its outliner's eyes hide (MeshKitHidden, read here: the workers get a copy).
-    private Task<ThumbnailGeometry?> PrepareThumbnailAsync(CancellationToken cancellationToken)
-    {
-        var library = LibraryPath;
-        var preview = PreviewTexture;
-        var view = ThumbnailView;
-        if (Source.PropBindings.Count == 0 && ShouldExport && File.Exists(library))
-            return MeshThumbnail.ParseAsync(() =>
-            {
-                Mesh mesh;
-                using (var stream = File.OpenRead(library))
-                    mesh = Mesh.Read(stream, Name);
-                var textureSize = MeshThumbnail.LibraryTextureSize(mesh.Texture);
-                return MeshThumbnail.FromMesh(mesh.Vertices, mesh.Indices, view, preview.Length > 0 ? preview : mesh.Texture, loaded: () =>
-                {
-                    if (_imported != null) return;
-                    _imported = new ImportedMesh
-                    {
-                        Channels = mesh.Channels,
-                        Texture = mesh.Texture,
-                        Vertices = mesh.Vertices,
-                        Indices = mesh.Indices,
-                        Primitives = mesh.Primitives,
-                        BoundsMin = mesh.BoundsMin,
-                        BoundsMax = mesh.BoundsMax,
-                        Effects = mesh.Effects,
-                    };
-                    _textureSize = textureSize;
-                });
-            }, cancellationToken);
-
-        // The import as it is (an old one until a new one lands, which draws it again).
-        if (!IsSourceImportCurrent) RequestSourceImport();
-        if (_sourceImport is { Source: { PropBindings.Count: > 0 } holder } held)
-            return PrepareHolderThumbnailAsync(held.Mesh, holder, preview, view, cancellationToken);
-        var imported = _imported;
-        return imported == null
-            ? Task.FromResult<ThumbnailGeometry?>(null)
-            : MeshThumbnail.ParseAsync(() => MeshThumbnail.FromMesh(imported.Vertices, imported.Indices, view,
-                preview.Length > 0 ? preview : imported.Texture), cancellationToken);
-    }
-
-    private async Task<ThumbnailGeometry?> PrepareHolderThumbnailAsync(ImportedMesh own, MeshFile holder, string preview, ThumbnailView view, CancellationToken cancellationToken)
-    {
-        var yaw = _options.Yaw;
-        var hidden = MeshKitHidden.For(Name).Props().ToHashSet(StringComparer.Ordinal);
-        var texture = preview.Length > 0 ? preview : own.Texture;
-        var imports = await Task.WhenAll(holder.PropBindings.Select(MeshPropImports.Request)).WaitAsync(cancellationToken).ConfigureAwait(false);
-        return await MeshThumbnail.ParseAsync(() =>
-            MeshThumbnail.FromHolder(own, texture, MeshPropPreview.AtRest(holder, RigImporter.BuildRig(holder, []), imports, hidden), yaw, view), cancellationToken).ConfigureAwait(false);
-    }
-
-    internal void InvalidatePreview() => Thumbnail.Invalidate();
+    // Its picture (the editor's thumbnail) is out of date.
+    internal void InvalidatePreview() => OnPreviewChanged();
 
     // The props hidden of the mesh of this name changed (MeshKitHidden.PropsChanged).
     internal static void InvalidatePreviewOf(string name)
@@ -695,12 +555,9 @@ public partial class MeshDocument : Document, IThumbnailDocument
             if (document is MeshDocument mesh && mesh.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) mesh.InvalidatePreview();
     }
 
-    internal void ReleasePreview() => Thumbnail.Release();
-
     public override void Dispose()
     {
         _disposed = true;
-        ReleasePreview();
         base.Dispose();
     }
 
@@ -1263,9 +1120,15 @@ public partial class MeshDocument : Document, IThumbnailDocument
         return changed;
     }
 
+    private static bool _exportWatched;
+
     public static void RegisterDef()
     {
-        RegisterShared();
+        if (!_exportWatched)
+        {
+            _exportWatched = true;
+            Project.OnExported += document => { if (document is MeshDocument mesh) mesh.ImportError = null; };
+        }
         DocumentDef<MeshDocument>.Register(new DocumentDef
         {
             Type = Mesh.Type,
@@ -1274,10 +1137,7 @@ public partial class MeshDocument : Document, IThumbnailDocument
             Extensions = [MeshFile.Extension],
             Factory = _ => new MeshDocument(),
             Prefetch = MeshFile.Prefetch,
-            EditorFactory = document => new MeshEditor((MeshDocument)document),
-            Icon = () => EditorAssets.Sprites.AssetIconMesh,
         });
-        View3D.RegisterScriptVerbs();
     }
 
 
@@ -1494,124 +1354,4 @@ public partial class MeshDocument : Document, IThumbnailDocument
     }
 
 
-    // More DETAILS (a rigged mesh's: its weights, the variant's overrides or New variant).
-    protected virtual void DetailsInspectorRowsUI() { }
-
-    // The mesh editor's DETAILS, folded at first: what its outliner doesn't show (the sockets,
-    // bones, props, clips and warnings are there): the source's vertex and face counts first.
-    // body: a variant's Body switch in words (MeshEditor.Body.cs), a row when given.
-    internal void DetailsInspectorUI(string? body = null)
-    {
-        using (EditorInspector.BeginSection("DETAILS", defaultCollapsed: true))
-        {
-            if (EditorInspector.IsSectionCollapsed) return;
-            var style = EditorStyle.Text.Primary;
-            using (EditorInspector.BeginProperty("Vertices")) UI.Text($"{Source.Vertices.Count:N0}", style);
-            using (EditorInspector.BeginProperty("Faces")) UI.Text($"{Source.FaceCount:N0}", style);
-            using (EditorInspector.BeginProperty("Palette")) UI.Text(Source.Palette.Length > 0 ? Source.Palette : "none", style);
-            using (EditorInspector.BeginProperty("Sharp edges")) UI.Text($"{Source.SharpEdges.Count:N0}", style);
-            using (EditorInspector.BeginProperty("Smooth angle")) UI.Text(SmoothAngleText(Source), style);
-            if (!string.IsNullOrEmpty(body))
-                using (EditorInspector.BeginProperty("Body")) UI.Text(body, style with { Overflow = TextOverflow.Wrap });
-            DetailsInspectorRowsUI();
-            StatisticsRowsUI("Export vertices");
-        }
-    }
-
-
-    // The angle edges are sharp by at import (docs/MeshFormat.md "Normals"): the file's
-    // `smooth_angle`, else a variant's parent's, else the default; 180 is by marked edges only.
-    internal static string SmoothAngleText(MeshFile source)
-    {
-        var angle = source.EffectiveSmoothAngle;
-        var text = FormattableString.Invariant($"{angle:0.##}\u00b0");
-        if (angle >= 180f) text += " (marked edges only)";
-        if (source.SmoothAngle != null) return text;
-        if (source.ParentMesh?.SmoothAngle != null) return text + " (the parent's)";
-        // None set: faces written smooth=#true have no angle (MeshFile.MarkedSmoothAngle).
-        return text + " (default; none on smooth=#true faces)";
-    }
-
-    // Errors, warnings and what the file and its export are waiting for.
-    private void StatusRowsUI()
-    {
-        var style = EditorStyle.Text.Primary;
-        var errorStyle = style with { Color = EditorStyle.ErrorColor, Overflow = TextOverflow.Wrap };
-        var warningStyle = EditorStyle.Text.Secondary with { Overflow = TextOverflow.Wrap };
-        if (SourceError != null)
-            using (EditorInspector.BeginProperty("Error")) UI.Text(SourceError, errorStyle);
-        if (RigError != null)
-            using (EditorInspector.BeginProperty("Rig error")) UI.Text(RigError, errorStyle);
-        if (ImportError != null && ImportError != SourceError && ImportError != RigError)
-            using (EditorInspector.BeginProperty("Export error")) UI.Text(ImportError, errorStyle);
-        if (EntityError != null)
-            using (EditorInspector.BeginProperty("Entity error")) UI.Text(EntityError, errorStyle);
-        if (Diagnostics.Count > 0)
-        {
-            using (EditorInspector.BeginProperty("Warnings")) UI.Text($"{Diagnostics.Count}", style);
-            for (var i = 0; i < Diagnostics.Count && i < 3; i++)
-            {
-                var d = Diagnostics[i];
-                using (EditorInspector.BeginProperty(d.Where(Source.File))) UI.Text(d.Message, warningStyle);
-            }
-        }
-        var status = new List<string>(3);
-        if (IsModified) status.Add("unsaved changes");
-        if (OutsideNote.Length > 0) status.Add(OutsideNote);
-        if (!ShouldExport) status.Add("not exported");
-        else if (IsQueuedForExport) status.Add("exporting");
-        if (status.Count > 0)
-            using (EditorInspector.BeginProperty("Status")) UI.Text(string.Join(", ", status), style);
-    }
-
-    private void CountRowsUI()
-    {
-        var style = EditorStyle.Text.Primary;
-        var source = Source;
-        using (EditorInspector.BeginProperty("Vertices")) UI.Text($"{source.Vertices.Count:N0}", style);
-        using (EditorInspector.BeginProperty("Faces")) UI.Text($"{source.FaceCount:N0}", style);
-        if (source.SharpEdges.Count > 0)
-            using (EditorInspector.BeginProperty("Sharp edges")) UI.Text($"{source.SharpEdges.Count:N0}", style);
-        if (source.Items == null)
-            using (EditorInspector.BeginProperty("Smooth angle")) UI.Text(SmoothAngleText(source), style);
-        if (ImportedBounds is { } bounds)
-        {
-            var size = bounds.Max - bounds.Min;
-            using (EditorInspector.BeginProperty("Size")) UI.Text($"{size.X:0.###} x {size.Y:0.###} x {size.Z:0.###}", style);
-        }
-        using (EditorInspector.BeginProperty("Palette")) UI.Text(source.Palette.Length > 0 ? source.Palette : "none", style);
-        if (VariantParentPath is { } parent)
-            using (EditorInspector.BeginProperty("Variant of"))
-                UI.Text(System.IO.Path.GetFileNameWithoutExtension(parent) + (source.IsResolvedVariant ? "" : " (not found)"), style);
-        if (KitItemPaths.Count > 0)
-            using (EditorInspector.BeginProperty("Wears"))
-                UI.Text(string.Join(", ", KitItemPaths.Select(System.IO.Path.GetFileNameWithoutExtension)), style with { Overflow = TextOverflow.Wrap });
-        if (source.Sockets.Count > 0)
-            using (EditorInspector.BeginProperty("Sockets")) UI.Text($"{source.Sockets.Count}", style);
-        if (source.IsRigged)
-        {
-            var deform = 0;
-            foreach (var bone in source.Bones)
-                if (bone.Deform) deform++;
-            using (EditorInspector.BeginProperty("Bones")) UI.Text(deform == source.Bones.Count ? $"{source.Bones.Count}" : $"{source.Bones.Count} ({deform} deform)", style);
-            if (Rig is { } rig)
-            {
-                using (EditorInspector.BeginProperty("Max influences")) UI.Text($"{rig.MaxInfluences}", style);
-                if (rig.UnweightedVertices > 0)
-                    using (EditorInspector.BeginProperty("Unweighted")) UI.Text($"{rig.UnweightedVertices:N0}", style);
-            }
-            using (EditorInspector.BeginProperty("Clips")) UI.Text($"{source.Clips.Count}", style);
-        }
-        if (source.PropBindings.Count > 0)
-            using (EditorInspector.BeginProperty("Props")) UI.Text($"{source.PropBindings.Count}", style);
-        if (source.Ragdoll is { } ragdoll)
-        {
-            var overrides = source.RagdollOverrides?.Bodies.Count ?? 0;
-            using (EditorInspector.BeginProperty("Ragdoll"))
-                UI.Text($"{ragdoll.Bodies.Count} bodies" + (overrides > 0 ? $", {overrides} overridden" : ""), style);
-        }
-        if (Entity is { } entity)
-            using (EditorInspector.BeginProperty("Entity"))
-                UI.Text((entity.Kind.Length > 0 ? entity.Kind : "(no kind)") + (entity.Boxes.Count == 1 ? ", 1 box" : $", {entity.Boxes.Count} boxes"), style);
-    }
 }

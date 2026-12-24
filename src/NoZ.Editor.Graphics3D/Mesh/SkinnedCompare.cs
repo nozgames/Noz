@@ -259,9 +259,8 @@ public static class SkinnedCompare
 
     // ---------------------------------------------------------------- script verb
 
-    public static void RegisterVerb() => EditorAutomation.RegisterVerb("skinnedcompare", RunVerb);
-
-    private static string? RunVerb(string[] args)
+    // skinnedcompare <srcA> <srcB> [report.json]: the editor's script verb (Graphics3DEditor).
+    public static string? RunVerb(string[] args)
     {
         if (args.Length < 3) return "skinnedcompare <srcA> <srcB> [report.json]";
         var docA = Find(args[1]);

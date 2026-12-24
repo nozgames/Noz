@@ -25,7 +25,7 @@ public class SpritePath : SpriteNode
 {
     public const int MinSegmentSamples = 4;
     public const int MaxSegmentSamples = 16;
-    public static float StrokeScale => EditorApplication.Config.PixelsPerUnitInv;
+    public static float StrokeScale => Project.Config.PixelsPerUnitInv;
     public const float MinCurve = 0.0001f;
 
     public static int ComputeSegmentSamples(float curve, float segmentLength)
@@ -334,27 +334,6 @@ public class SpritePath : SpriteNode
 
     #region Hit Testing
 
-    public struct HitResult
-    {
-        public int ContourIndex;
-        public int AnchorIndex;
-        public int SegmentIndex;
-        public float AnchorDistSqr;
-        public float SegmentDistSqr;
-        public Vector2 AnchorPosition;
-        public Vector2 SegmentPosition;
-        public bool InPath;
-
-        public static HitResult Empty => new()
-        {
-            ContourIndex = -1,
-            AnchorIndex = -1,
-            SegmentIndex = -1,
-            AnchorDistSqr = float.MaxValue,
-            SegmentDistSqr = float.MaxValue,
-        };
-    }
-
     private void TransformPointAndRadius(ref Vector2 point, ref float radius)
     {
         if (!HasTransform) return;
@@ -365,9 +344,8 @@ public class SpritePath : SpriteNode
         radius *= MathF.Max(scaleX, scaleY);
     }
 
-    public (int ContourIndex, int AnchorIndex, float DistSqr, Vector2 Position) HitTestAnchor(Vector2 point)
+    public (int ContourIndex, int AnchorIndex, float DistSqr, Vector2 Position) HitTestAnchor(Vector2 point, float radius)
     {
-        var radius = EditorStyle.SpritePath.AnchorHitRadius;
         TransformPointAndRadius(ref point, ref radius);
         var radiusSqr = radius * radius;
 
@@ -395,9 +373,8 @@ public class SpritePath : SpriteNode
         return (bestContour, bestIndex, bestDistSqr, bestPos);
     }
 
-    public (int ContourIndex, int SegmentIndex, float DistSqr, Vector2 Position) HitTestSegment(Vector2 point)
+    public (int ContourIndex, int SegmentIndex, float DistSqr, Vector2 Position) HitTestSegment(Vector2 point, float radius)
     {
-        var radius = EditorStyle.SpritePath.SegmentHitRadius;
         TransformPointAndRadius(ref point, ref radius);
         var radiusSqr = radius * radius;
 
@@ -466,34 +443,6 @@ public class SpritePath : SpriteNode
                 return true;
         }
         return false;
-    }
-
-    public HitResult HitTest(Vector2 point)
-    {
-        var result = HitResult.Empty;
-
-        var anchor = HitTestAnchor(point);
-        if (anchor.AnchorIndex >= 0)
-        {
-            result.ContourIndex = anchor.ContourIndex;
-            result.AnchorIndex = anchor.AnchorIndex;
-            result.AnchorDistSqr = anchor.DistSqr;
-            result.AnchorPosition = anchor.Position;
-        }
-
-        var segment = HitTestSegment(point);
-        if (segment.SegmentIndex >= 0)
-        {
-            // Use segment's contour index if no anchor hit, or if segment is closer
-            if (result.ContourIndex < 0)
-                result.ContourIndex = segment.ContourIndex;
-            result.SegmentIndex = segment.SegmentIndex;
-            result.SegmentDistSqr = segment.DistSqr;
-            result.SegmentPosition = segment.Position;
-        }
-
-        result.InPath = HitTestPath(point);
-        return result;
     }
 
     public bool ContainsPoint(Vector2 point)
@@ -591,7 +540,7 @@ public class SpritePath : SpriteNode
             {
                 if (!contour.Anchors[i].IsSelected) continue;
                 var a = contour.Anchors[i];
-                a.Position = Grid.SnapToPixelGrid(a.Position);
+                a.Position = PixelGrid.Snap(a.Position);
                 contour.Anchors[i] = a;
             }
         }

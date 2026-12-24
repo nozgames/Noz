@@ -46,11 +46,6 @@
 
 namespace NoZ.Editor.Graphics3D;
 
-// What the rig editing selects (one at a time; MeshEditor.Rest.cs), and in View what is placed
-// (MeshEditor.Placed.cs): a static mesh's parts (Part) and a kit's item or body (Item: no
-// placement of its own, said in a note).
-public enum MeshRestKind { None, Bone, Socket, Prop, Camera, Effect, Part, Item }
-
 // Where a transform key is pressed.
 public enum MeshRigKeyPlace { View, BindPose, Clip }
 
@@ -81,18 +76,6 @@ public static class MeshRigKeys
         _ => "scales",
     };
 
-    public static string KindName(MeshRestKind kind) => kind switch
-    {
-        MeshRestKind.Bone => "bone",
-        MeshRestKind.Socket => "socket",
-        MeshRestKind.Prop => "prop",
-        MeshRestKind.Camera => "camera",
-        MeshRestKind.Effect => "effect",
-        MeshRestKind.Part => "part",
-        MeshRestKind.Item => "kit part",
-        _ => "nothing",
-    };
-
     private static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
     // What S scales (a part only in View: its vertices about their centre).
@@ -106,17 +89,17 @@ public static class MeshRigKeys
     public const char NoteBreak = '\n';
 
     public static string MouseNote(View3DTransformMode mode, MeshRestKind kind, string? name) =>
-        $"{Key(mode)} {Verb(mode)} the {KindName(kind)} {name}{NoteBreak}with the mouse over the view";
+        $"{Key(mode)} {Verb(mode)} the {MeshRestEdit.KindName(kind)} {name}{NoteBreak}with the mouse over the view";
 
     public static string AtBindPoseNote(View3DTransformMode mode, MeshRestKind kind, string? name) =>
         kind == MeshRestKind.Bone
-            ? $"{Capital(KindName(kind))} {name} is moved at the Bind Pose{NoteBreak}click Bind Pose under ANIMATIONS, then {Key(mode)}"
-            : $"{Capital(KindName(kind))} {name} is moved in View{NoteBreak}click its row (it goes to View), then {Key(mode)}";
+            ? $"{Capital(MeshRestEdit.KindName(kind))} {name} is moved at the Bind Pose{NoteBreak}click Bind Pose under ANIMATIONS, then {Key(mode)}"
+            : $"{Capital(MeshRestEdit.KindName(kind))} {name} is moved in View{NoteBreak}click its row (it goes to View), then {Key(mode)}";
 
     private static string ReadOnlyNote(MeshRestKind kind, string? name, string readOnly) =>
-        $"{Capital(KindName(kind))} {name} is read-only here{NoteBreak}{readOnly}";
+        $"{Capital(MeshRestEdit.KindName(kind))} {name} is read-only here{NoteBreak}{readOnly}";
 
-    private static string ScaleNote(MeshRestKind kind) => $"S scales a prop, an effect or a part{NoteBreak}G moves, R rotates the {KindName(kind)}";
+    private static string ScaleNote(MeshRestKind kind) => $"S scales a prop, an effect or a part{NoteBreak}G moves, R rotates the {MeshRestEdit.KindName(kind)}";
 
     // A kit's item or its body: skinned to the body, nothing to place.
     public static string ItemNote(View3DTransformMode mode, string? name) =>
@@ -182,11 +165,11 @@ public static class MeshRigKeys
     private static string OffsetWord(bool rotation) => rotation ? "rotation" : "offset";
 
     public static string AlreadyClearNote(bool rotation, MeshRestKind kind, string? name) =>
-        $"{Capital(KindName(kind))} {name} has no {OffsetWord(rotation)}{NoteBreak}" +
+        $"{Capital(MeshRestEdit.KindName(kind))} {name} has no {OffsetWord(rotation)}{NoteBreak}" +
         (rotation ? "it is turned as its bind already" : "it sits on its bind already");
 
     private static string ClearAtBindPoseNote(bool rotation, MeshRestKind kind, string? name) =>
-        $"{Capital(KindName(kind))} {name} is placed in View or at the Bind Pose{NoteBreak}click its row (View), then {ClearKey(rotation)}";
+        $"{Capital(MeshRestEdit.KindName(kind))} {name} is placed in View or at the Bind Pose{NoteBreak}click its row (View), then {ClearKey(rotation)}";
 
     // A bone or a camera: nothing to clear; what the key is for, and what moves this one (or
     // that nothing does here: a variant's bones, a held prop's).
@@ -194,12 +177,12 @@ public static class MeshRigKeys
     {
         var mode = rotation ? View3DTransformMode.Rotate : View3DTransformMode.Translate;
         // Short: the view may be narrow, and a bone's name long.
-        var instead = readOnly != null ? $"the {KindName(kind)} is read-only here: {readOnly}"
+        var instead = readOnly != null ? $"the {MeshRestEdit.KindName(kind)} is read-only here: {readOnly}"
             : kind == MeshRestKind.Bone
             ? $"{Key(mode)} {Verb(mode)} the bone (on a clip, {ClearKey(rotation)} keys it \"no change\")"
             : kind == MeshRestKind.Item ? "it is skinned to the body: nothing to put back"
-            : $"{Key(mode)} {Verb(mode)} the {KindName(kind)}";
-        return $"{ClearKey(rotation)} clears a prop's, socket's or effect's {OffsetWord(rotation)}, not a {KindName(kind)}'s{NoteBreak}{instead}";
+            : $"{Key(mode)} {Verb(mode)} the {MeshRestEdit.KindName(kind)}";
+        return $"{ClearKey(rotation)} clears a prop's, socket's or effect's {OffsetWord(rotation)}, not a {MeshRestEdit.KindName(kind)}'s{NoteBreak}{instead}";
     }
 
     // Alt+G (rotation false) / Alt+R (true). kind / name: the selection as Decide's. readOnly:

@@ -174,15 +174,4 @@ public class ShaderDocument : Document, IBackgroundImportDocument
         if (meta.GetBool("shader", "premultiplied", PremultipliedAlpha)) flags |= ShaderFlags.PremultipliedAlpha;
         return flags;
     }
-
-    public override void Draw()
-    {
-        using (Graphics.PushState())
-        {
-            Graphics.SetShader(EditorAssets.Shaders.Sprite);
-            Graphics.SetLayer(EditorLayer.Document);
-            Graphics.SetColor(Color.White);
-            Graphics.Draw(EditorAssets.Sprites.AssetIconShader);
-        }
-    }
 }

@@ -282,12 +282,12 @@ public class MeshKitPartsTests
     public void ASurfaceModeEditsTheActiveItemOrPropElseTheBodyAndTheKitsModesStayTheKits()
     {
         // 1 / 2 / 3, 4 and 5 are surface modes; View, Animate and Ragdoll are not.
-        Assert.True(MeshKitPart.EditsSurface(MeshEditorMode.Select));
-        Assert.True(MeshKitPart.EditsSurface(MeshEditorMode.UVPaint));
-        Assert.True(MeshKitPart.EditsSurface(MeshEditorMode.WeightPaint));
-        Assert.False(MeshKitPart.EditsSurface(MeshEditorMode.View));
-        Assert.False(MeshKitPart.EditsSurface(MeshEditorMode.Animate));
-        Assert.False(MeshKitPart.EditsSurface(MeshEditorMode.Ragdoll));
+        Assert.True(MeshEditorModes.EditsSurface(MeshEditorMode.Select));
+        Assert.True(MeshEditorModes.EditsSurface(MeshEditorMode.UVPaint));
+        Assert.True(MeshEditorModes.EditsSurface(MeshEditorMode.WeightPaint));
+        Assert.False(MeshEditorModes.EditsSurface(MeshEditorMode.View));
+        Assert.False(MeshEditorModes.EditsSurface(MeshEditorMode.Animate));
+        Assert.False(MeshEditorModes.EditsSurface(MeshEditorMode.Ragdoll));
 
         // Asked of the kit: the active item or prop (Blender's edit the active object), else the body.
         var selection = new MeshKitSelection();
@@ -303,9 +303,9 @@ public class MeshKitPartsTests
         // While the body is edited in the kit: 1 to 5 stay on the body; View, 6 and 7 go back to
         // the kit (its object mode, its clip layers, its ragdoll overrides).
         foreach (var mode in new[] { MeshEditorMode.Select, MeshEditorMode.UVPaint, MeshEditorMode.WeightPaint })
-            Assert.Equal(MeshKitPart.BodyEditAction.Stay, MeshKitPart.FromBodyEdit(mode));
+            Assert.Equal(MeshEditorModes.BodyEditAction.Stay, MeshEditorModes.FromBodyEdit(mode));
         foreach (var mode in new[] { MeshEditorMode.View, MeshEditorMode.Animate, MeshEditorMode.Ragdoll })
-            Assert.Equal(MeshKitPart.BodyEditAction.BackToKit, MeshKitPart.FromBodyEdit(mode));
+            Assert.Equal(MeshEditorModes.BodyEditAction.BackToKit, MeshEditorModes.FromBodyEdit(mode));
     }
 
     [Fact]

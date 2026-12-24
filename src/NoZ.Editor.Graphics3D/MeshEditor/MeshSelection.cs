@@ -525,7 +525,7 @@ public sealed class MeshSelection
     }
 
     // On the mesh as another program's change of its file left it: the vertices matched by place
-    // and order (MeshMerge.Match), the faces by their corners.
+    // and order (MeshMatch.Match), the faces by their corners.
     public MeshSelection Follow(MeshTopology topology)
     {
         if (Topology.SameShape(topology))
@@ -534,7 +534,7 @@ public sealed class MeshSelection
             same.Bind(topology);
             return same;
         }
-        var from = MeshMerge.Match(Topology.Positions, topology.Positions);
+        var from = MeshMatch.Match(Topology.Positions, topology.Positions);
         var vertexMap = new int[Topology.VertexCount];
         Array.Fill(vertexMap, -1);
         for (var v = 0; v < from.Length; v++)

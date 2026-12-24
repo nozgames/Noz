@@ -16,14 +16,9 @@ public class EditModeTests
     [Fact]
     public void ADocumentWithoutAnEditorHasNoEditMode()
     {
-        var def = new DocumentDef
-        {
-            Type = AssetType.Font,
-            Name = "NoEditor",
-            Extensions = [".noeditor"],
-            Factory = _ => new FontDocument(),
-        };
-        Assert.False(def.HasEditor(new FontDocument()));
+        var document = new FontDocument();
+        Assert.False(document.View().HasEditor(document));
+        Assert.False(new DocumentView().HasEditor(document));
     }
 
     [Fact]
@@ -31,18 +26,14 @@ public class EditModeTests
     {
         var document = new FontDocument();
         var canEdit = false;
-        var def = new DocumentDef
+        var view = new DocumentView
         {
-            Type = AssetType.Font,
-            Name = "Refused",
-            Extensions = [".refused"],
-            Factory = _ => new FontDocument(),
             EditorFactory = _ => throw new InvalidOperationException("not opened here"),
             CanEdit = _ => canEdit,
         };
-        Assert.False(def.HasEditor(document));
+        Assert.False(view.HasEditor(document));
         canEdit = true;
-        Assert.True(def.HasEditor(document));
+        Assert.True(view.HasEditor(document));
     }
 
     // Every document with a 3D thumbnail opens in an editor: a mesh and a rigged mesh in the
@@ -50,11 +41,10 @@ public class EditModeTests
     [Fact]
     public void EveryThumbnailedDocumentOpensInAnEditor()
     {
-        SkinnedMeshDocument.RegisterDef();
-        LevelDocument.RegisterDef();
-        MeshDocument.RegisterDef();
-        Assert.True(DocumentDef<MeshDocument>.Def.HasEditor(new MeshDocument()));
-        Assert.True(DocumentDef<SkinnedMeshDocument>.Def.HasEditor(new SkinnedMeshDocument()));
-        Assert.True(DocumentDef<LevelDocument>.Def.HasEditor(new LevelDocument()));
+        Assert.True(HasEditor(new MeshDocument()));
+        Assert.True(HasEditor(new SkinnedMeshDocument()));
+        Assert.True(HasEditor(new LevelDocument()));
     }
+
+    private static bool HasEditor(Document document) => document.View().HasEditor(document);
 }

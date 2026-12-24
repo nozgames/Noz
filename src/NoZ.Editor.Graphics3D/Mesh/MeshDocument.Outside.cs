@@ -23,6 +23,11 @@ public partial class MeshDocument
 {
     public const string TheirsExtension = ".theirs";
 
+    // Puts two edits of one .mesh together: base, mine, theirs and the path to the text (null:
+    // refused), what clashed and why refused. It is NoZ.Editor.MeshTools' (MeshMerge.Merge), which is
+    // built on this project: MeshMerge.Register sets it. Unset, a file changed under unsaved edits is refused.
+    public static Func<string, string, string, string, (string? Text, List<string> Clashes, string Why)>? Merge { get; set; }
+
     // A change of the file by another program: the file before it and after. The list is shared by
     // the document and its undo snapshots; a snapshot knows how many it was made after.
     private sealed class OutsideChanges
@@ -124,11 +129,13 @@ public partial class MeshDocument
     // Not resolved: Take does that. Null: refused, with why.
     private MeshFile? Merged(MeshFile from, MeshFile mine, MeshFile theirs, out string why)
     {
-        var result = MeshMerge.Merge(from.Write(), mine.Write(), theirs.Write(), Path);
-        why = result.Why;
-        if (result.Text == null) return null;
-        foreach (var clash in result.Clashes) Log.Warning($"{Name}: {clash}");
-        return MeshFile.Parse(result.Text, Path);
+        why = "nothing here puts two edits of a mesh together";
+        if (Merge == null) return null;
+        var (text, clashes, refused) = Merge(from.Write(), mine.Write(), theirs.Write(), Path);
+        why = refused;
+        if (text == null) return null;
+        foreach (var clash in clashes) Log.Warning($"{Name}: {clash}");
+        return MeshFile.Parse(text, Path);
     }
 
     private void AddOutsideChange(MeshFile? from, MeshFile to)

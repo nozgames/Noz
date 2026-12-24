@@ -43,17 +43,17 @@ public abstract partial class SpriteDocument
         }
     }
 
-    private int ResolveGroupBone(SpriteGroup group)
+    internal int ResolveGroupBone(SpriteGroup group)
     {
         if (group.BoneName != null && Skeleton.Value is { } skeleton)
             return skeleton.FindBoneIndex(group.BoneName);
         return BoneIndex;
     }
 
-    private byte ResolveGroupSortOrder(SpriteGroup group)
+    internal byte ResolveGroupSortOrder(SpriteGroup group)
     {
         if (group.SortOrderId != null &&
-            EditorApplication.Config.TryGetSortOrder(group.SortOrderId, out var sortOrder))
+            Project.Config.TryGetSortOrder(group.SortOrderId, out var sortOrder))
             return sortOrder.SortOrder;
         return SortOrder;
     }

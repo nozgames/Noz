@@ -61,6 +61,13 @@ public static class MeshMerge
         public string Weight(int id) => Weights[IndexOf[id]];
     }
 
+    // An open mesh whose file another program changed is put together with it (MeshDocument.Merge).
+    public static void Register() => MeshDocument.Merge = (from, mine, theirs, path) =>
+    {
+        var result = Merge(from, mine, theirs, path);
+        return (result.Text, result.Clashes, result.Why);
+    };
+
     // The three as texts of the file at `path` (its parent and items are found from there).
     public static Result Merge(string baseText, string mine, string theirs, string path)
     {
@@ -119,7 +126,7 @@ public static class MeshMerge
         b.Ids = [.. Enumerable.Range(0, next)];
         foreach (var side in (Side[])[m, t])
         {
-            side.Ids = Match(b.Positions, side.Positions);
+            side.Ids = MeshMatch.Match(b.Positions, side.Positions);
             for (var i = 0; i < side.Ids.Length; i++)
                 if (side.Ids[i] < 0) side.Ids[i] = next++;
         }
@@ -127,90 +134,6 @@ public static class MeshMerge
         {
             for (var i = 0; i < side.Ids.Length; i++) side.IndexOf[side.Ids[i]] = i;
             ReadFaces(side);
-        }
-    }
-
-    // For each of `b` the index in `a` it is, or -1: new. Order is kept: an edit takes vertices out
-    // and puts new ones in, it doesn't shuffle them.
-    public static int[] Match(IReadOnlyList<Vector3> a, IReadOnlyList<Vector3> b)
-    {
-        var match = new int[b.Count];
-        Array.Fill(match, -1);
-
-        // The ones that stand alone at their place in both, as the longest run in the same order.
-        var placeA = Single(a);
-        var pairs = Single(b).Where(p => p.Value >= 0 && placeA.GetValueOrDefault(p.Key, -1) >= 0)
-            .Select(p => (A: placeA[p.Key], B: p.Value)).OrderBy(p => p.B).ToList();
-        var anchors = LongestRising(pairs);
-
-        var (fromA, fromB) = (0, 0);
-        foreach (var (toA, toB) in anchors.Append((A: a.Count, B: b.Count)))
-        {
-            MatchGap(a, b, match, fromA, toA, fromB, toB);
-            if (toB < b.Count) match[toB] = toA;
-            (fromA, fromB) = (toA + 1, toB + 1);
-        }
-        return match;
-    }
-
-    private static Dictionary<Vector3, int> Single(IReadOnlyList<Vector3> positions)
-    {
-        var single = new Dictionary<Vector3, int>();
-        for (var i = 0; i < positions.Count; i++)
-            if (!single.TryAdd(positions[i], i)) single[positions[i]] = -1;
-        return single;
-    }
-
-    private static List<(int A, int B)> LongestRising(List<(int A, int B)> pairs)
-    {
-        var tails = new List<int>();
-        var before = new int[pairs.Count];
-        for (var i = 0; i < pairs.Count; i++)
-        {
-            var (lo, hi) = (0, tails.Count);
-            while (lo < hi)
-            {
-                var mid = (lo + hi) / 2;
-                if (pairs[tails[mid]].A < pairs[i].A) lo = mid + 1; else hi = mid;
-            }
-            before[i] = lo > 0 ? tails[lo - 1] : -1;
-            if (lo == tails.Count) tails.Add(i); else tails[lo] = i;
-        }
-        var run = new List<(int, int)>();
-        for (var i = tails.Count > 0 ? tails[^1] : -1; i >= 0; i = before[i]) run.Add(pairs[i]);
-        run.Reverse();
-        return run;
-    }
-
-    // Between two anchors: as many on both sides are each other, moved. Else the cheapest way in
-    // order, where a pair costs its distance and one left alone a fixed share of the gap's size.
-    private static void MatchGap(IReadOnlyList<Vector3> a, IReadOnlyList<Vector3> b, int[] match, int a0, int a1, int b0, int b1)
-    {
-        var (n, m) = (a1 - a0, b1 - b0);
-        if (n <= 0 || m <= 0) return;
-        if (n == m)
-        {
-            for (var i = 0; i < n; i++) match[b0 + i] = a0 + i;
-            return;
-        }
-        if ((long)n * m > 40_000_000) throw new Refusal($"{n} vertices against {m} have nothing in common");
-        var (min, max) = (a[a0], a[a0]);
-        for (var i = a0; i < a1; i++) (min, max) = (Vector3.Min(min, a[i]), Vector3.Max(max, a[i]));
-        for (var i = b0; i < b1; i++) (min, max) = (Vector3.Min(min, b[i]), Vector3.Max(max, b[i]));
-        var alone = MathF.Max((max - min).Length() * 0.1f, 1e-6f);
-
-        var cost = new float[n + 1, m + 1];
-        for (var i = 0; i <= n; i++)
-            for (var j = 0; j <= m; j++)
-            {
-                if (i == 0 || j == 0) { cost[i, j] = (i + j) * alone; continue; }
-                var both = cost[i - 1, j - 1] + Vector3.Distance(a[a0 + i - 1], b[b0 + j - 1]);
-                cost[i, j] = MathF.Min(both, MathF.Min(cost[i - 1, j], cost[i, j - 1]) + alone);
-            }
-        for (var (i, j) = (n, m); i > 0 && j > 0;)
-        {
-            if (cost[i, j] == cost[i - 1, j - 1] + Vector3.Distance(a[a0 + i - 1], b[b0 + j - 1])) { match[b0 + --j] = a0 + --i; continue; }
-            if (cost[i, j] == cost[i - 1, j] + alone) i--; else j--;
         }
     }
 

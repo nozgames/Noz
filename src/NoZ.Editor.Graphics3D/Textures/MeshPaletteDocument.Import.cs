@@ -8,58 +8,6 @@ namespace NoZ.Editor.Graphics3D;
 
 public sealed partial class MeshPaletteDocument
 {
-    private static partial class WidgetIds
-    {
-        public static partial WidgetId GenerateTexture { get; }
-        public static partial WidgetId GenerateColors { get; }
-        public static partial WidgetId ImportMode { get; }
-        public static partial WidgetId Import { get; }
-    }
-    private string? _importError;
-    private bool _replaceImport;
-
-    public override void InspectorUI()
-    {
-        if (IsGradientLayout)
-        {
-            if (EditorInspector.IsSectionCollapsed) return;
-            using (EditorInspector.BeginProperty("Size")) UI.Text($"{Size} × {Size}");
-            using (EditorInspector.BeginProperty("Gradients")) UI.Text($"{Gradients.Count} of {GradientSlotCount}");
-            using (EditorInspector.BeginProperty("Filter")) UI.Text(Filter.ToString());
-            return;
-        }
-        base.InspectorUI();
-        DrawImportSettings();
-    }
-    internal void DrawImportSettings()
-    {
-        using (EditorInspector.BeginProperty("Generate texture"))
-        {
-            var enabled = UI.Toggle(WidgetIds.GenerateTexture, GenerateTexture, EditorStyle.Inspector.Toggle);
-            if (enabled != GenerateTexture) { Undo.Record(this); SetOutputs(enabled, GenerateColors); }
-        }
-        using (EditorInspector.BeginProperty("Export colors"))
-        {
-            var enabled = UI.Toggle(WidgetIds.GenerateColors, GenerateColors, EditorStyle.Inspector.Toggle);
-            if (enabled != GenerateColors) { Undo.Record(this); SetOutputs(GenerateTexture, enabled); }
-        }
-        using (EditorInspector.BeginProperty("Import mode"))
-        {
-            var chosen = AssetBrowser.Show(WidgetIds.ImportMode, ["Append", "Replace"], _replaceImport ? "Replace" : "Append");
-            if (chosen != null) _replaceImport = chosen == "Replace";
-        }
-        if (UI.Button(WidgetIds.Import, "Import PAL / GPL…", EditorStyle.Button.Secondary))
-        {
-            var path = EditorInspector.OpenPaletteFile();
-            if (path != null)
-            {
-                try { ImportColors(path, _replaceImport); _importError = null; }
-                catch (Exception ex) { _importError = ex.Message; }
-            }
-        }
-        if (_importError != null) UI.Text(_importError, EditorStyle.Text.Secondary);
-    }
-
     public void ImportColors(string path, bool replace = false)
     {
         var colors = ReadImport(path);

@@ -28,11 +28,16 @@ public class NestedEditorTests : IDisposable
         Type = StubType,
         Name = "NestTest",
         Extensions = [Extension],
-        Factory = _ => new FontDocument(),
-        EditorFactory = document => new Stub(document),
+        Factory = _ => new StubDocument(),
     };
 
-    static NestedEditorTests() => Project.RegisterDef(Def);
+    private sealed class StubDocument : Document;
+
+    static NestedEditorTests()
+    {
+        Project.RegisterDef(Def);
+        DocumentView.Set<StubDocument>(new DocumentView { EditorFactory = document => new Stub(document) });
+    }
 
     private readonly List<Document> _documents = [];
 

@@ -56,7 +56,7 @@ internal sealed partial class MeshEditor
         _kitSelection.Returned(part);
         _partEdit = part;
         if (!IsViewing) return true;
-        var target = mode ?? (MeshKitPart.EditsSurface(_modes.Return) && _modes.Return != MeshEditorMode.WeightPaint ? _modes.Return : MeshEditorMode.Select);
+        var target = mode ?? (MeshEditorModes.EditsSurface(_modes.Return) && _modes.Return != MeshEditorMode.WeightPaint ? _modes.Return : MeshEditorMode.Select);
         LeaveView(target);
         if (IsViewing) _partEdit = null;
         return !IsViewing;
@@ -65,7 +65,7 @@ internal sealed partial class MeshEditor
     // Leaving View for a surface mode: the active part edited (nothing selected: the whole mesh).
     private void NotePartEdit(MeshEditorMode target)
     {
-        if (!HasPlainParts || !MeshKitPart.EditsSurface(target)) return;
+        if (!HasPlainParts || !MeshEditorModes.EditsSurface(target)) return;
         _partEdit = _kitSelection.Active is { } active && MeshKitPart.IsPart(active, out _) ? active : null;
     }
 

@@ -160,7 +160,7 @@ public partial class VectorSpriteDocument
         if (Root.Children.Count == 0)
             return [];
 
-        var dpi = EditorApplication.Config.PixelsPerUnit;
+        var dpi = Project.Config.PixelsPerUnit;
         var scale = (float)RasterizeSize / MathF.Max(w, h);
         var scaledDpi = (int)MathF.Round(dpi * scale);
         var outW = (int)MathF.Round(w * scale);

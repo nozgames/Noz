@@ -230,7 +230,7 @@ internal static partial class Inspector
 
     private static void DocumentInspectorUI(Document doc)
     {
-        Section(doc.Def.Name.ToUpperInvariant(), doc.Def.Icon?.Invoke());
+        Section(doc.Def.Name.ToUpperInvariant(), doc.View().Icon?.Invoke());
         if (!IsSectionCollapsed)
         {
             var ext = Path.GetExtension(doc.Path);
@@ -243,9 +243,9 @@ internal static partial class Inspector
                         defs.Select(d => new PopupMenuItem
                         {
                             Label = d.Name,
-                            Handler = () => Project.ChangeType(doc, d)
+                            Handler = () => Workspace.ChangeType(doc, d)
                         }).ToArray(),
-                        doc.Def.Name, doc.Def.Icon?.Invoke());
+                        doc.Def.Name, doc.View().Icon?.Invoke());
                 }
             }
 

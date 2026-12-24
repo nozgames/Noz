@@ -33,16 +33,33 @@ public static class Graphics3DEditor
         MeshThumbnail.RegisterScriptVerb();
         MeshPicture.RegisterScriptVerb();
         LiveCapture.RegisterSettings();
-        MeshKitHidden.RegisterSettings();
-        MeshDocument.InspectorActions = previewSettings.InspectorActions;
-        Graphics3DModule.RegisterAssetTypes();
-        SkinnedMeshDocument.RegisterDef();    // first: a .mesh with bones is skinned
-        LevelDocument.RegisterDef();
-        MeshDocument.RegisterDef();
-        TextureDocument.RegisterDef();
-        PaletteTextureDocument.RegisterDef();
-        MeshPaletteDocument.RegisterDef();
-        Vfx3DDocument.RegisterDef();
+        MeshKitHiddenSettings.Register();
+        MeshDocumentView.InspectorActions = previewSettings.InspectorActions;
+        MeshDocumentView.RegisterScriptVerb();
+        MeshEntityPanel.RegisterVerb();
+        View3D.RegisterScriptVerbs();
+        Vfx3DEditor.RegisterScriptVerbs();
+        EditorAutomation.RegisterVerb("skinnedcompare", SkinnedCompare.RunVerb);
+        Graphics3DImport.RegisterDocumentTypes();
+        RegisterViews();
+        MeshMerge.Register();
+    }
+
+    // How each 3D document is shown and edited.
+    internal static void RegisterViews()
+    {
+        DocumentView.Set<SkinnedMeshDocument>(MeshDocumentView.View);
+        DocumentView.Set<MeshDocument>(MeshDocumentView.View);
+        DocumentView.Set<LevelDocument>(LevelDocumentView.View);
+        DocumentView.Set<TextureDocument>(TextureView.Texture);
+        DocumentView.Set<PaletteTextureDocument>(TextureView.PaletteTexture);
+        DocumentView.Set<MeshPaletteDocument>(TextureView.Palette);
+        DocumentView.Set<Vfx3DDocument>(new DocumentView
+        {
+            Icon = () => EditorAssets.Sprites.AssetIconVfx,
+            EditorFactory = doc => new Vfx3DEditor((Vfx3DDocument)doc),
+            CreateNew = position => Vfx3DDocument.CreateNew(position: position),
+        });
     }
 
     /// <summary>Call outside the workspace render pass, e.g. EditorApplicationConfig.Update.</summary>

@@ -48,14 +48,6 @@ public class GenerationResponse
     public int Height { get; set; }
 }
 
-public enum GenerationState
-{
-    Queued,
-    Running,
-    Completed,
-    Failed
-}
-
 public class GenerationStatus
 {
     public GenerationState State { get; set; }

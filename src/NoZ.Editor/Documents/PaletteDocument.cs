@@ -29,7 +29,6 @@ public class PaletteDocument : Document, IPaletteSource
             Name = "Palette",
             Extensions = [Extension],
             Factory = _ => new PaletteDocument(),
-            EditorFactory = doc => new PaletteEditor((PaletteDocument)doc),
         });
     }
 
@@ -111,33 +110,6 @@ public class PaletteDocument : Document, IPaletteSource
         if (index < 0 || index >= ColorCount) return default;
 
         return (Color32)Colors[index];
-    }
-
-    public override void Draw()
-    {
-        const int columns = 8;
-        var cellSize = 1f / columns;
-
-        Bounds = new Rect(-0.5f, -0.5f, 1f, 1f);
-
-        using (Graphics.PushState())
-        {
-            Graphics.SetLayer(EditorLayer.Document);
-            Graphics.SetTransform(Transform);
-            Graphics.SetShader(EditorAssets.Shaders.Texture);
-            Graphics.SetTexture(Graphics.WhiteTexture);
-
-            for (int i = 0; i < ColorCount; i++)
-            {
-                int col = i % columns;
-                int row = i / columns;
-                float x = -0.5f + col * cellSize;
-                float y = -0.5f + row * cellSize;
-
-                Graphics.SetColor(Colors[i]);
-                Graphics.Draw(x, y, cellSize, cellSize);
-            }
-        }
     }
 
     private void ParsePalFile()

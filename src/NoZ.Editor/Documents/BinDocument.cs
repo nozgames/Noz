@@ -19,8 +19,7 @@ public class BinDocument : Document
             Type = AssetType.Bin,
             Name = "Bin",
             Extensions = [Extension, .. ExtraExtensions],
-            Factory = _ => new BinDocument(),
-            Icon = () => EditorAssets.Sprites.AssetIconBin
+            Factory = _ => new BinDocument()
         });
     }
 
@@ -31,16 +30,5 @@ public class BinDocument : Document
         writer.WriteAssetHeader(AssetType.Bin, Bin.Version);
         writer.Write(data.Length);
         writer.Write(data);
-    }
-
-    public override void Draw()
-    {
-        using (Graphics.PushState())
-        {
-            Graphics.SetShader(EditorAssets.Shaders.Sprite);
-            Graphics.SetLayer(EditorLayer.Document);
-            Graphics.SetColor(Color.White);
-            Graphics.Draw(EditorAssets.Sprites.AssetIconBin);
-        }
     }
 }

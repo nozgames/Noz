@@ -82,6 +82,16 @@ public sealed class MeshEditorModes
         Return = returnTo == MeshEditorMode.View ? MeshEditorMode.Select : returnTo;
     }
 
+    // The modes that edit a surface (a kit has none of its own).
+    public static bool EditsSurface(MeshEditorMode mode) =>
+        mode is MeshEditorMode.Select or MeshEditorMode.UVPaint or MeshEditorMode.WeightPaint;
+
+    public enum BodyEditAction { Stay, BackToKit }
+
+    // A mode asked while a kit's body is edited in it: the surface modes stay on the body,
+    // View and the kit's own modes (Animate, Ragdoll) go back to the kit (in that mode).
+    public static BodyEditAction FromBodyEdit(MeshEditorMode mode) => EditsSurface(mode) ? BodyEditAction.Stay : BodyEditAction.BackToKit;
+
     // View's 3D view options from the edit modes'.
     public static View3DOptions ViewOptions(View3DOptions edit) => edit with
     {

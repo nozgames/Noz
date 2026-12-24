@@ -28,9 +28,13 @@ public static class Project
     private static bool _backgroundStartup;
 
     public static string Path { get; private set; } = "";
+    // The project's settings (its editor.cfg): set with the project, before anything of it is read.
+    public static EditorConfig Config { get; internal set; } = null!;
+    // The editor holds saves back (an automated run saves only when told to: EditorAutomation).
+    public static Func<bool>? BlocksSave { get; set; }
     public static bool IsInitialized => _initialized;
     // The editor's load (LoadAll(backgroundImports: true)): a document may finish its load's
-    // pure work on a worker and apply it on the editor thread (EditorApplication.RunOnMainThread);
+    // pure work on a worker and apply it on the editor thread (MainThread.Post);
     // a headless import loads everything in place.
     public static bool LoadsInBackground => _backgroundStartup;
     // The command-line import (ImportAll): a document's load does no work only its export uses (a
@@ -88,8 +92,7 @@ public static class Project
         EditorConfig config,
         Action? registerDocumentTypes = null)
     {
-        // Project import can run headlessly without EditorApplication.Init().
-        EditorApplication.SetProjectConfig(config);
+        Config = config;
         Application.RegisterAssetTypes();
 
         Path = projectPath.Replace('\\', '/');
@@ -673,7 +676,7 @@ public static class Project
 
     public static void SaveAll()
     {
-        if (EditorAutomation.BlocksSave)
+        if (BlocksSave?.Invoke() == true)
         {
             var unsaved = _documents.Where(d => d.IsModified || d.IsMetaModified).Select(d => d.Name).ToArray();
             if (unsaved.Length > 0) Log.Info($"Not saved (an automated run saves only on a `save` step): {string.Join(", ", unsaved)}");
@@ -804,7 +807,6 @@ public static class Project
         var position = doc.Position;
         var collectionId = doc.CollectionId;
         var shouldExport = doc.ShouldExport;
-        var wasSelected = doc.IsSelected;
 
         // Update the meta file with the new document type
         var metaPath = path + ".meta";
@@ -813,7 +815,6 @@ public static class Project
         meta.Save(metaPath);
 
         // Remove old document
-        Workspace.ClearSelection();
         Undo.RemoveDocument(doc);
         _documents.Remove(doc);
         DocumentRemoved?.Invoke(doc);
@@ -836,9 +837,6 @@ public static class Project
         var newTargetPath = GetTargetPath(newDoc);
         if (!string.Equals(oldTargetPath, newTargetPath, StringComparison.OrdinalIgnoreCase))
             DeleteExportTarget(oldTargetPath);
-
-        if (wasSelected)
-            Workspace.SetSelected(newDoc, true);
 
         DocumentAdded?.Invoke(newDoc);
         QueueExport(newDoc, force: true);

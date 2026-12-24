@@ -39,10 +39,8 @@ public sealed class Vfx3DDocument : Document
         DocumentDef<Vfx3DDocument>.Register(new DocumentDef
         {
             Type = Vfx3D.Type, Name = "Vfx3D", Extensions = [Extension], Folder = "vfx",
-            Factory = _ => new Vfx3DDocument(), EditorFactory = doc => new Vfx3DEditor((Vfx3DDocument)doc),
-            CreateNew = position => CreateNew(position: position), Icon = () => EditorAssets.Sprites.AssetIconVfx
+            Factory = _ => new Vfx3DDocument(),
         });
-        Vfx3DEditor.RegisterScriptVerbs();
     }
 
     // Without a position (a script's `vfx new`) the new effect goes beside the other effects, in
@@ -175,14 +173,5 @@ public sealed class Vfx3DDocument : Document
         foreach (var document in Project.Documents)
             if (document.Def.Type == AssetType.Texture && textures.Contains(document.Name) || document.Def.Type == Mesh.Type && meshes.Contains(document.Name))
                 references.Add(document);
-    }
-
-    public override void Draw()
-    {
-        using var state = Graphics.PushState();
-        Graphics.SetShader(EditorAssets.Shaders.Sprite);
-        Graphics.SetColor(Color.White);
-        Graphics.SetLayer(EditorLayer.Document);
-        Graphics.Draw(EditorAssets.Sprites.AssetIconVfx);
     }
 }

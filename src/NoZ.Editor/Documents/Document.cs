@@ -93,11 +93,8 @@ public abstract class Document : IDisposable, IChangeHandler
     public virtual void Export(string outputPath, PropertySet meta) { }
     public virtual void GetDependencies(List<(AssetType Type, string Name)> dependencies) { }
     public virtual void GetReferences(List<Document> references) { }
-    public virtual void Draw() { }
-    public virtual bool DrawThumbnail() => false;
     public virtual Color32 GetPixelAt(Vector2 worldPos) => default;
     public virtual void Clone(Document source) { }
-    public virtual void InspectorUI() { }
 
     public virtual void OnRenamed(Document doc, string oldName, string newName) { }
     public virtual void OnUndoRedo() { }
@@ -164,7 +161,7 @@ public abstract class Document : IDisposable, IChangeHandler
         var props = PropertySet.LoadFile(Path + ".meta") ?? new PropertySet();
 
         HasStoredPosition = props.HasKey("editor", "position");
-        Position = Grid.SnapToPixelGrid(props.GetVector2("editor", "position", default));
+        Position = PixelGrid.Snap(props.GetVector2("editor", "position", default));
         var collectionId = props.GetString("editor", "collection", "");
         CollectionId = CollectionManager.GetIdOrDefault(collectionId);
         ShouldExport = CanExport && props.GetBool("editor", "export", true);
@@ -214,31 +211,14 @@ public abstract class Document : IDisposable, IChangeHandler
         Version++;
     }
 
+    // What shows a document (a picture the editor keeps of it) is out of date, or no longer needed
+    // (IsDisposed). Raised on the editor thread.
+    public static event Action<Document>? PreviewChanged;
+    protected void OnPreviewChanged() => PreviewChanged?.Invoke(this);
+
     public virtual void Dispose () 
     {
         IsDisposed = true;
+        OnPreviewChanged();
     }
-
-    public void DrawBounds(bool selected=false)
-    {
-        using (Gizmos.PushState(selected ? EditorLayer.Selection : EditorLayer.Document))
-        {
-            Graphics.SetTransform(Transform);
-            Graphics.SetColor(selected
-                ? EditorStyle.Workspace.SelectionColor
-                : EditorStyle.Workspace.BoundsColor);
-            Gizmos.DrawRect(Bounds, EditorStyle.Workspace.DocumentBoundsLineWidth, outside: true);
-        }
-    }
-
-    public void DrawOrigin()
-    {
-        var selected = IsSelected || IsEditing;
-        using (Gizmos.PushState(selected ? EditorLayer.Selection : EditorLayer.Document))
-            Gizmos.DrawOrigin(selected
-                ? EditorStyle.Workspace.OriginColor
-                : EditorStyle.Workspace.BoundsColor,
-                order: 1);
-    }
-
 }

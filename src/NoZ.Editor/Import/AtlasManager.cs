@@ -279,7 +279,7 @@ public static class AtlasManager
 
     private static bool AllocateSpriteIncremental(Group group, SpriteDocument sprite)
     {
-        var atlasSize = EditorApplication.Config.AtlasSize;
+        var atlasSize = Project.Config.AtlasSize;
         var frameCount = sprite.AtlasFrameCount;
 
         foreach (var atlasPart in sprite.GetAtlasParts())
@@ -453,7 +453,7 @@ public static class AtlasManager
     {
         if (group.SpritesToRasterize.Count == 0 && !group.UploadPending) return;
 
-        var padding = EditorApplication.Config.AtlasPadding;
+        var padding = Project.Config.AtlasPadding;
         var rasterCount = group.SpritesToRasterize.Count;
 
         if (rasterCount > 0)
@@ -484,8 +484,8 @@ public static class AtlasManager
         group.SpritesToRasterize.Clear();
         group.DisposeLayers();
 
-        var atlasSize = EditorApplication.Config.AtlasSize;
-        var padding = EditorApplication.Config.AtlasPadding;
+        var atlasSize = Project.Config.AtlasSize;
+        var padding = Project.Config.AtlasPadding;
 
         // Pack in a fixed order so the layout doesn't depend on file-system enumeration
         // or on the order sprites were added during an editor session.
@@ -559,7 +559,7 @@ public static class AtlasManager
 
     private static void UploadAtlas(Group group, int padding)
     {
-        var atlasSize = EditorApplication.Config.AtlasSize;
+        var atlasSize = Project.Config.AtlasSize;
         var capacity = atlasSize * atlasSize * 4 * group.Layers.Count + 64 * 1024;
 
         using var ms = new MemoryStream(capacity);
@@ -576,7 +576,7 @@ public static class AtlasManager
         Stream output,
         bool includeMultiSpriteComposites)
     {
-        var atlasSize = (float)EditorApplication.Config.AtlasSize;
+        var atlasSize = (float)Project.Config.AtlasSize;
 
         var frameLists = new Dictionary<string, (ushort Layer, List<Atlas.Frame> Frames)>();
         var orderedNames = new List<string>(group.Sources.Count);
@@ -611,8 +611,8 @@ public static class AtlasManager
             };
         }
 
-        var width = EditorApplication.Config.AtlasSize;
-        var height = EditorApplication.Config.AtlasSize;
+        var width = Project.Config.AtlasSize;
+        var height = Project.Config.AtlasSize;
 
         var writer = new BinaryWriter(output, Encoding.UTF8, leaveOpen: true);
         writer.WriteAssetHeader(AssetType.Atlas, Atlas.Version, 0);
@@ -673,7 +673,7 @@ public static class AtlasManager
         using var stream = new MemoryStream();
         SerializeAtlas(
             group,
-            EditorApplication.Config.AtlasPadding,
+            Project.Config.AtlasPadding,
             stream,
             includeMultiSpriteComposites: false);
         OutputFiles.WriteIfChanged(Path.Combine(outputDir, group.Name), stream.ToArray());

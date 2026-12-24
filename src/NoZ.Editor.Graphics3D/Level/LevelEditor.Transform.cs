@@ -7,7 +7,7 @@
 //  mean of their origins).
 //
 //    objects     an origin moves by the delta; an orientation turns by it (delta * orientation),
-//                a quarter turn about a world axis exactly (LevelEdit.Apply); a scale is uniform,
+//                a quarter turn about a world axis exactly (LevelTransform.Apply); a scale is uniform,
 //                or along the object's local axis nearest the world axis scaled (a clip's and a
 //                marker's size, a light's radius when uniform). Positions to 0.1 mm, angles to
 //                0.001 degrees.
@@ -50,7 +50,7 @@ internal sealed partial class LevelEditor : IView3DTransformTarget
     // A marker its kind describes has the size the project gives it: scaling leaves the file's alone.
     private static LevelObjectPose Moved(LevelObject obj, in LevelObjectPose start, in View3DTransformDelta delta)
     {
-        var pose = LevelEdit.Apply(obj.Kind, start, delta);
+        var pose = LevelTransform.Apply(obj.Kind, start, delta);
         if (LevelMarkerKinds.Project.KindOf(obj) is { HasOwnSize: false }) pose.Size = start.Size;
         return pose;
     }

@@ -428,9 +428,9 @@ internal partial class SkeletonEditor : DocumentEditor
             if (Input.IsCtrlDown(InputScope.All))
             {
                 if (bone.IsHeadSelected)
-                    snappedDelta = Grid.SnapToPixelGrid(_savedBones[i].HeadWorld + delta) - _savedBones[i].HeadWorld;
+                    snappedDelta = PixelGrid.Snap(_savedBones[i].HeadWorld + delta) - _savedBones[i].HeadWorld;
                 else if (bone.IsTailSelected)
-                    snappedDelta = Grid.SnapToPixelGrid(_savedBones[i].TailWorld + delta) - _savedBones[i].TailWorld;
+                    snappedDelta = PixelGrid.Snap(_savedBones[i].TailWorld + delta) - _savedBones[i].TailWorld;
             }
 
             if (bone.IsFullySelected)

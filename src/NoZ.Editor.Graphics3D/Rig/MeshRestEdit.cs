@@ -41,10 +41,27 @@ using System.Numerics;
 
 namespace NoZ.Editor.Graphics3D;
 
+// What the rig editing selects (one at a time; MeshEditor.Rest.cs), and in View what is placed
+// (MeshEditor.Placed.cs): a static mesh's parts (Part) and a kit's item or body (Item: no
+// placement of its own, said in a note).
+public enum MeshRestKind { None, Bone, Socket, Prop, Camera, Effect, Part, Item }
+
 public sealed class RestEditException(string message) : Exception(message);
 
 public static class MeshRestEdit
 {
+    public static string KindName(MeshRestKind kind) => kind switch
+    {
+        MeshRestKind.Bone => "bone",
+        MeshRestKind.Socket => "socket",
+        MeshRestKind.Prop => "prop",
+        MeshRestKind.Camera => "camera",
+        MeshRestKind.Effect => "effect",
+        MeshRestKind.Part => "part",
+        MeshRestKind.Item => "kit part",
+        _ => "nothing",
+    };
+
     // ---- frames ----
 
     // A bone's model-space rest frame: its rotation, then its head.
@@ -430,7 +447,7 @@ public static class MeshRestEdit
                 return MeshEffectEdit.SetOffset(mesh, name, rotation ? effect.Position : Vector3.Zero, rotation ? Vector3.Zero : effect.Rotation);
             }
         }
-        throw new RestEditException($"only a prop's, socket's or effect's {(rotation ? "rotation" : "offset")} is cleared (not a {MeshRigKeys.KindName(kind)}'s)");
+        throw new RestEditException($"only a prop's, socket's or effect's {(rotation ? "rotation" : "offset")} is cleared (not a {KindName(kind)}'s)");
     }
 
     // A prop's uniform scale set (above 0; 1: as its file has it), about its own origin.

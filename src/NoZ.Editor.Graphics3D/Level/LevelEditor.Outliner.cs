@@ -73,7 +73,7 @@ internal sealed partial class LevelEditor
         {
             if (EditorOutliner.HeaderButton(WidgetIds.AddButton, EditorAssets.Sprites.IconAdd))
             {
-                _addAt = LevelEdit.SnapPlacement(View.GridCenter, Vector3.UnitY, _snapOn ? SnapMove : 0f);
+                _addAt = LevelTransform.SnapPlacement(View.GridCenter, Vector3.UnitY, _snapOn ? SnapMove : 0f);
                 _addItems = AddItems();
                 var rect = UI.GetElementWorldRect(WidgetIds.AddButton);
                 AssetBrowser.OpenAt(WidgetIds.AddBrowser, rect);

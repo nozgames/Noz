@@ -177,7 +177,7 @@ public partial class PixelEditor : SpriteEditor
 
         _selectedNode = _activeLayer;
         AlphaLock = Document.AlphaLock;
-        Grid.PixelsPerUnitOverride = CanvasPPU;
+        PixelGrid.PixelsPerUnitOverride = CanvasPPU;
         SetBrushMode(Document.BrushType);
     }
 
@@ -1117,7 +1117,7 @@ public partial class PixelEditor : SpriteEditor
         Document.BrushSize = BrushSize;
         Document.BrushColor = BrushColor;
         Document.AlphaLock = AlphaLock;
-        Grid.PixelsPerUnitOverride = null;
+        PixelGrid.PixelsPerUnitOverride = null;
 
         if (Document.Version != _versionOnOpen)
             AtlasManager.UpdateSource(Document);

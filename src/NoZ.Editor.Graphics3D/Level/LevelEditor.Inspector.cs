@@ -323,7 +323,7 @@ internal sealed partial class LevelEditor
                             if (UI.Button(WidgetIds.InspectPropButton + row * 2, EditorAssets.Sprites.IconEdit, RowIconDimStyle))
                             {
                                 Undo.Record(_document);
-                                obj.Props.Add(new KdlProperty(key, ParseValue(value)));
+                                obj.Props.Add(new KdlProperty(key, LevelEdit.ParseValue(value)));
                                 Changed();
                             }
                             EditorInspector.Tooltip(WidgetIds.InspectPropButton + row * 2, "Override this default (.meta) for this object");
@@ -350,7 +350,7 @@ internal sealed partial class LevelEditor
                     {
                         Undo.Record(_document);
                         obj.Props.RemoveAll(p => p.Name == key);
-                        obj.Props.Add(new KdlProperty(key, ParseValue(value)));
+                        obj.Props.Add(new KdlProperty(key, LevelEdit.ParseValue(value)));
                         Changed();
                     }
                     _newProp = "";
@@ -371,7 +371,7 @@ internal sealed partial class LevelEditor
                 text = EditorInspector.TextField(WidgetIds.InspectProp + row, LevelFile.ValueText(prop.Value), _document);
             if (text != LevelFile.ValueText(prop.Value))
             {
-                obj.Props[index] = new KdlProperty(prop.Name, ParseValue(text));
+                obj.Props[index] = new KdlProperty(prop.Name, LevelEdit.ParseValue(text));
                 Changed();
             }
             var button = WidgetIds.InspectPropButton + row * 2 + 1;
@@ -383,17 +383,6 @@ internal sealed partial class LevelEditor
             }
             EditorInspector.Tooltip(button, revertTo != null ? $"Back to the default ({revertTo})" : "Remove");
         }
-    }
-
-    // Text as a KDL value: a number, true / false, else a string.
-    public static KdlValue ParseValue(string text)
-    {
-        text = text.Trim();
-        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
-            return KdlValue.FromNumberText(text);
-        if (text is "true" or "#true") return KdlValue.FromBool(true);
-        if (text is "false" or "#false") return KdlValue.FromBool(false);
-        return KdlValue.FromString(text);
     }
 
     // ---- environment ----
@@ -450,7 +439,7 @@ internal sealed partial class LevelEditor
     {
         var node = new KdlNode(name);
         foreach (var token in values.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-            node.Args.Add(ParseValue(token));
+            node.Args.Add(LevelEdit.ParseValue(token));
         return node;
     }
 }

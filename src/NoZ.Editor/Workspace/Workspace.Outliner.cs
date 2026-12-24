@@ -155,7 +155,7 @@ public static partial class Workspace
         }
         else
         {
-            if (row.File!.Document?.Def.Icon?.Invoke() is { } icon)
+            if (row.File!.Document?.View().Icon?.Invoke() is { } icon)
                 ElementTree.Image(icon, EditorStyle.Control.IconSize, ImageStretch.Uniform, EditorStyle.Palette.SecondaryText, 1.0f,
                     new Align2(Align.Center, Align.Center));
             EditorOutliner.Label(row.File.Name, EditorStyle.Palette.Content);

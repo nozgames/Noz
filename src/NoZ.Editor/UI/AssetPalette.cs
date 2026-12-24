@@ -321,7 +321,7 @@ public static partial class AssetPalette
     private static void ThumbnailUI(Document doc, float iconSize, Color iconColor)
     {
         if (doc.DrawThumbnail()) return;
-        if (doc.Def.Icon?.Invoke() is { } icon)
+        if (doc.View().Icon?.Invoke() is { } icon)
             UI.Image(icon, new ImageStyle { Size = iconSize, Color = iconColor, Align = Align.Center });
     }
 

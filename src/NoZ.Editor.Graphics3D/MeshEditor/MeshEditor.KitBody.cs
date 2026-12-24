@@ -51,7 +51,7 @@ internal sealed partial class MeshEditor
     // mode. False: not a kit, or not a mode that edits a surface (the caller goes on as usual).
     private bool KitEditPart(MeshEditorMode mode, Action<MeshEditor>? enter)
     {
-        if (!IsKit || !MeshKitPart.EditsSurface(mode)) return false;
+        if (!IsKit || !MeshEditorModes.EditsSurface(mode)) return false;
         var part = MeshKitPart.EditTarget(_kitSelection.Active);
         if (!OpenPartToEdit(part, enter))
             Log.Info($"{Document.Name}: {part} can't be opened to edit ({_document.KitEditHint()})");
@@ -117,9 +117,9 @@ internal sealed partial class MeshEditor
         var with = _openWith;
         _openWith = null;
         if (with != null) with(this);
-        else if (IsSeamless && IsViewing) LeaveView(MeshKitPart.EditsSurface(_modes.Return) ? _modes.Return : MeshEditorMode.Select);
+        else if (IsSeamless && IsViewing) LeaveView(MeshEditorModes.EditsSurface(_modes.Return) ? _modes.Return : MeshEditorMode.Select);
         // The mode couldn't be had (weight paint without a rig that builds): back to the kit.
-        if (IsSeamless && (IsViewing || !MeshKitPart.EditsSurface(CurrentMode))) BackToKit(null);
+        if (IsSeamless && (IsViewing || !MeshEditorModes.EditsSurface(CurrentMode))) BackToKit(null);
     }
 
     // The body edited in the kit, leaving for the kit: View, or the kit's Animate / Ragdoll.
@@ -137,7 +137,7 @@ internal sealed partial class MeshEditor
     // it. True: it did.
     private bool LeaveBodyFor(MeshEditorMode mode)
     {
-        if (!IsSeamless || MeshKitPart.FromBodyEdit(mode) != MeshKitPart.BodyEditAction.BackToKit) return false;
+        if (!IsSeamless || MeshEditorModes.FromBodyEdit(mode) != MeshEditorModes.BodyEditAction.BackToKit) return false;
         BackToKit(mode);
         return true;
     }

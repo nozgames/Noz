@@ -232,7 +232,7 @@ public static class LevelBakeCommand
 
         public Sources(string projectPath, EditorConfig config)
         {
-            // The command has no editor (EditorApplication.Config): the project's flat switch from its config.
+            // The command has no editor (Project.Config): the project's flat switch from its config.
             MeshNormals.ForceFlat = config.FlatNormals;
             foreach (var root in config.SourcePaths.Select(p => Path.Combine(projectPath, p)).Where(Directory.Exists))
                 foreach (var file in Directory.EnumerateFiles(root, "*.*", SearchOption.AllDirectories))

@@ -6,6 +6,14 @@ using System.Threading;
 
 namespace NoZ.Editor;
 
+public enum GenerationState
+{
+    Queued,
+    Running,
+    Completed,
+    Failed
+}
+
 public class GenerationJob : IDisposable
 {
     public bool IsGenerating;
@@ -82,8 +90,6 @@ public class GenerationConfig : Document
             Name = "Generation",
             Extensions = [Extension, ".genstyle"],
             Factory = _ => new GenerationConfig(),
-            EditorFactory = doc => new GenerationConfigEditor((GenerationConfig)doc),
-            Icon = () => EditorAssets.Sprites.AssetIconGenstyle
         });
     }
 
@@ -157,21 +163,8 @@ public class GenerationConfig : Document
 
         if (OutlineColor.A > 0)
         {
-            Span<char> hex = stackalloc char[6];
-            Strings.ColorHex(OutlineColor, hex);
-            writer.WriteLine($"outline_color #{hex}");
+            writer.WriteLine($"outline_color #{OutlineColor.R:X2}{OutlineColor.G:X2}{OutlineColor.B:X2}");
             writer.WriteLine($"outline_size {OutlineThickness}");
-        }
-    }
-
-    public override void Draw()
-    {
-        using (Graphics.PushState())
-        {
-            Graphics.SetShader(EditorAssets.Shaders.Sprite);
-            Graphics.SetLayer(EditorLayer.Document);
-            Graphics.SetColor(Color.White);
-            Graphics.Draw(EditorAssets.Sprites.AssetIconGenstyle);
         }
     }
 }

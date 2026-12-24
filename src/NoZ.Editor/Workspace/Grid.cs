@@ -10,11 +10,10 @@ public static class Grid
 {
     public static float SnapSpacing { get; private set; }
     public static bool IsPixelGridVisible { get; private set; }
-    public static float? PixelsPerUnitOverride { get; set; }
 
     public static void Draw(Camera camera, ushort layer = EditorLayer.PixelGrid)
     {
-        var dpi = PixelsPerUnitOverride ?? (float)EditorApplication.Config!.PixelsPerUnit;
+        var dpi = PixelGrid.PixelsPerUnit;
         var pixelSize = 1.0f / dpi;
         var bounds = camera.WorldBounds;
         var worldWidth = bounds.Width;
@@ -182,15 +181,6 @@ public static class Grid
 
         var fineSpacing = baseUnit * multiplier;
         return new GridLevels(fineSpacing, 1f - t, fineSpacing * 10f, 1.0f);
-    }
-
-    public static Vector2 SnapToPixelGrid(Vector2 position)
-    {
-        var ppu = PixelsPerUnitOverride ?? (float)EditorApplication.Config!.PixelsPerUnit;
-        return new Vector2(
-            MathF.Round(position.X * ppu) / ppu,
-            MathF.Round(position.Y * ppu) / ppu
-        );
     }
 
     public static Vector2 SnapToGrid(Vector2 position)

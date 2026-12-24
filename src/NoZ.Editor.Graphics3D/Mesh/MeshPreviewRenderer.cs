@@ -212,15 +212,8 @@ public static class MeshPreviewRenderer
         var pending = false;
         foreach (var document in Project.Documents.Concat(Project.AssetDocuments).Distinct())
         {
-            if (document is MeshDocument mesh)
-            {
-                var previewStarted = System.Diagnostics.Stopwatch.GetTimestamp();
-                mesh.UpdatePreview();
-                StartupTimeline.Detail("mesh preview", document.Name, previewStarted);
-            }
-            if (document is not IThumbnailDocument thumbnailDocument)
+            if (MeshThumbnail.Of(document) is not { } thumbnail)
                 continue;
-            var thumbnail = thumbnailDocument.Thumbnail;
             var start = System.Diagnostics.Stopwatch.GetTimestamp();
             var rendered = thumbnail.Update(shader, renders < MaxRendersPerFrame && vertices < MaxVerticesPerFrame);
             StartupTimeline.Detail("thumbnail", document.Name, start);
@@ -298,8 +291,8 @@ public static class MeshPreviewRenderer
             _initialized = false;
         }
 
-        foreach (var document in Project.Documents.Concat(Project.AssetDocuments).Distinct().OfType<IThumbnailDocument>())
-            document.Thumbnail.Release();
+        foreach (var document in Project.Documents.Concat(Project.AssetDocuments).Distinct())
+            MeshThumbnail.Of(document)?.Release();
         ThumbnailStorage.Shutdown();
         DisposeRetired(force: true);
 
@@ -330,8 +323,7 @@ public static class MeshPreviewRenderer
 
     private static void OnDocumentExported(Document document)
     {
-        if (document is IThumbnailDocument thumbnailDocument)
-            thumbnailDocument.Thumbnail.Invalidate();
+        MeshThumbnail.Of(document)?.Invalidate();
         // A texture a thumbnail asked for before it was exported: drawn white until now.
         var arrived = document.Def.Type == AssetType.Texture && Missing.Arrived(document.Name);
         if (document.Def.Type == AssetType.Texture && _flatTextures.Remove(document.Name, out var flat) && flat != null)

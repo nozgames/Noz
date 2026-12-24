@@ -499,37 +499,12 @@ public class FontDocument : Document
         }
     }
 
+    // The imported font, as the workspace shows it.
+    internal Font? Font => _font;
+
     public override void Reload()
     {
         _font?.Dispose();
         PostLoad();
-    }
-
-    public override void Draw()
-    {
-        if (_font?.AtlasTexture == null)
-        {
-            using (Graphics.PushState())
-            {
-                Graphics.SetShader(EditorAssets.Shaders.Sprite);
-                Graphics.SetLayer(EditorLayer.Document);
-                Graphics.SetColor(Color.White);
-                Graphics.Draw(EditorAssets.Sprites.AssetIconFont);
-            }
-            return;
-        }
-
-        using (Graphics.PushState())
-        {
-            Graphics.SetLayer(EditorLayer.Document);
-            Graphics.SetColor(Color.White);
-#if false
-            Graphics.SetShader(EditorAssets.Shaders.Texture);
-            Graphics.SetTexture(_font.AtlasTexture);
-            Graphics.Draw(Bounds);
-#else
-            TextRender.DrawAtlas(_font, Bounds);
-#endif
-        }
     }
 }

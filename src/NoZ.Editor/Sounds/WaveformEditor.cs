@@ -6,22 +6,6 @@ using System.Numerics;
 
 namespace NoZ.Editor;
 
-internal interface IWaveformSource
-{
-    float[]? GetMonoSamples();
-    int SampleRate { get; }
-    float Duration { get; }
-
-    float TrimStart { get; set; }
-    float TrimEnd { get; set; }
-    float FadeIn { get; set; }
-    float FadeOut { get; set; }
-    float Offset { get; set; }
-    bool OffsetEnabled { get; }
-
-    float NormalizeScale { get; }
-}
-
 internal enum WaveformDragHandle { None, TrimStart, TrimEnd, FadeIn, FadeOut, Offset }
 
 internal class WaveformEditor

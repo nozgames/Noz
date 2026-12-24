@@ -92,18 +92,13 @@ public static partial class EditorApplication
         }
     }
 
-    private static readonly Queue<Action> _mainThreadQueue = new();
-
-
     internal static EditorApplicationConfig AppConfig { get; private set; } = null!;
 
-    public static EditorConfig Config { get; private set; } = null!;
+    public static EditorConfig Config { get => Project.Config; private set => Project.Config = value; }
     public static string EditorPath { get; private set; } = null!;
     public static IProjectSync? Sync { get; private set; }
 
     public static float DefaultUIScale => Application.IsTablet ? 1.6f : 1.2f;
-
-    internal static void SetProjectConfig(EditorConfig config) => Config = config;
 
     public static void LoadUserSettings(PropertySet props)
     {                
@@ -372,35 +367,10 @@ public static partial class EditorApplication
         Config = null!;
     }
 
-    public static void RunOnMainThread(Action action)
-    {
-        lock (_mainThreadQueue)
-            _mainThreadQueue.Enqueue(action);
-    }
+    public static void RunOnMainThread(Action action) => MainThread.Post(action);
 
-    // What workers handed back, in order, within MainThreadQueueBudgetMs a frame (at least one):
-    // the load posts one per mesh, which would otherwise all run in the first frame after it.
+    // What workers handed back (MainThread) runs within this a frame.
     private const double MainThreadQueueBudgetMs = 8;
-
-    private static void RunMainThreadQueue()
-    {
-        var started = System.Diagnostics.Stopwatch.GetTimestamp();
-        while (true)
-        {
-            Action action;
-            lock (_mainThreadQueue)
-            {
-                if (_mainThreadQueue.Count == 0) return;
-                action = _mainThreadQueue.Dequeue();
-            }
-            var actionStarted = System.Diagnostics.Stopwatch.GetTimestamp();
-            action();
-            if (StartupTimeline.Enabled)
-                StartupTimeline.Detail("main-thread work", $"{action.Method.DeclaringType?.Name}.{action.Method.Name}", actionStarted);
-            if (System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds >= MainThreadQueueBudgetMs)
-                return;
-        }
-    }
 
     // When the project finished loading (Time.TotalTime): --quit-after counts from there.
     private static float _loadedAt = -1;
@@ -416,7 +386,7 @@ public static partial class EditorApplication
         // Work finished on workers waits for the project (it may need any document).
         if (loaded)
             using (StartupTimeline.Step("frame: main-thread queue"))
-                RunMainThreadQueue();
+                MainThread.Run(MainThreadQueueBudgetMs);
 
         if (AppConfig.QuitAfterSeconds > 0 && loaded)
         {

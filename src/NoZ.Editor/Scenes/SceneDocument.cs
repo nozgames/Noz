@@ -23,8 +23,6 @@ public partial class SceneDocument : Document
             Name = "Scene",
             Extensions = [Extension],
             Factory = _ => new SceneDocument(),
-            EditorFactory = doc => new SceneEditor((SceneDocument)doc),
-            Icon = () => EditorAssets.Sprites.AssetIconSprite
         });
     }
 
@@ -185,46 +183,6 @@ public partial class SceneDocument : Document
         var bytes = Encoding.UTF8.GetBytes(value);
         writer.Write(bytes.Length);
         writer.Write(bytes);
-    }
-
-    public override void Draw()
-    {
-        DrawOrigin();
-        using (Graphics.PushState())
-        {
-            Graphics.SetTransform(Transform);
-            DrawNodeTree(Root, Matrix3x2.Identity, Color.White);
-        }
-    }
-
-    internal void DrawNodeTree(SceneNode node, Matrix3x2 parent, Color parentTint)
-    {
-        var local = node == Root ? Matrix3x2.Identity : node.LocalTransform;
-        var world = local * parent;
-        var nodeTint = node.Color.ToColor();
-        var tint = new Color(
-            parentTint.R * nodeTint.R,
-            parentTint.G * nodeTint.G,
-            parentTint.B * nodeTint.B,
-            parentTint.A * nodeTint.A);
-
-        if (node is SceneSprite s && s.Visible && s.Sprite.Value?.Sprite is { } sprite)
-        {
-            using (Graphics.PushState())
-            {
-                Graphics.SetTransform(world * Transform);
-                Graphics.SetColor(tint);
-                Graphics.SetTextureFilter(s.Sprite.Value.TextureFilter);
-                Graphics.SetShader(EditorAssets.Shaders.Sprite);
-                Graphics.Draw(sprite);
-            }
-        }
-
-        if (node.Visible)
-        {
-            foreach (var child in node.Children)
-                DrawNodeTree(child, world, tint);
-        }
     }
 
     public override Rect Bounds

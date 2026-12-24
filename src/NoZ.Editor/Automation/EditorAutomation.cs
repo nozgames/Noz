@@ -115,6 +115,7 @@ public static class EditorAutomation
     // quits, not when it leaves a document, so driving a committed asset never changes it by
     // surprise. The script's `save` step (or its `key ctrl+s`) saves, as a person would.
     public static bool BlocksSave => IsAutomated && !_saving;
+    static EditorAutomation() => Project.BlocksSave = () => BlocksSave;
     private static bool _saving;
 
     // For hosts and tests that drive the editor without the command line.

@@ -400,7 +400,7 @@ internal sealed partial class MeshEditor
         _restPreview = null;
     }
 
-    private static string KindName(MeshRestKind kind) => MeshRigKeys.KindName(kind);
+    private static string KindName(MeshRestKind kind) => MeshRestEdit.KindName(kind);
 
     // The rig a preview would leave, drawn in place of the document's: each joint of the rig
     // shown (the same bones, in the same order) at its rest frame in the preview's source; in

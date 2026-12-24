@@ -84,7 +84,7 @@ internal sealed partial class LevelEditor
     private Vector3 PlacementUnder(Vector2 pixel)
     {
         var point = PointUnder(pixel, out var normal);
-        return LevelEdit.SnapPlacement(point, normal, _snapOn ? SnapMove : 0f);
+        return LevelTransform.SnapPlacement(point, normal, _snapOn ? SnapMove : 0f);
     }
 
     // ---- add ----

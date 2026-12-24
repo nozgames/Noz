@@ -64,9 +64,11 @@ public sealed class ThumbnailGeometry
 
 public sealed record ThumbnailPart(MeshVertex3D[] Vertices, uint[] Indices, string Texture);
 
-public interface IThumbnailDocument
+// A document's thumbnail (document.Thumbnail).
+public static class DocumentThumbnails
 {
-    MeshThumbnail Thumbnail { get; }
+    extension(MeshDocument document) { public MeshThumbnail Thumbnail => MeshThumbnail.Of(document)!; }
+    extension(LevelDocument document) { public MeshThumbnail Thumbnail => MeshThumbnail.Of(document)!; }
 }
 
 // What the workspace shows for a 3D document (MeshThumbnail.Look).
@@ -101,6 +103,30 @@ public sealed class MeshThumbnail
     private PreviewTextureSource? _renderedSource;
     private int _renders;
     private int _renderedFrame = -1;
+
+    // Made when first asked for, kept as long as its document.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Document, MeshThumbnail> _all = new();
+
+    static MeshThumbnail() => Document.PreviewChanged += document =>
+    {
+        if (!_all.TryGetValue(document, out var thumbnail)) return;
+        if (document.IsDisposed) thumbnail.Release();
+        else thumbnail.Invalidate();
+    };
+
+    // The thumbnail of a document that has one (a mesh, a level); null: any other type.
+    public static MeshThumbnail? Of(Document document)
+    {
+        if (_all.TryGetValue(document, out var known)) return known;
+        var made = document switch
+        {
+            MeshDocument mesh => MeshDocumentView.CreateThumbnail(mesh),
+            LevelDocument level => LevelDocumentView.CreateThumbnail(level),
+            _ => null,
+        };
+        if (made != null) _all.Add(document, made);
+        return made;
+    }
 
     // prepare runs on the editor thread and must return at once: heavy work goes to workers
     // (ParseAsync). Null geometry: nothing to show (the white icon stays).
@@ -523,7 +549,7 @@ public sealed class MeshThumbnail
         var found = 0;
         foreach (var document in Project.Documents)
         {
-            if (document is not IThumbnailDocument { Thumbnail: var thumbnail }) continue;
+            if (Of(document) is not { } thumbnail) continue;
             if (!all && !document.Name.Equals(a[1], StringComparison.OrdinalIgnoreCase)) continue;
             found++;
             if (!all) thumbnail.Want(ScriptWantFrames);
@@ -562,9 +588,10 @@ public sealed class MeshThumbnail
         if (a.Length != 2 && (a.Length != 4 || !a[2].Equals("max", StringComparison.OrdinalIgnoreCase) || !int.TryParse(a[3], out max)))
             return usage;
         var atlas = ThumbnailStorage.Atlas;
-        var thumbnails = Project.Documents.OfType<IThumbnailDocument>().Count();
-        var images = Project.Documents.OfType<IThumbnailDocument>().Count(d => d.Thumbnail.HasImage);
-        var drawn = Project.Documents.OfType<IThumbnailDocument>().Count(d => d.Thumbnail.IsWanted);
+        var all = Project.Documents.Select(Of).OfType<MeshThumbnail>().ToList();
+        var thumbnails = all.Count;
+        var images = all.Count(t => t.HasImage);
+        var drawn = all.Count(t => t.IsWanted);
         var count = ThumbnailStorage.RenderTextureCount;
         Log.Info($"thumbnail atlas: {thumbnails} thumbnails, {drawn} drawn now, {images} with an image, {atlas.CellsInUse}/{atlas.Capacity} cells, " +
                  $"{atlas.PageCount}/{atlas.MaxPages} pages, {atlas.Evictions} evictions, {atlas.DeviceResets} device resets, {count} render textures");

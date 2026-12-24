@@ -13,11 +13,10 @@ public static class AssetManifest
     public static bool IsModified { get; set; }
 
     public static void Generate(bool force=false)
-        => Generate(EditorApplication.Config, force);
+        => Generate(Project.Config, force);
 
     /// <summary>
-    /// Generates manifests for headless project imports where EditorApplication
-    /// has not been initialized.
+    /// The manifests of a project by its own settings, not the open project's.
     /// </summary>
     public static void Generate(EditorConfig config, bool force=false)
     {

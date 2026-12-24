@@ -93,7 +93,7 @@ public sealed class LevelMarkerKinds
     {
         get
         {
-            var config = EditorApplication.Config;
+            var config = Editor.Project.Config;
             if (ReferenceEquals(config, _loadedFrom)) return _loaded;
             _loadedFrom = config;
             _loaded = Of(config);
@@ -224,7 +224,7 @@ public sealed class LevelMarkerKinds
     // In the property's place, else after the others.
     public static void SetProperty(LevelObject obj, string key, string value)
     {
-        var prop = new KdlProperty(key, LevelEditor.ParseValue(value));
+        var prop = new KdlProperty(key, LevelEdit.ParseValue(value));
         var at = obj.Props.FindIndex(p => p.Name == key);
         if (at >= 0) obj.Props[at] = prop;
         else obj.Props.Add(prop);

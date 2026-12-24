@@ -26,15 +26,11 @@ public partial class PaletteTextureDocument : Document, IPaletteSource
 
     internal static readonly int[] SizeOptions = [8, 16, 32, 64, 128, 256, 512, 1024, 2048];
 
-    private static partial class WidgetIds
-    {
-        public static partial WidgetId Size { get; }
-        public static partial WidgetId Filter { get; }
-    }
-
     protected Color32[] _pixels = [];
     private Texture? _previewTexture;
     private bool _previewDirty = true;
+
+    internal Texture? PreviewTexture { get { EnsurePreviewTexture(); return _previewTexture; } }
 
     public override bool CanSave => true;
     public int Size { get; private set; } = DefaultSize;
@@ -61,8 +57,6 @@ public partial class PaletteTextureDocument : Document, IPaletteSource
             Name = "Palette Texture",
             Extensions = [".png"],
             Factory = _ => new PaletteTextureDocument(),
-            EditorFactory = doc => new PaletteTextureEditor((PaletteTextureDocument)doc),
-            Icon = () => EditorAssets.Sprites.AssetIconSprite
         });
     }
 
@@ -325,94 +319,10 @@ public partial class PaletteTextureDocument : Document, IPaletteSource
         return _pixels[y * GridSize + x];
     }
 
-    public override void Draw()
-    {
-        DrawOrigin();
-        EnsurePreviewTexture();
-        if (_previewTexture == null)
-        {
-            DrawBounds();
-            return;
-        }
-
-        using (Graphics.PushState())
-        {
-            Graphics.SetTransform(Transform);
-            Graphics.SetLayer(EditorLayer.Document);
-            Graphics.SetShader(EditorAssets.Shaders.Texture);
-            Graphics.SetTexture(_previewTexture);
-            Graphics.SetTextureFilter(Filter);
-            Graphics.SetColor(Color.White);
-            Graphics.Draw(Bounds);
-        }
-    }
-
-    public override bool DrawThumbnail()
-    {
-        EnsurePreviewTexture();
-        if (_previewTexture == null)
-            return false;
-
-        UI.Image(_previewTexture, ImageStyle.Center);
-        return true;
-    }
-
-    public override void InspectorUI()
-    {
-        if (EditorInspector.IsSectionCollapsed)
-            return;
-
-        using (EditorInspector.BeginProperty("Size"))
-            DrawSizeDropDown(WidgetIds.Size, ResizeWithUndo);
-
-        using (EditorInspector.BeginProperty("Color Grid"))
-            UI.Text($"{GridSize} × {GridSize}");
-
-        using (EditorInspector.BeginProperty("Cell Pixels"))
-            UI.Text($"{CellPixelSize} × {CellPixelSize}");
-
-        using (EditorInspector.BeginProperty("Filter"))
-            DrawFilterDropDown(WidgetIds.Filter, SetFilterWithUndo);
-    }
-
     public override void Dispose()
     {
         DisposePreview();
         base.Dispose();
-    }
-
-    internal void DrawSizeDropDown(WidgetId id, Action<int> handler)
-    {
-        UI.DropDown(id, () => SizeOptions.Where(CanResize).Select(size => new PopupMenuItem
-        {
-            Label = $"{size} × {size}",
-            Handler = () => handler(size)
-        }).ToArray(), $"{Size} × {Size}");
-    }
-
-    internal void DrawFilterDropDown(WidgetId id, Action<TextureFilter> handler)
-    {
-        UI.DropDown(id, () =>
-        [
-            new PopupMenuItem { Label = "Point", Handler = () => handler(TextureFilter.Point) },
-            new PopupMenuItem { Label = "Linear", Handler = () => handler(TextureFilter.Linear) }
-        ], Filter.ToString());
-    }
-
-    private void ResizeWithUndo(int size)
-    {
-        if (size == Size || !CanResize(size))
-            return;
-        Undo.Record(this);
-        Resize(size);
-    }
-
-    private void SetFilterWithUndo(TextureFilter filter)
-    {
-        if (filter == Filter)
-            return;
-        Undo.Record(this);
-        SetFilter(filter);
     }
 
     private void LoadPixelsFromImage()

@@ -137,7 +137,7 @@ public static partial class Workspace
         parent.OnSuspend();
 
         var createStart = System.Diagnostics.Stopwatch.GetTimestamp();
-        var editor = document.Def.EditorFactory!(document);
+        var editor = document.View().EditorFactory!(document);
         editor.NestedParent = parent;
         editor.Context = context;
         EditEnteredAt = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -304,7 +304,7 @@ public static partial class Workspace
             ElementTree.BeginFill(hovered ? EditorStyle.Palette.Active : Color.Transparent, radius: EditorStyle.Control.BorderRadius);
             ElementTree.BeginPadding(EdgeInsets.LeftRight(4));
             ElementTree.BeginRow(EditorStyle.Control.Spacing);
-            if (editor.Document.Def.Icon?.Invoke() is { } icon)
+            if (editor.Document.View().Icon?.Invoke() is { } icon)
                 ElementTree.Image(icon, EditorStyle.Icon.Size, ImageStretch.Uniform, top ? EditorStyle.Palette.Content : EditorStyle.Palette.SecondaryText, 1.0f, Align.Center);
             ElementTree.Text(editor.Document.Name, UI.DefaultFont, EditorStyle.Control.TextSize,
                 top || hovered ? EditorStyle.Palette.Content : EditorStyle.Palette.SecondaryText, new Align2(Align.Min, Align.Center));

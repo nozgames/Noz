@@ -108,7 +108,7 @@ internal sealed partial class MeshEditor
         {
             if (LeaveBodyFor(MeshEditorMode.View))
             {
-                Log.Info($"{Document.Name}: View is the kit's; pick the {MeshRigKeys.KindName(kind)} there");
+                Log.Info($"{Document.Name}: View is the kit's; pick the {MeshRestEdit.KindName(kind)} there");
                 return false;
             }
             EnterView();
@@ -135,7 +135,7 @@ internal sealed partial class MeshEditor
                 else _restProp = name;
                 break;
         }
-        _lastPlaced = $"selected {MeshRigKeys.KindName(kind)} {name}";
+        _lastPlaced = $"selected {MeshRestEdit.KindName(kind)} {name}";
     }
 
     // ---- picking in the view ----
@@ -269,7 +269,7 @@ internal sealed partial class MeshEditor
         if (!MeshRigKeys.MovesInView(kind)) return;
         if (PlacedReadOnly(kind, name) is { } readOnly)
         {
-            KeyNote($"{char.ToUpperInvariant(MeshRigKeys.KindName(kind)[0])}{MeshRigKeys.KindName(kind)[1..]} {name} is read-only here{MeshRigKeys.NoteBreak}{readOnly}");
+            KeyNote($"{char.ToUpperInvariant(MeshRestEdit.KindName(kind)[0])}{MeshRestEdit.KindName(kind)[1..]} {name} is read-only here{MeshRigKeys.NoteBreak}{readOnly}");
             return;
         }
         // S on what doesn't scale never gets here: CanTransform refuses it, at the start and on a switch mid-way.
@@ -293,7 +293,7 @@ internal sealed partial class MeshEditor
             return;
         }
         _restXform = new RestXform { Kind = kind, Name = name, Start = source, Pose = pose, World = world ?? [], WasPlaying = playing };
-        _lastPlaced = $"{MeshRigKeys.KindName(kind)} {name}" + (IsPosed(pose) ? " (posed)" : "");
+        _lastPlaced = $"{MeshRestEdit.KindName(kind)} {name}" + (IsPosed(pose) ? " (posed)" : "");
         points.Add(drawn.Translation);
     }
 
@@ -498,7 +498,7 @@ internal sealed partial class MeshEditor
             KeyNote(answer.Note!);
             return null;
         }
-        if (answer.Action != MeshRigKeyAction.Start) return $"meshplaced: {MeshRigKeys.KindName(kind)} {name}: moved at the Bind Pose (meshrest)";
+        if (answer.Action != MeshRigKeyAction.Start) return $"meshplaced: {MeshRestEdit.KindName(kind)} {name}: moved at the Bind Pose (meshrest)";
         if (!View.Transform.Run(this, mode, axis, value.Value))
         {
             Log.Info($"meshplaced: nothing moved ({_lastPlaced}; {_lastRest})");
@@ -511,7 +511,7 @@ internal sealed partial class MeshEditor
     private string PlacedText()
     {
         var (kind, name) = ViewPlaced();
-        var text = new StringBuilder($"{(IsViewing ? "view" : "not in view")}, selected {MeshRigKeys.KindName(kind)} {name ?? "-"}");
+        var text = new StringBuilder($"{(IsViewing ? "view" : "not in view")}, selected {MeshRestEdit.KindName(kind)} {name ?? "-"}");
         if (name != null && PlacedFrameShown(kind, name) is { } m) text.Append($" at {Vec(m.Translation)}");
         if (name != null && PlacedReadOnly(kind, name) is { } readOnly) text.Append($", read-only: {readOnly}");
         text.Append($", gizmo {(_placedGizmoShown ? "shown" : "none")}, clip {(_pose.Shown ? _pose.Clip?.Name : "rest")}");
@@ -527,11 +527,11 @@ internal sealed partial class MeshEditor
             case "selected" when args.Length > 3:
             {
                 if (args[3] is "none" or "-")
-                    return kind == MeshRestKind.None ? null : $"meshplaced: expected nothing selected, is {MeshRigKeys.KindName(kind)} {name}";
+                    return kind == MeshRestKind.None ? null : $"meshplaced: expected nothing selected, is {MeshRestEdit.KindName(kind)} {name}";
                 var want = ParsePlacedKind(args[3]);
                 var wantName = args.Length > 4 ? args[4] : null;
                 return want == kind && (wantName == null || wantName == name) ? null
-                    : $"meshplaced: expected {args[3]} {wantName}, is {MeshRigKeys.KindName(kind)} {name ?? "-"} ({PlacedText()})";
+                    : $"meshplaced: expected {args[3]} {wantName}, is {MeshRestEdit.KindName(kind)} {name ?? "-"} ({PlacedText()})";
             }
             case "at" when args.Length > 7:
             {

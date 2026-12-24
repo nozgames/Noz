@@ -18,8 +18,6 @@ public class ImageSpriteDocument : SpriteDocument
     // graphics3d editor extension) an image rendered from it. Null when there is none.
     protected virtual string? SourceImagePath => Path;
 
-    public override DocumentEditor CreateEditor() => new ImageEditor(this);
-
     public override Color32 GetPixelAt(System.Numerics.Vector2 worldPos)
     {
         EnsurePreviewTexture();
@@ -150,36 +148,8 @@ public class ImageSpriteDocument : SpriteDocument
             meta.RemoveKey("sprite", "edges");
     }
 
-    public override void Draw()
-    {
-        DrawOrigin();
-
-        if (Sprite != null)
-            DrawSprite();
-        else
-        {
-            EnsurePreviewTexture();
-            if (_texture != null)
-                DrawTexturedRect(_texture, Bounds, Color.White);
-            else
-                DrawBounds();
-        }
-    }
-
-    public override bool DrawThumbnail()
-    {
-        if (base.DrawThumbnail())
-            return true;
-
-        EnsurePreviewTexture();
-        if (_texture != null)
-        {
-            UI.Image(_texture, ImageStyle.Center);
-            return true;
-        }
-
-        return false;
-    }
+    // The source image as a texture, for a view of it while the atlas has none.
+    internal Texture? PreviewTexture { get { EnsurePreviewTexture(); return _texture; } }
 
     private void EnsurePreviewTexture()
     {

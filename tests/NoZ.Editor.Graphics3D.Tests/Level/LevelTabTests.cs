@@ -92,11 +92,16 @@ public class LevelTabTests : IDisposable
         Type = StubType,
         Name = "LevelTabTest",
         Extensions = [Extension],
-        Factory = _ => new FontDocument(),
-        EditorFactory = document => new Stub(document),
+        Factory = _ => new StubDocument(),
     };
 
-    static LevelTabTests() => Project.RegisterDef(Def);
+    private sealed class StubDocument : Document;
+
+    static LevelTabTests()
+    {
+        Project.RegisterDef(Def);
+        DocumentView.Set<StubDocument>(new DocumentView { EditorFactory = document => new Stub(document) });
+    }
 
     private readonly List<Document> _documents = [];
 

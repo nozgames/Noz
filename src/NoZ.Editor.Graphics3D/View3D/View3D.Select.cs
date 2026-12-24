@@ -58,47 +58,11 @@ public sealed partial class View3D
     public Vector2 WindowToView(Vector2 windowPixels) => windowPixels - ViewOrigin;
 
     // A point in view pixels; false behind the near plane (reversed-Z: z > w).
-    public bool Project(Vector3 world, out Vector2 pixel) => Project(ViewProjection, TargetPixels, world, out pixel);
-
-    public static bool Project(in Matrix4x4 viewProjection, Vector2 viewPixels, Vector3 world, out Vector2 pixel)
-    {
-        var clip = Vector4.Transform(new Vector4(world, 1f), viewProjection);
-        pixel = default;
-        if (!InFront(clip)) return false;
-        pixel = ClipToPixels(clip, viewPixels);
-        return true;
-    }
-
-    // A segment in view pixels, cut where it crosses the near plane (Blender's edge projection,
-    // V3D_PROJ_TEST_CLIP_NEAR); false when it is wholly behind.
-    public static bool ProjectSegment(in Matrix4x4 viewProjection, Vector2 viewPixels, Vector3 a, Vector3 b, out Vector2 pa, out Vector2 pb)
-    {
-        var ca = Vector4.Transform(new Vector4(a, 1f), viewProjection);
-        var cb = Vector4.Transform(new Vector4(b, 1f), viewProjection);
-        pa = pb = default;
-        var inA = InFront(ca);
-        var inB = InFront(cb);
-        if (!inA && !inB) return false;
-        if (!inA || !inB)
-        {
-            // Reversed-Z: the near plane is z = w, in front where w - z >= 0.
-            var da = ca.W - ca.Z;
-            var db = cb.W - cb.Z;
-            var t = da / (da - db);
-            var cut = Vector4.Lerp(ca, cb, Math.Clamp(t, 0f, 1f));
-            if (inA) cb = cut;
-            else ca = cut;
-        }
-        pa = ClipToPixels(ca, viewPixels);
-        pb = ClipToPixels(cb, viewPixels);
-        return true;
-    }
-
-    private const float NearW = 1e-6f;
-    private static bool InFront(Vector4 clip) => clip.W > NearW && clip.Z <= clip.W;
-    private static Vector2 ClipToPixels(Vector4 clip, Vector2 size) =>
-        new((clip.X / clip.W + 1f) * 0.5f * size.X, (1f - clip.Y / clip.W) * 0.5f * size.Y);
-
+    public bool Project(Vector3 world, out Vector2 pixel) => ViewProjection3D.Project(ViewProjection, TargetPixels, world, out pixel);
+    public static bool Project(in Matrix4x4 viewProjection, Vector2 viewPixels, Vector3 world, out Vector2 pixel) =>
+        ViewProjection3D.Project(viewProjection, viewPixels, world, out pixel);
+    public static bool ProjectSegment(in Matrix4x4 viewProjection, Vector2 viewPixels, Vector3 a, Vector3 b, out Vector2 pa, out Vector2 pb) =>
+        ViewProjection3D.ProjectSegment(viewProjection, viewPixels, a, b, out pa, out pb);
     // Blender's DPI (wm_window.cc WM_window_dpi_set_userdef): U.dpi = max(the system's DPI, 96)
     // x ui_scale x 72 / 96, a whole number, where ui_scale is Blender's Resolution Scale (default
     // 1). The editor's own UI scale has its own default (EditorApplication.DefaultUIScale, 1.2),

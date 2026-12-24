@@ -20,13 +20,11 @@ public partial class TextureDocument : Document
     private static readonly string[] ImageExtensions =
         [".png", ".jpg", ".jpeg", ".tga", ".webp", ".bmp"];
 
-    private static partial class WidgetIds
-    {
-        public static partial WidgetId Filter { get; }
-    }
-
     private Vector2Int _imageSize;
     private Texture? _previewTexture;
+
+    internal Vector2Int ImageSize => _imageSize;
+    internal Texture? PreviewTexture { get { EnsurePreviewTexture(); return _previewTexture; } }
 
     public TextureFilter Filter { get; private set; } = TextureFilter.Linear;
 
@@ -38,8 +36,6 @@ public partial class TextureDocument : Document
             Name = "Texture",
             Extensions = ImageExtensions,
             Factory = _ => new TextureDocument(),
-            // Reuse the image icon until the editor has a dedicated texture icon.
-            Icon = () => EditorAssets.Sprites.AssetIconSprite
         });
     }
 
@@ -81,64 +77,6 @@ public partial class TextureDocument : Document
         DisposePreview();
     }
 
-    public override void Draw()
-    {
-        DrawOrigin();
-        EnsurePreviewTexture();
-        if (_previewTexture == null)
-        {
-            DrawBounds();
-            return;
-        }
-
-        using (Graphics.PushState())
-        {
-            Graphics.SetTransform(Transform);
-            Graphics.SetLayer(EditorLayer.Document);
-            Graphics.SetShader(EditorAssets.Shaders.Texture);
-            Graphics.SetTexture(_previewTexture);
-            Graphics.SetTextureFilter(Filter);
-            Graphics.SetColor(Color.White);
-            Graphics.Draw(Bounds);
-        }
-    }
-
-    public override bool DrawThumbnail()
-    {
-        EnsurePreviewTexture();
-        if (_previewTexture == null)
-            return false;
-
-        UI.Image(_previewTexture, ImageStyle.Center);
-        return true;
-    }
-
-    public override void InspectorUI()
-    {
-        if (EditorInspector.IsSectionCollapsed)
-            return;
-
-        using (EditorInspector.BeginProperty("Size"))
-            UI.Text($"{_imageSize.X} × {_imageSize.Y}");
-
-        using (EditorInspector.BeginProperty("Filter"))
-        {
-            UI.DropDown(WidgetIds.Filter, () =>
-            [
-                new PopupMenuItem
-                {
-                    Label = "Point",
-                    Handler = () => SetFilter(TextureFilter.Point)
-                },
-                new PopupMenuItem
-                {
-                    Label = "Linear",
-                    Handler = () => SetFilter(TextureFilter.Linear)
-                }
-            ], Filter.ToString());
-        }
-    }
-
     public override void Export(string outputPath, PropertySet meta)
     {
         LoadMetadata(meta);
@@ -157,7 +95,7 @@ public partial class TextureDocument : Document
         base.Dispose();
     }
 
-    private void SetFilter(TextureFilter filter)
+    internal void SetFilter(TextureFilter filter)
     {
         if (Filter == filter)
             return;
@@ -188,7 +126,7 @@ public partial class TextureDocument : Document
             return;
         }
 
-        var ppu = Math.Max(EditorApplication.Config.PixelsPerUnit, 1);
+        var ppu = Math.Max(Project.Config.PixelsPerUnit, 1);
         var width = (float)_imageSize.X / ppu;
         var height = (float)_imageSize.Y / ppu;
         Bounds = new Rect(-width * 0.5f, -height * 0.5f, width, height);

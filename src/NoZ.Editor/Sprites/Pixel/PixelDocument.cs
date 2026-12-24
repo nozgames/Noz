@@ -12,7 +12,7 @@ public partial class PixelDocument : SpriteDocument
     public const float MinBrushSize = 0.5f;
     public static readonly float MinBrushSizeSlider = MathF.Sqrt(MinBrushSize / MaxBrushSize);
 
-    protected override TextureFilter DefaultTextureFilter => TextureFilter.Point;    
+    protected internal override TextureFilter DefaultTextureFilter => TextureFilter.Point;    
 
     private Color32 _brushColor = Color32.Black;
     private float _brushSize = 1;
@@ -48,8 +48,6 @@ public partial class PixelDocument : SpriteDocument
     public float BrushHardness { get; set; } = 1f;
     public bool AlphaLock { get; set; }
     public string ActiveLayerName { get; set; } = "";
-
-    public override DocumentEditor CreateEditor() => new PixelEditor(this);
 
     public override Color32 GetPixelAt(System.Numerics.Vector2 worldPos)
     {
@@ -302,23 +300,5 @@ public partial class PixelDocument : SpriteDocument
         SelectionMask?.Dispose();
         SelectionMask = null;
         base.Dispose();
-    }
-
-    public override void InspectorUI()
-    {
-        base.InspectorUI();
-
-        using var section = Inspector.BeginSection("PIXEL");
-        if (Inspector.IsSectionCollapsed) return;
-
-        using (Inspector.BeginProperty("Animated"))
-        {
-            if (UI.Toggle(WidgetIds.AnimatedToggle, IsAnimated, EditorStyle.Inspector.Toggle))
-            {
-                Undo.Record(this);
-                IsAnimated = !IsAnimated;
-                MarkSpriteDirty();
-            }
-        }
     }
 }

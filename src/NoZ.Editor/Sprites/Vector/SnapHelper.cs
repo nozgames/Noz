@@ -47,7 +47,7 @@ static class SnapHelper
         if (Grid.IsPixelGridVisible)
         {
             snapType = SnapType.PixelGrid;
-            return Grid.SnapToPixelGrid(candidateDocLocal);
+            return PixelGrid.Snap(candidateDocLocal);
         }
 
         return candidateDocLocal;

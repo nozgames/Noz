@@ -48,11 +48,6 @@ internal partial class AnimationDocument : Document
 
     public override bool CanSave => true;
 
-    private static partial class WidgetIds
-    {
-        public static partial WidgetId AdditiveToggle { get; }
-    }
-
     public const int MaxFrames = 64;
     private const float BoundsPadding = 0.1f;
     private const float BoneWidth = 0.15f;
@@ -188,8 +183,6 @@ internal partial class AnimationDocument : Document
             Extensions = [Extension],
             Claims = path => !IsKdlClip(path),
             Factory = _ => new AnimationDocument(),
-            EditorFactory = doc => new AnimationEditor((AnimationDocument)doc),
-            Icon = () => EditorAssets.Sprites.AssetIconAnimation
         });
     }
 
@@ -523,40 +516,6 @@ internal partial class AnimationDocument : Document
             Flags &= ~AnimationFlags.Looping;        
     }
 
-    public int HitTestBones(
-        Matrix3x2 transform,
-        Vector2 position,
-        Span<int> bones,
-        int maxBones = NoZ.Skeleton.MaxBones)
-    {
-        if (Skeleton == null)
-            return 0;
-
-        var hitCount = 0;
-        for (var boneIndex = Skeleton.BoneCount - 1; boneIndex >= 0 && hitCount < maxBones; boneIndex--)
-        {
-            var bone = Skeleton.Bones[boneIndex];
-            var localToWorld = LocalToWorld[boneIndex] * transform;
-            var boneStart = Vector2.Transform(Vector2.Zero, localToWorld);
-            var boneEnd = Vector2.Transform(new Vector2(bone.Length, 0), localToWorld);
-
-            if (!Gizmos.HitTestBone(boneStart, boneEnd, position))
-                continue;
-
-            bones[hitCount++] = boneIndex;
-        }
-
-        return hitCount;
-    }
-
-    public int HitTestBone(Matrix3x2 transform, Vector2 position)
-    {
-        var bones = new int[1];
-        if (HitTestBones(transform, position, bones, 1) == 0)
-            return -1;
-        return bones[0];
-    }
-
     public override void Load()
     {
         FrameCount = 0;
@@ -832,24 +791,6 @@ internal partial class AnimationDocument : Document
         meta.SetBool("animation", "additive", IsAdditive);
     }
 
-    public override void InspectorUI()
-    {
-        base.InspectorUI();
-
-        using var section = Inspector.BeginSection("ANIMATION");
-        if (Inspector.IsSectionCollapsed) return;
-
-        using (Inspector.BeginProperty("Additive"))
-        {
-            var additive = UI.Toggle(WidgetIds.AdditiveToggle, IsAdditive, EditorStyle.Inspector.Toggle);
-            if (UI.WasChanged())
-            {
-                Undo.Record(this);
-                IsAdditive = additive;
-            }
-        }
-    }
-
     public override void Clone(Document source)
     {
         var src = (AnimationDocument)source;
@@ -903,66 +844,6 @@ internal partial class AnimationDocument : Document
     {
         UpdateSkeleton();
         RebuildLocalToWorld();
-    }
-
-    public override void Draw()
-    {
-        if (Skeleton == null)
-        {
-            DrawOrigin();
-            return;
-        }
-
-        using (Gizmos.PushState(EditorLayer.Document))
-        {
-            DrawBones();
-            DrawOrigin();
-            Graphics.SetSortGroup(0);
-            DrawSprites();
-        }
-    }
-
-    private void DrawBones()
-    {
-        if (Skeleton == null) return;
-
-        var transform = Transform;
-        Graphics.SetTransform(transform);
-        Graphics.SetSortGroup(1);
-        Gizmos.SetColor(EditorStyle.Skeleton.BoneColor);
-
-        for (var boneIndex = 0; boneIndex < Skeleton.BoneCount; boneIndex++)
-        {
-            ref readonly var b = ref Skeleton.Bones[boneIndex];
-            ref readonly var boneTransform = ref LocalToWorld[boneIndex];
-            var p0 = Vector2.Transform(Vector2.Zero, boneTransform);
-            var p1 = Vector2.Transform(new Vector2(b.Length, 0), boneTransform);
-            Gizmos.DrawBone(p0, p1);
-
-            if (!b.IsConnected && boneIndex > 0)
-            {
-                ref readonly var p = ref Skeleton.Bones[b.ParentIndex];
-                var pt = Vector2.Transform(new Vector2(p.Length, 0), LocalToWorld[b.ParentIndex]);
-                Gizmos.SetColor(EditorStyle.Skeleton.ParentLineColor);
-                Gizmos.DrawDashedLine(p0, pt);
-            }
-        }
-    }
-
-    public void DrawSprites()
-    {
-        if (Skeleton == null || Skeleton.IsDisposed) return;
-
-        using (Graphics.PushState())
-        {
-            Graphics.SetLayer(EditorLayer.Document);
-
-            for (var i = 0; i < Skeleton.Attachments.Count; i++)
-                Skeleton.Attachments[i].DrawSkinned(
-                    Skeleton.WorldToLocal.AsReadonlySpan().Slice(0, Skeleton.BoneCount),
-                    LocalToWorld.AsReadonlySpan().Slice(0, BoneCount),
-                    Transform);
-        }
     }
 
     public override void Play()

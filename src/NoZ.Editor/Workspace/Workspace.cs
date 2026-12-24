@@ -167,6 +167,12 @@ public static partial class Workspace
     public static Vector2 DragWorldPosition { get; private set; }
     public static WorkspaceState State { get; private set; } = WorkspaceState.Default;
 
+    static Workspace()
+    {
+        Undo.EditedDocument = () => State == WorkspaceState.Edit ? ActiveDocument : null;
+        Undo.Undone = () => ActiveEditor?.OnUndoRedo();
+    }
+
     private static bool IsIsolationActive => State == WorkspaceState.Edit && (ActiveEditor?.ForceIsolation == true || !_isolation);
     public static bool Isolation => _isolation;
     public static int SelectedCount { get; private set; }
@@ -356,8 +362,8 @@ public static partial class Workspace
             PopupMenuItem.Item("Sound", () => CreateNewDocument(SoundDocument.CreateNew(position: _popupWorldPosition)), level: 1, icon: EditorAssets.Sprites.AssetIconSound),
             PopupMenuItem.Item("Scene", () => CreateNewDocument(SceneDocument.CreateNew(position: _popupWorldPosition)), level: 1, icon: EditorAssets.Sprites.AssetIconSprite),
             ..(Project.GetDef(".palette") == null ? new[] { PopupMenuItem.Item("Palette", () => CreateNewDocument(PaletteDocument.CreateNew(position: _popupWorldPosition)), level: 1) } : []),
-            ..Project.DocumentDefs.Where(def => def.CreateNew != null).Select(def =>
-                PopupMenuItem.Item(def.Name, () => CreateNewDocument(def.CreateNew!(_popupWorldPosition)), level: 1, icon: def.Icon?.Invoke())),
+            ..Project.DocumentDefs.Select(def => (def.Name, View: DocumentView.Of(def.DocumentType))).Where(d => d.View.CreateNew != null).Select(d =>
+                PopupMenuItem.Item(d.Name, () => CreateNewDocument(d.View.CreateNew!(_popupWorldPosition)), level: 1, icon: d.View.Icon?.Invoke())),
             PopupMenuItem.Item("Gen Config", () => CreateNewDocument(GenerationConfig.CreateNew(position: _popupWorldPosition)), level: 1, icon: EditorAssets.Sprites.AssetIconGenstyle),
             PopupMenuItem.Separator(),
             PopupMenuItem.Submenu("Move to Collection", showChecked: true, showIcons: false),
@@ -656,7 +662,7 @@ public static partial class Workspace
             var newPos = doc.SavedPosition + delta;
             if (Input.IsSnapModifierDown(InputScope.All))
                 newPos = Grid.SnapToGrid(newPos);
-            doc.Position = Grid.SnapToPixelGrid(newPos);
+            doc.Position = PixelGrid.Snap(newPos);
         }
     }
 
@@ -1578,6 +1584,16 @@ public static partial class Workspace
         SelectedCount = 0;
     }
 
+    // Project.ChangeType, the new document selected when the old one was.
+    public static void ChangeType(Document doc, DocumentDef newDef)
+    {
+        var wasSelected = doc.IsSelected;
+        var changed = Project.ChangeType(doc, newDef);
+        if (changed == doc || (changed == null && !doc.IsDisposed)) return;
+        ClearSelection();
+        if (changed != null && wasSelected) SetSelected(changed, true);
+    }
+
     public static void SetSelected(Document doc, bool selected)
     {
         if (doc.IsSelected == selected)
@@ -1736,7 +1752,7 @@ public static partial class Workspace
 
     // Only a document with an editor enters edit mode (a font has none): the edit state without an
     // editor drew nothing (isolation hides the other documents) under the workspace's panels.
-    private static bool HasEditor(Document? doc) => doc?.Def is { } def && def.HasEditor(doc);
+    private static bool HasEditor(Document? doc) => doc != null && doc.View().HasEditor(doc);
 
     private static bool CanBeginEdit => SelectedCount == 1 && HasEditor(GetFirstSelected());
 
@@ -1807,7 +1823,7 @@ public static partial class Workspace
 
         _activeDocument = doc;
         var createStart = System.Diagnostics.Stopwatch.GetTimestamp();
-        _activeEditor = doc.Def.EditorFactory!(doc);
+        _activeEditor = doc.View().EditorFactory!(doc);
         EditEnteredAt = System.Diagnostics.Stopwatch.GetTimestamp();
         var createMs = System.Diagnostics.Stopwatch.GetElapsedTime(createStart, EditEnteredAt).TotalMilliseconds;
         if (createMs > 5) Log.Info(FormattableString.Invariant($"{doc.Name}: editor created in {createMs:0.0} ms"));
@@ -1904,7 +1920,7 @@ public static partial class Workspace
                         var targetDef = def;
                         items.Add(PopupMenuItem.Item(
                             def.Name,
-                            () => Project.ChangeType(selectedDoc, targetDef),
+                            () => ChangeType(selectedDoc, targetDef),
                             level: 1,
                             isChecked: () => selectedDoc.Def == targetDef));
                     }

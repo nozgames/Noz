@@ -610,8 +610,6 @@ public class VfxDocument : Document
             Name = "Vfx",
             Extensions = [Extension],
             Factory = _ => new VfxDocument(),
-            EditorFactory = doc => new VfxEditor((VfxDocument)doc),
-            Icon = () => EditorAssets.Sprites.AssetIconVfx
         });
     }
 
@@ -699,24 +697,10 @@ public class VfxDocument : Document
         }
     }
 
-    public override void Draw()
+    // Played on (or ended) once its effect has run out: every frame it is shown.
+    public void UpdatePlayback()
     {
-        if (!_playing || Emitters.Count == 0)
-        {
-            if (!IsEditing)
-            {
-                using (Graphics.PushState())
-                {
-                    Graphics.SetShader(EditorAssets.Shaders.Sprite);
-                    Graphics.SetLayer(EditorLayer.Document);
-                    Graphics.SetColor(Color.White);
-                    Graphics.Draw(EditorAssets.Sprites.AssetIconVfx);
-                }
-            }
-            return;
-        }
-
-        if (!VfxSystem.IsPlaying(_handle) && _vfx != null)
+        if (_playing && !VfxSystem.IsPlaying(_handle) && _vfx != null)
         {
             if (_editorLoop)
                 _handle = VfxSystem.Play(_vfx, PlayTransform, layer: EditorLayer.Document);

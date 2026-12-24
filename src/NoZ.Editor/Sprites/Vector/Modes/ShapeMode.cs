@@ -44,7 +44,7 @@ public class ShapeMode : EditorMode<VectorSpriteEditor>
         var mouseLocal = Vector2.Transform(Workspace.MouseWorldPosition, invTransform);
 
         if (Input.IsCtrlDown(InputScope.All))
-            mouseLocal = Grid.SnapToPixelGrid(mouseLocal);
+            mouseLocal = PixelGrid.Snap(mouseLocal);
 
         if (!_isDragging && Input.WasButtonPressed(InputCode.MouseLeft, InputScope.All))
         {

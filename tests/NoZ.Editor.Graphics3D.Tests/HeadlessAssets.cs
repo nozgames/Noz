@@ -18,5 +18,6 @@ internal static class HeadlessAssets
     {
         if (Asset.GetDef(AssetType.Texture) == null)
             typeof(Application).GetMethod("RegisterAssetTypes", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, null);
+        Graphics3DModule.RegisterAssetTypes();
     }
 }

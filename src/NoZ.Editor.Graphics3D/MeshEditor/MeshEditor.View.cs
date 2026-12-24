@@ -243,7 +243,7 @@ internal sealed partial class MeshEditor
         var target = to ?? _modes.Return;
         // A kit's surface is its parts' (MeshEditor.KitBody.cs): the body or the active part is
         // edited, the kit stays in View; the body edited in a kit leaves the kit's modes to it.
-        if (IsKit && MeshKitPart.EditsSurface(target))
+        if (IsKit && MeshEditorModes.EditsSurface(target))
         {
             KitEditPart(target, to == null ? null : EnterAction(target));
             return false;

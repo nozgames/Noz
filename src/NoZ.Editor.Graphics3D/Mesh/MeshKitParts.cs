@@ -393,21 +393,9 @@ public static class MeshKitPart
         return IsPart(active, out _) ? TabAction.EditPart : TabAction.OpenPart;
     }
 
-    // ---- editing a part's surface ----
-
-    // The modes that edit a surface (a kit has none of its own).
-    public static bool EditsSurface(MeshEditorMode mode) =>
-        mode is MeshEditorMode.Select or MeshEditorMode.UVPaint or MeshEditorMode.WeightPaint;
-
     // The part a surface mode asked of a kit edits: the active item or prop, else the body.
     public static string EditTarget(string? active) =>
         active != null && (IsItem(active, out _) || IsProp(active, out _)) ? active : Body;
-
-    public enum BodyEditAction { Stay, BackToKit }
-
-    // A mode asked while the kit's body is edited in it: the surface modes stay on the body,
-    // View and the kit's own modes (Animate, Ragdoll) go back to the kit (in that mode).
-    public static BodyEditAction FromBodyEdit(MeshEditorMode mode) => EditsSurface(mode) ? BodyEditAction.Stay : BodyEditAction.BackToKit;
 }
 
 // The parts of one kit, or the props of a mesh that holds some, hidden in the editor (see the
@@ -417,9 +405,7 @@ public sealed class MeshKitHidden
     public const string SettingsGroup = "mesh_kit_hidden";
 
     private static readonly Dictionary<string, MeshKitHidden> _kits = new(StringComparer.OrdinalIgnoreCase);
-    private static bool _registered;
-
-    // Set by the editor: a change is written at once (UserSettings.Save); null in tests.
+    // Set by the editor: a change is written at once (MeshKitHiddenSettings); null in tests.
     public static Action? Changed { get; set; }
     // Set by the editor: the props hidden of this mesh (its document's name) changed.
     public static Action<string>? PropsChanged { get; set; }
@@ -510,23 +496,6 @@ public sealed class MeshKitHidden
     public override string ToString() => _parts.Count == 0 ? "none" : string.Join(" ", _parts);
 
     // ---- kept per user (`.noz/project.cfg`) ----
-
-    public static void RegisterSettings()
-    {
-        if (_registered) return;
-        _registered = true;
-        UserSettings.Register(LoadSettings, SaveSettings);
-        Changed = SaveNow;
-        PropsChanged = MeshDocument.InvalidatePreviewOf;
-    }
-
-    // A change is written at once (a crash keeps it), as the live capture's settings are.
-    private static void SaveNow()
-    {
-        if (string.IsNullOrEmpty(Project.Path)) return;
-        try { UserSettings.Save(); }
-        catch (Exception e) { Log.Warning("kit parts: hidden parts not saved: " + e.Message); }
-    }
 
     public static void LoadSettings(PropertySet props)
     {

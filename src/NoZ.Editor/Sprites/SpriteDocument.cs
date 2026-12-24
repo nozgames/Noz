@@ -21,18 +21,6 @@ public abstract partial class SpriteDocument : Document, ISkeletonAttachment
     public const string Extension = ".sprite";
     public const float DefaultFrameRate = 12f;
 
-    protected static partial class WidgetIds
-    {
-        public static partial WidgetId PixelsPerUnit { get; }
-        public static partial WidgetId FilterDropDown { get; }
-        public static partial WidgetId SkeletonDropDown { get; }
-        public static partial WidgetId BoneDropDown { get; }
-        public static partial WidgetId ShowInSkeleton { get; }
-        public static partial WidgetId ConstraintDropDown { get; }
-        public static partial WidgetId SortOrder { get; }
-        public static partial WidgetId AnimatedToggle { get; }
-    }
-
     public string? BoneName;
     private string? _sortOrderId;
     private Sprite? _sprite;
@@ -89,9 +77,9 @@ public abstract partial class SpriteDocument : Document, ISkeletonAttachment
     public int? PixelsPerUnitOverride { get; set; }
     public TextureFilter? TextureFilterOverride { get; set; }
 
-    protected virtual TextureFilter DefaultTextureFilter => TextureFilter.Linear;
+    protected internal virtual TextureFilter DefaultTextureFilter => TextureFilter.Linear;
 
-    public virtual int PixelsPerUnit => PixelsPerUnitOverride ?? EditorApplication.Config.PixelsPerUnit;
+    public virtual int PixelsPerUnit => PixelsPerUnitOverride ?? Project.Config.PixelsPerUnit;
     public virtual TextureFilter TextureFilter => TextureFilterOverride ?? DefaultTextureFilter;
 
     public bool IsAnimated { get; set; }
@@ -215,8 +203,6 @@ public abstract partial class SpriteDocument : Document, ISkeletonAttachment
     internal virtual bool RasterizesOnAnyThread => false;
     protected abstract void CloneContent(SpriteDocument source);
 
-    public abstract DocumentEditor CreateEditor();
-
     public int GetFrameAtTimeSlot(int timeSlot)
     {
         if (!IsAnimated || Root.Children.Count == 0) return 0;
@@ -247,14 +233,6 @@ public abstract partial class SpriteDocument : Document, ISkeletonAttachment
 
     public bool ShouldShowInSkeleton(SkeletonDocument skeleton) => ShowInSkeleton && Skeleton.Value == skeleton;
 
-    public void DrawSkinned(
-        ReadOnlySpan<Matrix3x2> bindPose,
-        ReadOnlySpan<Matrix3x2> animatedPose,
-        in Matrix3x2 baseTransform)
-    {
-        DrawSprite(bindPose, animatedPose, baseTransform);
-    }
-
     public static void RegisterDef()
     {
         DocumentDef<SpriteDocument>.Register(new DocumentDef
@@ -262,9 +240,7 @@ public abstract partial class SpriteDocument : Document, ISkeletonAttachment
             Type = AssetType.Sprite,
             Name = "Sprite",
             Extensions = [Extension],
-            Factory = CreateFromFile,
-            EditorFactory = doc => ((SpriteDocument)doc)!.CreateEditor(),
-            Icon = () => EditorAssets.Sprites.AssetIconSprite
+            Factory = CreateFromFile
         });
 
         DocumentDef<ImageSpriteDocument>.Register(new DocumentDef
@@ -272,8 +248,7 @@ public abstract partial class SpriteDocument : Document, ISkeletonAttachment
             Type = AssetType.Sprite,
             Name = "Image",
             Extensions = [".png", ".jpg", ".jpeg", ".tga", ".webp", ".bmp"],
-            Factory = _ => new ImageSpriteDocument(),
-            Icon = () => EditorAssets.Sprites.AssetIconSprite
+            Factory = _ => new ImageSpriteDocument()
         });
 
         DocumentDef<PixelDocument>.Register(new DocumentDef
@@ -281,9 +256,7 @@ public abstract partial class SpriteDocument : Document, ISkeletonAttachment
             Type = AssetType.Sprite,
             Name = "PixelSprite",
             Extensions = [PixelDocument.BinaryExtension],
-            Factory = _ => new PixelDocument(),
-            EditorFactory = doc => ((SpriteDocument)doc)!.CreateEditor(),
-            Icon = () => EditorAssets.Sprites.AssetIconSprite
+            Factory = _ => new PixelDocument()
         });
     }
 
@@ -330,7 +303,7 @@ public abstract partial class SpriteDocument : Document, ISkeletonAttachment
     protected void ResolveSortOrder()
     {
         SortOrder = 0;
-        if (EditorApplication.Config != null && EditorApplication.Config.TryGetSortOrder(_sortOrderId, out var def))
+        if (Project.Config != null && Project.Config.TryGetSortOrder(_sortOrderId, out var def))
             SortOrder = def.SortOrder;
     }
 
@@ -375,7 +348,7 @@ public abstract partial class SpriteDocument : Document, ISkeletonAttachment
 
     private void ClampToMaxSpriteSize()
     {
-        var maxSize = EditorApplication.Config.AtlasSize - EditorApplication.Config.AtlasPadding * 2;
+        var maxSize = Project.Config.AtlasSize - Project.Config.AtlasPadding * 2;
         var width = RasterBounds.Width;
         var height = RasterBounds.Height;
 
@@ -392,134 +365,13 @@ public abstract partial class SpriteDocument : Document, ISkeletonAttachment
             clampedHeight);
     }
 
-    public override void Draw()
-    {
-        DrawOrigin();
-
-        if (Sprite != null)
-            DrawSprite();
-        else
-            DrawBounds();
-    }
-
-    public override bool DrawThumbnail()
-    {
-        if (Sprite != null)
-        {
-            UI.Image(Sprite, ImageStyle.Center);
-            return true;
-        }
-
-        return false;
-    }
-
-    protected static Texture CreateTextureFromImage(SixLabors.ImageSharp.Image<Rgba32> image, string name)
+    protected internal static Texture CreateTextureFromImage(SixLabors.ImageSharp.Image<Rgba32> image, string name)
     {
         var w = image.Width;
         var h = image.Height;
         var data = new byte[w * h * 4];
         image.CopyPixelDataTo(data);
         return Texture.Create(w, h, data, TextureFormat.RGBA8, TextureFilter.Linear, name);
-    }
-
-    protected void DrawTexturedRect(Texture texture, Rect bounds, Color color, Rect? uv = null)
-    {
-        using (Graphics.PushState())
-        {
-            Graphics.SetTransform(Transform);
-            Graphics.SetTexture(texture);
-            Graphics.SetShader(EditorAssets.Shaders.Texture);
-            Graphics.SetTextureFilter(TextureFilter);
-            Graphics.SetColor(color);
-            if (uv.HasValue)
-                Graphics.Draw(bounds, uv.Value, order: SortOrder);
-            else
-                Graphics.Draw(bounds, order: SortOrder);
-        }
-    }
-
-    public void DrawSprite(in Vector2 offset = default, float alpha = 1.0f, int frame = 0)
-    {
-        var sprite = Sprite;
-        if (sprite == null) return;
-
-        using (Graphics.PushState())
-        {
-            Graphics.SetTextureFilter(TextureFilter);
-            Graphics.SetShader(EditorAssets.Shaders.Sprite);
-            Graphics.SetColor(Color.White.WithAlpha(alpha * Workspace.XrayAlpha));
-            if (offset != default)
-                Graphics.SetTransform(Matrix3x2.CreateTranslation(offset) * Graphics.Transform);
-            Graphics.Draw(sprite, SortOrder, frame: frame);
-        }
-    }
-
-    public void DrawSprite(ReadOnlySpan<Matrix3x2> bindPose, ReadOnlySpan<Matrix3x2> animatedPose, in Matrix3x2 baseTransform, int frame = 0, Color? tint = null)
-    {
-        if (IsMultiSprite)
-        {
-            foreach (var part in GetExportParts())
-            {
-                var atlasPart = new SpriteAtlasPart(part.Group, part.Group == null);
-                var spritePart = GetPartSprite(atlasPart, part.AssetName);
-                if (spritePart == null)
-                    continue;
-
-                var boneIndex = part.Group != null ? ResolveGroupBone(part.Group) : BoneIndex;
-                var sortOrder = part.Group != null ? ResolveGroupSortOrder(part.Group) : SortOrder;
-                DrawSkinnedSprite(
-                    spritePart,
-                    boneIndex,
-                    sortOrder,
-                    bindPose,
-                    animatedPose,
-                    baseTransform,
-                    frame,
-                    tint);
-            }
-            return;
-        }
-
-        var sprite = Sprite;
-        if (sprite == null)
-        {
-            Log.Info($"[SKEL DEBUG] '{Name}': Sprite is null");
-            return;
-        }
-
-        DrawSkinnedSprite(
-            sprite,
-            BoneIndex,
-            SortOrder,
-            bindPose,
-            animatedPose,
-            baseTransform,
-            frame,
-            tint);
-    }
-
-    private void DrawSkinnedSprite(
-        Sprite sprite,
-        int boneIndex,
-        byte sortOrder,
-        ReadOnlySpan<Matrix3x2> bindPose,
-        ReadOnlySpan<Matrix3x2> animatedPose,
-        in Matrix3x2 baseTransform,
-        int frame,
-        Color? tint)
-    {
-        using var _ = Graphics.PushState();
-        Graphics.SetShader(EditorAssets.Shaders.Sprite);
-        Graphics.SetColor(tint ?? Color.White);
-
-        var transform = boneIndex >= 0 &&
-                        boneIndex < bindPose.Length &&
-                        boneIndex < animatedPose.Length
-            ? bindPose[boneIndex] * animatedPose[boneIndex] * baseTransform
-            : baseTransform;
-        Graphics.SetTextureFilter(TextureFilter);
-        Graphics.SetTransform(transform);
-        Graphics.Draw(sprite, sortOrder, frame: frame);
     }
 
     public override void Clone(Document source)
@@ -608,185 +460,6 @@ public abstract partial class SpriteDocument : Document, ISkeletonAttachment
 
     protected virtual void SaveContentMetadata(PropertySet meta) { }
 
-    public override void InspectorUI()
-    {
-        if (Inspector.IsSectionCollapsed)
-            return;
-
-        using (Inspector.BeginProperty("Pixels Per Unit"))
-        {
-            var current = PixelsPerUnitOverride ?? EditorApplication.Config.PixelsPerUnit;
-            var label = PixelsPerUnitOverride.HasValue
-                ? $"{current}"
-                : $"{current} (Default)";
-            UI.DropDown(WidgetIds.PixelsPerUnit, () =>
-            [
-                ..new[] { 8, 16, 32, 64, 128, 256 }.Select(v => new PopupMenuItem
-                {
-                    Label = v == EditorApplication.Config.PixelsPerUnit ? $"{v} (Default)" : $"{v}",
-                    Handler = () =>
-                    {
-                        Undo.Record(this);
-                        PixelsPerUnitOverride = v == EditorApplication.Config.PixelsPerUnit ? null : v;
-                        UpdateBounds();
-                        AtlasManager.UpdateSource(this);
-                        AssetManifest.IsModified = true;
-                    }
-                })
-            ], label);
-        }
-
-        using (Inspector.BeginProperty("Filter"))
-        {
-            var current = TextureFilterOverride ?? DefaultTextureFilter;
-            var filterLabel = TextureFilterOverride.HasValue
-                ? $"{current}"
-                : $"{current} (Default)";
-            UI.DropDown(WidgetIds.FilterDropDown, () =>
-            [
-                new PopupMenuItem
-                {
-                    Label = DefaultTextureFilter == TextureFilter.Point ? "Point (Default)" : "Point",
-                    Handler = () =>
-                    {
-                        Undo.Record(this);
-                        TextureFilterOverride = DefaultTextureFilter == TextureFilter.Point ? null : TextureFilter.Point;
-                        MarkSpriteDirty();
-                        AssetManifest.IsModified = true;
-                    }
-                },
-                new PopupMenuItem
-                {
-                    Label = DefaultTextureFilter == TextureFilter.Linear ? "Linear (Default)" : "Linear",
-                    Handler = () =>
-                    {
-                        Undo.Record(this);
-                        TextureFilterOverride = DefaultTextureFilter == TextureFilter.Linear ? null : TextureFilter.Linear;
-                        MarkSpriteDirty();
-                        AssetManifest.IsModified = true;
-                    }
-                }
-            ], filterLabel);
-        }
-
-        using (Inspector.BeginProperty("Size"))
-        {
-            var sizes = EditorApplication.Config.SpriteSizes;
-            var constraintLabel = "Auto";
-            if (ConstrainedSize.HasValue)
-                for (int i = 0; i < sizes.Length; i++)
-                    if (ConstrainedSize.Value == sizes[i].Size)
-                    {
-                        constraintLabel = sizes[i].Label;
-                        break;
-                    }
-
-            UI.DropDown(WidgetIds.ConstraintDropDown, () =>
-            [
-                ..EditorApplication.Config.SpriteSizes.Select(s =>
-                    new PopupMenuItem { Label = s.Label, Handler = () =>
-                    {
-                        Undo.Record(this);
-                        ConstrainedSize = s.Size;
-                        UpdateBounds();
-                        AtlasManager.UpdateSource(this);
-                        AssetManifest.IsModified = true;
-                    }}),
-                new PopupMenuItem { Label = "Auto", Handler = () =>
-                {
-                    Undo.Record(this);
-                    ConstrainedSize = null;
-                    UpdateBounds();
-                    AtlasManager.UpdateSource(this);
-                    AssetManifest.IsModified = true;
-                }}
-            ], constraintLabel, EditorAssets.Sprites.IconConstraint);
-        }
-
-        using (Inspector.BeginProperty("Sort Order"))
-        {
-            EditorUI.SortOrderDropDown(WidgetIds.SortOrder, SortOrderId, id =>
-            {
-                Undo.Record(this);
-                SortOrderId = id;
-                AssetManifest.IsModified = true;
-            });
-        }
-
-        using (Inspector.BeginProperty("Skeleton"))
-        {
-            var skeleton = EditorUI.SkeletonField(WidgetIds.SkeletonDropDown, Skeleton.Value);
-            if (UI.WasChanged())
-            {
-                Undo.Record(this);
-                if (skeleton != null)
-                {
-                    Skeleton = skeleton;
-                    skeleton.UpdateSprites();
-                }
-                else
-                {
-                    var old = Skeleton.Value;
-                    Skeleton.Clear();
-                    BoneName = null;
-                    old?.UpdateSprites();
-                }
-            }
-        }
-
-        if (Skeleton.IsResolved)
-        {
-            using (Inspector.BeginProperty("Bone"))
-            {
-                var skeleton = Skeleton.Value!;
-                var boneLabel = BoneName ?? "None";
-
-                UI.DropDown(WidgetIds.BoneDropDown, () =>
-                {
-                    var boneItems = new List<PopupMenuItem>();
-                    for (var i = 0; i < skeleton.BoneCount; i++)
-                    {
-                        var boneName = skeleton.Bones[i].Name;
-                        boneItems.Add(new PopupMenuItem
-                        {
-                            Label = boneName,
-                            Handler = () =>
-                            {
-                                Undo.Record(this);
-                                BoneName = boneName;
-                                ResolveBone();
-                                Skeleton.Value?.UpdateSprites();
-                            }
-                        });
-                    }
-                    boneItems.Add(new PopupMenuItem
-                    {
-                        Label = "None",
-                        Handler = () =>
-                        {
-                            Undo.Record(this);
-                            BoneName = null;
-                            ResolveBone();
-                            Skeleton.Value?.UpdateSprites();
-                        }
-                    });
-                    return [.. boneItems];
-                }, boneLabel, EditorAssets.Sprites.IconBone);
-            }
-
-            using (Inspector.BeginProperty("Show In Skeleton"))
-            {
-                var showInSkeleton = UI.Toggle(WidgetIds.ShowInSkeleton, ShowInSkeleton, EditorStyle.Inspector.Toggle);
-                if (UI.WasChanged())
-                {
-                    Undo.Record(this);
-                    ShowInSkeleton = showInSkeleton;
-                    Skeleton.Value?.UpdateSprites();
-                }
-            }
-        }
-    }
-
     public override void PostLoad()
     {
         Skeleton.Resolve();
@@ -805,7 +478,7 @@ public abstract partial class SpriteDocument : Document, ISkeletonAttachment
         _sprite = CreateEditorSprite(Name, rects, layer);
     }
 
-    private Sprite? GetPartSprite(SpriteAtlasPart atlasPart, string assetName)
+    internal Sprite? GetPartSprite(SpriteAtlasPart atlasPart, string assetName)
     {
         if (_partSprites.TryGetValue(atlasPart, out var sprite))
             return sprite;
@@ -821,8 +494,8 @@ public abstract partial class SpriteDocument : Document, ISkeletonAttachment
     private Sprite CreateEditorSprite(string name, AtlasSpriteRect[] rects, ushort layer)
     {
         var atlasAsset = ShouldExport ? AtlasManager.GameAtlas : AtlasManager.EditorAtlas;
-        var atlasSize = (float)EditorApplication.Config.AtlasSize;
-        var padding = EditorApplication.Config.AtlasPadding;
+        var atlasSize = (float)Project.Config.AtlasSize;
+        var padding = Project.Config.AtlasPadding;
 
         var totalSlots = TotalTimeSlots;
         var frames = new NoZ.SpriteFrame[totalSlots];
@@ -887,7 +560,7 @@ public abstract partial class SpriteDocument : Document, ISkeletonAttachment
 
     public Vector2Int GetFrameAtlasSize(ushort timeSlot)
     {
-        var padding2 = EditorApplication.Config.AtlasPadding * 2;
+        var padding2 = Project.Config.AtlasPadding * 2;
         return new(RasterBounds.Size.X + padding2, RasterBounds.Size.Y + padding2);
     }
 

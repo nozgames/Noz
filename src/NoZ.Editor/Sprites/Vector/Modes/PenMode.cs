@@ -100,7 +100,7 @@ public class PenMode : EditorMode<VectorSpriteEditor>
         if (!_hoveringFirstPoint && !_hoveringExistingAnchor && !_hoveringSegment && Input.IsSnapModifierDown(InputScope.All))
         {
             _snappingToGrid = true;
-            _gridSnapPosition = Grid.SnapToPixelGrid(mouseLocal);
+            _gridSnapPosition = PixelGrid.Snap(mouseLocal);
         }
     }
 

@@ -58,7 +58,7 @@ public static class MeshNormals
     private static bool? _forceFlat;
     public static bool ForceFlat
     {
-        get => _forceFlat ?? EditorApplication.Config?.FlatNormals ?? false;
+        get => _forceFlat ?? Project.Config?.FlatNormals ?? false;
         set => _forceFlat = value;
     }
 

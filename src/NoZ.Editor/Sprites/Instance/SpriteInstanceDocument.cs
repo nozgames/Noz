@@ -10,14 +10,6 @@ public partial class SpriteInstanceDocument : Document
 {
     public const string Extension = ".instance";
 
-    private static partial class WidgetIds
-    {
-        public static partial WidgetId SourceField { get; }
-        public static partial WidgetId FlipXToggle { get; }
-        public static partial WidgetId FlipYToggle { get; }
-        public static partial WidgetId RotationDropDown { get; }
-    }
-
     public DocumentRef<SpriteDocument> Source;
     public bool FlipX { get; set; }
     public bool FlipY { get; set; }
@@ -39,8 +31,7 @@ public partial class SpriteInstanceDocument : Document
             Type = AssetType.Sprite,
             Name = "SpriteInstance",
             Extensions = [Extension],
-            Factory = _ => new SpriteInstanceDocument(),
-            Icon = () => EditorAssets.Sprites.AssetIconSprite
+            Factory = _ => new SpriteInstanceDocument()
         });
     }
 
@@ -129,42 +120,9 @@ public partial class SpriteInstanceDocument : Document
         set { }
     }
 
-    private Matrix3x2 LocalTransform =>
+    internal Matrix3x2 LocalTransform =>
         Matrix3x2.CreateScale(FlipX ? -1f : 1f, FlipY ? -1f : 1f)
         * Matrix3x2.CreateRotation(_rotation * MathF.PI / 180f);
-
-    public override void Draw()
-    {
-        DrawOrigin();
-
-        var srcDoc = Source.Value;
-        var srcSprite = srcDoc?.Sprite;
-        if (srcSprite == null)
-        {
-            DrawBounds();
-            return;
-        }
-
-        using (Graphics.PushState())
-        {
-            Graphics.SetTextureFilter(srcDoc!.TextureFilter);
-            Graphics.SetShader(EditorAssets.Shaders.Sprite);
-            Graphics.SetColor(Color.White.WithAlpha(Workspace.XrayAlpha));
-
-            Graphics.SetTransform(LocalTransform * Graphics.Transform);
-            Graphics.Draw(srcSprite, order: 0);
-        }
-    }
-
-    public override bool DrawThumbnail()
-    {
-        var srcSprite = Source.Value?.Sprite;
-        if (srcSprite == null)
-            return false;
-
-        UI.Image(srcSprite, ImageStyle.Center);
-        return true;
-    }
 
     public override void GetReferences(List<Document> references)
     {
@@ -186,55 +144,6 @@ public partial class SpriteInstanceDocument : Document
         FlipX = src.FlipX;
         FlipY = src.FlipY;
         _rotation = src._rotation;
-    }
-
-    public override void InspectorUI()
-    {
-        if (Inspector.IsSectionCollapsed) return;
-
-        using (Inspector.BeginProperty("Source"))
-        {
-            var newRef = EditorUI.SpriteField(WidgetIds.SourceField, Source);
-            if (newRef.Value != Source.Value)
-            {
-                Undo.Record(this);
-                Source = newRef;
-            }
-        }
-
-        using (Inspector.BeginProperty("Flip X"))
-        {
-            if (UI.Toggle(WidgetIds.FlipXToggle, FlipX, EditorStyle.Inspector.Toggle))
-            {
-                Undo.Record(this);
-                FlipX = !FlipX;
-            }
-        }
-
-        using (Inspector.BeginProperty("Flip Y"))
-        {
-            if (UI.Toggle(WidgetIds.FlipYToggle, FlipY, EditorStyle.Inspector.Toggle))
-            {
-                Undo.Record(this);
-                FlipY = !FlipY;
-            }
-        }
-
-        using (Inspector.BeginProperty("Rotation"))
-        {
-            UI.DropDown(WidgetIds.RotationDropDown, () =>
-            [
-                ..new[] { 0, 90, 180, 270 }.Select(deg => new PopupMenuItem
-                {
-                    Label = $"{deg}°",
-                    Handler = () =>
-                    {
-                        Undo.Record(this);
-                        _rotation = deg;
-                    }
-                })
-            ], $"{_rotation}°");
-        }
     }
 
     private static int NormalizeRotation(int value)

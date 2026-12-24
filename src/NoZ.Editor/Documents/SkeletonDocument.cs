@@ -117,8 +117,6 @@ public class SkeletonDocument : Document
             Name = "Skeleton",
             Extensions = [Extension],
             Factory = _ => new SkeletonDocument(),
-            EditorFactory = doc => new SkeletonEditor((SkeletonDocument)doc),
-            Icon = () => EditorAssets.Sprites.IconBone
         });
     }
 
@@ -462,112 +460,6 @@ public class SkeletonDocument : Document
         return -1;
     }
 
-    public int HitTestBones(Matrix3x2 transform, Vector2 position, Span<int> bones)
-    {
-        var hitCount = 0;
-        for (var boneIndex = BoneCount - 1; boneIndex >= 0 && hitCount < bones.Length; boneIndex--)
-        {
-            var b = Bones[boneIndex];
-            var localToWorld = LocalToWorld[boneIndex] * transform;
-            var boneStart = Vector2.Transform(Vector2.Zero, localToWorld);
-            var boneEnd = Vector2.Transform(new Vector2(b.Length, 0), localToWorld);
-
-            if (!Gizmos.HitTestBone(boneStart, boneEnd, position))
-                continue;
-
-            bones[hitCount++] = boneIndex;
-        }
-
-        return hitCount;
-    }
-
-    public int HitTestBone(Matrix3x2 transform, Vector2 position, bool cycle = false)
-    {
-        Span<int> bones = stackalloc int[Skeleton.MaxBones];
-        var boneCount = HitTestBones(transform, position, bones);
-        if (boneCount == 0)
-            return -1;
-
-        // Return topmost bone (first in list since we iterate in reverse order)
-        if (!cycle)
-            return bones[0];
-
-        // Find the first selected bone and cycle to the next one
-        for (var i = 0; i < boneCount; i++)
-        {
-            if (!Bones[bones[i]].IsSelected)
-                continue;
-
-            // Return the next bone in the list (wrap around)
-            return bones[(i + 1) % boneCount];
-        }
-
-        // No selected bone found, return topmost
-        return bones[0];
-    }
-
-    public int HitTestBone(Vector2 worldPos, bool cycle = false)
-    {
-        return HitTestBone(Matrix3x2.CreateTranslation(Position), worldPos, cycle);
-    }
-
-    public BoneHitResult HitTestJoints(Vector2 worldPos, bool cycle = false)
-    {
-        Span<BoneHitResult> hits = stackalloc BoneHitResult[Skeleton.MaxBones * 3];
-        var hitCount = 0;
-
-        // Joints take priority over bone bodies: collect all joint hits first,
-        // and only fall through to body hits if no joint was hit anywhere.
-        for (var boneIndex = BoneCount - 1; boneIndex >= 0; boneIndex--)
-        {
-            var bone = Bones[boneIndex];
-            var headPos = bone.HeadWorld + Position;
-            var tailPos = bone.TailWorld + Position;
-
-            if (Gizmos.HitTestJoint(headPos, worldPos))
-                hits[hitCount++] = new BoneHitResult { BoneIndex = boneIndex, HitType = BoneHitType.Head };
-
-            if (Gizmos.HitTestJoint(tailPos, worldPos))
-                hits[hitCount++] = new BoneHitResult { BoneIndex = boneIndex, HitType = BoneHitType.Tail };
-        }
-
-        if (hitCount == 0)
-        {
-            for (var boneIndex = BoneCount - 1; boneIndex >= 0; boneIndex--)
-            {
-                var bone = Bones[boneIndex];
-                var headPos = bone.HeadWorld + Position;
-                var tailPos = bone.TailWorld + Position;
-
-                if (Gizmos.HitTestBone(headPos, tailPos, worldPos))
-                    hits[hitCount++] = new BoneHitResult { BoneIndex = boneIndex, HitType = BoneHitType.Bone };
-            }
-        }
-
-        if (hitCount == 0)
-            return new BoneHitResult { BoneIndex = -1, HitType = BoneHitType.None };
-
-        if (!cycle)
-            return hits[0];
-
-        for (var i = 0; i < hitCount; i++)
-        {
-            var hit = hits[i];
-            var isSelected = hit.HitType switch
-            {
-                BoneHitType.Head => Bones[hit.BoneIndex].IsHeadSelected,
-                BoneHitType.Tail => Bones[hit.BoneIndex].IsTailSelected,
-                BoneHitType.Bone => Bones[hit.BoneIndex].IsFullySelected,
-                _ => false
-            };
-
-            if (isSelected)
-                return hits[(i + 1) % hitCount];
-        }
-
-        return hits[0];
-    }
-
     public float DistanceToEnvelope(int boneIndex, Vector2 worldPoint)
     {
         var bone = Bones[boneIndex];
@@ -790,47 +682,6 @@ public class SkeletonDocument : Document
         }
 
         return -1;
-    }
-
-    public override void Draw()
-    {
-        DrawOrigin();
-
-        using (Gizmos.PushState(EditorLayer.DocumentEditor))
-        {
-            Graphics.SetTransform(Transform);
-
-            for (var boneIndex = 0; boneIndex < BoneCount; boneIndex++)
-            {
-                ref readonly var b = ref Bones[boneIndex];
-                if (b.ParentIndex >= 0 && !b.IsConnected)
-                {
-                    ref readonly var p = ref Bones[b.ParentIndex];
-                    Graphics.SetSortGroup(1);
-                    Gizmos.SetColor(EditorStyle.Skeleton.ParentLineColor);
-                    Gizmos.DrawDashedLine(b.HeadWorld, p.TailWorld, order: 1);
-                }
-
-                Gizmos.DrawBoneAndJoints(this, boneIndex);
-            }
-        }
-
-        DrawSprites();
-    }
-
-    public void DrawSprites()
-    {
-        using (Graphics.PushState())
-        {
-            Graphics.SetLayer(EditorLayer.Document);
-            Graphics.SetSortGroup(0);
-
-            for (var i = 0; i < Attachments.Count; i++)
-                Attachments[i].DrawSkinned(
-                    WorldToLocal.AsReadonlySpan().Slice(0, BoneCount),
-                    LocalToWorld.AsReadonlySpan().Slice(0, BoneCount),
-                    Transform);
-        }
     }
 
     public override void Export(string outputPath, PropertySet meta)

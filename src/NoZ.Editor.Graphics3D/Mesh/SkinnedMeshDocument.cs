@@ -9,7 +9,7 @@
 //  (texture = false: none).
 //
 //  The workspace's thumbnail and statistics are the static import of the rest pose (MeshDocument),
-//  on the palette and seen from the front (ThumbnailView.Character).
+//  on the palette, seen from the front.
 //  Rig problems are diagnostics as the mesh's are; a rig that can't be built (a parent cycle, an
 //  unknown parent, too many bones) or a ragdoll error (RigImporter.BuildRagdoll) fails the
 //  export with its file(line,col).
@@ -36,11 +36,6 @@ namespace NoZ.Editor.Graphics3D;
 
 public sealed partial class SkinnedMeshDocument : MeshDocument
 {
-    private static partial class WidgetIds
-    {
-        public static partial WidgetId NewVariant { get; }
-    }
-
     public static new void RegisterDef()
     {
         DocumentDef<SkinnedMeshDocument>.Register(new DocumentDef
@@ -52,10 +47,7 @@ public sealed partial class SkinnedMeshDocument : MeshDocument
             Factory = _ => new SkinnedMeshDocument(),
             Claims = HasBones,
             Prefetch = MeshFile.Prefetch,
-            EditorFactory = document => new MeshEditor((MeshDocument)document),
-            Icon = () => EditorAssets.Sprites.AssetIconMesh,
         });
-        SkinnedCompare.RegisterVerb();
     }
 
     // Whether a .mesh has a top-level `bones` node, or is a variant (`parent`: its parent's
@@ -113,8 +105,6 @@ public sealed partial class SkinnedMeshDocument : MeshDocument
             return newest;
         }
     }
-
-    protected override ThumbnailView ThumbnailView => ThumbnailView.Character;
 
     // The static import (MeshDocument.ImportFile: a consumer's) adds what the rig says.
     protected override void AddImportDiagnostics(MeshFile mesh, List<MeshDiagnostic> diagnostics)
@@ -181,75 +171,6 @@ public sealed partial class SkinnedMeshDocument : MeshDocument
             string.Join(", ", clips.Select(c => $"{c.Name} ({c.FrameCount} frames, {c.RootSpeed:0.###} m/s)")));
     }
 
-    // The DETAILS a rigged mesh adds in the mesh editor (its outliner has the bones, clips,
-    // props and the parent): its weights; a variant's overrides, or New variant.
-    protected override void DetailsInspectorRowsUI()
-    {
-        var style = EditorStyle.Text.Primary;
-        var rig = Rig;
-        if (RigError != null)
-            using (EditorInspector.BeginProperty("Rig error")) UI.Text(RigError, style);
-        using (EditorInspector.BeginProperty("Weighted")) UI.Text($"{rig?.WeightedVertices ?? 0:N0}", style);
-        using (EditorInspector.BeginProperty("Unweighted")) UI.Text($"{rig?.UnweightedVertices ?? 0:N0}", style);
-        using (EditorInspector.BeginProperty("Max influences")) UI.Text($"{rig?.MaxInfluences ?? 0}", style);
-        if (VariantParentPath != null)
-        {
-            if (Source.IsResolvedVariant)
-                using (EditorInspector.BeginProperty("Overrides"))
-                    UI.Text(Source.RagdollOverrides is { } overrides ? (overrides.Bodies.Count == 1 ? "1 ragdoll body" : $"{overrides.Bodies.Count} ragdoll bodies") : "none", style);
-            if (Source.Kit is { } kit)
-            {
-                var wrap = EditorStyle.Text.Secondary with { Overflow = TextOverflow.Wrap };
-                using (EditorInspector.BeginProperty("Items"))
-                    UI.Text(kit.Items.Length == 0 ? "none" : $"{kit.Items.Length}: {string.Join(", ", kit.ItemFiles.Select(System.IO.Path.GetFileNameWithoutExtension))}", style with { Overflow = TextOverflow.Wrap });
-                using (EditorInspector.BeginProperty("Hidden faces"))
-                    UI.Text(Source.Items is { Cover: false } ? "none (cover off)" : $"{kit.HiddenFaceCount:N0} of the body's {kit.HiddenParentFaces.Length:N0}", style);
-                using (EditorInspector.BeginProperty("Kit"))
-                    UI.Text($"The surface is the body's and the items': {KitEditHint()} to edit it", wrap);
-            }
-        }
-        else if (Source.IsRigged && SourceError == null)
-        {
-            using (EditorInspector.BeginProperty(""))
-                if (UI.Button(WidgetIds.NewVariant, "New variant", EditorStyle.Button.Secondary) && CreateVariant() is { } created)
-                    Workspace.BeginEditNextFrame(created);
-            EditorInspector.Tooltip(WidgetIds.NewVariant, "A mesh with its own surface on this one's bones, clips and ragdoll (`name_variant.mesh` beside it)");
-        }
-    }
-
-    // A prop's document opens in its editor (next frame). False when the project hasn't it.
-    public bool OpenProp(string name)
-    {
-        var prop = Source.PropBindings.Find(p => p.Name == name);
-        var document = prop == null ? null : Project.Documents.OfType<MeshDocument>().FirstOrDefault(d => MeshFile.SamePath(d.Path, prop.File));
-        if (document == null)
-        {
-            Log.Info(prop == null ? $"{Name}: no prop `{name}`" : $"{Name}: no document {prop.File} in the project");
-            return false;
-        }
-        OpenFromHere(document, MeshEditor.PropContext, name);
-        return true;
-    }
-
-    // A kit's item (by index) opens in its editor (next frame). False when the project hasn't it.
-    public bool OpenItem(int index)
-    {
-        if ((uint)index >= (uint)KitItemPaths.Count)
-        {
-            Log.Info($"{Name}: no item {index}");
-            return false;
-        }
-        var path = KitItemPaths[index];
-        var document = Project.Documents.OfType<MeshDocument>().FirstOrDefault(d => MeshFile.SamePath(d.Path, path));
-        if (document == null)
-        {
-            Log.Info($"{Name}: no document {path} in the project");
-            return false;
-        }
-        OpenFromHere(document, MeshEditor.ItemContext, document.Name);
-        return true;
-    }
-
     // ---- variants ----
 
     // The parent's document (a variant's), if the project has it.
@@ -257,32 +178,6 @@ public sealed partial class SkinnedMeshDocument : MeshDocument
         VariantParentPath is { } path
             ? Project.Documents.OfType<MeshDocument>().FirstOrDefault(d => MeshFile.SamePath(d.Path, path))
             : null;
-
-    // A variant's parent opens in its editor (next frame). False when there is none.
-    public bool OpenParent()
-    {
-        if (ParentDocument is not { } parent)
-        {
-            Log.Info(VariantParentPath == null ? $"{Name}: not a variant" : $"{Name}: no parent document {VariantParentPath} in the project");
-            return false;
-        }
-        OpenFromHere(parent, ParentNestedContext(parent));
-        return true;
-    }
-
-    // The parent as this document refers to it: a kit's body is edited in the kit as one of its
-    // modes, not as a document of its own (MeshEditor.KitBody.cs): seamless.
-    public NestedContext ParentNestedContext(Document parent) => new(MeshEditor.ParentContext, parent.Name) { Seamless = Source.IsKit };
-
-    private void OpenFromHere(Document document, string kind, string name) => OpenFromHere(document, new NestedContext(kind, name));
-
-    // Opened from this document's editor: nested in it (docs/NestedEditors.md); from
-    // elsewhere (a script with no editor on this document): a root, as before.
-    private void OpenFromHere(Document document, NestedContext context)
-    {
-        if (Workspace.ActiveEditor is { } editor && editor.Document == this && editor.OpenNested(document, context)) return;
-        Workspace.BeginEditNextFrame(document);
-    }
 
     // The default name of a new variant: `<name>_variant`, then `_variant_2`, ... beside the file.
     public string VariantName()

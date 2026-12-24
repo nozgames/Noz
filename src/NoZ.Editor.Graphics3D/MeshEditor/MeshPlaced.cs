@@ -57,7 +57,7 @@ public static class MeshPlaced
         MeshRestKind.Camera => MeshRestEdit.CameraRefusal(mesh, name),
         MeshRestKind.Effect => MeshEffectEdit.Refusal(mesh, name),
         MeshRestKind.Prop => MeshRestEdit.PropRefusal(mesh, name),
-        _ => $"a {MeshRigKeys.KindName(kind)} isn't placed on a bind",
+        _ => $"a {MeshRestEdit.KindName(kind)} isn't placed on a bind",
     };
 
     // G / R where it is drawn: its offset on its bind changes, its bind stays.
@@ -79,6 +79,6 @@ public static class MeshPlaced
     {
         MeshRestKind.Effect => MeshEffectEdit.Scale(mesh, name, factor),
         MeshRestKind.Prop => MeshRestEdit.ScaleProp(mesh, name, factor),
-        _ => throw new RestEditException($"S scales a prop or an effect, not a {MeshRigKeys.KindName(kind)}"),
+        _ => throw new RestEditException($"S scales a prop or an effect, not a {MeshRestEdit.KindName(kind)}"),
     };
 }
