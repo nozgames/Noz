@@ -5,7 +5,7 @@ import sys
 
 from . import config, store
 
-ABOUT = """Find sounds in the local sound library, from any project. The library is never changed.
+ABOUT = """Find sounds in the local sound library, from any project. Only `sounds add` writes in the library.
 
   sounds search "heavy wooden door slam"
   sounds search "goblin death" --kind voice --max 2
@@ -142,8 +142,8 @@ def _parser():
     c.add_argument('name', nargs='*', help='only publishers with this in their name')
     c.set_defaults(run=_publishers)
 
-    from . import check, export, guide, look, play, verdicts      # for agents putting a sound into a game: their own modules
-    for command in (look, check, verdicts, export, play, guide):
+    from . import add, check, export, guide, look, play, verdicts      # for agents putting a sound into a game: their own modules
+    for command in (add, look, check, verdicts, export, play, guide):
         command.add_parser(sub, common, as_json)
     return p
 
@@ -195,20 +195,8 @@ def _traits(args):
 
 
 def _listen(args):
-    from . import embed, listen, models
-    db = _open(args)
-    try:
-        import soundfile, soxr, torch, transformers  # noqa: F401, E401
-    except ImportError as e:
-        raise SystemExit(f'no audio model here ({e}): see "Setup" in the README')
-    store.repack_embeddings(db)
-    if not embed.missing(db) and store.get(db, f'usual words {embed.MODEL}'):
-        return _say('0 sounds to hear')
-    models.be_modest()
-    model = models.PeAv('cuda')
-    embed.usual_words(db, model.name, model.text)
-    model.forget_words()
-    embed.run(db, model, listen.waves, models.hear, args.limit, args.seconds, say=_say)
+    from . import embed
+    embed.listen_all(_open(args), args.limit, args.seconds, say=_say)
 
 
 def _flac(args):

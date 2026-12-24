@@ -190,3 +190,22 @@ def run(db, model, read, hear, limit=None, seconds=None, say=print):
     for path, error in failed[:20]:
         say(f'  could not hear {path}: {error}')
     say(f'{done} done ({len(failed)} could not be heard, {silent} silent), {left - done} left, {heard / 3600:.1f} h in {(time.time() - started) / 60:.0f} min')
+
+
+def listen_all(db, limit=None, seconds=None, say=print):
+    """`sounds listen`: hears what is missing with the real model. SystemExit says why it can't."""
+    from . import listen
+    try:
+        import soundfile, soxr, torch, transformers  # noqa: F401, E401
+    except ImportError as e:
+        raise SystemExit(f'no audio model here ({e}): see "Setup" in the README')
+    store.repack_embeddings(db)
+    if not missing(db) and store.get(db, f'usual words {MODEL}'):
+        return say('0 sounds to hear')
+    if not torch.cuda.is_available():
+        raise SystemExit('hearing sounds needs an NVIDIA card (README, "Setup")')
+    models.be_modest()
+    model = models.PeAv('cuda')
+    usual_words(db, model.name, model.text)
+    model.forget_words()
+    run(db, model, listen.waves, models.hear, limit, seconds, say=say)

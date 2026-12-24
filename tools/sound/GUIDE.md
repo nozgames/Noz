@@ -87,7 +87,25 @@ sounds export 1234 --to assets/sound/ --start 0.05 --end 0.9 --json
   user. Never claim a license you haven't read; a license file is only where the terms are.
 - `LOSSY_SOURCE` in a row: the library's file was decoded from an mp3 or ogg. Keep the note.
 
-## 5. Rules
+## 5. Adding sounds
+
+When the user has bought a pack and says where it is (a zip, or its unzipped folder; one pack each):
+
+```
+sounds add "C:/Downloads/castle_doors.zip" --plan          # what it is taken for, where it would go; changes nothing
+sounds add "C:/Downloads/castle_doors.zip" --kind sfx --publisher "Oak Works" --name "Castle Doors"
+```
+
+- Read the plan: kind, publisher, pack, and how many of its sounds the library had before. What it can't tell, or has wrong, you give:
+  `--kind sfx|ambience|voice|music` (what most of it is), `--publisher` (`sounds publishers` lists the known ones; the shop's page or the license
+  says who made it; ask the user, or `Other`), `--name`. Then run the same line without `--plan`.
+- It converts, checks, indexes, measures and hears the pack, and ends with a search to try. A big pack takes long: run it in the background.
+  Stopped, the same line goes on. The zip stays as it is; nothing in the library is overwritten or removed.
+- `left to do: sounds listen`: no graphics memory was free (12 GB). The pack can be found by its names; run that command later.
+- A pack in several zips: unzip them into one folder and give that. A rar or 7z: unpack it first. Never copy files into the library yourself.
+- Tell the user what came in, whether it has a license file, and what was left out or could not be read.
+
+## 6. Rules
 
 - Never generate a sound in code, not even as a layer: no synthesized tones, noise, pops, reflections or reverb. Every layer is a
   recording. Editing recordings is fine: cut, fade, layer, pitch, filter, loop.

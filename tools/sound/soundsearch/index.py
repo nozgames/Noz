@@ -76,7 +76,7 @@ def _check_root(db, root):
     if root is None:
         raise SystemExit('give --root (or SOUNDS_ROOT) the first time: the folder of your sounds')
     if not os.path.isdir(long_path(root)):
-        raise SystemExit(f'no such folder: {root}')
+        raise SystemExit(f'no such folder: {root}' + (' (the library was moved? `sounds relocate <old root> <new root>`)' if before else ''))
     if before and os.path.normcase(before) != os.path.normcase(root):
         raise SystemExit(f'this index is of {before}: give another --db for {root}')
     store.put(db, 'root', root)
@@ -100,6 +100,7 @@ def _read_layout(db, root):
 
 
 LAYOUT_FILE = 'layout.json'
+ADDING = '.adding'                 # at the library's root: packs `sounds add` has not finished
 
 
 def walk(root):
@@ -118,7 +119,7 @@ def walk(root):
             continue
         for e in entries:
             if e.is_dir(follow_symlinks=False):
-                if e.name != '__MACOSX':
+                if e.name not in ('__MACOSX', ADDING):
                     stack.append(e.path)
                 continue
             if e.name.startswith('._'):

@@ -38,23 +38,25 @@ EXPECTED = {'flac': 0.6, 'float': 0.45, 'lossy': 3.0, 'copy': 1.0}      # output
 
 # The plan
 
-def plan(db, target_root, rules=None, source_root=None, chosen=None):
+def plan(db, target_root, rules=None, source_root=None, chosen=None, one_pack=False):
     """{'items': [...], 'summary': {...}, 'missing': {old pack: suggested line}}. Each item: src, dst (relative to the roots), action
-    (flac | float | lossy | copy | dropped | skipped), size, file_id, pack, and for a dropped form kept (the src it was dropped for)."""
+    (flac | float | lossy | copy | dropped | skipped), size, file_id, pack, and for a dropped form kept (the src it was dropped for).
+    one_pack: the source is one pack, not a library (add.py): its old name is '', and rules has its line."""
     source_root = source_root or store.get(db, 'root')
     rules = layout.load() if rules is None else rules
     files = [dict(r) for r in db.execute(
         'SELECT id, path, size, duration, rate, channels, bits, codec, tags, audio_hash, error, lossy_source FROM files')]
     readable = [f for f in files if not f['error']]
     shelves = {p.split('/')[0] for p in rules if '/' in p}
-    packs = arrange._packs(readable, {shelf: 2 for shelf in shelves})
+    tops = {re.split(r'[\\/]', f['path'])[0] for f in files} if one_pack else ()
+    packs = arrange._packs(readable, {top: 0 for top in tops} if one_pack else {shelf: 2 for shelf in shelves})
     kinds = {r[0]: r[1] for r in db.execute('SELECT file_id, kind FROM places')}
     sounds = arrange._sounds(readable, packs)
     shelves |= {p.split('/')[0] for p in packs if '/' in p}
     for f in files:
         if f['error']:
             parts = re.split(r'[\\/]', f['path'])
-            f['pack'] = _pack_of(parts, shelves)
+            f['pack'] = '' if one_pack else _pack_of(parts, shelves)
             depth = f['pack'].count('/') + 1 if f['pack'] else 0
             f['folders'], f['stem'] = parts[depth:-1], os.path.splitext(parts[-1])[0]
             f['folders_key'] = ()
@@ -83,7 +85,7 @@ def plan(db, target_root, rules=None, source_root=None, chosen=None):
     dropped.extend(more)
     kept.extend(f for f in files if f['error'])
 
-    others = _other_files(source_root, {f['path'] for f in files}, shelves)
+    others = _other_files(source_root, {f['path'] for f in files}, None if one_pack else shelves)
     missing = {}
     for pack in sorted({f['pack'] for f in kept} | {o['pack'] for o in others}):
         if pack not in rules and (not chosen or pack_chosen(pack, chosen)):
@@ -202,7 +204,8 @@ def _action(f):
 
 
 def _other_files(root, known, shelves):
-    """Every file of the old library that is no sound in the index: license, readme, pictures, DAW files. Junk left out."""
+    """Every file of the old library that is no sound in the index: license, readme, pictures, DAW files. Junk left out.
+    shelves None: the root is one pack."""
     base = long_path(root)
     cut = len(base.rstrip('\\/')) + 1
     out, stack = [], [base]
@@ -217,7 +220,7 @@ def _other_files(root, known, shelves):
             if path in known or e.name.startswith('._') or e.name.lower() in JUNK_NAMES or path.lower() == layout_file_name():
                 continue
             parts = path.split(os.sep)
-            pack = _pack_of(parts, shelves)
+            pack = '' if shelves is None else _pack_of(parts, shelves)
             depth = pack.count('/') + 1 if pack else 0
             out.append({'src': path, 'action': 'copy', 'size': e.stat().st_size, 'file_id': None, 'pack': pack,
                         'folders': parts[depth:-1], 'name': e.name, 'other': True, 'why': ''})
@@ -631,8 +634,9 @@ def _check(part, source_blocks, same):
 
 # The run
 
-def run(plan_path, source_root, target_root, state_path, log_path, workers=None, say=print, limit=None, packs=None):
-    """Carries the plan out. state_path: a small SQLite file of what is done; done files are not done again while they are there."""
+def run(plan_path, source_root, target_root, state_path, log_path, workers=None, say=print, limit=None, packs=None, behind=True):
+    """Carries the plan out. state_path: a small SQLite file of what is done; done files are not done again while they are there.
+    behind: this process too goes behind what the user does, for good (its workers always do)."""
     data = read_plan(plan_path)
     items = [i for i in data['items'] if i['action'] not in ('dropped', 'skipped')]
     if packs:
@@ -663,7 +667,8 @@ def run(plan_path, source_root, target_root, state_path, log_path, workers=None,
         log.write(line + '\n')
         log.flush()
         say(line)
-    modest()
+    if behind:
+        modest()
     note(f'start: {len(todo)} files to do ({total_bytes / 1e9:.1f} GB), {len(items) - len(todo)} already done; '
          f'{workers or default_workers()} processes, in the background')
     started = time.time()
@@ -711,6 +716,7 @@ def run(plan_path, source_root, target_root, state_path, log_path, workers=None,
                      f'{bytes_out / 1e9:.1f} GB written; {dict(counts)}; {spent / 60:.0f} min, about {left / 60:.0f} min to go')
     note(f'done: {dict(counts)} in {(time.time() - started) / 60:.1f} min')
     log.close()
+    state.close()
     return counts
 
 

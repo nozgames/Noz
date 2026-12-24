@@ -253,4 +253,5 @@ class Guide(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn('sounds export', text)
         self.assertIn('sounds play', text)
-        self.assertLess(len(text.splitlines()), 100)
+        self.assertIn('sounds add', text)
+        self.assertLess(len(text.splitlines()), 120)

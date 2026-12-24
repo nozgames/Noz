@@ -148,7 +148,8 @@ def suggest(pack_path, files, publisher_hint=None):
 _SOFTWARE = re.compile(r'(?i)reaper|pro tools|logic pro|izotope|audition|soundforge|sound forge|nuendo|cubase|wavelab|audacity|lavf|ableton')
 
 
-def _publisher(files):
+def _publisher(files, least=0.3):
+    """The maker named by the most files' tags, when it is at least this share of them."""
     found = Counter()
     for f in files:
         tags = json.loads(f['tags']) if f.get('tags') else {}
@@ -160,7 +161,7 @@ def _publisher(files):
                     found[v] += 1
     if found:
         name, n = found.most_common(1)[0]
-        if n >= 0.3 * len(files):
+        if n >= least * len(files):
             return name
     return None
 

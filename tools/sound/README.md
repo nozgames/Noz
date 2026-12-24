@@ -4,7 +4,7 @@ Search over a sound library on this PC, for people and AI agents: find a sound b
 them), by another sound it is like, and by measured facts; judge it without hearing it; export it into a game with its credits row.
 
 A tool beside the engine, in Python: no game builds it and nothing in `src/` uses it. It holds no sounds, no index and no model. Those, your own
-rules and what you said of sounds are in a data folder of yours, outside this repository. The library is only ever read.
+rules and what you said of sounds are in a data folder of yours, outside this repository. The library is only ever read, but for `add`, which puts new packs beside what is there.
 
 `GUIDE.md` (`sounds guide`) is how an agent in any project finds a sound and puts it into its game.
 
@@ -32,14 +32,16 @@ set HF_HOME=%CD%\data\hf
 .venv\Scripts\hf download facebook/pe-av-large --revision 0d24878d4107d64bef49e53602fc34ce6f94f6d8 --include "*.json" --include model.safetensors
 ```
 
-3. `sounds index --root <the library>`, then `measure`, `traits` and `listen`. The same after adding sounds (without `--root`). Each can be stopped
-   at any time and goes on when run again.
+3. `sounds index --root <the library>`, then `measure`, `traits` and `listen`. Each can be stopped at any time and goes on when run again.
+   New packs after that: `sounds add <zip or folder>` for a FLAC library (below); into any other, unzip them yourself and run the four again
+   (without `--root`).
 
 ### The data folder
 
 | | |
 |---|---|
 | `data/sounds.db` | The index: one SQLite file. `--db` / `SOUNDS_DB` name another (one index holds one library) |
+| `data/adding/` | Packs `add` has not finished, unzipped. Empty but for its lock otherwise |
 | `data/hf/` | The model (`HF_HOME` names another place) |
 | `.venv/` | The environment (`SOUNDS_PYTHON` names another Python) |
 | `verdicts.jsonl`, `verdicts-prints.jsonl` | What you said of sounds. They can't be made again: keep them in a git of your own (`SOUNDS_VERDICTS` names another folder) |
@@ -70,6 +72,7 @@ Every sound is an id, a path or a file name.
 | `play <sound> ...` | Plays them aloud, one after another (`--gap`, `--variations`), for a person to hear a shortlist |
 | `guide` | Prints `GUIDE.md` |
 | `packs [name]`, `publishers [name]`, `stats [--dropped]` | What the library has |
+| `add <zip or folder> ... [--plan]` | Brings newly bought packs into a FLAC library, then does the next line's four for them. `--kind`, `--publisher`, `--name` |
 | `index`, `measure`, `traits`, `listen` | Read new and changed files; measure them; measure what the tags are made of; hear them with the model |
 | `flac`, `verify`, `relocate` | Make a FLAC library, check it, follow it when it moves (below) |
 
@@ -146,6 +149,16 @@ file a sound in each pack, each checked against its source. Kind is SFX, Ambienc
 4. `verify`, before the old library is deleted: every file of it is accounted for with a reader of its own, and `data/verify-report.txt`'s
    problems must all be 0. `--fix` makes safety copies of what it doubts.
 5. `relocate <old root> <new root>` after the library was moved or renamed: nothing is read again.
+
+### New packs
+
+`sounds add` (`add.py`) takes each zip or folder for one pack and only reads it. It makes an index of the pack alone, and plans and converts it with
+the code of `flac` above. What it can't tell of kind, publisher and name it asks for. The files are made in `<library>\.adding`, which `index`
+does not look at, and the whole pack is moved to its place by one rename that never goes over another: stopped anywhere, the library has all of
+a pack or nothing, and the same command goes on. It needs room for the unzipped pack beside the index, and for the FLAC files on the library's disk.
+
+"Had before" compares samples with the library's sounds of the same length: it finds other bit depths and levels of a recording, not one cut
+or resampled. A pack all of whose sounds are there is not added; of any other every sound is, as `index` lists the same take once.
 
 ## Changing it
 
