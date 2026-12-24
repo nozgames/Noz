@@ -20,7 +20,7 @@ public sealed class MotionTests : IClassFixture<TestGame>
     private readonly TestGame _game;
 
     // Joint, parent, head. Every one rests turned as the world is, so an angle in a clip is about the world's axes.
-    private static readonly (string Name, string? Parent, Vector3 Head)[] Bones =
+    internal static readonly (string Name, string? Parent, Vector3 Head)[] Bones =
     [
         ("Hips", null, new(0, 1, 0)), ("Spine", "Hips", new(0, 1.1f, 0)), ("Spine1", "Spine", new(0, 1.2f, 0)), ("Spine2", "Spine1", new(0, 1.3f, 0)), ("Neck", "Spine2", new(0, 1.5f, 0)), ("Head", "Neck", new(0, 1.6f, 0)),
         ("LeftArm", "Spine2", new(0.2f, 1.45f, 0)), ("LeftForeArm", "LeftArm", new(0.2f, 1.2f, 0)), ("LeftHand", "LeftForeArm", new(0.2f, 0.95f, 0)),
@@ -31,7 +31,7 @@ public sealed class MotionTests : IClassFixture<TestGame>
 
     private static readonly int[][] Sides = [[0, 1, 2, 3], [7, 6, 5, 4], [4, 5, 1, 0], [3, 2, 6, 7], [1, 5, 6, 2], [4, 0, 3, 7]];
 
-    private static string Figure(string clips, float size = 1f, string rot = "")
+    internal static string Figure(string clips, float size = 1f, string rot = "")
     {
         var text = new StringBuilder("version 1\npalette paint\nbones {\n");
         foreach (var (name, parent, head) in Bones)
@@ -52,7 +52,7 @@ public sealed class MotionTests : IClassFixture<TestGame>
         return text.Append("}\n").ToString();
     }
 
-    private static string Clip(string header, params (string Bone, string Keys)[] bones) =>
+    internal static string Clip(string header, params (string Bone, string Keys)[] bones) =>
         $"version 1\nanim {header}\n" + string.Concat(bones.Select(b => $"bone {b.Bone} {{\n" + string.Concat(b.Keys.Split(';').Select(k => $"    {k.Trim()}\n")) + "}\n"));
 
     private const string Listed = "    clip stand \"doll/stand.anim\"\n    clip wide \"doll/wide.anim\"\n    clip belt \"doll/belt.anim\"\n    clip wave \"doll/wave.anim\"\n    clip go \"doll/go.anim\"\n";

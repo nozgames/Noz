@@ -86,6 +86,7 @@ public sealed class Game
     public string? Source(string name, string extension) =>
         Files(extension).FirstOrDefault(f => Path.GetFileNameWithoutExtension(f).Equals(name, StringComparison.OrdinalIgnoreCase));
 
+    public IEnumerable<string> Meshes() => Files(MeshFile.Extension);
     public IEnumerable<string> Effects() => Files(Vfx3DDocument.Extension).DistinctBy(Path.GetFileNameWithoutExtension, StringComparer.OrdinalIgnoreCase);
 
     // A mesh by its file (absolute, from the root or from where the call was made) or its asset name.

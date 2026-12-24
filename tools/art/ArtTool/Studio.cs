@@ -22,6 +22,7 @@ public sealed class Studio(Game game) : IDisposable
 
     public readonly Game Game = game;
     public readonly Drafts Drafts = new(game);
+    public readonly Library Library = new(game);
     private readonly Past _past = new(game);
     private Host? _host;
     private readonly List<(string Key, string Stamp, Model Model)> _models = [];

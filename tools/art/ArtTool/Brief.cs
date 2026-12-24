@@ -48,7 +48,7 @@ public static class Brief
             try { file = game.Mesh(what, args.From); }
             catch (ArtException) when (args.Has("beside")) { }
             catch (ArtException e) { throw new ArtException($"{e.Message}. For something new name its kind: {(kinds.Count > 0 ? string.Join(", ", kinds.Keys) : "none in art.cfg [approved] yet")}, or beside=<approved ones>"); }
-        var names = args.List("beside") is { Length: > 0 } beside ? beside : kinds.TryGetValue(what, out var of) ? of : Approved.For(studio, file!, []);
+        var names = args.List("beside") is { Length: > 0 } beside ? beside : kinds.TryGetValue(what, out var of) ? [.. of.Where(n => !n.Contains(':'))] : Approved.For(studio, file!, []);
         var kind = kinds.ContainsKey(what) ? what : kinds.FirstOrDefault(k => k.Value.Any(n => names.Contains(n, StringComparer.OrdinalIgnoreCase))).Key;
         var text = new StringBuilder();
 

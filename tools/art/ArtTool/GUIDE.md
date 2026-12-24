@@ -18,7 +18,10 @@ editor at any time: nothing of theirs is lost.
 - one place of it: `look zebra close=Head`, `close=jacket`, `close=near:0,1.7,0.1,0.1`
 - does it move well: `look zebra clip=run neighbour=lion:run`: always from ahead and from the side, beside an approved clip of its kind
 - one frame of it: `look zebra clip=run frame=12 close=LeftHand`; two clips: `clip=walk,run`
-- would that clip suit it: `look zebra clip=lion:run`, `clip=drafts/run.anim`, `clip=D:/clips/run.fbx`: put onto it, nothing is written
+- which clip is there for a motion: `clips catch high on=zebra`: of this PC's clip library and the game's own the best dozen on one sheet, each
+  with its measures. Measures can be asked for: `clips run loop speed>4`, `clips turn>70`, `clips getting up`. The user says which is right:
+  show the sheet, and look at one whole before you take it
+- would that clip suit it: `look zebra clip=lion:run`, `clip=run/sprint.fbx` (the library's, as `clips` names it), `clip=drafts/run.anim`, `clip=D:/clips/run.fbx`: put onto it, nothing is written
 - does it belong with the others: `look zebra lion giraffe`: one scale, one ground
 - its tones: every answer ends with `light: ...`, whose light it stands in. *As the game lights it*: what you see is what the game shows,
   the back dark when the sun is ahead. *No tone can be judged*: the game names no level; add `light=<level>`, and never set a colour by

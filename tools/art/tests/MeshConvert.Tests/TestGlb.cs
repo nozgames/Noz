@@ -247,11 +247,4 @@ public sealed class TestGlb
         g.Write(bin.ToArray());
         return glb.ToArray();
     }
-
-    public string Save(string name)
-    {
-        var path = TestPaths.Scratch(name);
-        File.WriteAllBytes(path, Build());
-        return path;
-    }
 }

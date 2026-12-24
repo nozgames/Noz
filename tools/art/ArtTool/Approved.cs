@@ -5,6 +5,7 @@
 //
 //      [approved]
 //      characters = zebra, lion        a kind of thing, and those of it the user accepted
+//      runs = zebra:run, lion:run      the same for clips
 //
 //  A mesh is of the kind that has it, else of the one that has another from its folder. What is unlike
 //  them is told with both numbers and is no fault: limits are the game's own accepted work, never a
@@ -59,6 +60,9 @@ public static class Approved
         return kinds;
     }
 
+    // The clips that were accepted, as `mesh:clip`.
+    public static HashSet<string> Clips(Game game) => Kinds(game).Values.SelectMany(k => k).Where(n => n.Contains(':')).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
     // Those a mesh is held against: `beside` names a kind or meshes; without it the mesh's own kind.
     // Itself is never one of them.
     public static string[] For(Studio studio, string file, string[] beside)
@@ -70,9 +74,9 @@ public static class Approved
             var own = Path.GetFileNameWithoutExtension(file);
             var folder = Path.GetDirectoryName(Path.GetFullPath(file));
             names = kinds.Values.FirstOrDefault(k => k.Contains(own, StringComparer.OrdinalIgnoreCase))
-                ?? kinds.Values.FirstOrDefault(k => k.Any(n => studio.Game.Source(n, MeshFile.Extension) is { } f && string.Equals(Path.GetDirectoryName(f), folder, StringComparison.OrdinalIgnoreCase))) ?? [];
+                ?? kinds.Values.FirstOrDefault(k => k.Any(n => !n.Contains(':') && studio.Game.Source(n, MeshFile.Extension) is { } f && string.Equals(Path.GetDirectoryName(f), folder, StringComparison.OrdinalIgnoreCase))) ?? [];
         }
-        return [.. names.Where(n => !Path.GetFullPath(studio.Game.Mesh(n)).Equals(Path.GetFullPath(file), StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase)];
+        return [.. names.Where(n => !n.Contains(':') && !Path.GetFullPath(studio.Game.Mesh(n)).Equals(Path.GetFullPath(file), StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
     // What is unlike them, each with both numbers.

@@ -8,6 +8,7 @@
 //      lion:run            another mesh's (also @revision)
 //      drafts/run.anim     a file: from the folder of the call, or the game's
 //      jump.fbx  jump.glb  another tool's, of any humanoid skeleton
+//      run/sprint.fbx      of this PC's library (Library), by its place there
 //
 //  A clip of a skeleton that rests the same is played as it is, as the game would. Any other goes
 //  through MeshConvert's rule for that (ClipPose), as its `clip` writes it.
@@ -33,7 +34,7 @@ public static class Clips
         note = "";
         if (!model.Rigged) throw new ArtException($"`{model.Name}` has no bones, so no clip `{clip}`");
         if (model.Listed(clip) != null) return model.Take(clip);
-        if (IsFile(clip)) return OfFile(studio, model, Full(studio.Game, clip, from), out note);
+        if (IsFile(clip)) return OfFile(studio, model, Full(studio, clip, from), out note);
 
         var at = clip.LastIndexOf('@');
         var (name, revision) = at > 0 ? (clip[..at], clip[at..]) : (clip, "");
@@ -65,10 +66,11 @@ public static class Clips
         throw new ArtException($"`{model.Name}` has no clip `{clip}`; it has {(model.Clips.Any() ? Look.Few([.. model.Clips], 60) : "none")}. Another mesh's is `lion:run`, a file `drafts/run.anim`");
     }
 
-    private static string Full(Game game, string file, string from)
+    private static string Full(Studio studio, string file, string from)
     {
-        foreach (var folder in new[] { from, game.Root })
+        foreach (var folder in new[] { from, studio.Game.Root })
             if (Path.GetFullPath(Path.Combine(folder, file)) is var path && File.Exists(path)) return path;
+        if (studio.Library.Find(file) is { } found) return found;
         throw new ArtException($"no clip file `{file}`");
     }
 

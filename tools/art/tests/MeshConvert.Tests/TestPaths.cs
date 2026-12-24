@@ -25,6 +25,13 @@ public static class TestPaths
         return Path.Combine(dir, name);
     }
 
+    public static string Save(this TestGlb glb, string name)
+    {
+        var path = Scratch(name);
+        File.WriteAllBytes(path, glb.Build());
+        return path;
+    }
+
     [ModuleInitializer]
     internal static void Begin()
     {

@@ -62,7 +62,18 @@ run = import.cmd            the game's own importer (default: import.cmd where t
 
 [approved]                  the finished ones a new one has to fit beside, a line a kind
 characters = zebra, lion
+runs = zebra:run            clips as well: `clips` has them first
 ```
+
+What only this PC has is in `<game>/.noz/art.cfg`, never in git; a worktree takes the main working copy's when it has none of its own:
+
+```
+[clips]
+folders = D:/clips/people, D:/clips/animals     libraries of .fbx and .glb clips, for `clips` and for `clip=run/sprint.fbx`
+```
+
+An `index.csv` in such a folder gives its clips words to be found by: the first line names the columns, `file` (the place in the folder) and
+any others; `grade` says `good` or `maybe`. A library's files, measures and pictures stay on this PC.
 
 ### The game's light
 
@@ -110,6 +121,8 @@ none of this is named in the answer.
   props through, and every call names, checks, compares and measures by it. `Past.cs` the same at a git revision, its props as they were.
 - `Motion.cs` a clip on a mesh, posed by the engine and measured (feet, speeds); `Stance.cs` its numbers and what is different in words;
   `Clips.cs` which clip a name means, and one of another skeleton put onto this one (MeshConvert's `clip` rule).
+- `Search.cs` the call `clips`: words and measures, and the sheet. `Library.cs` the clips there are, this PC's and the game's own.
+  `Facts.cs` what a clip is, measured from its skeleton alone; kept in `.noz/art/facts.json` until its file changes.
 - `Source.cs` what runs in time: a picture at any time, and its course. From that come the moments a sheet shows, two in step, and the
   strip with bars and curves under the pictures (`Timeline.cs`). A new kind of thing to look at is a new `ISource`.
 - `Effect.cs` a `.vfx3d` as it plays in the game (`[vfx]` above): the same steps from the same seed each time. `Strength.cs` how strong
