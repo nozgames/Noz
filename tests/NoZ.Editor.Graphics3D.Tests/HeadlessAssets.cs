@@ -9,7 +9,7 @@ using NoZ;
 namespace NoZ.Editor.Graphics3D.Tests;
 
 // The engine's asset types, which Application.Init registers (a palette's export writes a texture, a
-// sprite's draw reads one), are known before the first test, so no test depends on another having
+// sprite's draw reads one), and the 3D module's (a mesh, an effect) are known before the first test, so no test depends on another having
 // made them known.
 internal static class HeadlessAssets
 {
