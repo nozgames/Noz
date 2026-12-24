@@ -248,7 +248,8 @@ Blender's object mode, with an outliner and an inspector; the keys and the scrip
 of what was edited: positions rounded to 0.1 mm, angles to 0.001 degree and normalized to
 (-180, 180], a turn about Y kept as `yaw` and any other turn written as `rotation x y z`. New
 names are unique in the file (`tower` -> `tower_2`, `lamp_2` -> `lamp_3`). The selection is not
-saved. `locked=#true` on a group keeps its objects from being picked in the view (the outliner's
+saved. A file another program writes while it is edited here is put together with the edits, objects
+by name and value by value (`LevelMerge`): keep the names of what you don't mean to replace. `locked=#true` on a group keeps its objects from being picked in the view (the outliner's
 lock). The background import then rewrites `artifacts/assets/level/<name>`, and a running game reloads it
 in place.
 

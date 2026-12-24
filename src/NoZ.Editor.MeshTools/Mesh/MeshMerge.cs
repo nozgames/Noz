@@ -62,7 +62,8 @@ public static class MeshMerge
     }
 
     // An open mesh whose file another program changed is put together with it (MeshDocument.Merge),
-    // and so are its clips' files (MeshDocument.MergeClip, AnimMerge) and an open effect (Vfx3DMerge).
+    // and so are its clips' files (MeshDocument.MergeClip, AnimMerge) and an open effect (Vfx3DMerge)
+    // or level (LevelMerge).
     public static void Register()
     {
         MeshDocument.Merge = (from, mine, theirs, path) =>
@@ -74,6 +75,11 @@ public static class MeshMerge
         Vfx3DDocument.Merge = (from, mine, theirs) =>
         {
             var result = Vfx3DMerge.Merge(from, mine, theirs);
+            return (result.Text, result.Clashes, result.Why);
+        };
+        LevelDocument.Merge = (from, mine, theirs, path) =>
+        {
+            var result = LevelMerge.Merge(from, mine, theirs, path);
             return (result.Text, result.Clashes, result.Why);
         };
     }

@@ -21,13 +21,15 @@
 //  active one) lives here so undo snapshots carry it (Undo.RecordState: never marks the file
 //  modified); it is never written. A snapshot is a deep copy (LevelEdit.Clone), so Revision
 //  counts every replacement and in-place change (MarkChanged) the editor must redraw for.
+//  The file changed by another program while it is edited here is put together with the edits
+//  (MergedDocument, LevelMerge).
 //
 
 using System.Text;
 
 namespace NoZ.Editor.Graphics3D;
 
-public sealed class LevelDocument : Document, IBackgroundImportDocument
+public sealed class LevelDocument : MergedDocument, IBackgroundImportDocument
 {
     private const int MaxLoggedDiagnostics = 12;
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
@@ -36,6 +38,10 @@ public sealed class LevelDocument : Document, IBackgroundImportDocument
     // (null: look them up among the project's documents).
     public static Func<string, string?>? PieceSources { get; set; }
     public static Func<string, string?>? EntitySources { get; set; }
+
+    // Puts two edits of one level together: base, mine, theirs and the path to the text (null:
+    // refused), what clashed and why refused. NoZ.Editor.MeshTools' (LevelMerge); MeshMerge.Register sets it.
+    public static Func<string, string, string, string, (string? Text, List<string> Clashes, string Why)>? Merge { get; set; }
 
     private LevelBuildStats? _stats;
     internal LevelBuildStats? Stats => _stats;     // of the export this session (null: none)
@@ -72,7 +78,7 @@ public sealed class LevelDocument : Document, IBackgroundImportDocument
 
     public override void Load()
     {
-        ReadLevel();
+        ReadFile();
         base.Load();
         WarnSameName();
     }
@@ -84,26 +90,33 @@ public sealed class LevelDocument : Document, IBackgroundImportDocument
                 Log.Warning($"{Path}: {other.Path} is a level named {Name} too: two sources would write artifacts/assets/level/{Name}; rename one.");
     }
 
-    // The file on disk again (changed outside the editor while it isn't modified here).
-    public override void Reload()
-    {
-        ReadLevel();
-    }
+    protected override string Content => Level.Write();
+    protected override string ReadContent() => Read(Path).Write();
+    protected override void SetContent(string text) => Show(LevelFile.Parse(text, Path));
 
-    public void ReadLevel()
+    protected override bool ReadState()
     {
-        RememberFile();
         try
         {
-            Level = Read(Path);
             SourceError = null;
+            Show(Read(Path));
         }
         catch (Exception e) when (e is KdlException or IOException or UnauthorizedAccessException)
         {
             SourceError = e.Message;
-            Level = new LevelFile { File = Path };
+            Show(new LevelFile { File = Path });
         }
-        Selected.RemoveWhere(name => Level.Find(name) == null);
+        return SourceError == null;
+    }
+
+    protected override (string? Text, List<string> Clashes, string Why) MergeTexts(string from, string mine, string theirs) =>
+        Merge?.Invoke(from, mine, theirs, Path) ?? (null, [], "nothing here puts two edits of a level together");
+
+    // The selection stays on what is still there.
+    private void Show(LevelFile level)
+    {
+        Level = level;
+        if (Selected.Count > 0) Selected.IntersectWith(LevelEdit.Names(level));
         if (Active != null && !Selected.Contains(Active)) Active = null;
         Revision++;
     }
@@ -114,11 +127,12 @@ public sealed class LevelDocument : Document, IBackgroundImportDocument
     {
         base.Clone(source);
         if (source is not LevelDocument other) return;
-        Level = LevelEdit.Clone(other.Level);
+        if (!TakeStep(other, out var text)) return;
         SourceError = other.SourceError;
         Selected = new HashSet<string>(other.Selected, StringComparer.Ordinal);
         Active = other.Active;
-        Revision = Math.Max(Revision, other.Revision) + 1;
+        Revision = Math.Max(Revision, other.Revision);
+        Show(text == null ? LevelEdit.Clone(other.Level) : LevelFile.Parse(text, Path));
     }
 
     // ---- name resolution ----
@@ -242,7 +256,7 @@ public sealed class LevelDocument : Document, IBackgroundImportDocument
     // The editor loads it so (a background import): the text is read, the asset left as it is.
     public bool TryLoadCached()
     {
-        ReadLevel();
+        ReadFile();
         WarnSameName();
         return true;
     }

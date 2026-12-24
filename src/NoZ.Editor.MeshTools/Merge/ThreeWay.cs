@@ -66,14 +66,18 @@ internal static class ThreeWay
     // other has after what comes before it there.
     public static List<string> Order(List<string> from, List<string> mine, List<string> theirs)
     {
-        var moved = !mine.Where(from.Contains).SequenceEqual(from.Where(mine.Contains));
+        var moved = !mine.Where(from.ToHashSet().Contains).SequenceEqual(from.Where(mine.ToHashSet().Contains));
         var (first, other) = moved ? (mine, theirs) : (theirs, mine);
         var order = new List<string>(first);
+        var there = first.ToHashSet();
         var at = 0;
         foreach (var key in other)
         {
-            var i = order.IndexOf(key);
-            if (i >= 0) { at = i + 1; continue; }
+            if (there.Contains(key))
+            {
+                at = (at < order.Count && order[at] == key ? at : order.IndexOf(key)) + 1;
+                continue;
+            }
             order.Insert(at++, key);
         }
         return order;

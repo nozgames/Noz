@@ -91,9 +91,9 @@ internal sealed partial class LevelEditor : View3DEditor
     })
     {
         _document = document;
-        // The file as it is now (changed outside the editor since the project loaded), unless
-        // edits here aren't saved yet.
-        if (!document.IsModified) document.ReadLevel();
+        // The file as it is now, if it was changed outside the editor and no reload brought it.
+        document.Reload();
+        document.InHand = () => View.IsTransforming || View.IsModal || _dragging || UI.HasHot();
         View.TransformTarget = this;
         View.World = _world;
         // Tab opens the active placed mesh or entity in context, else leaves (LevelEditor.Nested.cs).
@@ -113,23 +113,10 @@ internal sealed partial class LevelEditor : View3DEditor
         _effects = null;
     }
 
-    // Its export: the file changed (a save here, or outside the editor). Not modified here and
-    // different on disk: read again.
     private void OnExported(Document document)
     {
         if (_effects?.Uses(document.Name) == true) ResetEffectPreview();
-        if (document != _document) return;
-        LevelBakeJob.Check(_document.Path);
-        if (_document.IsModified || View.IsTransforming) return;
-        try
-        {
-            var disk = LevelDocument.Read(_document.Path).Write();
-            if (disk == Level.Write()) return;
-        }
-        catch (Exception e) when (e is KdlException or IOException) { return; }
-        _document.ReadLevel();
-        _version++;
-        Log.Info($"{_document.Name}: changed on disk, read again");
+        if (document == _document) LevelBakeJob.Check(_document.Path);
     }
 
     private View3DToolbarItem SnapItem() => new(WidgetIds.Snap, EditorAssets.Sprites.IconConstraint, "Snap")
@@ -144,6 +131,7 @@ internal sealed partial class LevelEditor : View3DEditor
     public override void PreUpdate()
     {
         _scene.Update();
+        _document.TakeWaitingReload();
         Table();
         if (View.IsTransforming || View.IsModal)
         {
@@ -200,6 +188,8 @@ internal sealed partial class LevelEditor : View3DEditor
         View.Transform.Cancel();
         View.TransformTarget = null;
         View.World = null;
+        _document.InHand = null;
+        _document.TakeWaitingReload();
         AssetBrowser.Close();
         DisposeOverlays();
         ResetEffectPreview();
@@ -215,6 +205,8 @@ internal sealed partial class LevelEditor : View3DEditor
     private void Table()
     {
         if (ReferenceEquals(_tableLevel, Level) && _tableRevision == _document.Revision && _tableVersion == _version) return;
+        // Another Level (undo, the file changed by another program): a pick asked of the old one is off.
+        if (_tableLevel != null && !ReferenceEquals(_tableLevel, Level)) CancelPicks();
         _tableLevel = Level;
         _tableRevision = _document.Revision;
         _tableVersion = _version;
