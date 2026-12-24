@@ -22,6 +22,8 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using NoZ.Platform;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("NoZ.Editor.Graphics3D.Tests")]
+
 namespace NoZ;
 
 // Mirrored field for field by the lit shaders' cbuffer globals after its 80-byte header (lit3d,
@@ -893,6 +895,20 @@ public static unsafe class Shapes3D
             RecordCaster(mesh, firstIndex, indexCount, model, -1, boundsMin, boundsMax, 1f);
     }
 
+    // lit3d reads LevelUpper and LevelGloss where the textured shaders have the tint, the flash and the
+    // dissolve. So all it draws but a level gets none: a hit flash set for a character is no gloss.
+    internal static void SetGloss(ref Lit3DParams p, bool level)
+    {
+        p.Tint = level ? LevelUpper : default;
+        p.Flash = level ? new Vector4(LevelGloss.Floor, LevelGloss.Strength) : default;
+        if (!level) return;
+        p.Dissolve = new Vector4(LevelGloss.Level, 0f);
+        p.DissolveColor = new Vector4(LevelGloss.Above, 0f);
+        p.DissolveAxis = new Vector4(LevelGloss.LampA, LevelGloss.Gleam);
+        p.ProbeXn = new Vector4(LevelGloss.LampB, 0f);
+        p.ProbeYp = new Vector4(LevelGloss.LampLight, 0f);
+    }
+
     private static bool DrawMesh(in RenderMesh mesh, int indexCount, in Matrix4x4 model, in Vector3 middle, int firstIndex = 0, Level3D? level = null)
     {
         if (!_active || _shader == null || mesh.Handle == nuint.Zero || indexCount == 0)
@@ -922,16 +938,7 @@ public static unsafe class Shapes3D
                 p.LightDirection.W = level.Environment.Grid;
                 p.Surface.Y = level.Environment.GridMajor;
             }
-            if (level != null)
-            {
-                p.Tint = LevelUpper;
-                p.Flash = new Vector4(LevelGloss.Floor, LevelGloss.Strength);
-                p.Dissolve = new Vector4(LevelGloss.Level, 0f);
-                p.DissolveColor = new Vector4(LevelGloss.Above, 0f);
-                p.DissolveAxis = new Vector4(LevelGloss.LampA, LevelGloss.Gleam);
-                p.ProbeXn = new Vector4(LevelGloss.LampB, 0f);
-                p.ProbeYp = new Vector4(LevelGloss.LampLight, 0f);
-            }
+            SetGloss(ref p, level != null);
             var baked = level?.Baked is { } own && own == BakedLight3D.Current && BakedLight3D.Active ? own : null;
             BindBaked(baked);
             if (baked != null)
@@ -1155,6 +1162,7 @@ public static unsafe class Shapes3D
             var p = _params;
             p.NormalToWorld = Matrix4x4.Identity;
             p.Model = Matrix4x4.Identity;
+            SetGloss(ref p, false);
             if (BakedLight3D.Active)
                 BakedLight3D.Apply(ref p, MiddleOfShapes(_batchFirstIndex, count));
             Graphics.SetDrawParameters(p);
