@@ -12,8 +12,9 @@ namespace MeshConvert;
 public static partial class Program
 {
     private const string IslandsUsage =
-        "MeshConvert islands <mesh> [--limit 40] [--least 3] [--sheet <png>] [--views ..] [--size 480] [--close ..] [--json <file>]   the islands (faces joined through edges that\n" +
-        "          aren't sharp) that turn more than --limit degrees from their one normal, over --least cm2, the worst first; exit 2 when there is one. --sheet: a colour an island, and lit by it\n" +
+        "MeshConvert islands <mesh> [--limit 40] [--least 3] [--seam 15] [--sheet <png>] [--views ..] [--size 480] [--close ..] [--json <file>]   the islands (faces joined through edges that\n" +
+        "          aren't sharp) that turn more than --limit degrees from their one normal, over --least cm2 of them seen, the worst first: bent as a whole, or a plane with a few faces folded off;\n" +
+        "          and seams: two that meet on x = 0 at less than --seam degrees. Hints, not faults: 40 suits a limb, 60 a dome, a palm or hair. --sheet: a colour an island, and lit by it\n" +
         "MeshConvert islands <mesh> --split 1 [--at x,y,z] [--most 6] [--line 0.006] [--mirror 0]   `sharp` marks proposed for them (--at: only the island nearest it; --line: more for straighter lines): look, then correct:\n" +
         "MeshConvert islands <mesh> --mark \"a,b,c;d,e\"       sharp along these vertices; --unmark \"a,b,c\" | --unmark box:x0,y0,z0,x1,y1,z1: not sharp";
 
@@ -24,6 +25,7 @@ public static partial class Program
         var path = positional[0];
         var limit = (float)Num(opts, "limit", 40);
         var least = (float)Num(opts, "least", 3) * 1e-4f;
+        var seam = (float)Num(opts, "seam", 15);
         var split = Num(opts, "split", 0) != 0;
         var most = (int)Num(opts, "most", 6);
         var line = (float)Num(opts, "line", IslandMap.LineCost);
@@ -62,16 +64,30 @@ public static partial class Program
             }
             Log.Info($"{Path.GetFileName(path)}: {before} -> {map.Mesh.SharpEdges.Count} edges marked `sharp`");
         }
-        var over = map.Islands.Where(i => i.Turn > limit && i.Area >= least).OrderByDescending(i => i.Turn * i.Area).ToList();
-        Log.Info($"{Path.GetFileName(path)}: {map.Islands.Count} islands, {over.Count} over {limit:0} degrees" + (over.Count > 0 ? $" ({over.Sum(i => i.Area) / map.Islands.Sum(i => i.Area):P0} of the surface)" : ""));
-        foreach (var island in over) Log.Info("  " + island.Text);
+        var over = map.Islands.Where(i => i.Turn > limit && i.Seen >= least).OrderByDescending(i => i.Turn * i.Seen).Select(i => (Island: i, Folded: map.Folded(i, limit))).ToList();
+        var (bent, folded, seams) = (over.Where(o => o.Folded == null).ToList(), over.Where(o => o.Folded != null).ToList(), map.Seams(seam));
+        var seen = map.Islands.Sum(i => i.Seen);
+        Log.Info(string.Create(CultureInfo.InvariantCulture, $"{Path.GetFileName(path)}: {map.Islands.Count} islands ({map.Islands.Count(i => i.Seen == 0)} out of sight), {bent.Count} bent over {limit:0} degrees") +
+            (bent.Count > 0 ? string.Create(CultureInfo.InvariantCulture, $" ({bent.Sum(o => o.Island.Seen) / seen * 100f:0} % of what is seen)") : "") + $", {folded.Count} planes with a few faces folded off, {seams.Count} seams in the middle");
+        if (bent.Count > 0) Log.Info($"bent: each wants a line where the form turns, or is a dome that may stay (a hint: --limit)");
+        foreach (var (island, _) in bent) Log.Info("  " + island.Text);
+        if (folded.Count > 0) Log.Info("a plane but for a few faces: mend those or put them in the plane beside");
+        foreach (var (island, off) in folded) Log.Info("  " + island.Text + "\n      off: " + Few(map, off!));
+        if (seams.Count > 0) Log.Info($"seams on x = 0, two islands under {seam:0} degrees apart: one plane if the form has no edge there");
+        foreach (var s in seams) Log.Info("  " + s.Text);
         if (json != null) File.WriteAllText(json, new JsonArray([.. map.Islands.Select(i => (JsonNode)new JsonObject
         {
-            ["island"] = i.Number, ["turn"] = Math.Round(i.Turn, 1), ["worst"] = Math.Round(i.Worst, 1), ["cm2"] = Math.Round(i.Area * 1e4f, 1), ["faces"] = i.Faces.Length,
+            ["island"] = i.Number, ["plane"] = i.Plane, ["is"] = i.Turn <= limit || i.Seen < least ? "plane" : map.Folded(i, limit) == null ? "bent" : "folded", ["turn"] = Math.Round(i.Turn, 1), ["worst"] = Math.Round(i.Worst, 1), ["cm2"] = Math.Round(i.Area * 1e4f, 1), ["seen_cm2"] = Math.Round(i.Seen * 1e4f, 1), ["faces"] = i.Faces.Length,
             ["gradient"] = i.Gradient, ["bone"] = i.Bone, ["at"] = new JsonArray(i.At.X, i.At.Y, i.At.Z),
         })]).ToJsonString());
         if (sheet != null) RenderCommand([path, "--sheet", sheet, "--islands", "1", "--modes", "islands,textured", "--views", views, "--size", size, .. close != null ? new[] { "--close", close } : []]);
-        return over.Count > 0 ? 2 : 0;
+        return 0;
+    }
+
+    private static string Few(IslandMap map, int[] faces)
+    {
+        var at = faces.Aggregate(Vector3.Zero, (s, f) => s + map.Centre(f) * map.Areas[f].Length()) / faces.Sum(f => map.Areas[f].Length());
+        return string.Create(CultureInfo.InvariantCulture, $"{faces.Length} faces, {faces.Sum(f => map.Areas[f].Length()) * 1e4f:0.#} cm2, about {at.X * 100:0} {at.Y * 100:0} {at.Z * 100:0} cm: {string.Join(" ", faces.Take(12))}{(faces.Length > 12 ? " .." : "")}");
     }
 
     private static IEnumerable<(int, int)> Paths(string text)
@@ -98,7 +114,7 @@ public static partial class Program
     // mirror: what is found on his left half is marked on both (where the other half has the same edge).
     private static void SplitIslands(IslandMap map, HashSet<(int, int)> breaks, float limit, float least, int most, float line, bool mirror, Vector3? at)
     {
-        IEnumerable<Island> parted = map.Islands.Where(i => i.Turn > limit && i.Area >= least);
+        IEnumerable<Island> parted = map.Islands.Where(i => i.Turn > limit && i.Seen >= least && map.Folded(i, limit) == null);
         if (at is { } point) parted = [map.Islands.MinBy(i => i.Faces.Min(f => (map.Centre(f) - point).LengthSquared()))!];
         var added = new List<(int A, int B)>();
         foreach (var island in parted)

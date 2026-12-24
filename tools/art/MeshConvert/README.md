@@ -325,8 +325,14 @@ into one, their parts, sockets and lights kept.
 ### Islands
 
 A mesh with `island_normals` (docs/MeshFormat.md, "Island normals") lights each island of faces by one
-normal, so an island should be a plane that faces one way. `islands <mesh>` lists those that turn over 40
-degrees; `--split 1` proposes sharp edges, `--mark` and `--unmark` set them by hand. Look before keeping a proposal.
+normal, so an island should be a plane that faces one way. `islands <mesh>` lists, of what is seen from outside:
+
+- those **bent** over 40 degrees as a whole: they want a line. A hint and no fault: 40 suits a limb, 60 a dome, a palm or hair (`--limit`);
+- planes with **a few faces folded** off, and which: mend those, a line through the plane helps nothing;
+- **seams** on x = 0, where two islands of one colour meet at less than 15 degrees (`--seam`).
+
+`--split 1` proposes sharp edges for the bent ones, `--mark` and `--unmark` set them by hand. Look before keeping a proposal.
+Where planes have names (docs/MeshFormat.md, "Planes") change the planes, not the edges: closing them again takes the marks inside away.
 
 ### Every model's surface checked
 
@@ -641,7 +647,7 @@ Where each command starts and where its work is done.
 | `shade` | Program.Shade.cs: `ShadeCommand` | `Geometry.Edges` and `Geometry.SharpEdges` recalculate creases in selected render groups of a native mesh. |
 | `planar` | Program.InPlace.cs: `PlanarCommand` | Planar.cs (`Cut`: the faces `Geometry.OffPlane` reports cut by `Geometry.CutPlanar`, their lines only; `Record`/`Merge`/`Uncut`: the recipe's `written planar`); also called by Garment/GarmentBuild.cs (every build's last step) and InPlace.cs `Write` (`Bent`: the faces an edit bent) |
 | `weld` | Program.Weld.cs: `WeldCommand` | Weld.cs (`WeldFile`: the document, `Plan`, `Write`; `Fresh`: what `glb`, `fbx` write goes through it, `join` likewise) over the engine's `MeshWeld` (src/NoZ.Editor.Graphics3D.Anim/MeshWeld.cs: what may join and what may not, shared with the mesh editor's Alt+M) |
-| `islands` | Program.Islands.cs: `IslandsCommand` | IslandMap.cs (`Load`: the islands as the import finds them, the engine's `MeshIslands`; `Split`: the proposed planes); its pictures: Render.cs `Islands`, mode `islands` |
+| `islands` | Program.Islands.cs: `IslandsCommand` | IslandMap.cs (`Load`: the islands as the import finds them, the engine's `MeshIslands`; `Seen`, `Folded`, `Seams`; `Split`: the proposed planes); its pictures: Render.cs `Islands`, mode `islands` |
 | `surface` | Program.Surface.cs: `SurfaceCommand` | Surface/SurfaceCheck.cs (`Run`: which looks each model gets; `Line`, `Json`), SurfaceMesh.cs (shells, rings, which faces of a shell are turned, crowded edges, flat and doubled faces), SurfaceSight.cs (`Sight`: what a player sees of each face's back; `SurfacePicture`: the depth buffer), SurfaceScenes.cs (by itself, a character over its clips, a gun in the hands), SurfaceLevel.cs (a level walked at eye height), SurfaceFix.cs (`--turn`, `--drop`, `--cap`), SurfaceShot.cs (`--shots`) |
 | `join` | Join.cs: `Program.JoinCommand` | `Join.Run` (the inputs read as KDL, refusals, parts and their prefixes, vertices placed by Placement.cs, faces and sharp edges re-indexed, sockets/cameras/lights `Placed`, `Turned` for a yaw), `Join.Json`; Master.cs `Exists` for assets |
 | `garment open` on a final item | Program.InPlace.cs: `GarmentInPlace` | InPlace.cs (`Open`: Garment/GarmentOpen.cs `Run` on the item as it stands) |

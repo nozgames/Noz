@@ -6,6 +6,15 @@
 //  With island normals every corner of an island is lit by one normal, so an island has to be a plane that
 //  faces one way. `Turn` says how far it is from that: the angle to the island's normal that 95 in 100 of its
 //  area stay within (Worst: the face that turns most). An arm in one island turns 90 degrees: its average means nothing.
+//  Only what is seen counts there (Look: from round about and above, at rest): a lining or what a fringe covers pulls
+//  at the normal as the import has it, but how far it is off nobody sees.
+//
+//  Two kinds of island turn too far. A bent one turns as a whole: it wants a line. A folded one is a plane but for a
+//  few faces (Folded: without the FoldedShare of it that is furthest off it stays within the limit): those faces want
+//  mending or another island, a line through it helps nothing.
+//
+//  Seams: two islands of one colour that meet on the middle plane (x = 0) at a small angle. Each half has its own
+//  normal, so a form that should be one plane shows a line down its middle.
 //
 //  Split parts such an island into planes along the edges it has: a proposal to be looked at (README "Islands"),
 //  no substitute for looking. Faces gather round k seeds that face different ways (the faces' area pulls them
@@ -27,19 +36,34 @@ public sealed class Island
     public int[] Faces = [];
     public Vector3 Normal, Lo, Hi, At;
     public float Area;                      // m2
-    public float Turn, Worst;               // degrees
-    public string Gradient = "", Bone = "";
+    public float Turn, Worst;               // degrees, of what is seen
+    public float Seen;                      // m2 of it
+    public string Gradient = "", Bone = "", Plane = "";
 
     public string Text => string.Create(CultureInfo.InvariantCulture,
-        $"{Turn,3:0} deg (worst {Worst,3:0}) {Area * 1e4f,6:0.#} cm2 {Faces.Length,4} faces  {Gradient,-22} {Bone,-14} at {At.X * 100:0} {At.Y * 100:0} {At.Z * 100:0} cm, y {Lo.Y * 100:0}..{Hi.Y * 100:0}, faces {Normal.X:0.0} {Normal.Y:0.0} {Normal.Z:0.0}");
+        $"{Turn,3:0} deg (worst {Worst,3:0}) {Seen * 1e4f,6:0.#} cm2 {Faces.Length,4} faces  {(Plane.Length > 0 ? $"{Plane}, " : "") + Gradient,-22} {Bone,-14} at {At.X * 100:0} {At.Y * 100:0} {At.Z * 100:0} cm, y {Lo.Y * 100:0}..{Hi.Y * 100:0}, faces {Normal.X:0.0} {Normal.Y:0.0} {Normal.Z:0.0}");
+}
+
+// Two islands that meet on the middle plane: the angle between their normals, how long they meet and where.
+public readonly record struct IslandSeam(Island A, Island B, float Angle, float Length, float Low, float High, float Z)
+{
+    public string Text => string.Create(CultureInfo.InvariantCulture,
+        $"{Angle,3:0} deg {Length * 100,5:0.#} cm  {(A.Plane.Length > 0 || B.Plane.Length > 0 ? $"{Named(A)} and {Named(B)}, " : "") + A.Gradient,-22} {A.Bone,-14} y {Low * 100:0}..{High * 100:0}, z {Z * 100:0} cm");
+
+    private static string Named(Island i) => i.Plane.Length > 0 ? i.Plane : "no plane";
 }
 
 public sealed class IslandMap
 {
+    public const float FoldedShare = 0.15f;
+    private const float Middle = 1e-3f;     // m off x = 0 that is still on it
+    private const float SeenShare = 0.2f;   // of a face, in the view that shows most of it
+
     public MeshText Mesh = new();
     public List<MeshFace> Faces = [];
     public int[] Face = [];                 // each face's island, -1 not drawn
     public Vector3[] Areas = [];            // each face's normal, its area long
+    public bool[] Seen = [];                // each face: some view shows it
     public List<Island> Islands = [];       // by number
     public Dictionary<(int, int), List<int>> Edges = [];
 
@@ -80,6 +104,7 @@ public sealed class IslandMap
                 areas.Add(area);
             }
         map.Areas = [.. areas];
+        map.Look([.. Enumerable.Range(0, areas.Count).Where(f => usable[f])]);
         var faces = map.Faces.Select(f => f.Vertices).ToArray();
         for (var f = 0; f < faces.Length; f++)
             for (var k = 0; usable[f] && k < faces[f].Length; k++)
@@ -113,13 +138,90 @@ public sealed class IslandMap
         island.At /= island.Area;
         island.Normal = MeshIslands.Normal((sum, island.Area));
         (island.Turn, island.Worst) = Spread(faces, island.Normal);
+        island.Seen = faces.Sum(f => Seen[f] ? Areas[f].Length() : 0f);
         island.Gradient = faces.GroupBy(f => Faces[f].Gradient).MaxBy(g => g.Sum(f => Areas[f].Length()))!.Key;
+        island.Plane = faces.GroupBy(f => Faces[f].Plane).MaxBy(g => g.Sum(f => Areas[f].Length()))!.Key;
+    }
+
+    // Which faces show, looked at from round about and above, not from far below: the lining of a hem is out of sight.
+    private void Look(int[] drawn)
+    {
+        Seen = new bool[Faces.Count];
+        var (corners, of) = (new List<int>(), new List<int>());
+        foreach (var f in drawn)
+            for (var (v, k) = (Faces[f].Vertices, 1); k + 1 < v.Length; k++)
+            {
+                corners.AddRange([v[0], v[k], v[k + 1]]);
+                of.Add(f);
+            }
+        if (of.Count == 0) return;
+        var backs = new MeshBacks([.. Mesh.Vertices], [.. corners], [.. of]);
+        var most = new float[Faces.Count];      // the pixels a face would take, in the view that faces it most
+        var eyes = MeshBacks.Views.Where(v => v.Y > -0.5f).ToArray();
+        Parallel.ForEach(eyes, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 4) }, eye =>
+        {
+            if (backs.Draw(eye, 0) is not { } picture) return;
+            var pixels = new int[Faces.Count];
+            foreach (var f in picture.Face)
+                if (f >= 0) pixels[f]++;
+            lock (most)
+                foreach (var f in drawn)
+                {
+                    var whole = MathF.Abs(Vector3.Dot(Areas[f], eye)) / (picture.Pixel * picture.Pixel);
+                    most[f] = MathF.Max(most[f], whole);
+                    if (pixels[f] > 0 && pixels[f] >= whole * SeenShare) Seen[f] = true;
+                }
+        });
+        // One too small to be sure of a pixel is as its neighbours are: it counts.
+        foreach (var f in drawn)
+            if (most[f] < 2f) Seen[f] = true;
+    }
+
+    // The faces of an island seen further off than the limit, when they are few and the rest is a plane; null: it is
+    // bent as a whole, or within the limit.
+    public int[]? Folded(Island island, float limit)
+    {
+        var off = island.Faces.Where(f => Seen[f] && Angle(Areas[f], island.Normal) > limit).ToArray();
+        return island.Turn > limit && island.Normal != Vector3.Zero && off.Sum(f => Areas[f].Length()) <= FoldedShare * island.Seen ? off : null;
+    }
+
+    // Faces that are neighbours on the middle plane in two islands less than `angle` apart, a seam a pair, the longest first.
+    // By place, not by vertex: halves that aren't joined there count as well.
+    public List<IslandSeam> Seams(float angle)
+    {
+        var rows = new Dictionary<((int, int), (int, int)), List<int>>();
+        (int, int)? At(int v) => Mesh.Vertices[v] is var p && MathF.Abs(p.X) < Middle ? ((int)MathF.Round(p.Y * 5000), (int)MathF.Round(p.Z * 5000)) : null;
+        for (var f = 0; f < Faces.Count; f++)
+            for (var (v, k) = (Faces[f].Vertices, 0); Face[f] >= 0 && k < v.Length; k++)
+            {
+                if (At(v[k]) is not { } a || At(v[(k + 1) % v.Length]) is not { } b || a == b) continue;
+                var key = a.CompareTo(b) < 0 ? (a, b) : (b, a);
+                if (!rows.TryGetValue(key, out var list)) rows[key] = list = [];
+                list.Add(f);
+            }
+        var seams = new Dictionary<(int, int), IslandSeam>();
+        foreach (var ((a, b), list) in rows)
+        {
+            if (list.Count != 2 || !Seen[list[0]] || !Seen[list[1]]) continue;
+            var (one, two) = (Math.Min(Face[list[0]], Face[list[1]]), Math.Max(Face[list[0]], Face[list[1]]));
+            if (one == two || Centre(list[0]).X * Centre(list[1]).X >= 0f || Faces[list[0]].Gradient != Faces[list[1]].Gradient) continue;
+            var between = Angle(Islands[one].Normal, Islands[two].Normal);
+            if (between >= angle) continue;
+            var (low, high) = (MathF.Min(a.Item1, b.Item1) / 5000f, MathF.Max(a.Item1, b.Item1) / 5000f);
+            var length = new Vector2(a.Item1 - b.Item1, a.Item2 - b.Item2).Length() / 5000f;
+            var z = (a.Item2 + b.Item2) / 10000f;
+            seams[(one, two)] = seams.TryGetValue((one, two), out var s)
+                ? s with { Length = s.Length + length, Low = MathF.Min(s.Low, low), High = MathF.Max(s.High, high), Z = (s.Z * s.Length + z * length) / (s.Length + length) }
+                : new IslandSeam(Islands[one], Islands[two], between, length, low, high, z);
+        }
+        return [.. seams.Values.OrderByDescending(s => s.Length)];
     }
 
     public (float Turn, float Worst) Spread(IReadOnlyCollection<int> faces, Vector3 normal)
     {
+        var by = faces.Where(f => Seen[f]).Select(f => (Angle: Angle(Areas[f], normal), Area: Areas[f].Length())).OrderBy(x => x.Angle).ToList();
+        if (by.Count == 0) return (0, 0);
         if (normal == Vector3.Zero) return (180, 180);
-        var by = faces.Select(f => (Angle: Angle(Areas[f], normal), Area: Areas[f].Length())).OrderBy(x => x.Angle).ToList();
         var left = 0.95f * by.Sum(x => x.Area);
         foreach (var (angle, area) in by)
             if ((left -= area) <= 0) return (angle, by[^1].Angle);

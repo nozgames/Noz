@@ -1,7 +1,8 @@
 //
 //  `islands` (IslandMap.cs, Program.Islands.cs): a tube in one island turns all the way round and is listed; the
 //  proposed sharp edges part it into planes under the limit that run along it, never round it, and change nothing in
-//  the file but `sharp` lines; --mark and --unmark.
+//  the file but `sharp` lines; --mark and --unmark. What is inside a box doesn't count, a plane with a face folded off
+//  is told from a bent one, and two halves of one form that meet on x = 0 are named.
 //
 
 using System.Text;
@@ -39,7 +40,9 @@ public class IslandTests
     {
         var path = TubeFile();
         Assert.True(Assert.Single(IslandMap.Load(path).Islands).Turn > 80);
-        Assert.Equal(2, Program.Run(["islands", path]));
+        // Bent as a whole; a hint, so no failure.
+        Assert.Null(IslandMap.Load(path).Folded(IslandMap.Load(path).Islands[0], 40));
+        Assert.Equal(0, Program.Run(["islands", path]));
 
         Assert.Equal(0, Program.Run(["islands", path, "--split", "1"]));
         var map = IslandMap.Load(path);
@@ -49,8 +52,55 @@ public class IslandTests
         Assert.All(map.Islands, i => Assert.Equal(1f, i.Hi.Y - i.Lo.Y, 3));
         Assert.All(map.Mesh.SharpEdges, e => Assert.NotEqual(map.Mesh.Vertices[e.A].Y, map.Mesh.Vertices[e.B].Y));
 
-        Assert.Equal(2, Program.Run(["islands", path, "--unmark", "box:-1,-1,-1,1,2,1"]));
+        Assert.Equal(0, Program.Run(["islands", path, "--unmark", "box:-1,-1,-1,1,2,1"]));
         Assert.DoesNotContain("sharp", File.ReadAllText(path));
+    }
+
+    private static IslandMap Map(string vertices, string faces, string edges = "")
+    {
+        var path = TestPaths.Scratch("form.mesh");
+        File.WriteAllText(path, $"version 1\npalette palette\nsmooth_angle 180\nvertices {{\n{string.Concat(vertices.Split(';').Select(v => $"    v {v.Trim()}\n"))}}}\nfaces smooth=#true {{\n{string.Concat(faces.Split(';').Select(f => $"    f {f.Trim()} gradient=wood_brown\n"))}}}\n{edges}");
+        return IslandMap.Of(MeshText.Read(path));
+    }
+
+    [Fact]
+    public void WhatNobodySeesDoesNotCount()
+    {
+        var box = Map("-1 0 -1; 1 0 -1; 1 0 1; -1 0 1; -1 2 -1; 1 2 -1; 1 2 1; -1 2 1; -0.5 1 0; 0.5 1 0; 0.5 1.4 0; -0.5 1.4 0; 0.5 1.4 0.4; -0.5 1.4 0.4",
+            "0 1 2 3; 7 6 5 4; 0 4 5 1; 1 5 6 2; 2 6 7 3; 3 7 4 0; 8 9 10 11; 11 10 12 13");
+        var inside = box.Islands[box.Face[6]];
+        Assert.Equal((0f, 0f), (inside.Seen, inside.Turn));
+        Assert.Equal(box.Islands[box.Face[0]].Area, box.Islands[box.Face[0]].Seen, 3);
+        // The same bend with nothing round it.
+        var bare = Map("-0.5 1 0; 0.5 1 0; 0.5 1.4 0; -0.5 1.4 0; 0.5 1.4 0.4; -0.5 1.4 0.4", "0 1 2 3; 3 2 4 5");
+        Assert.Equal(45f, Assert.Single(bare.Islands).Turn, 1);
+        Assert.Null(bare.Folded(bare.Islands[0], 40));
+    }
+
+    [Fact]
+    public void AFewFoldedFacesAreNoBentPlane()
+    {
+        // A plate a metre square, a strip of a tenth of it stood up at its edge.
+        var map = Map("0 0 0; 1 0 0; 1 0 1; 0 0 1; 1 0.1 1; 0 0.1 1", "0 3 2 1; 3 5 4 2");
+        var island = Assert.Single(map.Islands);
+        Assert.InRange(island.Turn, 80, 90);
+        Assert.Equal([1], map.Folded(island, 40)!);
+        Assert.Null(map.Folded(island, 89));
+    }
+
+    [Theory]
+    [InlineData(0.05f, true)]               // 5.7 degrees between the halves
+    [InlineData(0.5f, false)]               // a ridge: meant
+    public void ASeamDownTheMiddleIsNamed(float rise, bool seam)
+    {
+        var at = FormattableString.Invariant($"-1 0 0; 0 {rise} 0; 1 0 0; -1 0 1; 0 {rise} 1; 1 0 1");
+        const string Faces = "0 3 4 1; 1 4 5 2";
+        var seams = Map(at, Faces, "edges {\n    sharp 1 4\n}\n").Seams(15);
+        Assert.Equal(seam ? 1 : 0, seams.Count);
+        if (seam) Assert.Equal(1f, seams[0].Length, 3);
+        // One island over the middle has none; two that only lie against each other there do.
+        Assert.Empty(Map(at, Faces).Seams(15));
+        Assert.Equal(seam ? 1 : 0, Map(at + FormattableString.Invariant($"; 0 {rise} 0; 0 {rise} 1"), "0 3 4 1; 6 7 5 2").Seams(15).Count);
     }
 
     [Fact]

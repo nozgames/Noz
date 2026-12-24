@@ -155,7 +155,7 @@ face one way**, and is closed by sharp edges all round: a line of them that stop
 Nothing of this is stored: the import and the mesh editor work the normals out from the shape and the marks. In the
 editor they follow a drag as it goes, and a mark made or cleared at once. The marks are yours: no tool moves them.
 
-- `MeshConvert islands <mesh>` lists the islands that turn more than 40 degrees from their normal, proposes the
+- `MeshConvert islands <mesh>` lists the islands that turn more than 40 degrees from their normal and seams down the middle, proposes the
   sharp edges and draws a colour an island (tools/art/MeshConvert/README.md "Islands").
 - The islands are found at rest. In the game a corner's normal follows its own weights, so an island across a joint
   shades a little apart when the joint bends; the editor's surface averages them again in each pose.
