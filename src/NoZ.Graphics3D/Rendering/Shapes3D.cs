@@ -956,8 +956,8 @@ public static unsafe class Shapes3D
     // Where a mesh asks the level's probes for its light.
     private static Vector3 Middle(Mesh mesh, in Matrix4x4 model) => Vector3.Transform((mesh.BoundsMin + mesh.BoundsMax) * 0.5f, model);
 
-    // rgb: what a level's light is multiplied with where it lies higher than w metres; w 0: nowhere. A hall round a field
-    // goes dark or takes a colour while the field keeps its light. What shines by itself (emission) stays as it is.
+    // rgb: what a level's light is multiplied with where it lies higher than w metres; w 0: nowhere. The upper
+    // part of a place goes dark or takes a colour while what is below keeps its light. What shines by itself (emission) stays as it is.
     public static Vector4 LevelUpper { get; set; }
 
     // Lacquer on a level's walls under LevelUpper's height: the flatter one looks along them, the more they show of the floor,

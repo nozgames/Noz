@@ -167,7 +167,7 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
     lit = env_rim_light(environment, lit, base.rgb, n, input.world_position, globals.light_color.w, shade);
     lit = env_gloss(environment, lit, base.rgb, n, input.world_position, gloss, spread, to_sun, sun, occ);
     if (globals.light_direction.w > 0.0)
-        lit *= 1.0 - env_grid(input.world_position, n) * globals.light_direction.w;
+        lit *= 1.0 - env_grid(environment, input.world_position, n) * globals.light_direction.w;
     // Mesh emission only with an environment, so meshes look as they did without one.
     float3 rgb = env_active(environment) ? env_emissive(lit, base.rgb, input.emission) : lit;
     rgb = env_finish(environment, rgb, input.world_position, input.emission, sun_shafts, sun_shafts_sampler);

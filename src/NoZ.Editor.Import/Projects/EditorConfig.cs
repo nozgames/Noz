@@ -58,6 +58,11 @@ public class EditorConfig
     // [look]: what the game sets in code when it starts, so that the editor's views and pictures show it too.
     public float ModelNeutral { get; }      // model_neutral (Environment3D.ModelNeutral), 0 by default
     public bool SkyGrain { get; }           // sky_grain (Environment3D.SkyGrain), off by default
+    public float GridAcross { get; }        // grid_across, grid_up (Environment3D.GridAcross, GridUp), 4 and 3 m by default
+    public float GridUp { get; }
+    // [review] views, picture: what the markers of a level's review views begin with, and the name of its picture camera's.
+    public string ReviewViews { get; }
+    public string ReviewPicture { get; }
     public IEnumerable<string> Names => _props.GetKeys("names");
 
     public EditorConfig(PropertySet props)
@@ -81,6 +86,10 @@ public class EditorConfig
         PictureLevel = props.GetString("mesh", "picture_level", "");
         ModelNeutral = props.GetFloat("look", "model_neutral", 0f);
         SkyGrain = props.GetBool("look", "sky_grain", false);
+        GridAcross = props.GetFloat("look", "grid_across", 4f);
+        GridUp = props.GetFloat("look", "grid_up", 3f);
+        ReviewViews = props.GetString("review", "views", "qa_");
+        ReviewPicture = props.GetString("review", "picture", "camera_portal");
 
 
         GenerationServer = props.GetString("generate", "server", "http://127.0.0.1:5555");

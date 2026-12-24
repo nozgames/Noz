@@ -171,9 +171,9 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
         lit = mix(lit, seen, min(globals.flash.w * flat_on * flat_on * flat_on * flat_on, 0.5));
         lit += globals.dissolve_axis.w * (0.35 + 0.65 * flat_on) * lamp_gleam(input.world_position, seen_way, globals.dissolve_axis.xyz, globals.probe_xn.xyz) * globals.probe_yp.rgb;
     }
-    // both grids: the level's own spacing (its grid_major), else the kit's 4 m and 3 m
+    // both grids: the level's own spacing (its grid_major), else Environment3D's (GridAcross, GridUp)
     if (globals.light_direction.w > 0.0)
-        lit *= 1.0 - (opaque_mesh && globals.surface.y > 0.0 ? grid_lines_major(input.world_position, n, globals.surface.y) : env_grid(input.world_position, n)) * globals.light_direction.w;
+        lit *= 1.0 - (opaque_mesh && globals.surface.y > 0.0 ? grid_lines_major(input.world_position, n, globals.surface.y) : env_grid(environment, input.world_position, n)) * globals.light_direction.w;
     float3 rgb = env_emissive(lit, input.color.rgb, input.emission);
     rgb = env_finish(environment, rgb, input.world_position, input.emission, sun_shafts, baked_sampler);
     return float4(rgb, opaque_mesh ? 1.0 : input.color.a);

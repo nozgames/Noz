@@ -213,13 +213,13 @@ internal sealed partial class LevelEditor
               (_still.Count > 0 ? ". Still there: " + string.Join(", ", _still.Take(4)) + (_still.Count > 4 ? $" and {_still.Count - 4} more" : "") : "");
     }
 
-    private const string NoEyeHeight = $"editor.cfg needs [{LevelReviewCamera.ConfigSection}] {LevelReviewCamera.EyeHeightKey}, the player's eye above his feet in metres";
+    private const string NoEyeHeight = $"editor.cfg needs [{LevelReviewCamera.ConfigSection}] {LevelReviewCamera.EyeHeightKey}, the player's eye above the feet in metres";
 
     private static float? EyeHeight() =>
         float.TryParse(EditorApplication.Config?.GetString(LevelReviewCamera.ConfigSection, LevelReviewCamera.EyeHeightKey, ""),
             System.Globalization.CultureInfo.InvariantCulture, out var height) && height is > 0f and < 10f ? height : null;
 
-    // The views of the level's qa_* markers (LevelReviewCamera): all of them, or the one named.
+    // The views of the level's review markers (LevelReviewCamera): all of them, or the one named.
     private static string? ReviewEyes(IReadOnlyList<LevelMarker> markers, string name, List<LevelReviewCamera> eyes)
     {
         if (EyeHeight() is not { } height) return NoEyeHeight;

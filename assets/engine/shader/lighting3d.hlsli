@@ -92,7 +92,7 @@ cbuffer environment : register(b2)
     // The rim on characters and held weapons (Environment3D.Rim*; zero = off):
     float4 env_rim;             // x: rim strength (0 = off), y: rim width (fresnel), z: rim floor (away from the backlight), w: how far the pale edge goes toward white
     // Screen-space occlusion from what moves (Ssao3D):
-    float4 env_ssao_on;         // x: 1 = screen-space occlusion this frame (env_ssao), yzw: unused
+    float4 env_ssao_on;         // x: 1 = screen-space occlusion this frame (env_ssao), y, z: metres between the strong lines of env_grid, across and up (0: 4 and 3), w: unused
     // Characters in sun shadow (Environment3D.ShadeForm*; zero = off):
     float4 env_shade_form;      // x: strength of the shade light (0 = off), y: its lift from the sun's direction toward straight up (0..1), z: warmth (0 the sky's ambient colour .. 1 the sun's), w: reach (m) when a draw gives none
     // The sun in the air (SunShafts3D; zero = off):
@@ -1053,7 +1053,7 @@ float3 env_sun_shafts(float3 rgb, float3 world_position)
 #endif
 
 // The greybox grid (docs/LevelFormat.md `grid`): lines at whole metres of the world on every face
-// of a level, thin each metre, strong each 4 m across and each 3 m up (the kit's cell and its storey), so
+// of a level, thin each metre, strong each Environment3D.GridAcross metres across and GridUp up, so
 // they meet across pieces whatever their size or scale. How much darker the surface gets there, 0 to 1.
 // A line is a pixel or two wide at least and fades out where a metre is only some pixels: no shimmer.
 float env_grid(float3 p, float3 n)
@@ -1062,7 +1062,7 @@ float env_grid(float3 p, float3 n)
     float3 lies = saturate((1.0 - abs(n)) * 3.0);   // the axes that lie in the surface
     float3 to_thin = abs(frac(p + 0.5) - 0.5);
     float3 thin = (1.0 - saturate(to_thin / pixel - 0.1)) * (1.0 - smoothstep(0.1, 0.3, pixel));
-    float3 step = float3(4.0, 3.0, 4.0);
+    float3 step = env_ssao_on.y > 0.0 ? env_ssao_on.yzy : float3(4.0, 3.0, 4.0);
     float3 to_strong = abs(frac(p / step + 0.5) - 0.5) * step;
     float3 strong = (1.0 - saturate((to_strong - 0.015) / pixel - 0.4)) * (1.0 - smoothstep(0.4, 1.2, pixel));
     float3 on = max(thin * 0.24, strong * 0.62) * lies;

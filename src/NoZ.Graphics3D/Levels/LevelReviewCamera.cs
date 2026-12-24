@@ -1,15 +1,17 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
-//  A level's review views: each marker named qa_* is a spot a player stands on (its position is the
-//  feet, its yaw where he looks) with an optional `pitch` (up is positive) and vertical field of
+//  A level's review views: each marker whose name begins with Prefix (qa_) is a spot a player stands on
+//  (its position is the feet, its yaw where they look) with an optional `pitch` (up is positive) and vertical field of
 //  view `fov` in its properties, degrees. What photographs them (the game) and what measures
 //  through them (the editor's `level shots`) read them here, so both see the same view. How high
 //  the eye is above the feet is the project's: editor.cfg `[review] eye_height`, metres.
 //
-//  A level's picture camera is the one marker `camera_portal`, the same properties but placed at the
+//  A level's picture camera is the one marker named PictureName (camera_portal), the same properties but placed at the
 //  eye itself: what the level's picture is taken from (Picture; docs/LevelFormat.md "The
 //  picture camera").
+//
+//  A project with other names sets both as it starts, and in editor.cfg `[review] views` and `picture`.
 //
 //  For tools and diagnostics: it allocates.
 //
@@ -21,8 +23,9 @@ namespace NoZ;
 
 public readonly record struct LevelReviewCamera(string Name, Vector3 Eye, float Pitch, float Yaw, float FieldOfView)
 {
-    public const string Prefix = "qa_";
-    public const string PictureName = "camera_portal";
+    public const string DefaultPrefix = "qa_", DefaultPictureName = "camera_portal";
+    public static string Prefix { get; set; } = DefaultPrefix;
+    public static string PictureName { get; set; } = DefaultPictureName;
     public const string ConfigSection = "review", EyeHeightKey = "eye_height";
     public const float DefaultFieldOfView = 62f;
     public const float MinFieldOfView = 10f, MaxFieldOfView = 130f;

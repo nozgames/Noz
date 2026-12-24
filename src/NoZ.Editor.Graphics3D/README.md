@@ -71,7 +71,7 @@ A `.mesh` samples the shared palette (the texture its `palette` names); it carri
 
 ### A project's look in the editor
 
-What a game sets in code as it starts (`Environment3D.ModelNeutral`, `SkyGrain`), its editor.cfg says too, so that the views, thumbnails and `picture` show meshes as the game does. Absent: the engine's defaults, both off.
+What a game sets in code as it starts (`Environment3D.ModelNeutral`, `SkyGrain`, `GridAcross`, `GridUp`), its editor.cfg says too, so that the views, thumbnails and `picture` show meshes as the game does. Absent: the engine's defaults.
 
 ```ini
 [look]

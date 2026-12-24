@@ -67,7 +67,7 @@ public struct Environment3DConstants
     // The rim on characters and held weapons (Environment3D.Rim*): zero = off.
     public Vector4 Rim;             // x: rim strength (0 = off), y: rim width (fresnel), z: rim floor (away from the backlight), w: unused
     // Screen-space occlusion from what moves (Ssao3D).
-    public Vector4 Ssao;            // x: 1 = Ssao3D this frame (lighting3d.hlsli env_ssao), yzw: unused
+    public Vector4 Ssao;            // x: 1 = Ssao3D this frame (lighting3d.hlsli env_ssao), y, z: GridAcross, GridUp, w: unused
     // Characters in sun shadow (Environment3D.ShadeForm*): zero = off.
     public Vector4 ShadeForm;       // x: shade light strength, y: its lift toward straight up, z: warmth, w: reach (m) when a draw gives none
     // The sun in the air (SunShafts3D): zero = off.
@@ -149,6 +149,13 @@ public static class Environment3D
     public static float ModelNeutral { get; set; } = DefaultModelNeutral;
     public const float DefaultModelNeutral = 0f;
 
+    // The strong lines of a grey box's grid (a level's `grid` without a `grid_major`; lighting3d.hlsli env_grid): one each so
+    // many metres across and so many up, the cell and the storey a game's pieces are built to.
+    public static float GridAcross { get; set; } = DefaultGridAcross;
+    public static float GridUp { get; set; } = DefaultGridUp;
+    public const float DefaultGridAcross = 4f;
+    public const float DefaultGridUp = 3f;
+
     // Half a step of grain on the sky, so that a dark gradient has no bands.
     public static bool SkyGrain { get; set; }
 
@@ -189,10 +196,14 @@ public static class Environment3D
     {
         var c = default(Environment3DConstants);
         c.Camera = new Vector4(cameraPosition, 0f);
+        WriteGrid(ref c);
         c.ClusterDepth = new Vector4(0f, 0f, 0f, 1f);
         c.ViewProjection = view * projection;
         Graphics.OverrideUniform(UniformName, c);
     }
+
+    private static void WriteGrid(ref Environment3DConstants c) =>
+        (c.Ssao.Y, c.Ssao.Z) = (MathF.Max(GridAcross, 0.01f), MathF.Max(GridUp, 0.01f));
 
     public static void Build(in Matrix4x4 view, in Matrix4x4 projection, in Vector3 cameraPosition, float time, out Environment3DConstants c) =>
         Build(_environment, view, projection, cameraPosition, time, out c);
@@ -232,6 +243,7 @@ public static class Environment3D
                     Math.Clamp(ShadeFormWarmth, 0f, 1f), Math.Clamp(ShadeFormReach, 0.05f, 10f));
             Materials3D.WriteConstants(ref c);     // the palette's materials, on the draws that ask (Shapes3D.Shine)
         }
+        WriteGrid(ref c);
         c.Camera = new Vector4(cameraPosition, time);
         c.Clusters = new Vector4(Lights3D.TilesX, Lights3D.TilesY, Lights3D.Slices,
             Lights3D.Texture != nuint.Zero ? Lights3D.VisibleCount : 0);

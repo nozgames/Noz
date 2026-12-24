@@ -181,7 +181,7 @@ float4 fs_main(VertexOutput input) : SV_Target
         lit = lerp(lit, seen, min(flash.w * flat_on * flat_on * flat_on * flat_on, 0.5));
         lit += dissolve_axis.w * (0.35 + 0.65 * flat_on) * lamp_gleam(input.world_position, seen_way, dissolve_axis.xyz, probe_xn.xyz) * probe_yp.rgb;
     }
-    // both grids: the level's own spacing (its grid_major), else the kit's 4 m and 3 m
+    // both grids: the level's own spacing (its grid_major), else Environment3D's (GridAcross, GridUp)
     if (light_direction.w > 0.0)
         lit *= 1.0 - (opaque_mesh && surface.y > 0.0 ? grid_lines_major(input.world_position, n, surface.y) : env_grid(input.world_position, n)) * light_direction.w;
     float3 rgb = env_emissive(lit, input.color.rgb, input.emission);

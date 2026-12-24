@@ -70,11 +70,15 @@ public static class Graphics3DEditor
             _look = EditorApplication.Config;
             Environment3D.ModelNeutral = _look?.ModelNeutral ?? Environment3D.DefaultModelNeutral;
             Environment3D.SkyGrain = _look?.SkyGrain ?? false;
+            Environment3D.GridAcross = _look?.GridAcross ?? Environment3D.DefaultGridAcross;
+            Environment3D.GridUp = _look?.GridUp ?? Environment3D.DefaultGridUp;
+            LevelReviewCamera.Prefix = _look?.ReviewViews ?? LevelReviewCamera.DefaultPrefix;
+            LevelReviewCamera.PictureName = _look?.ReviewPicture ?? LevelReviewCamera.DefaultPictureName;
         }
         MeshPreviewRenderer.Update();
     }
 
-    private static EditorConfig? _look;     // the project whose [look] is set
+    private static EditorConfig? _look;     // the project whose [look] and [review] are set
 
     /// <summary>Release preview resources before shutting down graphics.</summary>
     public static void Shutdown() => MeshPreviewRenderer.Shutdown();

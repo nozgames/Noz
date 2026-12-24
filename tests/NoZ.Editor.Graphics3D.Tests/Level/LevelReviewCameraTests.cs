@@ -1,7 +1,7 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
-//  A level's qa_* markers as views (LevelReviewCamera): what map_qa photographs and `level shots
+//  A level's qa_* markers as views (LevelReviewCamera): what a game photographs and `level shots
 //  marker` measures through.
 //
 
@@ -88,5 +88,23 @@ public class LevelReviewCameraTests
         var from = new LevelReviewCamera("", default, 0, 0, 120);
         Assert.Equal(LevelReviewCamera.MinFieldOfView, from.CloseUp(new(0, 0, -50), 0.15f, 0.15f).FieldOfView);
         Assert.Equal(LevelReviewCamera.DefaultFieldOfView, from.CloseUp(new(0, 0, -1), 5, 5).FieldOfView);
+    }
+
+    [Fact]
+    public void AProjectNamesItsMarkersItself()
+    {
+        try
+        {
+            (LevelReviewCamera.Prefix, LevelReviewCamera.PictureName) = ("look_", "cover");
+            const string nodes = "marker cover { position 1 2 3 }\nmarker look_a { position 4 0 5 }\nmarker qa_a { position 4 0 5 }\nmarker camera_portal { position 4 0 5 }";
+            var problems = new List<string>();
+            Assert.Equal(["look_a"], Read(nodes, problems).Select(e => e.Name));
+            Assert.Equal(new Vector3(1, 2, 3), Picture(nodes, problems)!.Value.Eye);
+            Assert.Empty(problems);
+        }
+        finally
+        {
+            (LevelReviewCamera.Prefix, LevelReviewCamera.PictureName) = (LevelReviewCamera.DefaultPrefix, LevelReviewCamera.DefaultPictureName);
+        }
     }
 }

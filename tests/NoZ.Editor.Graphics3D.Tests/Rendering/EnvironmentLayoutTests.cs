@@ -10,6 +10,7 @@
 //  instead of reading zero or the wrong slot on screen.
 //
 
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Xunit;
@@ -18,6 +19,36 @@ namespace NoZ.Editor.Graphics3D.Tests;
 
 public class EnvironmentLayoutTests
 {
+    // The grey box's grid is the game's to space (Environment3D.GridAcross, GridUp): in every frame's constants, a level's
+    // environment or none, and read from there by both shaders.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheGridsSpacingReachesTheShaders(bool level)
+    {
+        var environment = level ? LevelEnvironment.Defaults : default;
+        environment.Enabled = level;
+        Environment3D.Build(environment, Matrix4x4.Identity, Matrix4x4.Identity, default, 0f, out var c);
+        Assert.Equal((Environment3D.DefaultGridAcross, Environment3D.DefaultGridUp), (c.Ssao.Y, c.Ssao.Z));
+        foreach (var file in new[] { "hlsli", "metali" })
+            Assert.Matches(@"float3 step = (E\.)?env_ssao_on\.y > 0\.0 \? (E\.)?env_ssao_on\.yzy : float3\(4\.0, 3\.0, 4\.0\);", File.ReadAllText(EngineFolder.File($"assets/engine/shader/lighting3d.{file}")));
+    }
+
+    [Fact]
+    public void AProjectsConfigNamesTheGridAndTheReviewMarkers()
+    {
+        var plain = new EditorConfig(new PropertySet());
+        Assert.Equal((Environment3D.DefaultGridAcross, Environment3D.DefaultGridUp), (plain.GridAcross, plain.GridUp));
+        Assert.Equal((LevelReviewCamera.DefaultPrefix, LevelReviewCamera.DefaultPictureName), (plain.ReviewViews, plain.ReviewPicture));
+        var own = new PropertySet();
+        own.SetString("look", "grid_across", "2");
+        own.SetString("look", "grid_up", "2.5");
+        own.SetString("review", "views", "look_");
+        own.SetString("review", "picture", "cover");
+        var config = new EditorConfig(own);
+        Assert.Equal((2f, 2.5f, "look_", "cover"), (config.GridAcross, config.GridUp, config.ReviewViews, config.ReviewPicture));
+    }
+
     [Theory]
     [InlineData("assets/engine/shader/lighting3d.hlsli", @"cbuffer\s+environment[^{]*")]
     [InlineData("assets/engine/shader/lighting3d.metali", @"struct\s+Environment\s*")]

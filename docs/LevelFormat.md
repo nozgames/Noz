@@ -102,7 +102,8 @@ sun and the fixed shadow map (graphics3d README "Sun shafts"). `glow` (0 = none;
 never loud) is the light round what gives light: flames, lamps, portals, bright effects (README "Glow").
 
 `grid` (0 = none, 1 = plain) draws the world's metres on every lit surface, for a grey box: a thin line each metre, a
-strong one each 4 m, and each 3 m in height. It is worked out from the world position, so it lines up across pieces and
+strong one each 4 m, and each 3 m in height (a game built to another cell and storey sets `Environment3D.GridAcross` and
+`GridUp`, and `editor.cfg` `[look] grid_across`, `grid_up`, so that its editor draws the same). It is worked out from the world position, so it lines up across pieces and
 doesn't stretch with a scaled one; far off it fades instead of shimmering. In the editor, in Material shading.
 
 **`marker`** is a named point the game reads. A project can describe the kinds of marker it uses,
@@ -181,8 +182,9 @@ nothing here does anything.
 
 ## Review views (`qa_*` markers)
 
-One of the two names the engine reads (the other is the picture camera's, below): a marker named `qa_*` is a view of the level for review, its position
-the feet of somebody standing there, its yaw where he looks, with `pitch` (up is positive, default 0)
+One of the two names the engine reads (the other is the picture camera's, below; a project with other names sets
+`LevelReviewCamera.Prefix` and `PictureName`, and `editor.cfg` `[review] views` and `picture`): a marker named `qa_*` is a view of the level for review, its position
+the feet of somebody standing there, its yaw where they look, with `pitch` (up is positive, default 0)
 and the vertical `fov` (default 62) in its `props`, in degrees (`LevelReviewCamera`). The editor's
 `level shots marker` measures through them. The eye's height above the feet is the project's, `editor.cfg` `[review]
 eye_height`, in metres.
