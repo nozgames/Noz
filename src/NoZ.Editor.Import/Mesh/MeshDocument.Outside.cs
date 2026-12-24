@@ -14,6 +14,8 @@
 //                         it takes back what was done here, never what the other program did
 //    a save               first takes in a change of the file not seen yet
 //
+//  The clips' .anim files, which this document writes too: MeshDocument.Clips.cs, the same way.
+//
 //  The selection stays on the vertices it was on (MeshSelection.Follow).
 //
 
@@ -34,6 +36,10 @@ public partial class MeshDocument
     {
         public readonly List<(MeshFile From, MeshFile To)> List = [];
         public int Snapshot;        // the most a snapshot was made after
+        // The clips' files (MeshDocument.Clips.cs).
+        public readonly Dictionary<string, ClipFile> Clips = [];
+        public readonly List<(string Clip, AnimFile From, AnimFile To)> ClipList = [];
+        public int ClipSnapshot;
     }
 
     private OutsideChanges _outside = new();
@@ -46,7 +52,9 @@ public partial class MeshDocument
     internal Func<bool>? InHand { get; set; }
 
     // What the Status row says of a file that couldn't be taken in ("": nothing).
-    public string OutsideNote { get; private set; } = "";
+    public string OutsideNote => _meshNote.Length > 0 && _clipNote.Length > 0 ? $"{_meshNote}; {_clipNote}" : _meshNote + _clipNote;
+    private string _meshNote = "";
+    private string _clipNote = "";
 
     private static (long, DateTime) StampOf(string path)
     {
@@ -57,14 +65,16 @@ public partial class MeshDocument
     protected override void OnWritten()
     {
         _fileStamp = StampOf(Path);
-        OutsideNote = "";
+        _meshNote = "";
     }
 
     private bool WaitsForTheHand() => _reloadWaits = InHand?.Invoke() == true;
 
     internal void TakeWaitingReload()
     {
-        if (_reloadWaits && InHand?.Invoke() != true) Reload();
+        if (!(_reloadWaits || _clipsWait) || InHand?.Invoke() == true) return;
+        if (_reloadWaits) Reload();     // the clips' files too
+        else TakeClipFiles();
     }
 
     private void TakeFile()
@@ -77,7 +87,7 @@ public partial class MeshDocument
         if (SourceError == null) _lastRead = _fileSource;
         var selection = Selection;
         ReadSource();
-        OutsideNote = "";
+        _meshNote = "";
         if (SourceError != null) return;
         AddOutsideChange(_lastRead, Source);
         _lastRead = null;
@@ -103,7 +113,7 @@ public partial class MeshDocument
             if (!ReferenceEquals(mine.Bones, Source.Bones) || !ReferenceEquals(mine.Sockets, Source.Sockets) || !ReferenceEquals(mine.Cameras, Source.Cameras) || !ReferenceEquals(mine.Props, Source.Props)) RigRevision++;
             SourceRevision++;
             Selection = Followed(Selection);
-            OutsideNote = "";
+            _meshNote = "";
             Log.Info($"{Name}: the file was changed by another program; put together with the unsaved edits here");
             return true;
         }
@@ -111,7 +121,7 @@ public partial class MeshDocument
         {
             (Source, VariantParentPath, KitItemPaths, _parent, _shownFrom) = before;
             SourceError = null;
-            OutsideNote = "the file was changed by another program and doesn't fit the edits here";
+            _meshNote = "the file was changed by another program and doesn't fit the edits here";
             Log.Warning($"{Name}: the file was changed by another program and couldn't be put together with the unsaved edits here, which stay: {e.Message}. " +
                 $"A save keeps the other version as {System.IO.Path.GetFileName(Path)}{TheirsExtension}");
             return false;
@@ -151,6 +161,7 @@ public partial class MeshDocument
         if (ReferenceEquals(_outside, other._outside)) return;
         _outside = other._outside;
         _outsideSeen = _outside.Snapshot = _outside.List.Count;
+        _clipsSeen = _outside.ClipSnapshot = _outside.ClipList.Count;
     }
 
     // An undo step's mesh with the changes the file has had since it was made. One that doesn't go

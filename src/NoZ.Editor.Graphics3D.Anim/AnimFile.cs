@@ -79,6 +79,8 @@ public sealed class AnimFile
     // A layer's clip (Layered: a variant's own clip over its parent's): the parent clip's own
     // edits, part of the base under Edits (AnimSampler.Base); never read from or written to a file.
     public AnimEdits BaseEdits = AnimEdits.Empty;
+    // A layer's edits as its file has them, where Layered dropped keys past the end (null: Edits).
+    public AnimEdits? FileEdits;
     public List<AnimMarker> Markers = [];
     public List<AnimBone> Bones = [];
     public List<MeshDiagnostic> Diagnostics = [];
@@ -130,6 +132,9 @@ public sealed class AnimFile
             return false;
         }
     }
+
+    // Another one with the same values; the lists are shared.
+    public AnimFile Copy() => (AnimFile)MemberwiseClone();
 
     public static AnimFile Load(string path) => Parse(System.IO.File.ReadAllText(path), path);
 
@@ -334,6 +339,7 @@ public sealed class AnimFile
         else
         {
             anim.Edits = new AnimEdits([.. bones]);
+            anim.FileEdits = layer.Edits;
             anim.Diagnostics.Add(new MeshDiagnostic(layer.File, layer.EditsLine, 1,
                 $"layer `{name}`: {dropped} edit key{(dropped == 1 ? "" : "s")} past `{over}`'s last frame {last:0} dropped"));
         }

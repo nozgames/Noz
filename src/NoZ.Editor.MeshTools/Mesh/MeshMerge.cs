@@ -61,12 +61,17 @@ public static class MeshMerge
         public string Weight(int id) => Weights[IndexOf[id]];
     }
 
-    // An open mesh whose file another program changed is put together with it (MeshDocument.Merge).
-    public static void Register() => MeshDocument.Merge = (from, mine, theirs, path) =>
+    // An open mesh whose file another program changed is put together with it (MeshDocument.Merge),
+    // and so are its clips' files (MeshDocument.MergeClip, AnimMerge).
+    public static void Register()
     {
-        var result = Merge(from, mine, theirs, path);
-        return (result.Text, result.Clashes, result.Why);
-    };
+        MeshDocument.Merge = (from, mine, theirs, path) =>
+        {
+            var result = Merge(from, mine, theirs, path);
+            return (result.Text, result.Clashes, result.Why);
+        };
+        MeshDocument.MergeClip = AnimMerge.Merge;
+    }
 
     // The three as texts of the file at `path` (its parent and items are found from there).
     public static Result Merge(string baseText, string mine, string theirs, string path)

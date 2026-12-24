@@ -370,4 +370,32 @@ public class MeshVariantClipsTests
             Assert.True(File.Exists(layerPath));
         });
     }
+
+    // A layer is put together with another program's as a clip is; one made anew replaces the file
+    // left of the adjustments that were removed.
+    [Fact]
+    public void ALayerAnotherProgramWroteIsPutTogetherAndARemovedOneStaysGone()
+    {
+        var path = Fixture(out var folder, clips: "");
+        var layerPath = Path.Combine(folder, "arms_v", "pump.anim");
+        static AnimEdits Key(AnimEdits edits, int frame) => edits.WithKey("arm", AnimChannel.Rotation, frame, new Vector3(0, 0, 20));
+        WithPalette(() =>
+        {
+            var document = new SkinnedMeshDocument { Path = path, Name = "arms_v" };
+            document.Load();
+            Assert.True(document.AdjustClip("pump"));
+            document.SetClipEdits("pump", Key(AnimEdits.Empty, 1));
+            MeshPropTests.Write(folder, "arms_v/pump.anim", AnimFile.LayerText(10, Key(AnimEdits.Empty, 0)));
+            document.Save();
+            Assert.Equal([0, 1], AnimFile.Load(layerPath).Edits.Frames());
+
+            Assert.True(document.RemoveOwnClip("pump"));
+            document.Save();
+            var inherited = document.Source.LoadClipForEditing(document.Source.FindClip("pump")!);
+            Assert.True(document.AdjustClip("pump"));
+            document.SetClipEdits("pump", Key(inherited.Edits, 2), inherited);
+            document.Save();
+            Assert.Equal([2], AnimFile.Load(layerPath).Edits.Frames());
+        });
+    }
 }

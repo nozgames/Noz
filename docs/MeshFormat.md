@@ -388,6 +388,19 @@ A person in the mesh editor and an agent writing the file can work on one mesh a
 - **Undo** takes back what was done in the editor, never what the other program wrote.
 - **A save** first takes in a change of the file the editor hasn't seen yet.
 
+The clips' `.anim` files, which the mesh's document writes, go the same way (`AnimMerge.cs`,
+`MeshDocument.Clips.cs`), each by itself:
+
+- A key is known by its bone, its channel and its frame, so keys on different frames or bones both
+  stay, and a key one side took away goes. What the editor sets of the header (`loop`, `root_speed`,
+  `direction`) is put together by name; the rest of the file (the clip's own keys, markers, `fps`,
+  `end`) is the file's as it is now, byte for byte.
+- A key both changed is the editor's, and the log names it with both values. A key one side changed
+  and the other took away is what the editor did with it, and is named too.
+- A clip's file that doesn't read is kept as `<clip>.anim.theirs` when a save writes the editor's
+  edits over it. One that was deleted is written again if it has unsaved edits.
+- `AnimMerge.Merge` puts any three texts of a clip together, its own keys, markers and header too.
+
 So an agent edits the file as it is now, changes only the lines it means to, and writes it whole at
 once. Vertices have no names: they are matched by place and order, so an agent that adds some puts
 them at the end and leaves the others in their order.

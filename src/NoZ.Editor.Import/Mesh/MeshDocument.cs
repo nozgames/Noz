@@ -133,6 +133,7 @@ public partial class MeshDocument : Document
     {
         base.Clone(source);
         if (source is not MeshDocument other) return;
+        var step = ReferenceEquals(_outside, other._outside);      // an undo or a redo; else a snapshot is made
         ShareOutsideChanges(other);
         Entity = other.Entity?.Clone();
         _entityError = other._entityError;
@@ -163,14 +164,7 @@ public partial class MeshDocument : Document
         SourceError = other.SourceError;
         Diagnostics = other.Diagnostics;
         Selection = ReferenceEquals(Source, other.Source) ? other.Selection.Clone() : Followed(other.Selection);
-        if (!ReferenceEquals(_clipEdits, other._clipEdits) || !ReferenceEquals(_clipLoops, other._clipLoops) || !ReferenceEquals(_clipRootSpeeds, other._clipRootSpeeds) || !ReferenceEquals(_clipDirections, other._clipDirections))
-        {
-            _clipEdits = other._clipEdits;
-            _clipLoops = other._clipLoops;
-            _clipRootSpeeds = other._clipRootSpeeds;
-            _clipDirections = other._clipDirections;
-            ClipEditsRevision++;
-        }
+        TakeClipsOf(other, step);
     }
 
     public int VertexCount => _imported?.Vertices.Length ?? 0;
@@ -417,6 +411,7 @@ public partial class MeshDocument : Document
     // own ragdoll overrides as edited here), the topology made again (the surface is another).
     public override void OnSourceDependencyChanged(string path)
     {
+        TakeClipFile(path);
         MarkSourceImportStale();
         var prop = Source.PropFiles.Exists(file => MeshFile.SamePath(file, path));
         if (prop && VariantParentPath == null)
@@ -449,6 +444,7 @@ public partial class MeshDocument : Document
     {
         if (WaitsForTheHand()) return;
         TakeFile();
+        TakeClipFiles();
         Diagnostics = SourceError == null ? [.. Source.Diagnostics] : [];
         LogDiagnostics();
         RenewSourceImport();
@@ -605,17 +601,6 @@ public partial class MeshDocument : Document
     private MeshFile? _topologySource;
     // The Source read from the file (or last saved): Save writes the file's own bytes while it is.
     private MeshFile? _fileSource;
-    // Clip name -> its edits as edited (immutable; the dictionary is replaced, never changed).
-    private Dictionary<string, AnimEdits> _clipEdits = [];
-    // Clip name -> its loop flag as set here (the inspector's loop button; replaced, never changed).
-    private Dictionary<string, bool> _clipLoops = [];
-    // Clip name -> its root_speed as set here (the inspector's Ground row; replaced, never changed).
-    private Dictionary<string, float> _clipRootSpeeds = [];
-    // Clip name -> its direction as set here (the Ground row; null: taken out).
-    private Dictionary<string, AnimDirection?> _clipDirections = [];
-    // Bumped when the edits or a loop flag change (both change what a clip evaluates to).
-    public int ClipEditsRevision { get; private set; }
-
     // The selection's elements of Source (built again when Source is replaced).
     public MeshTopology Topology
     {
@@ -815,7 +800,12 @@ public partial class MeshDocument : Document
     // A layer over the parent's clip made (a variant's first edit of an inherited clip; the
     // caller records the undo step first): Source with its `clip` line (LayerPath, written with
     // the layer's file at save). False when the clip is the variant's already or not its parent's.
-    public bool AdjustClip(string clip) => SetOwnClips(Source.WithClipLayer(clip));
+    public bool AdjustClip(string clip)
+    {
+        if (!SetOwnClips(Source.WithClipLayer(clip))) return false;
+        ReadClipFileAgain(clip);
+        return true;
+    }
 
     public bool SetInheritedClipHidden(string clip, bool hidden) => SetOwnClips(Source.WithInheritedClipHidden(clip, hidden));
 
@@ -1021,105 +1011,6 @@ public partial class MeshDocument : Document
         Log.Info($"{Name}: prop {System.IO.Path.GetFileName(path)} changed; the props read again");
     }
 
-    // A clip's edits as edited (null: not edited here, the file's own).
-    public AnimEdits? ClipEdits(string clip) => _clipEdits.TryGetValue(clip, out var edits) ? edits : null;
-
-    // A clip's edits changed (the caller records the undo step first).
-    public void SetClipEdits(string clip, AnimEdits edits)
-    {
-        var next = new Dictionary<string, AnimEdits>(_clipEdits) { [clip] = edits };
-        _clipEdits = next;
-        ClipEditsRevision++;
-    }
-
-    // A clip's loop flag as set here (null: not set here, the file's own).
-    public bool? ClipLoop(string clip) => _clipLoops.TryGetValue(clip, out var loop) ? loop : null;
-
-    // A clip's loop flag changed (the caller records the undo step first).
-    public void SetClipLoop(string clip, bool loop)
-    {
-        _clipLoops = new Dictionary<string, bool>(_clipLoops) { [clip] = loop };
-        ClipEditsRevision++;
-    }
-
-    // A clip's root_speed as set here (null: not set here, the file's own).
-    public float? ClipRootSpeed(string clip) => _clipRootSpeeds.TryGetValue(clip, out var speed) ? speed : null;
-
-    // A clip's root_speed changed (the caller records the undo step first).
-    public void SetClipRootSpeed(string clip, float speed)
-    {
-        _clipRootSpeeds = new Dictionary<string, float>(_clipRootSpeeds) { [clip] = speed };
-        ClipEditsRevision++;
-    }
-
-    // A clip's direction as set here: (false, _) not set here, the file's own.
-    public (bool Set, AnimDirection? Direction) ClipDirection(string clip) =>
-        _clipDirections.TryGetValue(clip, out var direction) ? (true, direction) : (false, null);
-
-    // A clip's direction changed (the caller records the undo step first).
-    public void SetClipDirection(string clip, AnimDirection? direction)
-    {
-        _clipDirections = new Dictionary<string, AnimDirection?>(_clipDirections) { [clip] = direction };
-        ClipEditsRevision++;
-    }
-
-    // The document whose clips these are, which keeps their loop flags and saves them: this one,
-    // or a variant's (a kit's, an item's) parent's (OpenParentDocument), up the parents to the
-    // mesh that lists the clips. Null when a parent's document isn't in the project.
-    public MeshDocument? ClipOwner()
-    {
-        var document = this;
-        for (var depth = 0; depth < 8 && document.VariantParentPath != null; depth++)
-        {
-            var next = document.OpenParentDocument;
-            if (next == null || next.IsDisposed || ReferenceEquals(next, document)) return null;
-            document = next;
-        }
-        return document;
-    }
-
-    // The clips whose edits or loop flag differ from their files' (what a save writes), with the
-    // text it writes: only the `edits` section and the header's `loop` change. A loop set off on
-    // a file that doesn't say (taken as not looping) changes nothing.
-    public List<(string Clip, string Path, string Text)> ChangedClipFiles()
-    {
-        var changed = new List<(string, string, string)>();
-        // And a variant's layers not on disk yet (made, then every edit taken away: an empty one).
-        var names = _clipEdits.Keys.Concat(_clipLoops.Keys).Concat(_clipRootSpeeds.Keys).Concat(_clipDirections.Keys).Concat(Source.IsResolvedVariant
-            ? Source.Clips.Where(c => c.Base != null && !File.Exists(Source.ClipPath(c))).Select(c => c.Name) : []).Distinct();
-        foreach (var name in names)
-        {
-            var reference = Source.Clips.FirstOrDefault(c => c.Name == name);
-            if (reference == null) continue;
-            // A variant writes its own clips' files only (a parent's are its document's to save).
-            if (Source.IsResolvedVariant && !reference.Own) continue;
-            var path = Source.ClipPath(reference);
-            // A layer not on disk yet: a new file, the parent clip's fps and the edits.
-            if (reference.Base is { } over && !File.Exists(path))
-            {
-                var fps = 30f;
-                try { fps = AnimFile.Load(Source.ClipPath(over)).Fps; }
-                catch (Exception e) when (e is KdlException or IOException or UnauthorizedAccessException) { }
-                changed.Add((name, path, AnimFile.LayerText(fps, _clipEdits.GetValueOrDefault(name) ?? AnimEdits.Empty)));
-                continue;
-            }
-            var text = Utf8.GetString(StripBom(File.ReadAllBytes(path)));
-            var file = AnimFile.Parse(text, path);
-            var next = text;
-            // A layer loops as its parent clip does: its file never gets a loop line.
-            if (reference.Base == null && _clipLoops.TryGetValue(name, out var loop) && loop != (file.Loop == true))
-                next = AnimFile.WithLoop(next, loop, path);
-            if (reference.Base == null && _clipRootSpeeds.TryGetValue(name, out var speed) && MathF.Abs(speed - file.RootSpeed) > 1e-5f)
-                next = AnimFile.WithRootSpeed(next, speed, path);
-            if (reference.Base == null && _clipDirections.TryGetValue(name, out var direction) && direction != file.Direction)
-                next = AnimFile.WithDirection(next, direction, path);
-            if (_clipEdits.TryGetValue(name, out var edits) && !file.Edits.SameAs(edits))
-                next = AnimFile.WithEdits(next, edits, path);
-            if (!ReferenceEquals(next, text)) changed.Add((name, path, next));
-        }
-        return changed;
-    }
-
     private static bool _exportWatched;
 
     public static void RegisterDef()
@@ -1201,12 +1092,6 @@ public partial class MeshDocument : Document
             _fileStamp = default;
         }
         _fileSource = Source;
-        // The files are what they are now: their own edits and loop flags again.
-        _clipEdits = [];
-        _clipLoops = [];
-        _clipRootSpeeds = [];
-        _clipDirections = [];
-        ClipEditsRevision++;
         SourceRevision++;
     }
 
@@ -1246,12 +1131,7 @@ public partial class MeshDocument : Document
     protected override void Save(Stream stream)
     {
         TakeUnseenChange();
-        foreach (var (clip, path, text) in ChangedClipFiles())
-        {
-            if (System.IO.Path.GetDirectoryName(path) is { Length: > 0 } folder) Directory.CreateDirectory(folder);
-            File.WriteAllBytes(path, Utf8.GetBytes(text));
-            Log.Info($"{Name}: saved clip `{clip}` ({path})");
-        }
+        SaveClipFiles();
         if (ReferenceEquals(Source, _fileSource) && File.Exists(Path))
         {
             var bytes = File.ReadAllBytes(Path);

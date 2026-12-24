@@ -337,7 +337,7 @@ internal sealed partial class MeshEditor
         if (record) Undo.Record(_document);
         // A variant's first edit of its parent's clip makes its layer over it, in the same step.
         AdjustOnEdit(clip);
-        _document.SetClipEdits(clip.Name, edits);
+        _document.SetClipEdits(clip.Name, edits, clip.Anim);
         _seenClipEdits = _document.ClipEditsRevision;
         _pose.Invalidate();
         _lastAnim = what;

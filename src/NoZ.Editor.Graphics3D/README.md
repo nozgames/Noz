@@ -1454,10 +1454,12 @@ same offsets.
 - **Undo**: each adjustment, retime, delete and "no change" key is one undo step; the edits are
   immutable values in the document (`MeshDocument.ClipEdits` / `SetClipEdits`), so undo and
   redo restore them exactly and the pose follows (bit for bit: `meshpose remember` / `expect
-  same`). Undoing back to the saved edits still shows the document modified.
+  same`). Undoing back to the saved edits still shows the document modified. A step from before
+  a save or before another program changed the clip's file takes back only what was done here.
 - **Save** (Ctrl+S) writes each clip whose edits or loop flag differ from its file: only the
   `edits` section and the header's `loop` change (`AnimFile.WithEdits`, `AnimFile.WithLoop`),
-  every other byte of the `.anim` and the `.mesh` stays as it was;
+  every other byte of the `.anim` and the `.mesh` stays as it was. A clip's file another program
+  wrote meanwhile is put together with the edits, key by key (`docs/MeshFormat.md` "Two at one mesh");
   the clip files are the mesh's source dependencies, so a save (or a converter run) re-exports it.
   A converter that rewrites a clip (`MeshConvert clip`) keeps its edits and loop flag;
   a clip it writes new gets `loop=#true` when it measures as a closed cycle (`MeshConvert clip
