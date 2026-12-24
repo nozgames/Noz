@@ -1,5 +1,7 @@
 # Everything built, imported or temporary
 /artifacts/
+# The editor's settings of whoever opened the engine's own project (a game's are in the game's folder)
+/.noz/
 bin/
 obj/
 
