@@ -51,8 +51,14 @@ public static class Program
                     Environment.ExitCode = SendVmc(args);
                     return;
 
+                case "mesh" when args.Length > 1 && args[1] == "holes":
+                    AttachParentConsole();
+                    Log.ConsoleOutput = true;
+                    Environment.ExitCode = NoZ.Editor.Graphics3D.MeshHoles.Run(args[2..]);
+                    return;
+
                 case "mesh":
-                    Environment.ExitCode = FormatCommand(args, NoZ.Editor.Graphics3D.MeshFileFormat.Usage, NoZ.Editor.Graphics3D.MeshFileFormat.Run);
+                    Environment.ExitCode = FormatCommand(args, NoZ.Editor.Graphics3D.MeshFileFormat.Usage + "\n" + NoZ.Editor.Graphics3D.MeshHoles.Usage, NoZ.Editor.Graphics3D.MeshFileFormat.Run);
                     return;
 
                 case "level":

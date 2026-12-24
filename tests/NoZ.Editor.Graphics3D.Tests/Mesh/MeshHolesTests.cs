@@ -1,0 +1,222 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  The hole finder (MeshHoles, MeshBacks): on boxes with a known fault, and on ones that look
+//  faulty by their edges and aren't.
+//
+
+using System.Numerics;
+using System.Text;
+using Xunit;
+
+namespace NoZ.Editor.Graphics3D.Tests;
+
+public class MeshHolesTests
+{
+    private readonly StringBuilder _vertices = new();
+    private readonly StringBuilder _faces = new();
+    private int _count;
+
+    // A box in metres, its six sides wound outwards: 0 bottom, 1 top, 2 back, 3 front, 4 -X, 5 +X.
+    private MeshHolesTests Box(Vector3 min, Vector3 max, int without = -1, bool inside = false, int turned = -1)
+    {
+        for (var i = 0; i < 8; i++)
+            _vertices.Append(FormattableString.Invariant($"    v {((i & 1) != 0 ? max : min).X} {((i & 2) != 0 ? max : min).Y} {((i & 4) != 0 ? max : min).Z}\n"));
+        int[][] sides = [[0, 1, 5, 4], [2, 6, 7, 3], [0, 2, 3, 1], [4, 5, 7, 6], [0, 4, 6, 2], [1, 3, 7, 5]];
+        for (var s = 0; s < 6; s++)
+        {
+            if (s == without) continue;
+            var corners = sides[s].Select(c => c + _count);
+            _faces.Append($"    f {string.Join(' ', inside != (s == turned) ? corners.Reverse() : corners)} gradient=side{s}\n");
+        }
+        _count += 8;
+        return this;
+    }
+
+    private MeshFile Mesh(string parts = "") => MeshFile.Parse($"version 1\npalette palette\nvertices {{\n{_vertices}}}\nfaces{parts} {{\n{_faces}}}\n", "box.mesh");
+    private List<MeshHoles.Place> Find(float least = 1f) => MeshHoles.Find(Mesh(), least);
+
+    private static readonly Vector3 Zero = Vector3.Zero, One = Vector3.One;
+
+    [Fact]
+    public void AClosedBoxHasNone() => Assert.Empty(Box(Zero, One).Find());
+
+    [Fact]
+    public void ABoxWithoutAFrontIsAHoleSeenFromTheFront()
+    {
+        var place = Assert.Single(Box(Zero, One, without: 3).Find());
+        Assert.Equal(MeshBackKind.Hole, place.Back.Kind);
+        Assert.True(place.Back.From.Z > 0.5f);
+        Assert.InRange(place.Back.Area, 0.8f, 1.5f);
+        Assert.False(place.Back.OnlyFromBelow);
+        Assert.InRange(place.Back.At.X, 0f, 1f);
+    }
+
+    [Fact]
+    public void ABoxInsideOutIsWoundBackwards()
+    {
+        var place = Assert.Single(Box(Zero, One, inside: true).Find());
+        Assert.Equal(MeshBackKind.Turned, place.Back.Kind);
+        Assert.Equal(6, place.Back.Faces.Count);
+    }
+
+    [Fact]
+    public void OneTurnedSideIsNamed()
+    {
+        var place = Assert.Single(Box(Zero, One, turned: 5).Find());
+        Assert.Equal(MeshBackKind.Turned, place.Back.Kind);
+        Assert.Equal("side5", place.Gradients);
+    }
+
+    [Fact]
+    public void AnOpenBottomIsSeenFromBelowOnly()
+    {
+        var place = Assert.Single(Box(Zero, One, without: 0).Find());
+        Assert.True(place.Back.OnlyFromBelow);
+    }
+
+    // As limbs are made: the open end inside the body. Counting open edges would call it a fault.
+    [Fact]
+    public void AnOpenEndSunkIntoAnotherPieceIsNone() =>
+        Assert.Empty(Box(Zero, One).Box(new(0.3f, 0.3f, 0.9f), new(0.7f, 0.7f, 2f), without: 2).Find());
+
+    [Fact]
+    public void AnOpenEndThatStopsShortIsAHole()
+    {
+        // 6 cm short of the body: seen from the side, at a slant, into the open end.
+        var places = Box(Zero, One).Box(new(0.3f, 0.3f, 1.06f), new(0.7f, 0.7f, 2f), without: 2).Find();
+        Assert.Contains(places, p => p.Back.Kind == MeshBackKind.Hole);
+    }
+
+    [Fact]
+    public void ClothOfOneLayerIsASheetAndOfTwoIsNone()
+    {
+        const string v = "version 1\npalette palette\nvertices {\n    v 0 0 0\n    v 1 0 0\n    v 1 1 0\n    v 0 1 0\n}\nfaces {\n    f 0 1 2 3 gradient=a\n";
+        Assert.Equal(MeshBackKind.Sheet, Assert.Single(MeshHoles.Find(MeshFile.Parse(v + "}\n", "a.mesh"))).Back.Kind);
+        Assert.Empty(MeshHoles.Find(MeshFile.Parse(v + "    f 3 2 1 0 gradient=a\n}\n", "a.mesh")));
+    }
+
+    [Fact]
+    public void WhatIsNeverDrawnIsNotLookedAt()
+    {
+        Box(Zero, One, without: 3);
+        Assert.Empty(MeshHoles.Find(Mesh(" part=wall role=collision")));
+        Assert.Equal("wall", Assert.Single(MeshHoles.Find(Mesh(" part=wall role=both"))).Part);
+    }
+
+    [Fact]
+    public void ASmallOneIsLeftOut()
+    {
+        // 2 cm square in a metre: found at 1 cm2, not at 10.
+        Box(Zero, One).Box(new(0.4f, 0.4f, 1f), new(0.42f, 0.42f, 1.1f), without: 3);
+        Assert.NotEmpty(Find(1f));
+        Assert.Empty(Find(10f));
+    }
+
+    // On a big mesh a pixel is centimetres: a few of them are the raster's, whatever --least says.
+    [Theory]
+    [InlineData(0.07f, false)]
+    [InlineData(0.4f, true)]
+    public void APlaceOfAFewPixelsIsNone(float side, bool told)
+    {
+        Box(new(-20f, -1f, -20f), new(20f, 0f, 20f)).Box(new(0f, -0.1f, 0f), new(side, 0.2f, side), without: 1);
+        Assert.Equal(told, Find(1f).Count > 0);
+    }
+
+    [Fact]
+    public void WhatAnotherMeshCoversIsNoneWithIt()
+    {
+        // A head open in front, and the face that is a mesh of its own.
+        Box(Zero, One, without: 3);
+        var head = Mesh("");
+        var face = MeshFile.Parse("version 1\npalette palette\nvertices {\n    v 0 0 1\n    v 1 0 1\n    v 1 1 1\n    v 0 1 1\n}\nfaces {\n    f 0 1 2 3 gradient=a\n}\n", "face.mesh");
+        var hole = Assert.Single(MeshHoles.Find(head));
+        Assert.Equal(0, hole.Mesh);
+        Assert.Empty(MeshHoles.Find(head, face));
+    }
+
+    [Fact]
+    public void AViewFromBelowSpeaksOnlyWhereNoOtherShowsIt()
+    {
+        // Open below, its front ending 5 cm above the ground: told by the 5 cm one sees standing before
+        // it, not by the whole inside.
+        Box(Zero, One, without: 0);
+        _vertices.Replace("v 0 0 1\n", "v 0 0.05 1\n").Replace("v 1 0 1\n", "v 1 0.05 1\n");
+        var place = Assert.Single(Find());
+        Assert.False(place.Back.OnlyFromBelow);
+        Assert.InRange(place.Back.Area, 0.02f, 0.08f);
+    }
+
+    [Fact]
+    public void NeighboursWoundAgainstEachOtherAreCounted()
+    {
+        Vector3[] positions = [new(0, 0, 0), new(1, 0, 0), new(1, 1, 0), new(0, 1, 0)];
+        Assert.Empty(new MeshBacks(positions, [0, 1, 2, 0, 2, 3], [0, 1]).Against());
+        var (at, _, _) = Assert.Single(new MeshBacks(positions, [0, 1, 2, 0, 3, 2], [0, 1]).Against());
+        Assert.Equal(new Vector3(0.5f, 0.5f, 0), at);
+    }
+
+    [Fact]
+    public void AKitsFaceIsNamedByTheFileItIsWrittenIn()
+    {
+        var mesh = Box(Zero, One, without: 3).Mesh();
+        Assert.EndsWith($"first at line {mesh.Groups[0].Faces[0].Line}", MeshHoles.Describe(MeshHoles.Find(mesh)[0]));
+        foreach (var face in mesh.Groups[0].Faces) face.File = "items/boot.mesh";
+        Assert.EndsWith($"first at line {mesh.Groups[0].Faces[0].Line} of boot.mesh", MeshHoles.Describe(MeshHoles.Find(mesh)[0]));
+    }
+
+    private const string Quad = "version 1\npalette palette\nvertices {\n    v 0 0 0\n    v 1 0 0\n    v 1 1 0\n    v 0 1 0\n}\nfaces {\n";
+
+    [Fact]
+    public void TheExitCodeSaysFaultOnlyForAFault()
+    {
+        using var folder = new Folder();
+        var closed = folder.Write("closed.mesh", Text(new MeshHolesTests().Box(Zero, One)));
+        var open = folder.Write("open.mesh", Text(new MeshHolesTests().Box(Zero, One, without: 3)));
+        var below = folder.Write("below.mesh", Text(new MeshHolesTests().Box(Zero, One, without: 0)));
+        var cloth = folder.Write("cloth.mesh", Quad + "    f 0 1 2 3 gradient=a\n}\n");
+        var against = folder.Write("against.mesh", Quad + "    f 0 1 2 gradient=a\n    f 0 3 2 gradient=a\n}\n");
+        var broken = folder.Write("broken.mesh", "version 1\nvertices {\n");
+
+        Assert.Equal(0, MeshHoles.Run([closed]));
+        Assert.Equal(1, MeshHoles.Run([open]));
+        Assert.Equal(0, MeshHoles.Run([below]));
+        Assert.Equal(0, MeshHoles.Run([cloth]));
+        Assert.Equal(0, MeshHoles.Run([cloth, "--sheets"]));
+        Assert.Equal(1, MeshHoles.Run([against]));
+        Assert.Equal(2, MeshHoles.Run([broken, open]));
+        Assert.Equal(2, MeshHoles.Run([open, "--with", open + ".gone"]));
+        // The other mesh's own neighbours are not this one's fault.
+        Assert.Equal(0, MeshHoles.Run([closed, "--with", against]));
+    }
+
+    [Fact]
+    public void MeshesOfOneNameHaveAPictureEach()
+    {
+        using var folder = new Folder();
+        var text = Text(new MeshHolesTests().Box(Zero, One, without: 3));
+        folder.Write("a/wall.mesh", text);
+        folder.Write("b/wall.mesh", text);
+        folder.Write("c/wall-2.mesh", text);
+        var pictures = Path.Combine(folder.Root, "pictures");
+        Assert.Equal(1, MeshHoles.Run([folder.Root, "--pictures", pictures]));
+        Assert.Equal(["wall-2.holes.png", "wall-3.holes.png", "wall.holes.png"], Directory.GetFiles(pictures).Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal));
+    }
+
+    private static string Text(MeshHolesTests box) => $"version 1\npalette palette\nvertices {{\n{box._vertices}}}\nfaces {{\n{box._faces}}}\n";
+
+    private sealed class Folder : IDisposable
+    {
+        public readonly string Root = Directory.CreateTempSubdirectory("noz_mesh_holes_").FullName;
+
+        public string Write(string name, string text)
+        {
+            var path = Path.Combine(Root, name);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, text);
+            return path;
+        }
+
+        public void Dispose() => Directory.Delete(Root, recursive: true);
+    }
+}

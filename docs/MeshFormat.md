@@ -337,7 +337,37 @@ The text is the interface. The loop:
    `moveby dx dy` / `up right` looks (with `view3d navigation blender`: `... middle` orbits,
    `... middle shift` pans, `... middle ctrl` zooms),
    `wheel <dy> x y` zooms, `key numpad3`, `key ctrl+numpad1` and the other view keys as below.
-4. Repeat.
+4. **Look for holes** (below): `noz mesh holes <file> --pictures <folder>`. It needs no import.
+5. Repeat.
+
+### Holes and faces wound backwards
+
+The engine draws both sides of a face, so a hole or a face wound backwards is never missing in a
+picture, only lit wrong. `mesh holes` finds them:
+
+```
+noz mesh holes <mesh|folder>... [--least <cm2>] [--with <mesh>]... [--pictures <folder>] [--sheets]
+```
+
+It looks at the mesh from 62 sides, at rest, and tells every place where the nearest surface shows its
+back: how much of it one sees, where, from which side, its part, gradients and line (a kit's: of which
+file). Exits 1 when it found a fault, 2 when a file can't be read. `--pictures` draws each mesh's first
+eight places, whole and close, in red (other backs orange): a diagram, not how the game looks.
+
+- **a hole**: a back seen through an opening. An open end inside another piece is none: nobody sees it.
+- **wound backwards**: its back is seen and its front hardly ever. **Neighbours wound against each other** are told
+  too, seen or not.
+- **from below only**: told last, and no fault by itself (a piece that stands on the ground).
+- A single layer (cloth, a leaf) shows its back by its nature: only counted, listed with `--sheets`, and
+  no fault either way.
+- `--with`: a mesh the game draws at the same place, in the same space (a head's face that is a mesh of
+  its own). Without it the opening it covers is a hole.
+
+What it can't know: that a kit piece's open end or back meets the next piece, that a sleeve is meant to
+be open, or that a room is only seen from inside. Look at a garment on its body (the kit, not the item)
+and read the pictures. It doesn't see a gap under two pixels (6 mm on a 2 m mesh, 2 cm and more on a big
+one) or a place under ten (1 cm2; 10 cm2 and more), a gap that shows no back, one that only opens in a
+clip, or the props a mesh holds.
 
 Converting from other formats: a project brings its own converter, outside the editor
 (a game's `tools/MeshConvert glb` turns a generated or rigged GLB into this format on the palette).
