@@ -143,7 +143,7 @@ public unsafe class SteamSocialTests
     [Theory]
     [InlineData(NetDisconnectReason.NotOpen)]
     [InlineData(NetDisconnectReason.NotInvited)]
-    [InlineData(NetDisconnectReason.SentHome)]
+    [InlineData(NetDisconnectReason.ClosedByHost)]
     [InlineData(NetDisconnectReason.ServerFull)]
     public void Admit_Refuses_AndThePlayerHearsWhy(NetDisconnectReason reason)
     {

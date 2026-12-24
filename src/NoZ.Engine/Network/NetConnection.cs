@@ -23,7 +23,7 @@ public enum NetDisconnectReason : byte
     // A host that chooses who may join (SteamTransport.Admit):
     NotOpen,                // it takes no new players now
     NotInvited,             // it does, but not this one
-    SentHome,               // the host sent everyone else home; its own game goes on
+    ClosedByHost,           // the host ended it for everyone else; its own game goes on
     // A new reason goes at the end (the numbers are on the wire) and into SteamTransport.LastReason.
 }
 
