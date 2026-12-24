@@ -259,7 +259,8 @@ garment set <item> "fit gap=0.006"                                the same chang
 
 An item is the garment as it was modelled, vertex for vertex, fitted to a body at rest and weighted to its
 bones, as a variant of that body. A kit lists a body and its items; the editor's import makes one model of
-it and leaves out the skin underneath (docs/MeshFormat.md, "Kits").
+it and leaves out the skin underneath (docs/MeshFormat.md, "Kits"). A variant may have bones of its own (hair, a hem):
+every command works on its parent's bones and those (`RigMath.ReadBones`), and what nothing keys goes with its parent bone.
 
 Beside an item lie `<item>.recipe` (every number of the fit, `Garment/GarmentRecipe.cs`) and `<item>.source` (the
 garment as modelled). The verbs `place`, `fit`, `hang`, `part`, `hold`, `lay`, `skirt`, `drape`, `open`, `touch`,

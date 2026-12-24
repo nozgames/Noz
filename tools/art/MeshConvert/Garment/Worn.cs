@@ -313,7 +313,14 @@ public sealed class Worn
     // The Rigged `rig` and `clip` work on: a kit as it is drawn, an item's own surface.
     public Rigged Rig() => IsKit ? Compose().Kit : Rigged.Load(Path, RigFile.Read(Path), BodyPath);
 
-    public Composed Compose() => Compose(Rigged.Load(BodyPath), Items.Select(i => Rigged.Load(i, RigFile.Read(i), BodyPath)).ToList(), Cover, Margin, Path);
+    public Composed Compose()
+    {
+        // All on one skeleton: an item with bones of its own has them after the body's, and a body's pose moves both.
+        var body = Rigged.Load(BodyPath);
+        var bones = RigMath.ReadBones(Path);
+        if (bones.Count > body.Bones.Count) body = Rigged.Load(BodyPath, RigFile.Read(BodyPath), BodyPath, bones);
+        return Compose(body, Items.Select(i => Rigged.Load(i, RigFile.Read(i), BodyPath, bones)).ToList(), Cover, Margin, Path);
+    }
 
     // The body's faces hidden under the items' surfaces, by the importer's rule.
     public static bool[] HiddenFaces(Rigged body, IReadOnlyList<Rigged> items, float margin)
@@ -408,7 +415,7 @@ public sealed class Worn
         Faces(body, 0, composed.Hidden);
         for (var k = 0; k < items.Count; k++) Faces(items[k], composed.ItemStart[k], null);
         sb.Append("}\n");
-        var kit = Rigged.Load(path, RigFile.Parse(sb.ToString(), path), body.Path);
+        var kit = Rigged.Load(path, RigFile.Parse(sb.ToString(), path), body.Path, body.Bones);
         kit.Tint = new Vector3[kit.Mesh.P.Length];
         for (var v = tint.Count - 1; v >= 0; v--) kit.Tint[kit.Mesh.Weld[v]] = tint[v];
         composed.Kit = kit;

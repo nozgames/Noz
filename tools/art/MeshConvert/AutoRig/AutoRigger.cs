@@ -455,9 +455,12 @@ public sealed class Rigged
         return Load(path, file, path);
     }
 
-    // `file` as the surface, on the skeleton of the mesh at `skeleton` (its own, or its parent's).
-    public static Rigged Load(string path, RigFile file, string skeleton)
+    // `file` as the surface, rigged as the mesh at `skeleton` is (itself, or its parent). bones: the whole
+    // skeleton where the caller has it, else that of the mesh at `path` when it is a variant (its parent's
+    // bones and its own), else `skeleton`'s.
+    public static Rigged Load(string path, RigFile file, string skeleton, List<RigBone>? bones = null)
     {
+        bones ??= RigMath.ReadBones(skeleton != path && Garment.Worn.Read(path) != null ? path : skeleton);
         var recipePath = AutoRigger.RecipePathFor(skeleton);
         var recipe = System.IO.File.Exists(recipePath) ? Recipe.Read(recipePath) : null;
         var marked = AutoRigger.MarkedTemplate(skeleton);
@@ -465,7 +468,7 @@ public sealed class Rigged
         {
             Path = path, File = file, Mesh = RigMesh.Build(file.Vertices, file.Faces), Recipe = skeleton == path ? recipe : null,
             Parent = skeleton == path ? "" : skeleton,
-            Template = RigTemplate.Load(recipe?.Template ?? (marked.Length > 0 ? marked : "human")), Bones = RigMath.ReadBones(skeleton),
+            Template = RigTemplate.Load(recipe?.Template ?? (marked.Length > 0 ? marked : "human")), Bones = bones,
         };
         var count = rig.Bones.Count;
         rig.Short = rig.Bones.Select(b => b.Name.Contains(':') ? b.Name[(b.Name.LastIndexOf(':') + 1)..] : b.Name).ToArray();

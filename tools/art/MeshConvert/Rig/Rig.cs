@@ -213,11 +213,18 @@ public static class RigMath
         }
     }
 
-    // The bones of a .mesh file, parents first: in file order when it already is, else by depth.
-    public static List<RigBone> ReadBones(string meshPath)
+    // The skeleton of a .mesh file, the one the engine plays: its bones, parents first (in file order when it
+    // already is, else by depth), of a variant its parent's and then those it adds (hair, a loose hem), as
+    // MeshFile.ResolveWith joins them. Every reader of bones comes here.
+    public static List<RigBone> ReadBones(string meshPath) => ReadBones(Path.GetFullPath(meshPath), 0);
+
+    private static List<RigBone> ReadBones(string meshPath, int depth)
     {
         var document = KdlDocument.Parse(File.ReadAllText(meshPath), meshPath);
-        var list = new List<RigBone>();
+        var parent = document.Node("parent")?.GetString(0);
+        if (parent != null && depth >= 16) throw new InvalidDataException($"{meshPath}: its parents make a cycle");
+        var list = parent == null ? [] : ReadBones(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(meshPath)!, parent)), depth + 1);
+        var inherited = list.Select(b => b.Name).ToHashSet(StringComparer.Ordinal);
         foreach (var node in document.Node("bones")?.Children ?? [])
         {
             if (node.Name != "bone") continue;
@@ -229,6 +236,7 @@ public static class RigMath
                     case "rot": bone.Rot = new Vector3(c.GetFloat(0), c.GetFloat(1), c.GetFloat(2)); break;
                     case "length": bone.Length = c.GetFloat(0); break;
                 }
+            if (inherited.Contains(bone.Name)) throw new InvalidDataException($"{meshPath}: bone {bone.Name}: its parent {parent} has it already");
             if (list.All(b => b.Name != bone.Name)) list.Add(bone);
         }
         if (list.Count == 0) throw new InvalidDataException($"{meshPath} has no bones");

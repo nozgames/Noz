@@ -174,7 +174,7 @@ public static class Held
         for (var k = 0; k < props.Count; k++) Faces(propFiles[k], props[k].Faces, props[k].Start);
         sb.Append("}\n");
         var skeleton = rig.Parent.Length > 0 ? rig.Parent : rig.Path;
-        var scene = Rigged.Load(rig.Path, RigFile.Parse(sb.ToString(), rig.Path), skeleton);
+        var scene = Rigged.Load(rig.Path, RigFile.Parse(sb.ToString(), rig.Path), skeleton, rig.Bones);
         scene.Tint = new Vector3[scene.Mesh.P.Length];
         for (var v = count - 1; v >= 0; v--)
         {

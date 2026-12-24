@@ -187,7 +187,6 @@ public class ClipCyclesTests
         Assert.Equal("idle", idle.Over);
         Assert.Equal(Path.Combine(root, "guard", "idle.anim"), idle.Path);
         Assert.Equal(Path.Combine(root, "variant", "idle.anim"), idle.Layer);
-        Assert.Equal(Path.GetFullPath(mesh), MeshClip.BodyOf(variant));
         // By name: the layer poses as the clip under it, a clip of its own is its file.
         Assert.Equal(Path.Combine(root, "guard", "idle.anim"), MeshConvert.AutoRig.ClipPlayback.Resolve(variant, "idle"));
         Assert.Equal(Path.Combine(root, "variant", "cast.anim"), MeshConvert.AutoRig.ClipPlayback.Resolve(variant, "cast"));

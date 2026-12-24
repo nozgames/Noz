@@ -197,12 +197,12 @@ public static class ClipCycles
         {
             List<RigBone> bones;
             List<MeshClip> clips;
-            // A variant (a kit) on its body's bones: its own clips only (its parent's are the
+            // A variant (a kit): its own clips only (its parent's are the
             // parent's rows).
             try
             {
                 clips = MeshClip.Of(mesh);
-                bones = RigMath.ReadBones(MeshClip.BodyOf(mesh));
+                bones = RigMath.ReadBones(mesh);
             }
             catch (Exception e) when (e is InvalidDataException or KdlException or IOException) { continue; }
             var variant = MeshClip.IsVariant(mesh);
@@ -297,14 +297,6 @@ public sealed record MeshClip(string Name, string Path, bool Own, string? Over =
     }
 
     public static bool IsVariant(string meshPath) => ParentOf(meshPath) != null;
-
-    // The body a variant's chain ends at (the mesh itself when it isn't a variant).
-    public static string BodyOf(string meshPath)
-    {
-        var at = System.IO.Path.GetFullPath(meshPath);
-        for (var depth = 0; depth < 16 && ParentOf(at) is { } parent; depth++) at = parent;
-        return at;
-    }
 
     private static string? ParentOf(string meshPath)
     {
