@@ -1,0 +1,134 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  The engine without an editor: a window that is never shown, no sound, and a frame drawn only when
+//  a picture is wanted. Everything here is on the one thread that started it. Shaders and palettes
+//  are built from the game's sources into <root>/.noz/art when they are older than them, by the
+//  importer's own exports, so a picture needs no import and shows an edited shader or palette.
+//
+
+using NoZ.Editor;
+using NoZ.Editor.Graphics3D;
+using NoZ.Platform;
+using NoZ.Platform.D3D12;
+using NoZ.Platform.Windows;
+
+namespace NoZ.Art;
+
+public sealed class Host : IApplication, IDisposable
+{
+    private static readonly string[] Shaders = ["text", "ui", "lit3d", "lit3d_textured", "lit3d_skinned"];
+
+    private readonly Game _game;
+    private readonly Dictionary<string, (Texture Texture, DateTime Time)> _textures = new(StringComparer.Ordinal);
+    private readonly List<(IDisposable Resource, int Frames)> _retired = [];
+    private Action? _draw;
+    private Exception? _failed;
+
+    public Host(Game game)
+    {
+        _game = game;
+        game.Use();
+        Graphics3DModule.RegisterAssetTypes();
+        Parallel.ForEach(Shaders, new ParallelOptions { MaxDegreeOfParallelism = 4 }, BuildShader);
+        Graphics.PaceOccluded = false;                  // nobody sees the window: a frame need not wait for a display
+        Application.Init(new ApplicationConfig
+        {
+            Title = "art",
+            Width = 64, Height = 64, MinWidth = 64, MinHeight = 64,
+            Hidden = true, Background = true,
+            Gamepads = false, VSync = false, HotReload = false,
+            Platform = new WindowsPlatform(),
+            AudioBackend = new NullAudioDriver(),
+            AssetPath = game.Work,
+            Vtable = this,
+            Graphics = new GraphicsConfig { Driver = new D3D12GraphicsDriver(), Vsync = false, MaxMeshes = 1024 },
+        });
+    }
+
+    void IApplication.LoadAssets()
+    {
+        // The engine's own text and UI ask the registry for theirs.
+        Asset.Load(AssetType.Shader, "text", libraryPath: _game.Work);
+        Asset.Load(AssetType.Shader, "ui", libraryPath: _game.Work);
+        Shapes3D.Init(Shader("lit3d"), Shader("lit3d_textured"), skinnedShader: Shader("lit3d_skinned"));
+    }
+
+    void IApplication.Update()
+    {
+        try { _draw?.Invoke(); }
+        catch (Exception e) { _failed = e; }
+    }
+
+    // One frame with these draws in it; what they asked to read is there when this returns.
+    public void Frame(Action draw)
+    {
+        for (var i = _retired.Count - 1; i >= 0; i--)
+        {
+            if (_retired[i].Frames > 0) { _retired[i] = (_retired[i].Resource, _retired[i].Frames - 1); continue; }
+            _retired[i].Resource.Dispose();
+            _retired.RemoveAt(i);
+        }
+        _draw = draw;
+        _failed = null;
+        try
+        {
+            if (!Application.RunFrame()) throw new InvalidOperationException("the engine has stopped");
+            Graphics.FinishReadbacks();
+        }
+        finally { _draw = null; }
+        if (_failed != null) throw new InvalidOperationException(_failed.Message, _failed);
+    }
+
+    // A mesh or a target that a frame still under way may draw: freed a few frames on.
+    public void Retire(IDisposable resource) => _retired.Add((resource, 3));
+
+    // ---- the game's shaders and palettes ----
+
+    private Shader Shader(string name) =>
+        Asset.Load(AssetType.Shader, name, useRegistry: false, libraryPath: _game.Work) as Shader ?? throw new ArtException($"the shader `{name}` does not load");
+
+    private void BuildShader(string name)
+    {
+        var source = _game.Source(name, ShaderDocument.Extension) ?? throw new ArtException($"no shader `{name}` in {string.Join(", ", _game.Sources)}");
+        var output = Path.Combine(_game.Work, "shader", name);
+        var document = new ShaderDocument { Path = source, Name = name };
+        var time = document.SourceWriteTimeUtc;
+        var stamp = output + ".source";                 // which file, how new: another branch's shader may be older
+        var wanted = FormattableString.Invariant($"{source}|{time.Ticks}|{typeof(ShaderDocument).Module.ModuleVersionId}");
+        if (File.Exists(output) && File.Exists(stamp) && File.ReadAllText(stamp) == wanted) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(output)!);
+        document.Export(output, Meta(source));
+        File.WriteAllText(stamp, wanted);
+    }
+
+    public static PropertySet Meta(string source) =>
+        File.Exists(source + ".meta") ? PropertySet.LoadFile(source + ".meta") ?? new PropertySet() : new PropertySet();
+
+    // A palette's texture, again when its source is newer. Its export writes a .png beside the source,
+    // so it works on a copy.
+    public Texture? Palette(string name)
+    {
+        if (name.Length == 0 || _game.Source(name, MeshPaletteDocument.Extension) is not { } source) return null;
+        var time = File.GetLastWriteTimeUtc(source);
+        if (_textures.TryGetValue(name, out var known) && known.Time == time) return known.Texture;
+        var copy = Path.Combine(_game.Work, "palette", name + MeshPaletteDocument.Extension);
+        var output = Path.Combine(_game.Work, "texture", name);
+        Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(output)!);
+        File.Copy(source, copy, overwrite: true);
+        using (var document = new MeshPaletteDocument { Path = copy, Name = name }) document.Export(output, Meta(source));
+        var texture = Asset.Load(AssetType.Texture, name, useRegistry: false, libraryPath: _game.Work) as Texture ?? throw new ArtException($"the palette `{name}` does not load");
+        if (known.Texture != null) Retire(known.Texture);
+        _textures[name] = (texture, time);
+        return texture;
+    }
+
+    public void Dispose()
+    {
+        foreach (var (resource, _) in _retired) resource.Dispose();
+        _retired.Clear();
+        Shapes3D.Shutdown();
+        Application.Shutdown();
+    }
+}

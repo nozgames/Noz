@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The headless editor for agents (README.md): pictures by the engine in a hidden window, checks,
+       edits and comparisons of .mesh files, and the import. The engine, the importers and the mesh
+       tools; no editor. In ../Art.slnx, in no game's build. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>art</AssemblyName>
+    <RootNamespace>NoZ.Art</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- In every configuration: an import and a picture's pixels are arithmetic. -->
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ArtTool.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\NoZ.Engine\NoZ.Engine.csproj" />
+    <ProjectReference Include="..\..\..\src\NoZ.Graphics3D\NoZ.Graphics3D.csproj" />
+    <ProjectReference Include="..\..\..\src\NoZ.Windows\NoZ.Windows.csproj" />
+    <ProjectReference Include="..\..\..\src\NoZ.D3D12\NoZ.D3D12.csproj" />
+    <!-- NullAudioDriver -->
+    <ProjectReference Include="..\..\..\src\NoZ.Cli\NoZ.Cli.csproj" />
+    <ProjectReference Include="..\..\..\src\NoZ.Editor.Import\NoZ.Editor.Import.csproj" />
+    <ProjectReference Include="..\..\..\src\NoZ.Editor.MeshTools\NoZ.Editor.MeshTools.csproj" />
+    <PackageReference Include="SixLabors.ImageSharp" />
+  </ItemGroup>
+
+</Project>

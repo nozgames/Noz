@@ -1,0 +1,127 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  The game the tool works for: the nearest folder up from where it was started with an art.cfg,
+//  else with an editor.cfg. Its sources are found where editor.cfg says ([source]), the engine's own
+//  at the engine this tool is built from when the game has none there. Nothing is imported: meshes,
+//  palettes, levels and shaders are read from their sources. The tool's own files (compiled shaders
+//  and palettes, pictures) are under <root>/.noz/art.
+//
+
+using NoZ.Editor;
+using NoZ.Editor.Graphics3D;
+
+namespace NoZ.Art;
+
+// What an agent did wrong or what isn't there: its message is the call's answer.
+public sealed class ArtException(string message) : Exception(message);
+
+public sealed class Game
+{
+    public readonly string Root;
+    public readonly EditorConfig Config;
+    public readonly PropertySet Art;                    // art.cfg, empty without one
+    public readonly string[] Sources;                   // full paths, in the order a name is looked for
+    public string Work => Path.Combine(Root, ".noz", "art");
+
+    private readonly Dictionary<string, (MeshPalette Palette, DateTime Time)> _palettes = new(StringComparer.Ordinal);
+
+    public Game(string root)
+    {
+        Root = Path.GetFullPath(root);
+        Config = new EditorConfig(PropertySet.LoadFile(Path.Combine(Root, "editor.cfg")) ?? new PropertySet());
+        Art = PropertySet.LoadFile(Path.Combine(Root, "art.cfg")) ?? new PropertySet();
+        Sources = [.. Config.SourcePaths.Select(p => Path.GetFullPath(Path.Combine(Root, p))).Concat(EngineSources()).Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    public static string? FindRoot(string from)
+    {
+        foreach (var name in new[] { "art.cfg", "editor.cfg" })
+            for (var dir = new DirectoryInfo(from); dir != null; dir = dir.Parent)
+                if (File.Exists(Path.Combine(dir.FullName, name))) return dir.FullName;
+        return null;
+    }
+
+    // The assets of the engine this program was built from: up from its own folder.
+    private static IEnumerable<string> EngineSources()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
+            foreach (var engine in new[] { dir.FullName, Path.Combine(dir.FullName, "src", "noz") })
+                if (Directory.Exists(Path.Combine(engine, "assets", "graphics3d")))
+                    return [Path.Combine(engine, "assets", "engine"), Path.Combine(engine, "assets", "graphics3d")];
+        return [];
+    }
+
+    // ---- finding files ----
+
+    private IEnumerable<string> Files(string extension)
+    {
+        foreach (var source in Sources)
+            foreach (var file in Directory.EnumerateFiles(source, "*" + extension, SearchOption.AllDirectories))
+                yield return file;
+    }
+
+    // A source by its asset name; null when there is none.
+    public string? Source(string name, string extension) =>
+        Files(extension).FirstOrDefault(f => Path.GetFileNameWithoutExtension(f).Equals(name, StringComparison.OrdinalIgnoreCase));
+
+    public IEnumerable<string> Meshes() => Files(MeshFile.Extension);
+
+    // A mesh by its file (absolute, from the root or from where the call was made) or its asset name.
+    public string Mesh(string which, string? from = null)
+    {
+        foreach (var folder in new[] { from, Root })
+            if (folder != null && Path.Combine(folder, which) is var path)
+            {
+                if (File.Exists(path) && path.EndsWith(MeshFile.Extension, StringComparison.OrdinalIgnoreCase)) return Path.GetFullPath(path);
+                if (File.Exists(path + MeshFile.Extension)) return Path.GetFullPath(path + MeshFile.Extension);
+            }
+        var name = Path.GetFileNameWithoutExtension(which);
+        if (Source(name, MeshFile.Extension) is { } found) return found;
+        var near = Meshes().Select(f => Path.GetFileNameWithoutExtension(f)).Where(n => n.Contains(name, StringComparison.OrdinalIgnoreCase)).Take(12).ToArray();
+        throw new ArtException($"no mesh `{which}`" + (near.Length > 0 ? $"; there is {string.Join(", ", near)}" : ""));
+    }
+
+    public string Short(string path)
+    {
+        var relative = Path.GetRelativePath(Root, path);
+        return (relative.StartsWith("..", StringComparison.Ordinal) ? path : relative).Replace('\\', '/');
+    }
+
+    // ---- what the importers ask for ----
+
+    // The importers work here without a Project: palettes by name from their sources, and the
+    // project's own rules for shading.
+    public void Use()
+    {
+        MeshNormals.ForceFlat = Config.FlatNormals;
+        MeshDocument.Palettes = Palette;
+        MeshPropImports.Documents = _ => null;
+        Environment3D.ModelNeutral = Config.ModelNeutral;
+        Environment3D.SkyGrain = Config.SkyGrain;
+    }
+
+    public MeshPalette? Palette(string name)
+    {
+        lock (_palettes)
+        {
+            if (Source(name, MeshPaletteDocument.Extension) is not { } path) return null;
+            var time = File.GetLastWriteTimeUtc(path);
+            if (_palettes.TryGetValue(name, out var known) && known.Time == time) return known.Palette;
+            var palette = MeshPalette.Load(path, name);
+            _palettes[name] = (palette, time);
+            return palette;
+        }
+    }
+
+    // The light a picture is taken in: a level named by the call, else by art.cfg `[look] level`, else
+    // by editor.cfg `[mesh] picture_level`, else the engine's own.
+    public LevelEnvironment Light(string? level)
+    {
+        if (string.IsNullOrEmpty(level)) level = Art.GetString("look", "level", Config.PictureLevel);
+        if (string.IsNullOrEmpty(level)) return LevelEnvironment.Defaults;
+        var path = Path.Combine(Root, level);
+        if (!File.Exists(path)) path = Source(Path.GetFileNameWithoutExtension(level), ".level") ?? throw new ArtException($"no level `{level}` to light it");
+        return LevelAssembly.Environment(LevelFile.Load(path));
+    }
+}
