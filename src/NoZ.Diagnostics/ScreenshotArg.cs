@@ -5,7 +5,8 @@
 //  the graphics driver (Graphics.CaptureFrameAsync, UI included, full size), <s> seconds after
 //  the process starts (default 5). Made for machines where nothing can reach the diagnostics pipe,
 //  such as a Mac driven over ssh. Several shots: --screenshot a.png,b.png --screenshot-after 5,12;
-//  one without a time comes two seconds after the one before.
+//  one without a time comes two seconds after the one before. A game with options of its own for
+//  its pictures sets each up in `before`; one that quits after them waits for Done.
 //
 //  Tooling, so it allocates: a background thread waits and asks for the capture, which the
 //  render loop fulfils as for the diag "frame" command.
@@ -15,12 +16,19 @@ namespace NoZ.Diagnostics;
 
 public static class ScreenshotArg
 {
-    public static void Init(string[] args)
+    // No picture is still to come.
+    public static bool Done => _done;
+    private static volatile bool _done = true;
+
+    // before: called with each picture's number (from 0) when its time has come, on this file's own
+    // thread; the frame is taken once it returns, so it waits as long as what it set takes to show.
+    public static void Init(string[] args, Action<int>? before = null)
     {
         var plan = Plan(args);
         if (plan.Length == 0)
             return;
-        var thread = new Thread(() => Run(plan)) { IsBackground = true, Name = "screenshot" };
+        _done = false;
+        var thread = new Thread(() => Run(plan, before)) { IsBackground = true, Name = "screenshot" };
         thread.Start();
     }
 
@@ -52,16 +60,18 @@ public static class ScreenshotArg
         return plan;
     }
 
-    private static void Run((string Path, double At)[] plan)
+    private static void Run((string Path, double At)[] plan, Action<int>? before)
     {
         var start = System.Diagnostics.Stopwatch.StartNew();
-        foreach (var (path, at) in plan)
+        for (var i = 0; i < plan.Length; i++)
         {
+            var (path, at) = plan[i];
             var wait = at - start.Elapsed.TotalSeconds;
             if (wait > 0)
                 Thread.Sleep(TimeSpan.FromSeconds(wait));
             try
             {
+                before?.Invoke(i);
                 var frame = Graphics.CaptureFrameAsync().GetAwaiter().GetResult();
                 var png = DiagPng.Encode(frame.Pixels, frame.Width, frame.Height);
                 var dir = System.IO.Path.GetDirectoryName(path);
@@ -74,5 +84,6 @@ public static class ScreenshotArg
                 Log.Error($"screenshot: {path}: {e.Message}");
             }
         }
+        _done = true;
     }
 }

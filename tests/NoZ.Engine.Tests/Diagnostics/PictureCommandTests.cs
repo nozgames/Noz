@@ -27,6 +27,26 @@ public class PictureCommandTests
         Assert.Equal(Path.GetFullPath("shots/a.png"), path);
     }
 
+    // Each is set up in its turn, and one that fails keeps the next from nothing (no window here:
+    // what sets it up throws, so that none is asked for).
+    [Fact]
+    public void EachScreenshotIsSetUpInItsTurnThenTheyAreDone()
+    {
+        Assert.True(ScreenshotArg.Done);
+        var seen = new List<int>();
+        using var go = new ManualResetEventSlim();
+        ScreenshotArg.Init(["--screenshot", "a.png,b.png", "--screenshot-after", "0,0"], i =>
+        {
+            go.Wait(10_000);
+            seen.Add(i);
+            throw new InvalidOperationException("no window");
+        });
+        Assert.False(ScreenshotArg.Done);
+        go.Set();
+        Assert.True(SpinWait.SpinUntil(() => ScreenshotArg.Done, 10_000));
+        Assert.Equal([0, 1], seen);
+    }
+
     [Theory]
     [InlineData("framestrip")]
     [InlineData("framestrip dir 10")]

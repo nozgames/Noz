@@ -2,8 +2,7 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 //  The command "framestrip <dir> <count> <every ms> [delay ms]" (a game hands its lines to TryCommand):
-//  captures count frames every <every ms> on a
-//  background thread (Graphics.CaptureFrameAsync, as the screenshot command) and writes them as
+//  captures count frames every <every ms> on a background thread (Graphics.CaptureFrameAsync, as the screenshot command) and writes them as
 //  <dir>/strip_NN.png once all are taken, so motion a still hides (a hit reaction, a burst) can
 //  be looked at frame by frame. Tooling: it allocates.
 //
@@ -44,14 +43,14 @@ public static class FrameStrip
         try
         {
             if (delay > 0) Thread.Sleep(delay);
-            var frames = new (byte[] Pixels, int Width, int Height, double At, int Frame)[count];
+            var frames = new (byte[] Pixels, int Width, int Height, double At)[count];
             var clock = System.Diagnostics.Stopwatch.StartNew();
             for (var i = 0; i < count; i++)
             {
                 var wait = i * every - clock.Elapsed.TotalMilliseconds;
                 if (wait > 0) Thread.Sleep(TimeSpan.FromMilliseconds(wait));
                 var f = Graphics.CaptureFrameAsync().GetAwaiter().GetResult();
-                frames[i] = (f.Pixels, f.Width, f.Height, clock.Elapsed.TotalMilliseconds, Time.FrameCount);
+                frames[i] = (f.Pixels, f.Width, f.Height, clock.Elapsed.TotalMilliseconds);
             }
             Directory.CreateDirectory(dir);
             var times = "";

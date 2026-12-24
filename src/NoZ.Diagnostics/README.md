@@ -21,7 +21,8 @@ nothing.
   overlay), and says `AllocCheck.SkipFrame()` where it does something once (a level load) or
   `AllocCheck.Accept(bytes)` for a log line it writes during play.
 - **Pictures.** `--screenshot <png> [--screenshot-after <s>]` (`ScreenshotArg.cs`) saves frames so many
-  seconds after the start, without a pipe. `framestrip <dir> <count> <every ms> [delay ms]`
+  seconds after the start, without a pipe; `Init(args, before)` lets a game set each one up, and `Done` says when
+  none is still to come. `framestrip <dir> <count> <every ms> [delay ms]`
   (`FrameStrip.cs`: a game hands its command lines to `FrameStrip.TryCommand`) saves a run of frames, to see a
   motion that one picture hides. The command `frame` saves one.
 - `JsonArray.AddNode` (`JsonArrayExtensions.cs`) adds to an array without the reflection that `Add(text)` needs
