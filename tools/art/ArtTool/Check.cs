@@ -15,10 +15,11 @@ namespace NoZ.Art;
 public static class Check
 {
     public static readonly Call Call = new("check",
-        "What is broken in a mesh, all at once: holes and backwards faces one can see from any side, at rest and in poses of its clips, colours that flicker in one plane, faces that are double, empty or wound against their neighbours, the importer's warnings. Each with its place, ready for `look close=`. And what is unlike the approved ones of its kind, with both numbers. With `picture` each place is seen whole and close. Several meshes: a few words each. Nothing broken does not mean it looks good: look at it.",
+        "What is broken in a mesh, all at once: holes and backwards faces one can see from any side, at rest and in poses of its clips, colours that flicker in one plane, as far as the game's cameras see them (art.cfg [camera]) and the largest on the screen first, faces that are double, empty or wound against their neighbours, the importer's warnings. Each with its place, ready for `look close=`. And what is unlike the approved ones of its kind, with both numbers. With `picture` each place is seen whole and close. Several meshes: a few words each. Nothing broken does not mean it looks good: look at it.",
         [
             new("mesh", ParamKind.List, "one or more meshes, by name or file, `*` for any part of a name (tank_*); name@revision as git has it", Main: true, Needed: true),
-            new("with", ParamKind.List, "meshes the game draws at the same place (a vehicle's gun and wheels): they cover what is open"),
+            State.Without, State.With,
+            Cameras.Param,
             new("beside", ParamKind.List, "the approved ones to hold it against, by name or kind (default: its kind's in art.cfg [approved])"),
             new("since", ParamKind.Text, "only what a git revision (HEAD) didn't have yet: the faults of your own change"),
             new("clip", ParamKind.List, "look at it in these clips, five moments each"),
@@ -40,7 +41,7 @@ public static class Check
         var missed = 0;
         var pictured = new List<(Model Model, Finding Finding, string Label)>();
         var all = args.Flag("all");
-        var with = args.List("with").SelectMany(n => studio.Model(n, args.From).Pose()).Select(s => s with { Faces = null }).ToArray();
+        var cameras = Cameras.Of(studio.Game, args);
         foreach (var name in names)
         {
             Model model;
@@ -48,17 +49,19 @@ public static class Check
             List<Finding> found;
             try
             {
-                model = studio.Model(name, args.From);
+                model = State.Of(studio, studio.Model(name, args.From), args);
                 poses = PosesOf(model, args, several);
-                found = Faults.Find(model, poses, with);
+                found = Faults.Find(model, poses, Cameras.For(model, cameras));
             }
             catch (ArtException e) when (several) { text.Append($"{name}: NOT LOOKED AT: {e.Message}\n"); missed++; continue; }
             var before = 0;
             if (args.Text("since") is { Length: > 0 } since)
             {
-                var older = studio.At(model.File, since);
-                var old = Faults.Find(older, [.. poses.Where(p => older.Clips.Contains(p.Clip, StringComparer.OrdinalIgnoreCase))], with);
-                before = found.RemoveAll(f => old.Exists(o => Same(o, f)));
+                var older = State.Of(studio, studio.At(model.File, since), args, since);
+                var old = older.Whole.Drawn == 0 ? [] : Faults.Find(older, [.. poses.Where(p => older.Clips.Contains(p.Clip, StringComparer.OrdinalIgnoreCase))], Cameras.For(older, cameras));
+                var were = found.Count;
+                found = New(older, old, model, found);
+                before = were - found.Count;
             }
             if (studio.Form(name, args.From) is { } form) found.Add(new Finding { What = form, Fault = false });
 
@@ -72,6 +75,7 @@ public static class Check
             if (shown.Count == 0 && unlike.Count == 0 && several) { good.Add(name); still |= poses.Count == 0 && model.Clips.Any(); continue; }
             text.Append($"{name}: {(faults == 0 ? "nothing broken" : faults == 1 ? "broken in 1 place" : $"broken in {faults} places")}{(before > 0 ? $" that wasn't before ({before} there already)" : "")}");
             if (where.Length > 0 && !several) text.Append($", {where}");
+            if (cameras.Length > 0 && !several) text.Append($", as the game's camera sees it ({string.Join(", ", cameras.Select(c => c.Name.Length > 0 ? c.Name : "the one named"))}; px on a screen 1080 high)");
             text.Append('\n');
             for (var i = 0; i < Math.Min(told, shown.Count); i++)
             {
@@ -85,7 +89,7 @@ public static class Check
         }
         if (good.Count > 0) text.Append($"nothing broken{(still ? " (at rest: poses=8 looks at them in their clips too)" : "")}: {Look.Few([.. good], 60)}\n");
         var answer = new Answer { Text = text.ToString().TrimEnd(), Failed = missed == names.Length };
-        if (args.Flag("picture") && pictured.Count > 0) answer.Pictures.Add(studio.Sheet(Rows(pictured, with, args), (several ? "several" : pictured[0].Model.Name) + "_check", args));
+        if (args.Flag("picture") && pictured.Count > 0) answer.Pictures.Add(studio.Sheet(Rows(pictured, args), (several ? "several" : pictured[0].Model.Name) + "_check", args));
         return answer;
     }
 
@@ -96,13 +100,20 @@ public static class Check
         return Faults.Poses(model, Math.Clamp((int)(args.Number("poses") ?? (several ? 0 : 8)), 0, 60));
     }
 
-    public static bool Same(Finding old, Finding now) =>
-        old.What == now.What && old.Clip.Length > 0 == now.Clip.Length > 0 && Vector3.Distance(old.At, now.At) <= MathF.Max(0.03f, MathF.Sqrt(old.Area)) && now.Area <= old.Area * 1.5f + 1e-4f;
+    public static List<Finding> New(Model before, IReadOnlyList<Finding> old, Model after, IReadOnlyList<Finding> now)
+    {
+        var box = Box.Empty;
+        foreach (var p in Stage.PointsOf(after.Pose())) box = box.With(p);
+        return Faults.New(Pieces(before, old), Pieces(after, now), box.Size.Length());
+
+        static (Finding, string)[] Pieces(Model model, IReadOnlyList<Finding> found) => [.. found.Select(f => (f, f.Faces.Length == 0 ? "" : model.Whole.PropOf(f.Faces[0])?.Name ?? ""))];
+    }
 
     public static string Describe(Model model, Finding f)
     {
         var text = new StringBuilder(f.What);
         if (f.Area > 0) text.Append(FormattableString.Invariant($", {f.Area * 1e4f:0.#} cm2"));
+        if (f.Share > 0) text.Append(FormattableString.Invariant($", {f.Pixels:0} px"));
         if (f.Note.Length > 0 && !f.Note.StartsWith("also", StringComparison.Ordinal)) text.Append($", {f.Note}");
         if (f.Clip.Length > 0) text.Append(FormattableString.Invariant($", in {f.Clip} frame {f.Frame:0}"));
         if (f.Note.StartsWith("also", StringComparison.Ordinal)) text.Append($", {f.Note}");
@@ -117,8 +128,9 @@ public static class Check
                     if (group.Part != null && !parts.Contains(group.Part)) parts.Add(group.Part);
                     if (!gradients.Contains(face.Gradient)) gradients.Add(face.Gradient);
                 }
-        var props = f.Faces.Select(face => model.Whole.PropOf(face)).OfType<MeshWhole.Piece>().Distinct().Take(3).Select(p => $"prop {p.Name}, {Path.GetFileName(p.File)}").ToArray();
-        text.Append(" (").Append(string.Join(", ", props.Concat(parts.Take(3)).Concat(gradients.Take(3)))).Append(')');
+        var props = f.Faces.Select(face => model.Whole.PropOf(face)).OfType<MeshWhole.Piece>().Distinct().Take(3).Select(p => $"{(model.Whole.Others.Contains(p) ? "" : $"prop {p.Name}, ")}{Path.GetFileName(p.File)}").ToArray();
+        string[] joint = model.Whole.JointOf(f.Faces) is { Length: > 0 } named ? [$"joint {named}"] : [];
+        text.Append(" (").Append(string.Join(", ", props.Concat(joint).Concat(parts.Take(3)).Concat(gradients.Take(3)))).Append(')');
         if (f.From != default) text.Append(" seen from ").Append(Side(f.From, model.Yaw));
         return text.Append("; ").Append(Listed(f.Faces)).ToString();
     }
@@ -142,7 +154,7 @@ public static class Check
         return "faces:" + string.Join(',', runs.Take(most).Select(r => r.From == r.To ? $"{r.From}" : $"{r.From}-{r.To}")) + (runs.Count > most ? $" ... {sorted.Length} in all" : "");
     }
 
-    private static List<List<Cell>> Rows(List<(Model Model, Finding Finding, string Label)> found, Surface[] with, Args args)
+    private static List<List<Cell>> Rows(List<(Model Model, Finding Finding, string Label)> found, Args args)
     {
         var rows = new List<List<Cell>>();
         var shown = found.Take(Pictured).ToArray();
@@ -153,7 +165,7 @@ public static class Check
             var cells = new List<Cell>();
             foreach (var (model, finding, label) in row)
             {
-                List<Surface> surfaces = [.. model.Pose(finding.Clip, finding.Frame), .. with];
+                var surfaces = model.Pose(finding.Clip, finding.Frame);
                 var marked = new bool[model.Whole.Mesh.FaceCount];
                 foreach (var f in finding.Faces) marked[f] = true;
                 var (points, normal) = (new List<Vector3>(), Vector3.Zero);

@@ -41,6 +41,10 @@ up = 0,0,1                  where the effect's +Y goes
 travel = 30,0.4             along that way: metres a second, seconds
 tint = #FFDE70              the colour the game plays it with
 
+[camera]                    where the game looks at its things from, a line a camera, any name: what none of them
+match = pitch 64 distance 40 fov 34         shows is no fault to `check`, what is largest there comes first. Degrees down,
+follow = pitch 5..25 distance 7 fov 50      metres, degrees from top to bottom; `yaw -60..60`: from ahead only
+
 [brief]                     what `brief` tells before a work begins: sections of the game's own texts
 all = docs/art.md#Rules
 characters = docs/people.md#Look, docs/said.md
@@ -68,6 +72,7 @@ The rest is `editor.cfg`'s: `[source]`, `[mesh] flat_normals`, `[look] model_neu
   its `look` and `compare`. `GameView` in `Picture.cs` is the game's camera: a part of its picture, with the level's sun and glow.
 - `Stage.cs` every sheet is lanes (meshes or versions) at some moments (rest, a clip's frames) from some views. `Picture.cs` takes the
   pictures, `Sheet.cs` puts them together. `Choice.cs` names faces by words. `Difference.cs` says what changed.
+- `Cameras.cs` where the game sees its things from, and the state a mesh is in (`without`, `with`).
 - `Faults.cs` what is broken in a mesh, `Approved.cs` what is unlike the approved ones.
 - `Steps.cs` what an edit can do, `Drafts.cs` what is not saved yet: under `.noz/art/drafts`, put together with what others wrote
   (`MeshMerge`) before it goes into the file.

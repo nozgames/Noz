@@ -4,6 +4,7 @@
 //  check: faults made on purpose are found and named by their place, a sound mesh has none.
 //
 
+using System.Numerics;
 using NoZ.Art;
 using Xunit;
 
@@ -98,6 +99,158 @@ public sealed class CheckTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("props near, far: faces 6 -> 4", game.Call("compare", "wagon", "words=1").Text);
         game.Write("assets/wagon/wagon.mesh", TestGame.Cart().Replace("position 2 0 0", "position 2 0.5 0"));
         Assert.Contains("prop near: held elsewhere: 2,0,2 -> 2,0.5,2", game.Call("compare", "wagon", "words=1").Text);
+    }
+
+    // ---- states ----
+
+    // A post with a plate before its open front: the plate gone, one sees into it.
+    private void Plated(string name)
+    {
+        var open = string.Join('\n', TestGame.Box().Split('\n').Where(l => !l.Contains("f 0 1 2 3")));
+        game.Write($"assets/{name}/post.mesh", open);
+        game.Write($"assets/{name}/plate.mesh", TestGame.Box());
+        game.Write($"assets/{name}/{name}.mesh", "version 1\npalette paint\nbones {\n    bone root { head 0 0 0; length 1 }\n    bone cover parent=root { head 0 0 0.9; length 1 }\n}\nprops {\n    prop post \"post.mesh\" bone=root\n    prop plate \"plate.mesh\" bone=cover\n}\n");
+    }
+
+    [Fact]
+    public void A_joint_that_is_gone_shows_the_hole_behind_it()
+    {
+        Plated("guard");
+        Assert.StartsWith("guard: nothing broken", Text("guard"));
+        var gone = Text("guard", "without=cover");
+        Assert.StartsWith("guard: broken", gone);
+        Assert.Contains("prop post, post.mesh, joint root", gone);
+        // Another's plate in its stead closes it again.
+        game.Write("assets/guard/worn.mesh", File.ReadAllText(Path.Combine(game.Root, "assets/guard/guard.mesh")));
+        Assert.StartsWith("guard: nothing broken", Text("guard", "without=cover", "with=worn:cover"));
+        // A name that fits nothing is told with those there are.
+        var wrong = game.Call("check", "guard", "without=lid");
+        Assert.True(wrong.Failed);
+        Assert.Contains("cover", wrong.Text);
+        Assert.True(game.Call("check", "guard", "with=worn:lid").Failed);
+        // With all of it gone nothing was looked at.
+        Assert.Contains("nothing was looked at", game.Call("check", "guard", "without=root").Text);
+    }
+
+    [Fact]
+    public void One_state_on_another_keeps_what_stood_there()
+    {
+        Plated("gate");
+        var (gate, box) = (game.Studio.Model("gate", game.Root), game.Studio.Model("box", game.Root));
+        var both = gate.In([], [(box, null)]).In(["cover"], [(box, null)]);
+        Assert.Equal(2, both.Whole.Others.Length);
+        var drawn = both.Pose().SelectMany(s => s.Faces!).Distinct().Order().ToArray();
+        Assert.Equal([.. Enumerable.Range(0, both.Whole.Mesh.FaceCount).Where(f => !both.Whole.IsHidden(f))], drawn);
+    }
+
+    // ---- the game's camera ----
+
+    [Fact]
+    public void What_the_games_camera_never_sees_is_no_fault()
+    {
+        // Open to the side: seen from there, not from straight above.
+        game.Write("assets/open.mesh", Open());
+        Assert.StartsWith("open: broken", Text("open", "camera=any"));
+        var above = Text("open", "camera=pitch 90 distance 10 fov 60", "all=1");
+        Assert.StartsWith("open: nothing broken", above);
+        Assert.Contains("the game's camera never sees it", above);
+        Assert.Contains(" px", Text("open", "camera=pitch 10 distance 10 fov 60"));
+        // From so far that it is a point.
+        Assert.StartsWith("open: nothing broken", Text("open", "camera=pitch 10 distance 5000 fov 60"));
+        Assert.True(game.Call("check", "open", "camera=nobody").Failed);
+        Assert.True(game.Call("check", "open", "camera=yaw 10 distance 5").Failed);
+    }
+
+    [Fact]
+    public void The_cameras_are_the_games()
+    {
+        using var other = new TempGame("[camera]\nmatch = pitch 64 distance 40 fov 34\nfollow = pitch 5..25 distance 7 fov 50\n");
+        var call = Calls.Find("check");
+        Assert.Equal(["match", "follow"], Cameras.Of(other.Game, new Args(Args.FromWords(call, ["a"]), "")).Select(c => c.Name));
+        Assert.Equal(25f, Assert.Single(Cameras.Of(other.Game, new Args(Args.FromWords(call, ["a", "camera=follow"]), ""))).PitchTo);
+        Assert.Empty(Cameras.Of(other.Game, new Args(Args.FromWords(call, ["a", "camera=any"]), "")));
+    }
+
+    private sealed class TempGame : IDisposable
+    {
+        private readonly string _root = Directory.CreateTempSubdirectory("art_cfg_").FullName;
+        public readonly Game Game;
+
+        public TempGame(string cfg)
+        {
+            File.WriteAllText(Path.Combine(_root, "editor.cfg"), "[editor]\noutput_path = ./artifacts/assets\nsave_path = ./assets\n\n[source]\nassets\n");
+            File.WriteAllText(Path.Combine(_root, "art.cfg"), cfg);
+            Directory.CreateDirectory(Path.Combine(_root, "assets"));
+            Game = new Game(_root);
+        }
+
+        public void Dispose() => Directory.Delete(_root, recursive: true);
+    }
+
+    [Fact]
+    public void The_front_is_where_the_game_says_it_is()
+    {
+        var hole = string.Join('\n', TestGame.Box().Split('\n').Where(l => !l.Contains("f 0 1 2 3")));
+        game.Write("assets/forward.mesh", hole);
+        Assert.Contains("seen from the front", Text("forward"));
+        var cfg = game.Write("art.cfg", "[look]\nfront = -z\n");
+        try
+        {
+            Assert.Contains("seen from the back", Text("forward"));
+            game.Write("assets/backward.mesh", hole);
+            Assert.Contains("seen from the back", Text("backward"));
+            Assert.StartsWith("backward: broken", Text("backward", "camera=pitch 5 yaw 170..190 distance 5"));
+            Assert.StartsWith("backward: nothing broken", Text("backward", "camera=pitch 5 yaw -10..10 distance 5"));
+            var model = game.Studio.Model("backward", game.Root);
+            Assert.Equal([true, false, false, false, false], new Choice(model.Whole, "facing:front").Faces);
+        }
+        finally { File.Delete(cfg); }
+        Assert.Contains("seen from the front", Text("forward"));
+    }
+
+    // ---- props beside the mesh ----
+
+    [Fact]
+    public void A_prop_beside_a_mesh_outside_the_assets_is_found_and_a_missing_one_is_told()
+    {
+        game.Write("drafts/bed.mesh", TestGame.Box());
+        game.Write("drafts/wheel.mesh", Open());
+        var cart = game.Write("drafts/cart.mesh", TestGame.Cart());
+        Assert.Contains("prop near, wheel.mesh", Text(cart));
+        File.Delete(Path.Combine(game.Root, "drafts/wheel.mesh"));
+        var missing = game.Call("check", cart);
+        Assert.True(missing.Failed);
+        Assert.Contains("near", missing.Text);
+        Assert.Contains("wheel.mesh", missing.Text);
+    }
+
+    // ---- since ----
+
+    private static Finding Hole(float x, float cm2, bool fault = true, bool hidden = false) =>
+        new() { What = "a hole", Area = cm2 * 1e-4f, At = new(x, 0f, 0f), Seen = new(x, 0f, 0f), From = Vector3.UnitZ, Faces = [0], Fault = fault, Hidden = hidden };
+
+    private static int New(Finding[] old, params Finding[] now) => Faults.New([.. old.Select(f => (f, ""))], [.. now.Select(f => (f, ""))], 1f).Count;
+
+    [Fact]
+    public void A_place_that_moved_a_little_is_the_same_and_one_beside_it_is_new()
+    {
+        Assert.Equal(0, New([Hole(0f, 4f)], Hole(0.02f, 4.5f)));
+        Assert.Equal(1, New([Hole(0f, 4f)], Hole(0.2f, 4f)));
+        Assert.Equal(1, New([Hole(0f, 4f)], Hole(0f, 40f)));                          // grown
+        Assert.Equal(1, New([Hole(0f, 4f)], Hole(0.01f, 4f), Hole(0.02f, 4f)));       // a second one beside it
+        Assert.Equal(0, New([Hole(0f, 8f)], Hole(-0.01f, 4f), Hole(0.01f, 4f)));      // one in two pieces
+        Assert.Equal(1, New([Hole(0f, 4f, fault: false, hidden: true)], Hole(0f, 4f)));  // come to light
+        Assert.Equal(1, Faults.New([(Hole(0f, 4f), "wheel")], [(Hole(0f, 4f), "bed")], 1f).Count);
+    }
+
+    [Fact]
+    public void Since_knows_a_hole_whose_corner_was_moved()
+    {
+        game.Write("assets/shifted.mesh", Open());
+        game.Git("add", "assets/shifted.mesh");
+        game.Git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "shifted");
+        game.Write("assets/shifted.mesh", Open().Replace("v 0.5 2 0.5", "v 0.53 2.03 0.5"));
+        Assert.StartsWith("shifted: nothing broken that wasn't before", Text("shifted", "since=HEAD"));
     }
 
     [Fact]

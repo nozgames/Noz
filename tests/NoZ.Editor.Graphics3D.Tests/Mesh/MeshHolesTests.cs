@@ -258,6 +258,53 @@ public class MeshHolesTests
         Assert.Equal(0, MeshHoles.Run([folder.File("box.mesh"), folder.File("bones.mesh")]));
     }
 
+    // ---- as a game shows it ----
+
+    [Fact]
+    public void ACameraIsSaidInWords()
+    {
+        var sight = MeshSight.Parse("follow", "pitch 5..40 yaw -60..60 distance 6 fov 50");
+        Assert.Equal(("follow", 5f, 40f, -60f, 60f, 6f, 50f), (sight.Name, sight.PitchFrom, sight.PitchTo, sight.YawFrom, sight.YawTo, sight.Distance, sight.Fov));
+        Assert.All(sight.Of(0f, 1f), s => Assert.True(s.From.Z > 0f && s.From.Y > 0f && MathF.Abs(s.From.Length() - 1f) < 1e-4f));
+        Assert.All(sight.Of(180f, 1f), s => Assert.True(s.From.Z < 0f));
+        Assert.Single(MeshSight.Parse("", "pitch 90").Of(0f, 1f));
+        foreach (var wrong in new[] { "distance 6", "pitch", "pitch high", "pitch 40..5", "pitch 5 roll 3", "pitch 5 distance 0" })
+            Assert.Throws<ArgumentException>(() => MeshSight.Parse("", wrong));
+    }
+
+    [Fact]
+    public void FromAKnownCameraOnlyWhatItSeesIsToldAndHowLargeItIsThere()
+    {
+        var mesh = Box(Zero, One, without: 3).Mesh();
+        MeshBackPlace From(string camera) => Assert.Single(MeshHoles.Find(new MeshWhole(mesh), MeshSight.Parse("", camera))).Back;
+        var near = From("pitch 5 yaw 0 distance 5 fov 60");
+        var far = From("pitch 5 yaw 0 distance 10 fov 60");
+        Assert.False(near.Hidden);
+        // 1 m2 in a picture 5.77 m high.
+        Assert.InRange(near.Share, 0.025f, 0.035f);
+        Assert.InRange(near.Share / far.Share, 3.5f, 4.5f);
+    }
+
+    [Fact]
+    public void OptionsOfAStateReachTheMesh()
+    {
+        using var folder = new TempFolder();
+        File.WriteAllText(folder.File("whole.mesh"), Box(Zero, One).Mesh().Write());
+        _vertices.Clear(); _faces.Clear(); _count = 0;
+        File.WriteAllText(folder.File("open.mesh"), Box(Zero, One, without: 3).Mesh().Write());
+        File.WriteAllText(folder.File("cart.mesh"), Holder);
+        var cart = folder.File("cart.mesh");
+        Assert.Equal(1, MeshHoles.Run([cart]));
+        Assert.Equal(0, MeshHoles.Run([cart, "--without", "arm"]));
+        Assert.Equal(1, MeshHoles.Run([cart, "--without", "arm", "--with", cart + ":arm"]));
+        Assert.Equal(2, MeshHoles.Run([cart, "--without", "root"]));
+        Assert.Equal(2, MeshHoles.Run([cart, "--without", "nobody"]));
+        // Its open side looks back (-Z).
+        Assert.Equal(0, MeshHoles.Run([cart, "--camera", "pitch 5 yaw -10..10 distance 5"]));
+        Assert.Equal(1, MeshHoles.Run([cart, "--camera", "pitch 5 yaw 170..190 distance 5"]));
+        Assert.Equal(2, MeshHoles.Run([cart, "--camera", "distance 5"]));
+    }
+
     private sealed class TempFolder : IDisposable
     {
         private readonly string _path = Directory.CreateTempSubdirectory("mesh_holes_").FullName;

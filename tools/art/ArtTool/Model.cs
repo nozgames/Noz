@@ -64,8 +64,8 @@ public sealed class Model
     public readonly string Name;
     public readonly string File;
     public readonly MeshFile Source;                    // resolved: a variant on its parent, a kit composed
-    public readonly MeshWhole Whole;                    // with all it holds: what every call names and measures
-    public readonly float Yaw;                          // the import's turn: the views are named from the source's front
+    public MeshWhole Whole { get; private set; }        // with all it holds, in its state: what every call names and measures
+    public float Yaw => _options.Yaw + Front;           // where its front is, in degrees from +Z: the game's, and the import's turn
     public readonly List<MeshDiagnostic> Diagnostics = [];
 
     private readonly MeshImportOptions _options;
@@ -75,7 +75,11 @@ public sealed class Model
     private readonly int[] _faces;
     private readonly Dictionary<string, Take> _clips = new(StringComparer.OrdinalIgnoreCase);
     private readonly Func<string, string>? _at;         // where a file is as it was at this mesh's revision
+    private IReadOnlyList<Model> _others = [];          // what stands with it in its state (Whole.Others)
     private readonly Dictionary<string, Model> _props = new(StringComparer.OrdinalIgnoreCase);
+
+    // Where the game's things look at rest (Game.Front), as art.cfg says it at each call.
+    public static float Front;
 
     public bool Rigged => _rest != null;
     public IEnumerable<string> Clips => Source.Clips.Select(c => c.Name);
@@ -98,7 +102,6 @@ public sealed class Model
         Whole = new MeshWhole(Source);
         Diagnostics.AddRange(Source.Diagnostics);
         _options = MeshImportOptions.FromMeta(MetaOf(file));
-        Yaw = _options.Yaw;
         _palette = MeshDocument.ResolvePalette(Source.Palette, Source.File, Diagnostics);
         var faces = new List<int>();
         if (Source.IsRigged)
@@ -114,6 +117,28 @@ public sealed class Model
             if (!_options.Texture) _still.Texture = "";
         }
         _faces = [.. faces];
+    }
+
+    // The same in a state: joints or props hidden, others at its place (State).
+    public Model In(string[] without, IReadOnlyList<(Model Model, string[]? Joints)> others)
+    {
+        var model = (Model)MemberwiseClone();
+        try { model.Whole = new MeshWhole(Whole, without, [.. others.Select(o => new MeshWhole.Other(o.Model.Name, o.Model.Whole, o.Joints))]); }
+        catch (ArgumentException e) { throw new ArtException(e.Message); }
+        model._others = [.. _others, .. others.Select(o => o.Model)];
+        return model;
+    }
+
+    private List<Surface> Shown(List<Surface> surfaces)
+    {
+        for (var i = 0; i < _others.Count; i++)
+            surfaces.AddRange(_others[i].Pose().Select(s => s with { Faces = Array.ConvertAll(s.Faces!, f => f < 0 ? f : f + Whole.Others[i].First) }));
+        if (Whole.Hidden == null) return surfaces;
+        return [.. surfaces.Select(s =>
+        {
+            var kept = Enumerable.Range(0, s.Faces!.Length).Where(t => s.Faces[t] < 0 || !Whole.Hidden[s.Faces[t]]).ToArray();
+            return kept.Length == s.Faces.Length ? s : s with { Indices = [.. kept.SelectMany(t => new[] { s.Indices[t * 3], s.Indices[t * 3 + 1], s.Indices[t * 3 + 2] })], Faces = [.. kept.Select(t => s.Faces[t])] };
+        }).Where(s => s.Indices.Length > 0)];
     }
 
     // The asset the game loads, with these clips.
@@ -201,7 +226,7 @@ public sealed class Model
     public List<Surface> Pose(string? clip = null, float frame = 0, bool props = true)
     {
         if (!string.IsNullOrEmpty(clip) && !Rigged) throw new ArtException($"`{Name}` has no bones, so no clip `{clip}`");
-        if (_still != null) return [new Surface(Name, _still.Vertices, _still.Indices, _still.Texture, _faces)];
+        if (_still != null) return Shown([new Surface(Name, _still.Vertices, _still.Indices, _still.Texture, _faces)]);
 
         if (!string.IsNullOrEmpty(clip) && Take(clip) is var take) return Pose(take, frame / take.Fps, props);
         var pose = new JointPose[_rest!.JointCount];
@@ -225,7 +250,7 @@ public sealed class Model
         mesh.ComputeSkin(pose, world, skin);
 
         var surfaces = new List<Surface> { new(Name, Skin(mesh.Vertices, skin), mesh.Indices, mesh.Texture ?? "", _faces) };
-        if (!props) return surfaces;
+        if (!props) return Shown(surfaces);
         for (var i = 0; i < mesh.Props.Length; i++)
         {
             var prop = mesh.Props[i];
@@ -239,7 +264,7 @@ public sealed class Model
             }
             else surfaces.Add(new Surface(prop.Name, Moved(held._still!.Vertices, mesh.PropMatrix(i, world)), held._still.Indices, held._still.Texture, faces));
         }
-        return surfaces;
+        return Shown(surfaces);
     }
 
     public static MeshVertex3D[] Moved(MeshVertex3D[] source, in Matrix4x4 m)

@@ -87,6 +87,7 @@ public sealed class Studio(Game game) : IDisposable
     public Model Made(string path, string? text, string revision = "", Func<string, string>? then = null)
     {
         var key = path + "|" + (text == null ? "" : Hash(text)) + "|" + revision;
+        NoZ.Art.Model.Front = Game.Front;
         var at = _models.FindIndex(m => m.Key == key);
         if (at >= 0)
         {

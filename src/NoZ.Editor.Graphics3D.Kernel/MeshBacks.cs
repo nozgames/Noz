@@ -19,6 +19,9 @@
 //               and for each place how much is seen in the view that shows most of it, a view from
 //               below only where no other shows it.
 //
+//               With sights (where the game's camera can be) a place is measured as it is seen from them,
+//               the largest in the picture first; one that only shows from elsewhere is kept apart (Hidden).
+//
 //    Against    the edges of two faces that both run the same way along it: one of the two is wound
 //               backwards, seen or not.
 //
@@ -37,6 +40,8 @@ public sealed class MeshBackPlace
     public MeshBackKind Kind;
     public Vector3 At;                  // the middle of what is seen of it, in the view that shows most
     public float Area;                  // seen there, in square units of the mesh
+    public float Share;                 // with sights: its area in the picture, whose height is 1
+    public bool Hidden;                 // with sights: none of them shows it
     public Vector3 From;                // that view: towards the eye
     public bool OnlyFromBelow;          // no view from the horizon up shows it
     public int Views;                   // how many show it
@@ -59,11 +64,17 @@ public sealed class MeshBacks
 
     public static readonly Vector3[] Views = MakeViews();
 
+    // A direction towards an eye, and how much of the picture's height a unit of the mesh takes from there.
+    public readonly record struct Sight(Vector3 From, float Scale);
+
     private readonly Vector3[] _positions;
     private readonly int[] _corners;
     private readonly int[] _faces;
     private readonly int _faceCount;
     private Dictionary<(int, int), List<(int Face, bool Up)>>? _edges;
+
+    // After Find with sights: the faces that one of them shows, front or back.
+    public bool[] Shown { get; private set; } = [];
 
     // Triangles as corners in positions, three a triangle, and the face each came from.
     public MeshBacks(Vector3[] positions, int[] corners, int[] faces)
@@ -185,17 +196,21 @@ public sealed class MeshBacks
     private readonly record struct Seen(int Face, int Pixels, Vector3 Middle);
 
     // least: a place smaller than this in every view (square units), or than PixelsLeast, is left out. threads: how many
-    // views at a time, 0 for half the processors.
-    public List<MeshBackPlace> Find(float least, int threads = 0)
+    // views at a time, 0 for half the processors. sights: where it is looked at from; none: from any side.
+    public List<MeshBackPlace> Find(float least, int threads = 0, IReadOnlyList<Sight>? sights = null)
     {
-        var views = new Seen[Views.Length][];
-        var (fronts, backs) = (new long[_faceCount], new long[_faceCount]);
+        // What a face is (hole, turned, sheet) is told by the views all round, wherever the eye may be.
+        sights ??= [];
+        var eyes = Views.Concat(sights.Select(s => s.From)).ToArray();
+        var views = new Seen[eyes.Length][];
+        var (fronts, backs, shows) = (new long[_faceCount], new long[_faceCount], new bool[_faceCount]);
         var area = 0.0;                                     // a pixel's: every view has the same
+        Shown = new bool[_faceCount];
         // A view's picture is dropped once counted: all of a big mesh's together would be gigabytes.
-        Parallel.For(0, Views.Length, new ParallelOptions { MaxDegreeOfParallelism = threads > 0 ? threads : Math.Max(1, Environment.ProcessorCount / 2) }, v =>
+        Parallel.For(0, eyes.Length, new ParallelOptions { MaxDegreeOfParallelism = threads > 0 ? threads : Math.Max(1, Environment.ProcessorCount / 2) }, v =>
         {
             views[v] = [];
-            if (Look(Views[v], 0) is not { } p) return;
+            if (Look(eyes[v], 0) is not { } p) return;
             var sure = Sure(p);
             var front = new int[_faceCount];
             var back = new Dictionary<int, (int Pixels, long X, long Y, double Depth)>();
@@ -214,6 +229,12 @@ public sealed class MeshBacks
             lock (views)
             {
                 area = (double)p.Pixel * p.Pixel;
+                foreach (var seen in views[v]) shows[seen.Face] = true;
+                if (v >= Views.Length)
+                {
+                    foreach (var f in p.Face) if (f >= 0) Shown[f] = true;
+                    return;
+                }
                 for (var f = 0; f < _faceCount; f++) fronts[f] += front[f];
                 foreach (var seen in views[v]) backs[seen.Face] += seen.Pixels;
             }
@@ -237,12 +258,12 @@ public sealed class MeshBacks
                 : Math.Min(front, back) >= Math.Max(front, back) * SheetShare && room[shells[f]] < SheetRoom ? MeshBackKind.Sheet : MeshBackKind.Hole;
         }
 
-        var places = Join((a, b) => backs[a] > 0 && backs[b] > 0 && kinds[a] == kinds[b], sameWay: false);
+        var places = Join((a, b) => shows[a] && shows[b] && kinds[a] == kinds[b], sameWay: false);
         var found = new Dictionary<int, MeshBackPlace>();
         for (var f = 0; f < _faceCount; f++)
         {
-            if (backs[f] <= 0) continue;
-            if (!found.TryGetValue(places[f], out var place)) found[places[f]] = place = new MeshBackPlace { Kind = kinds[f], OnlyFromBelow = true };
+            if (!shows[f]) continue;
+            if (!found.TryGetValue(places[f], out var place)) found[places[f]] = place = new MeshBackPlace { Kind = kinds[f], OnlyFromBelow = true, Hidden = sights.Count > 0 };
             place.Faces.Add(f);
         }
         var shown = new Dictionary<int, (int Pixels, Vector3 Sum)>();
@@ -258,6 +279,15 @@ public sealed class MeshBacks
             {
                 var (place, size) = (found[key], (float)(pixels * area));
                 if (pixels < PixelsLeast || size < least) continue;
+                if (v >= Views.Length)
+                {
+                    var share = size * sights[v - Views.Length].Scale * sights[v - Views.Length].Scale;
+                    if (place.Hidden) (place.Hidden, place.OnlyFromBelow, place.Views) = (false, false, 0);
+                    place.Views++;
+                    if (share <= place.Share) continue;
+                    (place.Share, place.Area, place.At, place.From) = (share, size, sum / pixels, eyes[v]);
+                    continue;
+                }
                 place.Views++;
                 var below = Views[v].Y < -0.01f;
                 if (below && !place.OnlyFromBelow) continue;
@@ -266,7 +296,7 @@ public sealed class MeshBacks
                 (place.Area, place.At, place.From) = (size, sum / pixels, Views[v]);
             }
         }
-        return [.. found.Values.Where(p => p.Views > 0).OrderBy(p => p.OnlyFromBelow).ThenByDescending(p => p.Area)];
+        return [.. found.Values.Where(p => p.Views > 0).OrderBy(p => p.Hidden).ThenBy(p => p.OnlyFromBelow).ThenByDescending(p => p.Share).ThenByDescending(p => p.Area)];
     }
 
     // How much room each piece holds, open or not: its volume about its middle, over its area's 3/2.

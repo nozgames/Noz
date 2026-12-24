@@ -14,6 +14,9 @@
 //  props alone it is as much a thing as one of a single piece. One without any face is an error and
 //  never sound: nothing was looked at.
 //
+//  With the game's cameras known (Cameras) a fault is what one of them shows, and the largest in its picture
+//  is told first; what only shows from elsewhere is kept, and is none.
+//
 //  Things to know that are no fault by themselves have Fault false: a single layer of cloth, what is
 //  seen from below only or hardly at all (measured by the mesh's own size), loose vertices, the file's
 //  form.
@@ -35,29 +38,35 @@ public sealed class Finding
     public string Clip = "";                            // in a pose, "" at rest
     public float Frame;
     public string Note = "";
+    public float Share;                                 // of the picture of the camera that shows it best, whose height is 1
+    public bool Hidden;                                 // no camera of the game shows it
+
+    public float Pixels => MathF.Sqrt(Share) * 1080f;   // so many by so many, on a screen 1080 high
 }
 
 public static class Faults
 {
     private const float LeastArea = 1e-4f;              // of what is seen, m2
     private const float LeastShare = 5e-4f;             // ... and of what one sees of the whole mesh: less is a peep
+    private const float LeastPixels = 3f;               // a fault smaller than this by this on the screen is none
     private const float OnePlane = 3e-4f;               // m
     private const float LeastOver = 2e-5f;              // of two faces over each other, m2
 
-    public static List<Finding> Find(Model model, IReadOnlyList<(string Clip, float Frame)> poses, IReadOnlyList<Surface> with)
+    public static List<Finding> Find(Model model, IReadOnlyList<(string Clip, float Frame)> poses, IReadOnlyList<MeshBacks.Sight>? sights = null)
     {
+        sights ??= [];
         if (model.Whole.Drawn == 0) throw new ArtException($"`{model.Name}` has no face, and holds nothing that has one: nothing was looked at");
         var found = new List<Finding>();
         var rest = model.Pose();
         var worth = MathF.Max(LeastArea, rest.Sum(Silhouette) * LeastShare);
-        var seen = Backs(model, [.. rest, .. with], "", 0f, worth);
+        var seen = Backs(model, rest, "", 0f, worth, sights, out var shown);
         found.AddRange(seen);
-        var known = seen.SelectMany(f => f.Faces.Select(face => (face, f.Area))).GroupBy(f => f.face).ToDictionary(g => g.Key, g => g.Max(f => f.Area));
+        var known = seen.Where(f => !f.Hidden).SelectMany(f => f.Faces.Select(face => (face, f.Area))).GroupBy(f => f.face).ToDictionary(g => g.Key, g => g.Max(f => f.Area));
 
         // A pose's fault is one that rest doesn't have, or that is much bigger there; the worst pose tells it.
         var posed = new List<Finding>();
         foreach (var (clip, frame) in poses)
-            foreach (var fault in Backs(model, [.. model.Pose(clip, frame), .. with], clip, frame, worth))
+            foreach (var fault in Backs(model, model.Pose(clip, frame), clip, frame, worth, sights, out _))
                 if (fault.Fault && !fault.Faces.Any(f => known.TryGetValue(f, out var area) && area * 3f > fault.Area)) posed.Add(fault);
         foreach (var fault in posed.OrderByDescending(f => f.Area))
         {
@@ -66,9 +75,46 @@ public static class Faults
             else if (same.Clip != fault.Clip && !same.Note.Contains($" {fault.Clip}", StringComparison.Ordinal)) same.Note += (same.Note.Length == 0 ? "also in " : ", ") + fault.Clip;
         }
 
-        found.AddRange(Flicker(model, rest));
-        found.AddRange(Built(model));
-        return [.. found.OrderByDescending(f => f.Fault)];
+        found.AddRange(Flicker(model, rest, sights));
+        foreach (var built in Built(model))
+        {
+            if (sights.Count > 0 && built.Faces.Length > 0 && !built.Faces.Any(f => shown[f])) (built.Fault, built.Hidden, built.Note) = (false, true, Unseen);
+            found.Add(built);
+        }
+        return [.. found.OrderByDescending(f => f.Fault).ThenByDescending(f => f.Share)];
+    }
+
+    public const string Unseen = "the game's camera never sees it";
+
+    // What the later has and the earlier had not. One is the same when it is of the same kind, on the same
+    // piece, and about as large, at about the same place: a place is the middle of what is seen of a hole, and
+    // goes a few centimetres when a vertex beside it does. size: the mesh's, from corner to corner.
+    public static List<Finding> New(IReadOnlyList<(Finding Finding, string Piece)> old, IReadOnlyList<(Finding Finding, string Piece)> now, float size)
+    {
+        // Each earlier one can answer for half as much again as it was, in one piece or in several.
+        var left = old.Select(o => o.Finding.Area * 1.5f + 3e-5f).ToArray();
+        var known = new bool[now.Count];
+        var pairs = new List<(float Far, int Old, int Now)>();
+        for (var n = 0; n < now.Count; n++)
+            for (var o = 0; o < old.Count; o++)
+            {
+                var (was, its) = (old[o].Finding, now[n].Finding);
+                if (old[o].Piece != now[n].Piece || KindOf(was.What) != KindOf(its.What) || was.Clip.Length > 0 != its.Clip.Length > 0) continue;
+                // One that nobody saw is new when it comes to light.
+                if (its.Fault && !was.Fault && (was.Hidden || was.Note == FromBelow)) continue;
+                if (was.Area == 0f && its.Area == 0f) { if (its.Faces.Length <= was.Faces.Length) pairs.Add((0f, o, n)); continue; }
+                var far = MathF.Min(Vector3.Distance(was.At, its.At), was.From == default || its.From == default ? float.MaxValue : Vector3.Distance(was.Seen, its.Seen));
+                if (far <= MathF.Max(MathF.Max(0.03f, size * 0.03f), MathF.Sqrt(was.Area))) pairs.Add((far, o, n));
+            }
+        foreach (var (_, o, n) in pairs.OrderBy(p => p.Far))
+        {
+            if (known[n] || now[n].Finding.Area > left[o]) continue;
+            known[n] = true;
+            left[o] -= now[n].Finding.Area;
+        }
+        return [.. now.Where((_, n) => !known[n]).Select(n => n.Finding)];
+
+        static string KindOf(string what) => string.Concat(what.Where(c => !char.IsAsciiDigit(c))).Replace("faces", "face").Replace("edges", "edge").Trim();
     }
 
     // Moments spread over its clips: as many clips as there are poses, each at a moment of its own.
@@ -88,32 +134,38 @@ public static class Faults
 
     // ---- backs ----
 
-    private static List<Finding> Backs(Model model, List<Surface> surfaces, string clip, float frame, float worth)
+    private const string FromBelow = "from below only", Hardly = "hardly seen";
+
+    private static List<Finding> Backs(Model model, List<Surface> surfaces, string clip, float frame, float worth, IReadOnlyList<MeshBacks.Sight> sights, out bool[] shown)
     {
         var (positions, corners, faces) = (new List<Vector3>(), new List<int>(), new List<int>());
         var count = model.Whole.Mesh.FaceCount;
-        var others = 0;
         foreach (var surface in surfaces)
         {
             var first = positions.Count;
             foreach (ref readonly var v in surface.Vertices.AsSpan()) positions.Add(v.Position);
             foreach (var i in surface.Indices) corners.Add(first + (int)i);
-            // What only stands beside it comes after its own: it covers, and is not told.
-            for (var t = 0; t < surface.Indices.Length / 3; t++) faces.Add(surface.Faces is { } own && own[t] >= 0 ? own[t] : count + others++);
+            // A triangle of no face covers, and is not told.
+            for (var t = 0; t < surface.Indices.Length / 3; t++) faces.Add(surface.Faces![t] >= 0 ? surface.Faces[t] : count);
         }
         var found = new List<Finding>();
-        foreach (var place in new MeshBacks([.. positions], [.. corners], [.. faces]).Find(LeastArea))
+        var backs = new MeshBacks([.. positions], [.. corners], [.. faces]);
+        foreach (var place in backs.Find(LeastArea, 0, sights))
         {
+            // From the game's camera what counts is how large it is there.
+            var small = sights.Count > 0 && !place.Hidden ? MathF.Sqrt(place.Share) * 1080f < LeastPixels : place.Area < worth;
             var own = place.Faces.Where(f => f < count).ToArray();
             if (own.Length == 0) continue;
             found.Add(new Finding
             {
                 What = place.Kind switch { MeshBackKind.Turned => "wound backwards", MeshBackKind.Sheet => "a single layer, seen from behind", _ => "a hole" },
-                Fault = place.Kind != MeshBackKind.Sheet && !place.OnlyFromBelow && place.Area >= worth,
-                Note = place.OnlyFromBelow ? "from below only" : place.Area < worth ? "hardly seen" : "",
-                Area = place.Area, Faces = own, At = SourceOf(model, surfaces, own, place.At), Seen = place.At, From = place.From, Clip = clip, Frame = frame,
+                Fault = place.Kind != MeshBackKind.Sheet && !place.Hidden && !place.OnlyFromBelow && !small,
+                Note = place.Hidden ? Unseen : place.OnlyFromBelow ? FromBelow : small ? Hardly : "",
+                Hidden = place.Hidden, Share = place.Share, Area = place.Area, Faces = own, At = SourceOf(model, surfaces, own, place.At), Seen = place.At, From = place.From, Clip = clip, Frame = frame,
             });
         }
+        shown = backs.Shown;
+        Array.Resize(ref shown, count);
         return found;
     }
 
@@ -140,7 +192,7 @@ public static class Faults
 
     private readonly record struct Flat(int Face, Vector3 A, Vector3 B, Vector3 C, Vector3 Normal, string Gradient, float Tone);
 
-    private static List<Finding> Flicker(Model model, List<Surface> surfaces)
+    private static List<Finding> Flicker(Model model, List<Surface> surfaces, IReadOnlyList<MeshBacks.Sight> sights)
     {
         var sources = model.Whole.Mesh.Faces.ToArray();
         var flats = new List<Flat>();
@@ -161,7 +213,7 @@ public static class Faults
         var low = flats.Select(f => MathF.Min(f.A[axis], MathF.Min(f.B[axis], f.C[axis]))).ToArray();
         var high = flats.Select(f => MathF.Max(f.A[axis], MathF.Max(f.B[axis], f.C[axis]))).ToArray();
         var order = Enumerable.Range(0, flats.Count).OrderBy(i => low[i]).ToArray();
-        var pairs = new System.Collections.Concurrent.ConcurrentBag<(int A, int B, float Over, Vector3 At, Vector3 Normal)>();
+        var pairs = new System.Collections.Concurrent.ConcurrentBag<(int A, int B, float Over, Vector3 At, Vector3 From, float Share)>();
         Parallel.For(0, order.Length, Half, n =>
         {
             var a = flats[order[n]];
@@ -171,24 +223,33 @@ public static class Faults
                 if (a.Face == b.Face || MathF.Abs(Vector3.Dot(a.Normal, b.Normal)) < 0.9999f || MathF.Abs(Vector3.Dot(b.A - a.A, a.Normal)) > OnePlane || a.Gradient == b.Gradient && MathF.Abs(a.Tone - b.Tone) < 0.05f) continue;
                 var (over, at) = Over(a, b);
                 if (over < LeastOver) continue;
+                var best = (From: Vector3.Zero, Share: 0f);
+                foreach (var sight in sights)
+                    if (MathF.Abs(Vector3.Dot(sight.From, a.Normal)) * over * sight.Scale * sight.Scale is var share && share > best.Share && Free(flats, at, sight.From, a.Face, b.Face)) best = (sight.From, share);
+                if (best.Share > 0f) { pairs.Add((a.Face, b.Face, over, at, best.From, best.Share)); continue; }
                 foreach (var side in new[] { a.Normal, -a.Normal })
-                    if (InSight(flats, at, side, a.Face, b.Face)) { pairs.Add((a.Face, b.Face, over, at, side)); break; }
+                    if (InSight(flats, at, side, a.Face, b.Face)) { pairs.Add((a.Face, b.Face, over, at, side, 0f)); break; }
             }
         });
 
         var found = new List<Finding>();
-        foreach (var pair in pairs.GroupBy(p => (Math.Min(p.A, p.B), Math.Max(p.A, p.B))).Select(g => (g.Key, Area: g.Sum(p => p.Over), First: g.MaxBy(p => p.Over))).OrderByDescending(p => p.Area).ThenBy(p => p.Key))
+        foreach (var pair in pairs.GroupBy(p => (Math.Min(p.A, p.B), Math.Max(p.A, p.B))).Select(g => (g.Key, Area: g.Sum(p => p.Over), Share: g.Sum(p => p.Share), First: g.MaxBy(p => (p.Share, p.Over)))).OrderByDescending(p => p.Share).ThenByDescending(p => p.Area).ThenBy(p => p.Key))
         {
             // Those of one part are one fault.
-            var same = found.Find(f => f.Faces.Contains(pair.Key.Item1) || f.Faces.Contains(pair.Key.Item2));
+            var hidden = sights.Count > 0 && pair.Share == 0f;
+            var same = found.Find(f => f.Hidden == hidden && (f.Faces.Contains(pair.Key.Item1) || f.Faces.Contains(pair.Key.Item2)));
             if (same != null)
             {
                 same.Faces = [.. same.Faces.Union([pair.Key.Item1, pair.Key.Item2])];
                 same.Area += pair.Area;
+                same.Share += pair.Share;
                 continue;
             }
-            found.Add(new Finding { What = "two colours in one plane that flicker", Area = pair.Area, Faces = [pair.Key.Item1, pair.Key.Item2], At = Choice.Middle(model.Whole.Mesh, sources[pair.Key.Item1]), Seen = pair.First.At, From = pair.First.Normal });
+            found.Add(new Finding { What = "two colours in one plane that flicker", Area = pair.Area, Faces = [pair.Key.Item1, pair.Key.Item2], At = Choice.Middle(model.Whole.Mesh, sources[pair.Key.Item1]), Seen = pair.First.At, From = pair.First.From, Share = pair.Share, Hidden = hidden });
         }
+        foreach (var f in found)
+            if (f.Hidden) (f.Fault, f.Note) = (false, Unseen);
+            else if (sights.Count > 0 && f.Pixels < LeastPixels) (f.Fault, f.Note) = (false, Hardly);
         return found;
     }
 
@@ -271,13 +332,15 @@ public static class Faults
         var across = Vector3.Normalize(Vector3.Cross(side, MathF.Abs(side.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX));
         var along = Vector3.Cross(side, across);
         foreach (var way in new[] { side, side + across, side - across, side + along, side - along })
-        {
-            var free = true;
-            foreach (var f in flats)
-                if (f.Face != a && f.Face != b && Hits(at, way, f)) { free = false; break; }
-            if (free) return true;
-        }
+            if (Free(flats, at, way, a, b)) return true;
         return false;
+    }
+
+    private static bool Free(List<Flat> flats, Vector3 at, Vector3 way, int a, int b)
+    {
+        foreach (var f in flats)
+            if (f.Face != a && f.Face != b && Hits(at, way, f)) return false;
+        return true;
     }
 
     private static bool Hits(Vector3 from, Vector3 way, in Flat f)
@@ -301,7 +364,9 @@ public static class Faults
         var found = new List<Finding>();
         var mesh = model.Whole.Mesh;
         var faces = mesh.Faces.ToArray();
-        var drawn = mesh.Groups.SelectMany(g => g.Faces.Select(_ => g.Role is not (MeshRole.Collision or MeshRole.Shot))).ToArray();
+        // Another that stands with it is checked by itself.
+        var its = model.Whole.Others.Length > 0 ? model.Whole.Others[0].First : faces.Length;
+        var drawn = mesh.Groups.SelectMany(g => g.Faces.Select(_ => g.Role is not (MeshRole.Collision or MeshRole.Shot))).Select((d, f) => d && f < its && !model.Whole.IsHidden(f)).ToArray();
         var usable = faces.Select((f, i) => drawn[i] && MeshFile.IsFaceUsable(f, mesh.Vertices.Count)).ToArray();
 
         var empty = Enumerable.Range(0, faces.Length).Where(f => drawn[f] && (!usable[f] || Choice.Area(mesh, faces[f]).Length() * 0.5f < 1e-9f)).ToArray();

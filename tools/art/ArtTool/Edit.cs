@@ -98,9 +98,10 @@ public static class Edit
         foreach (var line in difference.Lines) text.Append($"- {line}\n");
         if (!difference.Any) text.Append("- nothing is different\n");
         if (difference.Changed.Any(c => c) && !Faults.Seen(after, difference.Changed)) text.Append("! what changed is inside, out of sight: were these the faces you meant?\n");
-        var old = before.Whole.Drawn > 0 ? Faults.Find(before, [], []) : [];
+        var cameras = Cameras.Of(studio.Game, args);
+        var old = before.Whole.Drawn > 0 ? Faults.Find(before, [], Cameras.For(before, cameras)) : [];
         if (after.Whole.Drawn == 0) text.Append("! it has no face left\n");
-        var broken = (after.Whole.Drawn > 0 ? Faults.Find(after, [], []) : []).Where(f => f.Fault && !old.Exists(o => Check.Same(o, f))).ToArray();
+        var broken = after.Whole.Drawn > 0 ? Check.New(before, old, after, Faults.Find(after, [], Cameras.For(after, cameras))).Where(f => f.Fault).ToArray() : [];
         for (var i = 0; i < Math.Min(broken.Length, 4); i++) text.Append($"newly broken: {Check.Describe(after, broken[i])}\n");
         if (broken.Length > 4) text.Append($"and {broken.Length - 4} more: check {after.Name}\n");
 

@@ -13,7 +13,8 @@
 //      faces:12,30-41              by number, as `check` and `compare` name them
 //      all
 //
-//  Places are the .mesh file's: metres, the front +Z, its left +X, up +Y.
+//  Places are the .mesh file's: metres, up +Y, the front +Z and its left +X (else as art.cfg [look] front
+//  says, which facing: follows).
 //
 
 using System.Numerics;
@@ -27,10 +28,17 @@ public sealed class Choice
     public readonly bool[] Faces;
     public int Count => Faces.Count(f => f);
 
-    public static readonly Dictionary<string, Vector3> Directions = new(StringComparer.OrdinalIgnoreCase)
+    public static readonly string[] Directions = ["up", "down", "front", "back", "left", "right"];
+
+    private static Vector3 Direction(string term, string name)
     {
-        ["up"] = Vector3.UnitY, ["down"] = -Vector3.UnitY, ["front"] = Vector3.UnitZ, ["back"] = -Vector3.UnitZ, ["left"] = Vector3.UnitX, ["right"] = -Vector3.UnitX,
-    };
+        var way = name.ToLowerInvariant() switch
+        {
+            "up" => Vector3.UnitY, "down" => -Vector3.UnitY, "front" => Vector3.UnitZ, "back" => -Vector3.UnitZ, "left" => Vector3.UnitX, "right" => -Vector3.UnitX,
+            _ => throw new ArtException($"`{term}`: a face faces {string.Join(", ", Directions)}"),
+        };
+        return Vector3.Transform(way, Matrix4x4.CreateRotationY(Model.Front * (MathF.PI / 180f)));
+    }
 
     // Of a mesh with all it holds: a prop's faces come after its own.
     public Choice(MeshWhole whole, string text) : this(whole.Mesh, text, whole) { }
@@ -42,7 +50,7 @@ public sealed class Choice
         var faces = mesh.Faces.ToArray();
         var parts = mesh.Groups.SelectMany(g => g.Faces.Select(_ => g.Part ?? "")).ToArray();
         var middles = faces.Select(f => Middle(mesh, f)).ToArray();
-        var held = whole?.Props ?? [];
+        MeshWhole.Piece[] held = whole == null ? [] : [.. whole.Props, .. whole.Others];
         var own = whole?.Own ?? faces.Length;
         Faces = new bool[faces.Length];
         Array.Fill(Faces, true);
@@ -59,23 +67,24 @@ public sealed class Choice
             else if (IsPlace(term)) fits = PlaceOf(term, middles);
             else if (kind == "facing")
             {
-                if (!Directions.TryGetValue(value, out var direction)) throw new ArtException($"`{term}`: a face faces {string.Join(", ", Directions.Keys)}");
+                var direction = Direction(term, value);
                 fits = f => Vector3.Dot(Normal(mesh, faces[f]), direction) > 0.7071f;
             }
             else if (kind == "faces") fits = Listed(term, value);
             else if (kind is "" or "part" or "prop" or "bone" or "gradient")
             {
                 // Its own part before a prop, a prop before another prop's part.
-                if (kind is "" or "part" && parts.Take(own).Any(p => Like(p, value))) fits = f => Like(parts[f], value);
-                if (fits == null && kind is "" or "prop" && held.Where(p => Like(p.Name, value) || p.Name.StartsWith(value + "/", StringComparison.OrdinalIgnoreCase)).ToArray() is { Length: > 0 } found) fits = f => found.Any(p => f >= p.First && f < p.First + p.Count);
-                if (fits == null && kind is "" or "part" && parts.Any(p => Like(p, value))) fits = f => Like(parts[f], value);
-                if (fits == null && kind is "" or "bone") fits = Bone(mesh, faces, value);
-                if (fits == null && kind is "" or "gradient" && faces.Any(f => Like(f.Gradient, value))) fits = f => Like(faces[f].Gradient, value);
+                if (kind is "" or "part" && parts.Take(own).Any(p => MeshWhole.Fits(p, value))) fits = f => MeshWhole.Fits(parts[f], value);
+                if (fits == null && kind is "" or "prop" && held.Where(p => MeshWhole.Fits(p.Name, value) || p.Name.StartsWith(value + "/", StringComparison.OrdinalIgnoreCase)).ToArray() is { Length: > 0 } found) fits = f => found.Any(p => f >= p.First && f < p.First + p.Count);
+                if (fits == null && kind is "" or "part" && parts.Any(p => MeshWhole.Fits(p, value))) fits = f => MeshWhole.Fits(parts[f], value);
+                if (fits == null && kind is "" or "bone") fits = MeshWhole.OfBone(mesh, value) is { } its ? f => its[f] : null;
+                if (fits == null && kind is "" or "gradient" && faces.Any(f => MeshWhole.Fits(f.Gradient, value))) fits = f => MeshWhole.Fits(faces[f].Gradient, value);
                 if (fits == null) throw new ArtException($"nothing called `{term}`: {Names(mesh, parts, [.. held.Select(p => p.Name)], faces)}");
             }
             else throw new ArtException($"`{term}`: a term is a name, part:, prop:, bone:, gradient:, near:x,y,z[,r], box:x,y,z,x,y,z, facing:, faces:, x>n or all");
             for (var f = 0; f < Faces.Length; f++) Faces[f] &= fits(f);
         }
+        for (var f = 0; whole?.Hidden != null && f < Faces.Length; f++) Faces[f] &= !whole.Hidden[f];
         if (Count == 0) throw new ArtException($"no face fits `{text}`");
     }
 
@@ -116,9 +125,6 @@ public sealed class Choice
         var area = Area(mesh, face);
         return area.LengthSquared() > 1e-20f ? Vector3.Normalize(area) : Vector3.Zero;
     }
-
-    private static bool Like(string name, string value) =>
-        value.EndsWith('*') ? name.StartsWith(value[..^1], StringComparison.OrdinalIgnoreCase) : name.Equals(value, StringComparison.OrdinalIgnoreCase);
 
     private static float[] Numbers(string term, string value, int least, int most)
     {
@@ -163,30 +169,6 @@ public sealed class Choice
         return listed.Contains;
     }
 
-    // The faces that go mostly with a bone or what hangs from it. Null: no such bone.
-    private static Func<int, bool>? Bone(MeshFile mesh, MeshFace[] faces, string name)
-    {
-        var bones = mesh.Bones.Where(b => Like(b.Name, name) || Like(b.Name[(b.Name.LastIndexOf(':') + 1)..], name)).Select(b => b.Name).ToHashSet(StringComparer.Ordinal);
-        if (bones.Count == 0) return null;
-        for (var grew = true; grew;)
-        {
-            grew = false;
-            foreach (var bone in mesh.Bones)
-                if (bone.Parent != null && bones.Contains(bone.Parent)) grew |= bones.Add(bone.Name);
-        }
-        return f =>
-        {
-            float with = 0, all = 0;
-            foreach (var v in faces[f].Vertices)
-                foreach (var w in mesh.WeightsOf(v) ?? [])
-                {
-                    all += w.Weight;
-                    if (bones.Contains(w.Bone)) with += w.Weight;
-                }
-            return with > all * 0.5f;
-        };
-    }
-
     private static string Names(MeshFile mesh, string[] parts, string[] props, MeshFace[] faces)
     {
         static string List(string what, IEnumerable<string> names)
@@ -194,6 +176,6 @@ public sealed class Choice
             var all = names.Where(n => n.Length > 0).Distinct().ToArray();
             return all.Length == 0 ? "" : $"{what} {string.Join(", ", all.Take(24))}{(all.Length > 24 ? $" and {all.Length - 24} more" : "")}; ";
         }
-        return (List("parts", parts) + List("props", props) + List("bones", mesh.Bones.Select(b => b.Name[(b.Name.LastIndexOf(':') + 1)..])) + List("gradients", faces.Select(f => f.Gradient))).TrimEnd(' ', ';');
+        return (List("parts", parts) + List("props", props) + List("bones", mesh.Bones.Select(b => MeshWhole.LastOf(b.Name))) + List("gradients", faces.Select(f => f.Gradient))).TrimEnd(' ', ';');
     }
 }

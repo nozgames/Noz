@@ -20,6 +20,7 @@ public static class Look
             new("mark", ParamKind.Text, "faces to paint magenta, named as in `close`"),
             new("together", ParamKind.Flag, "several meshes at one place, as the game draws a thing of parts, not side by side"),
             new("props", ParamKind.Flag, "false: without what it holds or wears as a prop"),
+            State.Without, State.With,
         ], Run);
 
     private static readonly string[] Around = ["front34", "front", "right", "back34"];
@@ -30,18 +31,14 @@ public static class Look
         if (names.Any(n => studio.Game.IsEffect(n, args.From)))
             return names.All(n => studio.Game.IsEffect(n, args.From)) ? EffectSheet.Look(studio, names, args) : throw new ArtException("effects and meshes don't go on one sheet; a mesh beside an effect is its `owner`");
         var models = names.Select(n => studio.Model(n, args.From)).ToArray();
-        var together = models.Length > 1 && args.Flag("together");
-        var several = models.Length > 1 && !together;
-        if (args.List("clip").Length > 0) return Moving(studio, args, names, models, together);
+        var each = models;
+        if (models.Length > 1 && args.Flag("together")) models = [models[0].In([], [.. models[1..].Select(m => (m, (string[]?)null))])];
+        models = [.. models.Select(m => State.Of(studio, m, args))];
+        var several = models.Length > 1;
+        if (args.List("clip").Length > 0) return Moving(studio, args, names, models);
         if (args.Has("neighbour")) throw new ArtException("`neighbour` needs a `clip`");
-        var lanes = (together ? models[..1] : models).Select((m, i) => Stage.LaneOf(m, several ? names[i] : "", args,
+        var lanes = models.Select((m, i) => Stage.LaneOf(m, several ? names[i] : "", args,
             args.Text("mark") is { Length: > 0 } mark ? new Choice(m.Whole, mark).Faces : null)).ToArray();
-        if (together)
-        {
-            // The first is what `close` and `mark` name; the others stand with it.
-            var rest = models[1..].SelectMany(m => m.Pose()).Select(s => s with { Faces = null }).ToArray();
-            lanes = [lanes[0] with { Moments = [.. lanes[0].Moments.Select(m => m with { Surfaces = [.. m.Surfaces, .. rest], Points = args.Text("close") is { Length: > 0 } ? m.Points : [.. m.Points, .. Stage.PointsOf(rest)] })] }];
-        }
         var close = args.Text("close") is { Length: > 0 };
         var stage = new Stage
         {
@@ -56,28 +53,23 @@ public static class Look
             stage.Extras.Add(new Extra("face", camera with { Distance = camera.Distance * 1.6f }, 0.8f, [(0, "face", lanes[0].Marked)]));
         }
 
-        var answer = new Answer { Text = string.Join("\n", models.Zip(names, (m, n) => Describe(m, n, !several))) };
-        var name = string.Join("_", models.Take(3).Select(m => m.Name)) + (close ? "_close" : "");
+        var answer = new Answer { Text = string.Join("\n", each.Zip(names, (m, n) => Describe(m, n, !several))) };
+        var name = string.Join("_", each.Take(3).Select(m => m.Name)) + (close ? "_close" : "");
         answer.Pictures.Add(studio.Sheet(stage.Rows(), name, args));
         return answer;
     }
 
     // ---- in a clip ----
 
-    private static Answer Moving(Studio studio, Args args, string[] names, Model[] models, bool together)
+    private static Answer Moving(Studio studio, Args args, string[] names, Model[] models)
     {
         var clips = args.List("clip");
-        var pairs = (together ? models[..1] : models).SelectMany((m, i) => clips.Select(c => (Model: m, Mesh: names[i], Clip: c))).ToArray();
+        var pairs = models.SelectMany((m, i) => clips.Select(c => (Model: m, Mesh: names[i], Clip: c))).ToArray();
         if (pairs.Length > 4) throw new ArtException($"{pairs.Length} motions on one sheet are too small to see: four at most");
         var several = pairs.Length > 1;
         var motions = pairs.Select(p => Motion.Of(studio, p.Model, p.Clip, args)).ToArray();
         var picks = motions.Select(m => Stage.Frames(m, args) is { } asked ? asked : m.Choose(several ? 6 : 8)).ToArray();
-        var lanes = motions.Select((m, i) => Stage.LaneOf(m, !several ? "" : models.Length == 1 || together ? pairs[i].Clip : clips.Length == 1 ? pairs[i].Mesh : $"{pairs[i].Mesh} {pairs[i].Clip}", picks[i]) with { Marked = args.Text("mark") is { Length: > 0 } mark ? new Choice(m.Model.Whole, mark).Faces : null }).ToArray();
-        if (together)
-        {
-            var rest = models[1..].SelectMany(m => m.Pose()).Select(s => s with { Faces = null }).ToArray();
-            lanes = [.. lanes.Select(l => l with { Moments = [.. l.Moments.Select(m => m with { Surfaces = [.. m.Surfaces, .. rest] })] })];
-        }
+        var lanes = motions.Select((m, i) => Stage.LaneOf(m, !several ? "" : models.Length == 1 ? pairs[i].Clip : clips.Length == 1 ? pairs[i].Mesh : $"{pairs[i].Mesh} {pairs[i].Clip}", picks[i]) with { Marked = args.Text("mark") is { Length: > 0 } mark ? new Choice(m.Model.Whole, mark).Faces : null }).ToArray();
         var beside = args.Text("neighbour") is { Length: > 0 } named ? Beside(studio, models[0], named, args) : null;
         if (beside != null && !args.Has("close") && !args.Has("frame")) lanes = [.. lanes.Select((l, i) => l with { Moments = [.. l.Moments, With(motions[i], beside, picks[i], l.Yaw)] })];
         var stage = new Stage { Lanes = lanes, Views = ViewsOf(args), Clay = args.Flag("clay"), Height = Stage.HeightOf(args, 620) };

@@ -25,6 +25,10 @@ editor at any time: nothing of theirs is lost.
   `with=other_mesh`, `with=file` (your draft against what is saved)
 - is anything broken: `check zebra`, with pictures `picture=true`, only your own doing `since=HEAD`, all of a kind `check horse_*`;
   parts of one thing cover each other: `check cart with=horse,wheel`, and are seen together with `look cart horse together=true`
+- a state of it, as the game shows it: `check cart without=deck with=worn:torn_deck`, the same in `look`: a joint or prop hidden, another
+  mesh's in its stead. Look at every state a player sees: what a plate covers is open only without it
+- as the game's camera sees it: that is what `check` goes by, where the game says its cameras; `camera=any` for every side, or
+  `camera="pitch 30 distance 18 fov 46"`. px is how large a fault is on the screen
 - take it back: `edit zebra undo=1`, everything not saved `edit zebra undo=all`
 - a change in motion: `compare zebra clip=run` (since the last commit), `with=HEAD~3`, or two clips `with=walk`: in step, and what is different in words
 
@@ -49,8 +53,9 @@ A file shows an effect alone. The gun in the hand, several at once and whether i
 ## Naming faces
 
 In `close`, `mark` and an edit's steps: a part, a prop, a bone or a gradient by its name, `near:x,y,z,radius`, `box:x,y,z,x,y,z`,
-`x>0.1`, `facing:up`, `faces:12,30-41`; several with a space between them have to hold together. Places are the file's: metres, front
-+Z, its left +X, up +Y. `check` and `compare` name places in these words. In an edit also `last` (what the step before left) and
+`x>0.1`, `facing:up`, `faces:12,30-41`; several with a space between them have to hold together. Places are the file's: metres,
+up +Y. Front is +Z and its left +X, unless the game says otherwise (art.cfg `[look] front`): `front`, `left` and the views follow it,
+x, y and z never do. `check` and `compare` name places in these words. In an edit also `last` (what the step before left) and
 `points` (vertices by their own place: `move points y>1.9 by=0,0.02,0`).
 
 An edit takes also what is hidden inside: read what each step says it took, and look at the picture.

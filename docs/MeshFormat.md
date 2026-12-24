@@ -346,11 +346,16 @@ The engine draws both sides of a face, so a hole or a face wound backwards is ne
 picture, only lit wrong. `mesh holes` finds them:
 
 ```
-noz mesh holes <mesh|folder>... [--least <cm2>] [--with <mesh>]... [--pictures <folder>] [--sheets]
+noz mesh holes <mesh|folder>... [--least <cm2>] [--with <mesh>[:<joints>]]... [--without <joints>]
+               [--camera "<where>"] [--pictures <folder>] [--sheets]
 ```
 
+From PowerShell, `noz mesh holes <file> | Out-Host` or `cmd /c noz mesh holes <file>`: `noz.exe` is a program with
+windows, and PowerShell waits for one, shows its text and sets `$LASTEXITCODE` only in a pipe or through `cmd`.
+Called plainly, it comes back at once with neither. That goes for every `noz` command.
+
 It looks at the mesh from 62 sides, at rest, and tells every place where the nearest surface shows its
-back: how much of it one sees, where, from which side, its part, gradients and line (a kit's: of which
+back: how much of it one sees, where, from which side, its joint, part, gradients and line (a kit's: of which
 file). Exits 1 when it found a fault, 2 when a file can't be read or no mesh had a face to look at. `--pictures` draws each mesh's first
 eight places, whole and close, in red (other backs orange): a diagram, not how the game looks.
 
@@ -364,7 +369,14 @@ eight places, whole and close, in red (other backs orange): a diagram, not how t
   thing put together from props alone is checked as the whole it is. A place says of which prop and file it is.
 - A mesh without a face, that holds none either, is told as `nothing looked at`, never as sound.
 - `--with`: a mesh the game draws at the same place, in the same space (a head's face that is a mesh of
-  its own). Without it the opening it covers is a hole.
+  its own). Without it the opening it covers is a hole. `--with worn.mesh:torn_deck+torn_back` takes only what goes
+  with these joints of it.
+- `--without deck,back`: joints or props that are not there, with what hangs on them. With `--with` a state as the
+  game shows it: a plate shot off, a torn one in its stead. What the plate covered is seen only then.
+- `--camera "pitch 5..40 distance 6 fov 60"`: only what is seen from there, all round the mesh, the largest on the
+  screen first, with its size in pixels. `pitch`: degrees it looks down (needed); `yaw -60..60`: only from that side
+  (0: from +Z); `distance` in metres and `fov`, top to bottom, say how large it is; without a distance it fills the
+  picture. Without `--camera` it is looked at from every side, and the largest place comes first.
 
 What it can't know: that a kit piece's open end or back meets the next piece, that a sleeve is meant to
 be open, or that a room is only seen from inside. Look at a garment on its body (the kit, not the item)
