@@ -24,7 +24,7 @@ With `ElementTree.PadFocusKeys` as well, the arrow keys move the focus and Enter
 
 ## Text
 
-A pressed on a `UI.TextInput` opens keys on the screen for it (`src/NoZ.Engine/UI/UI.PadKeyboard.cs`). The application draws them after its screen, every frame, in its own look: `UI.PadKeyboard(style)`, true while they are open. A types the key in focus, X deletes (held: goes on), Y is a space, B or Menu is done; the box has the text as it is typed, no longer than `TextInputStyle.PadMaxLength`. They are a popup and a screen one deeper, so the focus stays in them and is back on the box after. While `UI.PadKeyboardOpen` an application that makes B its Esc must not. The keys, or the mouse, taken up: they close, and the box is typed into as ever.
+A pressed on a `UI.TextInput` opens keys on the screen for it (`src/NoZ.Engine/UI/UI.PadKeyboard.cs`). The application draws them after its screen, every frame, in its own look: `UI.PadKeyboard(style)`, true while they are open. It is called whether they are open or not: a box opens them only where the application called it in this frame or the last, so where nothing draws them A on a box does nothing and the focus moves on. A types the key in focus, X deletes (held: goes on), Y is a space, B or Menu is done; the box has the text as it is typed, no longer than `TextInputStyle.PadMaxLength`. They are a popup and a screen one deeper, so the focus stays in them and is back on the box after. While `UI.PadKeyboardOpen` an application that makes B its Esc must not. The keys, or the mouse, taken up: they close, and the box is typed into as ever.
 
 ## Reachable
 

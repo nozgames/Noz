@@ -6,6 +6,7 @@
 //  its look the application's). The d-pad picks a key and A types it, X deletes and Y is a space
 //  without going there, B or Menu is done. The box has the text as it is typed. They close too when
 //  the pad is no longer the device in use: a real keyboard goes on from there.
+//  They open only where they are drawn: an application that doesn't call UI.PadKeyboard has none.
 //  A new string is made only when the text changes; nothing else allocates.
 //
 
@@ -38,6 +39,7 @@ public static partial class UI
     private static int _padTextCount, _padTextMax;
     private static bool _padTextChanged, _padTextClosing, _padShift;
     private static float _padDeleteHeld;
+    private static ushort _padKeyboardFrame;        // the last frame the application called PadKeyboard in
 
     private static partial class PadKeyIds
     {
@@ -49,7 +51,10 @@ public static partial class UI
         public static partial WidgetId Key { get; }
     }
 
-    public static bool PadKeyboardOpen => _padTextId != WidgetId.None;
+    public static bool PadKeyboardOpen => _padTextId != WidgetId.None && PadKeyboardDrawn;
+
+    // The application draws the keys: it called PadKeyboard in this frame or the last (a box comes before them).
+    private static bool PadKeyboardDrawn => (ushort)(_frame - _padKeyboardFrame) <= 1;
 
     private static string[] PadKeyTexts(string keys)
     {
@@ -63,7 +68,11 @@ public static partial class UI
     {
         if (_padTextId == id)
         {
-            if (!_padTextChanged) return value;
+            if (!_padTextChanged)
+            {
+                if (!PadKeyboardDrawn) _padTextId = WidgetId.None;
+                return value;
+            }
             _padTextChanged = false;
             if (_padTextClosing) _padTextId = WidgetId.None;
             return new string(_padText, 0, _padTextCount);
@@ -75,6 +84,7 @@ public static partial class UI
             SetHot(id);
             return value;
         }
+        if (!PadKeyboardDrawn) return value;
         _padTextId = id;
         _padTextMax = maxLength > 0 ? Math.Min(maxLength, PadKeyboardMaxLength) : PadKeyboardMaxLength;
         _padTextCount = Math.Min(value.Length, _padTextMax);
@@ -100,10 +110,11 @@ public static partial class UI
     }
 
     // Draws the keys when they are open; true while they are. In the application's UI pass, after
-    // the screen that holds the box.
+    // the screen that holds the box; every frame, open or not: the boxes open them only while it does.
     public static bool PadKeyboard(in PadKeyboardStyle style)
     {
-        if (_padTextClosing) _padTextId = WidgetId.None;     // (its box isn't drawn any more)
+        if (_padTextClosing || !PadKeyboardDrawn) _padTextId = WidgetId.None;     // (its box isn't drawn any more)
+        _padKeyboardFrame = _frame;
         if (!PadKeyboardOpen) return false;
         var done = !ElementTree.PadFocusEnabled || Input.WasButtonPressed(InputCode.GamepadB) || Input.WasButtonPressed(InputCode.GamepadStart);
         if (!done)
