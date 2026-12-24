@@ -1,0 +1,95 @@
+// A skeleton template for `MeshConvert rig` (AutoRig/RigTemplate.cs).
+// Mesh2Motion human skeleton and reference mesh (https://github.com/scottpetrovic/mesh2motion-app), CC0 1.0
+// Written by `MeshConvert rig template`; metres, Y up, the left at +X, facing +Z.
+version 1
+template human prefix="mixamorig:" source="Mesh2Motion human skeleton and reference mesh (https://github.com/scottpetrovic/mesh2motion-app), CC0 1.0"
+joints {
+    joint root { head 0 0 0; quat -0.7071067 0 0 0.7071068 }
+    joint pelvis parent=root game=Hips aim=spine_01 { head 0 0.9167 -0.0501; quat 0.1258406 0 0 0.9920505 }
+    joint spine_01 parent=pelvis game=Spine aim=spine_02 { head 0 1.01738 -0.02414; quat 0.0613887 0.0000001 0 0.9981139 }
+    joint spine_02 parent=spine_01 game=Spine1 aim=spine_03 { head 0 1.14048 -0.00894; quat -0.0159291 0.0000001 0 0.9998732 }
+    joint spine_03 parent=spine_02 game=Spine2 aim=neck_01 { head 0 1.28168 -0.01344; quat -0.1091714 0.0000001 0 0.994023 }
+    joint clavicle_l parent=spine_03 game=LeftShoulder aim=upperarm_l { head 0.0188 1.42478 0.06286; quat -0.6075805 -0.3207821 -0.2813098 0.6699325 }
+    joint upperarm_l parent=clavicle_l game=LeftArm aim=lowerarm_l { head 0.17374 1.44568 -0.06518; quat -0.0094222 0.0093072 -0.7089223 0.7051623 }
+    joint lowerarm_l parent=upperarm_l game=LeftForeArm aim=hand_l { head 0.47023 1.4441 -0.07304; quat 0.0059818 -0.0058983 -0.7136958 0.7004055 }
+    joint hand_l parent=lowerarm_l game=LeftHand aim=middle_01_l { head 0.74993 1.43884 -0.06834; quat -0.0000005 -0.0000006 -0.7071068 0.7071068 }
+    joint index_01_l parent=hand_l game=LeftHandIndex1 aim=index_02_l { head 0.85146 1.43506 -0.01885; quat 0.5414339 0.4548103 -0.454807 0.5414311 }
+    joint index_02_l parent=index_01_l game=LeftHandIndex2 aim=index_03_l { head 0.88972 1.43506 -0.01214; quat 0.5463021 0.4489511 -0.4489478 0.5462993 }
+    joint index_03_l parent=index_02_l game=LeftHandIndex3 aim=index_04_leaf_l { head 0.91904 1.43506 -0.00635; quat 0.5511539 0.4429812 -0.4429778 0.5511512 }
+    joint index_04_leaf_l parent=index_03_l game=LeftHandIndex4 leaf=#true { head 0.94256 1.43506 -0.00117; quat 0.5000015 0.5000015 -0.4999985 0.4999985 }
+    joint middle_01_l parent=hand_l game=LeftHandMiddle1 aim=middle_02_l { head 0.85652 1.43746 -0.04516; quat 0.5130187 0.4866363 -0.4866331 0.5130157 }
+    joint middle_02_l parent=middle_01_l game=LeftHandMiddle2 aim=middle_03_l { head 0.89942 1.43746 -0.04289; quat 0.5140823 0.4855126 -0.4855095 0.5140794 }
+    joint middle_03_l parent=middle_02_l game=LeftHandMiddle3 aim=middle_04_leaf_l { head 0.9318 1.43746 -0.04104; quat 0.525672 0.4729398 -0.4729366 0.525669 }
+    joint middle_04_leaf_l parent=middle_03_l game=LeftHandMiddle4 leaf=#true { head 0.96296 1.43746 -0.03774; quat 0.5000015 0.5000016 -0.4999985 0.4999985 }
+    joint pinky_01_l parent=hand_l game=LeftHandPinky1 aim=pinky_02_l { head 0.84947 1.43546 -0.09999; quat 0.4800173 0.5192174 -0.5192142 0.4800138 }
+    joint pinky_02_l parent=pinky_01_l game=LeftHandPinky2 aim=pinky_03_l { head 0.88383 1.43546 -0.10269; quat 0.4727526 0.5258405 -0.5258374 0.4727493 }
+    joint pinky_03_l parent=pinky_02_l game=LeftHandPinky3 aim=pinky_04_leaf_l { head 0.91118 1.43546 -0.10561; quat 0.4795169 0.5196795 -0.5196764 0.4795136 }
+    joint pinky_04_leaf_l parent=pinky_03_l game=LeftHandPinky4 leaf=#true { head 0.93751 1.43546 -0.10773; quat 0.5000016 0.5000017 -0.4999984 0.4999984 }
+    joint ring_01_l parent=hand_l game=LeftHandRing1 aim=ring_02_l { head 0.85432 1.43716 -0.07477; quat 0.4910209 0.5088239 -0.5088207 0.4910176 }
+    joint ring_02_l parent=ring_01_l game=LeftHandRing2 aim=ring_03_l { head 0.89362 1.43716 -0.07617; quat 0.5009729 0.4990283 -0.4990252 0.5009698 }
+    joint ring_03_l parent=ring_02_l game=LeftHandRing3 aim=ring_04_leaf_l { head 0.92422 1.43716 -0.07605; quat 0.5029759 0.4970094 -0.4970064 0.5029728 }
+    joint ring_04_leaf_l parent=ring_03_l game=LeftHandRing4 leaf=#true { head 0.9542 1.43716 -0.07569; quat 0.5000015 0.5000016 -0.4999985 0.4999985 }
+    joint thumb_01_l parent=hand_l game=LeftHandThumb1 aim=thumb_02_l { head 0.77022 1.41604 -0.02864; quat 0.8252896 0.4720518 0.1580245 0.2666318 }
+    joint thumb_02_l parent=thumb_01_l game=LeftHandThumb2 aim=thumb_03_l { head 0.80259 1.39684 -0.00119; quat 0.8492354 0.4751955 0.1173746 0.1980197 }
+    joint thumb_03_l parent=thumb_02_l game=LeftHandThumb3 aim=thumb_04_leaf_l { head 0.83845 1.37469 0.01993; quat 0.8675417 0.4588619 0.097554 0.1652284 }
+    joint thumb_04_leaf_l parent=thumb_03_l game=LeftHandThumb4 leaf=#true { head 0.86507 1.35642 0.03304; quat 0.8544866 0.4943323 0.0679499 0.1444682 }
+    joint clavicle_r parent=spine_03 game=RightShoulder aim=upperarm_r { head -0.0188 1.42478 0.06286; quat -0.6075805 0.3207821 0.2813098 0.6699325 }
+    joint upperarm_r parent=clavicle_r game=RightArm aim=lowerarm_r { head -0.17374 1.44568 -0.06518; quat -0.0094222 -0.0093071 0.7089223 0.7051623 }
+    joint lowerarm_r parent=upperarm_r game=RightForeArm aim=hand_r { head -0.47023 1.4441 -0.07304; quat 0.0059818 0.0058984 0.7136958 0.7004055 }
+    joint hand_r parent=lowerarm_r game=RightHand aim=middle_01_r { head -0.74993 1.43884 -0.06834; quat -0.0000005 0.0000006 0.7071068 0.7071068 }
+    joint index_01_r parent=hand_r game=RightHandIndex1 aim=index_02_r { head -0.85146 1.43506 -0.01885; quat 0.5414338 -0.4548102 0.454807 0.5414312 }
+    joint index_02_r parent=index_01_r game=RightHandIndex2 aim=index_03_r { head -0.88973 1.43506 -0.01214; quat 0.5463021 -0.448951 0.4489477 0.5462993 }
+    joint index_03_r parent=index_02_r game=RightHandIndex3 aim=index_04_leaf_r { head -0.91904 1.43506 -0.00635; quat 0.551154 -0.4429812 0.4429778 0.5511513 }
+    joint index_04_leaf_r parent=index_03_r game=RightHandIndex4 leaf=#true { head -0.94256 1.43506 -0.00117; quat 0.5000015 -0.5000015 0.4999985 0.4999985 }
+    joint middle_01_r parent=hand_r game=RightHandMiddle1 aim=middle_02_r { head -0.85652 1.43746 -0.04516; quat 0.5130187 -0.4866362 0.4866331 0.5130159 }
+    joint middle_02_r parent=middle_01_r game=RightHandMiddle2 aim=middle_03_r { head -0.89942 1.43746 -0.04289; quat 0.5140823 -0.4855126 0.4855094 0.5140794 }
+    joint middle_03_r parent=middle_02_r game=RightHandMiddle3 aim=middle_04_leaf_r { head -0.9318 1.43746 -0.04104; quat 0.525672 -0.4729398 0.4729365 0.5256692 }
+    joint middle_04_leaf_r parent=middle_03_r game=RightHandMiddle4 leaf=#true { head -0.96296 1.43746 -0.03774; quat 0.5000015 -0.5000016 0.4999985 0.4999985 }
+    joint pinky_01_r parent=hand_r game=RightHandPinky1 aim=pinky_02_r { head -0.84947 1.43546 -0.09999; quat -0.4800173 0.5192174 -0.5192143 -0.4800138 }
+    joint pinky_02_r parent=pinky_01_r game=RightHandPinky2 aim=pinky_03_r { head -0.88383 1.43546 -0.10269; quat -0.4727527 0.5258403 -0.5258375 -0.4727493 }
+    joint pinky_03_r parent=pinky_02_r game=RightHandPinky3 aim=pinky_04_leaf_r { head -0.91118 1.43546 -0.10561; quat -0.479517 0.5196794 -0.5196764 -0.4795136 }
+    joint pinky_04_leaf_r parent=pinky_03_r game=RightHandPinky4 leaf=#true { head -0.93751 1.43546 -0.10773; quat 0.5000016 -0.5000016 0.4999984 0.4999984 }
+    joint ring_01_r parent=hand_r game=RightHandRing1 aim=ring_02_r { head -0.85432 1.43716 -0.07477; quat -0.491021 0.5088238 -0.5088207 -0.4910177 }
+    joint ring_02_r parent=ring_01_r game=RightHandRing2 aim=ring_03_r { head -0.89362 1.43716 -0.07617; quat 0.5009729 -0.4990283 0.4990252 0.5009699 }
+    joint ring_03_r parent=ring_02_r game=RightHandRing3 aim=ring_04_leaf_r { head -0.92422 1.43716 -0.07605; quat 0.5029759 -0.4970093 0.4970063 0.502973 }
+    joint ring_04_leaf_r parent=ring_03_r game=RightHandRing4 leaf=#true { head -0.9542 1.43716 -0.07569; quat 0.5000015 -0.5000016 0.4999985 0.4999985 }
+    joint thumb_01_r parent=hand_r game=RightHandThumb1 aim=thumb_02_r { head -0.77022 1.41604 -0.02864; quat 0.8252896 -0.4720519 -0.1580245 0.2666317 }
+    joint thumb_02_r parent=thumb_01_r game=RightHandThumb2 aim=thumb_03_r { head -0.80259 1.39684 -0.00119; quat 0.8492354 -0.4751956 -0.1173746 0.1980197 }
+    joint thumb_03_r parent=thumb_02_r game=RightHandThumb3 aim=thumb_04_leaf_r { head -0.83845 1.37469 0.01993; quat 0.8675417 -0.4588619 -0.097554 0.1652285 }
+    joint thumb_04_leaf_r parent=thumb_03_r game=RightHandThumb4 leaf=#true { head -0.86507 1.35642 0.03304; quat 0.8544865 -0.4943324 -0.0679498 0.1444682 }
+    joint neck_01 parent=spine_03 game=Neck aim=head { head 0 1.45231 -0.05138; quat 0.2452656 0.0000001 0 0.969456 }
+    joint head parent=neck_01 game=Head aim=head_leaf { head 0 1.56849 0.01142; quat 0.043328 0.0000001 0 0.9990609 }
+    joint head_leaf parent=head game=HeadTop_End leaf=#true { head 0 1.63804 0.01747; quat -0.0037458 0.0000001 0 0.999993 }
+    joint thigh_l parent=pelvis game=LeftUpLeg aim=calf_l { head 0.089 0.9321 0.0014; quat 0.9997585 0 0.0000001 0.0219752 }
+    joint calf_l parent=thigh_l game=LeftLeg aim=foot_l { head 0.089 0.52587 0.01927; quat 0.9969422 0.0000103 -0.0001309 -0.0781434 }
+    joint foot_l parent=calf_l game=LeftFoot aim=ball_l { head 0.089 0.09796 -0.04823; quat 0.8532967 0.00027 0.0004419 0.5214255 }
+    joint ball_l parent=foot_l game=LeftToeBase aim=ball_leaf_l { head 0.089 0.0152 0.1132; quat -0.0000002 0.6922576 0.7216505 -0.0000002 }
+    joint ball_leaf_l parent=ball_l game=LeftToe_End leaf=#true { head 0.089 0.01161 0.19941; quat -0.0000001 0.7118416 0.70234 -0.0000001 }
+    joint thigh_r parent=pelvis game=RightUpLeg aim=calf_r { head -0.089 0.9321 0.0014; quat 0.9997585 0 -0.0000001 0.0219752 }
+    joint calf_r parent=thigh_r game=RightLeg aim=foot_r { head -0.089 0.52587 0.01927; quat 0.9969422 -0.0000103 0.0001309 -0.0781434 }
+    joint foot_r parent=calf_r game=RightFoot aim=ball_r { head -0.089 0.09796 -0.04823; quat 0.8532967 -0.00027 -0.0004419 0.5214255 }
+    joint ball_r parent=foot_r game=RightToeBase aim=ball_leaf_r { head -0.089 0.0152 0.1132; quat 0.0000002 0.6922576 0.7216505 0.0000002 }
+    joint ball_leaf_r parent=ball_r game=RightToe_End leaf=#true { head -0.089 0.01161 0.19941; quat 0.0000001 0.7118416 0.70234 0.0000001 }
+}
+measures {
+    ankle_narrow 0.11054
+    crotch 0.85493
+    depth_clavicle_l 0.82749
+    depth_head 0.60883
+    depth_head_leaf 0.53296
+    depth_neck_01 0.43515
+    depth_pelvis 0.2791
+    depth_spine_01 0.39681
+    depth_spine_02 0.37795
+    depth_spine_03 0.46787
+    heel -0.09521
+    height 1.82956
+    leg_depth 0.18214
+    leg_x 0.09421
+    leg_z 0.00853
+    neck_narrow 1.58142
+    shoulder_k -0.99483
+    toe 0.20544
+    top 1.82918
+    fingertip 0.96668 1.43815 -0.03701
+}

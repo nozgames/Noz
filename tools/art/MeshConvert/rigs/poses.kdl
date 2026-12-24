@@ -1,0 +1,83 @@
+// The pose test's poses (`MeshConvert rig pose`, AutoRig/PoseTest.cs). Each is a list of steps on
+// bones, in model space (X = the character's left, Y = up, Z = forward), a bone's children
+// following it:
+//   aim <Bone> <x> <y> <z>            the smallest turn that points the bone that way (the same
+//                                     pose from an A-pose and from a T-pose)
+//   turn <Bone> <x> <y> <z> <degrees> a turn about that axis through the bone's joint
+//   keep <Bone>                       as at rest, whatever its parents did (feet flat)
+//   curl <Bone> <degrees>             a finger bone toward the palm
+// `Name*` is every bone whose name starts so; a bone the character lacks is skipped; ground=#true
+// puts the lowest foot joint back at its rest height; hard=#true marks a case no clip asks for:
+// measured and shown beside the others, left out of the score. Add poses here or pass --poses <file>.
+// A file of one's own with a `default` line has these first, then its own (one of a name here
+// replaces it). A pose can also be one taken from the running game, where layers no clip holds
+// (a weapon's two-handed hold, the aim) pose the arms and spine:
+//   move <Bone> <16 numbers>          the bone's whole move from rest in the mesh's own space, a
+//                                     row-vector matrix; with any, the pose is these alone
+//
+// A raised arm takes its collar bone with it, as a clip does: 25 degrees up here (clips
+// turn it 0 to 29 degrees with the arm overhead). overhead_hard is the
+// same arms with the collar bones at rest, the shoulder joint taking the whole turn.
+version 1
+pose rest
+pose arms_overhead {
+    turn LeftShoulder 0 0 1 25
+    turn RightShoulder 0 0 1 -25
+    aim LeftArm 0.3 1 0
+    aim RightArm -0.3 1 0
+}
+pose overhead_hard hard=#true {
+    aim LeftArm 0.3 1 0
+    aim RightArm -0.3 1 0
+}
+pose arms_forward {
+    aim LeftArm 0.15 0 1
+    aim RightArm -0.15 0 1
+}
+pose t_pose {
+    aim LeftArm 1 0 0
+    aim RightArm -1 0 0
+    aim LeftForeArm 1 0 0
+    aim RightForeArm -1 0 0
+}
+pose squat ground=#true {
+    turn Spine 1 0 0 18
+    aim LeftUpLeg 0.3 -0.15 1
+    aim RightUpLeg -0.3 -0.15 1
+    aim LeftLeg 0.05 -1 -0.45
+    aim RightLeg -0.05 -1 -0.45
+    keep LeftFoot
+    keep RightFoot
+}
+pose stride ground=#true {
+    aim LeftUpLeg 0.05 -0.75 0.65
+    aim LeftLeg 0.05 -1 0.1
+    keep LeftFoot
+    aim RightUpLeg -0.05 -0.9 -0.45
+    aim RightLeg -0.05 -0.6 -0.8
+    aim LeftArm 0.3 -0.8 -0.5
+    aim RightArm -0.3 -0.75 0.6
+    aim RightForeArm -0.15 -0.2 1
+}
+pose twist_head {
+    turn Spine 0 1 0 15
+    turn Spine1 0 1 0 15
+    turn Spine2 0 1 0 15
+    turn Neck 0 1 0 15
+    turn Head 0 1 0 30
+    turn Head 1 0 0 20
+}
+pose fist {
+    curl LeftHandIndex* 60
+    curl LeftHandMiddle* 60
+    curl LeftHandRing* 60
+    curl LeftHandPinky* 60
+    curl RightHandIndex* 60
+    curl RightHandMiddle* 60
+    curl RightHandRing* 60
+    curl RightHandPinky* 60
+}
+pose ears_back {
+    turn LeftEar* 0 0.7071 -0.7071 30
+    turn RightEar* 0 0.7071 -0.7071 -30
+}

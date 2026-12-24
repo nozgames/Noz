@@ -1,0 +1,43 @@
+// Joint names of other skeletons, and which bones keep their own rest (`MeshConvert clip`,
+// AutoRig/ClipRule.cs). A clip's joints and a character's bones are matched by canonical name:
+// the name without its "namespace:" prefix, lower case, without spaces, dots, dashes and
+// underscores, then through this table. Canonical names are Mixamo's (hips, leftarm, ...). A
+// template's own names (rigs/*.rig: pelvis, upperarm_l, ...) are known without being listed.
+// In a name `*` stands for left / right and `?` for l / r.
+version 1
+alias hips hip pelvis
+alias spine spine01
+alias spine1 spine02 chest
+alias spine2 spine03 upperchest
+alias neck neck01
+alias headtopend headend headleaf headtop
+alias *shoulder clavicle? shoulder? *collar ?clavicle ?shoulder
+alias *arm upperarm? *upperarm ?upperarm
+alias *forearm lowerarm? *lowerarm forearm? ?forearm ?lowerarm
+alias *hand hand? ?hand
+alias *upleg thigh? *upperleg *thigh ?thigh
+alias *leg calf? *lowerleg shin? *shin ?calf
+alias *foot foot? ?foot
+alias *toebase ball? *toes toe? *toe ?toe
+alias *toeend ballleaf? *toesend
+alias *handthumb1 *thumbmetacarpal *thumbproximal
+alias *handthumb2 *thumbintermediate
+alias *handthumb3 *thumbdistal
+alias *handindex1 *indexproximal
+alias *handindex2 *indexintermediate
+alias *handindex3 *indexdistal
+alias *handmiddle1 *middleproximal
+alias *handmiddle2 *middleintermediate
+alias *handmiddle3 *middledistal
+alias *handring1 *ringproximal
+alias *handring2 *ringintermediate
+alias *handring3 *ringdistal
+alias *handpinky1 *littleproximal
+alias *handpinky2 *littleintermediate
+alias *handpinky3 *littledistal
+
+// --align build (the default): these keep their own rest direction, the character's build and
+// stance (its lean, its shoulders' set, its feet flat as it stands); every other bone is swung
+// onto the source's rest direction first (an A-pose arm onto a T-pose arm). --align all swings
+// these too; --align none swings nothing.
+keep hips spine spine1 spine2 neck head headtopend *shoulder *foot *toebase *toeend

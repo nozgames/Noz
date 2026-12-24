@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Models from other formats to native .mesh files, and the tools that rig, dress, animate, look
+       at and judge them (README.md). Outside the engine and the editor: the editor imports only
+       .mesh. In ../Art.slnx. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>MeshConvert</AssemblyName>
+    <RootNamespace>MeshConvert</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- In every configuration: a check over a character's clips is arithmetic, and unoptimized it takes minutes. -->
+    <Optimize>true</Optimize>
+    <!-- A command is one thread that reads and throws away large files: a collector beside it only holds it up. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Skeleton templates and the pose test's poses for `rig` (AutoRig/). -->
+    <EmbeddedResource Include="rigs\*.rig" />
+    <EmbeddedResource Include="rigs\*.kdl" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The engine for its KDL reader and writer (the same KdlWriter MeshFile.Write uses) and Log. -->
+    <ProjectReference Include="..\..\..\src\NoZ.Engine\NoZ.Engine.csproj" />
+    <!-- The importer's clip reader and sampler (AnimFile, AnimEdits, AnimSampler; no editor, no
+         platform): a clip is posed here as the engine plays it, its `edits` too (Rig/GameClip.cs). -->
+    <ProjectReference Include="..\..\..\src\NoZ.Editor.Graphics3D.Anim\NoZ.Editor.Graphics3D.Anim.csproj" />
+    <!-- The editor's ray tree (optimized in every configuration, no references): what a level's
+         players see of its pieces (Surface/SurfaceLevel.cs). -->
+    <ProjectReference Include="..\..\..\src\NoZ.Editor.Graphics3D.Kernel\NoZ.Editor.Graphics3D.Kernel.csproj" />
+    <PackageReference Include="SixLabors.ImageSharp" />
+  </ItemGroup>
+
+</Project>

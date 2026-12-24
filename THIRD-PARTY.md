@@ -8,6 +8,8 @@ NoZ is under the MIT license (`LICENSE`). What it has of others, and their terms
 | Recast and Detour, Mikko Mononen | `src/NoZ.Engine/Navigation/`: `NavBake*` follows Recast, `NavCrowd`'s avoidance is ported from Detour; both changed | zlib |
 | Windows libm's `acosf`, AMD | `src/NoZ.Editor.Import/DeterministicMath.cs`, `Acos`: a port to C# | MIT |
 | DirectXMath's `XMMatrixInverse`, Microsoft, as .NET has it | `src/NoZ.Editor.Import/DeterministicMath.cs`, `Invert`: a port to portable vectors | MIT |
+| meshoptimizer's vertex, index and filter codecs, Arseny Kapoulkine | `tools/art/MeshConvert/MeshoptDecoder.cs`: written from the glTF extension's specification, checked against its decoders | MIT |
+| Mesh2Motion's human skeleton and reference mesh, Scott Petrovic and contributors | `tools/art/MeshConvert/rigs/human.rig`: proportions and weights measured on them | CC0 1.0 (its art; its code, which is MIT, is not used) |
 | Unicode character names | `src/NoZ.Editor.Import/TrueType/UnicodeNames.txt`: made from the Unicode Character Database | Unicode 3.0 |
 | Roboto, The Roboto Project Authors | `assets/editor/fonts/roboto_*.ttf` | SIL OFL 1.1 (`assets/editor/fonts/Roboto-OFL.txt`) |
 | KDL test cases, kdl-org | `tests/NoZ.Editor.Graphics3D.Tests/kdl/`: unchanged, tests only | CC BY-SA 4.0 (`LICENSE.md` there) |
@@ -23,11 +25,14 @@ ModelContextProtocol.Core (Apache 2.0), System.Drawing.Common and the Microsoft 
 its tests with xunit (Apache 2.0) and Microsoft.NET.Test.Sdk (MIT). A version of it that a game takes has the
 first two in it.
 
+`tools/art` is built on its own: with ImageSharp (above), its tests with xunit (Apache 2.0) and Microsoft.NET.Test.Sdk (MIT).
+
 ## The MIT license, for
 
 - msdfgen: Copyright (c) 2014 - 2026 Viktor Chlumsky
 - Windows libm: Copyright (c) 2002-2019 Advanced Micro Devices, Inc.
 - DirectXMath: Copyright (c) Microsoft Corporation.
+- meshoptimizer: Copyright (c) 2016-2026 Arseny Kapoulkine
 - .NET: Copyright (c) .NET Foundation and Contributors. All rights reserved.
 
 ```
