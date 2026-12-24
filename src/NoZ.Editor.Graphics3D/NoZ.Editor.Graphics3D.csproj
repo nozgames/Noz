@@ -5,6 +5,7 @@
   <ItemGroup>
     <ProjectReference Include="..\NoZ.Editor\NoZ.Editor.csproj" />
     <ProjectReference Include="..\NoZ.Editor.Import\NoZ.Editor.Import.csproj" />
+    <ProjectReference Include="..\NoZ.Editor.MeshTools\NoZ.Editor.MeshTools.csproj" />
     <ProjectReference Include="..\NoZ.Editor.Graphics3D.Kernel\NoZ.Editor.Graphics3D.Kernel.csproj" />
     <ProjectReference Include="..\NoZ.Editor.Graphics3D.Anim\NoZ.Editor.Graphics3D.Anim.csproj" />
     <ProjectReference Include="..\NoZ.Graphics3D\NoZ.Graphics3D.csproj" />

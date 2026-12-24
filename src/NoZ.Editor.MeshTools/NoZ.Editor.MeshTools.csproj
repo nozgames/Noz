@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    What is done to a .mesh, without a window: edits (MeshEdit, MeshOps, the knife, paint, weights, the
+    rig at rest, the ragdoll), two edits put together (MeshMerge) and checks (MeshHoles, SkinnedCompare).
+    Built on NoZ.Editor.Import. No part of the game engine: no engine or game project references it, and
+    it references no editor (tests/NoZ.Editor.MeshTools.Tests, ProjectReferencesTests.cs).
+  -->
+  <PropertyGroup>
+    <AssemblyName>NoZ.Editor.MeshTools</AssemblyName>
+    <RootNamespace>NoZ.Editor.Graphics3D</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NoZ.Editor.Import\NoZ.Editor.Import.csproj" />
+  </ItemGroup>
+</Project>

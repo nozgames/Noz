@@ -165,7 +165,7 @@ HLSL, each with a hand-written Metal twin (`X.metal` beside `X.hlsl`, shared `no
 
 ## Editor (`src/NoZ.Editor/`)
 
-- **Without an editor**: the documents (what a source holds, how it is read, written and exported), `Project`, undo and the import are `src/NoZ.Editor.Import`. It references no editor and no engine or game project references it. A tool registers the 3D documents with `Graphics3DImport.RegisterDocumentTypes` and the merge of a mesh another program wrote with `MeshMerge.Register`. How a type of document looks and what edits it is the editor's: `DocumentView` (`DocumentView.Set<T>` for one from outside).
+- **Without an editor**: the documents (what a source holds, how it is read, written and exported), `Project`, undo and the import are `src/NoZ.Editor.Import`; edits, merges and checks of a `.mesh` are `src/NoZ.Editor.MeshTools`, built on it. Neither references an editor and no engine or game project references them. A tool registers the 3D documents with `Graphics3DImport.RegisterDocumentTypes` and the merge of a mesh another program wrote with `MeshMerge.Register`. How a type of document looks and what edits it is the editor's: `DocumentView` (`DocumentView.Set<T>` for one from outside).
 - **Document editors**: Texture, Sprite, Font, Skeleton, Animation, Atlas, Shader, Sound, Vfx
 - **Tools**: Move, Rotate, Scale, Pen, Knife, BoxSelect, SpriteSelect, BoneSelect, Rename, Curve
 - **Font import**: TTF parsing (`TTF/TrueTypeFont.Reader.cs`) → SDF generation (`msdf/Msdf.Font.cs`) → binary font asset (RGBA8 atlas)

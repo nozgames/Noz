@@ -3,7 +3,7 @@
     The source formats (.mesh, .palette, .level, .vfx, sprites, fonts, sounds, shaders...): read, written,
     checked and turned into a game's assets, with the import's stamp and the shader compile. What
     `import` does, for the editor and for tools without one. No part of the game engine: no engine or
-    game project references it, and it references no editor.
+    game project references it, and it references no editor (tests/NoZ.Editor.MeshTools.Tests, ProjectReferencesTests.cs).
   -->
   <PropertyGroup>
     <AssemblyName>NoZ.Editor.Import</AssemblyName>

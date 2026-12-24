@@ -1,6 +1,6 @@
 # Optional 3D editor
 
-Reference `NoZ.Editor.Graphics3D.csproj` in a custom editor host. It depends on `NoZ.Editor`, `NoZ.Editor.Import` and `NoZ.Graphics3D`, never on a game assembly. The documents and the import this page describes are in the second, which needs no editor (docs/Overview.md, "Editor"). Core NoZ editor excludes `ext/**` from compilation and has no extension references.
+Reference `NoZ.Editor.Graphics3D.csproj` in a custom editor host. It depends on `NoZ.Editor`, `NoZ.Editor.Import`, `NoZ.Editor.MeshTools` and `NoZ.Graphics3D`, never on a game assembly. The documents, the import and the mesh edits this page describes are in the middle two, which need no editor (docs/Overview.md, "Editor"). Core NoZ editor excludes `ext/**` from compilation and has no extension references.
 
 Register explicitly through the existing host callbacks:
 
