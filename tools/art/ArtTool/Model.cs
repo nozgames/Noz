@@ -27,6 +27,29 @@ public readonly record struct Box(Vector3 Min, Vector3 Max)
     public Box Grown(float by) => new(Min - new Vector3(by), Max + new Vector3(by));
 }
 
+// A clip as the game plays it, on one mesh. Frames are the .anim's own.
+public sealed record Take(SkinnedMesh Mesh, AnimFile File)
+{
+    public AnimationClip3D Clip => Mesh.Clips[0];
+    public float Fps => File.Fps;
+    public float Last => File.EndFrame;
+
+    // Every joint's local pose, its props' own clips too.
+    public void Sample(float time, JointPose[] pose, JointPose[] offsets)
+    {
+        Array.Copy(Mesh.RestPose, pose, pose.Length);
+        var index = Mesh.Clips.Length - 1;
+        if (Clip.Additive)
+        {
+            // Offsets, no pose: on the rest, as AnimSampler lays an edit on a pose.
+            Clip.Sample(time, loop: false, offsets);
+            for (var j = 0; j < pose.Length; j++) pose[j] = AnimSampler.Apply(pose[j], offsets[j].Rotation, offsets[j].Translation);
+        }
+        else Clip.Sample(time, loop: false, pose);
+        for (var i = 0; i < Mesh.Props.Length; i++) Mesh.SamplePropClip(i, index, time, pose);
+    }
+}
+
 public sealed class Model
 {
     public readonly string Name;
@@ -40,7 +63,8 @@ public sealed class Model
     private readonly ImportedMesh? _still;
     private readonly SkinnedMesh? _rest;
     private readonly int[] _faces;
-    private readonly Dictionary<string, SkinnedMesh> _clips = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Take> _clips = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Func<string, string>? _at;         // where a file is as it was at this mesh's revision
     private readonly Dictionary<string, Model> _props = new(StringComparer.OrdinalIgnoreCase);
 
     public bool Rigged => _rest != null;
@@ -48,9 +72,11 @@ public sealed class Model
     public IEnumerable<string> Props => _rest?.Props.Select(p => p.Name) ?? [];
 
     // text: the mesh as it is meant to be, null: as the file is.
-    public Model(string file, string? text = null)
+    // at: where a clip's file is as it was at the same revision; null: as they are.
+    public Model(string file, string? text = null, Func<string, string>? at = null)
     {
         File = file;
+        _at = at;
         Name = Path.GetFileNameWithoutExtension(file);
         Source = text == null ? MeshFile.LoadResolved(file) : MeshFile.ParseResolved(text, file);
         Diagnostics.AddRange(Source.Diagnostics);
@@ -88,19 +114,47 @@ public sealed class Model
         return SkinnedMesh.Read(stream, Name);
     }
 
-    private SkinnedMesh WithClip(string clip)
+    public Take Take(string clip)
     {
         if (_clips.TryGetValue(clip, out var known)) return known;
-        var reference = Source.Clips.Find(c => c.Name.Equals(clip, StringComparison.OrdinalIgnoreCase))
-            ?? throw new ArtException($"`{Name}` has no clip `{clip}`; it has {(Source.Clips.Count == 0 ? "none" : string.Join(", ", Clips))}");
-        return _clips[clip] = Bake([reference], null);
+        if (!Rigged) throw new ArtException($"`{Name}` has no bones, so no clip `{clip}`");
+        var reference = Listed(clip) ?? throw new ArtException($"`{Name}` has no clip `{clip}`; it has {(Source.Clips.Count == 0 ? "none" : string.Join(", ", Clips))}");
+        return _clips[clip] = Baked(Read(reference));
     }
 
-    public AnimationClip3D Clip(string clip)
+    // A clip it doesn't list (Clips.cs): its files, as they are.
+    public Take Take(MeshClipRef reference)
     {
-        if (!Rigged) throw new ArtException($"`{Name}` has no bones, so no clip `{clip}`");
-        return WithClip(clip).Clips[0];
+        var key = string.Join("|", Source.ClipFiles(reference).Select(f => FormattableString.Invariant($"{f} {System.IO.File.GetLastWriteTimeUtc(f).Ticks}")));
+        return _clips.TryGetValue(key, out var known) ? known : _clips[key] = Baked(reference);
     }
+
+    public MeshClipRef? Listed(string clip) => Source.Clips.Find(c => c.Name.Equals(clip, StringComparison.OrdinalIgnoreCase));
+
+    private Take Baked(MeshClipRef reference)
+    {
+        try
+        {
+            var anim = Source.LoadClip(reference);
+            return new Take(Bake([reference], null), anim);
+        }
+        catch (Exception e) when (e is KdlException or IOException or InvalidDataException) { throw new ArtException($"clip `{reference.Name}`: {e.Message}"); }
+    }
+
+    // The same clip with its files as they were at this mesh's revision, by absolute
+    // paths, so that another mesh can take it as well.
+    public MeshClipRef Read(MeshClipRef reference)
+    {
+        var read = reference.Clone();
+        read.Path = _at?.Invoke(Source.ClipPath(reference)) ?? Source.ClipPath(reference);
+        read.From = null;
+        if (reference.Base is not { } under) return read;
+        read.Base = under.Clone();
+        read.Base.Path = _at?.Invoke(Source.ClipPath(under)) ?? Source.ClipPath(under);
+        read.Base.From = null;
+        return read;
+    }
+
 
     // The files it is made from, to know when it is out of date.
     public IEnumerable<string> Files
@@ -127,23 +181,29 @@ public sealed class Model
         return new PropertySet();
     }
 
-    // Its surfaces at rest or at a clip's frame. props: false leaves out what it holds.
+    // Its surfaces at rest or at a clip's frame (the .anim's). props: false leaves out what it holds.
     public List<Surface> Pose(string? clip = null, float frame = 0, bool props = true)
     {
         if (!string.IsNullOrEmpty(clip) && !Rigged) throw new ArtException($"`{Name}` has no bones, so no clip `{clip}`");
         if (_still != null) return [new Surface(Name, _still.Vertices, _still.Indices, _still.Texture, _faces)];
 
-        var mesh = string.IsNullOrEmpty(clip) ? _rest! : WithClip(clip);
-        var pose = new JointPose[mesh.JointCount];
-        Array.Copy(mesh.RestPose, pose, pose.Length);
-        var index = mesh.Clips.Length - 1;
-        var time = 0f;
-        if (index >= 0)
-        {
-            time = Math.Clamp(frame / mesh.Clips[0].SampleRate, 0f, mesh.Clips[0].Duration);
-            mesh.Clips[0].Sample(time, loop: false, pose);
-        }
-        for (var i = 0; i < mesh.Props.Length; i++) mesh.SamplePropClip(i, index, time, pose);
+        if (!string.IsNullOrEmpty(clip) && Take(clip) is var take) return Pose(take, frame / take.Fps, props);
+        var pose = new JointPose[_rest!.JointCount];
+        Array.Copy(_rest.RestPose, pose, pose.Length);
+        for (var i = 0; i < _rest.Props.Length; i++) _rest.SamplePropClip(i, -1, 0f, pose);
+        return Skinned(_rest, pose, props);
+    }
+
+    // In a clip, at a time of it in seconds.
+    public List<Surface> Pose(Take take, float time, bool props = true)
+    {
+        var pose = new JointPose[take.Mesh.JointCount];
+        take.Sample(Math.Clamp(time, 0f, take.Clip.Duration), pose, new JointPose[pose.Length]);
+        return Skinned(take.Mesh, pose, props);
+    }
+
+    private List<Surface> Skinned(SkinnedMesh mesh, JointPose[] pose, bool props)
+    {
         var world = new Matrix4x4[pose.Length];
         var skin = new Matrix4x4[pose.Length];
         mesh.ComputeSkin(pose, world, skin);

@@ -16,14 +16,17 @@ editor at any time: nothing of theirs is lost.
 
 - what does it look like: `look zebra`: four sides and, with bones, the face
 - one place of it: `look zebra close=Head`, `close=jacket`, `close=near:0,1.7,0.1,0.1`
-- does it move well: `look zebra clip=run`, `look zebra clip=run frame=12`
+- does it move well: `look zebra clip=run neighbour=lion:run`: always from ahead and from the side, beside an approved clip of its kind
+- one frame of it: `look zebra clip=run frame=12 close=LeftHand`; two clips: `clip=walk,run`
+- would that clip suit it: `look zebra clip=lion:run`, `clip=drafts/run.anim`, `clip=D:/clips/run.fbx`: put onto it, nothing is written
 - does it belong with the others: `look zebra lion giraffe`: one scale, one ground
 - the form without its colours: add `clay=true`
 - what did I, or somebody else, change: `compare zebra` (since the last commit), `compare zebra with=HEAD~3`, `with=<hash>`,
-  `with=other_mesh`, `with=file` (your draft against what is saved); a change in motion: `compare zebra clip=run`
+  `with=other_mesh`, `with=file` (your draft against what is saved)
 - is anything broken: `check zebra`, with pictures `picture=true`, only your own doing `since=HEAD`, all of a kind `check horse_*`;
   parts of one thing cover each other: `check cart with=horse,wheel`, and are seen together with `look cart horse together=true`
 - take it back: `edit zebra undo=1`, everything not saved `edit zebra undo=all`
+- a change in motion: `compare zebra clip=run` (since the last commit), `with=HEAD~3`, or two clips `with=walk`: in step, and what is different in words
 
 ## Naming faces
 
@@ -41,6 +44,17 @@ An edit takes also what is hidden inside: read what each step says it took, and 
 
 A `.mesh` made or changed by a script of your own is as good: write the file, then `look` and `check` it.
 
+## Reading a motion sheet
+
+The pictures are the moments that matter, named by the clip's own frames. The dots over the first and the last are the way of hands, feet,
+hips and head, a dot a frame: close together is slow. `= ...` at the end of a row is the neighbour. Below, a bar while a foot stands, red
+where it slides; what stands also stays on the lines of the floor. The numbers are the whole clip's, the neighbour's in brackets.
+
+No number is wrong by itself. Say first how he holds himself, back, chest, head, arms, legs, from the front row and from the side row,
+without a verdict: "back rounded, head pushed ahead". Then put it beside the user's words and the neighbour. Whether that is a menace or
+an old man is a matter of taste: asked for a verdict at once, one finds a reason why it fits. A clip can be clean here and slide in the
+game: blends, turning and speed are not in it.
+
 ## Before you show it to the user
 
 1. `check` it: what is broken in any style, and what is unlike the approved ones of its kind. A place it names goes into `look` as it
@@ -48,5 +62,5 @@ A `.mesh` made or changed by a script of your own is as good: write the file, th
 2. Look at the picture yourself, whole and close, from the side and from below as well as from the front. What was sent back in this
    work before was seldom broken; it was seen from the front only, at rest, and not beside its neighbours.
 3. `look` it beside two or three that are approved.
-4. In a clip or two, when it has bones: necks, shoulders and hips open there and not at rest.
+4. In a clip or two, when it has bones: necks, shoulders and hips open there and not at rest. A clip of its own: beside its neighbour.
 5. `compare` it with the version the user last saw. If they liked something there, it must still be so.

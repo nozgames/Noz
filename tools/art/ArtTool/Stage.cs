@@ -1,8 +1,8 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
-//  What a sheet shows: lanes (meshes, or versions of one), each at some moments (at rest, or frames
-//  of a clip), from some views. Every picture call is this one thing with other lanes:
+//  What a sheet shows: lanes (meshes, or versions of one), each at some moments (at rest, or of a
+//  clip), from some views. Every picture call is this one thing with other lanes:
 //
 //      one moment      a group a view, its lanes side by side; the groups in as few rows as fit
 //      several         a row a view and lane, its moments from left to right: a film, two versions of
@@ -21,6 +21,7 @@ public sealed record Moment(string Label, List<Surface> Surfaces, Vector3[] Poin
 {
     public Vector3 Shift;                               // how far the camera goes along with what travels
     public Path3D[] Paths = [];                         // drawn over the picture
+    public bool Other;                                  // of another mesh than its lane: no faces of it are marked
     public Action<DrawView>? Also;                      // what more is drawn here: an effect as it is at this moment
 }
 
@@ -39,6 +40,7 @@ public sealed class Stage
     public List<Extra> Extras = [];
     public bool Apart;                                  // the lanes are different things: each on its own middle, on one ground
     public bool Clay;
+    public int Below;                                   // pixels under the pictures that a strip takes
     public int Height = 620;                            // of a cell, less when they are many
 
     private sealed record Seen(int Lane, int Moment, string Label, Viewpoint From, float Aspect, bool[]? Marked);
@@ -49,8 +51,8 @@ public sealed class Stage
     [
         new("view", ParamKind.List, "front34, front, right, left, back, back34, top, below (aslant from under), bottom, or yaw/pitch in degrees as 40/10"),
         new("close", ParamKind.Text, "close on a part, a prop (face), a bone (Head) or a gradient by name, or near:x,y,z,r | box:x,y,z,x,y,z | x>0.1 | facing:up | faces:12,30-41; several words: all must hold"),
-        new("clip", ParamKind.Text, "in this animation clip: a film of six frames, or those of `frame`"),
-        new("frame", ParamKind.List, "which frames of the clip, one or more"),
+        new("clip", ParamKind.Text, "how it moves in this clip: one of its own by name, `lion:run` of another mesh, or a file (.anim, .fbx, .glb), put onto this one if need be; any of them with @revision"),
+        new("frame", ParamKind.List, "these frames of the clip (the .anim's own) in place of the moments chosen from it"),
         new("clay", ParamKind.Flag, "without colours: the form and its shading alone"),
         new("light", ParamKind.Text, "a level whose light it stands in (default: art.cfg [look] level)"),
         new("size", ParamKind.Number, "a cell's height in pixels (less when they are many)"),
@@ -65,32 +67,22 @@ public sealed class Stage
 
     public static int HeightOf(Args args, int otherwise) => Math.Clamp((int)(args.Number("size") ?? otherwise), 48, 1500);
 
-    // The clip's frames a call asks for, null at rest.
-    public static float[]? Frames(Model model, Args args, int count)
+    // The moments of a clip a call asks for by their frames; null: it asks for none.
+    public static Pick[]? Frames(Motion motion, Args args)
     {
-        if (args.Text("clip") is not { Length: > 0 } clip)
-            return args.Has("frame") ? throw new ArtException("`frame` needs a `clip`") : null;
-        var length = model.Clip(clip).FrameCount;
         var given = args.List("frame");
-        if (given.Length > 0) return [.. given.Select(f => Text.Number(f, out var n) ? Math.Clamp(n, 0, length - 1) : throw new ArtException($"frame: `{f}` is not a number"))];
-        if (count == 1) return [MathF.Round((length - 1) * 0.5f)];
-        count = Math.Min(count, length);
-        return [.. Enumerable.Range(0, count).Select(i => MathF.Round(i * (length - 1f) / Math.Max(count - 1, 1)))];
+        return given.Length == 0 ? null : [.. given.Select(f => Text.Number(f, out var n) ? new Pick(Math.Clamp(n / motion.Course.Rate, 0f, motion.Course.Length), "", 0f) : throw new ArtException($"frame: `{f}` is not a number"))];
     }
 
-    public static Lane LaneOf(Model model, string name, Args args, float[]? frames, bool[]? marked = null)
+    // A mesh at rest.
+    public static Lane LaneOf(Model model, string name, Args args, bool[]? marked = null)
     {
-        var clip = args.Text("clip");
-        var props = !args.Has("props") || args.Flag("props");
+        if (args.Has("frame")) throw new ArtException("`frame` needs a `clip`");
         var close = args.Text("close") is { Length: > 0 } named ? new Choice(model.Source, named, model.Props) : null;
-        var moments = (frames ?? [0f]).Select(frame =>
-        {
-            var surfaces = model.Pose(clip, frame, props);
-            var points = close == null ? PointsOf(surfaces) : PointsOf(surfaces, close);
-            if (close != null && args.Flag("alone")) surfaces = Only(surfaces, close);
-            return new Moment(frames == null ? "" : FormattableString.Invariant($"{frame:0.#}"), surfaces, points);
-        }).ToArray();
-        return new Lane(name, model.Yaw, moments, marked);
+        var surfaces = model.Pose(props: !args.Has("props") || args.Flag("props"));
+        var points = close == null ? PointsOf(surfaces) : PointsOf(surfaces, close);
+        if (close != null && args.Flag("alone")) surfaces = Only(surfaces, close);
+        return new Lane(name, model.Yaw, [new Moment("", surfaces, points)], marked);
     }
 
     public static Lane LaneOf(ISource source, string name, IEnumerable<Pick> moments) =>
@@ -104,7 +96,7 @@ public sealed class Stage
         return points.Length > 0 ? points : throw new ArtException("what is named is not drawn here");
     }
 
-    private static List<Surface> Only(IReadOnlyList<Surface> surfaces, Choice choice)
+    public static List<Surface> Only(IReadOnlyList<Surface> surfaces, Choice choice)
     {
         var kept = new List<Surface>();
         foreach (var surface in surfaces)
@@ -146,7 +138,7 @@ public sealed class Stage
             string Name(int lane, string moment) => string.Join(' ', new[] { Views.Length > 1 || lanes.Length == 1 ? Views[v].Name : "", lanes[lane].Name, moment }.Where(t => t.Length > 0));
             if (film)
                 for (var l = 0; l < lanes.Length; l++)
-                    groups.Add([.. lanes[l].Moments.Select((m, i) => new Seen(l, i, i == 0 ? Name(l, m.Label) : m.Label, from[l] with { Target = from[l].Target + m.Shift }, aspects[l], lanes[l].Marked))]);
+                    groups.Add([.. lanes[l].Moments.Select((m, i) => new Seen(l, i, i == 0 ? Name(l, m.Label) : m.Label, from[l] with { Target = from[l].Target + m.Shift }, aspects[l], m.Other ? null : lanes[l].Marked))]);
             else
                 groups.Add([.. lanes.Select((l, i) => new Seen(i, 0, Name(i, l.Moments[0].Label), from[i], aspects[i], l.Marked))]);
         }
@@ -155,15 +147,23 @@ public sealed class Stage
                 groups.Add([.. extra.Cells.Select(c => new Seen(c.Lane, 0, c.Label, extra.From, extra.Aspect, c.Marked))]);
 
         List<List<Seen>> rows;
-        if (film) rows = groups;
+        var taken = Below;
+        if (film)
+        {
+            // A row a view and lane, or a lane's views one after the other: whichever is larger.
+            var byLane = Enumerable.Range(0, lanes.Length).Select(l => groups.Where((_, i) => i % lanes.Length == l).SelectMany(g => g).ToList()).ToList();
+            int HighOf(List<List<Seen>> all) => Sheet.CellHeight([.. all.Select(r => (IReadOnlyList<float>)[.. r.Select(s => s.Aspect)])], Height, Below + all.Count * Sheet.Band);
+            rows = HighOf(byLane) > HighOf(groups) ? byLane : groups;
+            taken += rows.Count * Sheet.Band;
+        }
         else if (groups.Count == 1 && lanes.Length > 1)
             rows = [.. Sheet.Flow([.. groups[0].Select(s => s.Aspect)], Height).Select(r => r.Select(i => groups[0][i]).ToList())];
         else rows = [.. Sheet.Flow([.. groups.Select(g => g.Sum(s => s.Aspect))], Height).Select(r => r.SelectMany(i => groups[i]).ToList())];
-        var height = Sheet.CellHeight([.. rows.Select(r => (IReadOnlyList<float>)[.. r.Select(s => s.Aspect)])], Height);
+        var height = Sheet.CellHeight([.. rows.Select(r => (IReadOnlyList<float>)[.. r.Select(s => s.Aspect)])], Height, taken);
         return [.. rows.Select(r => r.Select(s => (s, m: lanes[s.Lane].Moments[s.Moment])).Select(c => new Cell(c.s.Label, new Shot
         {
             Surfaces = c.m.Surfaces, Points = c.m.Points, Paths = c.m.Paths, Also = c.m.Also, From = c.s.From, Width = Math.Clamp((int)(height * c.s.Aspect), 32, 2048), Height = height, Marked = c.s.Marked, Clay = Clay,
-        })).ToList())];
+        }, film)).ToList())];
     }
 
     // A camera a lane: the same for all of them, but that things apart may be turned differently by

@@ -75,7 +75,7 @@ public static class Faults
         for (var i = 0; i < count; i++)
         {
             var clip = clips[clips.Length >= count ? i * clips.Length / count : i % clips.Length];
-            var last = model.Clip(clip).FrameCount - 1;
+            var last = model.Take(clip).Last;
             poses.Add((clip, MathF.Round(last * (0.25f + 0.5f * (i * 0.618f % 1f)))));
         }
         return [.. poses.Distinct()];

@@ -25,6 +25,7 @@ public sealed class Studio(Game game) : IDisposable
     private Host? _host;
     private readonly List<(string Key, string Stamp, Model Model)> _models = [];
     private int _picture;
+    private bool _swept;
 
     public Host Host => _host ??= new Host(Game);
 
@@ -37,7 +38,42 @@ public sealed class Studio(Game game) : IDisposable
     public Model Model(string which, string from)
     {
         var (path, revision) = Split(which, from);
-        return Made(path, revision == null ? Drafts.Of(path).Unsaved : TextAt(path, revision), revision ?? "");
+        return revision == null ? Made(path, Drafts.Of(path).Unsaved) : At(path, revision);
+    }
+
+    // A revision by its hash: HEAD is another one after a commit.
+    public static string HashOf(string path, string revision)
+    {
+        if (revision == "file") return revision;
+        var (code, hash, _) = Git(Path.GetDirectoryName(path)!, "rev-parse", "--verify", "--quiet", "--end-of-options", revision + "^{commit}");
+        return code == 0 ? hash.Trim() : throw new ArtException($"`{revision}` is no revision here, and no mesh or clip");
+    }
+
+    // The mesh as it was at a git revision, and its clips with it.
+    public Model At(string path, string revision)
+    {
+        if (revision == "file") return Made(path, File.ReadAllText(path), revision);
+        var hash = HashOf(path, revision);
+        return Made(path, TextAt(path, hash), hash, clip => Kept(clip, TextAt(clip, hash)));
+    }
+
+    // A clip that is not a file of the game: under the tool's own folder, by what is in it.
+    public string Kept(string name, string text)
+    {
+        var path = KeptPath(text, name);
+        if (File.Exists(path)) return path;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text);
+        return path;
+    }
+
+    public string KeptPath(string key, string name)
+    {
+        var folder = Path.Combine(Game.Work, "clips");
+        if (!_swept && Directory.Exists(folder))
+            foreach (var old in new DirectoryInfo(folder).GetDirectories().OrderByDescending(d => d.CreationTimeUtc).Skip(KeptPictures)) old.Delete(recursive: true);
+        _swept = true;
+        return Path.Combine(folder, Hash(key), Path.GetFileNameWithoutExtension(name) + ".anim");
     }
 
     public (string Path, string? Revision) Split(string which, string from)
@@ -46,9 +82,9 @@ public sealed class Studio(Game game) : IDisposable
         return at > 0 ? (Game.Mesh(which[..at], from), which[(at + 1)..]) : (Game.Mesh(which, from), null);
     }
 
-    public Model Made(string path, string? text, string revision = "")
+    public Model Made(string path, string? text, string revision = "", Func<string, string>? then = null)
     {
-        var key = path + "|" + (text == null ? revision : Hash(text));
+        var key = path + "|" + (text == null ? "" : Hash(text)) + "|" + revision;
         var at = _models.FindIndex(m => m.Key == key);
         if (at >= 0)
         {
@@ -61,15 +97,15 @@ public sealed class Studio(Game game) : IDisposable
             }
         }
         Game.Use();
-        var model = Read(path, text);
+        var model = Read(path, text, then);
         _models.Add((key, Stamp(model), model));
         if (_models.Count > KeptModels) _models.RemoveAt(0);
         return model;
     }
 
-    private static Model Read(string path, string? text)
+    private static Model Read(string path, string? text, Func<string, string>? at)
     {
-        try { return new Model(path, text); }
+        try { return new Model(path, text, at); }
         catch (Exception e) when (e is KdlException or InvalidDataException) { throw new ArtException(e.Message); }
     }
 

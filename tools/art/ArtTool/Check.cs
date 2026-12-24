@@ -86,7 +86,7 @@ public static class Check
     private static List<(string Clip, float Frame)> PosesOf(Model model, Args args, bool several)
     {
         if (args.List("clip") is { Length: > 0 } clips)
-            return [.. clips.SelectMany(c => { var last = model.Clip(c).FrameCount - 1; return Enumerable.Range(0, 5).Select(i => (c, MathF.Round(last * i / 4f))); }).Distinct()];
+            return [.. clips.SelectMany(c => { var last = model.Take(c).Last; return Enumerable.Range(0, 5).Select(i => (c, MathF.Round(last * i / 4f))); }).Distinct()];
         return Faults.Poses(model, Math.Clamp((int)(args.Number("poses") ?? (several ? 0 : 8)), 0, 60));
     }
 

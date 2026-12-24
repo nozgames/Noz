@@ -27,6 +27,8 @@
     <ProjectReference Include="..\..\..\src\NoZ.Cli\NoZ.Cli.csproj" />
     <ProjectReference Include="..\..\..\src\NoZ.Editor.Import\NoZ.Editor.Import.csproj" />
     <ProjectReference Include="..\..\..\src\NoZ.Editor.MeshTools\NoZ.Editor.MeshTools.csproj" />
+    <!-- Its rule for putting a clip of another skeleton onto a character (AutoRig/ClipPose.cs). -->
+    <ProjectReference Include="..\MeshConvert\MeshConvert.csproj" />
     <PackageReference Include="SixLabors.ImageSharp" />
   </ItemGroup>
 

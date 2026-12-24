@@ -29,6 +29,7 @@ public readonly record struct Pick(float Time, string Label, float Weight)
 public sealed record Track(string Name, Rgba32 Ink, float[] Values, string Unit)
 {
     public float Most => Values.Length == 0 ? 0f : Values.Max();
+    public float Scale;                                 // drawn as if it went this high at least: little stays little
 }
 
 public readonly record struct Span(float From, float To, string Fault = "");       // Fault: drawn red, with this at it
@@ -58,8 +59,16 @@ public static class Moments
         var chosen = new List<Pick>();
         var apart = course.Length / (count * 1.8f);
         foreach (var pick in course.Picks.OrderByDescending(p => p.Weight).ThenBy(p => p.Time))
+        {
+            // At a nameless one, the start or the end: its name goes there.
+            if (chosen.FindIndex(c => c.Label.Length == 0 && MathF.Abs(c.Time - pick.Time) < apart * 0.3f) is >= 0 and var there && pick.Label.Length > 0)
+            {
+                chosen[there] = chosen[there] with { Label = pick.Label };
+                continue;
+            }
             if (chosen.Count < count && chosen.All(c => MathF.Abs(c.Time - pick.Time) >= apart && !(course.Loop && MathF.Abs(MathF.Abs(c.Time - pick.Time) - course.Length) < apart)))
                 chosen.Add(pick);
+        }
         if (chosen.Count == 0) chosen.Add(new Pick(0f, "", 0f));
         while (chosen.Count < count)
         {

@@ -1,0 +1,384 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  A clip on a character as a source: posed by the engine's own code, measured at every baked frame
+//  from its joints and its soles. Measured is
+//
+//      feet    when each stands (its sole on the ground and not rising) and how far it slides there,
+//              less what the game moves the ground by (root_speed; none given and the feet of a loop go
+//              steadily: their own speed, and a turn they go round by)
+//      speeds  hips over the ground, hands against the hips
+//      stance  Stance.cs
+//
+//  Feet are found by name, any number of them; the rest needs a person's joints and is left out where
+//  they are missing.
+//
+
+using System.Numerics;
+using MeshConvert.AutoRig;
+using SixLabors.ImageSharp.PixelFormats;
+
+namespace NoZ.Art;
+
+public sealed class Motion : ISource
+{
+    private const float Touch = 0.012f, Lift = 0.12f, Patch = 0.25f, Shortest = 0.08f;      // on the ground: of the height, of it a second, of the flat sole, seconds
+    public const float SlideFault = 0.03f;              // metres in one stand: seen as a slide
+    private static readonly Rgba32 LeftInk = new(0x5A, 0xB4, 0xFF), RightInk = new(0xFF, 0xA0, 0x3C), BodyInk = new(0xF4, 0xF4, 0xF4), HeadInk = new(0xF0, 0xE0, 0x50), OtherInk = new(0x80, 0xE0, 0xA0);
+
+    public sealed record Stand(float From, float To, float Slide);
+
+    public sealed class Foot(string name, int joint, int side)
+    {
+        public readonly string Name = name;
+        public readonly int Joint = joint, Side = side;     // left +1, right -1, neither 0
+        public int[] Sole = [];
+        public List<Stand> Stands = [];
+        public float Worst => Stands.Count == 0 ? 0f : Stands.Max(s => s.Slide);
+    }
+
+    public readonly Model Model;
+    public readonly Take Take;
+    public string Name { get; }
+    public string Note = "";
+    public float Yaw => Model.Yaw;
+    public Course Course { get; } = new();
+
+    public readonly int Count;                          // baked frames
+    public readonly float Step, Height, Ground;         // seconds between them; metres
+    public readonly Vector3[][] At;                     // [frame][joint], metres
+    public readonly Vector3 Belt;                       // the ground under a clip played in place, metres a second
+    public readonly bool Guessed;                       // ... taken from the feet: the clip names no speed
+    public readonly bool Still, Calm, Travels;         // nothing moves; hardly anything does (a breath); it goes somewhere
+    public readonly Foot[] Feet;
+    public readonly Stance? Stance;
+
+    // What its pictures show.
+    public bool Props = true, Alone;
+    public Choice? Close;
+    private readonly HashSet<float> _traced = [];       // moments with the paths over them
+
+    private readonly Matrix4x4[][] _skins;
+    private readonly Dictionary<string, int> _joints = new(StringComparer.Ordinal);
+
+    public Motion(Model model, Take take, string name)
+    {
+        (Model, Take, Name) = (model, take, name);
+        var mesh = take.Mesh;
+        var clip = take.Clip;
+        (Count, Step) = (clip.FrameCount, 1f / clip.SampleRate);
+        for (var j = 0; j < mesh.JointCount; j++) _joints.TryAdd(ClipNames.Canonical(mesh.JointNames[j]), j);
+
+        At = new Vector3[Count][];
+        _skins = new Matrix4x4[Count][];
+        var (pose, offsets) = (new JointPose[mesh.JointCount], new JointPose[mesh.JointCount]);
+        var world = new Matrix4x4[mesh.JointCount];
+        for (var f = 0; f < Count; f++)
+        {
+            take.Sample(f * Step, pose, offsets);
+            mesh.ComputeSkin(pose, world, _skins[f] = new Matrix4x4[mesh.JointCount]);
+            At[f] = [.. world.Select(m => m.Translation)];
+        }
+        mesh.ComputeSkin(mesh.RestPose, world, new Matrix4x4[mesh.JointCount]);
+        var rest = world.Select(m => m.Translation).ToArray();
+
+        var box = Box.Empty;
+        foreach (ref readonly var v in mesh.Vertices.AsSpan()) box = box.With(v.Position);
+        Height = MathF.Max(box.Size.Y, 1e-3f);
+        Feet = FeetOf(mesh);
+        Ground = Feet.Length == 0 ? box.Min.Y : Feet.Min(f => f.Sole.Min(v => mesh.Vertices[v].Position.Y));
+
+        var most = 0f;
+        foreach (var at in At) for (var j = 0; j < at.Length; j++) most = MathF.Max(most, Vector3.Distance(at[j], At[0][j]));
+        (Still, Calm) = (most < 0.008f * Height, most < 0.08f * Height);
+        var hips = Hips;
+        var travel = At.Max(at => Flat(at[hips] - At[0][hips]).Length());
+        Travels = travel > 0.6f * Height;
+
+        (Belt, Guessed) = Stood(mesh, travel);
+        Stance = Stance.Of(this, rest);
+        Chart(hips);
+    }
+
+    public static Motion Of(Studio studio, Model model, string clip, Args args, string? name = null)
+    {
+        var take = Clips.Find(studio, model, clip, args.From, out var note);
+        return new Motion(model, take, name ?? clip)
+        {
+            Note = note, Props = !args.Has("props") || args.Flag("props"), Alone = args.Flag("alone"),
+            Close = args.Text("close") is { Length: > 0 } close ? new Choice(model.Source, close, model.Props) : null,
+        };
+    }
+
+    // Where a loop's end is not its start: a joint that jumps there further than it goes anywhere in a frame.
+    public string? Seam
+    {
+        get
+        {
+            if (!Course.Loop || Count < 3) return null;
+            var (worst, jump) = (-1, 0f);
+            var gone = Flat(At[^1][Hips] - At[0][Hips]);
+            for (var j = 0; j < At[0].Length; j++)
+            {
+                var most = 0f;
+                for (var f = 1; f < Count; f++) most = MathF.Max(most, Vector3.Distance(At[f][j], At[f - 1][j]));
+                var gap = Vector3.Distance(At[0][j] + gone, At[^1][j]);
+                if (gap > most && gap > 0.006f * Height && gap > jump) (worst, jump) = (j, gap);
+            }
+            return worst < 0 ? null : FormattableString.Invariant($"{Take.Mesh.JointNames[worst]} jumps {jump * 100f:0.#} cm");
+        }
+    }
+
+    public int Hips => Math.Max(Joint("hips"), 0);
+    public int Joint(string canonical) => _joints.GetValueOrDefault(canonical, -1);
+    public static Vector3 Flat(Vector3 v) => new(v.X, 0f, v.Z);
+
+    // ---- feet ----
+
+    private Foot[] FeetOf(SkinnedMesh mesh)
+    {
+        static bool Is(string name) => name.Contains("foot", StringComparison.Ordinal) || name.Contains("paw", StringComparison.Ordinal) || name.Contains("hoof", StringComparison.Ordinal);
+        var foot = new int[mesh.JointCount];
+        Array.Fill(foot, -1);
+        var feet = new List<Foot>();
+        for (var j = 0; j < foot.Length; j++)
+        {
+            var name = ClipNames.Canonical(mesh.JointNames[j]);
+            if (mesh.Parents[j] is >= 0 and var parent && foot[parent] >= 0) foot[j] = foot[parent];
+            else if (Is(name) && !name.Contains('/'))
+            {
+                foot[j] = feet.Count;
+                var side = name.Contains("left", StringComparison.Ordinal) ? 1 : name.Contains("right", StringComparison.Ordinal) ? -1 : 0;
+                feet.Add(new Foot(name is "leftfoot" ? "L foot" : name is "rightfoot" ? "R foot" : mesh.JointNames[j][(mesh.JointNames[j].LastIndexOf(':') + 1)..], j, side));
+            }
+        }
+        var soles = feet.Select(_ => new List<int>()).ToArray();
+        for (var i = 0; i < mesh.Vertices.Length; i++)
+        {
+            ref readonly var v = ref mesh.Vertices[i];
+            var (joint, most) = (-1, 0f);
+            for (var k = 0; k < 4; k++) if (v.Weights[k] > most) (joint, most) = (v.GetJoint(k), v.Weights[k]);
+            if (joint >= 0 && foot[joint] >= 0) soles[foot[joint]].Add(i);
+        }
+        for (var i = 0; i < feet.Count; i++)
+        {
+            // Only what is near the ground at rest: the ankle's vertices tell nothing, each place once.
+            var low = soles[i].Count == 0 ? 0f : soles[i].Min(v => mesh.Vertices[v].Position.Y);
+            feet[i].Sole = [.. soles[i].Where(v => mesh.Vertices[v].Position.Y - low < 0.03f * Height).DistinctBy(v => mesh.Vertices[v].Position)];
+        }
+        // As a person's or an animal's: not a control bone, nor a foot kept in the air.
+        return [.. feet.Where(f => f.Sole.Length >= 3)];
+    }
+
+    private readonly record struct Pace(bool On, Vector3 A, Vector3 B);
+
+    private (Vector3 Belt, bool Guessed) Stood(SkinnedMesh mesh, float travel)
+    {
+        var paces = new Pace[Feet.Length][];
+        for (var i = 0; i < Feet.Length; i++)
+        {
+            var sole = Feet[i].Sole;
+            var places = new Vector3[Count][];
+            for (var f = 0; f < Count; f++)
+            {
+                places[f] = new Vector3[sole.Length];
+                for (var k = 0; k < sole.Length; k++)
+                {
+                    ref readonly var v = ref mesh.Vertices[sole[k]];
+                    places[f][k] = SkinnedMesh.SkinPosition(v.Position, v.Joint0, v.Joint1, v.Joint2, v.Joint3, v.Weights, _skins[f]);
+                }
+            }
+            var need = Math.Max(3, (int)MathF.Ceiling(Patch * sole.Count(v => mesh.Vertices[v].Position.Y - Ground <= Touch * Height)));
+            paces[i] = new Pace[Math.Max(Count - 1, 0)];
+            for (var f = 0; f + 1 < Count; f++)
+            {
+                var (a, b, on) = (Vector3.Zero, Vector3.Zero, 0);
+                for (var k = 0; k < sole.Length; k++)
+                {
+                    var (p, q) = (places[f][k], places[f + 1][k]);
+                    if (p.Y - Ground > Touch * Height || q.Y - Ground > Touch * Height || MathF.Abs(q.Y - p.Y) > Lift * Height * Step) continue;
+                    (a, b, on) = (a + Flat(p), b + Flat(q), on + 1);
+                }
+                if (on >= need) paces[i][f] = new Pace(true, a / on, b / on);
+            }
+        }
+
+        // What moves under the feet of a clip played in place.
+        var (sum, count) = (Vector3.Zero, 0);
+        foreach (var pace in paces.SelectMany(p => p)) if (pace.On) (sum, count) = (sum + pace.B - pace.A, count + 1);
+        var speed = MathF.Abs(Take.Clip.RootSpeed);
+        var steady = count == 0 ? Vector3.Zero : sum / (count * Step);
+        var guessed = speed < 0.02f * Height && Take.Clip.Loop && travel < 0.3f * Height && steady.Length() > 0.25f * Height;
+        var belt = guessed ? steady : speed > 0.02f * Height && steady.Length() > 1e-4f ? Vector3.Normalize(steady) * speed : Vector3.Zero;
+        var turn = Round(paces, belt);
+        for (var i = 0; i < Feet.Length; i++)
+            for (var f = 0; f < paces[i].Length; f++)
+            {
+                if (!paces[i][f].On) continue;
+                var (from, net, slid) = (f, Vector3.Zero, 0f);
+                for (; f < paces[i].Length && paces[i][f].On; f++)
+                {
+                    net += paces[i][f].B - Vector3.Transform(paces[i][f].A, turn) - belt * Step;
+                    slid = MathF.Max(slid, net.Length());
+                }
+                if ((f - from) * Step >= Shortest) Feet[i].Stands.Add(new Stand(from * Step, f * Step, slid));
+            }
+        return (belt, guessed);
+    }
+
+    // A clip the game turns him in: its standing feet go round his middle, by the same angle each frame.
+    private Matrix4x4 Round(Pace[][] paces, Vector3 belt)
+    {
+        var (angle, weight, straight) = (0f, 0f, 0f);
+        foreach (var p in paces.SelectMany(p => p).Where(p => p.On))
+        {
+            var b = p.B - belt * Step;
+            var r = p.A.LengthSquared();
+            if (r < 1e-8f) continue;
+            angle += MathF.Atan2(p.A.Z * b.X - p.A.X * b.Z, p.A.X * b.X + p.A.Z * b.Z) * r;
+            weight += r;
+            straight += (b - p.A).Length();
+        }
+        if (weight <= 0f) return Matrix4x4.Identity;
+        angle /= weight;
+        var turn = Matrix4x4.CreateRotationY(angle);
+        var left = paces.SelectMany(p => p).Where(p => p.On).Sum(p => (p.B - belt * Step - Vector3.Transform(p.A, turn)).Length());
+        return MathF.Abs(angle) * (Count - 1) >= 20f * MathF.PI / 180f && left < 0.5f * straight ? turn : Matrix4x4.Identity;
+    }
+
+    // ---- its course ----
+
+    private float[] Speeds(Func<int, Vector3> place)
+    {
+        var speeds = new float[Count];
+        for (var f = 0; f < Count; f++)
+        {
+            var (a, b) = (Math.Max(f - 1, 0), Math.Min(f + 1, Count - 1));
+            if (b > a) speeds[f] = Vector3.Distance(place(a), place(b)) / ((b - a) * Step);
+        }
+        return speeds;
+    }
+
+    private void Chart(int hips)
+    {
+        var course = Course;
+        (course.Length, course.Rate, course.Loop) = (Take.Clip.Duration, Take.Fps, Take.Clip.Loop);
+        course.Marks = [.. Take.Clip.Markers.Select(m => (m.Time, m.Name))];
+        foreach (var foot in Feet)
+            course.Bars.Add(new Bar(foot.Name, foot.Side > 0 ? LeftInk : foot.Side < 0 ? RightInk : OtherInk,
+                [.. foot.Stands.Select(s => new Span(s.From, s.To, s.Slide > SlideFault ? FormattableString.Invariant($"slides {s.Slide * 100f:0} cm") : ""))]));
+        if (Still) return;
+
+        void Add(float weight, int frame, string label) => course.Picks.Add(new Pick(frame * Step, label, weight));
+        course.Picks.Add(new Pick(0f, "", Pick.Always));
+        if (!course.Loop) course.Picks.Add(new Pick(course.Length, "", Pick.Always));
+        foreach (var (time, name) in course.Marks) course.Picks.Add(new Pick(time, name, 90f));
+
+        var over = Speeds(f => At[f][hips]);
+        course.Tracks.Add(new Track("hips", BodyInk, over, " m/s") { Scale = Height });
+        var peaks = new List<(int Frame, float Speed, string Name)>();
+        foreach (var (joint, name, ink) in new[] { ("lefthand", "L hand", LeftInk), ("righthand", "R hand", RightInk) })
+            if (Joint(joint) is >= 0 and var hand)
+            {
+                var speeds = Speeds(f => At[f][hand] - At[f][hips]);
+                course.Tracks.Add(new Track(name, ink, speeds, " m/s") { Scale = Height });
+                var peak = Array.IndexOf(speeds, speeds.Max());
+                peaks.Add((peak, speeds[peak], name));
+            }
+        foreach (var (frame, speed, name) in peaks)
+            if (speed > 1.2f * Height && speed > 0.65f * peaks.Max(p => p.Speed)) Add(70f + speed / Height, frame, name + " fast");
+        foreach (var foot in Feet)
+            foreach (var (stand, i) in foot.Stands.Select((s, i) => (s, i)))
+                if (stand.From > 0f) Add(80f - i, (int)MathF.Round(stand.From / Step), foot.Name.Replace(" foot", "") + " down");
+        var heights = At.Select(at => at[hips].Y).ToArray();
+        var (low, high) = (Array.IndexOf(heights, heights.Min()), Array.IndexOf(heights, heights.Max()));
+        if (heights[high] - heights[low] > 0.025f * Height)
+        {
+            Add(68f, low, "lowest");
+            Add(66f, high, "highest");
+        }
+        if (Stance != null && (course.Loop || Travels))
+            foreach (var frame in Stance.Passing) Add(60f, frame, "passing");
+    }
+
+    // ---- its pictures ----
+
+    // How many moments a sheet of it has: none more than one when nothing moves, fewer where he takes
+    // much room.
+    public Pick[] Choose(int most = 8)
+    {
+        if (Still || Count < 2) return [new Pick(0f, "", 0f)];
+        if (Calm) most = Math.Min(most, 3);
+        var (reach, tall) = (0f, 0.5f * Height);
+        for (var f = 0; f < Count; f += Math.Max(Count / 12, 1))
+        {
+            var box = Box.Empty;
+            foreach (var p in At[f]) box = box.With(p - (Travels ? Along(f * Step) : default));
+            (reach, tall) = (MathF.Max(reach, box.Size.Z), MathF.Max(tall, box.Size.Y));
+        }
+        return Trace(Moments.Choose(Course, Math.Clamp((int)(Sheet.Side / 380f * tall / MathF.Max(reach * 1.2f, 0.2f * tall)), Math.Min(6, most), most)));
+    }
+
+    // The paths go over the first and the last.
+    public Pick[] Trace(Pick[] picks)
+    {
+        if (!Still && picks.Length > 0) _traced.UnionWith([picks[0].Time, picks[^1].Time]);
+        return picks;
+    }
+
+    private Vector3 Along(float time) => Flat(Place(time, Hips) - At[0][Hips]);
+
+    private Vector3 Place(float time, int joint)
+    {
+        var f = Math.Clamp(time / Step, 0f, Count - 1);
+        var from = (int)f;
+        return Vector3.Lerp(At[from][joint], At[Math.Min(from + 1, Count - 1)][joint], f - from);
+    }
+
+    private Moment Picture(float time, string label)
+    {
+        var surfaces = Model.Pose(Take, time, Props);
+        var points = Close == null ? Stage.PointsOf(surfaces) : Stage.PointsOf(surfaces, Close);
+        if (Close != null && Alone) surfaces = Stage.Only(surfaces, Close);
+        var shift = Travels ? Along(time) : default;
+        if (Close == null) surfaces.Add(Floor(shift, Belt * time));
+        return new Moment(label, surfaces, points) { Shift = shift, Paths = Close == null && _traced.Contains(time) ? Paths() : [] };
+    }
+
+    Moment ISource.At(float time, string label) => Picture(time, label);
+
+    private Path3D[] Paths()
+    {
+        var every = Math.Max(Count / 60, 1);
+        var paths = new List<Path3D>();
+        void Add(int joint, Rgba32 ink) { if (joint >= 0) paths.Add(new Path3D([.. Enumerable.Range(0, Count).Where(f => f % every == 0 || f == Count - 1).Select(f => At[f][joint])], ink)); }
+        foreach (var foot in Feet) Add(foot.Joint, foot.Side > 0 ? LeftInk : foot.Side < 0 ? RightInk : OtherInk);
+        Add(Joint("hips"), BodyInk);
+        Add(Joint("head"), HeadInk);
+        Add(Joint("lefthand"), LeftInk);
+        Add(Joint("righthand"), RightInk);
+        return [.. paths];
+    }
+
+    // Lines on the ground, the same ones at every moment: what stands stays on them, also in a clip played in place.
+    public float Grid => new[] { 0.1f, 0.25f, 0.5f, 1f, 2f, 5f }.MinBy(g => MathF.Abs(MathF.Log(g / (0.5f * Height))));
+
+    private Surface Floor(Vector3 middle, Vector3 moved)
+    {
+        var (vertices, indices) = (new List<MeshVertex3D>(), new List<uint>());
+        var (grid, half, reach) = (Grid, 0.004f * Height, 1.3f * Height);
+        var paint = new Vector4(0.13f, 0.14f, 0.16f, 1f);
+        void Line(Vector3 a, Vector3 b, Vector3 aside)
+        {
+            var first = (uint)vertices.Count;
+            foreach (var p in new[] { a - aside, a + aside, b + aside, b - aside }) vertices.Add(new MeshVertex3D(p, Vector3.UnitY, new Vector4(1, 0, 0, 1), default, paint));
+            foreach (var i in new uint[] { 0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2 }) indices.Add(first + i);
+        }
+        var y = Ground - 0.002f * Height;
+        for (var k = MathF.Ceiling((middle.X - reach - moved.X) / grid) * grid + moved.X; k <= middle.X + reach; k += grid)
+            Line(new Vector3(k, y, middle.Z - reach), new Vector3(k, y, middle.Z + reach), new Vector3(half, 0f, 0f));
+        for (var k = MathF.Ceiling((middle.Z - reach - moved.Z) / grid) * grid + moved.Z; k <= middle.Z + reach; k += grid)
+            Line(new Vector3(middle.X - reach, y, k), new Vector3(middle.X + reach, y, k), new Vector3(0f, 0f, half));
+        return new Surface("floor", [.. vertices], [.. indices], "", null);
+    }
+}

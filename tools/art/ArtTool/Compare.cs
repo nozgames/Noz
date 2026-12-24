@@ -12,10 +12,10 @@ namespace NoZ.Art;
 public static class Compare
 {
     public static readonly Call Call = new("compare",
-        "What changed in a mesh since a git revision (default HEAD: everything not committed yet, the user's edits too), or against another file: in words (vertices, faces, parts, colours, shading, size), and before and after from the same views, side by side (with `clip` two films in step), the changed faces in magenta, and close on a change that is small.",
+        "What changed in a mesh since a git revision (default HEAD: everything not committed yet, the user's edits too), or against another file: in words (vertices, faces, parts, colours, shading, size), and before and after from the same views, side by side, the changed faces in magenta, and close on a change that is small. With `clip` the motion: two versions of it, or two clips, in step, and what is different in words (longer, wider, lower, faster, where).",
         [
             new("mesh", ParamKind.Text, "the mesh as it is now, by name or file (or `name@revision`)", Main: true, Needed: true),
-            new("with", ParamKind.Text, "a git revision (HEAD, HEAD~3, a hash), `file` (as on disk, under unsaved edits), or another mesh's name or file. Default HEAD"),
+            new("with", ParamKind.Text, "a git revision (HEAD, HEAD~3, a hash), `file` (as on disk, under unsaved edits), or another mesh's name or file; with `clip` also another clip, named as there. Default HEAD"),
             .. Stage.Params,
             new("words", ParamKind.Flag, "no picture"),
         ], Run);
@@ -24,16 +24,19 @@ public static class Compare
     {
         var name = args.Text("mesh")!;
         var after = studio.Model(name, args.From);
+        if (args.List("clip") is { Length: > 0 } clips) return clips.Length == 1 ? Moving(studio, name, after, clips[0], args) : throw new ArtException("compare takes one clip; the other is `with`");
         var with = args.Text("with") is { Length: > 0 } given ? given : "HEAD";
         var (before, against) = Before(studio, after, with, args);
         var difference = new Difference(before.Source, after.Source);
         var answer = new Answer();
         if (!difference.Any)
         {
-            answer.Text = $"{name}: no difference to {against}" + Last(after.File);
+            var moved = ClipsChanged(after, with);
+            answer.Text = $"{name}: no difference to {against}" + (moved.Length > 0 ? $" but in its clips: {Look.Few(moved)} (clip={moved[0]} shows one)" : Last(after.File));
             return answer;
         }
         answer.Text = $"{name} against {against}:\n- " + string.Join("\n- ", difference.Lines);
+        if (ClipsChanged(after, with) is { Length: > 0 } changed) answer.Text += $"\n- clips changed: {Look.Few(changed)} (clip={changed[0]} shows one)";
         if (!args.Flag("words")) answer.Pictures.Add(studio.Sheet(Rows(before, after, difference, args), $"{after.Name}_compare", args));
         return answer;
     }
@@ -42,10 +45,74 @@ public static class Compare
     {
         // Another mesh, when it names one; a revision otherwise.
         if (with.Contains(".mesh", StringComparison.OrdinalIgnoreCase) || with.Contains('@') || studio.Game.Source(with, ".mesh") != null) return (studio.Model(with, args.From), with);
-        var text = Studio.TextAt(after.File, with);
-        if (with == "file") return (studio.Made(after.File, text), "the file");
-        var (code, line, _) = Studio.Git(Path.GetDirectoryName(after.File)!, "log", "-1", "--date=short", "--format=%h of %ad, \"%s\"", with, "--", Path.GetFileName(after.File));
-        return (studio.Made(after.File, text), code == 0 && line.Trim().Length > 0 ? $"{with} (last changed in {line.Trim()})" : with);
+        var old = studio.At(after.File, with);
+        if (with == "file") return (old, "the file");
+        return (old, Named(after.File, with));
+    }
+
+    private static string Named(string file, string with)
+    {
+        var (code, line, _) = Studio.Git(Path.GetDirectoryName(file)!, "log", "-1", "--date=short", "--format=%h of %ad, \"%s\"", with, "--", Path.GetFileName(file));
+        return code == 0 && line.Trim().Length > 0 ? $"{with} (last changed in {line.Trim()})" : with;
+    }
+
+    // Its clips whose files are not as they were at a revision.
+    private static string[] ClipsChanged(Model mesh, string with)
+    {
+        if (mesh.Source.Clips.Count == 0 || with == "file" || with.StartsWith('-')) return [];
+        var folder = Path.GetDirectoryName(mesh.File)!;
+        var (code, text, _) = Studio.Git(folder, "diff", "--name-only", "--relative", with, "--", ".");
+        if (code != 0) return [];
+        var files = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(f => Path.GetFullPath(Path.Combine(folder, f))).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. mesh.Source.Clips.Where(c => mesh.Source.ClipFiles(c).Any(f => files.Contains(Path.GetFullPath(f)))).Select(c => c.Name)];
+    }
+
+    // ---- in a clip ----
+
+    private static Answer Moving(Studio studio, string name, Model after, string clip, Args args)
+    {
+        var now = Motion.Of(studio, after, clip, args);
+        var with = args.Text("with") is { Length: > 0 } given ? given : "HEAD";
+        var (then, against, mesh) = Then(studio, after, clip, with, args);
+        var lines = MotionWords.Changes(then, now);
+        if (mesh is { Any: true }) lines.AddRange(mesh.Lines.Select(l => "the mesh: " + l));
+        var answer = new Answer { Text = lines.Count == 0 ? $"{name} {clip}: no difference to {against}" : $"{name} {clip} against {against}:\n- " + string.Join("\n- ", lines) };
+        if (then.Note.Length > 0) answer.Text += $"\n({with}: {then.Note})";
+        if (lines.Count == 0 || args.Flag("words")) return answer;
+
+        var picks = Stage.Frames(now, args) ?? now.Choose(6);
+        // Nothing moves in the later one: the earlier one says when to look.
+        if (picks.Length == 1 && !args.Has("frame") && !then.Still) picks = [.. then.Choose(6).Select(p => p with { Time = Moments.InStep(then.Course, now.Course, p.Time) })];
+        now.Trace(picks);
+        var same = then.Trace([.. picks.Select(p => p with { Time = Moments.InStep(now.Course, then.Course, p.Time) })]);
+        var lanes = new[] { Stage.LaneOf(then, "before", same), Stage.LaneOf(now, "after", picks) };
+        string[] words = [MotionWords.Line(now, then) + " (in brackets: before)"];
+        var stage = new Stage { Lanes = lanes, Views = Look.ViewsOf(args), Clay = args.Flag("clay"), Height = Stage.HeightOf(args, 760), Below = Timeline.HighOf([then.Course, now.Course], words) };
+        answer.Pictures.Add(studio.Sheet(stage.Rows(), $"{after.Name}_compare", args, width => Timeline.Draw([("before", then.Course, Look.Times(same)), ("after", now.Course, Look.Times(picks))], width, words)));
+        return answer;
+    }
+
+    // Another clip on this mesh, the same clip on another mesh, or both as they were at a revision.
+    private static (Motion Then, string Name, Difference? Mesh) Then(Studio studio, Model after, string clip, string with, Args args)
+    {
+        if (after.Listed(with) != null || Clips.IsFile(with) || with.Contains(':')) return (Motion.Of(studio, after, with, args), with, null);
+        if (with.Contains(".mesh", StringComparison.OrdinalIgnoreCase) || with.Contains('@') || studio.Game.Source(with, ".mesh") != null) return (Motion.Of(studio, studio.Model(with, args.From), clip, args), $"{with}'s", null);
+        // A file by its path is a version of itself.
+        if (!Clips.IsFile(clip))
+        {
+            try
+            {
+                var before = studio.At(after.File, with);
+                return (Motion.Of(studio, before, clip, args), after.Listed(clip) is { } listed && with != "file" ? Named(after.Source.ClipPath(listed), with) : with, new Difference(before.Source, after.Source));
+            }
+            catch (ArtException e) when (after.Listed(clip) != null && !e.Message.StartsWith('`'))
+            {
+                // The mesh of then can not be read here (a prop it held is gone): its clip on today's.
+                return (Motion.Of(studio, after, $"{clip}@{with}", args), $"{with}, on today's mesh", null);
+            }
+        }
+        var path = new[] { args.From, studio.Game.Root }.Select(f => Path.GetFullPath(Path.Combine(f, clip))).FirstOrDefault(File.Exists) ?? throw new ArtException($"no clip file `{clip}`");
+        return (Motion.Of(studio, after, studio.Kept(path, Studio.TextAt(path, with)), args), with, null);
     }
 
     // Where to look next when nothing is different.
@@ -58,24 +125,22 @@ public static class Compare
 
     public static List<List<Cell>> Rows(Model before, Model after, Difference difference, Args args, string[]? views = null)
     {
-        var frames = Stage.Frames(after, args, 6);
-        var now = Stage.LaneOf(after, "after", args, frames);
+        var now = Stage.LaneOf(after, "after", args);
         Lane old;
-        try { old = Stage.LaneOf(before, "before", args, frames); }
+        try { old = Stage.LaneOf(before, "before", args); }
         catch (ArtException) when (args.Text("close") is { Length: > 0 })
         {
             // What only the later one has: the same place without it.
-            old = new Lane("before", before.Yaw, [.. now.Moments.Select((m, i) => m with { Surfaces = before.Pose(args.Text("clip"), frames?[i] ?? 0f) })]);
+            old = new Lane("before", before.Yaw, [now.Moments[0] with { Surfaces = before.Pose() }]);
         }
         var close = args.Text("close") is { Length: > 0 };
-        var film = now.Moments.Length > 1;
         var stage = new Stage
         {
             Lanes = [old, now], Clay = args.Flag("clay"), Height = Stage.HeightOf(args, 760),
-            Views = Stage.ViewsOf(args, views ?? (film ? ["front34"] : after.Rigged ? ["front34", "front", "right", "back34"] : ["front34", "back34"])),
+            Views = Stage.ViewsOf(args, views ?? (after.Rigged ? ["front34", "front", "right", "back34"] : ["front34", "back34"])),
         };
         var share = difference.Changed.Count(c => c) / (float)Math.Max(difference.Changed.Length, 1);
-        if (!film && share is > 0f and < 0.7f) Changes(stage, old, now, difference.Changed, close);
+        if (share is > 0f and < 0.7f) Changes(stage, old, now, difference.Changed, close);
         return stage.Rows();
     }
 

@@ -1,0 +1,221 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  Clips on a figure of boxes with a person's bones: what is measured, which moments are chosen, which
+//  clip a name means and what is said to be different. Its clips are written here, key by key.
+//
+
+using System.Numerics;
+using System.Text;
+using NoZ;
+using NoZ.Art;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
+using Xunit;
+
+namespace ArtTool.Tests;
+
+public sealed class MotionTests : IClassFixture<TestGame>
+{
+    private readonly TestGame _game;
+
+    // Joint, parent, head. Every one rests turned as the world is, so an angle in a clip is about the world's axes.
+    private static readonly (string Name, string? Parent, Vector3 Head)[] Bones =
+    [
+        ("Hips", null, new(0, 1, 0)), ("Spine", "Hips", new(0, 1.1f, 0)), ("Spine1", "Spine", new(0, 1.2f, 0)), ("Spine2", "Spine1", new(0, 1.3f, 0)), ("Neck", "Spine2", new(0, 1.5f, 0)), ("Head", "Neck", new(0, 1.6f, 0)),
+        ("LeftArm", "Spine2", new(0.2f, 1.45f, 0)), ("LeftForeArm", "LeftArm", new(0.2f, 1.2f, 0)), ("LeftHand", "LeftForeArm", new(0.2f, 0.95f, 0)),
+        ("RightArm", "Spine2", new(-0.2f, 1.45f, 0)), ("RightForeArm", "RightArm", new(-0.2f, 1.2f, 0)), ("RightHand", "RightForeArm", new(-0.2f, 0.95f, 0)),
+        ("LeftUpLeg", "Hips", new(0.1f, 0.95f, 0)), ("LeftLeg", "LeftUpLeg", new(0.1f, 0.5f, 0)), ("LeftFoot", "LeftLeg", new(0.1f, 0.05f, 0)),
+        ("RightUpLeg", "Hips", new(-0.1f, 0.95f, 0)), ("RightLeg", "RightUpLeg", new(-0.1f, 0.5f, 0)), ("RightFoot", "RightLeg", new(-0.1f, 0.05f, 0)),
+    ];
+
+    private static readonly int[][] Sides = [[0, 1, 2, 3], [7, 6, 5, 4], [4, 5, 1, 0], [3, 2, 6, 7], [1, 5, 6, 2], [4, 0, 3, 7]];
+
+    private static string Figure(string clips, float size = 1f, string rot = "")
+    {
+        var text = new StringBuilder("version 1\npalette paint\nbones {\n");
+        foreach (var (name, parent, head) in Bones)
+            text.Append(FormattableString.Invariant($"    bone {name}{(parent == null ? "" : " parent=" + parent)} {{ head {head.X * size} {head.Y * size} {head.Z * size}{rot}; length 0.1 }}\n"));
+        text.Append("}\nclips {\n" + clips + "}\nvertices {\n");
+        foreach (var (name, _, head) in Bones)
+        {
+            // A foot reaches down to the floor and ahead.
+            var foot = name.EndsWith("Foot", StringComparison.Ordinal);
+            var (low, high) = foot ? (new Vector3(-0.04f, -0.05f, -0.05f), new Vector3(0.04f, 0.05f, 0.15f)) : (new Vector3(-0.04f), new Vector3(0.04f));
+            foreach (var z in new[] { high.Z, low.Z })
+                foreach (var (x, y) in new[] { (low.X, low.Y), (high.X, low.Y), (high.X, high.Y), (low.X, high.Y) })
+                    text.Append(FormattableString.Invariant($"    v {(head.X + x) * size} {(head.Y + y) * size} {(head.Z + z) * size} {{ w {name} 1 }}\n"));
+        }
+        text.Append("}\nfaces part=figure {\n");
+        for (var box = 0; box < Bones.Length; box++)
+            foreach (var side in Sides) text.Append($"    f {string.Join(' ', side.Select(v => v + box * 8))} gradient={(Bones[box].Name == "Head" ? "red" : "green")}\n");
+        return text.Append("}\n").ToString();
+    }
+
+    private static string Clip(string header, params (string Bone, string Keys)[] bones) =>
+        $"version 1\nanim {header}\n" + string.Concat(bones.Select(b => $"bone {b.Bone} {{\n" + string.Concat(b.Keys.Split(';').Select(k => $"    {k.Trim()}\n")) + "}\n"));
+
+    private const string Listed = "    clip stand \"doll/stand.anim\"\n    clip wide \"doll/wide.anim\"\n    clip belt \"doll/belt.anim\"\n    clip wave \"doll/wave.anim\"\n    clip go \"doll/go.anim\"\n";
+
+    public MotionTests(TestGame game)
+    {
+        _game = game;
+        if (File.Exists(Path.Combine(game.Root, "assets/doll.mesh"))) return;
+        game.Write("assets/doll.mesh", Figure(Listed));
+        game.Write("assets/doll/stand.anim", Clip("fps=30 end=30 loop=#true", ("Hips", "t 0 0 0 0")));
+        // Legs out by 20 degrees, a bow of 25.
+        game.Write("assets/doll/wide.anim", Clip("fps=30 end=30 loop=#true", ("LeftUpLeg", "r 0 0 0 20"), ("RightUpLeg", "r 0 0 0 -20"), ("Spine", "r 0 25 0 0")));
+        // Both feet stand and go back under him by 0.6 m in the second: a clip in place that says it goes 0.6 m/s.
+        const string back = "r 0 0 0 0";
+        game.Write("assets/doll/belt.anim", Clip("fps=30 end=10 root_speed=0.6", ("Hips", "t 0 0 0 0; t 10 0 0 -0.2"), ("Spine", back)));
+        // The right hand goes up fast at the end of a rest; a marker where it is at its top. At 24 frames, not the asset's 30.
+        game.Write("assets/doll/wave.anim", Clip("fps=24 end=24", ("RightArm", "r 0 0 0 0; r 8 0 0 0; r 12 -150 0 0; r 24 -150 0 0")).Replace("bone", "markers {\n    marker top 12\n}\nbone", StringComparison.Ordinal));
+        game.Write("assets/doll/go.anim", Clip("fps=30 end=30", ("Hips", "t 0 0 0 0; t 30 0 0 3")));
+        game.Git("add", ".");
+        game.Git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "a doll");
+    }
+
+    private Motion Motion(string clip, string mesh = "doll") => NoZ.Art.Motion.Of(_game.Studio, _game.Studio.Model(mesh, _game.Root), clip, new Args([], _game.Root));
+    private static float Value(Motion motion, string name) => MotionWords.Figures(motion).First(f => f.Name == name).Value;
+
+    [Fact]
+    public void A_stance_is_told_in_numbers()
+    {
+        var stand = Motion("stand");
+        Assert.True(stand.Still);
+        Assert.Equal(20f, Value(stand, "feet apart"), 1);
+        Assert.Equal(0f, Value(stand, "knees bent"), 1);
+        Assert.Equal(100f, Value(stand, "hips high"), 1);
+        Assert.Equal(0f, Value(stand, "leans"), 1);
+        Assert.Single(stand.Choose());
+
+        var wide = Motion("wide");
+        Assert.Equal(20f + 2f * 90f * MathF.Sin(20f * MathF.PI / 180f), Value(wide, "feet apart"), 0);
+        Assert.True(Value(wide, "leans") > 15f);
+        var unlike = MotionWords.Unlike(wide, stand);
+        Assert.Contains(unlike, l => l.StartsWith("the feet are wider apart", StringComparison.Ordinal));
+        Assert.Contains(unlike, l => l.StartsWith("leans further forward", StringComparison.Ordinal));
+        Assert.Contains("(20)", MotionWords.Line(wide, stand));
+        Assert.Empty(MotionWords.Unlike(stand, stand));
+    }
+
+    [Fact]
+    public void Another_bodys_lengths_are_told_at_this_ones_size()
+    {
+        _game.Write("assets/giant.mesh", Figure("    clip stand \"doll/stand.anim\"\n", size: 2f));
+        var giant = Motion("stand", "giant");
+        Assert.Equal(40f, Value(giant, "feet apart"), 1);
+        Assert.Empty(MotionWords.Unlike(Motion("stand"), giant));
+    }
+
+    [Fact]
+    public void A_foot_slides_against_the_ground_that_the_game_moves()
+    {
+        var belt = Motion("belt");
+        Assert.Equal(2, belt.Feet.Length);
+        Assert.All(belt.Feet, f => Assert.InRange(f.Worst, 0f, 0.005f));
+        _game.Write("assets/doll/skid.anim", File.ReadAllText(Path.Combine(_game.Root, "assets/doll/belt.anim")).Replace(" root_speed=0.6", ""));
+        var skid = Motion("assets/doll/skid.anim");
+        Assert.All(skid.Feet, f => Assert.InRange(f.Worst, 0.18f, 0.21f));
+        Assert.Contains(skid.Course.Bars, b => b.Spans.Any(s => s.Fault == "slides 20 cm"));
+        // A loop that says no speed: the feet's own, and it is said.
+        _game.Write("assets/doll/silent.anim", File.ReadAllText(Path.Combine(_game.Root, "assets/doll/belt.anim")).Replace(" root_speed=0.6", " loop=#true"));
+        var silent = Motion("assets/doll/silent.anim");
+        Assert.True(silent.Guessed);
+        Assert.Equal(0.6f, silent.Belt.Length(), 2);
+        Assert.Contains("no root_speed", Look.Describe(silent));
+        Assert.Contains("does not close", Look.Describe(silent) + (silent.Seam == null ? " does not close" : ""));
+    }
+
+    [Fact]
+    public void The_moments_are_the_motions_own_by_its_own_frames()
+    {
+        var wave = Motion("wave");
+        var picks = wave.Choose();
+        Assert.Equal((0f, 1f), (picks[0].Time, picks[^1].Time));
+        Assert.Contains(picks, p => p.Label == "top" || p.Label == "R hand fast");
+        var top = wave.Course.Marks.Single();
+        Assert.Equal("12", wave.Course.Call(top.Time));
+        Assert.InRange(wave.Course.Picks.First(p => p.Label == "R hand fast").Time, 8f / 24f, 12f / 24f);
+        Assert.DoesNotContain(wave.Course.Picks, p => p.Label == "L hand fast");
+        Assert.True(Motion("go").Travels);
+    }
+
+    [Fact]
+    public void A_clip_is_found_by_name_file_mesh_and_revision()
+    {
+        Assert.Equal(30f, Motion("stand").Take.Last);
+        Assert.Equal(30f, Motion("doll:stand").Take.Last);
+        Assert.Contains("wave", Assert.Throws<ArtException>(() => Motion("jump")).Message);
+        Assert.Contains("no clip file", Assert.Throws<ArtException>(() => Motion("jump.anim")).Message);
+
+        var path = Path.Combine(_game.Root, "assets/doll/stand.anim");
+        var was = File.ReadAllText(path);
+        try
+        {
+            File.WriteAllText(path, was.Replace("end=30", "end=60"));
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(2));
+            Assert.Equal(60f, Motion("stand").Take.Last);
+            Assert.Equal(30f, Motion("stand@HEAD").Take.Last);
+            Assert.Equal(30f, Motion("stand", "doll@HEAD").Take.Last);
+            Assert.Contains("its clips: stand", _game.Call("compare", "doll").Text);
+        }
+        finally { File.WriteAllText(path, was); File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(4)); }
+
+        // A mesh on this one, without a clip it has: the parent's is found and said to be.
+        _game.Write("assets/kid.mesh", "version 1\nparent \"doll.mesh\"\nclips {\n    hide wide\n}\n");
+        var wide = Motion("wide", "kid");
+        Assert.Contains("parent", wide.Note);
+    }
+
+    [Fact]
+    public void A_clip_of_another_skeleton_is_put_onto_this_one_and_nothing_of_the_game_is_written()
+    {
+        // The same figure with its bones resting turned: its keys mean something else here.
+        _game.Write("assets/other.mesh", Figure("    clip bow \"other/bow.anim\"\n", rot: "; rot 0 90 0"));
+        _game.Write("assets/other/bow.anim", Clip("fps=30 end=30", ("Spine", "r 0 0 0 0; r 30 0 0 40")));
+        string[] Files() => [.. Directory.GetFiles(Path.Combine(_game.Root, "assets"), "*", SearchOption.AllDirectories).Order().Select(f => f + File.GetLastWriteTimeUtc(f).Ticks)];
+        var before = Files();
+        var (theirs, ours) = (Motion("bow", "other"), Motion("other:bow"));
+        Assert.Contains("another skeleton", ours.Note);
+        var tilt = theirs.At[^1][theirs.Joint("head")] - ours.At[^1][ours.Joint("head")];
+        Assert.True(tilt.Length() < 0.02f, $"{tilt}");
+        Assert.Equal(before, Files());
+    }
+
+    [Fact]
+    public void What_is_different_is_said_in_words()
+    {
+        var lines = MotionWords.Changes(Motion("stand"), Motion("wide"));
+        Assert.Contains(lines, l => l.StartsWith("the feet are wider apart", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.StartsWith("furthest from where they were", StringComparison.Ordinal));
+        Assert.Empty(MotionWords.Changes(Motion("wave"), Motion("wave")));
+        var shorter = MotionWords.Changes(Motion("go"), Motion("belt"));
+        Assert.Contains(shorter, l => l.StartsWith("0.67 s shorter", StringComparison.Ordinal));
+    }
+
+    [PictureFact]
+    public void A_motion_sheet_has_both_views_and_the_strip()
+    {
+        var answer = _game.Call("look", "doll", "clip=wave", "neighbour=stand");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Contains("unlike stand", answer.Text);
+        using (var sheet = Image.Load<Rgba32>(Assert.Single(answer.Pictures)))
+        {
+            Assert.InRange(sheet.Width, 700, Sheet.Side);
+            Assert.InRange(sheet.Height, 400, Sheet.Side + 60);
+            // The feet's bars, the left one's blue and the right one's orange, as wide as the clip is long.
+            int Row(Func<Rgba32, bool> ink) => Enumerable.Range(0, sheet.Height).Max(y => Enumerable.Range(230, sheet.Width - 230).Count(x => ink(sheet[x, y])));
+            Assert.True(Row(p => p.B > 240 && p.R < 100) > 400);
+            Assert.True(Row(p => p.R > 240 && p.B < 70) > 400);
+        }
+        Assert.False(_game.Call("look", "doll", "clip=wave,go").Failed);
+        Assert.False(_game.Call("look", "doll", "clip=wave", "frame=12", "close=RightHand").Failed);
+        Assert.False(_game.Call("look", "box", "doll", "clip=wave").Text.Contains("failed", StringComparison.Ordinal));
+        Assert.True(_game.Call("look", "doll", "neighbour=stand").Failed);
+        var two = _game.Call("compare", "doll", "clip=wide", "with=stand");
+        Assert.Contains("wider apart", two.Text);
+        Assert.Single(two.Pictures);
+        Assert.Contains("no difference", _game.Call("compare", "doll", "clip=wide").Text);
+    }
+}

@@ -1,7 +1,9 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
-//  look: a mesh as the game draws it, on one sheet (Stage).
+//  look: a mesh as the game draws it, on one sheet (Stage); with a clip its motion sheet: from ahead and
+//  from the right, the moments chosen from the motion, paths, and a strip with the feet on the ground,
+//  speeds and a few numbers (Motion, Stance).
 //
 
 namespace NoZ.Art;
@@ -9,10 +11,11 @@ namespace NoZ.Art;
 public static class Look
 {
     public static readonly Call Call = new("look",
-        "A picture of a mesh as the game draws it, from its .mesh as it is now (saved or not, no import). One mesh: whole from four sides, a character's face close as well; with `clip` a film. Several meshes: a line-up at one scale. Answers with the picture's path and each mesh's size.",
+        "A picture of a mesh as the game draws it, from its .mesh as it is now (saved or not, no import). One mesh: whole from four sides, a character's face close as well; with `clip` how it moves: chosen moments from ahead and from the side, when each foot stands and slides, speeds, and its stance in numbers. Several meshes: a line-up at one scale. Answers with the picture's path and each mesh's size.",
         [
             new("mesh", ParamKind.List, "one or more meshes, by name or file; name@HEAD~3 is the mesh as git has it there", Main: true, Needed: true),
             .. Stage.Params,
+            new("neighbour", ParamKind.Text, "with `clip`: a clip to see it beside, in the picture and in the numbers, named as in `clip`: an approved one of its kind"),
             new("alone", ParamKind.Flag, "with `close`: draw nothing else"),
             new("mark", ParamKind.Text, "faces to paint magenta, named as in `close`"),
             new("together", ParamKind.Flag, "several meshes at one place, as the game draws a thing of parts, not side by side"),
@@ -27,7 +30,9 @@ public static class Look
         var models = names.Select(n => studio.Model(n, args.From)).ToArray();
         var together = models.Length > 1 && args.Flag("together");
         var several = models.Length > 1 && !together;
-        var lanes = (together ? models[..1] : models).Select((m, i) => Stage.LaneOf(m, several ? names[i] : "", args, Stage.Frames(m, args, several ? 1 : 6),
+        if (args.List("clip").Length > 0) return Moving(studio, args, names, models, together);
+        if (args.Has("neighbour")) throw new ArtException("`neighbour` needs a `clip`");
+        var lanes = (together ? models[..1] : models).Select((m, i) => Stage.LaneOf(m, several ? names[i] : "", args,
             args.Text("mark") is { Length: > 0 } mark ? new Choice(m.Source, mark, m.Props).Faces : null)).ToArray();
         if (together)
         {
@@ -35,15 +40,14 @@ public static class Look
             var rest = models[1..].SelectMany(m => m.Pose()).Select(s => s with { Faces = null }).ToArray();
             lanes = [lanes[0] with { Moments = [.. lanes[0].Moments.Select(m => m with { Surfaces = [.. m.Surfaces, .. rest], Points = args.Text("close") is { Length: > 0 } ? m.Points : [.. m.Points, .. Stage.PointsOf(rest)] })] }];
         }
-        var film = lanes.Any(l => l.Moments.Length > 1);
         var close = args.Text("close") is { Length: > 0 };
         var stage = new Stage
         {
             Lanes = lanes,
-            Views = Stage.ViewsOf(args, film ? ["front34", "right"] : several ? ["front34", "back34"] : models[0].Rigged || close ? Around : [.. Around, "top", "below"]),
+            Views = Stage.ViewsOf(args, several ? ["front34", "back34"] : models[0].Rigged || close ? Around : [.. Around, "top", "below"]),
             Apart = several, Clay = args.Flag("clay"), Height = Stage.HeightOf(args, 620),
         };
-        if (!several && !film && !close && !args.Has("view") && Face(models[0]) is { } face)
+        if (!several && !close && !args.Has("view") && Face(models[0]) is { } face)
         {
             var aspect = 0f;
             var camera = Viewpoint.Fit(Stage.PointsOf(lanes[0].Moments[0].Surfaces, face), View.Named[0], models[0].Yaw, ref aspect);
@@ -51,9 +55,96 @@ public static class Look
         }
 
         var answer = new Answer { Text = string.Join("\n", models.Zip(names, (m, n) => Describe(m, n, !several))) };
-        var name = string.Join("_", models.Take(3).Select(m => m.Name)) + (close ? "_close" : "") + (args.Text("clip") is { Length: > 0 } clip ? "_" + clip : "");
+        var name = string.Join("_", models.Take(3).Select(m => m.Name)) + (close ? "_close" : "");
         answer.Pictures.Add(studio.Sheet(stage.Rows(), name, args));
         return answer;
+    }
+
+    // ---- in a clip ----
+
+    private static Answer Moving(Studio studio, Args args, string[] names, Model[] models, bool together)
+    {
+        var clips = args.List("clip");
+        var pairs = (together ? models[..1] : models).SelectMany((m, i) => clips.Select(c => (Model: m, Mesh: names[i], Clip: c))).ToArray();
+        if (pairs.Length > 4) throw new ArtException($"{pairs.Length} motions on one sheet are too small to see: four at most");
+        var several = pairs.Length > 1;
+        var motions = pairs.Select(p => Motion.Of(studio, p.Model, p.Clip, args)).ToArray();
+        var picks = motions.Select(m => Stage.Frames(m, args) is { } asked ? asked : m.Choose(several ? 6 : 8)).ToArray();
+        var lanes = motions.Select((m, i) => Stage.LaneOf(m, !several ? "" : models.Length == 1 || together ? pairs[i].Clip : clips.Length == 1 ? pairs[i].Mesh : $"{pairs[i].Mesh} {pairs[i].Clip}", picks[i]) with { Marked = args.Text("mark") is { Length: > 0 } mark ? new Choice(m.Model.Source, mark, m.Model.Props).Faces : null }).ToArray();
+        if (together)
+        {
+            var rest = models[1..].SelectMany(m => m.Pose()).Select(s => s with { Faces = null }).ToArray();
+            lanes = [.. lanes.Select(l => l with { Moments = [.. l.Moments.Select(m => m with { Surfaces = [.. m.Surfaces, .. rest] })] })];
+        }
+        var beside = args.Text("neighbour") is { Length: > 0 } named ? Beside(studio, models[0], named, args) : null;
+        if (beside != null && !args.Has("close") && !args.Has("frame")) lanes = [.. lanes.Select((l, i) => l with { Moments = [.. l.Moments, With(motions[i], beside, picks[i], l.Yaw)] })];
+        var stage = new Stage { Lanes = lanes, Views = ViewsOf(args), Clay = args.Flag("clay"), Height = Stage.HeightOf(args, 620) };
+
+        var words = new List<string>();
+        var told = new List<string>();
+        for (var i = 0; i < motions.Length; i++)
+        {
+            var called = several ? lanes[i].Name + ": " : "";
+            words.Add(called + MotionWords.Line(motions[i], beside));
+            told.Add($"{pairs[i].Mesh} {pairs[i].Clip}: {Describe(motions[i])}\n{MotionWords.Line(motions[i], beside)}");
+            if (beside == null) continue;
+            var unlike = MotionWords.Unlike(motions[i], beside);
+            told.Add($"unlike {beside.Name}: {(unlike.Count == 0 ? "nothing" : string.Join("; ", unlike))}");
+            words[^1] += $" (in brackets: {beside.Name})";
+            if (unlike.Count > 0) words.Add($"{called}unlike {beside.Name}: {string.Join("; ", unlike.Take(5))}");
+        }
+        stage.Below = Timeline.HighOf(motions.Select(m => m.Course), words);
+        var answer = new Answer { Text = string.Join("\n", told) };
+        var file = string.Join("_", models.Take(2).Select(m => m.Name)) + "_" + string.Join("_", clips.Take(3).Select(c => Path.GetFileNameWithoutExtension(string.Concat(c.Split(':', '@', '~')))));
+        answer.Pictures.Add(studio.Sheet(stage.Rows(), file, args, width => Timeline.Draw([.. motions.Select((m, i) => (lanes[i].Name, m.Course, Times(picks[i])))], width, words)));
+        return answer;
+    }
+
+    // The neighbour itself, last in the row: at the moment that belongs to the middle one shown, as large
+    // as it is.
+    private static Moment With(Motion motion, Motion beside, Pick[] picks, float yaw)
+    {
+        var time = Moments.InStep(motion.Course, beside.Course, picks[picks.Length / 2].Time);
+        var moment = ((ISource)beside).At(time, "= " + beside.Name) with { Other = true };
+        if (beside.Yaw == yaw) return moment;
+        var turn = System.Numerics.Matrix4x4.CreateRotationY((yaw - beside.Yaw) * (MathF.PI / 180f));
+        return moment with
+        {
+            Surfaces = [.. moment.Surfaces.Select(s => s with { Vertices = Model.Moved(s.Vertices, turn) })],
+            Points = [.. moment.Points.Select(p => System.Numerics.Vector3.Transform(p, turn))], Shift = System.Numerics.Vector3.Transform(moment.Shift, turn),
+        };
+    }
+
+    // From ahead and from the side, always: a wide stance shows in one, a stoop in the other. What is
+    // asked for comes with them; close on a place, or at frames of one's own, it is what is asked for.
+    public static View[] ViewsOf(Args args)
+    {
+        string[] both = ["front", "right"];
+        var asked = args.List("view");
+        if (asked.Length > 0 && !args.Has("close") && !args.Has("frame")) return [.. both.Union(asked, StringComparer.OrdinalIgnoreCase).Select(n => View.Parse(n.Replace('/', ',')))];
+        return Stage.ViewsOf(args, both);
+    }
+
+    public static float[] Times(Pick[] picks) => [.. picks.Select(p => p.Time)];
+
+    // On its own mesh, when it names one: what is told of it is what the game shows.
+    private static Motion Beside(Studio studio, Model model, string named, Args args)
+    {
+        var colon = Clips.IsFile(named) ? -1 : named.IndexOf(':');
+        if (colon <= 0) return Motion.Of(studio, model, named, args, named);
+        var at = named.LastIndexOf('@');
+        return Motion.Of(studio, studio.Model(named[..colon] + (at > colon ? named[at..] : ""), args.From), named[(colon + 1)..(at > colon ? at : named.Length)], args, named);
+    }
+
+    public static string Describe(Motion motion)
+    {
+        var course = motion.Course;
+        var text = FormattableString.Invariant($"{course.Length:0.00} s, frames 0 to {course.Call(course.Length)}{(course.Loop ? ", a loop" : "")}{(motion.Belt.Length() > 0f && !motion.Guessed ? FormattableString.Invariant($", in place at {motion.Belt.Length():0.0#} m/s") : "")}; lines on the floor every {motion.Grid:0.##} m");
+        if (motion.Still) text += "; nothing moves in it: one pose";
+        if (motion.Guessed) text += FormattableString.Invariant($"; it has no root_speed, its feet go {motion.Belt.Length():0.0#} m/s");
+        if (motion.Seam is { } seam) text += $"; the loop does not close: {seam}";
+        if (motion.Note.Length > 0) text += "; " + motion.Note;
+        return text;
     }
 
     // A character's face: the prop of that name, else what goes with its head.

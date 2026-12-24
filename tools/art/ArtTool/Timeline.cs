@@ -16,14 +16,19 @@ public static class Timeline
     private const int BarHigh = 18, Line = 20, PlotHigh = 84, Scale = 2;
     private static readonly Rgba32 Ground = new(0x20, 0x22, 0x25), Ink = new(0xE8, 0xE8, 0xE8), Faint = new(0x55, 0x58, 0x5E), Bad = new(0xFF, 0x30, 0x30);
 
-    public static Image<Rgba32> Draw(IReadOnlyList<(string Name, Course Course, float[] Shown)> rows, int width)
+    // How much of a sheet it takes, about: the words' lines are known only with its width.
+    public static int HighOf(IEnumerable<Course> courses, IEnumerable<string> words) =>
+        courses.Sum(High) + words.Sum(w => w.Length / 110 + 1) * (Line - 2) + 6;
+
+    public static Image<Rgba32> Draw(IReadOnlyList<(string Name, Course Course, float[] Shown)> rows, int width, IReadOnlyList<string>? words = null)
     {
         width = Math.Max(width, 700);
         var length = MathF.Max(rows.Max(r => r.Course.Length), 1e-3f);
         var most = new Dictionary<string, float>();     // one scale for a unit, over all of them
-        foreach (var track in rows.SelectMany(r => r.Course.Tracks)) most[track.Unit] = MathF.Max(most.GetValueOrDefault(track.Unit), track.Most);
+        foreach (var track in rows.SelectMany(r => r.Course.Tracks)) most[track.Unit] = MathF.Max(most.GetValueOrDefault(track.Unit), MathF.Max(track.Most, track.Scale));
 
-        var image = new Image<Rgba32>(width, rows.Sum(r => High(r.Course)), Ground);
+        var lines = (words ?? []).SelectMany(w => Wrap(w, (width - 12) / (Letters.Wide * Scale))).ToList();
+        var image = new Image<Rgba32>(width, rows.Sum(r => High(r.Course)) + lines.Count * (Line - 2) + (lines.Count > 0 ? 6 : 0), Ground);
         var top = 0;
         foreach (var (name, course, shown) in rows)
         {
@@ -73,7 +78,20 @@ public static class Timeline
             top += high;
             Letters.Fill(image, 0, top - 1, width, 1, Faint);
         }
+        foreach (var line in lines) Letters.Draw(image, 6, (top += Line - 2) - Line + 6, line, Scale, Ink);
         return image;
+    }
+
+    private static IEnumerable<string> Wrap(string text, int most)
+    {
+        while (text.Length > most)
+        {
+            var at = text.LastIndexOf(' ', most);
+            if (at <= 0) at = most;
+            yield return text[..at];
+            text = text[at..].TrimStart();
+        }
+        yield return text;
     }
 
     private static int High(Course course) =>
