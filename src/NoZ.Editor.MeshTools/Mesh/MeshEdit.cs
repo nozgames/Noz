@@ -11,7 +11,7 @@
 //                    faces flattened, groups in order, as MeshTopology counts them); added ones
 //                    take the next ids. Removed ones stay as gaps until Commit.
 //    faces           each keeps its attributes through any change of its corners: gradient,
-//                    tone (one for the face, or one per corner that follows its corner), smooth,
+//                    tone (one for the face, or one per corner that follows its corner), smooth, plane,
 //                    group (part) and its place in the group; the line it was read from.
 //                    SetFace takes the new corners with a tone each (per-corner tones collapse
 //                    to one when they are all the same). Faces the file couldn't use (a bad index,
@@ -50,6 +50,7 @@ public sealed class MeshEdit
         public float Tone;
         public string Gradient = "";
         public bool? Smooth;
+        public string Plane = "";
         public int Line;
         public int Column;
         public bool Removed;
@@ -115,6 +116,7 @@ public sealed class MeshEdit
                     Tone = face.Tone,
                     Gradient = face.Gradient,
                     Smooth = face.Smooth,
+                    Plane = face.Plane,
                     Line = face.Line,
                     Column = face.Column,
                     Usable = usable,
@@ -203,6 +205,55 @@ public sealed class MeshEdit
     public float FaceTone(int f) => _faces[f].Tone;
     public string FaceGradient(int f) => _faces[f].Gradient;
     public int FaceGroup(int f) => _faces[f].Group;
+    public string FacePlane(int f) => _faces[f].Plane;
+
+    public void SetFacePlane(int f, string plane)
+    {
+        _faces[f].Changed |= _faces[f].Plane != plane;
+        _faces[f].Plane = plane;
+    }
+
+    public void SetFaceSmooth(int f, bool? smooth)
+    {
+        _faces[f].Changed |= _faces[f].Smooth != smooth;
+        _faces[f].Smooth = smooth;
+    }
+
+    // Whether its corners are smooth up to the marked edges, with no angle but the mesh's own.
+    public bool IsFaceSmoothToMarks(int f) => (_faces[f].Smooth ?? _groups[_faces[f].Group].Smooth) == true;
+
+    // Whether an edge between these faces, unmarked, joins them as the import sees it (MeshIslands, MeshNormals.Fans).
+    public bool Joins(IReadOnlyList<int> sides)
+    {
+        if (sides.Count != 2) return false;
+        var (x, y) = (Angle(sides[0]), Angle(sides[1]));
+        if (x < 0f || x != y) return false;
+        if (x >= 180f) return true;
+        var (a, b) = (FaceNormal(sides[0]), FaceNormal(sides[1]));
+        var length = a.Length() * b.Length();
+        return length > 0f && Vector3.Dot(a, b) / length >= MeshNormals.MinDot(x);
+
+        float Angle(int f)
+        {
+            var group = _groups[_faces[f].Group];
+            var flag = _faces[f].Smooth ?? group.Smooth;
+            return flag == false ? -1f : flag == true ? _source.GroupMarkedSmoothAngle(group) : _source.GroupSmoothAngle(group);
+        }
+    }
+
+    public void SetFaceGradient(int f, string gradient)
+    {
+        _faces[f].Changed |= _faces[f].Gradient != gradient;
+        _faces[f].Gradient = gradient;
+    }
+
+    // One colour for the whole face.
+    public void SetFaceColour(int f, string gradient, float tone)
+    {
+        var face = _faces[f];
+        face.Changed |= face.Tones != null || face.Gradient != gradient || face.Tone != tone;
+        (face.Gradient, face.Tone, face.Tones) = (gradient, tone, null);
+    }
 
     public float[] CornerTones(int f)
     {
@@ -256,6 +307,7 @@ public sealed class MeshEdit
             face.Group = t.Group;
             face.Gradient = t.Gradient;
             face.Smooth = t.Smooth;
+            face.Plane = t.Plane;
             face.Tone = t.Tone;
             face.Line = t.Line;
             face.Column = t.Column;
@@ -463,6 +515,7 @@ public sealed class MeshEdit
                     Tone = face.Tone,
                     CornerTones = face.Tones == null ? null : (float[])face.Tones.Clone(),
                     Smooth = face.Smooth,
+                    Plane = face.Plane,
                     Line = face.Line,
                     Column = face.Column,
                 });

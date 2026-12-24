@@ -41,7 +41,8 @@ public static class MeshMerge
         public required string Gradient;
         public required string Tones;       // one number, or one a corner
         public required string Smooth;
-        public bool SameLook(Face other) => Group == other.Group && Gradient == other.Gradient && Tones == other.Tones && Smooth == other.Smooth;
+        public required string Plane { get; set; }
+        public bool SameLook(Face other) => Plane == other.Plane && Group == other.Group && Gradient == other.Gradient && Tones == other.Tones && Smooth == other.Smooth;
     }
 
     private sealed class Side
@@ -184,6 +185,7 @@ public static class MeshMerge
                     Gradient = f.PropString("gradient", ""),
                     Tones = tones != null ? string.Join(' ', tones) : f.Prop("tone") is { } tone ? Text(tone) : "",
                     Smooth = f.Prop("smooth") is { } smooth ? Text(smooth) : "",
+                    Plane = f.PropString("plane", ""),
                 };
                 side.Faces.Add(face);
                 side.ByKey[face.Key] = face;
@@ -326,8 +328,11 @@ public static class MeshMerge
         if (other.SameLook(old) || other.SameLook(mine)) return mine;
         var clash = false;
         var face = new Face { Corners = mine.Corners, Key = mine.Key, Group = Pick(old.Group, mine.Group, other.Group), Gradient = Pick(old.Gradient, mine.Gradient, other.Gradient),
-            Tones = Pick(old.Tones, mine.Tones, other.Tones), Smooth = Pick(old.Smooth, mine.Smooth, other.Smooth) };
+            Tones = Pick(old.Tones, mine.Tones, other.Tones), Smooth = Pick(old.Smooth, mine.Smooth, other.Smooth), Plane = mine.Plane };
         if (clash) clashes.Add($"a face painted by both (`{mine.Gradient}` {mine.Tones} is mine, `{other.Gradient}` {other.Tones} theirs)");
+        clash = false;
+        face.Plane = Pick(old.Plane, mine.Plane, other.Plane);
+        if (clash) clashes.Add($"a face put in another plane by both (`{mine.Plane}` is mine, `{other.Plane}` theirs)");
         return face;
 
         string Pick(string was, string a, string b)
@@ -344,6 +349,7 @@ public static class MeshMerge
         foreach (var id in face.Corners) f.AddArg(index[id]);
         if (face.Gradient.Length > 0) f.SetProp("gradient", face.Gradient);
         if (face.Smooth.Length > 0) f.SetProp("smooth", KdlValue.FromBool(face.Smooth == "#true"));
+        if (face.Plane.Length > 0) f.SetProp("plane", face.Plane);
         if (face.Tones.Length == 0) return f;
         var tones = KdlDocument.Parse("tone " + face.Tones).Nodes[0];
         if (tones.ArgCount == 1) f.SetProp("tone", tones.Arg(0));

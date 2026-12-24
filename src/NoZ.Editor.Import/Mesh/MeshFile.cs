@@ -30,6 +30,7 @@ public sealed class MeshFace
     public float Tone = MeshFile.DefaultTone;
     public float[]? CornerTones;            // one per corner, or null: every corner has Tone
     public bool? Smooth;                    // null: the face group's (MeshFile.FaceSmooth)
+    public string Plane = "";               // the named plane of the surface it belongs to; "": none (MeshPlanes)
     public int Line;
     public int Column;
     // The file the face is written in when it isn't the mesh's own: a kit's faces are its
@@ -43,7 +44,7 @@ public sealed class MeshFace
     // clamped to 0..1; one `tone` for the face when they are all equal, else one per corner.
     public MeshFace WithColour(string gradient, ReadOnlySpan<float> cornerTones)
     {
-        var face = new MeshFace { Vertices = Vertices, Gradient = gradient, Smooth = Smooth, Line = Line, Column = Column, File = File };
+        var face = new MeshFace { Vertices = Vertices, Gradient = gradient, Smooth = Smooth, Plane = Plane, Line = Line, Column = Column, File = File };
         if (cornerTones.Length != Vertices.Length)
             throw new ArgumentException($"{cornerTones.Length} tones for {Vertices.Length} corners", nameof(cornerTones));
         var rounded = new float[cornerTones.Length];
@@ -125,7 +126,9 @@ public readonly record struct MeshEdge(int A, int B, int Line, int Column)
 
 public sealed partial class MeshFile
 {
-    public const int FormatVersion = 1;
+    // 2: faces may belong to named planes. Written only by a mesh that has one (WrittenVersion), so every other
+    // file stays as it was, and an older editor refuses a file whose planes it would lose.
+    public const int FormatVersion = 2;
     public const string Extension = ".mesh";
     public const float DefaultTone = 0.5f;
     // Blender's Smooth by Angle default: an edge between two smooth faces whose normals are more
@@ -430,9 +433,10 @@ public sealed partial class MeshFile
             face.Gradient = f.PropString("gradient", "");
             face.Tone = f.PropFloat("tone", DefaultTone);
             face.Smooth = f.Prop("smooth")?.AsBool();
+            face.Plane = f.PropString("plane", "");
             foreach (var prop in f.Props)
-                if (prop.Name is not ("gradient" or "tone" or "smooth"))
-                    Warn(f, $"face property `{prop.Name}` is ignored (expected gradient, tone or smooth)");
+                if (prop.Name is not ("gradient" or "tone" or "smooth" or "plane"))
+                    Warn(f, $"face property `{prop.Name}` is ignored (expected gradient, tone, smooth or plane)");
             foreach (var child in f.Children ?? [])
             {
                 if (child.Name != "tone")
@@ -550,9 +554,12 @@ public sealed partial class MeshFile
 
     // ---- writing ----
 
+    // A kit's faces are its parent's and items': nothing of them is written.
+    private int WrittenVersion => Items == null && Faces.Any(f => f.Plane.Length > 0) ? 2 : 1;
+
     public string Write()
     {
-        var document = new KdlDocument { Version = FormatVersion, NewLine = NewLine };
+        var document = new KdlDocument { Version = WrittenVersion, NewLine = NewLine };
         // A variant writes what it owns: its parent, palette, own bones, ragdoll overrides, own clips
         // and surface (the parent's bones, clips, sockets and inherited bodies are the parent's); a
         // kit its items in place of a surface (the composed one is its parent's and its items':
@@ -618,6 +625,7 @@ public sealed partial class MeshFile
                 // A face's flag goes when it is its group's as written: in a group with none, any
                 // flag is kept (#true and nothing differ: FaceShading).
                 if (face.Smooth is { } smooth && smooth != group.Smooth) f.SetProp("smooth", KdlValue.FromBool(smooth));
+                if (face.Plane.Length > 0) f.SetProp("plane", face.Plane);
                 if (face.CornerTones != null)
                 {
                     var tones = new KdlNode("tone");

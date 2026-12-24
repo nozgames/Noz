@@ -19,6 +19,7 @@ public sealed class MeshFace
     public float Tone = MeshText.DefaultTone;
     public float[]? CornerTones;
     public bool? Smooth;                    // null: the group's
+    public string Plane = "";               // its named plane (docs/MeshFormat.md "Planes")
     public int Line;                        // in the file it was read from (0: made here)
 }
 
@@ -58,7 +59,7 @@ public sealed class MeshText
 
     public string Write()
     {
-        var document = new KdlDocument { Version = 1, NewLine = "\n" };
+        var document = new KdlDocument { Version = Groups.Exists(g => g.Faces.Exists(f => f.Plane.Length > 0)) ? 2 : 1, NewLine = "\n" };
         if (Palette.Length > 0) document.Add(new KdlNode("palette", KdlValue.FromString(Palette)));
         if (SmoothAngle is { } angle) document.Add(new KdlNode("smooth_angle", Number(angle)));
         if (OwnShading) document.Add(new KdlNode("shading", KdlValue.FromString("own")));
@@ -107,6 +108,7 @@ public sealed class MeshText
                 if (face.Gradient.Length > 0) f.SetProp("gradient", face.Gradient);
                 if (face.Tone != DefaultTone) f.SetProp("tone", Number(face.Tone));
                 if (face.Smooth is { } smooth && smooth != group.Smooth) f.SetProp("smooth", KdlValue.FromBool(smooth));
+                if (face.Plane.Length > 0) f.SetProp("plane", face.Plane);
                 if (face.CornerTones != null)
                 {
                     var tones = new KdlNode("tone");
@@ -162,6 +164,7 @@ public sealed class MeshText
                     Tone = f.PropFloat("tone", DefaultTone),
                     CornerTones = tones == null ? null : Enumerable.Range(0, f.ArgCount).Select(tones.GetFloat).ToArray(),
                     Smooth = f.HasProp("smooth") ? f.PropBool("smooth", false) : null,
+                    Plane = f.PropString("plane", ""),
                     Line = f.Line,
                 });
             }

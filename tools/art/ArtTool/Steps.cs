@@ -365,7 +365,7 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette)
     }
 
     private static MeshFace Copy(MeshFace face, int[] vertices, float[]? tones, bool? smooth) =>
-        new() { Vertices = vertices, Gradient = face.Gradient, Tone = face.Tone, CornerTones = tones, Smooth = smooth, Line = face.Line, Column = face.Column, File = face.File };
+        new() { Vertices = vertices, Gradient = face.Gradient, Tone = face.Tone, CornerTones = tones, Smooth = smooth, Plane = face.Plane, Line = face.Line, Column = face.Column, File = face.File };
 
     private void Done(bool[] faces, string what)
     {

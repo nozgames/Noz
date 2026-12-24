@@ -200,7 +200,7 @@ public sealed class MeshWhole
         copy.Faces = [.. group.Faces.Select(f => new MeshFace
         {
             Vertices = [.. f.Vertices.Select(v => v + first)], Gradient = f.Gradient, Tone = f.Tone, CornerTones = f.CornerTones,
-            Smooth = f.Smooth, Line = f.Line, Column = f.Column, File = f.File ?? mesh.File,
+            Smooth = f.Smooth, Plane = f.Plane, Line = f.Line, Column = f.Column, File = f.File ?? mesh.File,
         })];
         return copy;
     }

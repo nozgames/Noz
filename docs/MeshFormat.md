@@ -44,7 +44,7 @@ sockets {
 
 | Node | Meaning |
 |------|---------|
-| `version 1` | The format version, first. A file whose version is newer than the reader's is refused (`file(1,1): this file is version 2; this reader knows up to version 1`); an older one is read as it was written. |
+| `version 1` | The format version, first; `version 2` in a file with planes (`plane=` on a face, 2026-12-24), and only there. A file whose version is newer than the reader's is refused (`file(1,1): this file is version 3; this reader knows up to version 2`); an older one is read as it was written. |
 | `parent "<path>"` | Only in a variant: the mesh it shares its rig with (below, "Variants"). |
 | `items [cover=#false] [margin=<metres>] { item "<path>" ... }` | Only in a variant, in place of a surface: the `.mesh` items it wears over its parent's surface, put together at import (below, "Kits"). |
 | `palette <name>` | The palette texture asset the faces' gradients belong to (a `.palette` source in the project, found by name). |
@@ -53,7 +53,7 @@ sockets {
 | `island_normals <strength>` | Lights every island, the faces joined through edges that aren't sharp, by one normal: their average, weighted by area. 0 to 1, how much of it goes into each corner's normal; not written: 0, off. Each mesh says it for itself: a variant with a surface doesn't take it from its parent. In a kit the body and each item keep their own, unless the kit writes one, which then holds for all: below, "Island normals". |
 | `vertices { v x y z ... }` | The vertex positions; a vertex's index is its place in this list, from 0. |
 | `faces [part=<name>] [smooth=#false] [role=...] [kind=...] [noshot=#true] [noshadow=#true] [emission=<s>] { f ... }` | A group of faces. Several groups may follow one another. A group with a `part` becomes its own primitive of that name (otherwise the mesh's name). Faces are smooth by default (Blender's Shade Smooth, with sharp edges by the mesh's angle and by mark); `smooth=#false` makes them flat; `smooth=#true` makes them smooth up to the marked sharp edges with no angle (as every smooth face was written before 2026-12-20, when flat was the default: an authored smooth surface keeps its look), unless the mesh writes its own `smooth_angle`. `role`, `kind`, `noshot`, `noshadow` and `emission` say what the part is for in a level and how it glows: below, "Parts: collision, shots, emission". |
-| `f a b c ... [gradient=<name>] [tone=<t>] [smooth=#true\|#false] [{ tone t0 t1 ... }]` | A face: 3 or more vertex indices in order (a polygon, triangulated at import, concave ones too), the palette gradient it is coloured with, and where along the gradient: one `tone` for the whole face (0 dark .. 1 light, default 0.5) or one per corner in a child `tone` node. `smooth` overrides the group's (none, `#true` and `#false` as for the group). |
+| `f a b c ... [gradient=<name>] [tone=<t>] [smooth=#true\|#false] [plane=<name>] [{ tone t0 t1 ... }]` | A face: 3 or more vertex indices in order (a polygon, triangulated at import, concave ones too), the palette gradient it is coloured with, and where along the gradient: one `tone` for the whole face (0 dark .. 1 light, default 0.5) or one per corner in a child `tone` node. `smooth` overrides the group's (none, `#true` and `#false` as for the group). `plane` is the named plane it belongs to: below, "Planes". |
 | `edges { sharp a b ... }` | Edges (pairs of vertex indices) that keep smooth faces apart (Blender's Mark Sharp): a smooth face doesn't blend its normal across a sharp edge, whatever the smooth angle; and they part islands ("Island normals"). |
 | `sockets { socket <name> [bone=<bone>] { position x y z; rotation x y z } }` | Named points for attaching things (a fuse spark, a muzzle): a position and a rotation in degrees (about X, then Y, then Z, Blender's XYZ Euler; left out when zero). `bone=` only in a rigged mesh: below, "Sockets on bones". |
 | `cameras { camera <name> fov=<deg> [near=<m>] [far=<m>] [bone=<bone>] { position x y z; rotation x y z } }` | Named views of the mesh (a first-person view model's eye): each looks along its local -Z with +Y up, fov vertical in degrees: below, "Cameras". |
@@ -77,7 +77,7 @@ fails on one that isn't). It is what the editor's save and every MeshConvert com
 - numbers in plain decimal, the shortest text that reads back to the same float: `4`, not `4.0`;
   `-0.00008`, not `-8e-05`; a weight `0.99`, not `0.9900`; `0`, never `-0`;
 - a group's flags in the order `part`, `smooth`, `role`, `kind`, `noshot`, `noshadow`, `emission`;
-  a face's in the order `gradient`, `tone`, `smooth`; each once;
+  a face's in the order `gradient`, `tone`, `smooth`, `plane`; each once;
 - no default written: no `tone=0.5` on a face, no face `smooth` that is its group's flag as
   written (a face's `smooth=#false` in a `smooth=#false` group is the group's and goes, as does
   a face's `smooth=#true` in a `smooth=#true` group), no `role=render`, `kind=solid`, no light
@@ -161,6 +161,20 @@ editor they follow a drag as it goes, and a mark made or cleared at once. The ma
   shades a little apart when the joint bends; the editor's surface averages them again in each pose.
 
 Code: `src/NoZ.Editor.Graphics3D.Kernel/MeshIslands.cs`, `MeshNormals.Islands`, `ApplyIslands`.
+
+### Planes
+
+One thinks of such a form as "these faces are the thigh, those the shin", not as edges. So faces have a plane's name,
+`f 1 2 3 gradient=skin tone=0.6 plane=thigh`, and naming them does the rest in one step: every edge to another plane, or
+to a face of none, is marked sharp; what was marked inside is cleared (and the faces made `smooth=#true` where the
+angle parted them); the plane has the one tone and gradient given with it, and a face that joins it later takes them.
+
+A plane is not a part: a part is drawn, hidden and collides by itself, a plane is only a name on the faces of
+one. Its marks and tones are ordinary ones: the import, the normals and a game know nothing of planes. The two halves of
+a body may share a name. Every operator keeps the names; after one that moved a border, name the plane again:
+that closes the borders anew.
+
+Code: `src/NoZ.Editor.MeshTools/Mesh/MeshPlanes.cs`.
 
 ### Warnings, not failures
 
@@ -394,7 +408,7 @@ A person in the mesh editor and an agent writing the file can work on one mesh a
 
 - **Nothing unsaved in the editor:** the file is taken as it is.
 - **Unsaved edits:** the two are put together and stay unsaved. What only one side changed is that
-  side's. What both changed (one vertex moved by both, one face painted by both) is the editor's,
+  side's. What both changed (one vertex moved by both, one face painted by both or put in two planes) is the editor's,
   and it is named. The selection stays on its vertices.
 - **They don't fit** (both cut up one face, or the file took away what was moved or painted in the
   editor), or the file doesn't read: the editor's stays as it is and the inspector's Status says so.

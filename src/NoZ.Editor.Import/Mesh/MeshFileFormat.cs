@@ -22,7 +22,7 @@
 //  `smooth` equal to its group's as written (none, #true and #false are three meanings:
 //  MeshFile.FaceShading; a group's `smooth` is never a default), `noshot=#false`,
 //  `noshadow=#false`, `role=render`, `kind=solid` and `emission=0`; an `edges`, `sockets`, `lights`, `cameras` or
-//  `effects` block with nothing in it is no block.
+//  `effects` block with nothing in it is no block. The version is not compared: it follows from what is in the file.
 //
 
 using System.Globalization;
@@ -81,7 +81,7 @@ public static class MeshFileFormat
     {
         var lines = new List<string>();
         var order = 0;
-        foreach (var group in document.Nodes.Where(n => !IsEmptyBlock(n)).Select(n => (Node: n, At: order++)).GroupBy(n => n.Node.Name).OrderBy(g => g.Key, StringComparer.Ordinal))
+        foreach (var group in document.Nodes.Where(n => !IsEmptyBlock(n) && n.Name != KdlDocument.VersionNode).Select(n => (Node: n, At: order++)).GroupBy(n => n.Node.Name).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
             var index = 0;
             foreach (var (node, _) in group)

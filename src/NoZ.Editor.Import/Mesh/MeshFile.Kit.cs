@@ -699,6 +699,7 @@ public sealed partial class MeshFile
         Tone = face.Tone,
         CornerTones = face.CornerTones,
         Smooth = face.Smooth,
+        Plane = face.Plane,
         Line = face.Line,
         Column = face.Column,
         File = face.File ?? file,

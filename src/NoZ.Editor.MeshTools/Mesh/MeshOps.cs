@@ -985,7 +985,7 @@ public static class MeshOps
 
     // The selection after is the one before (no vertex or face is renumbered): its primary kind
     // and the active element.
-    private static void KeepSelection(MeshEdit m, MeshSelection selection)
+    internal static void KeepSelection(MeshEdit m, MeshSelection selection)
     {
         var t = selection.Topology;
         switch (selection.Primary)
