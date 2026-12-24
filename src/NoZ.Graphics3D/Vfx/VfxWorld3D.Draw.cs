@@ -501,12 +501,18 @@ public sealed partial class VfxWorld3D
         var world = run.Space == VfxSpace3D.World;
         var rotation = run.World;
         rotation.Translation = Vector3.Zero;
+        var aligned = Aligned(run, e);
         var vector = IsVector(e);
         var nearFade = vector && e.CameraFade.Y > e.CameraFade.X;
         var built = 0;
         for (var i = 0; i < count; i++)
         {
             ref var p = ref _particles[_sort[i].Slot];
+            if (aligned)
+            {
+                ref readonly var a = ref _axes[_sort[i].Slot];
+                rotation = new Matrix4x4(a.X.X, a.X.Y, a.X.Z, 0f, a.Y.X, a.Y.Y, a.Y.Z, 0f, a.Z.X, a.Z.Y, a.Z.Z, 0f, 0f, 0f, 0f, 1f);
+            }
             var position = world ? p.Position : Vector3.Transform(p.Position, run.World);
             var velocity = world ? p.Total : Vector3.TransformNormal(p.Total, run.World);
             var size = ParticleSize(ref p, ref run, effect);

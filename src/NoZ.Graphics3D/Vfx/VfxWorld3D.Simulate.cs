@@ -181,6 +181,8 @@ public sealed partial class VfxWorld3D
             p.Velocity += run.Space == VfxSpace3D.World ? inherit : Vector3.TransformNormal(inherit, run.Inverse);
         }
         p.Total = p.Velocity;
+        if (Aligned(run, e))
+            _axes[slot] = new Axes { X = new Vector3(run.World.M11, run.World.M12, run.World.M13), Y = new Vector3(run.World.M21, run.World.M22, run.World.M23), Z = new Vector3(run.World.M31, run.World.M32, run.World.M33) };
 
         run.Particles++;
         ParticleCount++;

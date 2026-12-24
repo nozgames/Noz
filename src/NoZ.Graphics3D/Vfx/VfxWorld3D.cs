@@ -37,7 +37,9 @@ public readonly record struct VfxInstanceState3D(Vfx3D Effect, VfxHandle3D Handl
 
 public sealed partial class VfxWorld3D : IDisposable
 {
-    public static bool Undrawn;     // nothing of any world is drawn, all of it goes on (tools: the VFX film's pictures without effects)
+    // Nothing of any world is drawn, nor what Shapes3D is told is an effect (Shapes3D.Effect); all of it goes on
+    // (tools: the film's pictures without effects). Set between frames.
+    public static bool Undrawn;
     public bool Blank;              // the same, this world alone
 
     public const int MaxTrailPoints = 32;
@@ -120,7 +122,11 @@ public sealed partial class VfxWorld3D : IDisposable
         public bool World;                          // points in world space (else the run's space)
     }
 
+    // The burst's axes, as a particle of a held play keeps them that lies in its emitter's own plane (Aligned).
+    private struct Axes { public Vector3 X, Y, Z; }
+
     private readonly Particle[] _particles;
+    private readonly Axes[] _axes;                  // by particle
     private readonly int[] _freeParticles;
     private int _freeParticleCount, _particleHigh;
     private readonly Run[] _runs;
@@ -159,6 +165,7 @@ public sealed partial class VfxWorld3D : IDisposable
         if (maxParticles is < 1 or > 1_000_000 || maxRuns is < 1 or > 65536 || maxInstances is < 1 or > 65536 || maxTrails is < 0 or > 65536)
             throw new ArgumentOutOfRangeException(nameof(maxParticles));
         _particles = new Particle[maxParticles];
+        _axes = new Axes[maxParticles];
         _freeParticles = new int[maxParticles];
         _runs = new Run[maxRuns];
         _instances = new Instance[maxInstances];
@@ -239,7 +246,8 @@ public sealed partial class VfxWorld3D : IDisposable
     // played there in that tint, without a run, a draw and a place in the pool for each. Only
     // emitters that simulate in the world: their particles stay where they were born.
     // All bursts of an emitter share its run, so what a particle asks of the emitter's place later on
-    // (orbits, radial speed, speeds and forces in local space, collision planes) is the last burst's.
+    // (orbits, radial speed, speeds and forces in local space, collision planes) is the last burst's. The way
+    // it is turned (alignment local) stays its own burst's.
     // An emitter with sub-emitters has a run for each burst instead, while its particles live: what
     // they start has the place and the tint of the burst they came from.
     public VfxHandle3D Hold(Vfx3D? effect) => Start(effect, Matrix4x4.Identity, Vector4.One, held: true);
@@ -681,6 +689,10 @@ public sealed partial class VfxWorld3D : IDisposable
             }
         }
     }
+
+    // Its particles stay where a burst left them while the run goes on to the next: each keeps its burst's axes.
+    private bool Aligned(in Run run, in VfxEmitter3D e) =>
+        run.Depth == 0 && run.Space == VfxSpace3D.World && e.Alignment == VfxAlignment3D.Local && _instances[run.Instance].Held;
 
     private Vector3 ParticleWorld(ref Particle p)
     {

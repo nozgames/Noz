@@ -106,6 +106,57 @@ public class Vfx3DHeldTests
                 yield return ((Vector3)type.GetField("Position")!.GetValue(p)!, (Vector4)type.GetField("StartColor")!.GetValue(p)!);
     }
 
+    // What lies in its emitter's own plane keeps the plane of the burst it came from while others burst elsewhere: one held play
+    // draws what a play for each place would, a slanted, stretched and mirrored one too.
+    [Theory]
+    [InlineData(VfxRenderMode3D.Billboard, 0f)]
+    [InlineData(VfxRenderMode3D.Billboard, 30f)]
+    [InlineData(VfxRenderMode3D.Mesh, 30f)]
+    public void Held_AlignedParticlesKeepTheirBurstsPlane(VfxRenderMode3D mode, float turned)
+    {
+        var e = Emitter();
+        e.MaxParticleSize = 0f;         // the view below has no size to hold them to
+        (e.RenderMode, e.Alignment, e.Rotation) = (mode, VfxAlignment3D.Local, Quaternion.CreateFromAxisAngle(Vector3.UnitX, turned * MathF.PI / 180f));
+        e.Curves[(int)VfxCurveId3D.StartLifetime] = VfxCurve3D.Constant(1f);
+        var effect = Effect(e);
+        Matrix4x4[] places =
+        [
+            Matrix4x4.CreateTranslation(1f, 0f, 0f),
+            Sideways(new Vector3(0f, 2f, 0f)),
+            Matrix4x4.CreateScale(2f, 1f, 0.5f) * Matrix4x4.CreateRotationY(1f) * Matrix4x4.CreateTranslation(0f, 0f, 3f),
+            Matrix4x4.CreateScale(-1f, 1f, 1f) * Matrix4x4.CreateRotationX(0.7f),
+        ];
+        using var world = new VfxWorld3D();
+        var held = world.Hold(effect);
+        foreach (var place in places) world.Burst(held, place, Vector4.One);
+        world.Update(0.02f);        // and once the run has gone on to the last of them
+        Assert.Equal((1, places.Length), (world.RunCount, world.ParticleCount));
+
+        var drawn = Drawn(world, places.Length);
+        foreach (var place in places)
+        {
+            using var alone = new VfxWorld3D();
+            alone.Play(effect, place, Vector4.One);
+            alone.Update(0.02f);
+            var one = Assert.Single(Drawn(alone, 1));
+            Assert.Contains(drawn, d => Vector3.Distance(d.AxisX, one.AxisX) + Vector3.Distance(d.AxisY, one.AxisY) + Vector3.Distance(d.AxisZ, one.AxisZ) < 1e-4f);
+        }
+        Assert.Equal(places.Length, drawn.Select(d => (d.AxisX, d.AxisY)).Distinct().Count());
+    }
+
+    // The first run's particles as Draw builds them for the graphics card.
+    private static VfxParticleInstance3D[] Drawn(VfxWorld3D world, int count)
+    {
+        const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;
+        T Field<T>(string name) => (T)typeof(VfxWorld3D).GetField(name, hidden)!.GetValue(world)!;
+        var (start, order) = (Field<int[]>("_runStart"), Field<int[]>("_order"));
+        (start[0], start[1]) = (0, count);
+        for (var i = 0; i < count; i++) order[i] = i;
+        var view = new VfxView3D { Position = new Vector3(0f, 0f, 20f), Forward = -Vector3.UnitZ, Right = Vector3.UnitX, Up = Vector3.UnitY };
+        Assert.Equal(count, (int)typeof(VfxWorld3D).GetMethod("BuildParticles", hidden)!.Invoke(world, [0, view])!);
+        return Field<VfxParticleInstance3D[]>("_drawInstances")[..count];
+    }
+
     [Fact]
     public void Held_EmitsNothingByItself_EvenPrewarmed()
     {

@@ -499,7 +499,8 @@ VfxSystem3D.Shutdown();                                           // before grap
   All bursts of an emitter share its run, so what a particle asks of the emitter's place later on (orbits,
   radial speed, speeds and forces in local space, collision planes) is the last burst's; an emitter with
   sub-emitters has a run for each burst while its particles live, and what they start has the place and the
-  tint of the burst they came from.
+  tint of the burst they came from. The way a particle is turned by `renderAlignment local` stays its own
+  burst's, so one held play serves marks on many walls.
 - A scale in the play's transform spreads the shapes, the emitters' positions and the speeds,
   not the particles (Unity's Shape scaling mode, the default): an effect played at 0.3 is a
   wider or narrower spray of the same particles. An emitter with `scalingMode hierarchy` sizes
