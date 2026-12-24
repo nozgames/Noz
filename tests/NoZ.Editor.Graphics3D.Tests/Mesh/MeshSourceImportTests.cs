@@ -248,6 +248,48 @@ public class MeshSourceImportTests : IDisposable
         Assert.False(document.IsModified);
     }
 
+    // A file that can't be written (another program holds it): the document stays modified, the
+    // others are saved, and the next save writes what the first couldn't.
+    [Fact]
+    public void ASaveThatFailsLeavesTheDocumentModifiedAndSavesTheOthers()
+    {
+        var gun = OpenInProject("gun.mesh", exported: false);
+        var magazine = OpenInProject("magazine.mesh", exported: false);
+        foreach (var document in new[] { gun, magazine })
+        {
+            document.SetVertexPositions([.. document.Source.Vertices.Select(p => p * 1.5f)]);
+            document.IncrementVersion();
+        }
+        AssetManifest.IsModified = false;
+        var before = System.IO.File.ReadAllText(gun.Path);
+        using (System.IO.File.Open(gun.Path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Project.SaveAll();
+            Assert.StartsWith("gun: ", Assert.Single(Project.NotSaved));
+            Assert.True(gun.IsModified);
+            Assert.False(gun.SilentExport);
+            Assert.False(magazine.IsModified);
+        }
+        Assert.Equal(before, System.IO.File.ReadAllText(gun.Path));
+
+        Project.SaveAll();
+        Assert.Empty(Project.NotSaved);
+        Assert.False(gun.IsModified);
+        Assert.Equal(gun.Source.Vertices, MeshFile.Load(gun.Path).Vertices);
+
+        // The file is written and its .meta isn't: not saved either.
+        gun.IncrementVersion();
+        using (System.IO.File.Open(gun.Path + ".meta", FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Project.SaveAll();
+            Assert.Single(Project.NotSaved);
+            Assert.True(gun.IsModified);
+        }
+        Project.SaveAll();
+        Assert.Empty(Project.NotSaved);
+        Assert.False(gun.IsModified);
+    }
+
     // The editor's own save of a mesh that is not exported (a kit's item: a rigged variant; a kit
     // piece only levels place: a static mesh). The save is not reloaded (SilentExport) and no
     // export imports it, so the save itself renews the import: once, on a worker; the thumbnail

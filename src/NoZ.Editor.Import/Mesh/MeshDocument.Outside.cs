@@ -64,6 +64,7 @@ public partial class MeshDocument
 
     protected override void OnWritten()
     {
+        _fileSource = Source;
         _fileStamp = StampOf(Path);
         _meshNote = "";
     }

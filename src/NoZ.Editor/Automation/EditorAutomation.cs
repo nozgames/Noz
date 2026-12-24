@@ -607,10 +607,15 @@ public static class EditorAutomation
         return o;
     }
 
+    // Throws (the step fails) when a document couldn't be saved.
     public static void Save()
     {
         _saving = true;
-        try { Project.SaveAll(); }
+        try
+        {
+            Project.SaveAll();
+            if (Project.NotSaved.Count > 0) throw new IOException("not saved: " + string.Join("; ", Project.NotSaved));
+        }
         finally { _saving = false; }
     }
 

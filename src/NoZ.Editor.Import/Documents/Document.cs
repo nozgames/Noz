@@ -168,17 +168,23 @@ public abstract class Document : IDisposable, IChangeHandler
         LoadMetadata(props);
     }
 
+    // Throws when the file couldn't be written: the document stays modified then.
     public void Save()
     {
+        if (CanSave)
+        {
+            using var stream = new MemoryStream();
+            Save(stream);
+            File.WriteAllBytes(Path, stream.ToArray());
+            OnWritten();
+        }
         SavedVersion = Version;
+    }
 
-        if (!CanSave)
-            return;
-
-        using var stream = new MemoryStream();
-        Save(stream);
-        File.WriteAllBytes(Path, stream.ToArray());
-        OnWritten();
+    // Saved, but something that goes with it (its .meta) wasn't: the next save writes all of it again.
+    internal void MarkNotSaved()
+    {
+        if (!IsModified) SavedVersion = Version - 1;
     }
 
     // Save wrote the file (its .meta may still follow: OnSaved comes after both).

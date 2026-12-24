@@ -1152,7 +1152,6 @@ public partial class MeshDocument : Document
             if (!ReferenceEquals(Source.Effects, _fileSource.Effects)) text = MeshFile.WithEffectsText(text, Source.Effects, Path);
             var bytes = Utf8.GetBytes(text);
             stream.Write(bytes, 0, bytes.Length);
-            _fileSource = Source;
             return;
         }
         // Only the ragdoll or the effects changed: the file's own text with only those blocks rewritten.
@@ -1166,11 +1165,9 @@ public partial class MeshDocument : Document
             if (!ReferenceEquals(Source.Effects, _fileSource.Effects)) text = MeshFile.WithEffectsText(text, Source.Effects, Path);
             var bytes = Utf8.GetBytes(text);
             stream.Write(bytes, 0, bytes.Length);
-            _fileSource = Source;
             return;
         }
         base.Save(stream);
-        _fileSource = Source;
     }
 
     // The palette's .palette file: its change re-exports the mesh (gradient slots may move); the

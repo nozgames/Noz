@@ -674,8 +674,11 @@ public static class Project
         }
     }
 
+    // Every changed document's file and .meta. One that can't be written (locked, read only) stays
+    // modified, so the next save tries it again, and the others are saved.
     public static void SaveAll()
     {
+        NotSaved = [];
         if (BlocksSave?.Invoke() == true)
         {
             var unsaved = _documents.Where(d => d.IsModified || d.IsMetaModified).Select(d => d.Name).ToArray();
@@ -683,25 +686,38 @@ public static class Project
             return;
         }
         var count = 0;
+        var failed = new List<string>();
         foreach (var doc in _documents)
         {
             if (!doc.IsModified && !doc.IsMetaModified)
                 continue;
 
-            count++;
-            if (!doc.IsModified)
+            var saved = !doc.IsModified;
+            var silent = doc.SilentExport;
+            try
             {
-                doc.SaveLayoutMetadata();
-                continue;
+                if (!doc.IsModified) doc.SaveLayoutMetadata();
+                else
+                {
+                    // The file change this save makes is not reloaded (UpdateExports): the document is
+                    // what it wrote. Its export (if it exports) runs as for any change; OnSaved renews
+                    // the rest, once the file and its .meta are both written.
+                    var written = doc.CanSave;
+                    doc.SilentExport = true;
+                    doc.Save();
+                    saved = true;
+                    doc.SaveMetadata();
+                    if (written) doc.OnSaved();
+                }
+                count++;
             }
-            // The file change this save makes is not reloaded (UpdateExports): the document is
-            // what it wrote. Its export (if it exports) runs as for any change; OnSaved renews
-            // the rest, once the file and its .meta are both written.
-            var written = doc.CanSave;
-            doc.SilentExport = true;
-            doc.Save();
-            doc.SaveMetadata();
-            if (written) doc.OnSaved();
+            catch (Exception error)
+            {
+                if (!saved) doc.SilentExport = silent;
+                else if (!doc.IsMetaModified) doc.MarkNotSaved();
+                failed.Add($"{doc.Name}: {error.Message}");
+                Log.Error($"'{doc.Name}' couldn't be saved, its changes stay unsaved: {error.Message}");
+            }
         }
 
         if (count > 0)
@@ -709,7 +725,11 @@ public static class Project
 
         if (AssetManifest.IsModified)
             AssetManifest.Generate();
+        NotSaved = failed;
     }
+
+    // What the last SaveAll couldn't write, a line a document: its name and why.
+    public static IReadOnlyList<string> NotSaved { get; private set; } = [];
 
     private static IEnumerable<string> GetCompanionFiles(Document doc)
     {
