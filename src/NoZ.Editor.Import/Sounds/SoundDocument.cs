@@ -167,8 +167,6 @@ public class SoundDocument : Document, IWaveformSource
             IncrementVersion();
     }
 
-    public override void Reload() { }
-
     public override void Dispose()
     {
         DestroyPreview();

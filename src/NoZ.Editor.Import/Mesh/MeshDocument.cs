@@ -1078,7 +1078,7 @@ public partial class MeshDocument : Document
         VariantParentPath = null;
         KitItemPaths = [];
         _parent = null;
-        _fileStamp = StampOf(Path);
+        RememberFile();
         try
         {
             Take(MeshFile.LoadShared(Path));
@@ -1089,7 +1089,7 @@ public partial class MeshDocument : Document
             Source = new MeshFile { File = Path };
             VariantParentPath ??= ParentPathOf(Path);
             _shownFrom = new MeshFile?[DependencyCount];
-            _fileStamp = default;
+            KnownFile = null;
         }
         _fileSource = Source;
         SourceRevision++;

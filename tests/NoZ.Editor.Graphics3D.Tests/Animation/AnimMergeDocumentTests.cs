@@ -94,7 +94,7 @@ public sealed class AnimMergeDocumentTests : IDisposable
         Log.Listener = (_, message) => { lock (log) log.Add(message); };
         try { Changed(); }
         finally { Log.Listener = listener; }
-        lock (log) Assert.Contains("rig: clip `wave`: arm edited rotation key at frame 6: 0 0 20 is mine, 0 0 50 theirs", log);
+        lock (log) Assert.Contains("rig: clip wave: arm edited rotation key at frame 6: 0 0 20 is mine, 0 0 50 theirs", log);
         Assert.True(_document.IsModified);
         Assert.Equal(20, Z(Shown, "arm", 6));
         Assert.Equal(30, Z(Shown, "arm", 4));
@@ -103,7 +103,7 @@ public sealed class AnimMergeDocumentTests : IDisposable
         _document.Save();
         Assert.Equal(20, Z(Saved, "arm", 6));
         Assert.Equal(30, Z(Saved, "arm", 4));
-        Assert.False(File.Exists(Wave + MeshDocument.TheirsExtension));
+        Assert.False(File.Exists(Wave + OutsideFile.Extension));
     }
 
     [Fact]
@@ -235,7 +235,7 @@ public sealed class AnimMergeDocumentTests : IDisposable
         _document.Save();
         Assert.Equal(20, Z(Saved, "arm", 6));
         Assert.Equal(10, Z(Saved, "arm", 2));
-        Assert.Equal(broken, File.ReadAllText(Wave + MeshDocument.TheirsExtension));
+        Assert.Equal(broken, File.ReadAllText(Wave + OutsideFile.Extension));
         Assert.Equal("", _document.OutsideNote);
     }
 

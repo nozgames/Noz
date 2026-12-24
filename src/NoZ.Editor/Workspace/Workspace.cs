@@ -880,6 +880,8 @@ public static partial class Workspace
                     }
                 }
             }
+
+            NotesUI();
         }
 
         ActiveEditor?.UpdateOverlayUI();

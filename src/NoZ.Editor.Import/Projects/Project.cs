@@ -276,6 +276,7 @@ public static class Project
         _startupExports.Clear();
         _watcherQueue.Clear();
         _reloadQueue.Clear();
+        DocumentNotes.Clear();
 
         _initialized = false;
         _documents.Clear();
@@ -372,6 +373,7 @@ public static class Project
 
     public static DocumentDef? ResolveDef(string path)
     {
+        if (OutsideFile.IsKept(path)) return null;
         var ext = System.IO.Path.GetExtension(path);
         var defs = GetDefs(ext);
         if (defs == null || defs.Count == 0)
@@ -494,7 +496,7 @@ public static class Project
             try { importer.TryLoadCached(); }
             catch (Exception error) { importer.ReportImportError(error); }
         }
-        else doc.Load();
+        else doc.LoadFromDisk();
         doc.LoadMetadata();
 
         if (position.HasValue)
@@ -610,7 +612,7 @@ public static class Project
                 QueueExport(doc, force: true);
             }
         }
-        else doc.Load();
+        else doc.LoadFromDisk();
         var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         _report?.Loads.Add((DocumentKind(doc), doc.Name, elapsed));
         if (elapsed > 500)
@@ -656,7 +658,7 @@ public static class Project
             try
             {
                 doc.Loaded = true;
-                if (!imported) doc.Load();
+                if (!imported) doc.LoadFromDisk();
                 doc.LoadMetadata();
                 DocumentLayout.PlaceNew(doc);
                 doc.PostLoad();
@@ -716,7 +718,7 @@ public static class Project
                 if (!saved) doc.SilentExport = silent;
                 else if (!doc.IsMetaModified) doc.MarkNotSaved();
                 failed.Add($"{doc.Name}: {error.Message}");
-                Log.Error($"'{doc.Name}' couldn't be saved, its changes stay unsaved: {error.Message}");
+                DocumentNotes.Add(doc, DocumentNoteKind.Failed, $"couldn't be saved, its changes stay unsaved: {error.Message}");
             }
         }
 
@@ -846,7 +848,7 @@ public static class Project
             return null;
 
         newDoc.Loaded = true;
-        newDoc.Load();
+        newDoc.LoadFromDisk();
         newDoc.LoadMetadata();
         newDoc.Position = position;
         newDoc.CollectionId = collectionId;
@@ -924,7 +926,7 @@ public static class Project
             foreach (var filePath in Directory.EnumerateFiles(sourcePath, "*.*", SearchOption.AllDirectories))
             {
                 var ext = System.IO.Path.GetExtension(filePath);
-                if (ext == ".meta") continue;
+                if (ext is ".meta" or OutsideFile.Extension) continue;
                 if (IsAuxiliaryFile(filePath)) continue;
                 sources.Add(filePath);
             }
@@ -1053,7 +1055,7 @@ public static class Project
         if (!doc.PostLoaded)
         {
             doc.Loaded = true;
-            doc.Load();
+            doc.LoadFromDisk();
             doc.LoadMetadata();
             doc.PostLoad();
             doc.PostLoaded = true;
@@ -1326,6 +1328,7 @@ public static class Project
         // Watcher/pull notifications may be project-relative. Resolve metadata
         // against the project, even when the host was launched from another cwd.
         path = System.IO.Path.GetFullPath(System.IO.Path.Combine(Path, path));
+        if (OutsideFile.IsKept(path)) return;
         if (System.IO.Path.GetExtension(path) == ".meta")
         {
             _watcherQueue.Enqueue(path[..^5]);
@@ -1357,10 +1360,12 @@ public static class Project
             {
                 var name = MakeCanonicalName(path);
                 var doc = Find(def.Type, name);
-                if (doc is { Loaded: true } && !doc.SilentExport &&
-                    doc is not IBackgroundImportDocument { BackgroundImportEnabled: true })
+                // Not its own save; one imported in the background is read again by its editor, and
+                // here only has its unsaved edits looked after.
+                if (doc is { Loaded: true } && !(doc.SilentExport && doc.IsFileAsKnown()) &&
+                    (doc.IsModified || doc is not IBackgroundImportDocument { BackgroundImportEnabled: true }))
                 {
-                    try { doc.Reload(); }
+                    try { doc.ReloadFromDisk(); }
                     catch (Exception error)
                     {
                         Log.Error($"Failed to reload '{doc.Name}': {error.Message}");

@@ -65,7 +65,7 @@ public static class PaletteManager
 
             // Headless imports never load documents up front.
             if (!doc.Loaded)
-                doc.Load();
+                doc.LoadFromDisk();
 
             var id = doc.Name;
             var def = new PaletteDef(id, null);

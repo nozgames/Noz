@@ -23,8 +23,6 @@ namespace NoZ.Editor.Graphics3D;
 
 public partial class MeshDocument
 {
-    public const string TheirsExtension = ".theirs";
-
     // Puts two edits of one .mesh together: base, mine, theirs and the path to the text (null:
     // refused), what clashed and why refused. It is NoZ.Editor.MeshTools' (MeshMerge.Merge), which is
     // built on this project: MeshMerge.Register sets it. Unset, a file changed under unsaved edits is refused.
@@ -45,7 +43,6 @@ public partial class MeshDocument
     private OutsideChanges _outside = new();
     private int _outsideSeen;       // a snapshot's
     private MeshFile? _lastRead;    // the file as last read or saved, while it doesn't read
-    private (long Length, DateTime Written) _fileStamp;
     private bool _reloadWaits;
 
     // The editor's: something is being dragged or painted, Source mustn't change under it.
@@ -56,16 +53,11 @@ public partial class MeshDocument
     private string _meshNote = "";
     private string _clipNote = "";
 
-    private static (long, DateTime) StampOf(string path)
-    {
-        var file = new FileInfo(path);
-        return file.Exists ? (file.Length, file.LastWriteTimeUtc) : default;
-    }
+    protected override bool MergesOutsideChanges => true;
 
     protected override void OnWritten()
     {
         _fileSource = Source;
-        _fileStamp = StampOf(Path);
         _meshNote = "";
     }
 
@@ -82,7 +74,7 @@ public partial class MeshDocument
     {
         if (IsModified && SourceError == null)
         {
-            TakeInto();
+            if (!IsFileAsKnown()) TakeInto();
             return;
         }
         if (SourceError == null) _lastRead = _fileSource;
@@ -98,33 +90,35 @@ public partial class MeshDocument
     // The file into what is edited here. False: it couldn't be, nothing is changed.
     private bool TakeInto()
     {
-        var stamp = StampOf(Path);
         var before = (Source, VariantParentPath, KitItemPaths, _parent, _shownFrom);
+        var known = KnownFile;
+        RememberFile();
         try
         {
             Take(MeshFile.LoadShared(Path));
             var theirs = Source;
             var mine = before.Source;
-            var merged = ReferenceEquals(mine, _fileSource) ? theirs : Merged(_fileSource!, mine, theirs, out var why) ?? throw new InvalidDataException(why);
+            var edited = !ReferenceEquals(mine, _fileSource);
+            var clashes = new List<string>();
+            var merged = edited ? Merged(_fileSource!, mine, theirs, out clashes, out var why) ?? throw new InvalidDataException(why) : theirs;
             if (!ReferenceEquals(merged, theirs)) Take(merged);
             AddOutsideChange(_fileSource, theirs);
             _fileSource = theirs;
-            _fileStamp = stamp;
             if (!ReferenceEquals(mine.Ragdoll, Source.Ragdoll)) RagdollRevision++;
             if (!ReferenceEquals(mine.Bones, Source.Bones) || !ReferenceEquals(mine.Sockets, Source.Sockets) || !ReferenceEquals(mine.Cameras, Source.Cameras) || !ReferenceEquals(mine.Props, Source.Props)) RigRevision++;
             SourceRevision++;
             Selection = Followed(Selection);
             _meshNote = "";
-            Log.Info($"{Name}: the file was changed by another program; put together with the unsaved edits here");
+            if (edited) DocumentNotes.AddMerged(this, "", clashes);
             return true;
         }
         catch (Exception e) when (e is KdlException or IOException or InvalidDataException or UnauthorizedAccessException)
         {
             (Source, VariantParentPath, KitItemPaths, _parent, _shownFrom) = before;
+            KnownFile = known;
             SourceError = null;
-            _meshNote = "the file was changed by another program and doesn't fit the edits here";
-            Log.Warning($"{Name}: the file was changed by another program and couldn't be put together with the unsaved edits here, which stay: {e.Message}. " +
-                $"A save keeps the other version as {System.IO.Path.GetFileName(Path)}{TheirsExtension}");
+            _meshNote = "the file was changed from outside and doesn't fit the edits here";
+            NoteWaiting($"the file was changed from outside and couldn't be put together with the unsaved edits here, which stay: {e.Message}");
             return false;
         }
     }
@@ -132,20 +126,18 @@ public partial class MeshDocument
     // Before a save: a change of the file no reload has brought yet.
     private void TakeUnseenChange()
     {
-        if (_fileSource == null || !File.Exists(Path) || StampOf(Path) == _fileStamp || TakeInto()) return;
-        File.Copy(Path, Path + TheirsExtension, overwrite: true);
-        Log.Warning($"{Name}: saved over another program's version, kept as {Path}{TheirsExtension}");
+        if (_fileSource == null || !File.Exists(Path) || IsFileAsKnown() || TakeInto()) return;
+        KeepOtherVersion();
     }
 
     // Not resolved: Take does that. Null: refused, with why.
-    private MeshFile? Merged(MeshFile from, MeshFile mine, MeshFile theirs, out string why)
+    private MeshFile? Merged(MeshFile from, MeshFile mine, MeshFile theirs, out List<string> clashes, out string why)
     {
+        clashes = [];
         why = "nothing here puts two edits of a mesh together";
         if (Merge == null) return null;
-        var (text, clashes, refused) = Merge(from.Write(), mine.Write(), theirs.Write(), Path);
-        why = refused;
+        (var text, clashes, why) = Merge(from.Write(), mine.Write(), theirs.Write(), Path);
         if (text == null) return null;
-        foreach (var clash in clashes) Log.Warning($"{Name}: {clash}");
         return MeshFile.Parse(text, Path);
     }
 
@@ -176,7 +168,8 @@ public partial class MeshDocument
             if (ReferenceEquals(mesh, from)) { mesh = to; continue; }
             try
             {
-                var merged = Merged(from, mesh, to, out var why) ?? throw new InvalidDataException(why);
+                var merged = Merged(from, mesh, to, out var clashes, out var why) ?? throw new InvalidDataException(why);
+                foreach (var clash in clashes) Log.Warning($"{Name}: {clash}");
                 mesh = MeshFile.Resolve(merged.IsKit ? merged.KeepingCovered() : merged);
             }
             catch (Exception e) when (e is KdlException or InvalidDataException)

@@ -3,6 +3,7 @@
 //
 
 using System.Numerics;
+using System.Security.Cryptography;
 
 namespace NoZ.Editor;
 
@@ -175,10 +176,14 @@ public abstract class Document : IDisposable, IChangeHandler
         {
             using var stream = new MemoryStream();
             Save(stream);
-            File.WriteAllBytes(Path, stream.ToArray());
+            var bytes = stream.ToArray();
+            if (!MergesOutsideChanges) KeepOtherVersion(bytes);
+            File.WriteAllBytes(Path, bytes);
+            KnownFile = Stamp(Path) with { Length = bytes.Length, Hash = SHA256.HashData(bytes) };
             OnWritten();
         }
         SavedVersion = Version;
+        DocumentNotes.Settle(this);
     }
 
     // Saved, but something that goes with it (its .meta) wasn't: the next save writes all of it again.
@@ -186,6 +191,113 @@ public abstract class Document : IDisposable, IChangeHandler
     {
         if (!IsModified) SavedVersion = Version - 1;
     }
+
+    // ---- the file, which another program may write too ----
+    //
+    // The document knows its file as last read or saved: its length and time, and from the first
+    // edit on a hash of what it held (never a copy). So a change from outside is never lost
+    // silently, whatever the type:
+    //
+    //    nothing unsaved   the file is read again (Reload); a type that can't is noted
+    //    unsaved edits     they stay, the workspace says so (DocumentNotes); a save writes them and
+    //                      keeps the other version beside the file (OutsideFile)
+    //    a save            looks at the file first, for a change no reload has brought yet
+    //
+    // A type that puts the two together does all of that itself (MergesOutsideChanges).
+
+    protected readonly record struct FileMemory(long Length, DateTime Written, byte[]? Hash);
+
+    // Null: not known. Kept by a type that merges, to go back to it when the file couldn't be taken in.
+    protected FileMemory? KnownFile { get; set; }
+
+    protected virtual bool MergesOutsideChanges => false;
+
+    private static FileMemory Stamp(string path)
+    {
+        var file = new FileInfo(path);
+        return file.Exists ? new(file.Length, file.LastWriteTimeUtc, null) : default;
+    }
+
+    // Called before the file is read: a write during the read is a change then.
+    protected void RememberFile() => KnownFile = Stamp(Path);
+
+    private void HashKnownFile()
+    {
+        if (KnownFile is { Hash: not null } || Path.Length == 0 || !File.Exists(Path)) return;
+        var stamp = Stamp(Path);
+        KnownFile ??= stamp;
+        if (stamp != KnownFile) return;     // changed before it was hashed: what it held isn't known
+        try { KnownFile = stamp with { Hash = SHA256.HashData(File.ReadAllBytes(Path)) }; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    // The file holds what was last read or saved here (a write of the same content is no change).
+    internal bool IsFileAsKnown()
+    {
+        if (KnownFile is not { } known) return false;
+        var stamp = Stamp(Path) with { Hash = known.Hash };
+        if (stamp == known) return true;
+        if (known.Hash == null || stamp.Length != known.Length || !File.Exists(Path)) return false;
+        if (!SHA256.HashData(File.ReadAllBytes(Path)).AsSpan().SequenceEqual(known.Hash)) return false;
+        KnownFile = stamp;
+        return true;
+    }
+
+    private bool RereadsFile => ((Action)Reload).Method.DeclaringType != typeof(Document);
+
+    // Load, knowing the file from then on.
+    public void LoadFromDisk()
+    {
+        var path = Path;
+        RememberFile();
+        Load();
+        if (Path != path) RememberFile();
+        if (CanSave && !RereadsFile) HashKnownFile();
+    }
+
+    // The file was changed on disk.
+    public void ReloadFromDisk()
+    {
+        if (MergesOutsideChanges)
+        {
+            Reload();
+            return;
+        }
+        if (IsModified && CanSave)
+        {
+            if (KnownFile != null && !IsFileAsKnown())
+                NoteWaiting("the file was changed from outside; the unsaved edits here stay");
+            return;
+        }
+        if (!RereadsFile)
+        {
+            if (CanSave && KnownFile != null && !IsFileAsKnown())
+                NoteWaiting("the file was changed from outside and isn't read again until the editor starts anew");
+            return;
+        }
+        var known = KnownFile;
+        RememberFile();
+        try { Reload(); }
+        catch (Exception e)
+        {
+            KnownFile = known;
+            if (CanSave) NoteWaiting($"the file was changed from outside and doesn't read ({e.Message})");
+            throw;
+        }
+        DocumentNotes.Settle(this);
+    }
+
+    protected void NoteWaiting(string what) =>
+        DocumentNotes.Add(this, DocumentNoteKind.Waiting, $"{what}. A save keeps the other version as {System.IO.Path.GetFileName(Path)}{OutsideFile.Extension}");
+
+    private void KeepOtherVersion(byte[] saved)
+    {
+        if (KnownFile == null || !File.Exists(Path) || IsFileAsKnown() || File.ReadAllBytes(Path).AsSpan().SequenceEqual(saved)) return;
+        KeepOtherVersion();
+    }
+
+    // What the file holds now is about to be written over without being taken in.
+    protected void KeepOtherVersion() => DocumentNotes.AddKept(this, "", OutsideFile.Keep(Path));
 
     // Save wrote the file (its .meta may still follow: OnSaved comes after both).
     protected virtual void OnWritten() { }
@@ -214,6 +326,7 @@ public abstract class Document : IDisposable, IChangeHandler
 
     public void IncrementVersion()
     {
+        if (KnownFile?.Hash == null && CanSave) HashKnownFile();
         Version++;
     }
 

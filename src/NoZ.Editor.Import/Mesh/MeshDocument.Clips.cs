@@ -84,7 +84,11 @@ public partial class MeshDocument
             (from.FileEdits ?? from.Edits) is var was && !was.SameAs(known.File.Edits))
         {
             var theirs = ClipValues.Of(known.File);
-            if (MergedClip(clip, (theirs with { Edits = was }).Onto(known.File), theirs with { Edits = edits }, known.File, out _) is { } merged) edits = merged.Edits;
+            if (MergedClip(clip, (theirs with { Edits = was }).Onto(known.File), theirs with { Edits = edits }, known.File, out var clashes, out _) is { } merged)
+            {
+                LogClashes(clip, clashes);
+                edits = merged.Edits;
+            }
         }
         _clipEdits = new Dictionary<string, AnimEdits>(_clipEdits) { [clip] = edits };
         ClipEditsRevision++;
@@ -182,8 +186,7 @@ public partial class MeshDocument
         {
             if (unread.Remove(clip))
             {
-                File.Copy(path, path + TheirsExtension, overwrite: true);
-                Log.Warning($"{Name}: clip `{clip}` saved over another program's version, kept as {path}{TheirsExtension}");
+                DocumentNotes.AddKept(this, $"clip {clip}", OutsideFile.Keep(path));
             }
             if (System.IO.Path.GetDirectoryName(path) is { Length: > 0 } folder) Directory.CreateDirectory(folder);
             File.WriteAllBytes(path, Utf8.GetBytes(text));
@@ -285,36 +288,39 @@ public partial class MeshDocument
                 if (text == known.Text && MeshFile.SamePath(path, known.Path)) continue;
                 var mine = ValuesOf(name, known.File);
                 var changed = !mine.SameAs(ClipValues.Of(known.File));
-                if (MergedClip(name, known.File, mine, theirs, out why) is { } merged)
+                if (MergedClip(name, known.File, mine, theirs, out var clashes, out why) is { } merged)
                 {
                     AddClipChange(name, known.File, theirs);
                     (known.Path, known.Text, known.File) = (path, text, theirs);
                     SetClipValues(name, ClipValues.Of(merged));
-                    if (changed) Log.Info($"{Name}: clip `{name}` was changed by another program; put together with the unsaved edits here");
+                    if (changed) DocumentNotes.AddMerged(this, $"clip {name}", clashes);
                     continue;
                 }
             }
             catch (Exception e) when (IsUnreadable(e)) { why = e.Message; }
             unread.Add(name);
-            _clipNote = $"clip {name} was changed by another program and doesn't fit the edits here";
-            Log.Warning($"{Name}: clip `{name}` was changed by another program and couldn't be put together with the edits here, which stay: {why}. " +
-                $"A save of them keeps the other version as {System.IO.Path.GetFileName(path)}{TheirsExtension}");
+            _clipNote = $"clip {name} was changed from outside and doesn't fit the edits here";
+            DocumentNotes.Add(this, DocumentNoteKind.Waiting, $"clip {name} was changed from outside and couldn't be put together with the edits here, which stay: {why}. " +
+                $"A save of them keeps the other version as {System.IO.Path.GetFileName(path)}{OutsideFile.Extension}");
         }
         return unread;
     }
 
     // Null: refused, with why.
-    private AnimFile? MergedClip(string name, AnimFile from, ClipValues mine, AnimFile theirs, out string why, bool log = true)
+    private AnimFile? MergedClip(string name, AnimFile from, ClipValues mine, AnimFile theirs, out List<string> clashes, out string why)
     {
+        clashes = [];
         why = "";
         if (mine.SameAs(ClipValues.Of(from))) return theirs;
         why = "nothing here puts two edits of a clip together";
         if (MergeClip == null) return null;
-        var (merged, clashes, refused) = MergeClip(from, mine.Onto(from), theirs);
-        why = refused;
-        if (log && merged != null)
-            foreach (var clash in clashes) Log.Warning($"{Name}: clip `{name}`: {clash}");
+        (var merged, clashes, why) = MergeClip(from, mine.Onto(from), theirs);
         return merged;
+    }
+
+    private void LogClashes(string name, List<string> clashes)
+    {
+        foreach (var clash in clashes) Log.Warning($"{Name}: clip {name}: {clash}");
     }
 
     private void AddClipChange(string name, AnimFile from, AnimFile to)
@@ -378,7 +384,9 @@ public partial class MeshDocument
         for (var i = seen; i < _outside.ClipList.Count; i++)
         {
             var (clip, from, to) = _outside.ClipList[i];
-            if (clip == name && MergedClip(name, from, values, to, out _, log) is { } merged) values = ClipValues.Of(merged);
+            if (clip != name || MergedClip(name, from, values, to, out var clashes, out _) is not { } merged) continue;
+            if (log) LogClashes(name, clashes);
+            values = ClipValues.Of(merged);
         }
         return values;
     }

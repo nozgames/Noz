@@ -10,3 +10,5 @@ obj/
 /.orca/
 .claude/settings.local.json
 __pycache__/
+# Another program's version of a file that the editor saved over (docs/Overview.md)
+*.theirs

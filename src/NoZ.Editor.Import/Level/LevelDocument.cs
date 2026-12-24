@@ -88,11 +88,11 @@ public sealed class LevelDocument : Document, IBackgroundImportDocument
     public override void Reload()
     {
         ReadLevel();
-        base.Reload();
     }
 
     public void ReadLevel()
     {
+        RememberFile();
         try
         {
             Level = Read(Path);

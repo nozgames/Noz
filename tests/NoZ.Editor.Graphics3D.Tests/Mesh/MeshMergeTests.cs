@@ -282,7 +282,7 @@ public class MeshMergeTests : IDisposable
         document.Save();
         Assert.False(document.IsModified);
         Assert.Equal(Surface(Move(theirs, 5, Up)), Surface(File.ReadAllText(document.Path)));
-        Assert.False(File.Exists(document.Path + MeshDocument.TheirsExtension));
+        Assert.False(File.Exists(document.Path + OutsideFile.Extension));
     }
 
     [Fact]
@@ -313,7 +313,7 @@ public class MeshMergeTests : IDisposable
         Assert.NotEqual("", document.OutsideNote);
         document.Save();
         Assert.Equal(Move(b, 0, Up), File.ReadAllText(document.Path).ReplaceLineEndings("\n"));
-        Assert.Equal(theirs, File.ReadAllText(document.Path + MeshDocument.TheirsExtension));
+        Assert.Equal(theirs, File.ReadAllText(document.Path + OutsideFile.Extension));
         Assert.Equal("", document.OutsideNote);
     }
 
