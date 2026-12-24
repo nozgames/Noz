@@ -23,7 +23,11 @@ that is never shown, ended by `art stop` or half an hour without a call. A chara
 
 ```
 [look]
-level = harbour             the level whose light pictures are taken in (default: editor.cfg [mesh] picture_level, else the engine's)
+level = harbour             the level whose light pictures are taken in (default: editor.cfg [mesh] picture_level, else the engine's:
+                            no tone can be judged then)
+spot = spawn_3              where in it things stand: a marker, or x,y,z (default: the spawn in the middle)
+own_light = 0.2             what the game adds to its characters by code (below)
+shade_reach = 1.2           what it sets Shapes3D.ShadeReach to for them
 gloss = 1                   what the game sets Shapes3D.Gloss to
 rim = 1                     ... and Shapes3D.Rim for its characters
 front = -z                  where its things look at rest: +z (the default), -z, +x or -x
@@ -60,6 +64,23 @@ run = import.cmd            the game's own importer (default: import.cmd where t
 characters = zebra, lion
 ```
 
+### The game's light
+
+A mesh is drawn as it is lit at that spot of that level when the game runs: the level's sun and the shadows of what stands there and of
+itself, its lamps, its baked light, fog, tone mapping and look, by the same engine calls. The level is built from its `.level` into
+`.noz/art/level` by the importer's code, again when it or a piece of it has changed. Held against a running game, the same character in the
+same pose from the same place, the pixels are about 1 of 255 apart. Not in it: the ground and what lies on it, the glow, and the
+screen-space occlusion, which leaves characters out unless a game asks for them.
+
+What a game does to its light by code the tool can't know, it has to say it here:
+
+- a light of its characters' own (`Shapes3D.Lighting` round their draws): `own_light`, how strong, white, from the eye's side and from above
+  in equal parts, which is `LightDirection = normalize(normalize(middle - eye) - up)`. Is it another one in other places, name the usual.
+- `Shapes3D.Rim`, `Gloss` and `ShadeReach` as it sets them: `rim`, `gloss`, `shade_reach`. `Environment3D.ModelNeutral`: `editor.cfg` `[look]`.
+- an environment it changes after loading the level (a time of day): put what it is most of the time into a `.level` of its own and name that.
+
+Effects are seen in the level's environment and glow, without its lamps, shadows and baked light.
+
 The rest is `editor.cfg`'s: `[source]`, `[mesh] flat_normals`, `[look] model_neutral`.
 
 ### The guide of its effects
@@ -94,6 +115,7 @@ none of this is named in the answer.
 - `Effect.cs` a `.vfx3d` as it plays in the game (`[vfx]` above): the same steps from the same seed each time. `Strength.cs` how strong
   it is, measured by the engine's `MomentPictures` like the film of a running game, and two held against each other. `EffectSheet.cs`
   its `look` and `compare`. `Style.cs` reads the guide, `EffectCheck.cs` holds an effect to it, `EffectBrief.cs` tells it with `EFFECTS.md`, what holds in every game. `GameView` in `Picture.cs` is the game's camera: a part of its picture, with the level's sun and glow.
+- `Place.cs` a spot in a level, with all of the light the game has there.
 - `Stage.cs` every sheet is lanes (meshes or versions) at some moments (rest, a clip's frames) from some views. `Picture.cs` takes the
   pictures, `Sheet.cs` puts them together. `Choice.cs` names faces by words. `Difference.cs` says what changed.
 - `Cameras.cs` where the game sees its things from, and the state a mesh is in (`without`, `with`).

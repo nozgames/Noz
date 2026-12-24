@@ -27,7 +27,7 @@ public static class Brief
             new("beside", ParamKind.List, "other approved ones than its kind's, by name"),
             new("size", ParamKind.Number, "a cell's height in pixels"),
             .. Setting.Params,
-            new("light", ParamKind.Text, "a level whose light the picture is in"),
+            new("light", ParamKind.Text, "a level whose light the picture is in, as in `look`"),
             new("out", ParamKind.Text, "the .png to write"),
         ], Run);
 
@@ -91,7 +91,7 @@ public static class Brief
             Lanes = [.. shown.Select(m => Stage.LaneOf(m, m == own ? m.Name + " now" : m.Name, new Args([], args.From), null))],
             Views = Stage.ViewsOf(args, shown.Length > 1 ? ["front34"] : ["front34", "back34"]), Apart = true, Height = Stage.HeightOf(args, 620),
         };
-        answer.Pictures.Add(studio.Sheet(stage.Rows(), $"brief_{(own?.Name ?? kind ?? "approved")}", args));
+        studio.Sheet(answer, stage.Rows(), $"brief_{(own?.Name ?? kind ?? "approved")}", args);
         return answer;
     }
 

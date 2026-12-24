@@ -25,10 +25,12 @@ public sealed class Host : IApplication, IDisposable
     private Action? _draw;
     private Exception? _failed;
     public Shader Vfx { get; private set; } = null!;
+    public Places Places { get; }
 
     public Host(Game game)
     {
         _game = game;
+        Places = new Places(game);
         game.Use();
         Graphics3DModule.RegisterAssetTypes();
         Parallel.ForEach(Shaders, new ParallelOptions { MaxDegreeOfParallelism = 4 }, BuildShader);
@@ -156,6 +158,7 @@ public sealed class Host : IApplication, IDisposable
 
     public void Dispose()
     {
+        Places.Dispose();
         foreach (var (resource, _) in _retired) resource.Dispose();
         _retired.Clear();
         foreach (var (target, _, _) in _targets) target.Dispose();

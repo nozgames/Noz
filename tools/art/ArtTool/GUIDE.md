@@ -20,7 +20,10 @@ editor at any time: nothing of theirs is lost.
 - one frame of it: `look zebra clip=run frame=12 close=LeftHand`; two clips: `clip=walk,run`
 - would that clip suit it: `look zebra clip=lion:run`, `clip=drafts/run.anim`, `clip=D:/clips/run.fbx`: put onto it, nothing is written
 - does it belong with the others: `look zebra lion giraffe`: one scale, one ground
-- the form without its colours: add `clay=true`
+- its tones: every answer ends with `light: ...`, whose light it stands in. *As the game lights it*: what you see is what the game shows,
+  the back dark when the sun is ahead. *No tone can be judged*: the game names no level; add `light=<level>`, and never set a colour by
+  such a picture. Another place: `light=harbour`, `light=@spawn_3`, `light=harbour@4,0,-7`; a character has to be readable in the darkest too
+- the form without its colours: add `clay=true`; `light=plain` lights every side alike
 - what did I, or somebody else, change: `compare zebra` (since the last commit), `compare zebra with=HEAD~3`, `with=<hash>`,
   `with=other_mesh`, `with=file` (your draft against what is saved)
 - is anything broken: `check zebra`, with pictures `picture=true`, only your own doing `since=HEAD`, all of a kind `check horse_*`;

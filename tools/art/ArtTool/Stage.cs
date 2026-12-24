@@ -55,7 +55,7 @@ public sealed class Stage
         new("clip", ParamKind.Text, "how it moves in this clip: one of its own by name, `lion:run` of another mesh, or a file (.anim, .fbx, .glb), put onto this one if need be; any of them with @revision"),
         new("frame", ParamKind.List, "these frames of the clip (the .anim's own), or milliseconds of the effect, in place of the moments chosen from it"),
         new("clay", ParamKind.Flag, "without colours: the form and its shading alone"),
-        new("light", ParamKind.Text, "a level whose light it stands in (default: art.cfg [look] level)"),
+        new("light", ParamKind.Text, "a level of the game in whose light it stands, `harbour`, or `harbour@spawn_3`, `harbour@4,0,-7` at that spot (default: art.cfg [look] level and spot); `plain`: none, the sun over the camera's shoulder"),
         new("size", ParamKind.Number, "a cell's height in pixels (less when they are many)"),
         new("out", ParamKind.Text, "the .png to write (default: a new one under .noz/art/pictures)"),
     ];
@@ -159,7 +159,7 @@ public sealed class Stage
         var height = Sheet.CellHeight([.. rows.Select(r => (IReadOnlyList<float>)[.. r.Select(s => s.Aspect)])], Height, taken);
         return [.. rows.Select(r => r.Select(s => (s, m: lanes[s.Lane].Moments[s.Moment])).Select(c => new Cell(c.s.Label, new Shot
         {
-            Surfaces = c.m.Surfaces, Points = c.m.Points, Paths = c.m.Paths, Also = c.m.Also, From = c.s.From, Width = Math.Clamp((int)(height * c.s.Aspect), 32, 2048), Height = height, Marked = c.s.Marked, Clay = Clay,
+            Surfaces = c.m.Surfaces, Points = c.m.Points, Paths = c.m.Paths, Also = c.m.Also, From = c.s.From, Width = Math.Clamp((int)(height * c.s.Aspect), 32, 2048), Height = height, Marked = c.s.Marked, Clay = Clay, Front = lanes[c.s.Lane].Yaw,
         }, film)).ToList())];
     }
 

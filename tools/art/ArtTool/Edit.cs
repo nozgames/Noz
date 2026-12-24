@@ -28,7 +28,7 @@ public static class Edit
             new("view", ParamKind.List, "of the picture, as in look"),
             new("close", ParamKind.Text, "of the picture, as in look"),
             new("size", ParamKind.Number, "a cell's height in pixels"),
-            new("light", ParamKind.Text, "a level whose light the picture is in"),
+            new("light", ParamKind.Text, "a level whose light the picture is in, as in `look`"),
             new("out", ParamKind.Text, "the .png to write"),
         ], Run);
 
@@ -109,7 +109,7 @@ public static class Edit
         else text.Append(draft.Unsaved != null ? $"a draft, not in its file yet: save {after.Name}" : "as its file has it");
         var answer = new Answer { Text = text.ToString().TrimEnd() };
         if (difference.Any && (!args.Has("picture") || args.Flag("picture")))
-            answer.Pictures.Add(studio.Sheet(Compare.Rows(before, after, difference, args, ["front34"]), $"{after.Name}_edit", args));
+            studio.Sheet(answer, Compare.Rows(before, after, difference, args, ["front34"]), $"{after.Name}_edit", args);
         return answer;
     }
 

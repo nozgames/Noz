@@ -38,7 +38,7 @@ public static class Compare
         }
         answer.Text = $"{name} against {against}:\n- " + string.Join("\n- ", difference.Lines);
         if (ClipsChanged(after, with) is { Length: > 0 } changed) answer.Text += $"\n- clips changed: {Look.Few(changed)} (clip={changed[0]} shows one)";
-        if (!args.Flag("words")) answer.Pictures.Add(studio.Sheet(Rows(before, after, difference, args), $"{after.Name}_compare", args));
+        if (!args.Flag("words")) studio.Sheet(answer, Rows(before, after, difference, args), $"{after.Name}_compare", args);
         return answer;
     }
 
@@ -89,7 +89,7 @@ public static class Compare
         var lanes = new[] { Stage.LaneOf(then, "before", same), Stage.LaneOf(now, "after", picks) };
         string[] words = [MotionWords.Line(now, then) + " (in brackets: before)"];
         var stage = new Stage { Lanes = lanes, Views = Look.ViewsOf(args), Clay = args.Flag("clay"), Height = Stage.HeightOf(args, 760), Below = Timeline.HighOf([then.Course, now.Course], words) };
-        answer.Pictures.Add(studio.Sheet(stage.Rows(), $"{after.Name}_compare", args, width => Timeline.Draw([("before", then.Course, Look.Times(same)), ("after", now.Course, Look.Times(picks))], width, words)));
+        studio.Sheet(answer, stage.Rows(), $"{after.Name}_compare", args, width => Timeline.Draw([("before", then.Course, Look.Times(same)), ("after", now.Course, Look.Times(picks))], width, words));
         return answer;
     }
 

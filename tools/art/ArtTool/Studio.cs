@@ -170,6 +170,14 @@ public sealed class Studio(Game game) : IDisposable
 
     // ---- pictures ----
 
+    // A sheet of meshes for an answer, which says in what light they stand.
+    public void Sheet(Answer answer, IReadOnlyList<IReadOnlyList<Cell>> rows, string name, Args args, Func<int, Image<Rgba32>>? under = null)
+    {
+        answer.Pictures.Add(Sheet(rows, name, args, under));
+        var (place, why) = Host.Places.Of(args.Text("light"));
+        answer.Text = answer.Text.TrimEnd() + "\nlight: " + (place != null ? Host.Places.Words(place) : why);
+    }
+
     // Takes every cell's picture and puts them on one sheet, in the call's `out` or the tool's own folder.
     // under: a strip below them, made for the sheet's width.
     public string Sheet(IReadOnlyList<IReadOnlyList<Cell>> rows, string name, Args args, Func<int, Image<Rgba32>>? under = null)

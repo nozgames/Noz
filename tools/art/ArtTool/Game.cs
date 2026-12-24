@@ -74,6 +74,14 @@ public sealed class Game
                 yield return file;
     }
 
+    // Every source of a kind by its asset name.
+    public Dictionary<string, string> ByName(string extension)
+    {
+        var all = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in Files(extension)) all.TryAdd(Path.GetFileNameWithoutExtension(file), file);
+        return all;
+    }
+
     // A source by its asset name; null when there is none.
     public string? Source(string name, string extension) =>
         Files(extension).FirstOrDefault(f => Path.GetFileNameWithoutExtension(f).Equals(name, StringComparison.OrdinalIgnoreCase));
@@ -161,12 +169,14 @@ public sealed class Game
         }
     }
 
-    // The light a picture is taken in: a level named by the call, else by art.cfg `[look] level`, else
-    // by editor.cfg `[mesh] picture_level`, else the engine's own. A level that sets no light has none of
-    // its own to show: the engine's then, and `Unlit` says so.
+    // The light an effect is seen in, and a mesh without a level (Places): a level named by the call, else by
+    // art.cfg `[look] level`, else by editor.cfg `[mesh] picture_level`, else the engine's own. A level that
+    // sets no light has none of its own to show: the engine's then, and `Unlit` says so.
     public LevelEnvironment Light(string? level)
     {
         Unlit = "";
+        if (level == Places.Studio) level = "";
+        if (level?.IndexOf('@') is >= 0 and var spot) level = level[..spot];
         if (LevelOf(level) is not { } file) return LevelEnvironment.Defaults;
         var light = LevelAssembly.Environment(file);
         if (light.Enabled) return light;
@@ -178,6 +188,7 @@ public sealed class Game
 
     public LevelFile? LevelOf(string? level)
     {
+        if (level == Places.Studio) return null;
         if (string.IsNullOrEmpty(level)) level = Art.GetString("look", "level", Config.PictureLevel);
         if (string.IsNullOrEmpty(level)) return null;
         var path = Path.Combine(Root, level);

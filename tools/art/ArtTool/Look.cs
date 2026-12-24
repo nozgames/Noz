@@ -55,7 +55,7 @@ public static class Look
 
         var answer = new Answer { Text = string.Join("\n", each.Zip(names, (m, n) => Describe(m, n, !several))) };
         var name = string.Join("_", each.Take(3).Select(m => m.Name)) + (close ? "_close" : "");
-        answer.Pictures.Add(studio.Sheet(stage.Rows(), name, args));
+        studio.Sheet(answer, stage.Rows(), name, args);
         return answer;
     }
 
@@ -90,7 +90,7 @@ public static class Look
         stage.Below = Timeline.HighOf(motions.Select(m => m.Course), words);
         var answer = new Answer { Text = string.Join("\n", told) };
         var file = string.Join("_", models.Take(2).Select(m => m.Name)) + "_" + string.Join("_", clips.Take(3).Select(c => Path.GetFileNameWithoutExtension(string.Concat(c.Split(':', '@', '~')))));
-        answer.Pictures.Add(studio.Sheet(stage.Rows(), file, args, width => Timeline.Draw([.. motions.Select((m, i) => (lanes[i].Name, m.Course, Times(picks[i])))], width, words)));
+        studio.Sheet(answer, stage.Rows(), file, args, width => Timeline.Draw([.. motions.Select((m, i) => (lanes[i].Name, m.Course, Times(picks[i])))], width, words));
         return answer;
     }
 

@@ -2,8 +2,9 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 //  Pictures by the engine: what the game draws a mesh with (Shapes3D and its shaders, the palette's
-//  texture, a level's light with its sun over the camera's shoulder), at four samples and twice the
-//  size, halved. Several pictures are one frame. The views are the editor's `picture`'s and
+//  texture, all the light at a spot of a level: Place), at four samples and twice the size, halved.
+//  Shadows and lamps are a frame's, so each such picture is one; without a level (the engine's light, its
+//  sun over the camera's shoulder) and of effects several are. The views are the editor's `picture`'s and
 //  MeshConvert render's: yaw about +Y from the model's front (+Z), pitch up.
 //
 
@@ -140,6 +141,7 @@ public sealed class Shot
 {
     public required IReadOnlyList<Surface> Surfaces;
     public Viewpoint From;
+    public float Front = Model.Front;                   // where its front is, degrees from +Z: it stands to the light by it
     public GameView? Game;                              // seen so in place of From; Width and Height are its crop's
     public Func<VfxWorld3D>? Effect;                    // drawn with what it plays, as it is by then
     public int Painted;                                 // the first so many surfaces in the mark's colour, flat
@@ -177,6 +179,18 @@ public sealed class Photographer(Host host, Game game)
 
     private void TakeAll(IReadOnlyList<Shot> shots, string? level)
     {
+        if (shots.All(s => s.Game == null) && host.Places.Of(level).Place is { } place)
+        {
+            var reads = new Task<byte[]>[shots.Count];
+            Places.Enter(place);
+            try
+            {
+                for (var i = 0; i < shots.Count; i++) host.Frame(() => reads[i] = Draw(shots[i], place));
+            }
+            finally { Places.Clear(); }
+            Finish(shots, reads);
+            return;
+        }
         var light = game.Light(level);
         light.Enabled = true;
         // A frame has room for 64 passes, a glow takes nine of a picture's ten.
@@ -189,22 +203,25 @@ public sealed class Photographer(Host host, Game game)
             {
                 for (var i = 0; i < some.Length; i++) reads[i] = Draw(some[i], light);
             });
-            Parallel.For(0, some.Length, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i =>
-            {
-                if (some[i].Raw) { some[i].Pixels = reads[i].Result; return; }
-                some[i].Image = Halve(reads[i].Result, some[i].Width, some[i].Height);
-                if (some[i].Glow is { } glow) Add(some[i], glow.Result);
-                foreach (var path in some[i].Paths) Trace(some[i], path);
-            });
+            Finish(some, reads);
         }
     }
 
-    private Task<byte[]> Draw(Shot shot, LevelEnvironment light)
+    private static void Finish(IReadOnlyList<Shot> some, Task<byte[]>[] reads) =>
+        Parallel.For(0, some.Count, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i =>
+        {
+            if (some[i].Raw) { some[i].Pixels = reads[i].Result; return; }
+            some[i].Image = Halve(reads[i].Result, some[i].Width, some[i].Height);
+            if (some[i].Glow is { } glow) Add(some[i], glow.Result);
+            foreach (var path in some[i].Paths) Trace(some[i], path);
+        });
+
+    // Where a mesh's camera is, and what it sees through.
+    private static (Matrix4x4 View, Matrix4x4 Projection, Vector3 Eye) Through(Shot shot)
     {
-        if (shot.Game is { } seen) return Draw(shot, seen, light);
         if (shot.Width is < 8 or > MaxSide || shot.Height is < 8 or > MaxSide) throw new ArtException($"a picture is 8 to {MaxSide} pixels a side, not {shot.Width} x {shot.Height}");
         var camera = shot.From;
-        camera.Axes(out var right, out var up);
+        camera.Axes(out _, out var up);
         var toEye = camera.ToEye;
         var eye = camera.Target + toEye * camera.Distance;
         float near = float.MaxValue, far = 0f;
@@ -221,8 +238,89 @@ public sealed class Photographer(Host host, Game game)
         }
         far = MathF.Max(far * 1.01f, 0.02f);
         near = Math.Clamp(near * 0.99f, far * 1e-4f, far * 0.99f);
-        var view = Matrix4x4.CreateLookAt(eye, camera.Target, up);
-        var projection = Graphics3D.Perspective(2f * MathF.Atan(MathF.Tan(Viewpoint.FieldOfView * 0.5f) / shot.Zoom), shot.Width / (float)shot.Height, near, far);
+        return (Matrix4x4.CreateLookAt(eye, camera.Target, up),
+            Graphics3D.Perspective(2f * MathF.Atan(MathF.Tan(Viewpoint.FieldOfView * 0.5f) / shot.Zoom), shot.Width / (float)shot.Height, near, far), eye);
+    }
+
+    // The surfaces where `stand` puts them, for a pass or, casting alone, for the sun's shadows.
+    private void Submit(Shot shot, in Matrix4x4 stand)
+    {
+        foreach (var surface in shot.Surfaces)
+        {
+            var texture = shot.Clay ? host.Clay : host.Palette(surface.Texture);
+            if (shot.Marked != null && surface.Faces != null)
+            {
+                var (marked, rest) = Split(surface, shot.Marked);
+                Submit(surface, rest, texture, stand);
+                Shapes3D.Flash = Mark;
+                Submit(surface, marked, texture, stand);
+                Shapes3D.Flash = default;
+            }
+            else Submit(surface, surface.Indices, texture, stand);
+        }
+    }
+
+    // One frame: a mesh at its spot in the level.
+    private Task<byte[]> Draw(Shot shot, Place place)
+    {
+        var (near, projection, from) = Through(shot);
+        var stand = place.Stand(shot.Front);
+        Matrix4x4.Invert(stand, out var back);
+        var view = back * near;
+        var eye = Vector3.Transform(from, stand);
+        var box = Box.Empty;
+        foreach (var surface in shot.Surfaces)
+            foreach (ref readonly var v in surface.Vertices.AsSpan()) box = box.With(v.Position);
+        var middle = Vector3.Transform(box.Middle, stand);
+        BakedLight3D.SampleAt = middle;                 // all of a thing is lit as one
+        Environment3D.Update(view, projection, eye, 0f);
+
+        Shapes3D.CastShadows = Shapes3D.CastOnly = true;
+        try
+        {
+            Shapes3D.Begin(view * projection);
+            Places.Cast(place.Level);
+            Submit(shot, stand);
+            Shapes3D.End();
+        }
+        finally { Shapes3D.CastShadows = Shapes3D.CastOnly = false; }
+        Shadows3D.Render();
+
+        var target = host.Target(shot.Width * Finer, shot.Height * Finer, Samples, depth: true);
+        Graphics.BeginPass(target, Paper);
+        try
+        {
+            Graphics.SetTransform(Matrix3x2.Identity);
+            var lighting = Shapes3D.EnvironmentLighting();
+            var rim = game.Art.GetFloat("look", "rim", 1f);
+            if (host.Places.Own is > 0f and var own)
+            {
+                lighting.LightDirection = new Vector4(Vector3.Normalize(Vector3.Normalize(middle - eye) - Vector3.UnitY), lighting.LightDirection.W);
+                lighting.LightColor = new Vector4(own, own, own, rim);
+            }
+            Shapes3D.Lighting = lighting;
+            Shapes3D.Gloss = game.Art.GetFloat("look", "gloss", 0f);
+            Shapes3D.Rim = rim;
+            Shapes3D.ShadeReach = game.Art.GetFloat("look", "shade_reach", 0f);
+            Shapes3D.Begin(view * projection);
+            Submit(shot, stand);
+            Shapes3D.End();
+            shot.Also?.Invoke(new DrawView(near, projection, from));
+        }
+        finally
+        {
+            Graphics.EndPass();
+            Shapes3D.ShadeReach = 0f;
+        }
+        return Graphics.ReadRenderTextureAsync(target);
+    }
+
+    private Task<byte[]> Draw(Shot shot, LevelEnvironment light)
+    {
+        if (shot.Game is { } seen) return Draw(shot, seen, light);
+        var (view, projection, eye) = Through(shot);
+        shot.From.Axes(out var right, out _);
+        var toEye = shot.From.ToEye;
 
         // The sun over the camera's left shoulder (35 degrees aside, 40 up), whatever the view.
         const float Aside = 35f * MathF.PI / 180f, High = 40f * MathF.PI / 180f;
@@ -242,20 +340,7 @@ public sealed class Photographer(Host host, Game game)
             Shapes3D.Gloss = game.Art.GetFloat("look", "gloss", 0f);
             Shapes3D.Rim = game.Art.GetFloat("look", "rim", 1f);
             Shapes3D.Begin(view * projection);
-            for (var i = 0; i < shot.Surfaces.Count; i++)
-            {
-                var surface = shot.Surfaces[i];
-                var texture = shot.Clay ? host.Clay : host.Palette(surface.Texture);
-                if (shot.Marked != null && surface.Faces != null)
-                {
-                    var (marked, rest) = Split(surface, shot.Marked);
-                    Submit(surface, rest, texture);
-                    Shapes3D.Flash = Mark;
-                    Submit(surface, marked, texture);
-                    Shapes3D.Flash = default;
-                }
-                else Submit(surface, surface.Indices, texture);
-            }
+            Submit(shot, Matrix4x4.Identity);
             Shapes3D.End();
             shot.Also?.Invoke(new DrawView(view, projection, eye));
         }
@@ -295,7 +380,7 @@ public sealed class Photographer(Host host, Game game)
             for (var i = 0; i < shot.Surfaces.Count; i++)
             {
                 if (i < shot.Painted) Shapes3D.Flash = Mark with { W = 1f };
-                Submit(shot.Surfaces[i], shot.Surfaces[i].Indices, host.Palette(shot.Surfaces[i].Texture));
+                Submit(shot.Surfaces[i], shot.Surfaces[i].Indices, host.Palette(shot.Surfaces[i].Texture), Matrix4x4.Identity);
                 Shapes3D.Flash = default;
             }
             Shapes3D.End();
@@ -374,7 +459,7 @@ public sealed class Photographer(Host host, Game game)
 
     private readonly Dictionary<MeshVertex3D[], Mesh> _meshes = [];
 
-    private void Submit(Surface surface, uint[] indices, Texture? texture)
+    private void Submit(Surface surface, uint[] indices, Texture? texture, in Matrix4x4 stand)
     {
         if (indices.Length == 0) return;
         // The same surface in many pictures is one mesh.
@@ -385,7 +470,7 @@ public sealed class Photographer(Host host, Game game)
             if (known) _meshes[surface.Vertices] = mesh;
             else host.Retire(mesh);
         }
-        Shapes3D.Mesh(mesh, texture ?? Graphics.WhiteTexture, Matrix4x4.Identity);
+        Shapes3D.Mesh(mesh, texture ?? Graphics.WhiteTexture, stand);
     }
 
     private static (uint[] Marked, uint[] Others) Split(Surface surface, bool[] faces)

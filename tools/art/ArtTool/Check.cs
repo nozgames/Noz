@@ -27,7 +27,7 @@ public static class Check
             new("picture", ParamKind.Flag, "a sheet of the first six: whole, close with the faces in magenta, close as it is"),
             new("all", ParamKind.Flag, "every one, also what is no fault by itself (single layers, seen from below only)"),
             new("size", ParamKind.Number, "a cell's height in pixels"),
-            new("light", ParamKind.Text, "a level whose light the picture is in"),
+            new("light", ParamKind.Text, "a level whose light the picture is in, as in `look`"),
             .. Setting.Params,
             new("out", ParamKind.Text, "the .png to write"),
         ], Run);
@@ -94,7 +94,7 @@ public static class Check
         }
         if (good.Count > 0) text.Append($"nothing broken{(still ? " (at rest: poses=8 looks at them in their clips too)" : "")}: {Look.Few([.. good], 60)}\n");
         var answer = new Answer { Text = text.ToString().TrimEnd(), Failed = missed == names.Length };
-        if (args.Flag("picture") && pictured.Count > 0) answer.Pictures.Add(studio.Sheet(Rows(pictured, args), (several ? "several" : pictured[0].Model.Name) + "_check", args));
+        if (args.Flag("picture") && pictured.Count > 0) studio.Sheet(answer, Rows(pictured, args), (several ? "several" : pictured[0].Model.Name) + "_check", args);
         return answer;
     }
 
