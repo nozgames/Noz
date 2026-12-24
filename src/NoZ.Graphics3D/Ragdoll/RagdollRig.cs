@@ -230,7 +230,7 @@ public sealed class RagdollRig
             Matrix4x4.Decompose(bind[bodies[b].Bone], out _, out rig.BoneBind[b], out _);
         }
         // A tail continues into a child's head within 2% of the height, or inside the tail's own
-        // end cap (its end radius): a spine that bends back between two bones (the goblin's: its
+        // end cap (its end radius): a spine that bends back between two bones (the figure's: its
         // chest capsule runs along Spine1 and ends 2.6 cm in front of the neck, inside its 6.4 cm
         // cap) is still one chain, not a chest end loose beside the neck.
         var tolerance = rig.Height * 0.02f;

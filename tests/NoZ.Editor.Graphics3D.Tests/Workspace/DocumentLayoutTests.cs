@@ -63,9 +63,9 @@ public class DocumentLayoutTests
     [Fact]
     public void LoadPlacesNewAndPiledDocumentsOnly()
     {
-        var a = Doc("p/assets/kit/fort_a.mesh", "meshes", new Vector2(0.5f, 0.5f));
-        var pile = Doc("p/assets/kit/fort_b.mesh", "meshes", new Vector2(0.55f, 0.48f));   // on top of a
-        var fresh = Doc("p/assets/kit/fort_c.mesh", "meshes", null);                       // never placed
+        var a = Doc("p/assets/kit/kit_a.mesh", "meshes", new Vector2(0.5f, 0.5f));
+        var pile = Doc("p/assets/kit/kit_b.mesh", "meshes", new Vector2(0.55f, 0.48f));   // on top of a
+        var fresh = Doc("p/assets/kit/kit_c.mesh", "meshes", null);                       // never placed
         var neighbour = Doc("p/assets/prop/door.mesh", "meshes", new Vector2(2.5f, 0.5f)); // deliberate
         var partly = Doc("p/assets/prop/keg.mesh", "meshes", new Vector2(3.1f, 0.5f));     // 40% over the door
         var other = Doc("p/assets/vfx/fire.vfx", "vfx", new Vector2(0.5f, 0.5f));           // another collection
@@ -144,7 +144,7 @@ public class DocumentLayoutTests
             items.Add(new("kit", $"kit/piece_{i:D2}", bounds, new Vector2(1.9f, -2.6f)));   // a pile
         items.Add(new("level", "level/room_b", bounds, new Vector2(-10f, 4f)));
         items.Add(new("level", "level/room_a", bounds, new Vector2(7f, 9f)));
-        items.Add(new("character", "character/troll", bounds, new Vector2(3f, 3f)));
+        items.Add(new("character", "character/boss", bounds, new Vector2(3f, 3f)));
 
         var p = DocumentLayout.ComputeArrangement(items);
 

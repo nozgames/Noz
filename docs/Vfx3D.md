@@ -490,8 +490,8 @@ VfxSystem3D.Shutdown();                                           // before grap
 - `Stop` lets what is alive play out, except the *held* particles: those of a looping emitter
   that only bursts (no `rateOverTime` or `rateOverDistance`) and that live the whole loop or
   longer (`startLifetime` at least `duration`). Such a particle is a glow kept on while the effect
-  plays (`warg_eye_glow`'s halo and core, `break_tell`, `stunned`), so it ends with the stop;
-  left alone it would hang where the effect stopped for its whole lifetime (30 s of a warg's
+  plays (`wolf_eye_glow`'s halo and core, `break_tell`, `stunned`), so it ends with the stop;
+  left alone it would hang where the effect stopped for its whole lifetime (30 s of a wolf's
   eyes in mid-air). `Kill` ends everything at once.
 - `Hold` and `Burst` (Unity's `ParticleSystem.Emit`) are for what goes off many times a second (dust under
   tracks, sparks off a grinder): one play, one run an emitter, for all of it. The held play emits
@@ -504,7 +504,7 @@ VfxSystem3D.Shutdown();                                           // before grap
   not the particles (Unity's Shape scaling mode, the default): an effect played at 0.3 is a
   wider or narrower spray of the same particles. An emitter with `scalingMode hierarchy` sizes
   its particles by that scale too, so a fire bound to a mesh or placed at `scale 0.53` is that
-  fire at 0.53 (`brazier_fire`, `hall_hearth_fire`, `candle_fire`). A local mesh particle is
+  fire at 0.53 (`brazier_fire`, `hearth_fire`, `candle_fire`). A local mesh particle is
   drawn at the transform's scale in either mode. `Play(effect, transform, tint, sizeScale)`
   scales every particle's start size by a number of its own, on top of that (a size inherited
   by a sub-emitter is scaled once); use it for effects in the Shape mode. Sizes are fixed at a
@@ -662,7 +662,7 @@ read stay as they were, and a hand-written file stays hand-written.
   the props in the preview material's own light. **Scene World** (the header's toggle, `vfx
   world 1`; off by default, remembered for the vfx editor) shows the game's look instead: the
   sky behind, props lit by the sun and ambient, fog and grade on props and particles alike, from
-  the level named by `editor.cfg` `[vfx3d] preview_level = ch1_courtyard` (the scene world;
+  the level named by `editor.cfg` `[vfx3d] preview_level = courtyard` (the scene world;
   without one, the engine's default environment). Solid and Wireframe ignore worlds, as
   Blender's do. Either way the view is an 8-bit target as the game's scene (every blend stops
   at 1 per channel, alpha too). The stand menu (the view's header; it opens below its button):

@@ -1,8 +1,8 @@
 # Nested editors
 
 An editor opens a document it refers to as an editor **nested** in itself, edited in its
-context: Unity's prefab stage. The staff a goblin holds opens on the goblin's hand, the wisp on
-the staff opens on the staff's skull in the goblin's clip, a kit piece placed in a level opens
+context: Unity's prefab stage. The staff a figure holds opens on the figure's hand, the wisp on
+the staff opens on the staff's skull in the figure's clip, a kit piece placed in a level opens
 where it stands in the room. The opener stays alive underneath; a breadcrumb at the head of the
 toolbar shows the chain and goes back.
 
@@ -109,7 +109,7 @@ presented as one of its parent's modes rather than a document of its own. It has
 crumb under it reads as the current one, and a chain whose only other crumb is the root shows no
 strip: `Workspace.CrumbCount`, `CrumbTop`), it is always in its parent's context (the context eye
 hides the other links, never it, and doesn't tell it), and `ChainText` joins it with ` + `
-(`orc_grunt + orc`). Everything else is a nested editor's: it is the active one (its undo, its
+(`giant_guard + giant`). Everything else is a nested editor's: it is the active one (its undo, its
 inspector, its document saved by Ctrl+S), Tab closes it. The one seamless pair so far is a mesh
 kit's body (below). Verbs: `nested expect seamless on|off`, `nested expect crumbs <n>`; `state`'s
 chain marks it `seamless`.

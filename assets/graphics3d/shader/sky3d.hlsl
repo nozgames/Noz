@@ -115,7 +115,7 @@ float cloud_density(float2 p, out float2 lobe)
 
 // The cloud layer's coordinates for a view direction: a flattened dome (c keeps the horizon
 // from squashing clouds into streaks); the coverage (apply_clouds) rather than the scale
-// makes the clusters gather into banks low in the sky (ch1_arena_1, ch1_mood_1).
+// makes the clusters gather into banks low in the sky.
 float2 cloud_uv(float3 dir)
 {
     const float c = 0.32;

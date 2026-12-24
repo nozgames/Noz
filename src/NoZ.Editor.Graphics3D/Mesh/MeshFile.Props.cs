@@ -7,7 +7,7 @@
 //      props {
 //          prop rifle "../weapon/rifle/rifle.mesh" bone=weapon
 //          prop scope "scope.mesh" socket=rifle/optic { position 0 0.01 0; rotation 0 0 90 }
-//          prop staff "../prop/shaman_staff.mesh" bone=RightHand clip=bob
+//          prop staff "../prop/mage_staff.mesh" bone=RightHand clip=bob
 //      }
 //
 //  clip=<name> names one of the prop's own clips (a skinned prop's) that runs on the prop's own

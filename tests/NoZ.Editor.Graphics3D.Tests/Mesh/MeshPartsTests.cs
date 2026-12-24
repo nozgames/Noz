@@ -168,9 +168,9 @@ public class MeshPartsTests
         var mesh = Parse(Piece);
         var palette = Palette();
         var diagnostics = new List<MeshDiagnostic>();
-        var library = ScenePieceLibrary.FromMesh("E:/kit/fort_wall.mesh", mesh, palette, diagnostics);
+        var library = ScenePieceLibrary.FromMesh("E:/kit/kit_wall.mesh", mesh, palette, diagnostics);
         var piece = library.Piece;
-        Assert.Equal("fort_wall", piece.Name);
+        Assert.Equal("kit_wall", piece.Name);
         Assert.Equal(["wall_stone", "wall_decor", "wall_fire", "wall_col"], piece.Nodes.Select(n => n.Name));
 
         var stone = piece.Nodes[0];

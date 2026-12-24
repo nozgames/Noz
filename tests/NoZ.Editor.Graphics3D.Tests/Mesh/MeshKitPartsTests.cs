@@ -190,8 +190,8 @@ public class MeshKitPartsTests
         (MeshKitHidden.Changed, MeshKitHidden.PropsChanged) = (null, told.Add);
         try
         {
-            MeshKitHidden.LoadSettings(PropertySet.Load($"[mesh_kit_hidden]\n{kit} = item:orc_scarf body prop:keg\n")!);
-            Assert.Equal(["body", "item:orc_scarf", "prop:keg"], MeshKitHidden.For(kit).Parts);
+            MeshKitHidden.LoadSettings(PropertySet.Load($"[mesh_kit_hidden]\n{kit} = item:giant_scarf body prop:keg\n")!);
+            Assert.Equal(["body", "item:giant_scarf", "prop:keg"], MeshKitHidden.For(kit).Parts);
             Assert.Equal([kit], told);
 
             var tree = MeshOutlinerTree.Build(MeshFile.Resolve(MeshFile.Load(MeshPropTests.WriteFixture(MeshPropTests.NewFolder()))));
@@ -209,7 +209,7 @@ public class MeshKitPartsTests
             MeshKitHidden.For(arms).ShowAll();
             MeshKitHidden.LoadSettings(PropertySet.Load(text)!);
             Assert.Equal(["gun/magazine", "shotgun"], MeshKitHidden.For(arms).Props());
-            Assert.Equal(["body", "item:orc_scarf", "prop:keg"], MeshKitHidden.For(kit).Parts);
+            Assert.Equal(["body", "item:giant_scarf", "prop:keg"], MeshKitHidden.For(kit).Parts);
             Assert.Equal([kit, arms, arms, arms], told);
         }
         finally

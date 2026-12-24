@@ -27,7 +27,7 @@
 //              head to tail: a forearm's radii are the forearm's, not the hand's): the radius at
 //              the start is the 40th percentile of their distances from the bone's axis in the
 //              first half of the bone, the end radius of those in the second half (a capsule a
-//              little inside the skin: on goblin's limbs this is what a person chose by
+//              little inside the skin: on figure's limbs this is what a person chose by
 //              hand). No offset: the capsule is on the bone. A half with fewer than 6 vertices
 //              takes the whole capsule's. An end's radius is at most its height above the skin's
 //              lowest point (the floor it stands on), but at least a third of the other end's
@@ -37,7 +37,7 @@
 //              pelvis 7, chest 8, head 3, upper arm 1.5, forearm 1.2, thigh 2.6, shin 1.6, foot
 //              0.6; a separate spine body takes 3 of the pelvis's 7 (it is the lower torso the
 //              built-in pelvis covers). Not scaled by height: the game's pushes are tuned on these
-//              masses, and a small goblin falling like a light man is what it wants; the
+//              masses, and a small figure falling like a light man is what it wants; the
 //              inspector's total rescales them all. Shift+A's one body: its part's mass, else
 //              its capsule at the ragdoll's own density (its mass over its volume), else at
 //              1000 kg/m^3.

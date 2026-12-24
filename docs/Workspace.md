@@ -120,7 +120,7 @@ with documents in them show.
 - **Search**, the box above the tree (it stays when the tree scrolls): the files every word
   matches, under their folders, all open. A word matches a file's name or the name of any folder it
   is in, whatever the case, so a folder found by name shows all it holds; a word with a dot is
-  looked for in the whole file name (`goblin.mesh`, `.anim`). Folding a folder in a search lasts
+  looked for in the whole file name (`figure.mesh`, `.anim`). Folding a folder in a search lasts
   until the words change; the kept folds never change. Escape in the box, or its x, clears it and
   the tree is back as it was, scroll included. The text stays across opening a document. An editor
   with an outliner of its own has no search box.
@@ -134,13 +134,13 @@ first), `scroll <offset>` scrolls; `mark` and `expect same` compare folds, searc
 a Tab, say), `expect open|closed <folder>`, `row|norow <folder|file>`, `rows <n>`, `files <n>`,
 `scroll <offset>`, `search <text>|none`, `shown|hidden` check one thing
 (`Workspace.Tree.Automation.cs`). A folder is named by its path from the project or as the tree
-shows it (`assets/character/goblin`, `character/goblin`).
+shows it (`assets/character/figure`, `character/figure`).
 
 ## The asset palette
 
 Ctrl+P (`AssetPalette.cs`) lists every asset by name; a sound layer and a sprite field open the same
 palette on one type, the sprites as a grid. A row is a square with the asset's thumbnail or its type's
-icon, the name, and at the right, dim, its folder as the project tree shows it (`kit/ch1_ruin`,
+icon, the name, and at the right, dim, its folder as the project tree shows it (`kit/ruin`,
 `engine/shader`), which gives way when the name needs the room. The view is always so many whole rows
 high: 8 in the list and 4 in the grid, fewer in a small window. Its sizes are in
 `EditorStyle.AssetPalette`, the row's own and not the other lists' `List.ItemHeight`.

@@ -200,7 +200,7 @@ public sealed class EditorRecorder : AnnotateRecorder
             hits.Add(new AnnotateHit($"document {document.Name}", Relative(document.Path), new JsonObject { ["file"] = Relative(document.Path) }, Thing: true));
     }
 
-    // What the interface says there: a side panel's row by its texts ("Body orc"), elsewhere the
+    // What the interface says there: a side panel's row by its texts ("Body giant"), elsewhere the
     // smallest control; over the document's view only what is drawn on top of it (a toolbar, a
     // palette).
     private AnnotateHit? Control(Vector2 point)

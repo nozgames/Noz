@@ -15,7 +15,7 @@
 //              identity (a VRM avatar's T-pose); Stream takes the calibration frame (Calibrate:
 //              the performer stands in a T-pose, that frame becomes the rest).
 //    map       a joint takes the humanoid bone of the same canonical name (HumanoidNames); a
-//              joint with none (the goblin's ears, a prop's bones) keeps its rest under its parent.
+//              joint with none (the figure's ears, a prop's bones) keeps its rest under its parent.
 //    bones     each mapped joint takes the source bone's turn from its rest in model space,
 //              D = W(t) * W_rest^-1, onto its own rest: R(t) = D * R_rest (the offline tool's
 //              `retarget=world`): a performer at rest gives the character its rest whatever

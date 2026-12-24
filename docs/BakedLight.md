@@ -5,7 +5,7 @@ level: how much sky every surface sees, sunlight bounced in the colour of what i
 lamps stopped by walls, the light of glowing parts, and a grid of probes that gives everything
 that moves the same light. No hand placement: no light volumes, no lightmap UVs, no probes to set.
 
-The file is `<level>.lighting` beside the `.level` (`ch1_x.level`, `ch1_x.lighting`); making it is a
+The file is `<level>.lighting` beside the `.level` (`room.level`, `room.lighting`); making it is a
 **bake**. A level that has one is drawn with it; one without is lit by its environment's flat
 ambient, pixel for pixel as before baked light existed. An import only reads the file, it never
 bakes.
@@ -47,9 +47,9 @@ user bakes where they like: `editor bake <level>` here, `editor bake <level> --o
 
 | Level (Apple M6, 2026-12-23) | Texels | Rays | Bake | of it the final gather |
 |---|---|---|---|---|
-| `ch1_cloister` | 2.77 M | 4,175 M | 75 s | 35 s |
-| `hub` | 2.53 M | 4,217 M | 84 s | 38 s |
-| `ch1_great_hall` | 3.30 M | 5,354 M | 148 s | 63 s |
+| `arcade` | 2.77 M | 4,175 M | 75 s | 35 s |
+| `base` | 2.53 M | 4,217 M | 84 s | 38 s |
+| `great_hall` | 3.30 M | 5,354 M | 148 s | 63 s |
 
 **It is the same light.** The bytes differ (most likely the two systems' maths libraries, which round their last bits
 differently), what is seen does not: "Comparing two bakes". A Mac's bake reads as current on the PC.
@@ -72,11 +72,11 @@ PC against Mac, the same inputs:
 
 | Level | Texels: mean, largest | Probes: largest |
 |---|---|---|
-| `ch1_cloister` | under 0.001, 1.2 (0.002 % over 1) | 0.4 |
-| `ch1_great_hall` | under 0.001, 0.9 | 0.1 |
-| `hub` | under 0.001, under 0.1 | under 0.1 |
+| `arcade` | under 0.001, 1.2 (0.002 % over 1) | 0.4 |
+| `great_hall` | under 0.001, 0.9 | 0.1 |
+| `base` | under 0.001, under 0.1 | under 0.1 |
 
-A draft of the Cloister against its bake: mean 2.6, 30 % over 2.
+A draft of the arcade against its bake: mean 2.6, 30 % over 2.
 
 ## The command
 
@@ -126,7 +126,7 @@ shape stays readable just above it.
 `envset` in the game changes what is not baked (grade, sun, characters' floor) but not the surfaces,
 whose light the import put together. Changing a lamp, the sun's direction or a piece needs a bake.
 A level's flat ambient is usually set bright to make up for the bounce it lacks; with a bake, lower
-and cool `ambient_up`, warm `sun_color`, and let the bounce fill in (`ch1_banner_keep_bridge`).
+and cool `ambient_up`, warm `sun_color`, and let the bounce fill in (`outdoor`).
 
 ## What is stored, and why
 
@@ -134,7 +134,7 @@ and cool `ambient_up`, warm `sun_color`, and let the bounce fill in (`ch1_banner
 
 Light per vertex was the cheap choice, and the levels rule it out. Within the playable area:
 
-| | `ch1_banner_keep_bridge` | `ch1_room03` | `ch1_courtyard` |
+| | `outdoor` | `small_room` | `courtyard` |
 |---|---|---|---|
 | triangles | 120,912 | 736 | 300,052 |
 | surface, whole level / playable | 29,258 / 16,665 m² | 166,370 / 6,370 m² | 57,466 / 11,707 m² |
@@ -144,7 +144,7 @@ Light per vertex was the cheap choice, and the levels rule it out. Within the pl
 
 Most triangles are tiny (chamfers, cracks, studs) and most *area* is in a few large ones: a wall
 under an arcade is two triangles, and the gradient it should show has no vertex to live on.
-Splitting the walls to one vertex per 0.25 m would cost about 270,000 more vertices on the bridge
+Splitting the walls to one vertex per 0.25 m would cost about 270,000 more vertices on `outdoor`
 alone, in every pass that draws the level, for a quarter of the resolution.
 
 ### Charts on a world lattice
@@ -167,12 +167,12 @@ memory, *file* the `.lighting`):
 
 | Level | Texel | Texels | Atlas | Texture | File | Bake |
 |---|---|---|---|---|---|---|
-| `ch1_banner_keep_bridge` | 0.2 m | 0.93 M | 1024x1008 | 7.9 MB | 3.9 MB | 29 s |
+| `outdoor` | 0.2 m | 0.93 M | 1024x1008 | 7.9 MB | 3.9 MB | 29 s |
 | | **0.1 m** | 2.50 M | 2048x1408 | 22.0 MB | 7.5 MB | 60 to 70 s |
 | | 0.05 m | 8.11 M | 4096x2352 | 73.5 MB | 17.4 MB | 191 s |
-| `ch1_room03` | **0.1 m** | 1.64 M | 2048x1248 | 19.5 MB | 1.2 MB | 16 to 19 s |
+| `small_room` | **0.1 m** | 1.64 M | 2048x1248 | 19.5 MB | 1.2 MB | 16 to 19 s |
 | | 0.05 m | 3.51 M | 2048x2360 | 36.9 MB | 2.9 MB | 54 s |
-| `ch1_courtyard` | **0.1 m** | 3.99 M | 4096x1772 | 55.4 MB | 12.6 MB | 136 to 146 s |
+| `courtyard` | **0.1 m** | 3.99 M | 4096x1772 | 55.4 MB | 12.6 MB | 136 to 146 s |
 
 0.1 m is where a lamp's shadow edge and the darkening into a corner look right from a player's
 distance; 0.05 m costs three times the memory for edges that read soft from a player's distance anyway. The
@@ -222,7 +222,7 @@ negative and costs the shader three products.
 - A probe inside a wall is moved to the nearest open place within half a cell, or marked not valid.
 - Each keeps the distance to geometry in 64 directions. Reading asks a probe only if it sees the
   point: a wall between a dark room and a sunny yard leaks nothing.
-- Each has the lamps' masks, so a goblin behind the pillar is not lit by the lamp in front of it.
+- Each has the lamps' masks, so a figure behind the pillar is not lit by the lamp in front of it.
 
 Read on the CPU, once for each thing drawn, and passed as constants: no 3D texture, nothing new on
 the Mac. The first-person arms and gun read at the eye.
@@ -272,7 +272,7 @@ read as other light. Colours are stored as display values in steps of 1/1024 as 
 and colour differences, each texel as the difference from what its neighbours predict.
 
 **Git.** The file is compressed, so git cannot store one bake as a difference from the last: moving
-four pieces of the bridge and baking again added the whole 7.5 MB to a packed repository (7.7 MB to
+four pieces of `outdoor` and baking again added the whole 7.5 MB to a packed repository (7.7 MB to
 15.4 MB). Ten dressed levels baked ten times each is about 0.8 GB of history. So lighting files are in
 **Git LFS** (`.gitattributes`: `*.lighting filter=lfs diff=lfs merge=lfs -text`), as the sounds are,
 and a normal checkout fetches them. Where it didn't, a pointer
@@ -281,7 +281,7 @@ light (once: it knows the file again), until `git lfs pull` has fetched it; `bak
 `publish`, with `--allow-stale` too. Commit a level's lighting file with the level it was baked for;
 drafts and trials stay out of `assets/`.
 
-Reading one at import costs 0.6 s (bridge) to 1.1 s (courtyard), fitting it to the level 0.1 to
+Reading one at import costs 0.6 s (`outdoor`) to 1.1 s (courtyard), fitting it to the level 0.1 to
 0.3 s, and putting the light together 0.1 to 0.3 s: only when the level itself is imported.
 
 ### Current, stale, missing
@@ -320,10 +320,10 @@ nothing for a level without a bake): the light atlas and the mask atlas (RGBA8, 
 light's scale, each lamp's channel and the probes (and a reserved float where the crease share
 was, written 0 so the format stays the same). Each vertex has its place in
 the atlas in `TexCoord1`, already in the vertex, so none grows; a vertex shared by two charts is
-split. A stale one logs a line: ``ch1_x: its lighting file is stale: 3 piece(s) moved or new (...); run
-`editor bake ch1_x` ``.
+split. A stale one logs a line: ``room: its lighting file is stale: 3 piece(s) moved or new (...); run
+`editor bake room` ``.
 
-On the bridge level the asset goes from 12.2 to 38.2 MB (two 11 MB textures; the rest is probes and
+On `outdoor` the asset goes from 12.2 to 38.2 MB (two 11 MB textures; the rest is probes and
 split vertices).
 
 ## What the game does
@@ -351,7 +351,7 @@ Game console, client-local: `bake 0|1` (alone: toggles), `bake character <x>`, `
 `bake reset`. `bake 0` shows the level's present environment without its bake, which is not how a
 level looked before it was tuned for one.
 
-**What it costs** (`ch1_banner_keep_bridge`, Release, toon shading off (since removed), bake on against off):
+**What it costs** (`outdoor`, Release, toon shading off (since removed), bake on against off):
 
 | | GPU | CPU |
 |---|---|---|

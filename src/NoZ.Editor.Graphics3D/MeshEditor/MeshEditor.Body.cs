@@ -4,7 +4,7 @@
 //  The body under an item (MeshBodyPreview): a variant that is not a kit can draw its parent's
 //  surface under its own, in every mode, at rest and posed.
 //
-//    switch      the outliner's parent row (`goblin  parent  worn  Open  <eye>`): the eye, where
+//    switch      the outliner's parent row (`figure  parent  worn  Open  <eye>`): the eye, where
 //                every outliner row has it, shows or hides the body (closed: off, the row dim);
 //                while shown, the link beside Open reads `worn` or `full` and a click takes the
 //                other (hidden: no link). Shown again, the body comes back as it was before it

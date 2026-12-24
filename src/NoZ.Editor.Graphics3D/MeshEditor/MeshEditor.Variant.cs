@@ -273,7 +273,7 @@ internal sealed partial class MeshEditor
         return VariantUsage;
     }
 
-    // `idle (adjusted), walk (parent), shaman_idle (own)`: the clips as the editor shows them.
+    // `idle (adjusted), walk (parent), mage_idle (own)`: the clips as the editor shows them.
     private string ClipsText() =>
         string.Join(", ", _pose.Clips.Where(c => !c.IsTake).Select(c => $"{c.Name} ({ClipKindWord(c)}{(c.Kind == MeshClipKind.Adjusted && c.BaseName != c.Name ? " over " + c.BaseName : "")})"));
 

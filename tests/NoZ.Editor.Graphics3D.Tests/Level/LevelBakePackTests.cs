@@ -162,7 +162,7 @@ public sealed class LevelBakePackTests : IDisposable
     [Fact]
     public void TheLightingFileIsTheLevelsNameWithItsOwnExtension()
     {
-        Assert.Equal(Path.Combine(_folder, "ch1.old_yard.lighting"), LevelBakeFile.PathFor(Path.Combine(_folder, "ch1.old_yard.level")));
+        Assert.Equal(Path.Combine(_folder, "act.old_yard.lighting"), LevelBakeFile.PathFor(Path.Combine(_folder, "act.old_yard.level")));
         Assert.False(File.Exists(Path.Combine(_folder, "yard.lighting")));
         Bake(Yard(1f));
         Assert.True(File.Exists(Path.Combine(_folder, "yard.lighting")));

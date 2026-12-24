@@ -48,6 +48,10 @@ public class EditorConfig
     public string[] BinExtensions { get; }
     public SpriteSize[] SpriteSizes { get; }
     public SortOrderDef[] SortOrders { get; }
+    // [mesh] picture_level: the level whose environment lights a mesh's picture that names none
+    // (the script step `picture`); "": the engine's default environment.
+    public string PictureLevel { get; }
+
     // [mesh] flat_normals: every face of every mesh shaded flat at import and in the editor,
     // whatever the mesh says (MeshNormals.ForceFlat; a style test, off by default).
     public bool FlatNormals { get; }
@@ -74,6 +78,7 @@ public class EditorConfig
         PixelsPerUnitInv = 1.0f / PixelsPerUnit;
         FrameRate = props.GetInt("animation", "frame_rate", 12);
         FlatNormals = props.GetBool("mesh", "flat_normals", false);
+        PictureLevel = props.GetString("mesh", "picture_level", "");
         ModelNeutral = props.GetFloat("look", "model_neutral", 0f);
         SkyGrain = props.GetBool("look", "sky_grain", false);
 

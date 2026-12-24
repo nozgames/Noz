@@ -1,7 +1,7 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
-//  A static mesh's parts in object mode (MeshKitParts.cs, MeshEditor.PartEdit.cs), as the hub
+//  A static mesh's parts in object mode (MeshKitParts.cs, MeshEditor.PartEdit.cs), as the base
 //  portal's shell, monitor, cradle, recess and backing: its drawn face groups are parts
 //  (`part:<name>`; a collision part isn't drawn, so isn't one), picked by a click (the nearest,
 //  hidden ones skipped), outlined by their triangles, hidden by their eyes; and editing one part

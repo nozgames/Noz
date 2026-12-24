@@ -19,7 +19,7 @@
 //                one; a kit opened alone shows no strip); the outliner starts with the kit's parts
 //                (the body tagged `editing`, each with its eye) and then the body's own sections.
 //                The body document is the active one: its undo, its inspector; Ctrl+S saves it
-//                (orc.mesh) and every kit wearing it composes it again; the kit's document is
+//                (giant.mesh) and every kit wearing it composes it again; the kit's document is
 //                never edited (MeshDocument.RefuseKitEdit).
 //    leave       View (its key, its button, `meshselect mode view`) and Tab go back to the kit in
 //                View, the body still selected; 6 / 7 go back to the kit and enter Animate /

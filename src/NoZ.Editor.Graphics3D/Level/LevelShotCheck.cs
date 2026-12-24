@@ -33,7 +33,7 @@
 //  Holes looks the other way: from the walkable floor, standing and in a jump, a look that goes out through
 //  the last solid there is (the room's wall, its floor) and meets nothing drawn up to its far side sees the
 //  sky and the hills through a wall. So does a level or falling look of one who stands
-//  and meets no solid at all. Over the top of a wall is no hole. (ch1_cloister_grey without its north wall, 2026-12-24.)
+//  and meets no solid at all. Over the top of a wall is no hole. (A room without its north wall, 2026-12-24.)
 //
 //  A wide view has few samples on what is far off, and a strip a little too narrow can read as a gap
 //  (a cell more on each side). Recheck looks again from the same eye with the gap in the middle of a

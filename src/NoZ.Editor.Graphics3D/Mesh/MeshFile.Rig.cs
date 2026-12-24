@@ -10,7 +10,7 @@
 //          bone mixamorig:Spine parent=mixamorig:Hips { head 0 1.06 0.01; rot 92.1 0 0; length 0.09 }
 //      }
 //      clips {
-//          clip idle "goblin/idle.anim"
+//          clip idle "figure/idle.anim"
 //      }
 //      vertices {
 //          v 0.1 0.9 0 { w mixamorig:Hips 0.734; w mixamorig:Spine 0.266 }

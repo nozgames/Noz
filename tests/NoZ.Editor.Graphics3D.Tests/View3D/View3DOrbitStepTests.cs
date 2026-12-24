@@ -25,7 +25,7 @@ public class View3DOrbitStepTests
     private static OrbitView Framed(float pixelScale = 1f)
     {
         var orbit = new OrbitView { Yaw = 0.4f, Pitch = 0.3f, ViewSize = new Vector2(2814, 1926), PixelScale = pixelScale };
-        // A goblin's bounds.
+        // A figure's bounds.
         orbit.Frame(new Vector3(-0.5f, 0f, -0.3f), new Vector3(0.5f, 1.3f, 0.3f));
         return orbit;
     }
@@ -101,7 +101,7 @@ public class View3DOrbitStepTests
     }
 
     // The user's case, measured: a 2814 x 1926 px view on a 150 % display, zoomed in (25 notches)
-    // toward the middle of a goblin. A pixel's orbit leaves the target where it is and moves
+    // toward the middle of a figure. A pixel's orbit leaves the target where it is and moves
     // something far behind it at most the lens's pixels per radian times the step: 10.8 px, where
     // the old 0.01 radians a pixel moved it 23 (Blender's scheme; the Unreal scheme's Unity step,
     // 0.115 degrees a pixel there, moves it 4.6).

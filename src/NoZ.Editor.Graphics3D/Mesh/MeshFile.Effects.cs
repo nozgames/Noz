@@ -5,7 +5,7 @@
 //  bound like a prop, that play wherever the mesh is drawn.
 //
 //      effects {
-//          effect wisp "../vfx/shaman_staff_wisp.vfx3d" socket=effect
+//          effect wisp "../vfx/mage_staff_wisp.vfx3d" socket=effect
 //          effect smoke "../vfx/smoke_puff.vfx3d" bone=staff { position 0 1 0; rotation 0 0 0; scale 0.5 }
 //          effect fire "../vfx/brazier_fire.vfx3d" { position 0 0.9 0 }
 //      }

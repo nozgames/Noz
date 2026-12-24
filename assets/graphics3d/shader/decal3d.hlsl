@@ -18,7 +18,7 @@
 //    0 Rings: a band from inner to outer radius (inner 0: a disc), optional dashes (count, duty,
 //      rotation); a decal-wide value noise can roughen every ring radius (a scorch);
 //    1 Cracks: jagged radial cracks grown to a length (spawn marks);
-//    2 ClawGouges: three tapered parallel slashes along local +x (a Warg's mark);
+//    2 ClawGouges: three tapered parallel slashes along local +x (a wolf's mark);
 //    3 EarthHole: a ragged dark disc with a churned texture;
 //    4 Box: a rectangle, 5 Sector: a slice of a disc; for both the band is an inset from the
 //      shape's boundary (0 to a width: its border, 0 to more: all of it);

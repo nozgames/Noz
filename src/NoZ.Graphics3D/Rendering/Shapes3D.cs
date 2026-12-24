@@ -587,8 +587,8 @@ public static unsafe class Shapes3D
 
     // How far toward the sun a character's draw tests whether it stands in the sun's shadow
     // (Environment3D.ShadeForm; lighting3d.hlsli env_character_shade), on Rim draws submitted
-    // after it is set: past the character's own body, about its width plus a little (a troll
-    // more than a goblin). 0: the environment's (Environment3D.ShadeFormReach).
+    // after it is set: past the character's own body, about its width plus a little (a boss
+    // more than a figure). 0: the environment's (Environment3D.ShadeFormReach).
     public static float ShadeReach
     {
         get => _params.Surface.Y;

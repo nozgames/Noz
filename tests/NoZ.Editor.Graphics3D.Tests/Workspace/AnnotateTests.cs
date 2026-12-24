@@ -58,9 +58,9 @@ public sealed class AnnotateTests : IDisposable
             Text = text,
             State = new AnnotateState
             {
-                Place = "Mesh editor, orc.mesh, Animate, clip idle, frame 12/48",
-                Lines = ["File: assets/character/orc.mesh"],
-                GoBack = [("editor_exec \"open orc\"", "the same view")],
+                Place = "Mesh editor, giant.mesh, Animate, clip idle, frame 12/48",
+                Lines = ["File: assets/character/giant.mesh"],
+                GoBack = [("editor_exec \"open giant\"", "the same view")],
                 State = new JsonObject { ["mode"] = "animate", ["target"] = new JsonArray(1, 2, 3) },
             },
             Marks = [.. marks],
@@ -74,16 +74,16 @@ public sealed class AnnotateTests : IDisposable
     public void ANoteIsAFolderWithTheWordsFirstBothPicturesAndTheState()
     {
         var mark = new AnnotateMark { Stroke = Circle(new Vector2(100, 90), 40) };
-        mark.Picks.Add((new Vector2(100, 90), [Hit("orc.mesh, bone LeftHand"), Hit("floor")]));
+        mark.Picks.Add((new Vector2(100, 90), [Hit("giant.mesh, bone LeftHand"), Hit("floor")]));
         var folder = Note("weights are bad\non the wrist", mark).Write(_root);
 
         Assert.Equal(Path.Combine(_root, "artifacts", "notes", "20261215-210509-editor"), folder);
         Assert.Equal(["marked.png", "note.md", "shot.png", "state.json"], Directory.GetFiles(folder).Select(Path.GetFileName).Order());
 
         var md = File.ReadAllText(Path.Combine(folder, "note.md"));
-        Assert.StartsWith("weights are bad\non the wrist\n\n## Where\n\nMesh editor, orc.mesh, Animate, clip idle, frame 12/48\n\n- File: ", md);
-        Assert.Contains("1. 60,50 80x80: orc.mesh, bone LeftHand\n", md);
-        Assert.Contains("`editor_exec \"open orc\"`", md);
+        Assert.StartsWith("weights are bad\non the wrist\n\n## Where\n\nMesh editor, giant.mesh, Animate, clip idle, frame 12/48\n\n- File: ", md);
+        Assert.Contains("1. 60,50 80x80: giant.mesh, bone LeftHand\n", md);
+        Assert.Contains("`editor_exec \"open giant\"`", md);
         Assert.DoesNotContain("\n\n\n", md);
 
         var state = JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "state.json")))!;
@@ -91,7 +91,7 @@ public sealed class AnnotateTests : IDisposable
         Assert.Equal("2026-12-15 21:05:09", (string)state["time"]!);
         Assert.Equal("animate", (string)state["state"]!["mode"]!);
         Assert.Equal([60, 50, 80, 80], state["marks"]![0]!["box"]!.AsArray().Select(n => (int)n!));
-        Assert.Equal("orc.mesh, bone LeftHand", (string)state["marks"]![0]!["under"]![0]!["what"]!);
+        Assert.Equal("giant.mesh, bone LeftHand", (string)state["marks"]![0]!["under"]![0]!["what"]!);
         Assert.Equal("floor", (string)state["marks"]![0]!["under"]![0]!["samples"]![0]!["behind"]![0]!);
         Assert.Equal(mark.Stroke.Points.Count, state["marks"]![0]!["points"]!.AsArray().Count);
 
@@ -184,10 +184,10 @@ public sealed class AnnotateTests : IDisposable
         var mark = new AnnotateMark { Stroke = Circle(new Vector2(50, 50), 40) };
         mark.Picks.Add((new Vector2(50, 50), [Hit("wall")]));
         for (var i = 0; i < 4; i++) mark.Picks.Add((new Vector2(60 + i, 50), [Hit("floor")]));
-        mark.Picks.Add((new Vector2(40, 50), [Hit("grunt 12", thing: true), Hit("floor")]));
+        mark.Picks.Add((new Vector2(40, 50), [Hit("guard 12", thing: true), Hit("floor")]));
         mark.Picks.Add((new Vector2(41, 50), []));
         var under = mark.Under();
-        Assert.Equal(["wall", "grunt 12", "floor"], under.Select(f => f.Name));
+        Assert.Equal(["wall", "guard 12", "floor"], under.Select(f => f.Name));
         Assert.Equal([1, 1, 4], under.Select(f => f.Points));
         Assert.True(under[0].First);
         Assert.Equal("floor", (string)under[1].Samples[0]["behind"]![0]!);

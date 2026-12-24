@@ -293,7 +293,7 @@ A game's corpses use it (`src/game/client/ClientGame.Ragdoll.cs`). The base shad
 dissolve on purpose: a pixel shader that can `clip`/`discard_fragment` runs without early depth
 testing (and without hidden surface removal on Apple GPUs) for every pixel it draws, dissolving
 or not. With the clip in `lit3d_textured` itself the whole world paid for it (2026-12-07:
-`ch1_courtyard` 0.57 -> 0.67 ms a frame on an RTX 4090, the hub 0.70 -> 0.81 ms on an M6).
+`courtyard` 0.57 -> 0.67 ms a frame on an RTX 4090, the base 0.70 -> 0.81 ms on an M6).
 
 ## Ragdoll
 
@@ -488,7 +488,7 @@ server.
   `Flicker` 0..1 as a sum of three sines with a per-light phase. No shadows. On a character
   (a draw with `Shapes3D.Rim` > 0) a level's lamp loses `Environment3D.CharacterLampNeutral`
   (0.8) of its colour cast, its luminance kept, as the baked light does on them
-  (`BakedLight3D.CharacterNeutral`): a warm sconce otherwise turns the goblins' olive skin lime.
+  (`BakedLight3D.CharacterNeutral`): a warm sconce otherwise turns the figures' olive skin lime.
   A frame's own lights (`Add`) keep their colour; the shader tells them apart by
   `Lights3D.LevelFlag` in the light's second texel. Game diag: `lights neutral <0..1>|reset`,
   `lights at <x> <y> <z>` (the level lights reaching a point and what each gives there).
@@ -759,7 +759,7 @@ adds no gradient inside a facet. `Isolate` (UI previews) has none. The editor's 
 its Studio light: the shaders' default light, given in `SunDirection` and `SunColor` with w 0.
 
 The game (`ClientGame.Shine.cs`): only the players' guns' draws ask, in first person, third person and on
-the hub's Armory board, always on. Client-local diag to tune it: `exec <inst> shine [off|on]
+a rack on a wall, always on. Client-local diag to tune it: `exec <inst> shine [off|on]
 | strength <x> | power <broad> <tight> | facets 0|1 | material <slot> <shine> <metal>
 <tight> | reset`. Off draws exactly what it drew before (compared pixel for pixel against main's
 shaders, 2026-12-22); on, the rifle's pass costs 0.06 ms more GPU time (RTX 4090, 2560x1440,
@@ -767,9 +767,7 @@ shaders, 2026-12-22); on, the rifle's pass costs 0.06 ms more GPU time (RTX 4090
 
 ### Characters in shade
 
-What the user said after playing ch1_room03 (2026-12-15): "The other issue I have with this room
-is how much of it is in shadow. It causes the enemies to feel less grounded." and "Yeah in general
-enemies in shaded areas just don't look great."
+In a room mostly in shadow, characters look flat and not grounded (seen in play, 2026-12-15).
 
 **Diagnosis** (2026-12-15, when the game still had toon shading), from matched shots of the same
 enemies in the sun and in a wall's shadow (`artifacts/shots/shadechar/before_*` on the branch),
@@ -828,7 +826,7 @@ most to least:
   than one in the sun, and the line where the shadow crosses a body still shows (the test is per
   pixel). `Shapes3D.ShadeReach` (`Lit3DParams.Surface.y`) sets the reach per draw (0: the
   environment's `ShadeFormReach`, 1.2 m); the game gives each enemy its box's width plus 0.4 m
-  (a goblin 0.9, a grunt 1.0, the Troll 1.5) and players theirs. The rim is unchanged. This is
+  (a figure 0.9, a guard 1.0, the boss 1.5) and players theirs. The rim is unchanged. This is
   the Guilty Gear / TF2 idea (a character's light is not the scene's sun) limited to where the
   sun is gone.
 - **Contact shadows** (`CapsuleShadows3D`, off by default, `lighting3d.hlsli` `env_capsule_occlusion`; the world:
@@ -848,7 +846,7 @@ most to least:
   them one sees three plain colours (floor, level, above) more the flatter one looks, and banks of lamps as soft
   upright streaks (`lamp_gleam`). No picture is drawn again, so it costs next to nothing. Off without a strength.
 
-Cost, Release at 1600 x 900, 4x MSAA, 31 enemies in ch1_room03 (frozen, fixed view; GPU means of
+Cost, Release at 1600 x 900, 4x MSAA, 31 enemies in small_room (frozen, fixed view; GPU means of
 three 120-frame A/B pairs): 0.571 ms off, 0.621 ms on (+0.05 ms): the level pass +0.034 ms
 (contact shadows), objects +0.013 ms. The untiled first version cost +0.35 ms.
 

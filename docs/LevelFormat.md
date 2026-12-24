@@ -32,7 +32,7 @@ group collision locked=#true {
     clip clip_ceiling kind=clip { position 0 13.25 0; size 42 0.5 44 }
 }
 entity barrel_1 asset=barrel { position 3 0 -3; scale 1.5; props fuse_ms=1500 }
-marker room type=cube { position 0 5 0; size 20 5 21; props enemies=32 mix=grunt:50,sapper:12 }
+marker room type=cube { position 0 5 0; size 20 5 21; props enemies=32 mix=guard:50,digger:12 }
 marker spawn_player_1 type=arrows { position -3 0 8; size 0.5 0.5 0.5 }
 light lamp_arcade_1 { position -7.5 2.2 -19.5; color 1 0.72 0.42; radius 6; intensity 0.9; flicker 0.1 }
 ```
@@ -174,7 +174,7 @@ cover = place kind=cover shape wall size 1.3 1.3 0.4 color #b57bff navmesh 0.5 a
 | `ahead <m>` | Something solid has to be within `<m>` m the way it faces, looked for at half the shape's height across half its width: a warning when nothing is. A new one turns to what is nearest |
 
 The import checks the levels it exports and warns with the level and the marker, a `kind` no line has
-included (`ch1_room03: place_07 has kind=hiding, which isn't one (high_ground, cover)`); it never fails
+included (`small_room: place_07 has kind=hiding, which isn't one (high_ground, cover)`); it never fails
 for one. A line that doesn't read is left out and said so. A change to `[markers]` alone exports no
 level again (`import --clean` checks them all). Without the section every marker is a plain one, and
 nothing here does anything.

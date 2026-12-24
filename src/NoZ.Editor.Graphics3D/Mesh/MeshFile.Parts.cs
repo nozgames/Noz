@@ -16,10 +16,10 @@
 //  strength, 1 = unlit, more glows; the colour stays the palette's). A drawn part is what a Mesh
 //  asset draws; a level (ScenePieceLibrary) takes every part with its role.
 //
-//      faces part=fort_wall_4_stone { ... }
-//      faces part=fort_wall_4_decor noshot=#true { ... }
-//      faces part=fort_wall_4_col_0 role=collision { ... }
-//      faces part=fort_cresset_fire emission=1.6 { ... }
+//      faces part=kit_wall_4_stone { ... }
+//      faces part=kit_wall_4_decor noshot=#true { ... }
+//      faces part=kit_wall_4_col_0 role=collision { ... }
+//      faces part=kit_cresset_fire emission=1.6 { ... }
 //      lights {
 //          light lamp { position 0 1.2 0.3; color 1 0.66 0.36; radius 10; intensity 0.9; flicker 0.25 }
 //      }

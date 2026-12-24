@@ -3,7 +3,7 @@
 //
 //  UV paint's model (MeshPaint) on synthetic meshes and views: the falloff, the relative brush
 //  (Raise / Lower by strength x falloff, at most that much a stroke, clamped; a mesh never painted
-//  answers at once, the user's goblin mask among them), a brush inside a face (its corners' areas,
+//  answers at once, the user's figure mask among them), a brush inside a face (its corners' areas,
 //  a face whose corners all hide), Smooth, corner evening (Smooth's) and offsets kept (Raise's),
 //  gradients kept apart, the selection ignored (without the mask: MeshPaintMaskTests), hidden faces, back faces and
 //  occlusion, clamping, Fill, Sample, the Face brush (whole faces flat, neighbours kept, gradients
@@ -729,8 +729,8 @@ public class MeshPaintTests
         Assert.InRange(pixel.X / spacing % 1f, 0.3f, 0.7f);
         Assert.InRange(pixel.Y / spacing % 1f, 0.3f, 0.7f);
         var paint = new MeshPaint(mesh);
-        FaceDab(paint, ortho, Pixel(ortho, Vector3.Zero), 40f, "skin_goblin", 0.6f);
-        Assert.Equal("skin_goblin", paint.FaceGradient(tiny));
+        FaceDab(paint, ortho, Pixel(ortho, Vector3.Zero), 40f, "skin_figure", 0.6f);
+        Assert.Equal("skin_figure", paint.FaceGradient(tiny));
         for (var k = 0; k < 4; k++) Assert.Equal(0.6f, paint.Tone(tiny, k), 5);
     }
 
@@ -851,14 +851,14 @@ public class MeshPaintTests
     public void PickerListsTheMeshsGradientsFirstThenByCategory()
     {
         var palette = new MeshPalette("palette", 1024, [
-            (0, "stone_grey"), (1, "glow_amber"), (2, "wood_brown"), (3, "zinc_plate"), (4, "skin_goblin"),
-            (5, "metal_iron"), (6, "aaa_odd"), (7, "plain"), (8, "skin_orc"),
+            (0, "stone_grey"), (1, "glow_amber"), (2, "wood_brown"), (3, "zinc_plate"), (4, "skin_figure"),
+            (5, "metal_iron"), (6, "aaa_odd"), (7, "plain"), (8, "skin_giant"),
         ]);
         var mesh = Grid();
         var order = MeshPaint.PickerOrder(palette, mesh).Select(e => e.Name).ToList();
         // stone and wood: 8 faces each, by name.
-        Assert.Equal(["stone_grey", "wood_brown", "skin_goblin", "skin_orc", "metal_iron", "glow_amber", "zinc_plate", "aaa_odd", "plain"], order);
-        Assert.Equal("Skin", MeshPaint.Category("skin_goblin"));
+        Assert.Equal(["stone_grey", "wood_brown", "skin_figure", "skin_giant", "metal_iron", "glow_amber", "zinc_plate", "aaa_odd", "plain"], order);
+        Assert.Equal("Skin", MeshPaint.Category("skin_figure"));
         Assert.Equal("Other", MeshPaint.Category("plain"));
     }
 

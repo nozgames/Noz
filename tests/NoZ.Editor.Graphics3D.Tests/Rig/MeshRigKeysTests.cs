@@ -73,9 +73,9 @@ public class MeshRigKeysTests
         // A kit's item or its body: skinned to the body, nothing to place.
         foreach (var mode in (View3DTransformMode[])[G, R, S])
         {
-            var item = MeshRigKeys.Decide(MeshRigKeyPlace.View, mode, MeshRestKind.Item, "goblin_mantle", overView: true);
+            var item = MeshRigKeys.Decide(MeshRigKeyPlace.View, mode, MeshRestKind.Item, "figure_mantle", overView: true);
             Assert.Equal(MeshRigKeyAction.Note, item.Action);
-            Assert.Equal("Kit part goblin_mantle has no placement of its own\nit is skinned to the body: Tab edits its surface", item.Note);
+            Assert.Equal("Kit part figure_mantle has no placement of its own\nit is skinned to the body: Tab edits its surface", item.Note);
             Assert.Contains("skinned to the body", item.Note);
         }
     }
@@ -136,8 +136,8 @@ public class MeshRigKeysTests
         Assert.Contains("take", take.Note);
         // A variant's clip of its parent's takes the key (into its layer): no refusal, it starts.
         Assert.Equal(MeshRigKeyAction.Start, MeshRigKeys.Decide(MeshRigKeyPlace.Clip, R, MeshRestKind.Bone, "skull", overView: true, variant: true).Action);
-        Assert.Equal("idle is now adjusted for goblin_shaman only\ngoblin's own idle unchanged; Open parent for every goblin",
-            MeshRigKeys.AdjustedNote("idle", "goblin_shaman", "goblin"));
+        Assert.Equal("idle is now adjusted for figure_mage only\nfigure's own idle unchanged; Open parent for every figure",
+            MeshRigKeys.AdjustedNote("idle", "figure_mage", "figure"));
     }
 
     // 4: every refusal at the Bind Pose is a note.
@@ -175,7 +175,7 @@ public class MeshRigKeysTests
 
     // ---- Alt+G / Alt+R ----
 
-    // The report: the Shaman at the Bind Pose (Animate, the staff's row clicked), Alt+G then
+    // The report: the mage at the Bind Pose (Animate, the staff's row clicked), Alt+G then
     // Alt+R: the staff's offset and rotation cleared (they did nothing, silently).
     [Theory]
     [InlineData(MeshRestKind.Prop, "staff")]
@@ -205,7 +205,7 @@ public class MeshRigKeysTests
         Assert.Contains("read-only", readOnly.Note);
         Assert.Contains("arms.mesh", readOnly.Note);
         // Read-only before already clear: the file to edit is what to do.
-        Assert.Contains("read-only", MeshRigKeys.DecideClear(MeshRigKeyPlace.BindPose, true, MeshRestKind.Socket, "staff/effect", readOnly: "edit in shaman_staff.mesh", alreadyClear: true).Note);
+        Assert.Contains("read-only", MeshRigKeys.DecideClear(MeshRigKeyPlace.BindPose, true, MeshRestKind.Socket, "staff/effect", readOnly: "edit in mage_staff.mesh", alreadyClear: true).Note);
 
         var none = MeshRigKeys.DecideClear(MeshRigKeyPlace.BindPose, false, MeshRestKind.None, null);
         Assert.Equal("Nothing selected\nclick a prop, socket or effect, then Alt+G", none.Note);
@@ -242,14 +242,14 @@ public class MeshRigKeysTests
         // Nothing picked: the view's keys, quiet (as G / R).
         Assert.Equal(MeshRigKeyAction.Quiet, MeshRigKeys.DecideClear(MeshRigKeyPlace.View, false, MeshRestKind.None, null).Action);
 
-        var readOnly = MeshRigKeys.DecideClear(MeshRigKeyPlace.View, true, MeshRestKind.Effect, "staff/wisp", readOnly: "edit in shaman_staff.mesh");
+        var readOnly = MeshRigKeys.DecideClear(MeshRigKeyPlace.View, true, MeshRestKind.Effect, "staff/wisp", readOnly: "edit in mage_staff.mesh");
         Assert.Equal(MeshRigKeyAction.Note, readOnly.Action);
-        Assert.Contains("shaman_staff.mesh", readOnly.Note);
+        Assert.Contains("mage_staff.mesh", readOnly.Note);
         var clear = MeshRigKeys.DecideClear(MeshRigKeyPlace.View, false, MeshRestKind.Effect, "wisp", alreadyClear: true);
         Assert.StartsWith("Effect wisp has no offset\n", clear.Note);
         // A part or a kit's item: what the keys are for.
         Assert.Equal(MeshRigKeyAction.Note, MeshRigKeys.DecideClear(MeshRigKeyPlace.View, false, MeshRestKind.Part, "shell").Action);
-        Assert.Contains("skinned to the body", MeshRigKeys.DecideClear(MeshRigKeyPlace.View, false, MeshRestKind.Item, "goblin_mantle").Note);
+        Assert.Contains("skinned to the body", MeshRigKeys.DecideClear(MeshRigKeyPlace.View, false, MeshRestKind.Item, "figure_mantle").Note);
     }
 
     // On a clip: a bone gets Animate's "no change" key as before; no bone is a note now (it was

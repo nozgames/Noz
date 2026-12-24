@@ -184,19 +184,19 @@ it draws: a wall has a simpler collision hull, a rug is drawn but stops no bulle
 shots with a cheap stand-in, a brazier's flame glows. A `.mesh` says so per face group:
 
 ```kdl
-faces part=fort_wall_4_stone {
-    f 0 1 2 3 gradient=stone_fortress_grey
+faces part=kit_wall_4_stone {
+    f 0 1 2 3 gradient=stone_grey
 }
-faces part=fort_wall_4_decor noshot=#true noshadow=#true {
+faces part=kit_wall_4_decor noshot=#true noshadow=#true {
     f 4 5 6 gradient=plant_moss_green
 }
-faces part=fort_wall_4_col_1 role=collision {
+faces part=kit_wall_4_col_1 role=collision {
     f 7 8 9 10
 }
-faces part=fort_wall_4_monsters role=collision kind=monsterclip {
+faces part=kit_wall_4_monsters role=collision kind=monsterclip {
     f 11 12 13 14
 }
-faces part=fort_cresset_fire emission=1.6 {
+faces part=kit_cresset_fire emission=1.6 {
     f 15 16 17 18 gradient=glow_kit_fire
 }
 lights {
@@ -221,7 +221,7 @@ doesn't know is an error.
 **The Mesh asset** keeps the drawn parts only (`render`, `both`): collision and shot parts are
 not primitives and take no part in smooth normals. Emission
 is per vertex (`MeshVertex3D.EmissionStrength`), so a prop's flame glows wherever the mesh is
-drawn (a brazier entity: the game finds its `fort_brazier_flame` and `fort_brazier_ember` parts by
+drawn (a brazier entity: the game finds its `kit_brazier_flame` and `kit_brazier_ember` parts by
 name).
 
 **A level** takes every part (`ScenePieceLibrary.FromMesh`, the collection rules of
@@ -248,7 +248,7 @@ optional placement in that frame (`position`, `rotation` in degrees X then Y the
 
 ```kdl
 effects {
-    effect wisp "../vfx/shaman_staff_wisp.vfx3d" socket=effect
+    effect wisp "../vfx/mage_staff_wisp.vfx3d" socket=effect
     effect smoke "../vfx/smoke_puff.vfx3d" bone=staff { position 0 1 0; scale 0.5 }
     effect fire "../vfx/brazier_fire.vfx3d" { position 0 0.9 0 }
 }
@@ -266,7 +266,7 @@ effects {
   give it, no allocation) and plays the resolved effect (`MeshEffect.Resolve()`) there itself.
 - **Variants and kits** have effects of their own, after their parent's, bound to the bones and
   sockets they inherit; a name the parent uses is refused.
-- **Holders take their props' effects**, named `<prop>/<effect>` (the Shaman kit's `staff/wisp`),
+- **Holders take their props' effects**, named `<prop>/<effect>` (the mage kit's `staff/wisp`),
   bound through the prop: its bone, its own clip, its scale. They carry the prop's index, so a
   runtime that doesn't draw a holder's props leaves their effects off.
 - **A level** placing a static mesh gets its effects as placed effects, named
@@ -538,8 +538,8 @@ bones {
     bone mixamorig:HeadTop_End parent=mixamorig:Head deform=#false { head 0 1.3 0; rot 90 0 0; length 0.1 }
 }
 clips {
-    clip idle goblin/idle.anim
-    clip swing_2h goblin/swing_2h.anim
+    clip idle figure/idle.anim
+    clip swing_2h figure/swing_2h.anim
 }
 vertices {
     v 0.0614 0.5648 -0.0186 { w mixamorig:LeftUpLeg 0.734; w mixamorig:Hips 0.266 }
@@ -649,15 +649,15 @@ it is on: two optics on one rail, a magazine nudged into its well. The editor wr
 
 **Scale.** A child `scale s` (one number above 0, the same on every axis; left out when 1) draws
 the prop at that size about its own origin: a keg made at its real size carried smaller on a
-goblin's back. It goes with `position` and `rotation` in the block and is allowed on any holder.
+figure's back. It goes with `position` and `rotation` in the block and is allowed on any holder.
 `position`, `rotation` and `scale` are the block's only children.
 
 **Its own clip.** `clip=<name>` on the `prop` node (a property, like `bone=`; left out: none)
 names one of the prop's own clips (its file's `clips`) to run while it is held, on the prop's own
-clock, whatever the holder plays: the skull on the Shaman's staff bobbing under every goblin clip.
+clock, whatever the holder plays: the skull on the mage's staff bobbing under every figure clip.
 
 ```kdl
-prop staff "../prop/shaman_staff.mesh" bone=RightHand clip=bob
+prop staff "../prop/mage_staff.mesh" bone=RightHand clip=bob
 ```
 
 A holder clip that keys the prop's bones itself (`bone "staff/skull" { ... }`, or edits on one)
@@ -713,7 +713,7 @@ mesh without bones, and a `clip=` the prop doesn't have or on a static prop; at 
 contain `/`.
 
 **A variant's own props.** A variant (or a kit) inherits its parent's props and may hold props of
-its own in its `props` node: the Skirmisher's spear on the goblin, a keg on the Sapper's back.
+its own in its `props` node: the scout's spear on the figure, a keg on the digger's back.
 They bind to the parent's bones and sockets (not to an inherited prop's), their paths are
 relative to the variant's file, and the resolved mesh has the parent's props first, then the
 variant's own (their bones `<prop>/<bone>` and sockets `<prop>/<socket>` after the parent's; the
@@ -726,13 +726,13 @@ variant's own clips").
 
 ```kdl
 version 1
-parent "goblin.mesh"
+parent "figure.mesh"
 palette palette
 items {
-    item "goblin/items/goblin_tunic.mesh"
+    item "figure/items/figure_tunic.mesh"
 }
 props {
-    prop keg "../prop/fort_keg.mesh" bone=Spine2 { position 0 0.1 -0.2; scale 0.62 }
+    prop keg "../prop/kit_keg.mesh" bone=Spine2 { position 0 0.1 -0.2; scale 0.62 }
 }
 ```
 
@@ -966,14 +966,14 @@ drawing it moves the texture's v down to the wearer's rows (`src/game/client/Tea
 | `red_skin`, `red_hair` | Skin, hair and brows. |
 | `red_cloth`, `red_dark` | Plain cloth that is not the team's (a wrist band); boots, belts, straps, soles. |
 | `red_metal`, `red_light` | Buckles and other metal; gloves, cuffs, laces, teeth. |
-| `red_frog` | Skip's skin. |
-| `red_fur` | Cliff's fur. |
-| `red_silver` | Silver hair: Slip's. |
-| `red_plum` | Briar's hair, gloves and skin, from dark plum to pale lilac. |
-| `red_linen` | Folded paper: Crease's socks, straps and the white of her eyes. |
-| `red_sand` | Bandage: Tuck's. |
-| `red_peach` | Crease's skin and hair: folded paper, a pale warm cream. |
-| `red_dusk` | Vesper, from plum black hair to pale lavender skin. |
+| `red_frog` | A frog's skin. |
+| `red_fur` | Fur. |
+| `red_silver` | Silver hair. |
+| `red_plum` | Hair, gloves and skin, from dark plum to pale lilac. |
+| `red_linen` | Folded paper: socks, straps and the white of the eyes. |
+| `red_sand` | Bandage. |
+| `red_peach` | Skin and hair of folded paper, a pale warm cream. |
+| `red_dusk` | From plum black hair to pale lavender skin. |
 
 The tone of a face (`tone=`) sets it apart within a column, as everywhere. Every scheme has the same fourteen
 colours beside its team's two, so skin and shoes don't change. All sixteen columns are taken: a colour none
@@ -1012,7 +1012,7 @@ ragdoll {
 | `radius r [end]` | The capsule's radius at its start and, when a second value is given, at its end (a tapered capsule); one value is both. Required, above 0. |
 | `length l` | How far the capsule runs along the bone's Y axis (the bone's direction). Default: the bone's `length`. A capsule is a segment from its start to that far along, its radius around it. |
 | `offset x y z` | Where the capsule starts, in the bone's rest frame. Default `0 0 0`: the bone's head. |
-| `mass m` | The body's own mass in kg, above 0. Required. Not a share and not per point: the whole body (its capsule and every bone that follows it, the hand with the forearm) weighs `m`, and a solver spreads it over that body's own particles or gives it to its rigid body. The ragdoll weighs the sum (goblin: 33 kg, the game's built-in humanoid table: pelvis 7, chest 8, head 3, upper arm 1.5, forearm 1.2, thigh 2.6, shin 1.6, foot 0.6). |
+| `mass m` | The body's own mass in kg, above 0. Required. Not a share and not per point: the whole body (its capsule and every bone that follows it, the hand with the forearm) weighs `m`, and a solver spreads it over that body's own particles or gives it to its rigid body. The ragdoll weighs the sum (figure: 33 kg, the game's built-in humanoid table: pelvis 7, chest 8, head 3, upper arm 1.5, forearm 1.2, thigh 2.6, shin 1.6, foot 0.6). |
 | `ball [x y z] [swing=s] [min=a] [max=b]` | The body's joint to its parent body is a ball: the body's bone Y axis stays within `swing` degrees (0..180, default 180) of the cone axis `x y z` (in the bone's rest frame, carried by the parent body; default `0 1 0`: the bone's rest direction), and its twist about its own Y axis stays within `min`..`max` degrees (default -180..180). |
 | `hinge x y z [min=a] [max=b]` | The joint is a hinge about the axis `x y z` (the bone's rest frame; need not be unit, must not be zero): the body turns `min`..`max` degrees about it (right-handed; default -180..180). For knees and elbows. |
 
@@ -1087,13 +1087,13 @@ A prop with no ragdoll of its own drops with one derived at load (`RagdollRig.Fo
 
 ## Variants
 
-A `.mesh` may name a parent mesh and share everything with it but its own surface: a goblin
+A `.mesh` may name a parent mesh and share everything with it but its own surface: a figure
 with other clothes or body detail on the same skeleton, clips and ragdoll (it may adjust clips or
 have clips of its own: "A variant's own clips").
 
 ```kdl
 version 1
-parent "goblin.mesh"
+parent "figure.mesh"
 palette palette
 ragdoll {
     body mixamorig:LeftUpLeg { radius 0.09 0.064; mass 2.6; ball 0 1 0.35 swing=72 min=-40 max=40 }
@@ -1103,7 +1103,7 @@ vertices {
     ...
 }
 faces {
-    f 0 1 2 gradient=goblin_skin
+    f 0 1 2 gradient=figure_skin
     ...
 }
 ```
@@ -1162,23 +1162,23 @@ mesh editor's DETAILS of a rigged mesh makes one.
 ### A variant's own clips
 
 A variant (or a kit) may have a `clips` node of its own, in two forms: a **layer** of edits over
-one of its parent's clips, or a **clip of its own**. The Shaman keeps the goblin's idle, run and
+one of its parent's clips, or a **clip of its own**. The mage keeps the figure's idle, run and
 walk with the arm that holds the staff adjusted, and adds a cast.
 
 ```kdl
 version 1
-parent "goblin.mesh"
+parent "figure.mesh"
 palette palette
 items {
-    item "goblin/items/goblin_tunic.mesh"
+    item "figure/items/figure_tunic.mesh"
 }
 clips {
-    clip idle "goblin_shaman/idle.anim" over=idle
-    clip shaman_idle "goblin_shaman/shaman_idle.anim" over=idle
-    clip cast "goblin_shaman/cast.anim"
+    clip idle "figure_mage/idle.anim" over=idle
+    clip mage_idle "figure_mage/mage_idle.anim" over=idle
+    clip cast "figure_mage/cast.anim"
 }
 props {
-    prop staff "../prop/shaman_staff.mesh" bone=RightHand
+    prop staff "../prop/mage_staff.mesh" bone=RightHand
 }
 ```
 
@@ -1188,7 +1188,7 @@ props {
 | `clip <name> "<path>"` | A clip of its own: a complete `.anim`, as a body's clip. |
 
 - **Order**: a clip of either form with a name of the parent's clips replaces that clip in its
-  place; a new name (`shaman_idle over=idle`) comes after the parent's clips, in the file's
+  place; a new name (`mage_idle over=idle`) comes after the parent's clips, in the file's
   order. A held prop's own clips (`staff/bob`) are baked after all of them, as ever.
 - A layer's or own clip's edits may key the variant's own props' bones (`staff/skull`).
 - A layer's file has no keys and no loop line: it loops as the clip under it (the loop flag is
@@ -1231,11 +1231,11 @@ surface: painting an item's weights and saving it exports every kit that wears i
 
 ```kdl
 version 1
-parent "goblin.mesh"
+parent "figure.mesh"
 palette palette
 items {
-    item "goblin/items/tunic.mesh"
-    item "goblin/items/helmet.mesh"
+    item "figure/items/tunic.mesh"
+    item "figure/items/helmet.mesh"
 }
 ```
 
@@ -1254,8 +1254,8 @@ items {
   (its own layers and clips in their places, "A variant's own clips"), ragdoll, sockets,
   cameras, props; its own props come after the inherited ones.
 - **An item** is a variant of the same parent (the same file once both paths are resolved; a
-  path is relative to the file it is written in, so an item in `goblin/items/` names
-  `parent "../../goblin.mesh"`), with a surface of its own and no `items`. A kit takes its
+  path is relative to the file it is written in, so an item in `figure/items/` names
+  `parent "../../figure.mesh"`), with a surface of its own and no `items`. A kit takes its
   surface and its weights only: an item's ragdoll overrides, its clips, its props, its `palette` and its `.meta` are
   not the kit's. An item is a mesh like any other and opens, edits and saves as one; one that
   is not a game asset by itself has `[editor] export = false` in its `.meta`.

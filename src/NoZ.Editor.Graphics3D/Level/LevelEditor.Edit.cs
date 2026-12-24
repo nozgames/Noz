@@ -236,7 +236,7 @@ internal sealed partial class LevelEditor
         return null;
     }
 
-    // A placed piece's name from its asset: without the kit's `fort_` style prefix it stays as is.
+    // A placed piece's name from its asset, prefix and all.
     private static string BaseName(string asset) => asset.Replace('/', '_').Replace('.', '_');
 
     // ---- duplicate ----

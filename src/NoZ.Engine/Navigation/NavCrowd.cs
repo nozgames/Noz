@@ -543,7 +543,7 @@ public static unsafe partial class NavCrowd
     }
 
     // Pushed onto blocked floor: off it the nearest way, and only then on. A way made from there leads
-    // straight across what blocks it (ch1_yard_siege: through a brazier, or into the gap beside it that
+    // straight across what blocks it (through a brazier, or into the gap beside it that
     // is no wider than a body, where enemies stood for seconds, 2026-12-24).
     private static bool LeaveBlocked(ref NavMesh mesh, ref NavAgent a)
     {

@@ -20,11 +20,11 @@ public class LevelTabTests : IDisposable
     private const string Sample = """
         version 1
         group kit {
-            mesh portal_1 asset=hub_portal { position 0 0 -11.5; yaw 180 }
+            mesh portal_1 asset=base_portal { position 0 0 -11.5; yaw 180 }
             mesh tilted asset=wall_4 { position 2 1 3; rotation 10 20 30; scale 1.5 }
         }
         clip ceiling kind=clip { position 0 13.25 0; size 42 0.5 44 }
-        entity target_1 asset=hub_target { position 12.5 0 6; yaw 90 }
+        entity target_1 asset=base_target { position 12.5 0 6; yaw 90 }
         marker spawn_1 type=arrows { position -3 0 8; yaw 180; size 0.5 0.5 0.5 }
         light lamp_1 { position -7.5 2.2 -19.5; color 1 0.72 0.42; radius 6; intensity 0.9; flicker 0.1 }
 
@@ -150,9 +150,9 @@ public class LevelTabTests : IDisposable
     [Fact]
     public void TabInAndTabBackKeepsTheSelection()
     {
-        var level = new Stub(NewDocument("hub")) { Level = Level() };
-        var portal = NewDocument("hub_portal");
-        level.DocumentOf = asset => asset == "hub_portal" ? portal : null;
+        var level = new Stub(NewDocument("base")) { Level = Level() };
+        var portal = NewDocument("base_portal");
+        level.DocumentOf = asset => asset == "base_portal" ? portal : null;
         Workspace.BeginChainForTests(level);
 
         level.Selected.UnionWith(["portal_1", "spawn_1"]);
@@ -176,7 +176,7 @@ public class LevelTabTests : IDisposable
     [Fact]
     public void TabWithNothingSelectedOpensNothing()
     {
-        var level = new Stub(NewDocument("hub_empty")) { Level = Level(), DocumentOf = _ => throw new InvalidOperationException("nothing to open") };
+        var level = new Stub(NewDocument("base_empty")) { Level = Level(), DocumentOf = _ => throw new InvalidOperationException("nothing to open") };
         Workspace.BeginChainForTests(level);
         var opens = Workspace.NestedOpens;
         Assert.True(level.Tab());                           // the root leaves to the workspace, as before

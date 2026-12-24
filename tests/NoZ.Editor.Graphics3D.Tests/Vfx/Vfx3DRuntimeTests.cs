@@ -213,8 +213,8 @@ public class Vfx3DRuntimeTests
         Assert.Equal(before, Particles(world));
         Assert.Equal(trails, world.TrailCount);
         Run(world, 3f);
-        // A looping effect may wait for its first burst, or have only a chance of one each time round (yard_siege_shot's stone
-        // after 4 s, yard_forge_spit's sparks): it runs on until something shows. An effect that shows nothing in 90 s is wrong.
+        // A looping effect may wait for its first burst, or have only a chance of one each time round (a siege shot's stone
+        // after 4 s, a forge's sparks): it runs on until something shows. An effect that shows nothing in 90 s is wrong.
         for (var left = 90f; effect.Loops && world.PeakParticles == 0 && left > 0f; left -= 0.5f) Run(world, 0.5f);
         Assert.True(world.PeakParticles > 0);
         Assert.Equal(0, world.DroppedParticles);

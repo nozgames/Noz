@@ -7,11 +7,11 @@
 //  item is in every kit that wears it at the next import.
 //
 //      version 1
-//      parent "goblin.mesh"
+//      parent "figure.mesh"
 //      palette palette
 //      items {
-//          item "goblin/items/tunic.mesh"
-//          item "goblin/items/helmet.mesh"
+//          item "figure/items/tunic.mesh"
+//          item "figure/items/helmet.mesh"
 //      }
 //
 //  `items [cover=#false] [margin=<metres>] { item "<path>" ... }`: only in a variant, which then

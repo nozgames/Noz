@@ -22,7 +22,7 @@
 //                        the surface has it (posed), its vertex's colour, only the triangles with
 //                        a coloured corner.
 //
-//  On the goblin (8,268 vertices, 17,445 edges, 9,199 faces; Debug editor) the ratios take 0.7 to
+//  On a character (8,268 vertices, 17,445 edges, 9,199 faces; Debug editor) the ratios take 0.7 to
 //  1.0 ms and an update (ratios, colours, upload) 1.6 to 2.9 ms, once per pose change or dab; the
 //  first, which makes the GPU mesh, more: `meshweight stretch info` prints the last and worst.
 //

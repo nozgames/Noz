@@ -141,7 +141,7 @@ public class Asset : IDisposable {
     }
 
     // Assets this build leaves out on purpose (a shipping payload without development levels),
-    // as library paths "<type>/<name>" ("level/ch1_camp"). Loading one is not an error: the
+    // as library paths "<type>/<name>" ("level/camp"). Loading one is not an error: the
     // instance Load leaves the asset empty without a word, the static Load warns and returns null.
     private static readonly HashSet<string> _leftOut = new(StringComparer.Ordinal);
 

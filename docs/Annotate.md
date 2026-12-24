@@ -12,7 +12,7 @@ application. A shipping build has none of its code ([The engine's side](#adding-
 
 | Key | Does |
 |---|---|
-| F11 | opens a note, anywhere: the connecting screen, hub, a fight, menus and panels open; any editor, nested ones, popups and palettes open |
+| F11 | opens a note, anywhere: the connecting screen, base, a fight, menus and panels open; any editor, nested ones, popups and palettes open |
 | left drag on the picture | the red marker |
 | typing | the text box, which has the keyboard from the start |
 | Shift+Enter | a new line |
@@ -171,7 +171,7 @@ image. A named baseline must contain all the requested `<note>.png` files.
 Open the output's `index.html` locally. The arrow keys move between notes. B and A show
 the two captures and C brings up the comparison slider. Mark shows the original annotation.
 The address includes the current note and view, for example `index.html#16-compare`.
-To scout close-ups in a running level use `drive camera_sheet host hub "[[0,2,-6,0,0,59],[0,2,-9,0,180,64]]"`.
+To scout close-ups in a running level use `drive camera_sheet host base "[[0,2,-6,0,0,59],[0,2,-9,0,180,64]]"`.
 Substitute the loaded level and up to twelve camera poses. The sheet uses input order.
 Pick a row from the adjacent `cameras.json` for a close-up. Camera and overlays are
 restored even on a failed frame. The game keeps simulating during the capture.
@@ -188,7 +188,7 @@ beside the captions file and use `"detail": "torch.png"` in place of `detailCame
 For several angles or item variants, use `"gallery": {"West": "west.png", "East": "east.png"}`
 in place of a single detail. The viewer adds a button per image in order. The first
 image opens with Detail, and the second on note 9 has the link `#9-detail-2`. Supply
-2–24 labelled PNGs beside the captions. In the hub, `drive gadget_qa host --note <id>`
+2–24 labelled PNGs beside the captions. In the base, `drive gadget_qa host --note <id>`
 can capture the full gadget roster and write the captions file.
 
 For an active fire patch in a gameplay note, add `--clean --fire` to `note_review`.

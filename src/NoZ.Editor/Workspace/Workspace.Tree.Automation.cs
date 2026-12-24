@@ -3,7 +3,7 @@
 //
 //  The `workspace tree` script verb (tooling, allocates freely): the project tree in the left
 //  panel, driven with real presses. A folder is named by its path from the project
-//  (assets/character/goblin) or as the tree shows it (character/goblin, engine/shader); a file
+//  (assets/character/figure) or as the tree shows it (character/figure, engine/shader); a file
 //  the same, or by its name alone. A row out of view is scrolled to first; one whose folder is
 //  closed isn't there to press.
 //

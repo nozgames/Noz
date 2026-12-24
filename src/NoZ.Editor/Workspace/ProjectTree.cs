@@ -7,13 +7,13 @@
 //    sources   the first source's folders and files are the top level; every other source is one
 //              folder of its own after them, named by SourceNames. Only folders with documents
 //              show.
-//    folds     kept by the folder's path from the project (its key: "assets/character/goblin",
+//    folds     kept by the folder's path from the project (its key: "assets/character/figure",
 //              "src/noz/engine/assets/shader"), so they survive everything that rebuilds the tree
 //              or stops drawing it; Save / Load keep them in the user settings.
 //    search    while Search has words, the rows are the files every word matches, under their
 //              folders, all open. A word matches a file by its name, or by the name of any folder
 //              it is in (so a folder found by name shows what it holds); a word with a dot is
-//              looked for in the file's whole name (goblin.mesh). The kept folds aren't read or
+//              looked for in the file's whole name (figure.mesh). The kept folds aren't read or
 //              written: a folder folded in a search is so until the words change.
 //    rows      made when the files, the folds or the words change, and kept until then.
 //    scroll    the tree's and the search's apart: each comes back as it was left.
@@ -158,7 +158,7 @@ public sealed class ProjectTree
             NoteFolders(child, shown.Length == 0 ? child.Name : shown + "/" + child.Name);
     }
 
-    // The folder a document is in as the tree shows it ("kit/ch1_ruin", "engine/shader"); "" at the top.
+    // The folder a document is in as the tree shows it ("kit/ruin", "engine/shader"); "" at the top.
     public string FolderOf(Document document) => _folderOf.GetValueOrDefault(document, "");
 
     private static string FullPath(string path) => System.IO.Path.GetFullPath(path).Replace('\\', '/');
@@ -287,7 +287,7 @@ public sealed class ProjectTree
         return matched;
     }
 
-    // The row of a folder (its path from the project, or as the tree shows it: "character/goblin",
+    // The row of a folder (its path from the project, or as the tree shows it: "character/figure",
     // "engine/shader") or of a file (the same, with or without its extension, or its name alone).
     public int FindRow(string path)
     {

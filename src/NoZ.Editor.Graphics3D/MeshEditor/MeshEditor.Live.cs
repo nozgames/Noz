@@ -92,7 +92,7 @@ internal sealed partial class MeshEditor
     private bool IsLive => _liveOn && ReferenceEquals(LiveCapture.Owner, this);
 
     // The takes are the body's: a kit or a variant records into its parent's folder (the joints a
-    // take keys are the body's), so the goblin and every goblin kit list the same takes.
+    // take keys are the body's), so the figure and every figure kit list the same takes.
     private string CharacterName => Path.GetFileNameWithoutExtension(_document.Source.Parent ?? _document.Path);
     private string TakesFolder => LiveTake.Folder(Project.Path, CharacterName);
 

@@ -5,7 +5,7 @@
 //  shares everything but its own surface.
 //
 //      version 1
-//      parent "goblin.mesh"
+//      parent "figure.mesh"
 //      palette palette
 //      ragdoll {
 //          body mixamorig:LeftUpLeg { radius 0.07 0.05; mass 2.6; ball swing=60 min=-30 max=30 }
@@ -22,8 +22,8 @@
 //  Own clips: a variant (a kit) may have a `clips` block of its own, in two forms.
 //
 //      clips {
-//          clip idle "goblin_shaman/idle.anim" over=idle          // a layer on the parent's idle
-//          clip shaman_cast "goblin_shaman/shaman_cast.anim"      // a clip of its own
+//          clip idle "figure_mage/idle.anim" over=idle          // a layer on the parent's idle
+//          clip mage_cast "figure_mage/mage_cast.anim"      // a clip of its own
 //      }
 //
 //  A layer's .anim holds only an `edits` section: the clip it resolves to is the parent's clip
@@ -367,7 +367,7 @@ public sealed partial class MeshFile
     }
 
     // The file a variant's new layer over its parent's clip goes to: `<variant name>/<clip>.anim`
-    // beside the variant (as `goblin.mesh` keeps `goblin/idle.anim`), relative to the variant.
+    // beside the variant (as `figure.mesh` keeps `figure/idle.anim`), relative to the variant.
     public string LayerPath(string clip) =>
         $"{System.IO.Path.GetFileNameWithoutExtension(File)}/{clip}{AnimFile.Extension}";
 

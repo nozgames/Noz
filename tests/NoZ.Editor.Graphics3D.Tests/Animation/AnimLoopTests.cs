@@ -84,7 +84,7 @@ public class AnimLoopTests
     }
 
     // 24 frames at 32 fps are 22.5 baked ones at 30: a loop baked at 30 lost its last half frame and
-    // jumped at the seam (the Shieldbearer's walk_back, 2026-12-21).
+    // jumped at the seam (the guard's walk_back, 2026-12-21).
     [Theory]
     [InlineData(32, 24, true, 23, 22 / 0.75f)]     // 22.5 frames: cut off at 30
     [InlineData(33, 36, true, 34, 33 / (36f / 33f))] // 32.7 frames: held at 30

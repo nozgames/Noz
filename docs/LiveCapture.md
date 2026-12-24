@@ -88,8 +88,8 @@ editor so it stands alone). Canonical names are Mixamo's: `Chest` → `spine1`, 
 → `lefttoebase`, `LeftThumbProximal` → `lefthandthumb1`, `RightLittleIntermediate` →
 `righthandpinky2`. One joint per bone.
 
-A joint the stream doesn't name (the goblin's ears, `HeadTop_End`, the fourth finger joints, a
-prop's bones) keeps its rest under its parent, so it rides along. The goblin maps 46 of its 61
+A joint the stream doesn't name (the figure's ears, `HeadTop_End`, the fourth finger joints, a
+prop's bones) keeps its rest under its parent, so it rides along. The figure maps 46 of its 61
 joints: 6 trunk, 8 arm, 24 finger, 8 leg.
 
 ## The retarget
@@ -103,8 +103,8 @@ joints: 6 trunk, 8 arm, 24 finger, 8 leg.
   are: a T-pose performer gives our A-pose character its A-pose. Bone lengths never change.
 - **Hips**: they move as the source's do from a reference (the calibration frame, else the first
   frame since LIVE was turned on), scaled by the character's leg (hips above the ankles at rest)
-  over the performer's (from the rest's bone offsets). The goblin's stream on the troll moves the
-  troll's hips 2.54 times as far.
+  over the performer's (from the rest's bone offsets). The figure's stream on the boss moves the
+  boss's hips 2.54 times as far.
 - **No foot IK, no smoothing by default.** `meshlive smooth on` (the section's Smooth) runs a
   One-Euro filter on the joints' rotations and the hips (live only: takes are always raw).
 
@@ -172,8 +172,8 @@ take is written:
   character without smoothing, resampled to **30 fps** by their arrival times (each joint's pose
   between the two frames around a sample, slerped; translation lerped), a key on **every frame**
   on every joint the stream moves (rotation; the hips' translation too). `<body>` is the mesh's
-  parent for a kit or a variant (the joints a take keys are the body's), so the goblin and every
-  goblin kit list the same takes. Never under `assets/`, never added to the `.mesh`.
+  parent for a kit or a variant (the joints a take keys are the body's), so the figure and every
+  figure kit list the same takes. Never under `assets/`, never added to the `.mesh`.
 - `<take>.json`: the sender's address, when, seconds, frames received / used / written, the rate
   received, the conventions, whether calibrated and the calibration frame, the hips' scale, the
   mapped joints, the stream's names nothing took.
@@ -239,17 +239,17 @@ noz vmc send <character.mesh> <clip> [--port 39539] [--fps 30] [--seconds s] [--
 meshlive send <mesh> <clip> [seconds] [port] [lead]     (the same in the editor, for scripts)
 ```
 
-Sent and received back onto the same character, the clip comes back: on the goblin, the worst
+Sent and received back onto the same character, the clip comes back: on the figure, the worst
 mapped joint is 0.07 degrees off (idle), 0.06 (run), 0.04 (swing_2h) at every frame, the hips
 exact (float32 on the wire), bundled or as single messages (`RoundTripGivesTheClipBack`). The
-goblin's run on the grunt and the troll keeps their feet on the floor and every limb pointing
-where the goblin's does.
+figure's run on the guard and the boss keeps their feet on the floor and every limb pointing
+where the figure's does.
 
 ## The desk steps
 
 1. Start the tracker (XR Animator first, TDPT second); in its settings turn on sending over the
    VMC protocol to `127.0.0.1`, port `39539`.
-2. In the editor open the character (`goblin`, or a kit such as `goblin_skirmisher`), press 6
+2. In the editor open the character (`figure`, or a kit such as `figure_scout`), press 6
    (Animate), turn on **Live** in the LIVE section (another port: set it in **Port** first). The
    status line counts frames and bones; from now on the view shows what happens in large type.
 3. Set **Calibrate in** (5 s), **Record in** (3 s) and, if wanted, a take **Length** (0 = until

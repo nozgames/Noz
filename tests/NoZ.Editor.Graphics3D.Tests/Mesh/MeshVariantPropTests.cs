@@ -447,7 +447,7 @@ public class MeshVariantPropTests
     {
         var props = new List<MeshProp> { new() { Name = "keg", Path = "../prop/keg.mesh", Bone = "Spine2", Position = new Vector3(0, 0.1f, -0.2f), Scale = 0.62f } };
         // A kit with a comment and odd spacing: the props go at its end, every other byte kept.
-        var kit = "version 1\nparent \"goblin.mesh\"  // the body\npalette palette\nitems margin=0.05 {\n    item \"goblin/items/a.mesh\"\n}\n";
+        var kit = "version 1\nparent \"figure.mesh\"  // the body\npalette palette\nitems margin=0.05 {\n    item \"figure/items/a.mesh\"\n}\n";
         var with = MeshFile.WithPropsText(kit, props);
         Assert.Equal(kit + "props {\n    prop keg \"../prop/keg.mesh\" bone=Spine2 { position 0 0.1 -0.2; scale 0.62 }\n}\n", with);
         // Replaced in place, then removed.
@@ -455,8 +455,8 @@ public class MeshVariantPropTests
         Assert.Equal(kit + "props {\n    prop keg \"../prop/keg.mesh\" bone=Spine2 { position 0 0.1 -0.2; scale 0.5 }\n}\n", MeshFile.WithPropsText(with, props));
         Assert.Equal(kit, MeshFile.WithPropsText(with, []));
         // Between a block before and the items after, when the file has it there.
-        var early = "version 1\nparent \"goblin.mesh\"\nprops {\n    prop old \"x.mesh\" bone=Head\n}\nitems {\n    item \"a.mesh\"\n}\n";
-        Assert.Equal("version 1\nparent \"goblin.mesh\"\nprops {\n    prop keg \"../prop/keg.mesh\" bone=Spine2 { position 0 0.1 -0.2; scale 0.5 }\n}\nitems {\n    item \"a.mesh\"\n}\n",
+        var early = "version 1\nparent \"figure.mesh\"\nprops {\n    prop old \"x.mesh\" bone=Head\n}\nitems {\n    item \"a.mesh\"\n}\n";
+        Assert.Equal("version 1\nparent \"figure.mesh\"\nprops {\n    prop keg \"../prop/keg.mesh\" bone=Spine2 { position 0 0.1 -0.2; scale 0.5 }\n}\nitems {\n    item \"a.mesh\"\n}\n",
             MeshFile.WithPropsText(early, props));
     }
 

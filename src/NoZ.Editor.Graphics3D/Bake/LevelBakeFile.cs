@@ -53,7 +53,7 @@ public sealed class LevelBakeFile
     public (Vector3 Position, int Channel)[] Lamps = [];
     public BakeProbes Probes = new();
 
-    // ch1_x.level: ch1_x.lighting beside it.
+    // room.level: room.lighting beside it.
     public static string PathFor(string level) => Path.ChangeExtension(level, Extension);
 
     public LevelBakeState StateFor(BakeScene scene) =>

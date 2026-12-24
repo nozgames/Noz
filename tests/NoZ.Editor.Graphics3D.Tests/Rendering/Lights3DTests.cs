@@ -180,8 +180,8 @@ public class Lights3DTests
     }
 
     // A level's lamps are told from a frame's lights in the texture, for every lamp channel and
-    // spot cone, and the channel and cone still read back exactly (the goblins under the
-    // Cloister's warm sconces turned lime: characters take a level lamp's colour in part).
+    // spot cone, and the channel and cone still read back exactly (the figures under the
+    // arcade's warm sconces turned lime: characters take a level lamp's colour in part).
     [Fact]
     public void Build_MarksLevelLampsApartFromFrameLights()
     {

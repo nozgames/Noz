@@ -16,8 +16,8 @@
 //      filter linear
 //
 //      // a comment line
-//      gradient 36 stone_fortress_grey
-//          role fortress stone: the chapter 1 kit and props
+//      gradient 36 stone_grey
+//          role stone: walls and props
 //          gloss 0.3                   (left out: 0, matt)
 //          stop 0 #454751
 //          stop 0.5 #a0a1a6

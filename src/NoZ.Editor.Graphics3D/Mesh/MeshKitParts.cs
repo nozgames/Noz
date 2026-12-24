@@ -15,7 +15,7 @@
 //                pauldron while painting the wrist band hides it in the kit too. Editor view state
 //                only: never written into the .mesh, its .meta or the export; kept across editor
 //                restarts in the project's per-user file (UserSettings: `.noz/project.cfg`, group
-//                `mesh_kit_hidden`, a line per kit with a hidden part: `orc_grunt = item:orc_scarf
+//                `mesh_kit_hidden`, a line per kit with a hidden part: `giant_guard = item:giant_scarf
 //                body`), written whenever it changes. A mesh that only holds props keeps its
 //                props' eyes here too (`arms = prop:shotgun prop:rifle/suppressor`). The mesh's
 //                preview leaves out the props hidden here (MeshDocument): it is drawn again when

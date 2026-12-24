@@ -17,7 +17,7 @@ namespace NoZ.Diagnostics;
 
 public sealed class AnnotateState
 {
-    // One line: "Mesh editor, orc_grunt.mesh, Animate, clip idle, frame 12/48".
+    // One line: "Mesh editor, giant_guard.mesh, Animate, clip idle, frame 12/48".
     public string Place = "";
     // The readable summary under it, a line each.
     public List<string> Lines = [];
@@ -28,7 +28,7 @@ public sealed class AnnotateState
 }
 
 // One thing under a point. Hits of a mark's points with the same Name are one line in the note,
-// so the Name is what they share ("orc_grunt, bone LeftHand") and Detail and Data what each adds
+// so the Name is what they share ("giant_guard, bone LeftHand") and Detail and Data what each adds
 // (the position, the face). Thing: something of its own (a character, a prop) rather than what is
 // behind everything (the level, the floor): told before it.
 public readonly record struct AnnotateHit(string Name, string Detail, JsonObject Data, bool Thing = false);

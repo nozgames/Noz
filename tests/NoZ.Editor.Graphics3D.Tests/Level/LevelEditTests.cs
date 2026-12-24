@@ -140,10 +140,10 @@ public class LevelEditTests
     private const string Text = """
         version 1
         group kit {
-            mesh wall_n_05 asset=fort_wall { position 4 0 -10 }
-            mesh wall_n_06 asset=fort_wall { position 8 0 -10 }
+            mesh wall_n_05 asset=kit_wall { position 4 0 -10 }
+            mesh wall_n_06 asset=kit_wall { position 8 0 -10 }
         }
-        mesh tower asset=fort_tower { position -2 0 3; yaw 90 }
+        mesh tower asset=kit_tower { position -2 0 3; yaw 90 }
         clip floor kind=playerclip { position 0 -0.5 0; size 20 1 20 }
         light lamp { position 1 3 1; radius 5 }
         marker spawn_1 { position 0 0 6; yaw 180 }
@@ -354,7 +354,7 @@ public class LevelEditTests
         Assert.Equal(before, snapshot.Write());
         Assert.NotEqual(before, level.Write());
         var lines = level.Write().Split('\n');
-        Assert.Contains(lines, l => l.Trim() == "mesh wall_n_05_2 asset=fort_wall { position 8 0 -10 }");
+        Assert.Contains(lines, l => l.Trim() == "mesh wall_n_05_2 asset=kit_wall { position 8 0 -10 }");
     }
 
     [Fact]

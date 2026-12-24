@@ -1,7 +1,7 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
-//  A static mesh's parts (its face groups, `part:<name>`: the hub portal's shell, monitor,
+//  A static mesh's parts (its face groups, `part:<name>`: a portal's shell, monitor,
 //  cradle, recess, backing) in object mode, as a kit's parts are (MeshEditor.KitParts.cs, the
 //  model in MeshKitParts.cs), and one part edited at a time:
 //

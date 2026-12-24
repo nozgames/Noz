@@ -35,7 +35,7 @@ public class LevelFileTests
             clip ceiling kind=clip { position 0 13.25 0; size 42 0.5 44 }
         }
         entity barrel_1 asset=barrel { position 3 0 -3; props fuse_ms=1500 }
-        marker room type=cube { position 0 5 0; size 20 5 21; props enemies=32 mix=grunt:50,sapper:12 }
+        marker room type=cube { position 0 5 0; size 20 5 21; props enemies=32 mix=guard:50,digger:12 }
         marker spawn_1 type=arrows { position -3 0 8; yaw 180; size 0.5 0.5 0.5 }
         light lamp_1 { position -7.5 2.2 -19.5; color 1 0.72 0.42; radius 6; intensity 0.9; flicker 0.1 }
 
@@ -59,7 +59,7 @@ public class LevelFileTests
         Assert.Equal(LevelCollisionKind.Clip, level.Find("ceiling")!.ClipKind);
         Assert.True(level.Objects.Single(o => o.Name == "collision").Locked);
         Assert.Equal("cube", level.Find("room")!.MarkerType);
-        Assert.Equal(["enemies=32", "mix=grunt:50,sapper:12"], level.Find("room")!.PropertyText().Select(p => $"{p.Key}={p.Value}"));
+        Assert.Equal(["enemies=32", "mix=guard:50,digger:12"], level.Find("room")!.PropertyText().Select(p => $"{p.Key}={p.Value}"));
     }
 
     [Fact]
@@ -167,7 +167,7 @@ public class LevelFileTests
         var marker = result.Markers.Single(m => m.Name == "room");
         Assert.Equal("CUBE", marker.EmptyType);
         Assert.Equal(new Vector3(20, 5, 21), marker.HalfExtents);
-        Assert.Equal("enemies=32\nmix=grunt:50,sapper:12", marker.Properties);
+        Assert.Equal("enemies=32\nmix=guard:50,digger:12", marker.Properties);
         Assert.Equal(180f, MathF.Abs(result.Markers.Single(m => m.Name == "spawn_1").Yaw), 3);
         // Pieces and entities nobody provides are reported and left out.
         Assert.Equal(4, result.Warnings.Count);

@@ -17,9 +17,9 @@ public class ProjectTreeTests
 
     private static readonly string[] Files =
     [
-        "assets/character/goblin.mesh", "assets/character/goblin/idle.anim", "assets/character/goblin/items/helmet.mesh",
-        "assets/character/orc.mesh", "assets/character/orc/items/cleaver.mesh",
-        "assets/kit/ch1_fort/wall.mesh", "assets/kit/hub/hub_wall.mesh", "assets/kit/hub/lamp.mesh",
+        "assets/character/figure.mesh", "assets/character/figure/idle.anim", "assets/character/figure/items/helmet.mesh",
+        "assets/character/giant.mesh", "assets/character/giant/items/cleaver.mesh",
+        "assets/kit/castle/wall.mesh", "assets/kit/home/home_wall.mesh", "assets/kit/home/lamp.mesh",
         "assets/palette.png",
         "src/noz/engine/assets/shader/ui.hlsl", "src/noz/engine/assets/sprite/white.png",
         "src/noz/engine/ext/graphics3d/assets/shader/lit3d.hlsl",
@@ -86,14 +86,14 @@ public class ProjectTreeTests
         tree.SetOpen("assets/kit", true);
         // Opening a folder above it (more rows before it) leaves it open, and opens nothing else.
         tree.SetOpen("assets/character", true);
-        Assert.Equal(["+character", "  -goblin", "  -orc", "  goblin", "  orc", "+kit", "  -ch1_fort", "  -hub", "-engine", "-graphics3d", "palette"], Rows(tree));
+        Assert.Equal(["+character", "  -figure", "  -giant", "  figure", "  giant", "+kit", "  -castle", "  -home", "-engine", "-graphics3d", "palette"], Rows(tree));
 
         // The same folder name in two places is two folds.
-        tree.SetOpen("assets/character/orc", true);
-        tree.SetOpen("assets/character/goblin", true);
-        tree.SetOpen("assets/character/orc/items", true);
-        Assert.False(tree.IsOpen("assets/character/goblin/items"));
-        Assert.True(tree.IsOpen("ASSETS/character/orc/items"));
+        tree.SetOpen("assets/character/giant", true);
+        tree.SetOpen("assets/character/figure", true);
+        tree.SetOpen("assets/character/giant/items", true);
+        Assert.False(tree.IsOpen("assets/character/figure/items"));
+        Assert.True(tree.IsOpen("ASSETS/character/giant/items"));
     }
 
     [Fact]
@@ -101,14 +101,14 @@ public class ProjectTreeTests
     {
         var tree = Tree();
         tree.SetOpen("assets/kit", true);
-        tree.SetOpen("assets/kit/hub", true);
+        tree.SetOpen("assets/kit/home", true);
         Fill(tree, ["assets/aaa/new.mesh", .. Files]);
-        Assert.Equal(["-aaa", "-character", "+kit", "  -ch1_fort", "  +hub", "    hub_wall", "    lamp", "-engine", "-graphics3d", "palette"], Rows(tree));
+        Assert.Equal(["-aaa", "-character", "+kit", "  -castle", "  +home", "    home_wall", "    lamp", "-engine", "-graphics3d", "palette"], Rows(tree));
         // Closing a folder keeps the folds in it.
         tree.Toggle(tree.Rows[2].Folder!);
-        Assert.DoesNotContain("  +hub", Rows(tree));
+        Assert.DoesNotContain("  +home", Rows(tree));
         tree.Toggle(tree.Rows[2].Folder!);
-        Assert.Contains("  +hub", Rows(tree));
+        Assert.Contains("  +home", Rows(tree));
     }
 
     [Fact]
@@ -136,7 +136,7 @@ public class ProjectTreeTests
     {
         var tree = Tree();
         tree.Search = "WALL";
-        Assert.Equal(["+kit", "  +ch1_fort", "    wall", "  +hub", "    hub_wall"], Rows(tree));
+        Assert.Equal(["+kit", "  +castle", "    wall", "  +home", "    home_wall"], Rows(tree));
         tree.Search = "lit3d";
         Assert.Equal(["+graphics3d", "  +shader", "    lit3d"], Rows(tree));
         tree.Search = "no such thing";
@@ -147,14 +147,14 @@ public class ProjectTreeTests
     public void EveryWordMustMatchTheNameOrAFolder()
     {
         var tree = Tree();
-        tree.Search = "  wall   hub ";
-        Assert.Equal(["+kit", "  +hub", "    hub_wall"], Rows(tree));
+        tree.Search = "  wall   home ";
+        Assert.Equal(["+kit", "  +home", "    home_wall"], Rows(tree));
         // A folder found by name shows all it holds.
-        tree.Search = "hub";
-        Assert.Equal(["+kit", "  +hub", "    hub_wall", "    lamp"], Rows(tree));
-        tree.Search = "goblin";
-        Assert.Equal(["+character", "  +goblin", "    +items", "      helmet", "    idle", "  goblin"], Rows(tree));
-        tree.Search = "goblin orc";
+        tree.Search = "home";
+        Assert.Equal(["+kit", "  +home", "    home_wall", "    lamp"], Rows(tree));
+        tree.Search = "figure";
+        Assert.Equal(["+character", "  +figure", "    +items", "      helmet", "    idle", "  figure"], Rows(tree));
+        tree.Search = "figure giant";
         Assert.Empty(tree.Rows);
     }
 
@@ -164,10 +164,10 @@ public class ProjectTreeTests
         var tree = Tree();
         tree.Search = "mesh";
         Assert.Empty(tree.Rows);
-        tree.Search = "goblin .anim";
-        Assert.Equal(["+character", "  +goblin", "    idle"], Rows(tree));
-        tree.Search = "orc.mesh";
-        Assert.Equal(["+character", "  orc"], Rows(tree));
+        tree.Search = "figure .anim";
+        Assert.Equal(["+character", "  +figure", "    idle"], Rows(tree));
+        tree.Search = "giant.mesh";
+        Assert.Equal(["+character", "  giant"], Rows(tree));
     }
 
     [Fact]
@@ -178,14 +178,14 @@ public class ProjectTreeTests
         var before = Rows(tree);
 
         tree.Search = "wall";
-        tree.Toggle(tree.Rows[1].Folder!);              // ch1_fort, folded in the search
-        Assert.Equal(["+kit", "  -ch1_fort", "  +hub", "    hub_wall"], Rows(tree));
+        tree.Toggle(tree.Rows[1].Folder!);              // castle, folded in the search
+        Assert.Equal(["+kit", "  -castle", "  +home", "    home_wall"], Rows(tree));
         tree.Toggle(tree.Rows[0].Folder!);
         Assert.Equal(["-kit"], Rows(tree));
         Assert.Equal(["assets/kit"], tree.OpenFolders);
 
         tree.Search = "wal";                             // other words: all open again
-        Assert.Equal(["+kit", "  +ch1_fort", "    wall", "  +hub", "    hub_wall"], Rows(tree));
+        Assert.Equal(["+kit", "  +castle", "    wall", "  +home", "    home_wall"], Rows(tree));
         tree.Search = "";
         Assert.Equal(before, Rows(tree));
     }
@@ -238,11 +238,11 @@ public class ProjectTreeTests
         var tree = Tree();
         tree.SetOpen("assets/character", true);
         tree.SetOpen("src/noz/engine/assets", true);
-        Assert.Equal("assets/character/goblin", tree.Rows[tree.FindRow("character/goblin")].Folder?.Path);
+        Assert.Equal("assets/character/figure", tree.Rows[tree.FindRow("character/figure")].Folder?.Path);
         Assert.Equal("src/noz/engine/assets/shader", tree.Rows[tree.FindRow("engine/shader")].Folder?.Path);
-        Assert.Equal("goblin.mesh", tree.Rows[tree.FindRow("goblin.mesh")].File?.FileName);
-        Assert.Equal("orc.mesh", tree.Rows[tree.FindRow("assets/character/orc.mesh")].File?.FileName);
-        Assert.Equal(-1, tree.FindRow("kit/hub"));      // kit is closed
+        Assert.Equal("figure.mesh", tree.Rows[tree.FindRow("figure.mesh")].File?.FileName);
+        Assert.Equal("giant.mesh", tree.Rows[tree.FindRow("assets/character/giant.mesh")].File?.FileName);
+        Assert.Equal(-1, tree.FindRow("kit/home"));      // kit is closed
     }
 
     private sealed class Doc : Document { }
@@ -256,14 +256,14 @@ public class ProjectTreeTests
             tree.SetFiles(Project, [.. Sources.Select(s => Path.Combine(Project, s))],
                 files.Select(f => new ProjectTree.File(Path.Combine(Project, f.Path), f.Document)));
 
-        Set(("assets/kit/hub/hub_wall.mesh", wall), ("assets/palette.png", palette),
+        Set(("assets/kit/home/home_wall.mesh", wall), ("assets/palette.png", palette),
             ("src/noz/engine/assets/shader/ui.hlsl", shader), ("assets/kit/gone.mesh", gone));
-        Assert.Equal("kit/hub", tree.FolderOf(wall));
+        Assert.Equal("kit/home", tree.FolderOf(wall));
         Assert.Equal("", tree.FolderOf(palette));
         Assert.Equal("engine/shader", tree.FolderOf(shader));
         Assert.Equal("kit", tree.FolderOf(gone));
 
-        Set(("assets/kit/fort/hub_wall.mesh", wall));
+        Set(("assets/kit/fort/home_wall.mesh", wall));
         Assert.Equal("kit/fort", tree.FolderOf(wall));
         Assert.Equal("", tree.FolderOf(gone));
     }

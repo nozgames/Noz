@@ -39,7 +39,7 @@ Included tools:
 - Asset grid thumbnails for meshes, skinned meshes and levels (`MeshThumbnail`, `IThumbnailDocument`): 256 px renders with the preview material, rendered outside the workspace pass and kept in cells of a shared atlas (`ThumbnailStorage`, `ThumbnailAtlas`): 256 px cells on 2048 px RGBA8 pages, at most 8 pages (512 cells), plus one 4x MSAA scratch target with depth that each render draws into and that a pass keeping the rest of the page (`Graphics.ResumePass`) copies into the thumbnail's cell, so the render textures stay at most 9 however many assets there are (before, one each: the 129th mesh exhausted D3D12's 128 render texture slots). A cell is the thumbnail's while it is drawn; when the atlas is full the cell drawn least recently (not in the last 60 frames) goes to the next thumbnail, and its former owner, its generation no longer current, renders again into a new cell when it is drawn again, so a recycled cell never shows another asset; with every cell on screen a thumbnail waits, drawn as the stand-in below, until one frees up. A replaced graphics device (D3D12 device-lost recovery; `Graphics.DeviceGeneration` moves on) leaves the pages empty: the next update (`ThumbnailStorage.CheckDevice`, `ThumbnailAtlas.SyncDevice`) makes no cell current, each page's next copy clears it, and every thumbnail drawn renders again (try it: `editor --test-device-removed <frame>` in a Debug build). Meshes and props: a 3/4 view from +X +Z (yaw 45°, pitch 27°), framed to the bounds' corners. Skinned meshes: the rest pose skinned on the CPU (the first frame of the first clip when the rest pose collapses the mesh), turned to face +Z so the same view and light show the front. A mesh with props shows them too (nested ones as well), each with its own texture where the rest pose has it (`MeshPropPreview.AtRest`, what the mesh editor draws), framed to the bounds of all it draws; it renders again when a prop's file changes. The props hidden by their eyes in the mesh editor's outliner (with those nested in them) are left out, so a mesh that holds several weapons in one hand shows the one left shown: the set kept per user (`MeshKitHidden`, "Its parts in object mode"), so also before the mesh is opened, and a change of an eye renders it again; a solo doesn't count, nor do a kit's hidden body, items and effects; with nothing left to show, the icon. Levels: the render triangles from the same side and higher up (pitch 54°: rooms, walls and cover all read; a top-down view loses the walls' height), framed to where the geometry is (2nd to 98th vertex percentile per axis, so a wide ground plane doesn't shrink the room). Sources: the exported library asset; a mesh that is not exported (or not yet) reads the document's import (`MeshDocument.RequestSourceImport`, below) without exporting anything. Lazy: only thumbnails drawn in the last frames (the workspace, an asset browser) or whose inspector is open load (a workspace draw that finds nothing read starts the read in that draw, a frame before the next update would); files parse on workers, two at a time; the editor thread renders at most four a frame and 250k vertices (one big level) and then keeps only the image in its cell. A re-export, a new import of an unexported mesh or a preview material change renders again; the old image stays until then. The same load fills the inspector's statistics when this session has not imported the asset. Until its image is there a document draws a stand-in (`MeshThumbnail.Look`, `DrawPlaceholder`): while one is coming (never drawn, reading, waiting to render or for a cell, rendering again after its cell went to another) its type's icon dim in the workspace's own grey (`EditorStyle.Workspace.PlaceholderColor`), so a mesh framed from the project tree, or coming into view, no longer flashes the full-white icon over its bounds for the frames its thumbnail takes (two at least before, one now; seconds when a zoom out shows hundreds); the white icon only when there is nothing to show (no geometry, its read failed) until the document changes. A burst logs one line (`Thumbnails: n rendered in t ms, longest render m ms`); on a game, 53 thumbnails fill in about 0.8 s after startup with the longest render near 20 ms. Texture: the document's `PreviewTexture` when it names one (a `.mesh`: its palette, as the mesh editor's Material Preview, also when its `.meta` exports no texture; rigged `.mesh` files, whose thumbnail is the static import of the rest pose, also turn as a character), else the texture the asset or the import names, else the host's preview texture or white. A texture named before it is exported draws white and is remembered (`MeshPreviewRenderer.Missing`): its export, or the file appearing on disk (looked for twice a second), renders every thumbnail again. Nothing is cached on disk. Script verb `thumbnail <asset>|all [expect textured|untextured|mesh|host|white|missing|image]`: one line a thumbnail (state, renders, the texture named and what the base slot got: `mesh`, `host`, `white`, `missing` or its own `image`); naming an asset loads and renders it over the next 120 frames even off screen; `expect` fails the step unless its last render (every rendered one, with `all`) drew so. `thumbnail atlas [max <n>]` logs thumbnails, those drawn now, those with an image, cells, pages, evictions, device resets and render textures (`max` fails the step above n); `thumbnail atlas limit <cells>` starts the storage over with fewer cells, to see them recycled. `thumbnail trace <frames>` logs a line a frame for that many frames (0 stops): the thumbnails the workspace drew the frame before with their image and without, each without one with why (`not started`, `parsing`, `waiting to render`, `waiting for a cell`, `evicted`, `nothing to show`), the cells in use and the evictions since.
 - `MeshWorkspaceProjection` for custom 3D document editors: a camera projected into a workspace rectangle (at a given pixel size's aspect, else square), the 2D workspace's pan and zoom carried into it, with depth preserved (`View3D` passes its view rectangle, so the workspace camera only places it). `OrbitView` is `View3D`'s orbit camera (yaw, pitch, distance, framing, named views, pan and zoom drags).
 - Native `.mesh` sources (`MeshDocument`, KDL text, **format: [docs/MeshFormat.md](../../docs/MeshFormat.md)**): low-poly polygon meshes written by hand, by agents or by converters, imported by `MeshImporter` into the same `Mesh` asset (n-gons triangulated, flat / smooth / sharp normals, palette gradients and tones, sockets), with located warnings instead of failures. Tab opens `MeshEditor` in View mode (below, "Mesh View mode"); its edit modes show the shaded mesh with Blender's edit-mode overlay (edges, sharp edges, vertex dots, face dots, hidden behind the surface) and Blender's selection (below, "Mesh edit-mode selection"), in the shared `View3D` (Blender's controls and grid). Script verbs `view3d` / `meshview` (`view3d info` adds how many edges and vertices show and the selection) and `meshselect` for repeatable shots; automation steps `select <asset>`, `wheel`, `drag ... middle|right alt|shift|ctrl`.
-- A picture of a mesh as the game draws it, for a page (`MeshPicture`; the design site's pictures): script step `picture <mesh> <out.png> [view=front34|front|right|left|back|back34|top] [yaw= pitch=] [clip= frame=] [props=all|none|<a,b>] [hold=<mesh>] [hand=] [curl=] [grip=] [gripturn=] [fists=left,right] [upper=<clip>@<frame|marker|end>] [carry=<clip>@...] [rim=0..1] [env=<level>] [sun=yaw,pitch] [size=] [crop=on|off] [fov=]`. The exported library asset (a `SkinnedMesh` posed at the clip's frame and skinned on the CPU, or a `Mesh`), its props as the game draws them (`PropMatrix`, `ComputePropSkin`, a prop's own clip by `SamplePropClip`), a static mesh in a closed fist (the game's `CharacterRig.BuildFist`: the frame from the knuckles, fingers curled 72°), the game's carry poses on the upper body (Spine 0.3, Spine1 0.6, Spine2 and below 1: `upper` blends a clip's moment in, `carry` adds its change from the first frame), drawn with the preview shader (`lit3d_textured`: the palette's gradients, the vertex colours) under a level's environment (default `ch1_banner_keep_bridge`; the sun turned to come from the camera's upper left; no shadow map, clustered lights or SSAO) with the rim on characters and held weapons (`Lit3DParams.LightColor.w` the rim, 1 characters and held weapons, 0 the world's look), into a 4x MSAA RGBA8 target at twice the size, read back (`Graphics.ReadRenderTextureAsync`), halved, cropped to the alpha with a margin and written as a straight-alpha PNG with a transparent background. Views are named from the source's front (+Z) as MeshConvert's `render` names them, turned by the `.meta`'s `[mesh] yaw` (the characters' 180). Steps run before the frame draws, so the verb queues the request and `MeshPreviewRenderer.Update` renders one a frame; the step waits for its file (`EditorAutomation.RegisterAsyncVerb`). Many pictures take one editor run: `noz --project <root> --background --script <file>` (about 25 s for the design site's 22).
+- A picture of a mesh as the game draws it, for a page (`MeshPicture`; the design site's pictures): script step `picture <mesh> <out.png> [view=front34|front|right|left|back|back34|top] [yaw= pitch=] [clip= frame=] [props=all|none|<a,b>] [hold=<mesh>] [hand=] [curl=] [grip=] [gripturn=] [fists=left,right] [upper=<clip>@<frame|marker|end>] [carry=<clip>@...] [rim=0..1] [env=<level>] [sun=yaw,pitch] [size=] [crop=on|off] [fov=]`. The exported library asset (a `SkinnedMesh` posed at the clip's frame and skinned on the CPU, or a `Mesh`), its props as the game draws them (`PropMatrix`, `ComputePropSkin`, a prop's own clip by `SamplePropClip`), a static mesh in a closed fist (the game's `CharacterRig.BuildFist`: the frame from the knuckles, fingers curled 72°), the game's carry poses on the upper body (Spine 0.3, Spine1 0.6, Spine2 and below 1: `upper` blends a clip's moment in, `carry` adds its change from the first frame), drawn with the preview shader (`lit3d_textured`: the palette's gradients, the vertex colours) under a level's environment (`env=`, else `editor.cfg` `[mesh] picture_level = <level>`, else the engine's default environment; the sun turned to come from the camera's upper left; no shadow map, clustered lights or SSAO) with the rim on characters and held weapons (`Lit3DParams.LightColor.w` the rim, 1 characters and held weapons, 0 the world's look), into a 4x MSAA RGBA8 target at twice the size, read back (`Graphics.ReadRenderTextureAsync`), halved, cropped to the alpha with a margin and written as a straight-alpha PNG with a transparent background. Views are named from the source's front (+Z) as MeshConvert's `render` names them, turned by the `.meta`'s `[mesh] yaw` (the characters' 180). Steps run before the frame draws, so the verb queues the request and `MeshPreviewRenderer.Update` renders one a frame; the step waits for its file (`EditorAutomation.RegisterAsyncVerb`). Many pictures take one editor run: `noz --project <root> --background --script <file>` (about 25 s for the design site's 22).
 - Loading `.mesh` sources when the editor opens a project: every `.mesh` is parsed once, on worker threads, before the documents are created (`DocumentDef.Prefetch`, `MeshFile.Prefetch`), into a cache shared by everything that reads a `.mesh` (`MeshFile.LoadShared`: the type claim, the document's `Source`, its imports, a variant's parent, a holder's props; keyed by the full path and checked against the file's hash on every read, so a changed file parses again). A parsed `MeshFile` is shared, so it must never be changed in place (the `With...` methods copy). The load's import runs on a worker and lands on the editor thread; it is **the document's import** (`MeshDocument.SourceImport`, `MeshSourceImport`: the importer's output before the `[mesh]` options, a `.mesh`'s with each vertex's source vertex), which everything reads: statistics, warnings, the thumbnail of a mesh not exported as a `Mesh` (a rigged one too), the props another mesh's editor draws. It is replaced only when the file, its `.meta` or a dependency (the palette, a variant's parent) changes: by the export (whose import it is: a static `.mesh`'s `ImportSource`, a rigged one's `RigImporter.Import` rest import), or for a mesh that isn't exported by a worker import at once (on a change on disk, `Reload`, and on the editor's own save, `OnSaved`, which is not reloaded). `RequestSourceImport` gives it to a consumer at once when current, else when it lands (an export queued makes it; otherwise one worker import however many ask); `SourceImportRevision` counts replacements, `IsSourceImportCurrent` / `IsSourceImportPending` say where it stands. `MeshDocument.SourceImports` counts every import run (script verb `meshimports [reset|expect <n>]`). Until the load's import lands the inspector's statistics are empty, and the import's warnings (beyond the parse's, logged at load) are logged when it lands. A headless `import` loads in place as before.
 - `MeshPreviewRenderer.GetShader()` / `BindTexture()` for host editors that share the preview material. Returned shader ownership remains with the service.
 
@@ -88,7 +88,7 @@ The normals rules (smooth by default, sharp by angle and by mark, `smooth=#false
 flat_normals = true
 ```
 
-On, every face of every mesh is shaded flat: `MeshFile.FaceShading` gives every face `smooth=#false`, so each corner takes its face's normal bit for bit, and a mesh's `smooth_angle`, `smooth=#true` and sharp edges are ignored. It reaches everything that takes its faces from `FaceShading`: the import (static, rigged, kits and variants), the mesh editor's surface, the level editor and `MeshPicture` (through the import) and a level's bake (its input is the imported pieces). The switch is `MeshNormals.ForceFlat` (`EditorConfig.FlatNormals`; the `bake` command sets it from its config). The mesh editor then draws no sharp-edge bands (`MeshEditOverlay`: a mark shades nothing; the marks stay in the file and Mark Sharp still sets them). A `.mesh` with the line `shading own` keeps its smooth flags, angle and sharp marks (and its bands in the mesh editor) with the switch on: `MeshFile.OwnShading`, docs/MeshFormat.md "Nodes". Off (the default, or absent) it changes nothing. A style test: the `flat-test` branch turned it on to play the game flat; a level's `.lighting` baked one way reads as moved pieces the other (rebake). `MeshFlatNormalsTests` holds it to the goblin.
+On, every face of every mesh is shaded flat: `MeshFile.FaceShading` gives every face `smooth=#false`, so each corner takes its face's normal bit for bit, and a mesh's `smooth_angle`, `smooth=#true` and sharp edges are ignored. It reaches everything that takes its faces from `FaceShading`: the import (static, rigged, kits and variants), the mesh editor's surface, the level editor and `MeshPicture` (through the import) and a level's bake (its input is the imported pieces). The switch is `MeshNormals.ForceFlat` (`EditorConfig.FlatNormals`; the `bake` command sets it from its config). The mesh editor then draws no sharp-edge bands (`MeshEditOverlay`: a mark shades nothing; the marks stay in the file and Mark Sharp still sets them). A `.mesh` with the line `shading own` keeps its smooth flags, angle and sharp marks (and its bands in the mesh editor) with the switch on: `MeshFile.OwnShading`, docs/MeshFormat.md "Nodes". Off (the default, or absent) it changes nothing. A style test: the `flat-test` branch turned it on to play the game flat; a level's `.lighting` baked one way reads as moved pieces the other (rebake). `MeshFlatNormalsTests` holds it to the figure.
 
 ### No baked ambient occlusion
 
@@ -722,7 +722,7 @@ darker Position darkens), Shift + drag smooths with the hard falloff. Position i
 and Fill's: the panel lists it under "Hard, Face and Fill", after the brush; Shift+B sets it
 under those three (below). (The first brush set the
 tones toward Position, 0.5 by default; a mesh never painted has every corner at the file's 0.5, as
-the Shaman's mask and mantle do, so a stroke with the panel's defaults changed nothing, nested or
+the mage's mask and mantle do, so a stroke with the panel's defaults changed nothing, nested or
 not, and a sample put Position at the tone under the cursor, so the next stroke changed nothing
 there either.)
 
@@ -821,7 +821,7 @@ face whose corners are equal and a child `tone` node only when they differ, to 0
 else in the file changes. The chosen gradient and the brush are editor state (not undone, not
 saved; the tool is the view's setting, above). On a 32k-quad mesh a 40 px dab takes about 0.3 ms (Debug), the whole mesh under one
 brush about 70 ms on its first dab; the brush's rays add about 0.1 to 0.25 ms a dab (Debug, the
-keg and the goblin), less along a drag (each grid point's ray cast once a stroke).
+keg and the figure), less along a drag (each grid point's ray cast once a stroke).
 
 Script verb (window pixels, as the script's mouse steps; the same code the mouse runs):
 
@@ -928,7 +928,7 @@ mesh's face groups are its skin. `meshpart select <part>` selects the part as a 
 #### A static mesh's parts: select, hide, Tab to edit one
 
 A static mesh's drawn face groups are parts as a kit's body and items are (`MeshEditor.PartEdit.cs`,
-the model in `MeshKitParts.cs`: `part:<name>`; the hub portal's shell, monitor, cradle, recess and
+the model in `MeshKitParts.cs`: `part:<name>`; a portal's shell, monitor, cradle, recess and
 backing; a mesh of one unnamed group is one part, named as the mesh). Its props are parts too.
 
 - **Select** (View): a click on a part selects it, drawn with Blender's orange outline, light
@@ -939,7 +939,7 @@ backing; a mesh of one unnamed group is one part, named as the mesh). Its props 
 - **Hide**: each PARTS row's eye, and in View H (the selected parts), Shift+H (the others), Alt+H
   (all shown again). A hidden part is not drawn and not picked, in View and in every edit mode.
   One hide set per mesh (`MeshKitHidden`, as a kit's: `.noz/project.cfg` group `mesh_kit_hidden`,
-  `hub_portal = part:monitor`), never in the `.mesh` or its `.meta`; no undo step.
+  `base_portal = part:monitor`), never in the `.mesh` or its `.meta`; no undo step.
 - **Edit** (Tab): with a part active in View, Tab (or its row's double click) edits that part in
   the mode View came from (1 / 2 / 3, or UV paint): only its faces are pickable, selectable and
   changed (A selects its faces alone), the other parts drawn as they are but out of the edit
@@ -1186,7 +1186,7 @@ A rigged `.mesh` (one with `bones`) shows its rig and plays its clips in the mes
   preview. A rig built again with the same skeleton (only weights changed: a commit, its undo)
   keeps the baked clips (`Rig.SameSkeleton`).
 
-On the goblin (8,268 vertices, 9,199 faces, 65 bones): the editor builds in about 140 ms (overlay
+On a character (8,268 vertices, 9,199 faces, 65 bones): the editor builds in about 140 ms (overlay
 40, surface 90; Debug), an orbit frame's update 0.05 to 0.1 ms; reading the 4 clips about 15 ms.
 A posed frame costs 0.05 ms to evaluate and 1.4 ms to push into the surface in Release (0.7 and
 about 7 ms in Debug): face normals and moved n-gons 0.3, corner normals 0.8, vertices and upload
@@ -1277,10 +1277,10 @@ faces' vertices are painted, those on the mask's edge too).
   the view's ray is neither painted nor sampled (`MeshWeightPaint.SetOccluder`: the body's
   drawn triangles in a `MeshRayTree`, built once per pose when a stroke or a sample begins).
   The slack is the kit's default margin (`SurfaceCover.DefaultMargin` of the parent, 1.25 % of
-  its height: 1.5 cm on the 1.2 m goblin): cloth just under skin that pokes through is still
+  its height: 1.5 cm on the 1.2 m figure): cloth just under skin that pokes through is still
   painted, since that is the cloth to fix; cloth on the far side of a limb is not. Body off:
   as without it. The stretch overlay's marks (below) let a brush take a vertex that faces
-  away, not one the body hides. UV paint and the edit modes' picking don't look at the body. On the goblin
+  away, not one the body hides. UV paint and the edit modes' picking don't look at the body. On the figure
   under a 562-face tunic (Debug): 0.03 ms more a dab, and 23 to 29 ms once per pose when the
   first stroke builds the body's tree (16,249 triangles).
 - **Posed:** painting works in pose view. A clip chosen before or after entering stays; the
@@ -1299,7 +1299,7 @@ faces' vertices are painted, those on the mask's edge too).
   other than the painted one). An undo or redo is exact (Source and the rig built again from
   it) and, when only weights changed, keeps the pose.
 
-On the goblin (8,268 vertices, 65 bones) a 60 px dab costs about 0.2 to 0.3 ms (Debug and
+On a character (8,268 vertices, 65 bones) a 60 px dab costs about 0.2 to 0.3 ms (Debug and
 Release alike: the brush, then 0.02 to 0.03 ms for the heat map and re-skin; the brush's rays
 through its area add about 0.5 ms a dab in Debug along a posed 40 px drag); a stroke's start
 builds the ray tree when the positions changed (rest once, then each new pose: 40 to 60 ms), else
@@ -1354,7 +1354,7 @@ neighbours' mean at strength 1 (times the falloff), not by the travel's share, s
 over a collapse clear it. Smoothing is diffusion: a wide patch painted hard to 0 fills only from
 its edge, and is quicker repainted with Draw first.
 
-On the goblin (8,268 vertices, 17,445 edges, 9,199 faces; Debug editor) the ratios take 0.7 to
+On a character (8,268 vertices, 17,445 edges, 9,199 faces; Debug editor) the ratios take 0.7 to
 1.0 ms and a whole update (ratios, colours, upload) 1.6 to 2.9 ms, once per pose change or dab
 (nothing on a frame where neither changed); the first update, which makes the GPU mesh, 5 to
 70 ms. At the test clip's "up" (the arms raised 120 degrees) it marks 81 squashed and 21
@@ -1557,7 +1557,7 @@ only in Select mode).
   the solver's rig from the document's ragdoll as it is in memory (unsaved edits count; a
   variant's is its parent's with its overrides): `RigImporter.Import` of the Source,
   written and read back as a `SkinnedMesh` (no upload), then `RagdollRig.Build` (about 0.1 to
-  0.25 s on goblin, once per Source: a reset or a replay builds nothing).
+  0.25 s on figure, once per Source: a reset or a replay builds nothing).
   - **Armed**, the body stands in the inspector's **Pose** (Bind pose, or a clip at a **Frame**,
     evaluated as the pose preview does) until it's shot, its bodies drawn where the pose has
     them. The floor is a plane at the skin's lowest rest point (the grid is drawn at that height
@@ -1591,7 +1591,7 @@ only in Select mode).
     leaving the mode and any edit (handles, S, fields, Shift+A, X, Auto-generate, Copy from,
     undo: anything that replaces the document's `Source`) stop it first. Asleep
     (`RagdollSettings.Default`'s sleep: under 0.15 m/s mass-weighted RMS, no part over 1 m/s,
-    touching for 15 steps; goblin shot in the chest sleeps under a second after it
+    touching for 15 steps; figure shot in the chest sleeps under a second after it
     lands), its clock stops and it lies where it fell.
   - **Presets** are the project's, in editor.cfg (`MeshRagdollImpactConfig`; problems are logged,
     and without the section there are a built-in `push` (point 120) and `blast` (blast 240
@@ -1609,7 +1609,7 @@ only in Select mode).
     radius. A game's are the game's `RagImpulse` table (checked by
     the game's `RagdollImpactPresetTests`): rifle 34, pellet 7, buckshot 8 x 7 in
     4.5 deg, slug 55, dragon 8 x 4 in 4.5 deg, launcher 230 reach 5.25, frag 200 reach 6, keg
-    280 reach 7.5, sapper 260 reach 6.
+    280 reach 7.5, digger 260 reach 6.
 
 | Key (Ragdoll mode) | |
 |---|---|
@@ -1685,9 +1685,9 @@ load: `Source` is the complete mesh; a save writes only what the variant owns).
   document's unsaved edits through `MeshPose.BaseEditsFor`), so the timeline shows the
   variant's edits only. An edit of one (G / R confirmed, Alt+G / Alt+R, a paste, a retime, a
   delete, the inspector's fields) goes into the variant's layer: the first makes it, in that
-  edit's undo step (`MeshDocument.AdjustClip`: the line `clip idle "goblin_shaman/idle.anim"
+  edit's undo step (`MeshDocument.AdjustClip`: the line `clip idle "figure_mage/idle.anim"
   over=idle` in `Source.OwnClips`), and the view says once, on two lines, `idle is now adjusted
-  for goblin_shaman only` / `goblin's own idle unchanged; Open parent for every goblin`; undo past it takes the layer away. Edits may key the variant's own props'
+  for figure_mage only` / `figure's own idle unchanged; Open parent for every figure`; undo past it takes the layer away. Edits may key the variant's own props'
   bones. C (Show edits) compares with and without the layer: off is the parent's clip as the
   parent has it. A clip's tooltip says whether it is the parent's, adjusted or the kit's own (the row
   carries no tag); an adjusted clip's row menu has **Remove adjustments** (an own clip's **Remove clip**):
@@ -1716,7 +1716,7 @@ load: `Source` is the complete mesh; a save writes only what the variant owns).
   parent's whole surface) and **worn** (the parent's surface without the faces hidden under this
   variant, by the kit's rule and default margin, `MeshFile.HiddenUnder`: exactly the skin a kit
   of this one item draws, so skin that shows through the cloth in a pose is skin the game would
-  show). The outliner's parent row (`goblin  parent  worn  <eye>`) has the **eye**, where
+  show). The outliner's parent row (`figure  parent  worn  <eye>`) has the **eye**, where
   props and effects have theirs: closed is off (the row dim, no link), open draws the body; while
   it is drawn the link beside Open reads `worn` or `full` and a click takes the other. Shown
   again, the body comes back as it was before it was hidden (for the editor session,
@@ -1737,10 +1737,10 @@ load: `Source` is the complete mesh; a save writes only what the variant owns).
     document), and **worn** is that same buffer with the hidden faces' triangles left out of
     the index list (`MeshSourceImport.TriangleFaces`). The hidden set is worked out when the
     view next draws after the variant's vertices or faces changed (not per frame, not for a
-    weight change): the first time on the editor's thread (the goblin under a 562-face tunic:
+    weight change): the first time on the editor's thread (the figure under a 562-face tunic:
     19 ms in a Debug build), later ones on a worker with the previous set drawn meanwhile.
   - Cost: nothing when off. Otherwise one draw; a new pose skins the parent's exported vertices
-    on the CPU and uploads them once (the goblin's 10,073: 1.3 ms in a Debug build, 0.1 ms of it
+    on the CPU and uploads them once (the figure's 10,073: 1.3 ms in a Debug build, 0.1 ms of it
     the upload, measured over a played clip with `meshvariant info`; the first two poses of an
     editor run took 40 ms each, all of it in the skinning loop), an unchanged pose costs the
     draw alone (a pose evaluated again with every joint where it was, as when a weight stroke
@@ -1754,7 +1754,7 @@ load: `Source` is the complete mesh; a save writes only what the variant owns).
 - **The parent edited and not saved** (opened nested with `meshvariant parent`, edited, closed;
   or open in another tab): the open variant is resolved again on the parent's document as it is
   (`MeshDocument.TakeOpenSources`, asked as the editor resumes and each frame, a reference
-  compare unless something changed; logged `goblin_helmet: goblin.mesh as edited (unsaved) taken
+  compare unless something changed; logged `figure_helmet: figure.mesh as edited (unsaved) taken
   in`): its rig, ragdoll and props, the Body preview (off/full/worn, from the parent's edited
   surface), and the parent's unsaved clip edits and loop flags in Animate. Only shown: the
   variant's document is not modified, its undo steps rebase on what is shown, and its export
@@ -1811,8 +1811,8 @@ does).
   and its own, placed at the Bind Pose as a variant's (Mesh variants, "Own props"). Placing a prop on a kit from a script:
 
   ```
-  open goblin_skirmisher
-  meshprops add spear ../weapon/orc_spear/orc_spear.mesh bone=RightHand
+  open figure_scout
+  meshprops add spear ../weapon/giant_spear/giant_spear.mesh bone=RightHand
   meshrest select prop spear
   meshrest move 0.05 axis y        (or: meshprops offset spear x y z rx ry rz, in the bind's frame)
   meshrest rotate 90 axis x        (the engine's axes, Y up, as every transform's)
@@ -1832,7 +1832,7 @@ does).
   in the kit (the items, props and effects around it, posed as the body is, whatever the context
   eye says), its outliner starting with the kit's parts (KIT: the body tagged `editing`, the
   others with their eyes), then the body's own sections; the inspector, undo and Ctrl+S are the
-  body's: the save writes the body's file (`orc.mesh`) and every kit that wears it composes it
+  body's: the save writes the body's file (`giant.mesh`) and every kit that wears it composes it
   again. With an item or a prop the active part, 1 to 5 open that part instead, nested as Tab
   opens it (with its crumb), in the mode asked (Blender's "edit the active object"). Tab with the
   body selected, the View key from the kit's View (when it goes back to a surface mode) and a
@@ -1861,7 +1861,7 @@ does).
     (`MeshKitHidden`, by the kit's name), shared by the kit's editor and every editor nested in
     it. It is view state: no undo step, nothing modified, never in the `.mesh`, its `.meta` or the
     export; kept per user across restarts in `.noz/project.cfg` (group `mesh_kit_hidden`, a line
-    per kit with something hidden: `orc_grunt = item:orc_scarf body`), written when it changes.
+    per kit with something hidden: `giant_guard = item:giant_scarf body`), written when it changes.
     A mesh that only holds props keeps their eyes in the same group (`arms = prop:shotgun
     prop:rifle/suppressor`; a nested prop's own eye by its full name, in a kit too), and the
     workspace preview of either leaves its hidden props out (Asset grid thumbnails, above).
@@ -1901,7 +1901,7 @@ does).
     whole kit around an item or a prop (never around the body edited in it).
 - **An item or the parent changing** on disk (a save in this editor, a tool's run) exports the
   kit again: they are its `SourceDependencies`, and an open kit composes again in place
-  (`OnSourceDependencyChanged`, logged: `goblin_tunic: item tunic.mesh changed; the kit composed
+  (`OnSourceDependencyChanged`, logged: `figure_tunic: item tunic.mesh changed; the kit composed
   again`). An item with `[editor] export = false` does this too: `Project.UpdateExports` queues
   a changed file's dependents whether or not the file itself is exported. (Such a document's
   own save used to leave it deaf to later writes by other programs, `SilentExport` never ended:
@@ -1913,14 +1913,14 @@ does).
   bug was the kit showing the item as it was until the kit was opened again): the open kit is
   composed again from the item's or the body's document as it is (`TakeOpenSources`, as the
   editor resumes and each frame; `Compose` takes a lookup of the edited items, `ResolveWith` /
-  `Rebase` pass it; logged `goblin_skirmisher: goblin_helmet.mesh as edited (unsaved) taken in,
+  `Rebase` pass it; logged `figure_scout: figure_helmet.mesh as edited (unsaved) taken in,
   the kit composed again (7,677 vertices)`). The kit's document is not modified by it and keeps
   its undo; the kit's export reads its items from their files, so the unsaved edit is never
   composed into `artifacts/assets/`. An item edit that no longer fits the body (weighted on a bone it
   lacks) is reported once and the kit keeps what it showed. `meshkit info` says for each item
   `as edited (unsaved)` or `its file` and its bounds.
 - **An item or the body edited in the kit's context** (`MeshEditor.KitContext.cs`; the mantle
-  opened from the Shaman is edited with the Shaman around it): the kit gives an `item` context
+  opened from the mage is edited with the mage around it): the kit gives an `item` context
   naming one of its items, and a `parent` context naming its body, an identity frame (the same
   model space), so the item's editor is drawn in context with the kit as its backdrop. The kit
   follows the nested editor's pose (`MeshPose.Follow`: its joints as it shows them this frame,
@@ -2032,8 +2032,8 @@ mesheffects backdrop list | backdrop expect ...   the same of the mesh editor un
 meshrest select effect <name>; meshrest move|rotate|scale ...; meshrest expect selected effect <name>
 ```
 
-Adding the Shaman staff's wisp from a script:
-`open shaman_staff`, `mesheffects add wisp ../vfx/shaman_staff_wisp.vfx3d socket=effect`, `save`.
+Adding the mage staff's wisp from a script:
+`open mage_staff`, `mesheffects add wisp ../vfx/mage_staff_wisp.vfx3d socket=effect`, `save`.
 
 ## Levels (`.level`)
 
@@ -2070,13 +2070,13 @@ hue stays the palette's (`glow_*` gradients).
   compact collision mesh with one BVH. Two opt-outs:
   - `noshot`: a drawn part that doesn't stop shots (grass tufts, hanging cloth, debris), the part's
     `noshot=#true` or a placement's `props noshot=#true` for a whole piece. `noshadow` alone still
-    stops them (the hub's floor); grass that shots pass takes both.
+    stops them (the base's floor); grass that shots pass takes both.
   - `shot`: a `role=shot` part, never drawn and not collision, stands in for its mesh's drawn
     parts (a very heavy piece's simple shot shape; the drawn parts are then `noshot`).
 
-Example: a game's `test_kit.level` places `assets/kit/test_kit/` pieces (`tk_floor_4`,
-`tk_wall_4` with a `clip` part, `tk_stairs` (drawn steps, one wedge collides), `tk_platform`,
-`tk_crate`), `clip` boxes (a pillar's, a `monsterclip`), kegs and braziers.
+Example: a game's `kit.level` places `assets/kit/kit/` pieces (`kit_floor_4`,
+`kit_wall_4` with a `clip` part, `kit_stairs` (drawn steps, one wedge collides), `kit_platform`,
+`kit_crate`), `clip` boxes (a pillar's, a `monsterclip`), kegs and braziers.
 
 ### Entities
 
@@ -2137,7 +2137,7 @@ their colour. It is depth-aware: before the view draws, every placed mesh shown 
 outline's mask, one draw each (`View3D.DrawOutlineMesh`, the `select_mesh3d` shader, as picking
 draws them), the unselected only to hide the selected where they stand in front; with X-ray or in
 Wireframe only the selected go in, so each is outlined whole through what is in front. Nothing is
-drawn into the mask while no mesh is selected; with the whole hub selected (A: 132 meshes) a
+drawn into the mask while no mesh is selected; with the whole base selected (A: 132 meshes) a
 frame costs about 0.4 ms more. What has no mesh drawn keeps its lines in the selection's orange:
 a piece still loading its bounds box, an entity without a mesh its boxes, clip boxes, markers and
 lights (with its radius ring); an entity's collider boxes stay green, selected or not. Without the

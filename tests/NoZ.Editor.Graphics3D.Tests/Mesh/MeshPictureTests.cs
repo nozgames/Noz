@@ -16,7 +16,7 @@ public class MeshPictureTests
     [Fact]
     public void Parse_TakesViewsAndOptions()
     {
-        var r = MeshPicture.Parse(["picture", "goblin_skirmisher", "out.png", "view=left", "clip=idle", "frame=3",
+        var r = MeshPicture.Parse(["picture", "figure_scout", "out.png", "view=left", "clip=idle", "frame=3",
             "upper=throw@0", "fists=left,right", "carry=shield_raise@guard", "hold=club.mesh", "grip=-0.11,0,0", "curl=0", "rim=0", "size=512"], out var error);
         Assert.Null(error);
         Assert.NotNull(r);
@@ -31,6 +31,20 @@ public class MeshPictureTests
         Assert.Equal(0f, r.Curl);
         Assert.Equal(0f, r.Rim);
         Assert.Equal(512, r.Size);
+    }
+
+    [Fact]
+    public void TheLevelThatLightsItIsItsOwnThenTheProjectsThenNone()
+    {
+        var plain = MeshPicture.Parse(["picture", "a", "b.png"], out _)!;
+        var named = MeshPicture.Parse(["picture", "a", "b.png", "env=cave"], out _)!;
+        var none = new EditorConfig(PropertySet.Load("[mesh]\n")!);
+        var set = new EditorConfig(PropertySet.Load("[mesh]\npicture_level = field\n")!);
+        Assert.Equal("", MeshPicture.LightingLevel(plain, none));
+        Assert.Equal("field", MeshPicture.LightingLevel(plain, set));
+        Assert.Equal("cave", MeshPicture.LightingLevel(named, set));
+        // No level is no error: the engine's default environment.
+        Assert.Equal(LevelEnvironment.Defaults, MeshPicture.ReadEnvironment(""));
     }
 
     [Theory]

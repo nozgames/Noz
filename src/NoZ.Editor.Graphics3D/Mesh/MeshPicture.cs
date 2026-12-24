@@ -26,9 +26,10 @@
 //  grip and gripturn: the weapon's shift (m) and turn (deg about X, Y, Z) in the fist (the game's
 //  WeaponGripDef). fists: hands closed with nothing in them (a two-handed hold's other hand).
 //  upper / carry: a clip's moment (<frame>, a marker's name or end) on the upper body as the
-//  game's carry poses put it, upper blended in (the Skirmisher's throw@0), carry added as a
-//  change from the clip's first frame (the Shieldbearer's shield_raise@guard). env: the level
-//  whose environment lights it (default ch1_banner_keep_bridge), its sun turned to come from
+//  game's carry poses put it, upper blended in (the scout's throw@0), carry added as a
+//  change from the clip's first frame (the guard's shield_raise@guard). env: the level
+//  whose environment lights it (left out: editor.cfg `[mesh] picture_level`, and without
+//  one the engine's default environment), its sun turned to come from
 //  sun= (yaw, pitch in degrees from the camera: 35,40 = from the upper left, in front).
 //  rim: the rim of the draw (1, characters and held weapons; 0 the world's look, no rim).
 //  Tooling: it allocates.
@@ -45,7 +46,6 @@ namespace NoZ.Editor.Graphics3D;
 
 public static class MeshPicture
 {
-    public const string DefaultEnvironment = "ch1_banner_keep_bridge";
     private const int Samples = 4;
     private const int Supersample = 2;
     private const float FistCurlDegrees = 72f;
@@ -70,7 +70,7 @@ public static class MeshPicture
         public Vector3 Grip;
         public Vector3 GripTurn;
         public float Rim = 1f;
-        public string Environment = DefaultEnvironment;
+        public string Environment = "";              // a level, or "": the project's (LightingLevel)
         public Vector2 Sun = new(35f, 40f);
         public int Size = 768;
         public bool Crop = true;
@@ -378,9 +378,9 @@ public static class MeshPicture
 
     // A clip's moment on the upper body (the game's CharacterRig upper-body mask: Spine 0.3,
     // Spine1 0.6, Spine2 and everything under it 1), "<clip>@<frame>|<marker>|end". Not additive:
-    // the clip's pose blended in (the Skirmisher's carry, the throw's first frame, over his idle);
+    // the clip's pose blended in (the scout's carry, the throw's first frame, over his idle);
     // additive: the clip's change from its first frame added (HitReact.AddLayer: the
-    // Shieldbearer's shield at the raise's guard marker over his idle).
+    // guard's shield at the raise's guard marker over his idle).
     private static void Layer(SkinnedMesh mesh, string spec, JointPose[] pose, bool additive)
     {
         var at = spec.IndexOf('@');
@@ -478,15 +478,20 @@ public static class MeshPicture
 
     // ---- the render ----
 
-    private static LevelEnvironment ReadEnvironment(string level)
+    // The level that lights a picture: its env=, else the project's [mesh] picture_level, else none.
+    internal static string LightingLevel(Request r, EditorConfig? config) =>
+        r.Environment.Length > 0 ? r.Environment : config?.PictureLevel ?? "";
+
+    internal static LevelEnvironment ReadEnvironment(string level)
     {
+        if (level.Length == 0) return LevelEnvironment.Defaults;
         var path = Path.IsPathRooted(level) ? level : null;
         if (path == null)
         {
             var document = Project.Documents.FirstOrDefault(d => d.Name.Equals(level, StringComparison.OrdinalIgnoreCase) && d.Path.EndsWith(".level", StringComparison.OrdinalIgnoreCase));
             path = document?.Path;
         }
-        if (path == null || !File.Exists(path)) throw new InvalidOperationException($"env: no level '{level}'");
+        if (path == null || !File.Exists(path)) throw new InvalidOperationException($"no level '{level}' to light it (env=, or editor.cfg [mesh] picture_level)");
         return LevelAssembly.Environment(LevelFile.Load(path));
     }
 
@@ -530,7 +535,7 @@ public static class MeshPicture
         var viewProjection = view * projection;
 
         // The level's light, its sun turned to come from sun= as seen from the camera.
-        var environment = ReadEnvironment(r.Environment);
+        var environment = ReadEnvironment(LightingLevel(r, EditorApplication.Config));
         environment.Enabled = true;
         var sunYaw = r.Sun.X * rad;
         var sunPitch = r.Sun.Y * rad;

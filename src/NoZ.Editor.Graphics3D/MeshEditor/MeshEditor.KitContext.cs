@@ -2,7 +2,7 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 //  A kit's item, or its body, edited in the kit's context (docs/NestedEditors.md "The
-//  pairs"): the mantle opened from the Shaman is edited with the Shaman around it, its mask, its
+//  pairs"): the mantle opened from the mage is edited with the mage around it, its mask, its
 //  staff and its effects, posed as the mantle is.
 //
 //    frame       identity: an item and the body are in the kit's own model space (an item is a

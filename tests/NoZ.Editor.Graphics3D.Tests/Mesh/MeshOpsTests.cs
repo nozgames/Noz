@@ -934,9 +934,9 @@ public class MeshOpsTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void FaceRefillsARowCutFromTheGoblinMask()
+    public void FaceRefillsARowCutFromTheFigureMask()
     {
-        // Three quads of a row of the goblin mask by its left eye (as it was being edited by hand,
+        // Three quads of a row of the figure mask by its left eye (as it was being edited by hand,
         // the faces about the 8 corners), deleted with the quads at either end (a hole of five),
         // its 8 corners selected: two chains of sides, 4 and 4. Sorted round their centre the
         // corners came out crossed; now they are the three quads' outline.
