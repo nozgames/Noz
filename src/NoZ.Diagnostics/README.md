@@ -1,0 +1,22 @@
+# NoZ.Diagnostics
+
+What agents and tests see of a running game, and how they drive it. A game references this
+project only in its development builds; the engine knows it only through function pointers
+(`DiagHooks`, `ToolFrame`, `AllocCheck.OnFrame`), so a shipping build holds none of it. It may
+allocate; what it allocates on the main thread is booked as its own (`DiagHooks.AddWorkBytes`).
+
+A game calls each `Init(args)` at its start, under its own `#if`; without its option each does
+nothing.
+
+- **The pipe** (`Diag.cs`): `--diag <name>` serves a named pipe with commands as lines of JSON.
+  `Diag.AddCommand` adds a game's own; `help` lists them all. The engine's: `DiagBuiltins.cs`.
+- **Notes with F11** (`Annotate/`): [docs/Annotate.md](../../docs/Annotate.md).
+- **Allocations** (`DiagAllocs.cs`): `--alloc-check` warns of every frame after the first five
+  seconds that allocated managed memory on the main thread, with the bytes and the phase of the
+  frame they came in; `DiagAllocs.Report()`, after the application has run, says PASS or FAIL and
+  sets `Environment.ExitCode` to 1 on a fail, which a `Main` with a result of its own has to
+  return. The command `allocs` has the counts so far. The counting itself is the engine's, in every
+  build (`src/NoZ.Engine/Profiling/AllocCheck.cs`): a game calls `AllocCheck.Start()` at the end of its
+  start and `AllocCheck.Next(nowMs)` at one place of every frame, which returns the bytes (for a stats
+  overlay), and says `AllocCheck.SkipFrame()` where it does something once (a level load) or
+  `AllocCheck.Accept(bytes)` for a log line it writes during play.

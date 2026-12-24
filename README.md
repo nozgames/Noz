@@ -80,6 +80,8 @@ is built apart. Namespaces don't follow the folders. A package's version is in `
 - Shaders without DXC: an import on a Mac packs only the `.metal` source. Direct3D 12 refuses such
   a shader by name and says to run the import on Windows
   (`src/NoZ.D3D12/D3D12GraphicsDriver.Shaders.cs`; [src/NoZ.Metal/README.md](src/NoZ.Metal/README.md)).
+- The agents' channel into a running game, `--alloc-check`:
+  [src/NoZ.Diagnostics/README.md](src/NoZ.Diagnostics/README.md).
 - The editor's own pages: `docs/` (formats, the editor's start, nested editors, live
   capture, F11 notes, baked light, 3D effects), and [src/NoZ.Editor.Graphics3D/README.md](src/NoZ.Editor.Graphics3D/README.md).
 

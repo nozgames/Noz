@@ -1,7 +1,7 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
-//  Engine built-in commands: about, help, quit, log, errors, frame, perf.
+//  Engine built-in commands: about, help, quit, log, errors, frame, perf, allocs.
 //
 
 using System.Text.Json.Nodes;
@@ -40,6 +40,9 @@ internal static class DiagBuiltins
                 var frames = r.GetInt("frames", 120, 1, DiagPerf.MaxWindow);
                 DiagPerf.Start(r, frames);
             });
+
+        Diag.AddCommand("allocs", "What --alloc-check has counted: on, frames (looked at so far: none while the application starts), allocating (how many of them allocated), bytes.",
+            static r => r.Reply(DiagAllocs.Json()));
 
         DiagFrameProfile.Register();
         DiagJit.Register();
