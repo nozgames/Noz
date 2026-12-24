@@ -101,7 +101,7 @@ public struct LevelEnvironment
     // SkyDeep: how much of the pale band between horizon and zenith is left out (1: straight from the
     //   one to the other). SkyLow: the last light low over the horizon, on one side; black = none.
     //   SkyLowYaw: which side, in degrees as a `yaw` (0 faces -Z). SkyLowHigh: how high it reaches,
-    //   the sine of the angle. SkyLowShare: how much of it falls on the stands that face it (Shapes3D.LevelUpper, Crowd3D).
+    //   the sine of the angle. SkyLowShare: how much of it falls on what faces it above Shapes3D.LevelUpper's height.
     public float SkyDeep;
     public Vector3 SkyLow;
     public float SkyLowYaw;

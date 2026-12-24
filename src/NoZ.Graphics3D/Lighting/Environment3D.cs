@@ -74,7 +74,7 @@ public struct Environment3DConstants
     public Vector4 Shafts;          // rgb: their light; w: how far they reach (m)
     public Vector4 ShaftsLook;      // x: haze a metre of sun, y: metres of shade before a sunny stretch that show half of it, z: how much they gather toward the sun, w: what that is where the view turns away from it (none from there)
     public Vector4 SkyLow;          // rgb: the last light low in the sky; w: where, radians
-    public Vector4 SkyLowLook;      // x: how high it reaches, y: how much of it falls on the stands, z: 1 = grain on the sky (SkyGrain)
+    public Vector4 SkyLowLook;      // x: how high it reaches, y: how much of it falls on the level above Shapes3D.LevelUpper, z: 1 = grain on the sky (SkyGrain)
     // The palette's materials (Materials3D): zero = off, every draw as without them.
     public Vector4 MaterialOn;      // x: the sun's and the lamps' shine (0 off), yz: free, w: 1 = facets drawn as ids (Materials3D.Facets)
     public Vector4 MaterialShape;   // x: highlight power at tight 0, y: at tight 1, z: columns of the palette's gradients, w: its rows

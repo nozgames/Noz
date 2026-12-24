@@ -62,7 +62,7 @@ struct Environment
     float4 env_shafts;          // rgb: their light; w: how far they reach (m), 0 = off
     float4 env_shafts_look;     // x: haze a metre of sun, y: metres of shade before a sunny stretch that show half of it, z: how much they gather toward the sun, w: what that is where the view turns away from it (none from there)
     float4 env_sky_low;         // rgb: the last light low in the sky (0 = none); w: where, radians round Y from -Z to -X
-    float4 env_sky_low_look;    // x: how high it reaches (the sine of the angle), y: how much of it falls on the level above Shapes3D.LevelUpper and on the crowd, z: 1 = grain on the sky
+    float4 env_sky_low_look;    // x: how high it reaches (the sine of the angle), y: how much of it falls on the level above Shapes3D.LevelUpper, z: 1 = grain on the sky
     // The palette's materials (Materials3D; zero = off):
     float4 env_material_on;     // x: the sun's and the lamps' shine (0 off), yz: free, w: 1 = facets drawn as ids
     float4 env_material_shape;  // x: highlight power at tight 0, y: at tight 1, z: columns of the palette's gradients, w: its rows

@@ -92,7 +92,7 @@ together far away. It needs no UVs and takes no notice of the pieces, so lines r
 walls (`lit3d`; a part with `emission=1` shows none).
 A night's sky: `sky_deep` (0 = a day's, with a pale band between horizon and zenith; 1 = straight from `sky_horizon` to `sky_zenith`,
 `sky_curve` says how fast), `sky_low r g b` the last light over the horizon on one side (none unless given),
-`sky_low_yaw` which side, `sky_low_high` how high it reaches (the sine of the angle) and `sky_low_share` how much of it falls on the stands that face it.
+`sky_low_yaw` which side, `sky_low_high` how high it reaches (the sine of the angle) and `sky_low_share` how much of it falls on what faces it above `Shapes3D.LevelUpper`'s height.
 `bake_sky`, `bake_bounce`, `bake_bounce_saturation`, `bake_lamps` and `bake_min` say how the level's
 baked light (`<level>.lighting`) is put together ([BakedLight.md](BakedLight.md) "Settings").
 Atmosphere, none unless asked for: `sun_shafts` (0 = none; 1 to 2 shows) is the light that comes off the

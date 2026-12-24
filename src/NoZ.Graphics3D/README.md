@@ -160,36 +160,27 @@ middle and fading at both edges, width and colour per point. A glow with a core 
 after the glow: strips are tested against the depth but write none, so the second draws whole over the
 first though both lie in one plane. Where strips join (a bolt and its forks), draw every glow, then every core.
 
-## Grass
+## A shader of the game's own
 
-`Grass3D` (`Grass3D.cs`, shader `grass3d.hlsl`) draws a kept lawn over a flat, convex floor of up to 12 walls: one surface in two
-bands of green with painted lines (two boxes, a middle line with its circle and spot, a border), and blades on it round the eye.
-
-```csharp
-Grass3D.SetField(corners, field);       // at load: the walls' corners in order and how it looks
-Grass3D.ClearPressed();                 // each frame, then what stands on it, at most MaxPressed
-Grass3D.Press(at, radius, down);
-Grass3D.Draw(viewProjection, eye, pixel);   // pixel: metres a pixel covers one metre away
-```
-
-Surface and blades ask one function of the place for their colour, so a line or a band runs through both. Every edge in it is
-averaged over the pixel's footprint: nothing far away flickers. The blades are three patches of static triangles that wrap round
-the eye, wider and sparser each, cut to the cells in view; `Amount` (0..1) draws a part of each cell. The constants' layout is held
-to both shaders by `Grass3DTests`.
-
-## Crowd
-
-`Crowd3D` (`Crowd3D.cs`, shader `crowd3d.hlsl`) draws thousands of seated and standing figures: one small mesh, drawn once a seat from a resident
-buffer, so a frame sends only the crowd's look and mood.
+What only one game draws is that game's: its shader lies in the game's assets and includes the engine's
+`lighting3d.hlsli` (`.metali` in the `.metal` twin) by its path from there, and its code is the game's. A draw that is
+lit as the engine's are binds the frame's lights, shadows, sun shafts and occlusion by `Shapes3D.BindScene`:
 
 ```csharp
-Crowd3D.SetSeats(seats, blocks);        // at load: where they sit, which way they face, the light there; blocks for culling
-Crowd3D.Look = look;                    // light, clothes, skins, and for each side: arms up, jumping, leaning in, phones
-Crowd3D.Draw(viewProjection, eye, pixel);
+_slots = new Shapes3D.SceneSlots(shader);       // once: where the shader takes them
+// in a frame, between Shapes3D.Begin and End:
+using (Graphics.PushState())
+{
+    Graphics.SetShader(shader);
+    Shapes3D.BindScene(_slots);                 // submits the shapes waiting before it
+    Graphics.SetDrawParameters(look);           // at most 512 bytes, after the shader's 80-byte header
+    Graphics.SetMesh(mesh);
+    Graphics.DrawElementsPersistent(indices, instances, first, count);   // or DrawElements, without instances
+    Graphics.ClearDrawParameters();
+}
 ```
 
-What tells one figure from the next is worked out in the vertex stage from the seat's own number. `Amount` (0..1) draws a part of each block and
-`Simple` leaves out arms and phones. The constants' layout is held to both shaders by `Crowd3DTests`.
+The shapes that wait are drawn before it: what is seen through goes after the opaque draws behind it.
 
 ## Per-object transforms
 

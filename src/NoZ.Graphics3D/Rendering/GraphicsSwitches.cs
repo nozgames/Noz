@@ -10,7 +10,7 @@
 //
 //  Their words, for a settings file and a command, and how they get to the engine. Which one is
 //  chosen, the defaults, the presets, the rows and the saving are the game's, and so is what it
-//  has beside them (grass, a crowd, ambient occlusion).
+//  has beside them (ambient occlusion, effects).
 //
 //  A change remakes render targets (the shadow map, the MSAA targets): not per frame, so the few
 //  frames after one are left out of --alloc-check (Update). Nothing here allocates per frame.
