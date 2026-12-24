@@ -1,0 +1,177 @@
+// The tests' palette: one ramp a material, dark to light, no game's.
+version 2
+size 1024
+gradient_size 256 8
+filter linear
+
+gradient 0 fur_dark
+    role fur, dark
+    stop 0 #2c2622
+    stop 1 #6a5c50
+
+gradient 1 fur_light
+    role fur, light
+    stop 0 #8c7c6c
+    stop 1 #d0c2ae
+
+gradient 2 skin_green
+    role skin, green
+    stop 0 #303c24
+    stop 0.25 #5e6e2a
+    stop 0.5 #90a034
+    stop 0.75 #b8bc48
+    stop 1 #dcd66c
+
+gradient 3 skin_olive
+    role skin, olive
+    stop 0 #28321e
+    stop 0.25 #4a582c
+    stop 0.5 #76863c
+    stop 0.75 #a4ac54
+    stop 1 #cecc88
+
+gradient 4 skin_tan
+    role skin, tan
+    stop 0 #4c2826
+    stop 0.25 #8c4e3e
+    stop 0.5 #c67852
+    stop 0.75 #e49a70
+    stop 1 #f6c8a0
+
+gradient 5 leather_brown
+    role leather
+    stop 0 #2c1c1a
+    stop 0.25 #563222
+    stop 0.5 #7c4a2a
+    stop 0.75 #a06838
+    stop 1 #c69058
+
+gradient 6 leather_dark
+    role leather, dark
+    stop 0 #1a1216
+    stop 0.333 #35231e
+    stop 0.667 #563a28
+    stop 1 #785638
+
+gradient 7 cloth_linen
+    role linen
+    stop 0 #6c6056
+    stop 0.333 #ae967a
+    stop 0.667 #d6be9a
+    stop 1 #f2e4c4
+
+gradient 8 cloth_wool
+    role wool, dark
+    stop 0 #1e1a20
+    stop 0.333 #3a2e2c
+    stop 0.667 #5a4434
+    stop 1 #7c6248
+
+gradient 9 cloth_khaki
+    role khaki
+    stop 0 #3a3426
+    stop 0.333 #665a3c
+    stop 0.667 #92825a
+    stop 1 #bcae84
+
+gradient 10 cloth_drab
+    role drab
+    stop 0 #2a261c
+    stop 0.333 #4c4430
+    stop 0.667 #6e6446
+    stop 1 #948a66
+
+gradient 11 cloth_navy
+    role navy
+    stop 0 #10122e
+    stop 0.333 #1a1e4c
+    stop 0.667 #2c346e
+    stop 1 #4c5894
+
+gradient 12 cloth_red
+    role red cloth
+    stop 0 #3a1420
+    stop 0.333 #8a2428
+    stop 0.667 #be3c2c
+    stop 1 #e6724c
+
+gradient 13 metal_steel
+    role steel
+    stop 0 #4a4e5a
+    stop 0.333 #7c8494
+    stop 0.667 #aab2c0
+    stop 1 #e2e8f0
+
+gradient 14 metal_iron
+    role iron, dark
+    stop 0 #1c1c20
+    stop 0.333 #34343a
+    stop 0.667 #505058
+    stop 1 #74747e
+
+gradient 15 metal_brass
+    role brass
+    stop 0 #5c3c18
+    stop 0.333 #94702c
+    stop 0.667 #c89c44
+    stop 1 #f0d284
+
+gradient 16 wood_brown
+    role wood
+    stop 0 #1e1614
+    stop 0.25 #4a2e1a
+    stop 0.5 #6e4624
+    stop 0.75 #946236
+    stop 1 #b48c5c
+
+gradient 17 wood_pale
+    role wood, pale
+    stop 0 #4e3420
+    stop 0.333 #82603a
+    stop 0.667 #ac8656
+    stop 1 #d2b488
+
+gradient 18 stone_grey
+    role stone
+    stop 0 #3a3a3e
+    stop 0.333 #66666a
+    stop 0.667 #928e8a
+    stop 1 #c0bcb6
+
+gradient 19 plant_green
+    role plants
+    stop 0 #1e2a18
+    stop 0.333 #3e4c22
+    stop 0.667 #606c32
+    stop 1 #8e9850
+
+gradient 20 bone_ivory
+    role bone
+    stop 0 #5c4c3c
+    stop 0.333 #a08c6c
+    stop 0.667 #d2c4a0
+    stop 1 #f2ead2
+
+gradient 21 rubber_black
+    role rubber
+    stop 0 #0a0a0c
+    stop 0.5 #1c1c20
+    stop 1 #303034
+
+gradient 22 glow_ember
+    role ember
+    stop 0 #701808
+    stop 0.5 #c83c10
+    stop 1 #f07018
+
+gradient 23 glow_fire
+    role fire
+    stop 0 #f07818
+    stop 0.5 #fcb43c
+    stop 1 #fff0a8
+
+gradient 24 glow_eye
+    role eyes
+    stop 0 #c89010
+    stop 0.5 #f8dc30
+    stop 1 #fffab0

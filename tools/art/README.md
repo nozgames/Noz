@@ -1,0 +1,29 @@
+# tools/art
+
+Programs that make and check a game's art. Built beside the engine from its source, in no game's build and not in `NoZ.slnx`; a game
+needs only to have the engine at `src/noz`.
+
+- [`MeshConvert`](MeshConvert/README.md) models made elsewhere (GLB, FBX) to `.mesh`, rigs, clips, worn items, icons, pictures, scores
+- `tests/MeshConvert.Tests` its tests, on models and clips made by code
+
+```
+dotnet build tools/art/Art.slnx
+dotnet test tools/art/Art.slnx --no-build
+```
+
+The tests take about two minutes and most of the processor: they run a class a thread. A long test goes in a class of its own, or
+the whole run waits for it. A test's files go through `TestPaths.Scratch`; the game the tests work for is `Fixtures/project` with what
+`TestProject.cs` adds to it.
+
+## In a game
+
+From the game's root, with the engine as its submodule:
+
+```
+dotnet build src/noz/tools/art/MeshConvert
+dotnet run --no-build --project src/noz/tools/art/MeshConvert -- rig check assets/character/guard.mesh
+```
+
+What differs between games (the palette's rows, who the characters are and how tall, the guns) is in `art.cfg` in the game's root,
+beside `editor.cfg`: [its entries](MeshConvert/README.md#artcfg). No game's name, asset or rule goes in here, and none of its models
+into the tests: a check of a game's own files is a test in that game.

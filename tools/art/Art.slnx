@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="MeshConvert/MeshConvert.csproj" />
+  <Project Path="tests/MeshConvert.Tests/MeshConvert.Tests.csproj" />
+</Solution>

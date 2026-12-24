@@ -1,0 +1,392 @@
+//
+//  The auto-rig (AutoRig/) on its known case, the generated biped: the joints land where the
+//  figure was built, the bones carry the names the game looks up, the weights are normalised,
+//  capped and mirror-symmetric, the polygons are the ones that went in, a run repeats to the byte
+//  and a locked joint survives a refit. Then the clip rule on that character: a source standing
+//  in a T-pose, with other joint names, keeps every bone direction on the A-posed character, its
+//  planted feet stay planted, and an .anim source keeps its frames, markers and loop flag.
+//
+
+using System.Numerics;
+using MeshConvert.AutoRig;
+using MeshConvert.Rig;
+using Xunit;
+
+namespace MeshConvert.Tests;
+
+public sealed class BipedFixture
+{
+    public readonly Biped Biped = BipedGen.Make();
+    public readonly string Static, Mesh;
+    public readonly RigResult Result;
+    public readonly Rigged Rig;
+    public readonly string RiggedText;
+
+    public BipedFixture()
+    {
+        Static = TestPaths.Scratch("biped_static.mesh");
+        Mesh = Path.Combine(Path.GetDirectoryName(Static)!, "biped.mesh");
+        File.WriteAllText(Static, Biped.MeshText());
+        Result = AutoRigger.Run(new RigOptions { In = Static, Out = Mesh });
+        RiggedText = File.ReadAllText(Mesh);
+        Rig = Rigged.Load(Mesh);
+    }
+
+    // The fixture's character on its own, for a test that writes clips into it.
+    public string Copy(string name)
+    {
+        var mesh = TestPaths.Scratch(name + ".mesh");
+        File.WriteAllText(mesh, RiggedText);
+        File.Copy(AutoRigger.RecipePathFor(Mesh), AutoRigger.RecipePathFor(mesh));
+        File.Copy(Mesh + ".meta", mesh + ".meta");
+        return mesh;
+    }
+}
+
+public class AutoRigTests(BipedFixture biped) : IClassFixture<BipedFixture>
+{
+    private static string Section(string text, string name)
+    {
+        var start = text.IndexOf("\n" + name, StringComparison.Ordinal) + 1;
+        return text[start..(text.IndexOf("\n}", start, StringComparison.Ordinal) + 2)];
+    }
+
+    [Fact]
+    public void TheGeneratedBipedIsOneClosedSymmetricSurfaceOfQuads()
+    {
+        var b = biped.Biped;
+        Assert.All(b.Faces, f => Assert.Equal(4, f.Length));
+        var edges = new Dictionary<(int, int), int>();
+        foreach (var f in b.Faces)
+            for (var k = 0; k < 4; k++)
+            {
+                var key = (Math.Min(f[k], f[(k + 1) % 4]), Math.Max(f[k], f[(k + 1) % 4]));
+                edges[key] = edges.GetValueOrDefault(key) + 1;
+            }
+        Assert.All(edges.Values, n => Assert.Equal(2, n));
+        Assert.Equal(0f, b.Vertices.Min(v => v.Y), 4);
+        Assert.Equal(1.7f, b.Vertices.Max(v => v.Y), 1);
+        // Faces counter-clockwise from outside: the volume they enclose is positive.
+        double volume = 0;
+        foreach (var f in b.Faces)
+            for (var k = 1; k < 3; k++)
+                volume += Vector3.Dot(b.Vertices[f[0]], Vector3.Cross(b.Vertices[f[k]], b.Vertices[f[k + 1]])) / 6;
+        Assert.InRange(volume, 0.03, 0.12);
+        Assert.NotNull(biped.Rig.Mesh.Mirror(0, biped.Rig.Mesh.MirrorTolerance));
+    }
+
+    [Fact]
+    public void JointsLandWhereTheFigureWasBuilt()
+    {
+        var rig = biped.Rig;
+        var height = rig.Mesh.H;
+        foreach (var (name, built) in biped.Biped.Joints)
+        {
+            var off = (rig.Head[rig.Need(name)] - built).Length() / height;
+            // The shoulder joint among them: it is set in the shoulder's cap, where this figure's
+            // arm capsule starts (0.6 % off; the rule it replaced sat 3.8 % down the arm).
+            Assert.True(off <= 0.02f, $"{name} is {off * 100:0.0} % of the height from where the figure was built (allowed 2.0 %)");
+        }
+        // The middle joints on the middle plane, the pairs mirror images.
+        foreach (var name in new[] { "Hips", "Spine", "Spine1", "Spine2", "Neck", "Head" }) Assert.Equal(0f, rig.Head[rig.Need(name)].X, 4);
+        foreach (var name in new[] { "Shoulder", "Arm", "ForeArm", "Hand", "UpLeg", "Leg", "Foot", "ToeBase" })
+        {
+            Vector3 left = rig.Head[rig.Need("Left" + name)], right = rig.Head[rig.Need("Right" + name)];
+            Assert.True((left - new Vector3(-right.X, right.Y, right.Z)).Length() < 1e-4f, $"{name}: left {left}, right {right}");
+        }
+        // Up the body in order.
+        var chain = new[] { "LeftToeBase", "LeftFoot", "LeftLeg", "LeftUpLeg", "Spine", "Spine1", "Spine2", "Neck", "Head", "HeadTop_End" }.Select(n => rig.Head[rig.Need(n)].Y).ToArray();
+        for (var k = 1; k < chain.Length; k++) Assert.True(chain[k] > chain[k - 1]);
+    }
+
+    [Fact]
+    public void TheShoulderJointSitsInTheCapNotAtTheArmpit()
+    {
+        var rig = biped.Rig;
+        Assert.Equal("shoulder-cap", rig.Recipe!.Joints.Find(j => j.Name == "LeftArm")!.By);
+        var rows = ShoulderProbe.Run(rig);
+        Assert.Equal(2, rows.Count);
+        foreach (var row in rows)
+        {
+            Assert.True(row.Shape.Found, $"{row.Side}: the shoulder's shape was not read");
+            // Between the armpit and the shoulder's top, the arm's radius under the surface, mid depth.
+            Assert.InRange(row.Rise, RigFit.ShoulderRise - 0.03f, RigFit.ShoulderRise + 0.03f);
+            Assert.InRange(row.Over / row.Shape.Radius, 0.9f, 1.1f);
+            Assert.InRange(MathF.Abs(row.Front - row.Back) / row.Shape.Radius, 0f, 0.1f);
+            Assert.InRange(row.Up / row.Shape.Radius, 0.7f, 1.6f);
+        }
+        // The joint this figure was built on reads as in the cap too; one put where the arm leaves
+        // the torso, a radius down the arm (the old rule), reads as low.
+        var built = biped.Biped.Joints["LeftArm"];
+        var scan = new BodyScan(rig.Mesh);
+        var shape = rows[0].Shape;
+        Assert.InRange((built.Y - shape.Pit.Y) / (shape.Top - shape.Pit.Y), 0.45f, 0.7f);
+        var low = shape.Start - shape.Down * (shape.Station - shape.Radius);
+        Assert.True((low.Y - shape.Pit.Y) / (shape.Top - shape.Pit.Y) < 0.25f, "the armpit rule's point should read as low in the shoulder");
+        Assert.True(scan.H > 0);
+    }
+
+    [Fact]
+    public void BonesCarryTheNamesTheGameLooksUp()
+    {
+        var rig = biped.Rig;
+        Assert.Single(rig.Bones, b => b.ParentIndex < 0);
+        Assert.Equal("mixamorig:Hips", rig.Bones.Single(b => b.ParentIndex < 0).Name);
+        Assert.All(rig.Bones, b => Assert.StartsWith("mixamorig:", b.Name));
+        foreach (var name in new[] { "Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "HeadTop_End" }) rig.Need(name);
+        foreach (var side in new[] { "Left", "Right" })
+            foreach (var name in new[] { "Shoulder", "Arm", "ForeArm", "Hand", "UpLeg", "Leg", "Foot", "ToeBase", "Toe_End", "HandThumb1", "HandIndex1", "HandMiddle1", "HandPinky1" })
+                rig.Need(side + name);
+        Assert.Equal("pass", RigCheck.Run(rig).Single(r => r.Name == "names").Status);
+        // How a mesh rigged here is known: its recipe beside it and the mark in its .meta.
+        Assert.True(File.Exists(AutoRigger.RecipePathFor(biped.Mesh)));
+        Assert.Equal("human", AutoRigger.MarkedTemplate(biped.Mesh));
+        Assert.Contains("[rig]\ntemplate = human\n", File.ReadAllText(biped.Mesh + ".meta").Replace("\r\n", "\n"));
+    }
+
+    [Fact]
+    public void WeightsAreNormalisedCappedAndMirrorSymmetric()
+    {
+        var rig = biped.Rig;
+        Assert.All(rig.W, w =>
+        {
+            Assert.InRange(w.Length, 1, 4);
+            Assert.Equal(1f, w.Sum(x => x.W), 2);
+        });
+        var mirror = rig.Mesh.Mirror(0, rig.Mesh.MirrorTolerance)!;
+        string Other(string name) => name.StartsWith("Left", StringComparison.Ordinal) ? "Right" + name[4..] : name.StartsWith("Right", StringComparison.Ordinal) ? "Left" + name[5..] : name;
+        for (var v = 0; v < rig.W.Length; v++)
+        {
+            var twin = rig.W[mirror[v]].ToDictionary(w => rig.Short[w.Bone], w => w.W);
+            foreach (var (bone, w) in rig.W[v])
+                Assert.True(MathF.Abs(twin.GetValueOrDefault(Other(rig.Short[bone])) - w) < 2e-3f, $"vertex {v}: {rig.Short[bone]} {w}, its twin's {twin.GetValueOrDefault(Other(rig.Short[bone]))}");
+        }
+        // Each limb's middle is its own bone's.
+        foreach (var (bone, child) in new[] { ("LeftForeArm", "LeftHand"), ("LeftLeg", "LeftFoot"), ("RightUpLeg", "RightLeg"), ("RightArm", "RightForeArm") })
+        {
+            var middle = (rig.Head[rig.Need(bone)] + rig.Head[rig.Need(child)]) * 0.5f;
+            var nearest = rig.Mesh.Nearest(middle);
+            Assert.Equal(bone, rig.Short[rig.Dominant(nearest)]);
+            Assert.True(rig.W[nearest][0].W > 0.8f);
+        }
+    }
+
+    [Fact]
+    public void ThePolygonsThatWentInComeOutAndARunRepeatsToTheByte()
+    {
+        var before = File.ReadAllText(biped.Static);
+        Assert.Equal(Section(before, "faces"), Section(biped.RiggedText, "faces"));
+        Assert.Equal(biped.Biped.Faces.Count, biped.Rig.File.Faces.Count);
+        Assert.All(biped.Rig.File.Faces, f => Assert.Equal(4, f.Length));
+        for (var v = 0; v < biped.Biped.Vertices.Count; v += 97)
+            Assert.True((biped.Rig.File.Vertices[v] - biped.Biped.Vertices[v]).Length() < 1e-4f);
+
+        // Again, from the rigged file and its recipe: nothing moves.
+        var mesh = biped.Copy("again");
+        var recipe = File.ReadAllText(AutoRigger.RecipePathFor(mesh));
+        AutoRigger.Run(new RigOptions { In = mesh, Out = mesh });
+        Assert.Equal(biped.RiggedText, File.ReadAllText(mesh));
+        Assert.Equal(recipe, File.ReadAllText(AutoRigger.RecipePathFor(mesh)));
+    }
+
+    [Fact]
+    public void ALockedJointSurvivesARefit()
+    {
+        var mesh = biped.Copy("locked");
+        var path = AutoRigger.RecipePathFor(mesh);
+        var recipe = Recipe.Read(path);
+        var moved = recipe.Find("LeftLeg")!.P + new Vector3(0, 0.03f, 0.01f);
+        recipe.Set("LeftLeg", moved, "set", locked: true);
+        var ankle = recipe.Find("LeftFoot")!.P;
+        recipe.Set("LeftFoot", ankle + new Vector3(0, 0.05f, 0), "set");
+        File.WriteAllText(path, recipe.Write());
+
+        AutoRigger.Run(new RigOptions { In = mesh, Out = mesh, Refit = true });
+        var rig = Rigged.Load(mesh);
+        Assert.True((rig.Head[rig.Need("LeftLeg")] - moved).Length() < 1e-4f);                 // locked: kept
+        Assert.True((rig.Head[rig.Need("LeftFoot")] - ankle).Length() < 1e-4f);                // not locked: fitted again
+        Assert.True(Recipe.Read(path).Find("LeftLeg")!.Locked);
+    }
+
+    // ---- the clip rule ----
+
+    // A source of another make: 1.8 m, standing in a T-pose, Unreal-style joint names, every rest
+    // frame the world's. It squats on planted feet (the knees solved, so its own feet do not
+    // move), twists its spine, nods, and swings and bends its arms: 13 frames at 24 fps, looping,
+    // with markers. Returns the .anim; its .mesh (bones only) is beside it as the clip's folder says.
+    private static (string Anim, string Mesh) Source()
+    {
+        var names = new[]
+        {
+            "pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "head", "head_end",
+            "clavicle_l", "upperarm_l", "lowerarm_l", "hand_l", "clavicle_r", "upperarm_r", "lowerarm_r", "hand_r",
+            "thigh_l", "calf_l", "foot_l", "ball_l", "thigh_r", "calf_r", "foot_r", "ball_r",
+        };
+        var parents = new[] { -1, 0, 1, 2, 3, 4, 5, 3, 7, 8, 9, 3, 11, 12, 13, 0, 15, 16, 17, 0, 19, 20, 21 };
+        var heads = new Vector3[]
+        {
+            new(0, 1, 0), new(0, 1.1f, 0), new(0, 1.25f, 0), new(0, 1.4f, 0), new(0, 1.55f, 0), new(0, 1.65f, 0), new(0, 1.85f, 0),
+            new(0.03f, 1.5f, 0), new(0.18f, 1.5f, 0), new(0.48f, 1.5f, 0), new(0.76f, 1.5f, 0), new(-0.03f, 1.5f, 0), new(-0.18f, 1.5f, 0), new(-0.48f, 1.5f, 0), new(-0.76f, 1.5f, 0),
+            new(0.1f, 0.95f, 0), new(0.1f, 0.5f, 0), new(0.1f, 0.08f, 0), new(0.1f, 0, 0.13f), new(-0.1f, 0.95f, 0), new(-0.1f, 0.5f, 0), new(-0.1f, 0.08f, 0), new(-0.1f, 0, 0.13f),
+        };
+        var text = new System.Text.StringBuilder("version 1\npalette palette\nbones {\n");
+        for (var j = 0; j < names.Length; j++)
+            text.Append(FormattableString.Invariant($"    bone {names[j]}{(parents[j] >= 0 ? " parent=" + names[parents[j]] : "")} {{ head {heads[j].X} {heads[j].Y} {heads[j].Z}; rot 0 0 0; length 0.1 }}\n"));
+        text.Append("}\nvertices {\n    v 0 1 0 { w pelvis 1 }\n    v 0.1 1 0 { w pelvis 1 }\n    v 0 1.1 0 { w pelvis 1 }\n}\nfaces {\n    f 0 1 2 gradient=stone_grey\n}\n");
+        var mesh = TestPaths.Scratch("mannequin.mesh");
+        File.WriteAllText(mesh, text.ToString());
+        var bones = RigMath.ReadBones(mesh);
+
+        const int frames = 13;
+        var poses = new Pose[frames][];
+        static Quaternion Turn(Vector3 axis, float degrees) => Quaternion.CreateFromAxisAngle(axis, degrees * MathF.PI / 180);
+        for (var f = 0; f < frames; f++)
+        {
+            float t = f / (frames - 1f), bump = MathF.Pow(MathF.Sin(MathF.PI * t), 2), wave = MathF.Sin(2 * MathF.PI * t);
+            var local = Enumerable.Repeat(Quaternion.Identity, names.Length).ToArray();
+            // The squat: the hips drop, thigh and calf turn so that the ankle stays under the hip joint.
+            float drop = 0.14f * bump, thigh = 0.45f, calf = 0.42f, reach = thigh + calf - drop;
+            static float Angle(float a, float b, float c) => MathF.Acos(Math.Clamp((a * a + b * b - c * c) / (2 * a * b), -1, 1));
+            float atHip = Angle(thigh, reach, calf), atAnkle = Angle(calf, reach, thigh);
+            foreach (var side in new[] { 15, 19 })
+            {
+                local[side] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -atHip);
+                local[side + 1] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, atHip + atAnkle);
+                local[side + 2] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -atAnkle);
+            }
+            local[2] = Turn(Vector3.UnitY, 20 * wave);
+            local[5] = Turn(Vector3.UnitX, 15 * wave);
+            local[8] = Turn(Vector3.UnitY, 20 * wave) * Turn(Vector3.UnitZ, -60 * bump);
+            local[9] = Turn(Vector3.UnitY, -50 * bump);
+            local[12] = Turn(Vector3.UnitZ, 35 * bump) * Turn(Vector3.UnitX, 30 * wave);
+            local[13] = Turn(Vector3.UnitY, 70 * bump);
+            poses[f] = new Pose[names.Length];
+            for (var j = 0; j < names.Length; j++)
+                poses[f][j] = new Pose(bones[j].RestLocal.Translation + (j == 0 ? new Vector3(0, -drop, 0) : Vector3.Zero), local[j], Vector3.One);
+        }
+        var anim = Path.Combine(Path.GetDirectoryName(mesh)!, "mannequin", "squat.anim");
+        Directory.CreateDirectory(Path.GetDirectoryName(anim)!);
+        RigMath.WriteClip(anim, "squat", bones, Clips.Bases(bones, poses), 24, 1.5, true, lossless: true, markers: [("windup_start", 0), ("contact", 6), ("end", 12)]);
+        return (anim, mesh);
+    }
+
+    private static float Degrees(Vector3 a, Vector3 b) => MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(a), Vector3.Normalize(b)), -1, 1)) * 180 / MathF.PI;
+
+    [Fact]
+    public void JointNamesOfOtherMakesMeetInOneTable()
+    {
+        foreach (var (a, b) in new[]
+                 {
+                     ("mixamorig:Hips", "pelvis"), ("mixamorig:Spine2", "spine_03"), ("mixamorig:LeftShoulder", "clavicle_l"), ("mixamorig:LeftArm", "upperarm_l"),
+                     ("mixamorig:RightForeArm", "lowerarm_r"), ("mixamorig:LeftUpLeg", "thigh_l"), ("mixamorig:RightLeg", "calf_r"), ("mixamorig:LeftToeBase", "ball_l"), ("mixamorig:HeadTop_End", "head_end"),
+                 })
+            Assert.Equal(ClipNames.Canonical(a), ClipNames.Canonical(b));
+        Assert.Equal("rightforearm", ClipNames.Other("leftforearm"));
+        Assert.True(ClipNames.Keeps("spine1"));
+        Assert.False(ClipNames.Keeps("leftarm"));
+    }
+
+    [Theory]
+    [InlineData("build")]
+    [InlineData("all")]
+    public void ATPoseSourceKeepsEveryBoneDirectionOnTheAPosedCharacter(string align)
+    {
+        var (anim, mesh) = Source();
+        var source = ClipSource.FromAnim(anim, mesh);
+        var bones = biped.Rig.Bones;
+        var run = ClipRule.Run(bones, source.Clip, new ClipRuleOptions { Fps = source.Fps, Frames = source.Frames, Align = align, Feet = "fk" });
+        Assert.Equal(13, run.Frames.Length);
+        Assert.Equal(23, run.Matched);
+        // Legs to legs: standing as the source stands, the character's hips are 0.81 m over its ankles, the source's 0.92 m.
+        Assert.InRange(run.Unit, 0.85f, 0.9f);
+
+        var swung = 0;
+        for (var f = 0; f < run.Frames.Length; f++)
+        {
+            var world = ClipRule.Worlds(bones, run.Frames[f]);
+            for (var j = 0; j < bones.Count; j++)
+            {
+                var child = run.AimChild[j];
+                if (run.Mode[j] != "aim" || child < 0 || run.Source[j] < 0 || run.Source[child] < 0) continue;
+                var own = world[child].Translation - world[j].Translation;
+                var theirs = run.SourcePos[f][run.Source[child]] - run.SourcePos[f][run.Source[j]];
+                Assert.True(Degrees(own, theirs) < 0.1f, $"frame {f}: {bones[j].Name} stands {Degrees(own, theirs):0.00} deg off the source's {source.Clip.Names[run.Source[j]]}");
+                swung++;
+            }
+        }
+        // Arms and legs are swung under either posture; the trunk, collar bones and feet only when everything is aligned.
+        foreach (var name in new[] { "LeftArm", "RightForeArm", "LeftUpLeg", "RightLeg" }) Assert.Equal("aim", run.Mode[biped.Rig.Need(name)]);
+        Assert.Equal(align == "all" ? "aim" : "keep", run.Mode[biped.Rig.Need("Spine1")]);
+        Assert.True(swung >= 13 * 8);
+
+        // Frame 0 is the source's rest: the character stands in a T-pose there, its arms level.
+        var rest = ClipRule.Worlds(bones, run.Frames[0]);
+        Assert.True(Degrees(rest[biped.Rig.Need("LeftForeArm")].Translation - rest[biped.Rig.Need("LeftArm")].Translation, Vector3.UnitX) < 0.1f);
+        Assert.True(Degrees(rest[biped.Rig.Need("RightHand")].Translation - rest[biped.Rig.Need("RightForeArm")].Translation, -Vector3.UnitX) < 0.1f);
+    }
+
+    [Fact]
+    public void MirrorSwapsLeftAndRight()
+    {
+        var (anim, mesh) = Source();
+        var source = ClipSource.FromAnim(anim, mesh);
+        var bones = biped.Rig.Bones;
+        var plain = ClipRule.Run(bones, source.Clip, new ClipRuleOptions { Fps = 24, Frames = 13, Feet = "fk" });
+        var mirrored = ClipRule.Run(bones, source.Clip, new ClipRuleOptions { Fps = 24, Frames = 13, Feet = "fk", Mirror = true });
+        static Vector3 Flip(Vector3 v) => new(-v.X, v.Y, v.Z);
+        for (var f = 0; f < 13; f += 3)
+        {
+            Matrix4x4[] a = ClipRule.Worlds(bones, plain.Frames[f]), b = ClipRule.Worlds(bones, mirrored.Frames[f]);
+            foreach (var (bone, child) in new[] { ("Arm", "ForeArm"), ("ForeArm", "Hand"), ("UpLeg", "Leg") })
+            {
+                var left = a[biped.Rig.Need("Left" + child)].Translation - a[biped.Rig.Need("Left" + bone)].Translation;
+                var right = b[biped.Rig.Need("Right" + child)].Translation - b[biped.Rig.Need("Right" + bone)].Translation;
+                Assert.True(Degrees(Flip(left), right) < 0.1f, $"frame {f}: {bone}");
+            }
+        }
+    }
+
+    [Fact]
+    public void AnAnimSourceKeepsItsFramesMarkersAndLoopAndPlantedFeetStayPlanted()
+    {
+        var (anim, _) = Source();
+        var mesh = biped.Copy("squatter");
+        var imported = ClipPose.Import(new ClipImportOptions { Source = anim, Mesh = mesh });
+
+        // Frame for frame: the fps, the last frame, the markers at their frames, the loop flag;
+        // root_speed by the legs' ratio.
+        var written = RigMath.ReadAnim(imported.AnimPath);
+        Assert.Equal(24, written.Fps);
+        Assert.Equal(12, written.End);
+        Assert.Equal(true, written.Loop);
+        Assert.Equal(1.5 * imported.Run.Unit, written.RootSpeed, 3);
+        Assert.Equal([("windup_start", 0.0), ("contact", 6.0), ("end", 12.0)], ClipSource.ReadMarkers(imported.AnimPath));
+        Assert.Contains("    clip squat \"squatter/squat.anim\"\n", File.ReadAllText(mesh));
+        Assert.Equal("anim", (string)imported.Report["source_kind"]!);
+        Assert.Equal("pose", (string)imported.Report["retarget"]!);
+
+        // The clip as the game will play it: the source's feet never move, so neither do these;
+        // no sole goes under the ground and the hips come down with the source's.
+        var rig = Rigged.Load(mesh);
+        var play = ClipPlayback.Load(rig, imported.AnimPath);
+        var ground = rig.Mesh.Min.Y;
+        int ball = rig.Need("LeftToeBase"), hips = rig.Need("Hips");
+        for (var f = 0; f < play.Frames; f++)
+        {
+            var slid = play.Heads[f][ball] - play.Heads[0][ball];
+            Assert.True(new Vector2(slid.X, slid.Z).Length() < 0.003f, $"frame {f}: the left foot slid {slid.Length() * 100:0.00} cm");
+            Assert.True(play.Skin(f).P.Min(p => p.Y) > ground - 0.002f, $"frame {f}: {(ground - play.Skin(f).P.Min(p => p.Y)) * 100:0.00} cm under the ground");
+        }
+        Assert.InRange(play.Heads[0][hips].Y - play.Heads[6][hips].Y, 0.14f * imported.Run.Unit - 0.01f, 0.14f * imported.Run.Unit + 0.01f);
+        var (rules, _) = ClipCheck.Run(play, imported.Run, imported.Source.Markers);
+        foreach (var rule in new[] { "directions", "feet", "ground", "markers", "loop seam" })
+            Assert.Equal("pass", rules.Single(r => r.Name == rule).Status);
+
+        // --marker moves one and adds one; a frame the clip does not have is refused; the clip
+        // is rewritten under its name, its line in the mesh stays one.
+        imported = ClipPose.Import(new ClipImportOptions { Source = anim, Mesh = mesh, Markers = [("contact", 7), ("windup_top", 3)] });
+        Assert.Equal([("windup_start", 0.0), ("windup_top", 3.0), ("contact", 7.0), ("end", 12.0)], ClipSource.ReadMarkers(imported.AnimPath));
+        Assert.Single(File.ReadAllLines(mesh), l => l.Contains("clip squat"));
+        Assert.Throws<ArgumentException>(() => ClipPose.Import(new ClipImportOptions { Source = anim, Mesh = mesh, Markers = [("late", 13)], Write = false }));
+    }
+}
