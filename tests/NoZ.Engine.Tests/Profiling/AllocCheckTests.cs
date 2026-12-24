@@ -12,6 +12,7 @@ using Xunit;
 
 namespace NoZ.Tests;
 
+[Collection("Alone")]
 public class AllocCheckTests
 {
     private const int AfterWarmupMs = 10_000;

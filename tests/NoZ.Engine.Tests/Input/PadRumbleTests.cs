@@ -9,10 +9,7 @@ using Xunit;
 
 namespace NoZ.Tests;
 
-[CollectionDefinition("Pad", DisableParallelization = true)]
-public class PadCollection;
-
-[Collection("Pad")]
+[Collection("Alone")]
 public class PadRumbleTests : IDisposable
 {
     private static readonly Rumble Knock = new() { Low = 1f, High = 0.6f, HoldMs = 100, Ms = 300, Pulses = 1 };

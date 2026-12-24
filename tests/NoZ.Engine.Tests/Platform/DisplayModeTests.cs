@@ -12,7 +12,7 @@ using Xunit;
 
 namespace NoZ.Tests;
 
-[Collection("Pad")]      // Input is one for all
+[Collection("Alone")]
 public sealed class DisplayModeTests : IDisposable
 {
     private readonly NullPlatform _platform = new();
