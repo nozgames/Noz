@@ -358,6 +358,7 @@ an edge two faces share counted once, in the order the loops meet them) and `Mes
 | Alt+Z | X-ray (the toolbar's button left of the shading modes) |
 | F, numpad . | Frame Selected (the selection, or everything without one); Home frames everything |
 | X / Delete, Shift+X / Ctrl+X, M / Shift+M / Alt+M, Ctrl+E, Shift+F, Shift+E | Delete, dissolve, merge, rotate edge, make face, mark / clear sharp ("Mesh operators" below) |
+| P, Shift+P | The selected faces a new plane, or into the active face's (MeshEditor.Planes.cs, `meshplane`; docs/MeshFormat.md "Planes") |
 | K | The knife ("Mesh knife: K" below) |
 | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) | Undo / redo, selection steps included |
 

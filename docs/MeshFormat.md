@@ -171,10 +171,16 @@ angle parted them); the plane has the one tone and gradient given with it, and a
 
 A plane is not a part: a part is drawn, hidden and collides by itself, a plane is only a name on the faces of
 one. Its marks and tones are ordinary ones: the import, the normals and a game know nothing of planes. The two halves of
-a body may share a name. Every operator keeps the names; after one that moved a border, name the plane again:
-that closes the borders anew.
+a body may share a name. Every operator keeps the names; after one that moved a border, name the plane again
+(or `edit <mesh> do="plane all"`): that closes the borders anew.
 
-Code: `src/NoZ.Editor.MeshTools/Mesh/MeshPlanes.cs`.
+- In the mesh editor: the outliner's PLANES, there when the mesh has some or has `island_normals`. The header's eye shows each in a colour
+  of its own; a click in the view then takes a whole plane, a second one the single face. P makes the selected faces a new
+  plane, Shift+P puts them into the active face's; a row's double click renames it, its menu takes the selected faces in.
+- In the art tool: `edit <mesh> do="plane <faces> to=thigh tone=0.6"`, and `look <mesh> planes=true`
+  (tools/art/ArtTool/GUIDE.md "Planes").
+
+Code: `src/NoZ.Editor.MeshTools/Mesh/MeshPlanes.cs`, `MeshEditor.Planes.cs`.
 
 ### Warnings, not failures
 
@@ -528,6 +534,7 @@ unreal|blender` (the commands Navigation: Unreal / Navigation: Blender, `view3d 
 | Delete / dissolve (by the select mode) | X or Delete / Shift + X or Ctrl + X |
 | Merge at centre / at first selected / by distance (twins on one spot) | M / Shift + M / Alt + M |
 | Rotate edge (clockwise) / make face | Ctrl + E / Shift + F |
+| The selected faces a new plane / into the active face's plane | P / Shift + P |
 | Proportional editing on / off (G / R / S also move what is near the selection); its size during a transform | W / the wheel, [ / ], Page Up / Page Down |
 | Knife | K; then left click a point, Enter or Space cuts, Escape or right click cancels, Backspace or Ctrl + Z takes the last point back |
 | Select / toggle (Shift) | left click / Shift + left click |

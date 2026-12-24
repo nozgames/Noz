@@ -419,7 +419,7 @@ internal sealed partial class MeshEditor
 
     private void ApplyClick(MeshElement hit, bool extend)
     {
-        ChangeSelection(s => s.Click(hit, extend));
+        if (!ClickPlane(hit, extend)) ChangeSelection(s => s.Click(hit, extend));
         _picksDone++;
         _lastPick = $"click {(extend ? "extend " : "")}-> {hit}";
     }

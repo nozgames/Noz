@@ -217,6 +217,7 @@ public sealed class Photographer(Host host, Game game)
             some[i].Image = Halve(reads[i].Result, some[i].Width, some[i].Height);
             if (some[i].Glow is { } glow) Add(some[i], glow.Result);
             foreach (var path in some[i].Paths) Trace(some[i], path);
+            Planes.Name(some[i]);
         });
 
     // Where a mesh's camera is, and what it sees through.
@@ -259,6 +260,13 @@ public sealed class Photographer(Host host, Game game)
                 Submit(surface, marked, texture, stand);
                 Shapes3D.Flash = default;
             }
+            else if (surface.Planes is { } planes && surface.Faces != null)
+                foreach (var (plane, indices) in planes.Split(surface))
+                {
+                    if (plane >= 0) Shapes3D.Flash = planes.All[plane].Tint;
+                    Submit(surface, indices, texture, stand);
+                    Shapes3D.Flash = default;
+                }
             else Submit(surface, surface.Indices, texture, stand);
         }
     }

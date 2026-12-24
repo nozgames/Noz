@@ -248,6 +248,7 @@ internal sealed partial class MeshEditor
         RegisterOutlinerVerb();
         RegisterPaintVerb();
         RegisterPartVerb();
+        RegisterPlaneVerb();
         RegisterRagdollVerb();
         RegisterRestVerbs();
         RegisterSelectVerb();

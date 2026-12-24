@@ -16,6 +16,8 @@ namespace NoZ.Art;
 // (its own first, then its props': MeshWhole), null for what only stands beside it.
 public sealed record Surface(string Name, MeshVertex3D[] Vertices, uint[] Indices, string Texture, int[]? Faces)
 {
+    public Planes? Planes;                              // drawn in its planes' colours, with their names
+
     // The triangles of all that have a face in the model.
     public static IEnumerable<(int Face, MeshVertex3D A, MeshVertex3D B, MeshVertex3D C)> Triangles(IEnumerable<Surface> surfaces)
     {
@@ -76,6 +78,7 @@ public sealed class Model
     private readonly int[] _faces;
     private readonly Dictionary<string, Take> _clips = new(StringComparer.OrdinalIgnoreCase);
     private readonly Func<string, string>? _at;         // where a file is as it was at this mesh's revision
+    private Planes? _planes;
     private IReadOnlyList<Model> _others = [];          // what stands with it in its state (Whole.Others)
     private readonly Dictionary<string, Model> _props = new(StringComparer.OrdinalIgnoreCase);
 
@@ -133,8 +136,17 @@ public sealed class Model
         return model;
     }
 
+    // The same, its planes shown (Planes.cs).
+    public Model InPlanes()
+    {
+        var model = (Model)MemberwiseClone();
+        model._planes = new Planes(Whole.Mesh);
+        return model;
+    }
+
     private List<Surface> Shown(List<Surface> surfaces)
     {
+        if (_planes != null) surfaces = [.. surfaces.Select(s => s with { Planes = _planes })];
         for (var i = 0; i < _others.Count; i++)
             surfaces.AddRange(_others[i].Pose().Select(s => s with { Faces = Array.ConvertAll(s.Faces!, f => f < 0 ? f : f + Whole.Others[i].First) }));
         if (Whole.Hidden == null) return surfaces;

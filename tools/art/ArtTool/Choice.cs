@@ -4,8 +4,8 @@
 //  Which faces of a mesh are meant, in words: what a picture is close to, what is marked, what an edit
 //  changes. Terms with spaces between them, a face has to fit all of them:
 //
-//      jacket                      a part, a prop, a bone (its last word is enough: Head) or a gradient, looked for in this order
-//      part:jacket  prop:face  bone:Head  gradient:skin*       one of them by kind; * at the end: whatever starts so
+//      jacket                      a part, a prop, a bone (its last word is enough: Head), a gradient or a plane, looked for in this order
+//      part:jacket  prop:face  bone:Head  gradient:skin*  plane:thigh       one of them by kind; * at the end: whatever starts so
 //      near:0,1.7,0.1,0.05         a face with its middle within 5 cm of a place (without the radius: the nearest)
 //      box:-0.1,1.5,0,0.1,1.8,0.3  its middle in a box
 //      x>0.1  y<=0.5  z>0          its middle on one side of a plane
@@ -71,7 +71,7 @@ public sealed class Choice
                 fits = f => Vector3.Dot(Normal(mesh, faces[f]), direction) > 0.7071f;
             }
             else if (kind == "faces") fits = Listed(term, value);
-            else if (kind is "" or "part" or "prop" or "bone" or "gradient")
+            else if (kind is "" or "part" or "prop" or "bone" or "gradient" or "plane")
             {
                 // Its own part before a prop, a prop before another prop's part.
                 if (kind is "" or "part" && parts.Take(own).Any(p => MeshWhole.Fits(p, value))) fits = f => MeshWhole.Fits(parts[f], value);
@@ -79,9 +79,10 @@ public sealed class Choice
                 if (fits == null && kind is "" or "part" && parts.Any(p => MeshWhole.Fits(p, value))) fits = f => MeshWhole.Fits(parts[f], value);
                 if (fits == null && kind is "" or "bone") fits = MeshWhole.OfBone(mesh, value) is { } its ? f => its[f] : null;
                 if (fits == null && kind is "" or "gradient" && faces.Any(f => MeshWhole.Fits(f.Gradient, value))) fits = f => MeshWhole.Fits(faces[f].Gradient, value);
+                if (fits == null && kind is "" or "plane" && faces.Any(f => MeshWhole.Fits(f.Plane, value))) fits = f => MeshWhole.Fits(faces[f].Plane, value);
                 if (fits == null) throw new ArtException($"nothing called `{term}`: {Names(mesh, parts, [.. held.Select(p => p.Name)], faces)}");
             }
-            else throw new ArtException($"`{term}`: a term is a name, part:, prop:, bone:, gradient:, near:x,y,z[,r], box:x,y,z,x,y,z, facing:, faces:, x>n or all");
+            else throw new ArtException($"`{term}`: a term is a name, part:, prop:, bone:, gradient:, plane:, near:x,y,z[,r], box:x,y,z,x,y,z, facing:, faces:, x>n or all");
             for (var f = 0; f < Faces.Length; f++) Faces[f] &= fits(f);
         }
         for (var f = 0; whole?.Hidden != null && f < Faces.Length; f++) Faces[f] &= !whole.Hidden[f];
@@ -176,6 +177,6 @@ public sealed class Choice
             var all = names.Where(n => n.Length > 0).Distinct().ToArray();
             return all.Length == 0 ? "" : $"{what} {string.Join(", ", all.Take(24))}{(all.Length > 24 ? $" and {all.Length - 24} more" : "")}; ";
         }
-        return (List("parts", parts) + List("props", props) + List("bones", mesh.Bones.Select(b => MeshWhole.LastOf(b.Name))) + List("gradients", faces.Select(f => f.Gradient))).TrimEnd(' ', ';');
+        return (List("parts", parts) + List("props", props) + List("bones", mesh.Bones.Select(b => MeshWhole.LastOf(b.Name))) + List("gradients", faces.Select(f => f.Gradient)) + List("planes", faces.Select(f => f.Plane))).TrimEnd(' ', ';');
     }
 }

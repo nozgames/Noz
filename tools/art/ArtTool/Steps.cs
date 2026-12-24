@@ -10,6 +10,8 @@
 //      cut <faces> across=x|y|z at=n          fill <faces> (the holes they border)     weld <what> [within=m]
 //      mirror <faces> [across=x] [replace=on]                          part <faces> to=name
 //      add <corner> <corner> <corner> ... [gradient=] [tone=] [part=]  a corner: x,y,z or v12
+//      plane <faces> to=name|none [gradient=] [tone=0.4|+0.1|mean]     its border sharp, inside it nothing, one colour
+//      plane <faces>              the borders of the planes these are in closed again
 //      set island_normals=1 | smooth_angle=30 | shading=own
 //
 //  <what> names faces as `close` does (Choice). With the word `points` its places (near:, box:, x>0.1)
@@ -61,6 +63,7 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette)
         ["weld"] = (["within"], (s, w) => s.Weld(w)),
         ["mirror"] = (["across", "replace"], (s, w) => s.Mirror(w)),
         ["part"] = (["to", "both"], (s, w) => s.Part(w)),
+        ["plane"] = (["to", "gradient", "tone", "both"], (s, w) => s.Plane(w)),
         ["add"] = (["gradient", "tone", "part"], (s, w) => s.Add(w)),
         ["set"] = (["island_normals", "smooth_angle", "shading"], (s, w) => s.Set(w)),
     };
@@ -431,6 +434,39 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette)
         }
         Mesh = mesh;
         Said.Add(string.Join(", ", words.Options.Select(o => $"{o.Key} {o.Value}")));
+    }
+
+    // A named plane: the faces and all that follows from it (MeshPlanes.Assign).
+    private void Plane(Words words)
+    {
+        var faces = Faces(words);
+        var gradient = words["gradient"];
+        if (gradient != null) CheckGradient(words, gradient);
+        var edit = Begin();
+        if (words["to"] is not { Length: > 0 } name)
+        {
+            if (gradient != null || words["tone"] != null) throw new ArtException($"`{words.Text}`: a colour needs to=name: which plane's?");
+            var touched = Numbers(faces).Select(edit.FacePlane).Where(p => p.Length > 0).ToHashSet();
+            if (touched.Count == 0) throw new ArtException($"`{words.Text}`: these faces are in no plane: to=name makes one of them");
+            var closed = MeshPlanes.Close(edit, f => touched.Contains(edit.FacePlane(f)));
+            Mesh = edit.Commit().Mesh;
+            _last = Numbers(faces);
+            Said.Add($"{Of(touched.Count, "planes")} closed: {closed}");
+            return;
+        }
+        if (name is "none") name = "";
+        float? tone = null;
+        if (words["tone"] is { } given)
+        {
+            // All of it afterwards: what is in it already and what joins.
+            var mean = MeshPlanes.Mean(Mesh, Mesh.Faces.Where((face, f) => faces[f] || (name.Length > 0 && face.Plane == name)));
+            var (value, add) = given is "mean" ? ((float?)0f, true) : Tone(words);
+            tone = Math.Clamp(add ? mean + value!.Value : value!.Value, 0f, 1f);
+        }
+        var change = MeshPlanes.Assign(edit, Numbers(faces), name, gradient, tone);
+        Mesh = edit.Commit().Mesh;
+        _last = Numbers(faces);
+        Said.Add(name.Length > 0 ? $"plane {name}: {change}" : $"{Of(change.Faces, "faces")} taken out of their planes");
     }
 
     private void Part(Words words)

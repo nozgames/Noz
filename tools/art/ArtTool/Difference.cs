@@ -94,7 +94,7 @@ public sealed class Difference
         var gone = new bool[oldFaces.Length];
         Array.Fill(gone, true);
         var parts = new Dictionary<string, (int New, int Gone, int Moved)>(StringComparer.Ordinal);
-        int turned = 0, coloured = 0, smoothed = 0, newCount = 0, goneCount = 0;
+        int turned = 0, coloured = 0, smoothed = 0, renamed = 0, newCount = 0, goneCount = 0;
         var colours = new Dictionary<(string, string), int>();
         var (oldLight, newLight) = (new Light(before, oldFaces), new Light(after, newFaces));
         var lit = 0;
@@ -125,6 +125,7 @@ public sealed class Difference
                 colours[pair] = colours.GetValueOrDefault(pair) + 1;
             }
             if (!Changed[f] && !newLight.Same(f, oldLight, old, match)) { lit++; Changed[f] = true; }
+            if (was.Plane != face.Plane) renamed++;
             if (MeshFile.FaceSmooth(wasGroup, was) != MeshFile.FaceSmooth(group, face)) smoothed++;
         }
         for (var f = 0; f < gone.Length; f++)
@@ -141,6 +142,9 @@ public sealed class Difference
         }
         if (coloured > 0)
             Lines.Add($"{coloured} faces recoloured: " + Look.Few([.. colours.OrderByDescending(c => c.Value).Select(c => c.Key.Item1 == c.Key.Item2 ? $"{c.Value} {c.Key.Item1} in tone" : $"{c.Value} {c.Key.Item1} -> {c.Key.Item2}")], 6));
+
+        if (renamed > 0) Lines.Add($"{renamed} faces are of another plane");
+        Names("plane", oldFaces.Select(f => f.Face.Plane).Where(p => p.Length > 0), newFaces.Select(f => f.Face.Plane).Where(p => p.Length > 0));
 
         // ---- shading ----
         if (lit > 0) Lines.Add($"{lit} faces that kept their shape and colour take the light otherwise");

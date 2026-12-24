@@ -96,6 +96,26 @@ public sealed class EditTests(TestGame game) : IClassFixture<TestGame>
     }
 
     [Fact]
+    public void A_plane_is_named_closed_and_has_one_colour()
+    {
+        var name = New();
+        var answer = Edit(name, "plane facing:front to=face tone=0.8", "plane facing:up to=lid", "plane facing:left to=lid tone=mean");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Contains("new planes face, lid", answer.Text);
+        var mesh = Now(name);
+        Assert.Equal([("face", 1), ("lid", 2)], MeshPlanes.List(mesh).Select(p => (p.Name, p.Faces.Length)));
+        Assert.Equal(0.8f, mesh.Faces.Single(f => f.Plane == "face").Tone);
+        Assert.Equal(8, mesh.SharpEdges.Count);         // four round the front, six round the two, two of them the same
+        // Named by its plane from then on, and lost marks made again.
+        mesh = Done(name, "soften plane:lid", "colour face tone=+0.1");
+        Assert.Equal(0.9f, mesh.Faces.Single(f => f.Plane == "face").Tone);
+        Assert.Equal(2, mesh.SharpEdges.Count);
+        Assert.Equal(8, Done(name, "plane lid").SharpEdges.Count);
+        Assert.Empty(MeshPlanes.List(Done(name, "plane all to=none")));
+        Assert.Contains("in no plane", Edit(name, "plane all").Text);
+    }
+
+    [Fact]
     public void Fill_closes_what_delete_opened_and_flip_turns_round()
     {
         var name = New();

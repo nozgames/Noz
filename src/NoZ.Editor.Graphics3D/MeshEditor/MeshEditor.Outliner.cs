@@ -12,6 +12,7 @@
 //                from its menu (right click: Open), and in a kit Tab opens the selected one.
 //    PARTS       a static mesh's face groups with their roles, the collision view's eye
 //                (MeshEditor.Parts.cs)
+//    PLANES      the named planes of the surface (MeshEditor.Planes.cs)
 //    SKELETON    no eye (the bones' visibility is the toolbar's bone button; `meshrig show|hide`,
 //                `meshoutliner show|hide skeleton`); the bones as their hierarchy, the root open
 //                at first. A click
@@ -43,7 +44,7 @@
 //    RAGDOLL     the bodies with their joints (a variant's overrides green); a click selects the
 //                body, in Ragdoll mode (it enters it).
 //
-//  Order: MESH (the kit's KIT first when its body is edited in it), PARTS, PROPS, EFFECTS,
+//  Order: MESH (the kit's KIT first when its body is edited in it), PARTS, PLANES, PROPS, EFFECTS,
 //  CAMERAS, SKELETON, SOCKETS, ANIMATIONS, RAGDOLL; folded at first all but MESH, KIT, PARTS and
 //  PROPS. The eyes and the folds (rows and sections) are the editor's view of the
 //  document, remembered with its mode for the editor session (MeshEditor.View.cs): never
@@ -369,6 +370,7 @@ internal sealed partial class MeshEditor
         }
 
         PartsOutlinerUI();
+        PlanesOutlinerUI();
 
         // What the mesh carries (props, effects, cameras), then its rig (skeleton, sockets), then
         // its clips and ragdoll.

@@ -50,6 +50,22 @@ public sealed class PictureTests(TestGame game) : IClassFixture<TestGame>
     }
 
     [PictureFact]
+    public void Planes_are_drawn_in_their_own_colours_with_their_names()
+    {
+        game.Write("assets/planed.mesh", TestGame.Box().Replace("version 1", "version 2").Replace("gradient=red", "gradient=red plane=face"));
+        var answer = game.Call("look", "planed", "view=front", "size=200", "planes=true");
+        Assert.Contains("planes face (1 faces, red 0.5); 5 faces in none", answer.Text);
+        using (var plain = game.Picture("look", "planed", "view=front", "size=200"))
+        using (var shown = game.Picture("look", "planed", "view=front", "size=200", "planes=true"))
+        {
+            // Its name on it: the dark ground of the letters in the middle, none without.
+            static int Dark(Image<Rgba32> image) => Enumerable.Range(0, 40).Sum(x => Enumerable.Range(0, 20).Count(y => image[image.Width / 2 - 20 + x, image.Height / 2 - 10 + y] is { R: < 40, G: < 40, B: < 40 }));
+            Assert.True(Dark(shown) > 60 && Dark(plain) == 0, $"{Dark(shown)}, {Dark(plain)}");
+        }
+        Assert.Contains("no planes yet", game.Call("look", "box", "view=front", "size=100", "planes=true").Text);
+    }
+
+    [PictureFact]
     public void A_line_up_is_at_one_scale()
     {
         game.Write("assets/half.mesh", TestGame.Box(height: 1f));

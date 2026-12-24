@@ -30,6 +30,7 @@ editor at any time: nothing of theirs is lost.
   the back dark when the sun is ahead. *No tone can be judged*: the game names no level; add `light=<level>`, and never set a colour by
   such a picture. Another place: `light=harbour`, `light=@spawn_3`, `light=harbour@4,0,-7`; a character has to be readable in the darkest too
 - the form without its colours: add `clay=true`; `light=plain` lights every side alike
+- its named planes, each in a colour with its name: add `planes=true`
 - what did I, or somebody else, change: `compare zebra` (since the last commit), `compare zebra with=HEAD~3`, `with=<hash>`,
   `with=other_mesh`, `with=file` (your draft against what is saved)
 - is anything broken: `check zebra`, with pictures `picture=true`, only your own doing `since=HEAD`, all of a kind `check horse_*`;
@@ -77,7 +78,7 @@ the moments it names itself and ends; a game someone plays is not touched. The a
 
 ## Naming faces
 
-In `close`, `mark` and an edit's steps: a part, a prop, a bone or a gradient by its name, `near:x,y,z,radius`, `box:x,y,z,x,y,z`,
+In `close`, `mark` and an edit's steps: a part, a prop, a bone, a gradient or a plane by its name (`plane:thigh` when the name is another's too), `near:x,y,z,radius`, `box:x,y,z,x,y,z`,
 `x>0.1`, `facing:up`, `faces:12,30-41`; several with a space between them have to hold together. Places are the file's: metres,
 up +Y. Front is +Z and its left +X, unless the game says otherwise (art.cfg `[look] front`): `front`, `left` and the views follow it,
 x, y and z never do. `check` and `compare` name places in these words. In an edit also `last` (what the step before left) and
@@ -89,6 +90,12 @@ An edit takes also what is hidden inside: read what each step says it took, and 
     edit zebra do="move points near:0.2,1.5,0,0.05 by=0.01,0,0 soft=0.08 both=on"
     edit zebra do="cut all across=x at=0" do="mirror x>0 replace=on"          the right side from the left
     edit zebra do="fill near:0.1,0.4,0.2,0.05"                                closes the hole these faces border
+
+**Planes.** A form of few faces reads as planes, one tone each; with `island_normals` each is lit as one. Say which faces are one plane, never which
+edges are sharp: `plane` names them, makes the border sharp, clears what is marked inside and gives them one colour. Then look with
+`planes=true`, and move faces from one to the other by naming them again. After steps that cut or move a border: `plane all`.
+
+    edit zebra do="plane bone:LeftUpLeg x>0.1 to=thigh_side tone=0.55 both=on" do="plane bone:LeftUpLeg facing:front to=thigh_front tone=0.7 both=on"
 
 A `.mesh` made or changed by a script of your own is as good: write the file, then `look` and `check` it. It need not lie in the game's
 folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in the game when they are not beside it, and says so;

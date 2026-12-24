@@ -183,6 +183,8 @@ public enum View3DAction
     RotateEdge,
     MakeFace,
     MarkSharp,          // the selected edges sharp, or cleared when all of them are
+    NamePlane,          // the selected faces a new plane (MeshPlanes)
+    JoinPlane,          // ... or the active face's
     PaintMode,          // UV paint mode (the mesh editor; 1 / 2 / 3 go back to selecting)
     WeightMode,         // weight paint mode (a rigged mesh; 1 / 2 / 3 / 4 leave it)
     ViewMode,           // View mode (the mesh editor): the model as it is; again: back to the mode before
@@ -432,6 +434,8 @@ public static class View3DControls
         Bind(View3DAction.RotateEdge, InputCode.KeyE, ctrl: true);
         Bind(View3DAction.MakeFace, InputCode.KeyF, shift: true);
         Bind(View3DAction.MarkSharp, InputCode.KeyE, shift: true);
+        Bind(View3DAction.NamePlane, InputCode.KeyP);
+        Bind(View3DAction.JoinPlane, InputCode.KeyP, shift: true);
         Bind(View3DAction.PaintMode, InputCode.Key4);
         Bind(View3DAction.WeightMode, InputCode.Key5);
         // The key left of 1 (grave / tilde): View mode, and back.

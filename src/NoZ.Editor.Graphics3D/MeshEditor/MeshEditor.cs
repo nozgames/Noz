@@ -120,7 +120,7 @@ internal sealed partial class MeshEditor : View3DEditor
             _timelineDrag != TimelineDrag.None || MeshEntityPanel.IsDragging;
         View.TransformTarget = this;
         // Tab (the view's Exit Edit Mode): into a kit's selected part first (MeshEditor.KitParts.cs).
-        Commands = [.. View.Commands().Select(c => c.Name == "Exit Edit Mode" ? new Command(c.Name, TabKey, c.Shortcuts, c.Icon) : c), .. ViewCommands(), .. SelectCommands(), .. OpCommands(), .. KnifeCommands(), .. PaintCommands(), .. WeightCommands(), .. StretchCommands(), .. AnimCommands(), .. AnimEditCommands(), .. RagdollCommands()];
+        Commands = [.. View.Commands().Select(c => c.Name == "Exit Edit Mode" ? new Command(c.Name, TabKey, c.Shortcuts, c.Icon) : c), .. ViewCommands(), .. SelectCommands(), .. OpCommands(), .. PlaneCommands(), .. KnifeCommands(), .. PaintCommands(), .. WeightCommands(), .. StretchCommands(), .. AnimCommands(), .. AnimEditCommands(), .. RagdollCommands()];
         View.ToolbarLeft = [ViewModeItem(), .. SelectModeItems(), PaintModeItem(), .. WeightModeItems(), .. AnimateModeItems(), .. RagdollModeItems()];
         View.ToolbarRight = [View.OrientationToolbarItem, .. BonesItems(), View.ShineToolbarItem, View.GradientsToolbarItem, View.GridToolbarItem];
         View.ShinePalette = () => MeshDocument.FindPaletteDocument(_document.Source.Palette);
@@ -144,6 +144,7 @@ internal sealed partial class MeshEditor : View3DEditor
         RegisterEffectsVerb();
         RegisterCameraVerb();
         RegisterPartVerb();
+        RegisterPlaneVerb();
         RegisterLiveVerb();
         RegisterKitState();
         RegisterAnnotateState();
@@ -404,6 +405,7 @@ internal sealed partial class MeshEditor : View3DEditor
         DrawCameras();
         DrawRagdoll();
         DrawCollision();
+        DrawPlanes(selection);
         if (!IsViewing && !_ragdolling) MeshEntityPanel.DrawOverlay(_document, View.ToWorkspace);
         View.DrawTransform();
         DrawVertexSnap();
@@ -466,6 +468,7 @@ internal sealed partial class MeshEditor : View3DEditor
         if (_selectEditor == this) _selectEditor = null;
         if (_transformEditor == this) _transformEditor = null;
         if (_opEditor == this) _opEditor = null;
+        if (_planeEditor == this) _planeEditor = null;
         if (_paintEditor == this) _paintEditor = null;
         if (_shineEditor == this) _shineEditor = null;
         if (_knifeEditor == this) _knifeEditor = null;
@@ -489,6 +492,7 @@ internal sealed partial class MeshEditor : View3DEditor
         _stretchOverlay.Dispose();
         _surface.Dispose();
         DisposeCollision();
+        DisposePlanes();
         _bones.Dispose();
         _socketOverlay.Dispose();
         _propPreview.Dispose();

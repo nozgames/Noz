@@ -20,6 +20,7 @@ public static class Look
             new("mark", ParamKind.Text, "faces to paint magenta, named as in `close`"),
             new("together", ParamKind.Flag, "several meshes at one place, as the game draws a thing of parts, not side by side"),
             new("props", ParamKind.Flag, "false: without what it holds or wears as a prop"),
+            Planes.Param,
             State.Without, State.With, Studio.Parent,
         ], Run);
 
@@ -34,15 +35,17 @@ public static class Look
         var each = models;
         if (models.Length > 1 && args.Flag("together")) models = [models[0].In([], [.. models[1..].Select(m => (m, (string[]?)null))])];
         models = [.. models.Select(m => State.Of(studio, m, args))];
+        if (args.Flag("planes")) models = [.. models.Select(m => m.InPlanes())];
         var several = models.Length > 1;
         if (Ask.Of(args) is { Length: > 0 } asks)
         {
             if (args.Has("neighbour")) throw new ArtException("beside `shots` a neighbour is another mesh of the call, its clip as `lion:run:4`");
             var rows = models.Select((m, i) => Ask.Row.Of(studio, m, several ? names[i] : "", args, null, Marks(m))).ToArray();
-            var told = new Answer { Text = string.Join("\n", each.Zip(names, (m, n) => Describe(m, n, !several))) };
+            var told = new Answer { Text = Told() };
             studio.Sheet(told, Ask.Rows(asks, rows, several, args, Stage.HeightOf(args, 620)), string.Join("_", each.Take(3).Select(m => m.Name)) + "_shots", args);
             return told;
         }
+        string Told() => string.Join("\n", each.Zip(names, (m, n) => Describe(m, n, !several) + (args.Flag("planes") ? "\n" + Planes.Describe(m.Body) : "")));
         bool[]? Marks(Model m) => args.Text("mark") is { Length: > 0 } mark ? new Choice(m.Whole, mark).Faces : null;
         if (args.List("clip").Length > 0) return Moving(studio, args, names, models);
         if (args.Has("neighbour")) throw new ArtException("`neighbour` needs a `clip`");
@@ -61,7 +64,7 @@ public static class Look
             stage.Extras.Add(new Extra("face", camera with { Distance = camera.Distance * 1.6f }, 0.8f, [(0, "face", lanes[0].Marked)]));
         }
 
-        var answer = new Answer { Text = string.Join("\n", each.Zip(names, (m, n) => Describe(m, n, !several))) };
+        var answer = new Answer { Text = Told() };
         var name = string.Join("_", each.Take(3).Select(m => m.Name)) + (close ? "_close" : "");
         studio.Sheet(answer, stage.Rows(), name, args);
         return answer;
