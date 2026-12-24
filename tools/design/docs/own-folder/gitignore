@@ -1,0 +1,12 @@
+# The words, the items and the site's code have a history; pictures, films, models and what is built do not.
+/artifacts/
+/wwwroot/items/
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.mp4
+*.wav
+*.fbx
+*.glb

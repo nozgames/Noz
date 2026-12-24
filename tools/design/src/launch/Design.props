@@ -1,0 +1,19 @@
+<Project>
+  <!-- The shared part of the design site, for a game's tools/DesignSite/DesignSite.csproj (src/ in a folder of the site's own):
+       <Import Project="engine/Design.props" />. Comes with the version (design.cmd update): not to be changed here. -->
+  <PropertyGroup>
+    <!-- The game's checkout, for references to its projects: design.cmd says it, else the one this is in. -->
+    <GameFolder Condition="'$(GameFolder)' == ''">$(DESIGN_ROOT)</GameFolder>
+    <GameFolder Condition="'$(GameFolder)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..'))</GameFolder>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>DesignSite</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Reference Include="$(MSBuildThisFileDirectory)*.dll" />
+  </ItemGroup>
+</Project>

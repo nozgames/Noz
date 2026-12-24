@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The shared part of the design sites (README.md): one library, NoZ.Design.dll. A game's
+       tools/DesignSite is its own part (a Game) and one line that runs this. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>NoZ.Design</AssemblyName>
+    <RootNamespace>NoZ.Design</RootNamespace>
+    <Version>0.9.0</Version>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- The compiler's own warnings are enough, and it builds much faster. -->
+    <RunAnalyzers>false</RunAnalyzers>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Using Include="Microsoft.AspNetCore.Builder" />
+    <Using Include="Microsoft.AspNetCore.Hosting" />
+    <Using Include="Microsoft.AspNetCore.Http" />
+    <Using Include="Microsoft.Extensions.Hosting" />
+    <Using Include="Microsoft.Extensions.Logging" />
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.4.0" />
+    <!-- A note's picture as a JPEG, a tenth of its size (ItemTools): Windows makes it. -->
+    <PackageReference Include="System.Drawing.Common" Version="11.0.1" />
+    <EmbeddedResource Include="web/*" LogicalName="web/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,8 @@
+bin/
+obj/
+artifacts/
+# A version for the games (release.sh).
+release/
+release.new/
+# What is asked on the sample's site while trying things out.
+sample/design/items/

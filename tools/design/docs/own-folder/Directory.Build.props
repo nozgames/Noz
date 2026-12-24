@@ -1,0 +1,7 @@
+<Project>
+  <!-- What is built goes into artifacts/, none of it beside the code. -->
+  <PropertyGroup>
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts</ArtifactsPath>
+  </PropertyGroup>
+</Project>

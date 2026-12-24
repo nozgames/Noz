@@ -18,6 +18,11 @@ none of them: Clipper2 (Boost 1.0), LibTessDotNet (MIT; SGI Free Software Licens
 builds on the editor), CrypticWizard.RandomWordGenerator (MIT), and Microsoft's DirectX Shader
 Compiler (its own terms).
 
+`tools/design` is built on its own, with these from NuGet, none in this repository either:
+ModelContextProtocol.Core (Apache 2.0), System.Drawing.Common and the Microsoft packages both bring (MIT);
+its tests with xunit (Apache 2.0) and Microsoft.NET.Test.Sdk (MIT). A version of it that a game takes has the
+first two in it.
+
 ## The MIT license, for
 
 - msdfgen: Copyright (c) 2014 - 2026 Viktor Chlumsky
