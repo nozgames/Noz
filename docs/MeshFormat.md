@@ -953,32 +953,20 @@ The editor's screenshot includes the inset.
 
 ### Team colours
 
-Any character can wear either team's colours: one mesh, one texture. The palette
-(`assets/texture/palette.palette`) has four whole rows a scheme from slot 128, red, blue and none, each
-with the same sixteen columns. Colour a character's mesh with the **red** ones and with nothing else;
-drawing it moves the texture's v down to the wearer's rows (`src/game/client/TeamPalette.cs`,
-`Shapes3D.SkinnedMesh`'s `shift`).
+One mesh and one palette can be worn in several colours. A draw's `shift` (`Shapes3D.Mesh`,
+`Shapes3D.SkinnedMesh`) is added to the texture's v, so the same faces take their colours from other rows of
+the palette. That is all the engine does: it knows no teams and keeps no rows free, and the editor always
+shows a mesh in the colours its file names.
 
-| Gradient | For |
-|---|---|
-| `red_team` | The team's large parts: the shirt, a helmet or a cap, seen from in front, from behind and from above. |
-| `red_team_dark` | The team's darker tone: trousers or tights, and what is set apart on the large parts (a collar, a seam). |
-| `red_skin`, `red_hair` | Skin, hair and brows. |
-| `red_cloth`, `red_dark` | Plain cloth that is not the team's (a wrist band); boots, belts, straps, soles. |
-| `red_metal`, `red_light` | Buckles and other metal; gloves, cuffs, laces, teeth. |
-| `red_frog` | A frog's skin. |
-| `red_fur` | Fur. |
-| `red_silver` | Silver hair. |
-| `red_plum` | Hair, gloves and skin, from dark plum to pale lilac. |
-| `red_linen` | Folded paper: socks, straps and the white of the eyes. |
-| `red_sand` | Bandage. |
-| `red_peach` | Skin and hair of folded paper, a pale warm cream. |
-| `red_dusk` | From plum black hair to pale lavender skin. |
+A game that wants it:
 
-The tone of a face (`tone=`) sets it apart within a column, as everywhere. Every scheme has the same fourteen
-colours beside its team's two, so skin and shoes don't change. All sixteen columns are taken: a colour none
-of them has needs a column that is given up, for all three schemes at once. `TeamPaletteTests` holds every
-`assets/character/*.mesh` and the palette to this.
+- gives each scheme whole rows of the palette's gradients, every scheme with the same columns in the same
+  order (`gradient <slot> <name>`): what is the team's differs between them, skin and shoes are the same;
+- colours the mesh with the gradients of **one** scheme only: a face on any other moves off its colour too;
+- draws it with `shift` = the rows between that scheme and the wearer's, over the palette's rows.
+
+A colour that one scheme gets, every scheme needs in the same column. The import checks none of this: a test
+of the game's own can.
 
 ### The ball in the hands
 

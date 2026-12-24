@@ -51,7 +51,7 @@ blend, depth mode or target. One that is missing is still made, at its first dra
 ## Scene MSAA
 
 `GraphicsConfig.SceneSampleCount` (default 1; a 3D game wants 4 and the player's anti-aliasing
-setting, `GraphicsSettings` / game.cfg `msaa`, picks 1, 2, 4 or 8) sets the
+setting picks 1, 2, 4 or 8) sets the
 main scene's samples, and `Graphics.SceneSampleCount` changes it live (applied at the next
 frame; unsupported counts fall back to the nearest lower one). A flip-model swap chain can't be
 multisampled, so the D3D12 driver draws the scene pass into its own MSAA color and depth targets
@@ -119,7 +119,7 @@ Up to `MaxDecals` (64) a frame with `MaxLayers` (6) each; nothing allocates. `Dr
 depth copy and the decals in `sortGroup`: draw the receivers (level, static props) in a lower
 sort group and everything that must not receive (characters, effects, the view model) in a higher
 one, and decals queued late in the frame still land between them (for example: level and boxes in
-group 0, decals 1, the rest 2; `ClientGame.Draw3D`). `IsAvailable` is false without the shader or
+group 0, decals 1, the rest 2). `IsAvailable` is false without the shader or
 a driver that can copy depth; callers then draw their own fallback. New patterns: a value in
 `DecalPattern` and a case in `decal3d.hlsl`'s `pattern_coverage` (a layer's `shape.xyz` are its
 parameters; the draw parameters are at their 512-byte limit, so a layer has no room left).
@@ -241,7 +241,7 @@ The occlusion has to exist before the scene pass shades, and it does: render-tex
 
 With no occluder recorded that frame it only clears the texture to white. Draws made after `Render` (a game's first-person gun) bind white. `DrawDebug(order)` in the scene pass shows `Debug`, the occlusion in grey (an occluder's own pixels blue), or `DebugDepth`, every draw's depth in 1 m bands with the occluders' in red.
 
-Defaults: `Radius` 0.4 m, `Strength` 1, `Bias` 0.15, `Thickness` 0.01 m, `MaxDarkening` 0.1 (of the ambient), `Samples` 24, near fade 0.6..1.5 m, far fade 25..40 m. A game has it on or off, nothing between (since 2026-12-18; Settings' AMBIENT OCCLUSION, game.cfg `ambient_occlusion`, on by default, off in the Low graphics preset; diag `ssao 0|1` unsaved; `src/game/client/ClientGame.Ssao.cs`): on is radius 0.5 m, strength 1.4, max darkening 0.16 (the old HIGH; the LOW and MEDIUM levels it had are gone). On the bridge's gate in shade, the floor right round the feet and a keg loses a median 5 to 6 % of its brightness (the old LOW and MEDIUM took 2 to 3 % and 3 to 4 %). The first trial, which multiplied the whole colour by occlusion from every corner of the level, took 34 to 41 % there. Cost on an RTX 4090 at 1920x1080, 4x MSAA, Release, at the gate with two characters and a keg: about 0.36 ms of GPU when on (the two depth passes and the three full-screen passes, mostly fixed; the old LOW and MEDIUM were 0.29 and 0.32). Off, nothing is recorded and it costs nothing.
+Defaults: `Radius` 0.4 m, `Strength` 1, `Bias` 0.15, `Thickness` 0.01 m, `MaxDarkening` 0.1 (of the ambient), `Samples` 24, near fade 0.6..1.5 m, far fade 25..40 m. A game does well with it on or off and nothing between, off in its lowest graphics preset: on is radius 0.5 m, strength 1.4, max darkening 0.16 (HIGH below; LOW and MEDIUM were tried and dropped). At a gate in shade, the floor right round the feet and a keg loses a median 5 to 6 % of its brightness (LOW and MEDIUM took 2 to 3 % and 3 to 4 %). The first trial, which multiplied the whole colour by occlusion from every corner of the level, took 34 to 41 % there. Cost on an RTX 4090 at 1920x1080, 4x MSAA, Release, at the gate with two characters and a keg: about 0.36 ms of GPU when on (the two depth passes and the three full-screen passes, mostly fixed; LOW and MEDIUM were 0.29 and 0.32). Off, nothing is recorded and it costs nothing.
 
 ## Skinned meshes and skeletal animation
 
@@ -289,7 +289,7 @@ below `Amount` (0 whole, 1 gone), with an `EdgeColor` glow `Edge` wide at the cu
 band `Char` wide behind it. `NoiseScale` is cells per mesh unit. Being in mesh space, the
 pattern sticks to an animated or ragdolled body. A draw dissolved past
 `Shapes3D.DissolveShadowCutoff` (0.45) casts no shadow (the shadow pass has no pixel stage).
-A game's corpses use it (`src/game/client/ClientGame.Ragdoll.cs`). The base shaders have no
+A game's corpses can go with it. The base shaders have no
 dissolve on purpose: a pixel shader that can `clip`/`discard_fragment` runs without early depth
 testing (and without hidden surface removal on Apple GPUs) for every pixel it draws, dissolving
 or not. With the clip in `lit3d_textured` itself the whole world paid for it (2026-12-07:
@@ -368,8 +368,7 @@ described at the top of `ragdoll/RagdollRig.cs`).
   `k` of a spread shot (one near the aim, the rest on a ring at 0.55 to 1 of the cone, turned by
   the seed), for N point hits from one trigger pull.
 
-A game's corpses (`src/game/client/ClientGame.Ragdoll.cs`) keep their own settings for live
-tuning and sweep particles through the level with `src/game/client/RagdollLevel.cs`. The mesh
+A game keeps its corpses' settings, and sweeps their particles through its level itself. The mesh
 editor's impact test (Ragdoll mode) kills a ragdoll with `RagdollImpacts`; its presets come from
 the project's editor.cfg.
 
@@ -395,8 +394,8 @@ Shapes3D.Lighting = saved;
 
 `DepthRange(projection, min, max)` remaps clip depth from [0, 1] to [min, max]. The world keeps
 [0, 1]; under reversed-Z the view model in [0.9, 1] wins every depth test against it
-(GreaterEqual: the world reaches 0.9 only nearer than about near / 0.9). A game's
-`src/game/client/ClientGame.ViewModel.cs` is the worked example.
+(GreaterEqual: the world reaches 0.9 only nearer than about near / 0.9). A game draws
+its first-person arms and gun this way.
 
 
 ### A second view of the world (a scope)
@@ -426,8 +425,7 @@ sharp; `HiddenOutline3D.DrawAgain(order)` lays the frame's outlines over it agai
 turns SSAO off (`Ssao.x`, read by pixel); clusters, shadows and capsules are found from world
 positions and stay right. Draws that read the scene's own screen (decals, soft particles, glow,
 outlines) are left out. Nothing allocates per frame; when the batch or globals budgets run low
-the redraw stops short (`LastSkipped`) rather than throw. A game's
-`src/game/client/ClientGame.Scope.cs` is the worked example (the sniper's scope).
+the redraw stops short (`LastSkipped`) rather than throw.
 
 ## Levels
 
@@ -706,9 +704,8 @@ changes and on the shade side it lifts the edge; it never reads as gloss). The a
 `RimStrength` (1) times a backlight term, 1 when the camera looks into the sun and `RimFloor`
 (0.25) looking away. It draws only where a draw asks for it: `Shapes3D.Rim` (the per-draw
 `LightColor.W`, 0 for the world) is 1 around characters and the weapons they hold,
-0.4 on the first person's arms (`ClientGame.ViewModel.cs`). Its constant is `env_rim` (zero
-= off, as in `Isolate` and editor previews). Game diag (client-local, not saved): `exec <inst> rim
-[0|1] | width|strength|floor|gun <v> | reset`.
+0.4 on the first person's arms. Its constant is `env_rim` (zero
+= off, as in `Isolate` and editor previews).
 
 Above 1, up to 2, `Shapes3D.Rim` adds a pale edge whichever way the light comes: the draw's lit colour moved `Environment3D.RimPale` (0.4) toward white, by as much as
 the value is over 1. It reaches further in on a far body (`RIM_PALE_*`), whose edge would be thinner than a pixel. For a body before a dark or busy ground.
@@ -754,15 +751,12 @@ Every term is taken from the flat normal and the one point the draw gave (the vi
 from there, not from the pixel), so a flat facet is one tone, coplanar neighbours don't split, and
 a facet's shine changes only as the whole piece turns. Shadows still cross a facet: the sun's
 shine fades with them. `Materials3D.Facets` draws each facet's id instead (its normal and slot,
-`env_material_facet`), which `tools/pictures` `imgtool.py facets` uses to check that a shading
+`env_material_facet`), for a tool that checks that a shading
 adds no gradient inside a facet. `Isolate` (UI previews) has none. The editor's mesh view shows it in
 its Studio light: the shaders' default light, given in `SunDirection` and `SunColor` with w 0.
 
-The game (`ClientGame.Shine.cs`): only the players' guns' draws ask, in first person, third person and on
-a rack on a wall, always on. Client-local diag to tune it: `exec <inst> shine [off|on]
-| strength <x> | power <broad> <tight> | facets 0|1 | material <slot> <shine> <metal>
-<tight> | reset`. Off draws exactly what it drew before (compared pixel for pixel against main's
-shaders, 2026-12-22); on, the rifle's pass costs 0.06 ms more GPU time (RTX 4090, 2560x1440,
+A game may ask for it on its players' guns alone, in first and third person. Off draws exactly what was
+drawn without it (compared pixel for pixel, 2026-12-22); on, a rifle's pass costs 0.06 ms more GPU time (RTX 4090, 2560x1440,
 0.13 to 0.19 ms); three other players' guns in view add 0.001 ms to theirs (2026-12-23).
 
 ### Characters in shade
@@ -770,7 +764,7 @@ shaders, 2026-12-22); on, the rifle's pass costs 0.06 ms more GPU time (RTX 4090
 In a room mostly in shadow, characters look flat and not grounded (seen in play, 2026-12-15).
 
 **Diagnosis** (2026-12-15, when the game still had toon shading), from matched shots of the same
-enemies in the sun and in a wall's shadow (`artifacts/shots/shadechar/before_*` on the branch),
+enemies in the sun and in a wall's shadow,
 most to least:
 
 1. **No form in shade.** The sun's light is its N.L times its shadow; in a cast shadow that is
@@ -840,8 +834,8 @@ most to least:
   overhangs a ledge (the floor below is far from the capsule), and characters don't receive it.
   To keep 32 enemies cheap the CPU marks for each capsule the screen tiles its reach can touch (a
   16 x 8 grid, a 64-bit mask a tile, `CapsuleShadows3D.MarkTiles`), and a pixel visits only its
-  tile's capsules. The game's capsules (`ClientGame.ShadeChar.cs`): each sole as it is drawn, heel to
-  tip (not our own in first person).
+  tile's capsules. The capsules are the game's: each sole as it is drawn, heel to
+  tip, does well (not one's own in first person).
 - **A level's gloss** (`Shapes3D.LevelGloss`, `lit3d`): lacquer on the walls below `LevelUpper`'s height. Along
   them one sees three plain colours (floor, level, above) more the flatter one looks, and banks of lamps as soft
   upright streaks (`lamp_gleam`). No picture is drawn again, so it costs next to nothing. Off without a strength.
@@ -856,10 +850,6 @@ but doubles up under the sun's shadow and is a flat sticker); screen-space conta
 trace: nothing in shade); a shade-only rim from the ambient (TF2's; the rim already reads,
 the form was what was missing); a depth prepass for real screen-space AO on characters (bigger:
 a new pass over every opaque draw, ~0.2-0.4 ms, for a softer and less controllable result).
-
-Switches, game diag (client-local, not saved; both on by default, `--diag` runs too):
-`exec <inst> shadeform [0|1] | strength|lift|warmth|reach <v> | reset` and `exec <inst>
-contactshadow [0|1] | strength|reach|lit <v> | fade <start> <end> | stats | reset`.
 
 ### No baked ambient occlusion
 

@@ -1,6 +1,6 @@
 # Moving through a screen with a gamepad
 
-`src/NoZ.Engine/UI/ElementTree.PadFocus.cs`. The engine's UI is driven by the mouse; this lets a pad drive any screen built with it, with no change to the screen itself. A game's use of it: `src/game/client/pad/README.md`.
+`src/NoZ.Engine/UI/ElementTree.PadFocus.cs`. The engine's UI is driven by the mouse; this lets a pad drive any screen built with it, with no change to the screen itself.
 
 ## Turning it on
 
