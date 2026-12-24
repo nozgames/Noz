@@ -16,7 +16,10 @@ AOT. C++ `bool` is a `byte` here.
 | `SteamNative.cs` | The 56 functions: start and stop (`SteamAPI_InitFlat`), manual dispatch, the seven interfaces (`SteamNetworkingSockets_SteamAPI_v013`, `SteamNetworkingUtils_SteamAPI_v004`, `SteamUser_v023`, `SteamFriends_v018`, `SteamMatchmaking_v009`, `SteamUtils_v011`, `SteamApps_v009`), sockets, relay, config values, friends, lobbies |
 | `SteamLayout.cs` | Each struct's size and offsets on Windows (pack 8) and on a Mac (pack 4), `Current` the one in use. `SteamNetConnectionStatusChangedCallback_t`, `CallbackMsg_t`, `LobbyCreated_t`, `LobbyDataUpdate_t`, `LobbyKicked_t` and `PersonaStateChange_t` differ |
 | `SteamApi.cs` | Starting (`Start`: the library, Steam, signed in, always relayed, the send rate, the connect time, the relay), why it is off (`OffKind`, `OffReason`), the callbacks each frame (`RunCallbacks`), the transports it hands them to, stopping (`Shutdown`); `StandIn`, a fake Steam in its place for tests and diagnostics |
+| `SteamGame.cs` | What every game does with it: whether to start (`Wanted`: `--steam on\|off`, no app id, an agent's run), `Start` where `steam_appid.txt` is, how it stands for a screen (`SteamState`), a log line a peer every 30 s (`LogPeers`) |
+| `SteamNames.cs` | Players' names as a game's fonts can draw them, typed, from Steam or off the wire |
 | `ISteamSocial.cs` | Friends, rich presence, lobbies, invites and the overlay as the game calls them, and the events that answer: an interface, so a stand-in can play Steam |
+| `FakeSteamSocial.cs` | That stand-in: friends, lobbies and invites made up, for a game's tests and an agent's pictures |
 | `SteamSocial.cs` | The same over Valve's library: its callbacks read into events, text as UTF-8 both ways without allocating |
 | `ISteamSockets.cs` | What the transport calls of Steam's sockets, an interface so the tests' fake Steam (`tests/NoZ.Engine.Tests/Steam/FakeSteam.cs`) can stand in |
 | `SteamTransport.cs` | The peer table (a SteamID to a connection handle), sending, receiving on a poll group, a connection's changes, the lost peers the server and client read (`TryGetLost`), closing a peer (`ClosePeer`) and closing in order (`Dispose`) |
@@ -52,9 +55,14 @@ is allocated in a frame; a log line when a connection changes is the only text.
 
 ## What a game adds
 
-`SteamApi.Start` with its own app id before the server and client, `RunCallbacks` a frame,
-`SteamApi.Listen` as one of the host's transports, `SteamApi.Connect` for a `steam:<number>` address,
-and Valve's library (`external/steamworks/redistributable_bin/`) copied beside the program.
+`SteamGame.Start(args, options, checkoutFile)` before the window, with its own app id in the options (0 while
+it has none; the engine knows none) and, in a development build, the name of a file only its checkout has, so
+that a run from there gets its `steam_appid.txt`. Each frame before the server `SteamApi.RunCallbacks`, its own
+friends' page, `SteamGame.LogPeers`. `SteamApi.Listen` as one of the host's transports, `SteamApi.Connect` for a
+`steam:<number>` address, `SteamApi.Shutdown` at quit, and Valve's library
+(`external/steamworks/redistributable_bin/`) copied beside the program. The words for a `SteamState` are the
+game's. What the friends of `FakeSteamSocial` say and open (`Person.Presence`, `SetLobby`) is in the game's own
+language, so the game writes it.
 
 ## Tests
 
@@ -65,6 +73,7 @@ and Valve's library (`external/steamworks/redistributable_bin/`) copied beside t
   reading the status callback in both layouts; every reason Steam is off (no library, a Git LFS
   pointer, a library that isn't Valve's, each `SteamAPI_InitFlat` result); `steam:` addresses;
   Valve's library has every function the binding calls (loaded and let go, Steam never started).
+- `SteamGameTests`: when it is started, from which folder, why it is off, names, the stand-in.
 - `SteamSocialTests`: the friends and lobby callbacks read in both layouts, text cut between
   characters, `Admit`'s refusals heard by the player.
 - `SteamTransportTests`: the transport against a fake Steam (`FakeSteam.cs`): accepting, refusing

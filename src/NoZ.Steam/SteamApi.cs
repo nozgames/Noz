@@ -20,7 +20,7 @@ public enum SteamOffKind
 {
     NotStarted,
     NoAppId,            // the game has none: there is nothing to start
-    Switch,             // --steam off, or an agent's run (the game decides: SteamSwitch)
+    Switch,             // --steam off, or an agent's run (SteamGame.Wanted)
     NoLibrary,          // Valve's library isn't there
     Incompatible,       // the library lacks a function or interface this binding calls
     NoSteamClient,      // Steam isn't running (InitFlat: k_ESteamAPIInitResult_NoSteamClient)
