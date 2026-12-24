@@ -1,0 +1,127 @@
+# Roles: the narrow groups of library sounds that tags are ranked in (`sounds check --role`, `info`). Read at every use: edit freely.
+#
+#   [name]           as --role takes it; its words in any order, or enough of them ("gunshot close")
+#   about = ...      one line
+#   path = <regex>   a sound belongs when its path in the library (lower case, _ as a space) has this ...
+#   not = <regex>    ... and not this
+#   kind = sfx       its kinds, with spaces between (sfx when not given)
+#   seconds = a b    its length
+#   loop = yes       made to run round: starts, ends and lengths are not judged
+#   notes = yes      steady notes are usual in it (voices, jingles): none is called chime-like
+#
+# Narrow groups work, wide ones don't: among "all gunshots" a dry pistol is thin and a distant cannon is roomy, and neither says anything.
+# `info` uses the first role here that has the sound. `sounds check --role "<words>"` with no role of that name searches the library for them.
+#
+# These go by common names. What your own library needs goes into the data folder's rules/roles.txt: a role of the same name there takes
+# the place of the one here, and those only here come after it. Look at `check` on sounds you know after a change.
+
+[suppressed gunshot]
+about = single shots through a suppressor
+path = (silenced|silencer|suppressed|muted).*(gun|pistol|rifle|shot)|(gun|pistol|rifle|shot).*(silenced|silencer|suppressed|muted)
+not = laser|foley|whoosh
+seconds = 0.1 4
+
+[distant gunshot]
+about = shots, cannons and blasts heard from far away
+path = (gun|rifle|pistol|cannon|explo|blast|bomb|mortar|artillery)[^\\]*(distan|\bfar\b|afar)
+not = laser|whoosh|loop
+seconds = 0.3 10
+
+[close gunshot]
+about = single shots of real guns, recorded near: pistols, rifles, shotguns
+path = gun ?shot|(rifle|pistol|revolver|shotgun|handgun|sniper)[^\\]*(shot|fire|blast)
+not = distan|\bfar\b|afar|tail|laser|sci-?fi|blaster|plasma|futur|energy|retro|8.?bit|reload|impact|ricochet|flyby|shell|silenc|suppres|muted|burst|auto|loop|cock|dry ?fire|handling|machine ?gun|foley
+seconds = 0.15 4
+
+[gun handling]
+about = reloads, magazines, bolts, triggers, holsters
+path = reload|magazine (in|out|insert|eject)|gun handling|dry ?(fire|trigger)|holster|(rifle|pistol|shotgun|revolver|gun)[^\\]*(cock|bolt|pump|slide)
+not = loop|gun ?shot|sci-?fi|futur|laser|8.?bit
+seconds = 0.05 3
+
+[footstep]
+about = single steps on any ground
+path = foot ?steps?|\bsteps?\b
+not = loop|sequence|robot|mech|door|8.?bit|retro
+seconds = 0.03 1.3
+
+[ui click]
+about = buttons, hovers, selects, toggles: the short sounds of a menu
+path = \b(clicks?|hover|selects?|buttons?|toggle|tick|tap)\b
+not = gun|rifle|pistol|loop|machine|foley|camera|water|magic|voice|impact
+seconds = 0.02 0.8
+
+[ui notification]
+about = the longer sounds of a menu that say something: alerts, confirmations, rewards, chimes
+path = notif|\bchimes?\b|\balert|success|confirm|reward|level ?up|\bjingle|achievement
+not = loop|church|door|horn|foley|voice|8.?bit|retro
+seconds = 0.2 5
+notes = yes
+
+[pickup]
+about = coins, items and loot taken
+path = \bcoins?\b|pick ?ups?\b|\bloot|\bcollects?\b|\bgems?\b
+not = loop|foley
+seconds = 0.05 3
+
+[whoosh]
+about = swings, swishes and passes through the air, nothing hit
+path = whoosh|swoosh|\bswish|\bswings?\b|\bswipe
+not = loop|hit|impact|explo|magic|spell|\bdoor|ui\b|button|menu|transition|cinematic|8.?bit|retro|underwater
+seconds = 0.05 2
+
+[explosion]
+about = explosions near the listener
+path = explo[sd]|detonat|grenade
+not = loop|magic|spell|distan|\bfar\b|afar|shotgun|laser|retro|8.?bit|voice|\bui\b|foley|launch|whoosh|debris|reload
+seconds = 0.4 10
+
+[impact]
+about = one thing hitting another: bodies, wood, metal, stone
+path = \b(impacts?|hits?|punch|punches|thud|smash|slam|bang)\b
+not = loop|\bui\b|explo|magic|spell|whoosh|swoosh|swing|laser|sci-?fi|orchestra|cinematic|drum|gun|voice|8.?bit|retro|button|menu|music
+seconds = 0.05 2.5
+
+[door]
+about = doors, gates and chests opening and closing
+path = \b(doors?|gates?|portcullis|chest open|chest close)\b
+not = loop|bell|sci-?fi|futur|spaceship|car door|elevator|ui\b
+seconds = 0.1 5
+
+[magic loop]
+about = spells and portals that run on
+path = (magic|spell|portal|energy|arcane|aura)[^\\]*\bloop|\bloops?\b.*(magic|spell|portal|arcane|aura)
+not = music|bpm
+kind = sfx ambience
+seconds = 1.5 60
+loop = yes
+
+[loop]
+about = hums, drones, machines, fire, wind: what runs on without events
+path = \bloop|looping|\bhum\b|\bdrones?\b
+not = music|bpm|footstep|drum|voice|foley|gun
+kind = sfx ambience
+seconds = 1.5 60
+loop = yes
+
+[magic cast]
+about = spells let go, portals, shimmers and surges of magic
+path = \bmagic|spells?\b|\bportal|\bcasts?\b|teleport
+not = loop|ambien|\bui\b|\bhum\b|music|voice|8.?bit|retro|\bhit\b
+seconds = 0.3 6
+
+[grunt]
+about = people hurt, straining, dying: no words
+path = grunt|\bpain|\bhurt|\bdeath|\bdie\b|\bdying|scream|effort
+not = loop|creature|monster|goblin|\borc|zombie|beast|animal|dragon|alien
+kind = vocal
+seconds = 0.1 4
+notes = yes
+
+[creature]
+about = monsters and beasts: growls, roars, cries
+path = creature|monster|goblin|\borc|zombie|beast|wolf|growl|roar|dragon|golem|troll|demon
+not = loop|foot|ambien|music|foley|voice over
+kind = vocal
+seconds = 0.15 5
+notes = yes

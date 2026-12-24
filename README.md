@@ -26,9 +26,9 @@ winget install Microsoft.DotNet.SDK.11
 - `assets/` - `engine/`, `graphics3d/` (each `.hlsl` with a hand-written `.metal` twin) and `editor/`, the
   editor's own. A game imports the first two.
 - `tests/` - a project for each one tested, a folder for each feature
-- `docs/`, `tools/`
-  - `tools/design` a design site for a game and its agents' tools: a program of its own, in no solution and
-    built by neither the engine nor a game ([README](tools/design/README.md))
+- `docs/`, `tools/` (scripts, and two programs of their own, in no solution and built by neither the engine nor a game)
+  - `tools/design` a design site for a game and its agents' tools ([README](tools/design/README.md))
+  - `tools/sound` finds, judges and exports sounds from a library on your PC; Python ([README](tools/sound/README.md))
 
 Inside a project a folder is a feature, in PascalCase; a new project is only for something that ships or
 is built apart. Namespaces don't follow the folders. A package's version is in `Directory.Packages.props`.

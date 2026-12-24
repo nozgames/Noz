@@ -1,0 +1,71 @@
+# Queries a game developer or an agent would type. `python -m queries` prints the top 5 of each (README, "Checking the search").
+heavy wooden door slam
+goblin death
+UI confirm
+magic heal
+bow release
+footsteps gravel
+sword unsheathe
+sword hit metal shield
+coin pickup
+treasure chest open
+fireball cast
+big explosion distant
+shotgun reload
+zombie groan
+dungeon ambience loop
+rain on window
+victory fanfare
+error buzz
+level up
+glass bottle break
+horse gallop
+wolf howl
+drink potion
+torch fire crackling loop
+male pain grunt
+page turn
+robot servo movement
+punch body impact
+spaceship engine hum
+arrow hit wood
+
+# More of the same, not looked at while rules and vocabulary are tuned on the ones above
+slime squish jump
+laser gun charge up
+ghost whisper
+car engine start
+open inventory
+wrong answer
+crowd cheering
+slow heartbeat
+chain rattle
+trap trigger
+boss battle music
+shield block
+lock picking
+pickaxe on rock
+low health warning
+teleport in
+ice shatter
+running on snow
+female breathing exhausted
+elevator ding
+
+# How a sound sounds, not what it is called (compare.py looks for this line)
+dull wet thud
+short bright metallic ping
+low rumble that slowly fades away
+sharp dry snap
+deep menacing growl
+airy whoosh passing by fast
+sparkling shimmer rising in pitch
+gritty stone scraping on stone
+hollow wooden knock
+thick liquid bubbling
+tiny soft click
+harsh distorted electric buzz
+cheerful little melody for a reward
+something heavy crashing down with debris
+creepy high pitched screech
+rusty hinge squeaking slowly

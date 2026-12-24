@@ -1,0 +1,16 @@
+# What `sounds check` asks the audio model of a sound in a role: is it more like the one sentence or the other? Only a hint, shown as a rank.
+#
+#   [words]                      a role with one of these in its name (a regex: gun|shot); the first section that fits is used
+#   name = sentence | sentence   what it is, against what it must not be: plain and concrete, of one kind of sound
+#
+# Your own go into the data folder's rules/pairs.txt; its sections are looked at first.
+
+[gun|shot]
+echoing = A gunshot in a large empty hall with a lot of echo | A gunshot outdoors, dry, with no echo
+big rather than small = A shot from a heavy rifle | A shot from a small pistol
+synthesized = A synthesized gunshot from a video game | A real recording of a gunshot
+
+[.*]
+echoing = A sound in a large empty hall with a lot of echo | A dry sound with no echo
+metallic = A metallic sound | A wooden sound
+synthesized = A synthesized sound from a video game | A real recording

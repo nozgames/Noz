@@ -1,0 +1,170 @@
+# What else a searched word may be called: <word>: <other words or phrases, comma separated>
+# One way: searching the left word also tries the right ones, which count less than the word itself.
+# Word endings are handled by the search (door, doors). A phrase is fine on the right. Read at every search: no re-index.
+# What your own library calls things goes into the data folder's rules/vocabulary.txt, written the same way: both are read.
+
+# Actions
+slam: shut, bang, close
+close: shut, slam
+open: opening, unlock
+break: smash, shatter, crack, destroy, snap
+smash: break, shatter, crash, destroy
+explosion: explode, blast, boom, detonation
+explode: explosion, blast, boom
+hit: impact, strike, punch, smack, damage
+impact: hit, strike, thud, slam
+swing: whoosh, swoosh, swish, slash
+whoosh: swoosh, swish, swing, pass by
+throw: toss, whoosh
+drop: fall, land, bounce
+fall: drop
+land: landing
+jump: leap, hop
+equip: draw, unsheathe, wield
+unsheathe: draw, unsheath, equip
+draw: unsheathe, unsheath, pull
+release: shoot, shot, fire, loose
+shoot: shot, fire, gunshot
+shot: shoot, fire, gunshot
+fire: flame, burn
+reload: magazine, clip, cocking
+pickup: pick up, collect, grab, loot, take
+pick: collect, grab
+collect: pickup, pick up, grab
+craft: crafting, forge, build
+eat: eating, chew, bite, munch
+drink: drinking, gulp, potion
+walk: walking, footstep, step
+run: running, sprint, footstep
+
+# People and creatures
+death: die, dying, dead, killed, defeated
+die: death, dying, dead
+hurt: pain, damage, injured
+pain: hurt, injured, scream
+grunt: effort, exertion, strain
+scream: shriek, yell, shout
+attack: strike, battle cry
+goblin: imp, gremlin, gnome
+orc: ogre, troll, brute
+troll: ogre, orc, giant
+monster: creature, beast
+creature: monster, beast
+wolf: dog, hound, beast
+horse: hoof, gallop, neigh
+gallop: hoof, trot
+groan: moan, growl, pain
+moan: groan
+howl: howling, coyote
+male: man, men
+female: woman, women, girl
+growl: snarl, roar
+roar: growl, bellow
+laugh: laughter, giggle, chuckle, cackle
+
+# Weapons and things
+bow: arrow, crossbow, bowstring
+arrow: bow, crossbow
+sword: blade, knife, weapon
+gun: pistol, rifle, shotgun, weapon
+pistol: handgun, gun, revolver
+coin: coins, gold, money
+gold: coin, money, treasure
+chest: treasure chest, lockbox, crate
+key: keys, unlock
+lock: unlock, latch
+armor: armour, chainmail, plate
+shield: block, parry
+block: shield, parry, defend
+paper: page, parchment, scroll
+book: page, tome
+potion: bottle, vial, flask, elixir, drink
+rock: stone, boulder
+stone: rock, boulder, concrete
+gravel: pebbles, dirt, rocky, stones
+wooden: wood, timber
+metal: metallic, steel, iron
+glass: bottle, crystal
+gate: portcullis, door
+footstep: fs, foot step, steps, walk
+footsteps: fs, foot step, steps, walk
+ding: bell, chime, ping
+bell: chime, ding, gong
+chime: bell, ding
+pickaxe: mining, mine, chisel
+mining: mine, pickaxe, dig
+trap: spike, snare
+squish: squelch, splat, goo, slimy
+shatter: break, smash, burst, crack
+slime: goo, ooze, slimy, blob
+laser: blaster, plasma, energy weapon
+
+# Magic
+magic: spell, magical, arcane
+spell: magic, cast
+cast: spell, launch, shoot, projectile
+heal: healing, cure, restore, regenerate, health
+healing: heal, cure, restore, health
+buff: power up, boost, enchant
+debuff: curse, weaken, hex
+teleport: warp, portal, blink
+portal: teleport, gateway, warp
+summon: conjure, spawn
+fireball: fire spell, fire projectile, fire magic
+ice: frost, freeze, frozen
+freeze: ice, frost, frozen
+lightning: electric, thunder, zap
+electric: electricity, lightning, zap, shock
+poison: toxic, venom, acid
+
+# Interface and game states
+ui: interface, menu, button, hud
+menu: ui, interface
+button: click, ui, press
+click: button, tap, press
+confirm: accept, select, positive, success, ok
+cancel: back, decline, negative, deny
+error: negative, denied, fail, wrong, invalid
+hover: rollover, highlight, focus
+notification: alert, notify, message, popup
+victory: win, success, fanfare, triumph
+win: victory, success
+defeat: lose, fail, game over
+lose: defeat, fail, game over
+fail: failure, lose, error, negative
+level: levelup
+levelup: level up
+quest: mission, task
+reward: bonus, loot, prize
+countdown: timer, tick
+alarm: alert, siren, warning
+
+# Places and weather
+ambience: ambient, atmosphere, ambiance, background
+ambient: ambience, atmosphere, ambiance
+dungeon: cave, crypt, catacomb
+cave: cavern, dungeon
+forest: woods, jungle, birds
+wind: breeze, gust, windy
+rain: storm, rainfall
+thunder: storm, lightning
+fireplace: campfire, fire crackling
+campfire: fireplace, fire crackling, bonfire
+water: splash, liquid
+splash: water, dive
+crowd: audience, people
+engine: motor
+
+# How
+big: large, huge, massive, giant, heavy
+large: big, huge, massive, giant
+small: little, tiny, light
+heavy: big, large, strong
+light: small, soft, weak
+distant: far, distance, faraway
+far: distant, distance
+loud: heavy, strong
+soft: light, gentle, quiet
+fast: quick, rapid
+slow: slowly
+loop: seamless, looping, looped
