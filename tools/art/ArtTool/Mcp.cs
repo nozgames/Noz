@@ -19,6 +19,12 @@ public static class Mcp
     {
         using var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
         using var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
+        Serve(input, output, root, from);
+        return 0;
+    }
+
+    public static void Serve(TextReader input, TextWriter output, string root, string from)
+    {
         while (input.ReadLine() is { } line)
         {
             if (line.Length == 0) continue;
@@ -35,7 +41,6 @@ public static class Mcp
             catch (Exception e) { answer = Error(id, -32603, e.Message); }
             output.WriteLine(answer.ToJsonString());
         }
-        return 0;
     }
 
     private static JsonObject Error(JsonNode? id, int code, string message) =>
@@ -51,7 +56,7 @@ public static class Mcp
                     ["protocolVersion"] = (string?)values?["protocolVersion"] ?? Version,
                     ["capabilities"] = new JsonObject { ["tools"] = new JsonObject() },
                     ["serverInfo"] = new JsonObject { ["name"] = "art", ["version"] = "1" },
-                    ["instructions"] = "Look at, check, compare and edit this game's .mesh files as the game draws them, without an import or an editor.",
+                    ["instructions"] = "Look at, check, compare and edit this game's .mesh files as the game draws them, without an import or an editor. Begin a work with `brief`; `guide` says which call to use when.",
                 };
             case "ping": return [];
             case "tools/list":

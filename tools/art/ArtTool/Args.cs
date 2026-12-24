@@ -32,6 +32,10 @@ public sealed class Args(JsonObject values, string from)
         var one => One(one).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
     };
 
+    // Entries that have commas of their own: a list's, or one text with `;` or a new line between them.
+    public string[] Lines(string name) =>
+        [.. (values[name] is JsonArray list ? list.Select(One) : [Text(name) ?? ""]).SelectMany(t => t.Split([';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))];
+
     public float? Number(string name)
     {
         if (Text(name) is not { Length: > 0 } text) return null;

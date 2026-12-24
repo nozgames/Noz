@@ -21,7 +21,7 @@ public static class Edit
         + "<what> is as in look's `close`; `points` before places picks vertices; `last` is what the step before left; both=on also does the other side of x=0.",
         [
             new("mesh", ParamKind.Text, "the mesh, by name or file", Main: true, Needed: true),
-            new("do", ParamKind.List, "the steps in their order, one a string: \"extrude lid by=0.02\", \"scale last by=0.9\""),
+            new("do", ParamKind.List, "the steps in their order, one a string (or with `;` between them): \"extrude lid by=0.02\", \"scale last by=0.9\""),
             new("undo", ParamKind.Text, "before the steps, take back this many edit calls (1), or `all`"),
             new("save", ParamKind.Flag, "write it to its file at once"),
             new("picture", ParamKind.Flag, "false: words only"),
@@ -49,7 +49,7 @@ public static class Edit
         if (revision != null) throw new ArtException("edit changes the mesh as it is now: leave @ away. `compare` shows what a revision had");
         var name = Path.GetFileNameWithoutExtension(path);
         var draft = studio.Drafts.Of(path);
-        var steps = args.List("do");
+        var steps = args.Lines("do");
         var undo = args.Text("undo") ?? "";
         var text = new StringBuilder();
         if (undo.Length > 0)
@@ -160,6 +160,8 @@ public static class Edit
         (start.RedirectStandardInput, start.RedirectStandardOutput, start.RedirectStandardError) = (true, true, true);
         var clock = Stopwatch.StartNew();
         using var process = Process.Start(start) ?? throw new ArtException("the importer does not start");
+        try { process.PriorityClass = ProcessPriorityClass.BelowNormal; }        // others work here too
+        catch (InvalidOperationException) { }
         process.StandardInput.Close();
         var error = process.StandardError.ReadToEndAsync();
         var output = process.StandardOutput.ReadToEnd() + "\n" + error.Result;

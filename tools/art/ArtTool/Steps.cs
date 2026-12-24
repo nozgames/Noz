@@ -699,6 +699,7 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette)
             }
         }
         var made = new List<int>();
+        var holes = 0;
         foreach (var start in starts)
         {
             var (loop, of, at) = (new List<int>(), -1, start);
@@ -715,6 +716,7 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette)
                 if (loop.IndexOf(at) is >= 0 and var from) { loop.RemoveRange(0, from); closed = true; break; }
             }
             if (!closed || loop.Count < 3) continue;
+            holes++;
             var tone = edit.CornerTones(of).Average();
             var points = loop.Select(edit.Position).ToArray();
             var normal = Enumerable.Range(0, points.Length).Aggregate(Vector3.Zero, (n, i) => n + Vector3.Cross(points[i] - points[0], points[(i + 1) % points.Length] - points[0]));
@@ -727,7 +729,7 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette)
             for (var i = 0; i < loop.Count; i++) made.Add(edit.AddFace(of, [loop[i], loop[(i + 1) % loop.Count], centre], [MeshFile.RoundTone(tone), MeshFile.RoundTone(tone), MeshFile.RoundTone(tone)]));
         }
         if (made.Count == 0) throw new ArtException($"`{words.Text}`: these faces border no hole that has a closed rim");
-        Commit(edit, made, $"{Of(made.Count, "faces")} made to close the hole");
+        Commit(edit, made, $"{Of(made.Count, "faces")} made to close {(holes == 1 ? "a hole" : $"{holes} holes")}");
     }
 
     private void Weld(Words words)

@@ -227,6 +227,28 @@ public static class Faults
         return (area.Length() * 0.5f, middle / count);
     }
 
+    // From where most of these faces is seen (towards the eye), from below only when no other side shows
+    // half as much; zero: from nowhere.
+    public static Vector3 BestSide(IReadOnlyList<Surface> surfaces, bool[] which)
+    {
+        var (positions, corners, faces) = (new List<Vector3>(), new List<int>(), new List<int>());
+        foreach (var surface in surfaces)
+        {
+            var first = positions.Count;
+            foreach (ref readonly var v in surface.Vertices.AsSpan()) positions.Add(v.Position);
+            foreach (var i in surface.Indices) corners.Add(first + (int)i);
+            for (var t = 0; t < surface.Indices.Length / 3; t++) faces.Add(surface.Faces is { } own && own[t] >= 0 && which[own[t]] ? 1 : 0);
+        }
+        var backs = new MeshBacks([.. positions], [.. corners], [.. faces]);
+        var seen = new float[MeshBacks.Views.Length];
+        Parallel.For(0, seen.Length, Half, v =>
+        {
+            if (backs.Draw(MeshBacks.Views[v], 400) is { } picture) seen[v] = picture.Face.Count(f => f == 1) * (MeshBacks.Views[v].Y < -0.1f ? 0.5f : 1f);
+        });
+        var best = Array.IndexOf(seen, seen.Max());
+        return seen[best] > 0 ? MeshBacks.Views[best] : Vector3.Zero;
+    }
+
     // Whether any of these faces can be seen from outside.
     public static bool Seen(Model model, bool[] which)
     {

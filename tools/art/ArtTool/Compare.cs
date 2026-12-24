@@ -79,8 +79,8 @@ public static class Compare
         return stage.Rows();
     }
 
-    // What changed in magenta, from the first view, and close, from the side the changed faces look
-    // to, when it is a small part of the whole.
+    // What changed in magenta, from the first view, and close, from the side that shows most of it, when
+    // it is a small part of the whole.
     private static void Changes(Stage stage, Lane old, Lane now, bool[] faces, bool close)
     {
         Vector3[] whole = [.. old.Points, .. now.Points];
@@ -90,7 +90,7 @@ public static class Compare
         if (close) return;
 
         var surface = now.Moments[0].Surfaces[0];
-        var (all, some, outward) = (Box.Empty, Box.Empty, Vector3.Zero);
+        var (all, some) = (Box.Empty, Box.Empty);
         foreach (var p in whole) all = all.With(p);
         var points = new List<Vector3>();
         for (var t = 0; t < surface.Faces!.Length; t++)
@@ -100,14 +100,14 @@ public static class Compare
             {
                 ref readonly var v = ref surface.Vertices[surface.Indices[t * 3 + k]];
                 some = some.With(v.Position);
-                outward += v.Normal;
                 points.Add(v.Position);
             }
         }
         if (some.IsEmpty || some.Size.Length() > all.Size.Length() * 0.45f) return;
-        outward = outward.LengthSquared() > 1e-6f ? Vector3.Normalize(outward) : Vector3.UnitZ;
+        var outward = Faults.BestSide(now.Moments[0].Surfaces, faces);
+        if (outward == Vector3.Zero) return;
         const float Degrees = 180f / MathF.PI;
-        var view = new View("close", MathF.Atan2(outward.X, outward.Z) * Degrees - now.Yaw - 20f, Math.Clamp(MathF.Asin(outward.Y) * Degrees + 10f, -80f, 80f));
+        var view = new View("close", MathF.Atan2(outward.X, outward.Z) * Degrees - now.Yaw, Math.Clamp(MathF.Asin(Math.Clamp(outward.Y, -1f, 1f)) * Degrees, -80f, 80f));
         aspect = 0f;
         camera = Viewpoint.Fit(points, view, now.Yaw, ref aspect);
         camera = camera with { Distance = MathF.Max(camera.Distance * 1.5f, all.Size.Length() * 0.15f) };

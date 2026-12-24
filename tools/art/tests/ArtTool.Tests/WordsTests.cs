@@ -116,6 +116,34 @@ public sealed class WordsTests
     }
 
     [Fact]
+    public void Steps_keep_their_commas_however_they_are_given()
+    {
+        string[] steps = ["move lid by=0,0.1,0", "flip lid"];
+        Assert.Equal(steps, new Args(new JsonObject { ["do"] = new JsonArray(steps[0], steps[1]) }, "").Lines("do"));
+        Assert.Equal(steps, new Args(new JsonObject { ["do"] = $"{steps[0]}; {steps[1]}" }, "").Lines("do"));
+        Assert.Equal(steps, new Args(Args.FromWords(Calls.Find("edit"), ["box", $"do={steps[0]}", $"do={steps[1]}"]), "").Lines("do"));
+    }
+
+    [Fact]
+    public void An_mcp_client_gets_every_call_with_its_entries()
+    {
+        var output = new StringWriter { NewLine = "\n" };
+        Mcp.Serve(new StringReader("""
+            {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}
+            {"jsonrpc":"2.0","method":"notifications/initialized"}
+            {"jsonrpc":"2.0","id":"b","method":"tools/list"}
+            {"jsonrpc":"2.0","id":3,"method":"no/such"}
+            """), output, "", "");
+        var answers = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => JsonNode.Parse(l)!).ToArray();
+        Assert.Equal(3, answers.Length);
+        Assert.Equal("2025-06-18", (string?)answers[0]["result"]!["protocolVersion"]);
+        var tools = answers[1]["result"]!["tools"]!.AsArray();
+        Assert.Equal(Calls.All.Select(c => c.Name), tools.Select(t => (string)t!["name"]!));
+        Assert.Equal("array", (string?)tools.First(t => (string?)t!["name"] == "edit")!["inputSchema"]!["properties"]!["do"]!["type"]);
+        Assert.NotNull(answers[2]["error"]);
+    }
+
+    [Fact]
     public void Every_call_is_in_the_guide()
     {
         foreach (var call in Calls.All.Where(c => c.Name != "guide")) Assert.True(Calls.Guide.Contains($"`{call.Name} ") || Calls.Guide.Contains($"`{call.Name}`"), call.Name);
