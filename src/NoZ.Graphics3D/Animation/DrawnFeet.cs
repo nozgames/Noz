@@ -26,7 +26,7 @@
 //  weights, a gait and its phase, the kind of body), kept by value and never read here but for Differs.
 //
 //  The worst Keep contacts and pops are kept, with totals. `footslide on|off|reset|only <entity>|all`
-//  (TryCommand). Turning it on allocates its tables once; nothing allocates per frame.
+//  (TryCommand). Turning it on allocates its tables once, off it has none; nothing allocates per frame.
 //
 
 using System.Numerics;
@@ -162,7 +162,7 @@ public static class DrawnFeet<TDoing> where TDoing : struct, IDrawnDoing<TDoing>
     }
 
     public const int TraceRows = 1200;
-    public static readonly TraceRow[] Trace = new TraceRow[TraceRows];
+    public static TraceRow[] Trace { get; private set; } = [];
     public static int TraceCount;
     private static TraceRow _row;
     private static float _turned, _bodySpeed;
@@ -182,12 +182,12 @@ public static class DrawnFeet<TDoing> where TDoing : struct, IDrawnDoing<TDoing>
     private static EntityState[] _states = [];
     private static Quaternion[][] _turns = [];          // per entity, per joint: its last turn against its parent
     private static float[][] _usual = [];               // per entity, per joint: its usual turn rate (degrees a second)
-    public static readonly Contact[] Worst = new Contact[Keep];
-    public static readonly Pop[] Pops = new Pop[Keep];
+    public static Contact[] Worst { get; private set; } = [];
+    public static Pop[] Pops { get; private set; } = [];
     public static int WorstCount, PopCount;
     public static long Contacts, Over2, Over5, Feet, Frames, PopsSeen;
     public static float SlideSum;
-    public static Contact[] Recent = [];                // every contact (RecentRows, a ring), for per-phase tables
+    public static Contact[] Recent { get; private set; } = [];                // every contact (RecentRows, a ring), for per-phase tables
     public static long RecentCount;
 
     public static void Enable(bool on)
@@ -200,6 +200,9 @@ public static class DrawnFeet<TDoing> where TDoing : struct, IDrawnDoing<TDoing>
             _history = new Sample[DrawnFeet.Entities * MaxFeet * History];
             _historyCount = new int[DrawnFeet.Entities * MaxFeet];
             Recent = new Contact[RecentRows];
+            Worst = new Contact[Keep];
+            Pops = new Pop[Keep];
+            Trace = new TraceRow[TraceRows];
             for (var e = 0; e < DrawnFeet.Entities; e++)
             {
                 _turns[e] = new Quaternion[SkinnedMesh.MaxJoints];
@@ -212,11 +215,11 @@ public static class DrawnFeet<TDoing> where TDoing : struct, IDrawnDoing<TDoing>
 
     public static void Reset()
     {
-        if (_states.Length > 0) Array.Clear(_states);
-        if (_historyCount.Length > 0) Array.Clear(_historyCount);
+        Array.Clear(_states);
+        Array.Clear(_historyCount);
         Array.Clear(Worst);
         Array.Clear(Pops);
-        if (Recent.Length > 0) Array.Clear(Recent);
+        Array.Clear(Recent);
         RecentCount = 0;
         WorstCount = PopCount = 0;
         Contacts = Over2 = Over5 = Feet = Frames = PopsSeen = 0;
@@ -428,7 +431,7 @@ public static class DrawnFeet<TDoing> where TDoing : struct, IDrawnDoing<TDoing>
             Entity = entity, Foot = foot, DownMs = f.DownMs, UpMs = nowMs, Slide = f.Slide, Path = f.Path, Peak = f.Peak,
             Low = f.Low, High = f.High, Body = Vector2.Distance(new Vector2(body.X, body.Z), new Vector2(f.BodyStart.X, f.BodyStart.Z)), Turn = f.Turn, AtDown = f.AtDown, AtPeak = f.AtPeak,
         };
-        if (Recent.Length > 0) Recent[RecentCount++ % RecentRows] = c;
+        Recent[RecentCount++ % RecentRows] = c;
         // Kept worst first.
         var at = WorstCount;
         while (at > 0 && Worst[at - 1].Slide < c.Slide) at--;

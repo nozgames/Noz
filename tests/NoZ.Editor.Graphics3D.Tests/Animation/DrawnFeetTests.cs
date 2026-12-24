@@ -177,6 +177,24 @@ public class DrawnFeetTests
         Meter.Enable(false);
     }
 
+    private struct Unused : IDrawnDoing<Unused>
+    {
+        public readonly bool Differs(in Unused other) => false;
+    }
+
+    // A game that never turns it on pays nothing for it, in any frame.
+    [Fact]
+    public void OffItHasNoTables()
+    {
+        var mesh = Leg();
+        DrawnFeet<Unused>.Note(new DrawnBody(1, mesh, -Vector3.UnitZ, Height), [], Matrix4x4.Identity, World(mesh), 1000, default);
+        DrawnFeet<Unused>.Reset();
+        Assert.Empty(DrawnFeet<Unused>.Trace);
+        Assert.Empty(DrawnFeet<Unused>.Worst);
+        Assert.Empty(DrawnFeet<Unused>.Pops);
+        Assert.Empty(DrawnFeet<Unused>.Recent);
+    }
+
     [Fact]
     public void TheCommandIsItsOwnAlone()
     {
