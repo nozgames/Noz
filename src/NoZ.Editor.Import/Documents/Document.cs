@@ -178,6 +178,7 @@ public abstract class Document : IDisposable, IChangeHandler
     {
         if (CanSave)
         {
+            if (MergesOutsideChanges) TakeUnseenChange();
             using var stream = new MemoryStream();
             Save(stream);
             var bytes = stream.ToArray();
@@ -207,14 +208,18 @@ public abstract class Document : IDisposable, IChangeHandler
     //                      keeps the other version beside the file (OutsideFile)
     //    a save            looks at the file first, for a change no reload has brought yet
     //
-    // A type that puts the two together does all of that itself (MergesOutsideChanges).
+    // A type that puts the two together does all of that itself (MergesOutsideChanges:
+    // MergedDocument, MeshDocument).
 
     protected readonly record struct FileMemory(long Length, DateTime Written, byte[]? Hash);
 
     // Null: not known. Kept by a type that merges, to go back to it when the file couldn't be taken in.
     protected FileMemory? KnownFile { get; set; }
 
-    protected virtual bool MergesOutsideChanges => false;
+    protected internal virtual bool MergesOutsideChanges => false;
+
+    // Such a type's, before a save: a change of the file no reload has brought yet.
+    protected virtual void TakeUnseenChange() { }
 
     private static FileMemory Stamp(string path)
     {

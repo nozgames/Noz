@@ -628,7 +628,8 @@ the game's: the engine has no limits.
 Open a `.vfx3d` in the NoZ editor (double-click it, or New > Vfx3D). It works like Unity's
 Particle System inspector, and **the text stays the only state**: every change rewrites only
 the lines it is about, so comments, blank lines, the order of lines and lines the editor can't
-read stay as they were, and a hand-written file stays hand-written.
+read stay as they were, and a hand-written file stays hand-written. A file another program writes
+while it is edited here is put together with the edits, setting by setting (`Vfx3DMerge`).
 
 - **Stack** (left): the effect, then each emitter followed by Main and the modules it uses, in
   Unity's order; sub-emitters sit under their parent with their trigger (Birth, Death). The

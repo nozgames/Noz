@@ -354,6 +354,47 @@ public static class Vfx3DTextEdit
         return text.Insert(position, line);
     }
 
+    // ---- a whole file ----
+
+    // What an entry says, whatever its spacing and comments; and as one line.
+    internal static string Says(Vfx3DEntry e) => Signature(e);
+    internal static string Line(Vfx3DEntry e) => e.Name + OneLine(e);
+
+    // The text made to say `wanted`, changing only what differs (Vfx3DMerge puts two edits together
+    // with it). From the last to the first, so what stands before stays where it is.
+    internal static string Rewrite(string text, List<Vfx3DEntry> wanted, string nl)
+    {
+        static string Key(Vfx3DEntry e) => e.Name.ToLowerInvariant() + (Is(e.Name, "emitter") && e.Values.Count > 0 ? " " + e.Values[0].Text : "");
+        var keys = wanted.Select(Key).ToList();
+        var have = Parse(text);
+        var next = keys.Count;
+        for (var i = have.Count - 1; i >= 0; i--)
+        {
+            // Not wanted, there twice, or out of order (written anew where it goes).
+            var at = keys.LastIndexOf(Key(have[i]));
+            if (at < 0 || at >= next) text = Remove(text, [i], comments: Is(have[i].Name, "emitter"));
+            else next = at;
+        }
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            have = Parse(text);
+            if (i < have.Count && Key(have[i]) == keys[i])
+            {
+                text = Reconcile(text, [i], FragmentOf(wanted[i]));
+                continue;
+            }
+            var emitter = Is(wanted[i].Name, "emitter");
+            var line = Render(wanted[i], "", IndentUnit(text), nl, emitter ? 0 : MaxLine);
+            if (i == 0) text = text.Insert(have.Count > 0 ? LineStart(text, have[0].Start) : text.Length, line + nl + (emitter ? nl : ""));
+            else
+            {
+                var at = AfterLine(text, have[i - 1].End);
+                text = text.Insert(at, (at > 0 && text[at - 1] != '\n' ? nl : "") + (emitter ? nl : "") + line + nl);
+            }
+        }
+        return text;
+    }
+
     // ---- finding things ----
 
     public static List<Vfx3DEntry> Parse(string text) => Vfx3DText.Parse(text, []);

@@ -26,6 +26,7 @@ internal sealed partial class Vfx3DEditor
     private readonly int[] _lineRows = new int[UI.MaxTextRows];
     private readonly HashSet<int> _errorLines = [];
     private int _lineCount;
+    private int _typedRevision = -1;        // Document.TextRevision the focused pane's own text is of
 
     private static readonly TextInputStyle TextPaneStyle = EditorStyle.TextArea with
     {
@@ -114,8 +115,12 @@ internal sealed partial class Vfx3DEditor
                 using (UI.BeginColumn(new ContainerStyle { Height = Size.Fit }))
                     for (var i = 0; i < lines; i++)
                         UI.Container(WidgetId.None, new ContainerStyle { Height = Rows(i) * lineHeight, Background = _errorLines.Contains(i + 1) ? ErrorBand : Color.Transparent });
+                // Changed by something else while it is typed in (a save that took in a change from
+                // outside): the pane's own text would write over it.
+                if (_typedRevision != Document.TextRevision && ElementTree.IsHot(WidgetIds.TextBox)) UI.SetWidgetText(WidgetIds.TextBox, shown);
                 var typed = UI.TextInput(WidgetIds.TextBox, shown, TextPaneStyle, multiLine: true);
                 if (typed != shown && Document.Typed(typed, Time.TotalTime)) FixChoice();
+                _typedRevision = Document.TextRevision;
             }
         }
     }

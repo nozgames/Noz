@@ -1360,10 +1360,10 @@ public static class Project
             {
                 var name = MakeCanonicalName(path);
                 var doc = Find(def.Type, name);
-                // Not its own save; one imported in the background is read again by its editor, and
-                // here only has its unsaved edits looked after.
+                // Not its own save; one imported in the background that doesn't merge has only its
+                // unsaved edits looked after.
                 if (doc is { Loaded: true } && !(doc.SilentExport && doc.IsFileAsKnown()) &&
-                    (doc.IsModified || doc is not IBackgroundImportDocument { BackgroundImportEnabled: true }))
+                    (doc.IsModified || doc.MergesOutsideChanges || doc is not IBackgroundImportDocument { BackgroundImportEnabled: true }))
                 {
                     try { doc.ReloadFromDisk(); }
                     catch (Exception error)

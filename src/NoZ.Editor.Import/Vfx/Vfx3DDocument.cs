@@ -6,7 +6,8 @@
 //  Vfx3DTextEdit, which rewrites only the lines an edit is about, and the document re-reads it:
 //  Parsed is what the text says now (as much as reads, when it has errors) for the inspector,
 //  Source the last version without errors for the preview. Undo keeps the text; Save writes it
-//  as it is. Export bakes the file on disk into a Vfx3D asset.
+//  as it is. Export bakes the file on disk into a Vfx3D asset. The file changed by another
+//  program while it is edited here is put together with the edits (MergedDocument, Vfx3DMerge).
 //
 
 using System.Numerics;
@@ -14,7 +15,7 @@ using System.Text;
 
 namespace NoZ.Editor.Graphics3D;
 
-public sealed class Vfx3DDocument : Document
+public sealed class Vfx3DDocument : MergedDocument
 {
     public const string Extension = ".vfx3d";
 
@@ -31,6 +32,10 @@ public sealed class Vfx3DDocument : Document
     public int TextRevision { get; private set; }
 
     private bool _bom;
+
+    // Puts two edits of one effect together: base, mine and theirs to the text (null: refused), what
+    // clashed and why refused. NoZ.Editor.MeshTools' (Vfx3DMerge); MeshMerge.Register sets it.
+    public static Func<string, string, string, (string? Text, List<string> Clashes, string Why)>? Merge { get; set; }
 
     public override bool CanSave => true;
 
@@ -64,24 +69,35 @@ public sealed class Vfx3DDocument : Document
 
     public override void Load() => ReadFile();
 
-    // The file changed on disk (an agent or a text editor): its text replaces ours.
-    public override void Reload() => ReadFile();
+    protected override string Content => Text;
 
-    private void ReadFile()
+    protected override string ReadContent()
     {
-        byte[] bytes;
-        try { bytes = File.ReadAllBytes(Path); }
+        var bytes = File.ReadAllBytes(Path);
+        _bom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
+        return Utf8.GetString(bytes, _bom ? 3 : 0, bytes.Length - (_bom ? 3 : 0));
+    }
+
+    protected override void SetContent(string text) => SetText(text, log: true);
+
+    protected override bool ReadState()
+    {
+        try
+        {
+            var text = ReadContent();
+            if (text != Text || !Loaded) SetText(text, log: true);
+            return true;
+        }
         catch (IOException e)
         {
             Errors = [new Vfx3DDiagnostic(0, 0, e.Message)];
             PreviewRevision++;
-            return;
+            return false;
         }
-        _bom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
-        var text = Utf8.GetString(bytes, _bom ? 3 : 0, bytes.Length - (_bom ? 3 : 0));
-        if (text == Text && Loaded) return;
-        SetText(text, log: true);
     }
+
+    protected override (string? Text, List<string> Clashes, string Why) MergeTexts(string from, string mine, string theirs) =>
+        Merge?.Invoke(from, mine, theirs) ?? (null, [], "nothing here puts two edits of an effect together");
 
     // ---- edits ----
 
@@ -153,8 +169,10 @@ public sealed class Vfx3DDocument : Document
     public override void Clone(Document source)
     {
         var other = (Vfx3DDocument)source;
+        if (!TakeStep(other, out var text)) return;
         _bom = other._bom;
-        if (Text != other.Text || TextRevision == 0) SetText(other.Text);
+        text ??= other.Text;
+        if (Text != text || TextRevision == 0) SetText(text);
     }
 
     public override void OnUndoRedo() => PreviewRevision++;

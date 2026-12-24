@@ -55,7 +55,7 @@ public partial class MeshDocument
     private string _meshNote = "";
     private string _clipNote = "";
 
-    protected override bool MergesOutsideChanges => true;
+    protected internal override bool MergesOutsideChanges => true;
 
     protected override void OnWritten()
     {
@@ -126,7 +126,7 @@ public partial class MeshDocument
     }
 
     // Before a save: a change of the file no reload has brought yet.
-    private void TakeUnseenChange()
+    protected override void TakeUnseenChange()
     {
         if (_fileSource == null || !File.Exists(Path) || IsFileAsKnown() || TakeInto()) return;
         KeepOtherVersion();

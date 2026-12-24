@@ -1129,7 +1129,6 @@ public partial class MeshDocument : Document
     // Source is still the one read (only clips edited), else Source's text.
     protected override void Save(Stream stream)
     {
-        TakeUnseenChange();
         SaveClipFiles();
         if (ReferenceEquals(Source, _fileSource) && File.Exists(Path))
         {

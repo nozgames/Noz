@@ -95,6 +95,7 @@ internal sealed partial class Vfx3DEditor : View3DEditor
         // before View.Commands, which adds them.
         View.TransformTarget = this;
         _world.CollisionRaycast = Vfx3DPreviewScene.Raycast;      // type world: the grid's plane and the wall
+        document.InHand = () => View.IsTransforming || View.IsModal || _dragging || UI.HasHot();
         Project.OnExported += OnExported;
         Commands =
         [
@@ -132,6 +133,7 @@ internal sealed partial class Vfx3DEditor : View3DEditor
     public override void Update()
     {
         ApplyPending();
+        Document.TakeWaitingReload();
         if (_frameIn > 0 && --_frameIn == 0) View.Frame();
         if (_assetsDirty)
         {
@@ -141,7 +143,11 @@ internal sealed partial class Vfx3DEditor : View3DEditor
                 _shader = Asset.Load(AssetType.Shader, "vfx3d", useRegistry: false, libraryPath: Project.OutputPath) as Shader;
             _revision = -1;
         }
-        if (_revision != Document.PreviewRevision) Rebuild();
+        if (_revision != Document.PreviewRevision)
+        {
+            FixChoice();        // an emitter another program took away
+            Rebuild();
+        }
         // Nested in a mesh's context: no stand, the effect where the mesh has it (its own space
         // there; the particles in the world, the floor the grid's).
         var inContext = Workspace.IsInContext(this);
@@ -408,6 +414,8 @@ internal sealed partial class Vfx3DEditor : View3DEditor
         Project.OnExported -= OnExported;
         View.Transform.Cancel();
         View.TransformTarget = null;
+        Document.InHand = null;
+        Document.TakeWaitingReload();
         _world.Dispose();
         _effect?.Dispose();
         ReleaseAssets();
