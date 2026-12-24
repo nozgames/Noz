@@ -7,11 +7,14 @@
 //
 //      [vfx]
 //      seen = own, 12, 35/20           from where: the owner's own eyes, or metres away / degrees down / degrees round
+//      guide = docs/effects.md         the game's style guide, its palette and the limits of its groups (Style)
+//      shapes = any                    a game whose shapes needn't be plain silhouettes
 //      fov = 74                        the game camera's, degrees from top to bottom
 //      ground = #7FA05A                a colour, a mesh, or an object of the level by its name
 //      owner = zebra:idle              whose it is: it stands beside it and is its measure. Several meshes make one
 //      eye = 1.62                      how high the owner's eyes are
 //      [vfx shot_*]
+//      group = own shot                which of the guide's groups it is in: seen from where that is, held to its limits
 //      at = 0,1.2,0.4                  where on its owner it plays (front +Z)
 //      up = 0,0,1                      where its +Y goes
 //      travel = 8,0.4                  metres a second along that way, and for how long
@@ -55,26 +58,42 @@ public sealed class Setting
     public readonly Surface[] Ground;
     public readonly Vector3 Middle;                     // what the camera looks at
     public readonly List<string> Notes = [];
+    public readonly Style? Style;                       // the game's guide
+    public readonly string Group;
+    public readonly GroupRow[] Rows;                    // the group's, in the guide
+    public readonly bool Plain;
+    public readonly bool Placed;                        // it is known where on its owner it plays
+    public string? Approved => Rows.Select(r => r.Approved).FirstOrDefault(a => a != null);
+
+    // What art.cfg says of an effect; a section of its own before what is said for all.
+    public static string? Own(PropertySet art, string effect, string key) =>
+        art.GetGroups().Where(g => g.StartsWith("vfx ", StringComparison.OrdinalIgnoreCase) && System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(g[4..].Trim(), effect))
+            .Where(g => art.HasKey(g, key)).Select(g => art.GetString(g, key, "")).FirstOrDefault();
 
     public Setting(Studio studio, string effect, Args args)
     {
         var art = studio.Game.Art;
-        var groups = art.GetGroups().Where(g => g.StartsWith("vfx ", StringComparison.OrdinalIgnoreCase) && System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(g[4..].Trim(), effect)).ToArray();
-        string Said(string key, string otherwise)
-        {
-            if (args.Text(key) is { Length: > 0 } given) return given;
-            foreach (var group in groups) if (art.HasKey(group, key)) return art.GetString(group, key, otherwise);
-            return art.GetString("vfx", key, otherwise);
-        }
+        string Said(string key, string otherwise) =>
+            args.Text(key) is { Length: > 0 } given ? given : Own(art, effect, key) ?? art.GetString("vfx", key, otherwise);
         float Number(string key, float otherwise) => Said(key, "") is { Length: > 0 } text ? Text.Number(text, out var n) ? n : throw new ArtException($"{key}: `{text}` is not a number") : otherwise;
 
         var view = args.List("view") is { Length: > 0 } views ? View.Parse(views[0].Replace('/', ',')) : (View?)null;
-        From = [.. Said("seen", "12").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(s => SeenOf(s, view))];
+        Style = Style.Of(studio.Game);
+        Group = Own(art, effect, "group") ?? "";
+        Rows = Style?.RowsOf(Group) ?? [];
+        Plain = !Said("shapes", "plain").Equals("any", StringComparison.OrdinalIgnoreCase);
+        From = PlacesOf(Said("seen", "12"));
+        // Its group says from where it is judged; the angle is that of the nearest place art.cfg knows.
+        if (!args.Has("seen") && Own(art, effect, "seen") == null && Rows.SelectMany(r => r.Seen).DistinctBy(s => s.Distance).ToArray() is { Length: > 0 } places)
+            From = [.. places.Select(p => p.Distance <= 0f ? SeenOf("own", view)
+                : From.Where(f => !f.Own).DefaultIfEmpty(SeenOf("12", view)).MinBy(f => MathF.Abs(f.Distance - p.Distance))! with { Name = FormattableString.Invariant($"{p.Distance:0.##} m"), Distance = p.Distance })];
+        Seen[] PlacesOf(string text) => [.. text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(s => SeenOf(s, view))];
         if (From.Length > 4) throw new ArtException("seen from four places at most");
         if (!art.HasGroup("vfx") && !args.Has("seen")) Notes.Add("art.cfg has no [vfx]: seen from 12 m on a plain ground, alone");
         Fov = Math.Clamp(Number("fov", 60f), 5f, 150f);
         Eye = Number("eye", 1.62f);
         (At, Up) = (Vector(Said("at", "0,0,0"), "at"), Vector(Said("up", "0,1,0"), "up"));
+        Placed = args.Has("at") || Own(art, effect, "at") != null || Said("owner", "none") == "none";
         if (Up.LengthSquared() < 1e-6f) throw new ArtException("up: 0,0,0 is no direction");
         Up = Vector3.Normalize(Up);
         if (Said("travel", "") is { Length: > 0 } travel)
@@ -118,7 +137,7 @@ public sealed class Setting
     {
         var colon = name.LastIndexOf(':');
         var model = studio.Model(colon > 1 ? name[..colon] : name, from);
-        var turn = Matrix4x4.CreateRotationY(-(model.Yaw + studio.Game.Front) * (MathF.PI / 180f));
+        var turn = Matrix4x4.CreateRotationY(-model.Yaw * (MathF.PI / 180f));
         return model.Pose(colon > 1 ? name[(colon + 1)..] : null).Select(s => s with { Vertices = Model.Moved(s.Vertices, turn) });
     }
 

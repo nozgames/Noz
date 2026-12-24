@@ -78,7 +78,7 @@ public sealed class Game
     public string? Source(string name, string extension) =>
         Files(extension).FirstOrDefault(f => Path.GetFileNameWithoutExtension(f).Equals(name, StringComparison.OrdinalIgnoreCase));
 
-    public IEnumerable<string> Meshes() => Files(MeshFile.Extension);
+    public IEnumerable<string> Effects() => Files(Vfx3DDocument.Extension).DistinctBy(Path.GetFileNameWithoutExtension, StringComparer.OrdinalIgnoreCase);
 
     // A mesh by its file (absolute, from the root or from where the call was made) or its asset name.
     public string Mesh(string which, string? from = null) => File(which, from, MeshFile.Extension, "mesh");
@@ -111,11 +111,15 @@ public sealed class Game
         throw new ArtException($"no {kind} `{which}`" + (near.Length > 0 ? $"; there is {string.Join(", ", near)}" : ""));
     }
 
-    // The meshes whose names fit a pattern with `*`.
+    // The meshes whose names fit a pattern with `*`; effects where it ends in .vfx3d or no mesh fits.
     public string[] Named(string pattern)
     {
-        var names = Meshes().Where(f => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(pattern, Path.GetFileNameWithoutExtension(f))).Select(f => Path.GetFileNameWithoutExtension(f)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
-        return names.Length > 0 ? names : throw new ArtException($"no mesh is called `{pattern}`");
+        string[] Fit(string extension, string name) => [.. Files(extension).Select(f => Path.GetFileNameWithoutExtension(f)).Where(f => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(name, f)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
+        var effects = pattern.EndsWith(Vfx3DDocument.Extension, StringComparison.OrdinalIgnoreCase);
+        if (!effects && Fit(MeshFile.Extension, pattern) is { Length: > 0 } names) return names;
+        // With the extension: a mesh may have the same name.
+        names = [.. Fit(Vfx3DDocument.Extension, effects ? pattern[..^Vfx3DDocument.Extension.Length] : pattern).Select(n => n + Vfx3DDocument.Extension)];
+        return names.Length > 0 ? names : throw new ArtException($"no {(effects ? "" : "mesh and no ")}effect is called `{pattern}`");
     }
 
     public string Short(string path)

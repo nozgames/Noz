@@ -34,8 +34,11 @@ fov = 74                    the game camera's, from top to bottom
 ground = #7FA05A            a colour, a mesh, or an object of the level by its name
 owner = zebra:idle          whom they come from, their measure: a mesh, a clip's first frame, several as cart, horse
 eye = 1.62                  how high its eyes are
+guide = docs/effects.md     the game's style guide: its palette, and the limits of its groups (below)
+shapes = any                for a game whose effects needn't be plain silhouettes in whole colours
 
 [vfx shot_*]                the same and more for those of a name; the first section that fits
+group = own shot            its group in the guide: seen from where that says, held to its limits
 at = 0,1.2,0.4              where on its owner, front +Z
 up = 0,0,1                  where the effect's +Y goes
 travel = 30,0.4             along that way: metres a second, seconds
@@ -47,6 +50,7 @@ follow = pitch 5..25 distance 7 fov 50      metres, degrees from top to bottom; 
 
 [brief]                     what `brief` tells before a work begins: sections of the game's own texts
 all = docs/art.md#Rules
+vfx = docs/effects.md#Words
 characters = docs/people.md#Look, docs/said.md
 
 [import]
@@ -57,6 +61,26 @@ characters = zebra, lion
 ```
 
 The rest is `editor.cfg`'s: `[source]`, `[mesh] flat_normals`, `[look] model_neutral`.
+
+### The guide of its effects
+
+`check` and `brief` read two tables in it, wherever they stand, known by their columns. No limit is the tool's or `art.cfg`'s.
+
+```
+| Colour | | Family | Kept for |
+|---|---|---|---|
+| `ember` | `#EAB366` | fire | the outside of a flame |
+
+| Group | Seen from | Size, least - most | Stands, least - most | Gone after | Hides at most | Approved | Judged |
+|---|---|---|---|---|---|---|---|
+| own shot | own view | 0.8 - 1.6 % of the picture | 80 - 300 ms | *open*; before the next | *open* | 1a2b3c4d | "great", 2026-05-01 |
+| shot of others | 12 m, 35 m | *open* - below 1.7 bodies | *open* | 2 s | 0.2 s | none | too big, 2026-05-01 |
+```
+
+Size is a share of the picture (`%`) or times its owner (any other word); times are `ms` or `s`. `open`: nobody has judged it, the number is
+told and not judged. `below` and `above` leave the number itself out. What comes after a `;` is for people. A group can have several rows.
+Approved is the commit the user accepted it in: `check` holds the file to it, `name@approved` names it in every call. A cell that is
+none of this is named in the answer.
 
 ## The code
 
@@ -69,7 +93,7 @@ The rest is `editor.cfg`'s: `[source]`, `[mesh] flat_normals`, `[look] model_neu
   strip with bars and curves under the pictures (`Timeline.cs`). A new kind of thing to look at is a new `ISource`.
 - `Effect.cs` a `.vfx3d` as it plays in the game (`[vfx]` above): the same steps from the same seed each time. `Strength.cs` how strong
   it is, measured by the engine's `MomentPictures` like the film of a running game, and two held against each other. `EffectSheet.cs`
-  its `look` and `compare`. `GameView` in `Picture.cs` is the game's camera: a part of its picture, with the level's sun and glow.
+  its `look` and `compare`. `Style.cs` reads the guide, `EffectCheck.cs` holds an effect to it, `EffectBrief.cs` tells it with `EFFECTS.md`, what holds in every game. `GameView` in `Picture.cs` is the game's camera: a part of its picture, with the level's sun and glow.
 - `Stage.cs` every sheet is lanes (meshes or versions) at some moments (rest, a clip's frames) from some views. `Picture.cs` takes the
   pictures, `Sheet.cs` puts them together. `Choice.cs` names faces by words. `Difference.cs` says what changed.
 - `Cameras.cs` where the game sees its things from, and the state a mesh is in (`without`, `with`).

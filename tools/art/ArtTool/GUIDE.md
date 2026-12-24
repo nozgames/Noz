@@ -33,15 +33,21 @@ editor at any time: nothing of theirs is lost.
 - a change in motion: `compare zebra clip=run` (since the last commit), `with=HEAD~3`, or two clips `with=walk`: in step, and what is different in words
 
 - an effect, a `.vfx3d`: `look frost_burst`; beside an approved one `neighbour=ice_hit`; several, one scale: `look small medium large`
-- is it stronger or weaker than before: `compare frost_burst` (since the last commit), `with=<hash>`, `with=ice_hit`
+- is it stronger or weaker than before: `compare frost_burst` (since the last commit), `with=<hash>`, `with=ice_hit`, `with=approved`
+- what may it be, and what is there already: `brief frost_burst`, `brief hits` (a group of the game's guide), `brief effects`
+- is it as the guide and the approved version ask: `check frost_burst`, all of them `check *.vfx3d`
 
 ## Effects
 
+`brief` first: how one is made, the palette, how large and how long, the approved ones in a picture, the file to start a copy from.
 Write or change the `.vfx3d` itself, then `look`: no build, no import. A row is one place it is seen from, a cell a part of the game's own
 picture at that moment, in milliseconds; the first row is close when it is small. Under them its size over the time. The numbers:
 
 - **largest**: against its owner, the one it comes from; in one's own view a share of the picture. **stands**: how long it has 70 % of
   that or more. **sum**: size over time, the best single number for how strong it feels. **hides**: how long half its owner is covered.
+- `check` holds it to the limits of its group in the game's guide, both ways, and to the version approved there. *Unlike* means change
+  it. *Not known* means nobody has judged that yet: put it beside its neighbours; never write a limit or an approval yourself, they
+  come from the user's word. *NOT SEEN*: `art.cfg` lacks its place, give `at=` or `travel=`.
 - `compare` says clearly weaker or stronger from a third less or half as much again. Too weak is as wrong as too much.
 
 `art.cfg` knows where each plays and from where it is seen. For one it does not know, or to try: `owner=zebra:idle`, `at=0,1.2,0.4` on it

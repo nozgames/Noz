@@ -155,13 +155,18 @@ public sealed class Studio(Game game) : IDisposable
 
     // ---- effects ----
 
-    // By name or file, as it is now or at a revision.
+    // By name or file, as it is now, at a revision or as it was `@approved` (the commit in its group's row).
     public Effect Effect(string which, Args args)
     {
         var at = which.LastIndexOf('@');
         var path = Game.Effect(at > 0 ? which[..at] : which, args.From);
+        if (at > 0 && which[at..] == "@approved") which = which[..(at + 1)] + (ApprovedAt(path) ?? throw new ArtException($"{which[..at]}: no approved version is named, in the guide's row of its group (art.cfg [vfx] guide, [vfx <name>] group)"));
         return new Effect(this, which, path, at > 0 ? TextAt(path, HashOf(path, which[(at + 1)..])) : File.ReadAllText(path), args);
     }
+
+    // The commit in which the user approved it, as the guide says.
+    public string? ApprovedAt(string effect) =>
+        Setting.Own(Game.Art, Path.GetFileNameWithoutExtension(effect), "group") is { } group ? Style.Of(Game)?.RowsOf(group).Select(r => r.Approved).FirstOrDefault(a => a != null) : null;
 
     // ---- pictures ----
 

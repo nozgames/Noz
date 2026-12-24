@@ -121,6 +121,17 @@ public sealed class EffectTests : IClassFixture<TestGame>
         Assert.Contains("own view: largest", Call("look", "pop", "seen=own").Text);
     }
 
+    // `at` and `up` count from its owner's front, wherever the game's things look.
+    [PictureFact]
+    public void The_owner_stands_with_its_front_ahead()
+    {
+        _game.Write("assets/long_tail.mesh", TestGame.Box().Replace(" 0.5\n", " 2\n"));
+        _game.Write("assets/pop.vfx3d", Pop(1f, 0.5f));
+        var owner = _game.Studio.Effect("pop", new Args(new() { ["owner"] = "long_tail" }, _game.Root)).Setting.Owner;
+        var z = Stage.PointsOf(owner).Select(p => p.Z).ToArray();
+        Assert.Equal((-2f, 0.5f), (MathF.Round(z.Min(), 3), MathF.Round(z.Max(), 3)));
+    }
+
     // A part of the picture is that part of the whole one: every pixel of it, its glow too.
     [PictureFact]
     public void A_part_is_as_it_is_in_the_whole()

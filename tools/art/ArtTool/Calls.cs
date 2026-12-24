@@ -16,13 +16,12 @@ public static class Calls
         Brief.Call, Look.Call, Check.Call, Compare.Call, Edit.Call, Edit.SaveCall, Edit.ImportCall,
     ];
 
-    public static string Guide
+    public static string Guide => Read("GUIDE.md");
+
+    public static string Read(string name)
     {
-        get
-        {
-            using var reader = new StreamReader(typeof(Calls).Assembly.GetManifestResourceStream("GUIDE.md")!);
-            return reader.ReadToEnd().TrimEnd();
-        }
+        using var reader = new StreamReader(typeof(Calls).Assembly.GetManifestResourceStream(name)!);
+        return reader.ReadToEnd().Replace("\r\n", "\n").TrimEnd();
     }
 
     public static Answer Run(Studio studio, string name, JsonObject values, string from)

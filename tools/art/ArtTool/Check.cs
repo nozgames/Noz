@@ -15,9 +15,9 @@ namespace NoZ.Art;
 public static class Check
 {
     public static readonly Call Call = new("check",
-        "What is broken in a mesh, all at once: holes and backwards faces one can see from any side, at rest and in poses of its clips, colours that flicker in one plane, as far as the game's cameras see them (art.cfg [camera]) and the largest on the screen first, faces that are double, empty or wound against their neighbours, the importer's warnings. Each with its place, ready for `look close=`. And what is unlike the approved ones of its kind, with both numbers. With `picture` each place is seen whole and close. Several meshes: a few words each. Nothing broken does not mean it looks good: look at it.",
+        "What is broken in a mesh or an effect, all at once: holes and backwards faces one can see from any side, at rest and in poses of its clips, colours that flicker in one plane, as far as the game's cameras see them (art.cfg [camera]) and the largest on the screen first, faces that are double, empty or wound against their neighbours, the importer's warnings. Each with its place, ready for `look close=`. And what is unlike the approved ones of its kind, with both numbers. With `picture` each place is seen whole and close. An effect: whether its shapes, colours, size and time are what the game's guide and the approved version ask for, too weak as well as too strong. Several: a few words each. Nothing broken does not mean it looks good: look at it.",
         [
-            new("mesh", ParamKind.List, "one or more meshes, by name or file, `*` for any part of a name (tank_*); name@revision as git has it", Main: true, Needed: true),
+            new("mesh", ParamKind.List, "one or more meshes or effects, by name or file, `*` for any part of a name (tank_*, *.vfx3d); name@revision as git has it", Main: true, Needed: true),
             State.Without, State.With,
             Cameras.Param,
             new("beside", ParamKind.List, "the approved ones to hold it against, by name or kind (default: its kind's in art.cfg [approved])"),
@@ -28,6 +28,7 @@ public static class Check
             new("all", ParamKind.Flag, "every one, also what is no fault by itself (single layers, seen from below only)"),
             new("size", ParamKind.Number, "a cell's height in pixels"),
             new("light", ParamKind.Text, "a level whose light the picture is in"),
+            .. Setting.Params,
             new("out", ParamKind.Text, "the .png to write"),
         ], Run);
 
@@ -35,7 +36,11 @@ public static class Check
 
     public static Answer Run(Studio studio, Args args)
     {
-        var names = args.List("mesh").SelectMany(n => n.Contains('*') ? studio.Game.Named(n) : [n]).Distinct().ToArray();
+        var asked = args.List("mesh").SelectMany(n => n.Contains('*') ? studio.Game.Named(n) : [n]).Distinct().ToArray();
+        var effects = asked.Where(n => studio.Game.IsEffect(n, args.From)).ToArray();
+        if (effects.Length == asked.Length && asked.Length > 0) return EffectCheck.Run(studio, effects, args);
+        if (effects.Length > 0) throw new ArtException($"effects and meshes are checked in calls of their own; effects: {Look.Few(effects)}");
+        var names = asked;
         var several = names.Length > 1;
         var (text, good, still) = (new StringBuilder(), new List<string>(), false);
         var missed = 0;

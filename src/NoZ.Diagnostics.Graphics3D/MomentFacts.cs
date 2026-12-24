@@ -5,7 +5,6 @@
 //  and what every effect of the game is made of, emitter by emitter.
 //
 
-using System.Numerics;
 using System.Text.Json;
 
 namespace NoZ.Diagnostics;
@@ -123,13 +122,13 @@ internal static class MomentFacts
         json.WriteBoolean("loops", e.Looping != 0);
         json.WriteBoolean("soft", e.SoftParticles.Y > 0f);
         json.WriteBoolean("camera_fade", e.CameraFade.Y > 0f);
-        json.Number("life", Most(effect, e.Curves[(int)VfxCurveId3D.StartLifetime]));
+        json.Number("life", VfxFacts.Most(effect, e.Curves[(int)VfxCurveId3D.StartLifetime]));
         Sizes(json, effect, e);
         var bursts = 0;
         for (var b = 0; b < e.BurstCount; b++) bursts += e.Bursts[b].CountMax * Math.Max(1, e.Bursts[b].Cycles);
         json.WriteNumber("burst", bursts);
         json.WriteNumber("most", e.MaxParticles);
-        json.Number("opens", VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.Hollow], effect.Curves, 1f, 0.5f));
+        json.Number("opens", VfxFacts.Opens(effect, e));
         json.WriteStartArray("colours");
         if (e.RenderMode != VfxRenderMode3D.None) Colours(json, effect, e, trail: false);
         json.WriteEndArray();
@@ -147,48 +146,21 @@ internal static class MomentFacts
         json.WriteEndObject();
     }
 
-    private static float Most(Vfx3D effect, in VfxCurve3D c)
-    {
-        var most = 0f;
-        for (var k = 0; k <= 8; k++) most = MathF.Max(most, MathF.Max(VfxMath3D.Evaluate(c, effect.Curves, k / 8f, 0f), VfxMath3D.Evaluate(c, effect.Curves, k / 8f, 1f)));
-        return most;
-    }
-
-    // The start size's least and most, across and along (m), and the share of its largest it has as it is born and as it dies.
     private static void Sizes(Utf8JsonWriter json, Vfx3D effect, in VfxEmitter3D e)
     {
-        var along = e.StartSize3D != 0 ? VfxCurveId3D.StartSizeY : VfxCurveId3D.StartSizeX;
-        float Start(in VfxEmitter3D e, VfxCurveId3D id, float pick) => VfxMath3D.Evaluate(e.Curves[(int)id], effect.Curves, 0f, pick);
-        float Over(in VfxEmitter3D e, float t) => !e.Has(VfxModules3D.SizeOverLifetime) ? 1f
-            : VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.SizeX], effect.Curves, t, 0.5f) *
-              VfxMath3D.Evaluate(e.Curves[(int)(e.SizeSeparateAxes != 0 ? VfxCurveId3D.SizeY : VfxCurveId3D.SizeX)], effect.Curves, t, 0.5f);
-        var most = 1e-6f;
-        for (var k = 0; k <= 20; k++) most = MathF.Max(most, Over(e, k / 20f));
+        var s = VfxFacts.SizesOf(effect, e);
         json.WriteStartArray("size");
-        foreach (var v in (ReadOnlySpan<float>)[Start(e, VfxCurveId3D.StartSizeX, 0f), Start(e, VfxCurveId3D.StartSizeX, 1f), Start(e, along, 0f), Start(e, along, 1f),
-                     MathF.Sqrt(Over(e, 0f) / most), MathF.Sqrt(Over(e, 1f) / most)])
-            json.WriteNumberValue(Math.Round(v, 4));
+        foreach (var v in (ReadOnlySpan<float>)[s.AcrossLeast, s.AcrossMost, s.AlongLeast, s.AlongMost, s.Born, s.Dies]) json.WriteNumberValue(Math.Round(v, 4));
         json.WriteEndArray();
     }
 
-    // The colours a particle goes through, as drawn before light and grade: its start colours over its life.
     private static void Colours(Utf8JsonWriter json, Vfx3D effect, in VfxEmitter3D e, bool trail)
     {
-        for (var pick = 0; pick <= 1; pick++)
-            for (var k = 0; k <= 10; k++)
-            {
-                var t = k / 10f;
-                var c = VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.StartColor], effect.Gradients, 0f, pick);
-                if (e.Has(VfxModules3D.ColorOverLifetime)) c *= VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.ColorOverLifetime], effect.Gradients, trail ? 0f : t, pick);
-                if (trail)
-                {
-                    if (e.TrailInheritParticleColor == 0) c = Vector4.One;
-                    c *= VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.TrailColorOverTrail], effect.Gradients, t, 0.5f) *
-                         VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.TrailColorOverLifetime], effect.Gradients, t, 0.5f);
-                }
-                json.WriteStartArray();
-                foreach (var v in (ReadOnlySpan<float>)[c.X, c.Y, c.Z, c.W]) json.WriteNumberValue(Math.Round(v, 3));
-                json.WriteEndArray();
-            }
+        foreach (var c in VfxFacts.ColoursOf(effect, e, trail))
+        {
+            json.WriteStartArray();
+            foreach (var v in (ReadOnlySpan<float>)[c.X, c.Y, c.Z, c.W]) json.WriteNumberValue(Math.Round(v, 3));
+            json.WriteEndArray();
+        }
     }
 }

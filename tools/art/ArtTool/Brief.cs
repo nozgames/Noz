@@ -8,6 +8,8 @@
 //      all = docs/art.md#Rules                        for whatever is made: sections of files, commas between
 //      characters = docs/people.md#Look, docs/said.md    for a kind of [approved]
 //
+//      vfx = docs/effects.md#Words                     for effects (EffectBrief)
+//
 //  A section goes from its heading to the next of its level; without # the whole file.
 //
 
@@ -19,11 +21,12 @@ namespace NoZ.Art;
 public static class Brief
 {
     public static readonly Call Call = new("brief",
-        "Before you make or change something: the game's rules for its kind, the approved ones it has to stand beside with their sizes, triangles and colours, what was said of it and changed on it before, and a picture of them at one scale. Without a name: the kinds there are.",
+        "Before you make or change something, a mesh or an effect: the game's rules for its kind, the approved ones it has to stand beside with their sizes, triangles and colours, what was said of it and changed on it before, and a picture of them at one scale. For an effect its palette, how large and how long it may be, and the approved file to start from. Without a name: the kinds there are.",
         [
-            new("what", ParamKind.Text, "a kind (characters), or a mesh by name, there or not yet", Main: true),
+            new("what", ParamKind.Text, "a kind (characters), a mesh or an effect by name, a group of effects as the game's guide has it, or `effects`", Main: true),
             new("beside", ParamKind.List, "other approved ones than its kind's, by name"),
             new("size", ParamKind.Number, "a cell's height in pixels"),
+            .. Setting.Params,
             new("light", ParamKind.Text, "a level whose light the picture is in"),
             new("out", ParamKind.Text, "the .png to write"),
         ], Run);
@@ -35,9 +38,10 @@ public static class Brief
         var game = studio.Game;
         var kinds = Approved.Kinds(game);
         var what = args.Text("what") ?? "";
+        if (what.Length > 0 && !kinds.ContainsKey(what) && EffectBrief.Means(studio, what, args.From)) return EffectBrief.Run(studio, what, args);
         if (what.Length == 0)
-            return new Answer { Text = kinds.Count == 0 ? "this game names no approved ones yet: art.cfg, [approved], a line a kind: `characters = zebra, lion`"
-                : string.Join("\n", kinds.Select(k => $"{k.Key}: {string.Join(", ", k.Value)}")) + "\n`brief <kind or mesh>` has the rules, sizes and colours" };
+            return new Answer { Text = (kinds.Count == 0 ? "this game names no approved meshes yet: art.cfg, [approved], a line a kind: `characters = zebra, lion`"
+                : string.Join("\n", kinds.Select(k => $"{k.Key}: {string.Join(", ", k.Value)}"))) + $"\neffects{(Style.Of(game) is { } style ? $": {string.Join(", ", style.Groups.Select(g => g.Group).Distinct())}" : "")}\n`brief <kind, group or name>` has the rules, sizes and colours" };
 
         string? file = null;
         if (!kinds.ContainsKey(what))
@@ -101,7 +105,7 @@ public static class Brief
     }
 
     // A section of a text file. Answers with how many lines it took.
-    private static int Words(Game game, string where, StringBuilder text, int most)
+    public static int Words(Game game, string where, StringBuilder text, int most)
     {
         var hash = where.IndexOf('#');
         var name = hash < 0 ? where : where[..hash];

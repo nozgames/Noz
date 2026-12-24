@@ -48,7 +48,8 @@ public static class EffectSheet
 
         var words = films.Select(f => (several ? f.Effect.Name + ", " : "") + f.Line()).ToList();
         var answer = new Answer { Text = string.Join("\n", words.Concat(Notes(studio, effects, args))) };
-        if (films.All(f => f.Course.Largest <= 0f)) answer.Text += Nothing(effects[0]);
+        if (films.All(f => f.Course.Largest <= 0f)) answer.Text += "\n" + Why(effects[0]);
+        else if (!several && EffectCheck.Of(effects[0], films) is { Good: false } judged) answer.Text += $"\nwhat `check` finds: {string.Join("; ", judged.Broken.Concat(judged.Unlike).Take(4))}";
         List<(string, Course, float[])> strips = [.. (several ? films.DistinctBy(f => f.Effect) : films[..1]).Select((f, i) => (several ? f.Effect.Name : "", CourseOf(several ? [f] : films), PicksOf(f, args).Select(p => MathF.Round(p.Time * 1000f) / 1000f).ToArray()))];
         answer.Pictures.Add(Draw(studio, rows, strips, words, string.Join("_", effects.Take(3).Select(e => Path.GetFileNameWithoutExtension(e.File))), args));
         Retire(studio, effects);
@@ -64,7 +65,7 @@ public static class EffectSheet
         // Another effect, when it names one; a revision of this one otherwise.
         var other = with.Contains('@') || with.EndsWith(".vfx3d", StringComparison.OrdinalIgnoreCase) || studio.Game.Source(with, ".vfx3d") != null;
         var before = studio.Effect(other ? with : now.File + "@" + with, args);
-        var against = other ? with : NoZ.Art.Compare.Named(now.File, with);
+        var against = other ? with : NoZ.Art.Compare.Named(now.File, with == "approved" ? studio.ApprovedAt(now.File)! : with);
         if (before.Source.ToText() == now.Source.ToText()) return new Answer { Text = $"{name}: no difference to {against}{NoZ.Art.Compare.Last(now.File)}" };
 
         var films = Strength.Measure(studio, [before, now], args.Text("light"));
@@ -75,7 +76,7 @@ public static class EffectSheet
             Strength.Judge(films[i], films[places + i], out var words);
             lines.Add(words);
         }
-        if (films.All(f => f.Course.Largest <= 0f)) lines[^1] += Nothing(now);
+        if (films.All(f => f.Course.Largest <= 0f)) lines[^1] += "\n" + Why(now);
         var parts = Emitters(before, now);
         var answer = new Answer { Text = string.Join("\n", new[] { $"{name} against {against}:" }.Concat(lines.Concat(parts).Select(l => "- " + l)).Concat(Notes(studio, [before, now], args))) };
         if (args.Flag("words")) { Retire(studio, [before, now]); return answer; }
@@ -96,6 +97,27 @@ public static class EffectSheet
         return answer;
     }
 
+    // ---- check ----
+
+    // From where the worst of each is seen, its approved version beneath it.
+    public static string Held(Studio studio, List<(string Name, Film Now, Film? Approved)> held, Args args)
+    {
+        var (rows, words) = (new List<Row>(), new List<string>());
+        foreach (var (name, now, approved) in held)
+        {
+            var together = Whole(approved != null ? [approved, now] : [now]);
+            var picks = PicksOf(approved != null && approved.Sum > now.Sum ? approved : now, args);
+            foreach (var (film, label) in new[] { (now, held.Count > 1 || approved == null ? name : "now"), (approved, held.Count > 1 ? name + " approved" : "approved") })
+            {
+                if (film == null) continue;
+                rows.Add(new Row(film, label, picks, null) { Whole = together });
+                words.Add($"{label}, {film.Line()}");
+            }
+        }
+        var strips = rows.Select(r => (r.Label, CourseOf([r.Film]), r.Picks.Select(p => MathF.Round(p.Time * 1000f) / 1000f).ToArray())).ToList();
+        return Draw(studio, rows, strips, words, (held.Count > 1 ? "several" : Path.GetFileNameWithoutExtension(held[0].Now.Effect.File)) + "_check", args);
+    }
+
     private static IEnumerable<string> Emitters(Effect before, Effect now)
     {
         var (old, today) = (before.Source.Emitters.Select(e => e.Name).ToArray(), now.Source.Emitters.Select(e => e.Name).ToArray());
@@ -105,12 +127,12 @@ public static class EffectSheet
 
     // ---- what both have ----
 
-    private static void Retire(Studio studio, IEnumerable<Effect> effects)
+    public static void Retire(Studio studio, IEnumerable<Effect> effects)
     {
         foreach (var effect in effects) effect.Retire(studio.Host);
     }
 
-    private static IEnumerable<string> Notes(Studio studio, IReadOnlyList<Effect> effects, Args args)
+    public static IEnumerable<string> Notes(Studio studio, IReadOnlyList<Effect> effects, Args args)
     {
         foreach (var effect in effects)
         {
@@ -122,9 +144,13 @@ public static class EffectSheet
         if (studio.Game.Unlit.Length > 0) yield return studio.Game.Unlit;
     }
 
-    private static string Nothing(Effect effect) =>
-        effect.Setting.For <= 0f && effect.Asset.Emitters.Any(e => VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.RateOverDistance], effect.Asset.Curves, 0f, 1f) > 0f)
-            ? "\nit is born by the way it goes: give it travel=8 (metres a second)" : "\nits owner or the ground hides it, or it is too small: say where it plays (at=0,1.2,0.4), or [vfx <name>] in art.cfg";
+    // Born by the way it goes, and it goes nowhere.
+    public static bool Still(Effect effect) =>
+        effect.Setting.For <= 0f && effect.Asset.Emitters.Any(e => VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.RateOverDistance], effect.Asset.Curves, 0f, 1f) > 0f);
+
+    public static string Why(Effect effect) =>
+        Still(effect)
+            ? "it is born by the way it goes: give it travel=8 (metres a second)" : "its owner or the ground hides it, or it is too small: say where it plays (at=0,1.2,0.4), or [vfx <name>] in art.cfg";
 
     private static Pick[] PicksOf(Film film, Args args)
     {
