@@ -34,6 +34,20 @@ public class SilhouetteTests
         Assert.True(LineUp.Shape(cast[2], "idle", "side", 100)!.W > 1.5f * LineUp.Shape(cast[1], "idle", "side", 100)!.W);
     }
 
+    // The weapon art.cfg names is drawn in the fist it names, its bone with the skeleton's prefix or without.
+    [Fact]
+    public void AWeaponIsInTheHandArtCfgNames()
+    {
+        float Beside(string id)
+        {
+            var side = Cast.Load([id], [])[0].Surface["idle"];
+            return side.Max(p => p.X) + side.Min(p => p.X);
+        }
+        Assert.True(Beside("test.club_left") > 0.02f);
+        Assert.Equal(Beside("test.club_left"), Beside("test.club_left_bare"), 4);
+        Assert.Equal(-Beside("test.club_left"), Beside("test.club_right"), 1);
+    }
+
     [Fact]
     public void ALineUpIsAListOfArtCfg()
     {

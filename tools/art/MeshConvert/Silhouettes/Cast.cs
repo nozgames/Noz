@@ -162,7 +162,7 @@ public static class Cast
         var character = project.ById(figure.Id);
         var props = Held.Of(figure.Path, bare);
         if ((project.Of(figure.Path) ?? character) is { } staged) props.RemoveAll(p => staged.Staged.Contains(p.Name));     // not drawn as he is mostly met
-        if (character?.Weapon is { } weapon && bare.Find(weapon.Bone) is var hand and >= 0 && Fist(bare, weapon.Bone.StartsWith("Left", StringComparison.Ordinal) ? "Left" : "Right") is { } fist)
+        if (character?.Weapon is { } weapon && bare.Find(weapon.Bone) is var hand and >= 0 && Fist(bare, bare.Short[hand].StartsWith("Left", StringComparison.OrdinalIgnoreCase) ? "Left" : "Right") is { } fist)
             props.Add(new HeldProp { Name = "weapon", Path = project.At(weapon.Mesh), Bone = weapon.Bone, Joint = hand, Local = Matrix4x4.CreateTranslation(weapon.Offset) * fist, Hand = true });
         foreach (var prop in props) figure.Files.Add(System.IO.Path.GetFullPath(prop.Path));
         // The gun is placed by the shoulder and the hands follow: a prop of the hips, moved each pose.
