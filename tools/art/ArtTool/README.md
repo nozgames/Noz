@@ -26,6 +26,7 @@ that is never shown, ended by `art stop` or half an hour without a call. A chara
 level = harbour             the level whose light pictures are taken in (default: editor.cfg [mesh] picture_level, else the engine's)
 gloss = 1                   what the game sets Shapes3D.Gloss to
 rim = 1                     ... and Shapes3D.Rim for its characters
+front = -z                  where its things look at rest: +z (the default), -z, +x or -x
 
 [brief]                     what `brief` tells before a work begins: sections of the game's own texts
 all = docs/art.md#Rules

@@ -95,6 +95,13 @@ public sealed class Game
         return (relative.StartsWith("..", StringComparison.Ordinal) ? path : relative).Replace('\\', '/');
     }
 
+    // Where a game's things look at rest, in degrees from +Z: art.cfg `[look] front`, +z, -z, +x or -x.
+    public float Front => Art.GetString("look", "front", "+z").Trim().ToLowerInvariant() switch
+    {
+        "+z" or "z" => 0f, "-z" => 180f, "+x" or "x" => 90f, "-x" => -90f,
+        var other => throw new ArtException($"art.cfg [look] front: `{other}` is not +z, -z, +x or -x"),
+    };
+
     // ---- what the importers ask for ----
 
     // The importers work here without a Project: palettes by name from their sources, and the
