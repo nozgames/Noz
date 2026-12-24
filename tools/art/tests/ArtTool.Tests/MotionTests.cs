@@ -218,4 +218,17 @@ public sealed class MotionTests : IClassFixture<TestGame>
         Assert.Single(two.Pictures);
         Assert.Contains("no difference", _game.Call("compare", "doll", "clip=wide").Text);
     }
+
+    [PictureFact]
+    public void Moments_of_several_clips_stand_on_one_sheet()
+    {
+        var answer = _game.Call("look", "doll", "clip=wide:5@front,wave:12@left", "size=200");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Single(answer.Pictures);
+        answer = _game.Call("look", "doll", "shots=wave:12 left close=RightHand; front");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Contains("has no clip `jump`", _game.Call("look", "doll", "shots=jump:3 left").Text);
+        // Against another clip's version: the same moments, what is different in words.
+        Assert.Contains("no difference", _game.Call("compare", "doll", "clip=wide:5@front").Text);
+    }
 }

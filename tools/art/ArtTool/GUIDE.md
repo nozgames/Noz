@@ -16,6 +16,9 @@ editor at any time: nothing of theirs is lost.
 
 - what does it look like: `look zebra`: four sides and, with bones, the face
 - one place of it: `look zebra close=Head`, `close=jacket`, `close=near:0,1.7,0.1,0.1`
+- several places at once, each close by itself: `look zebra shots="front; right; front34 close=Head; left close=near:0.2,0.4,0,0.1"`; moments
+  of several clips the same way, `clip=run:4@left,throw:14@left`, or in `shots` with a place: `run:4 left close=LeftHand`. One sheet and one
+  call: ask for all you want to see. In `compare` the version before stands above it
 - does it move well: `look zebra clip=run neighbour=lion:run`: always from ahead and from the side, beside an approved clip of its kind
 - one frame of it: `look zebra clip=run frame=12 close=LeftHand`; two clips: `clip=walk,run`
 - which clip is there for a motion: `clips catch high on=zebra`: of this PC's clip library and the game's own the best dozen on one sheet, each
@@ -94,7 +97,7 @@ game: blends, turning and speed are not in it.
 
 1. `check` it: what is broken in any style, and what is unlike the approved ones of its kind. A place it names goes into `look` as it
    is: `close=near:...`. Unlike is no fault, but know why. What was there before and is accepted: leave it.
-2. Look at the picture yourself, whole and close, from the side and from below as well as from the front. What was sent back in this
+2. Look at the picture yourself, whole and close, from the side and from below as well as from the front (`shots` has them on one sheet). What was sent back in this
    work before was seldom broken; it was seen from the front only, at rest, and not beside its neighbours.
 3. `look` it beside two or three that are approved.
 4. In a clip or two, when it has bones: necks, shoulders and hips open there and not at rest. A clip of its own: beside its neighbour.

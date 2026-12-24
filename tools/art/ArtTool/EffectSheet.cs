@@ -20,6 +20,7 @@ public static class EffectSheet
 
     public static Answer Look(Studio studio, string[] names, Args args)
     {
+        if (args.Has(Ask.Param.Name)) throw new ArtException("`shots` is for meshes; an effect's moments are `frame`, its places `seen`");
         if (args.Text("neighbour") is { Length: > 0 } neighbour) names = [.. names, neighbour];
         if (names.Length > MostRows) throw new ArtException($"{names.Length} effects on one sheet are too small to see: {MostRows} at most");
         var effects = names.Select(n => studio.Effect(n, args)).ToArray();
@@ -60,6 +61,7 @@ public static class EffectSheet
 
     public static Answer Compare(Studio studio, string name, Args args)
     {
+        if (args.Has(Ask.Param.Name)) throw new ArtException("`shots` is for meshes; an effect's moments are `frame`, its places `seen`");
         var now = studio.Effect(name, args);
         var with = args.Text("with") is { Length: > 0 } given ? given : "HEAD";
         // Another effect, when it names one; a revision of this one otherwise.

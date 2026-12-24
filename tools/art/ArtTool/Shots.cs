@@ -1,0 +1,138 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  Pictures asked for one by one, on one sheet: each from its own side, close on its own place, at rest or
+//  at a frame of any clip. A row a mesh, or a version of one, the same pictures under each other; those of
+//  the whole thing are all at one scale.
+//
+//      shots="front; front34 close=Head; run:4 left; throw:14 left close=LeftHand"
+//      clip=run:4@left,throw:14@left
+//
+
+using System.Numerics;
+using System.Text.RegularExpressions;
+
+namespace NoZ.Art;
+
+// One of them. Clip: empty at rest. Close: a Choice's words, empty for the whole.
+public sealed partial record Ask(View View, string Clip, float Frame, string Close)
+{
+    public static readonly Param Param = new("shots", ParamKind.Text, "pictures one by one on one sheet, `;` between them: each a view, `clip:frame`, or both, and last its own `close=`: `front; front34 close=Head; run:4 left; throw:14 left close=LeftHand`. The same words as in `view`, `clip` and `close`; several meshes, or before and after, stand under each other");
+
+    private const int Most = 40;
+
+    public string Label => string.Join(' ', new[] { Clip.Length > 0 ? FormattableString.Invariant($"{Clip} {Frame:0.#}") : "", View.Name, Close }.Where(t => t.Length > 0));
+
+    [GeneratedRegex(@"^(.+):(\d+(?:\.\d+)?)(?:@([^@]+))?$")]
+    private static partial Regex AtFrame();
+
+    [GeneratedRegex(@"(?:^|\s)close=")]
+    private static partial Regex CloseOn();
+
+    // Those a call asks for; none: it asks for a whole sheet's.
+    public static Ask[] Of(Args args)
+    {
+        var clips = args.List("clip");
+        var inClips = clips.Length > 0 && clips.All(AtFrame().IsMatch);
+        if (!args.Has(Param.Name) && !inClips) return [];
+        if (clips.Length > 0 && !inClips) throw new ArtException("`shots` names a clip with its frame, run:4; a whole `clip` is a sheet of its own");
+        if (args.Has("frame")) throw new ArtException("`frame` is for a whole `clip`; here it is run:4");
+        var view = args.List("view") switch
+        {
+            [] => View.Named[0],
+            [var one] => View.Parse(one.Replace('/', ',')),
+            _ => throw new ArtException("several views and `shots`: name each view in `shots`"),
+        };
+        var close = args.Text("close") ?? "";
+        Ask[] all = [.. args.Lines(Param.Name).Concat(inClips ? clips : []).Select(text => One(text, view, close))];
+        return all.Length > 0 ? all : throw new ArtException($"shots: {Param.About}");
+    }
+
+    private static Ask One(string text, View view, string close)
+    {
+        var (clip, frame) = ("", 0f);
+        if (CloseOn().Match(text) is { Success: true } on) (text, close) = (text[..on.Index], text[(on.Index + on.Length)..].Trim());
+        foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var name = word;
+            if (AtFrame().Match(word) is { Success: true } at)
+            {
+                (clip, frame, name) = (at.Groups[1].Value, float.Parse(at.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture), at.Groups[3].Value);
+                if (name.Length == 0) continue;
+            }
+            try { view = View.Parse(name.TrimStart('@').Replace('/', ',')); }
+            catch (ArtException e) { throw new ArtException($"shots: `{word}` is no clip:frame, and {e.Message}"); }
+        }
+        return new Ask(view, clip, frame, close);
+    }
+
+    // What a mesh, or a version of it, is in each of them.
+    public sealed record Row(string Name, float Yaw, Func<Ask, Moment> At, bool[]? Marked = null)
+    {
+        // clip: which clip a name means, when not this mesh's own.
+        public static Row Of(Studio studio, Model model, string name, Args args, Func<string, Motion>? clip = null, bool[]? marked = null)
+        {
+            var motions = new Dictionary<string, Motion>(StringComparer.OrdinalIgnoreCase);
+            return new Row(name, model.Yaw, ask =>
+            {
+                if (ask.Clip.Length == 0) return Stage.MomentOf(model, ask.Close, args);
+                if (!motions.TryGetValue(ask.Clip, out var motion)) motions[ask.Clip] = motion = clip?.Invoke(ask.Clip) ?? Motion.Of(studio, model, ask.Clip, args);
+                motion.Close = ask.Close.Length > 0 ? new Choice(motion.Model.Whole, ask.Close) : null;
+                return ((ISource)motion).At(Math.Clamp(ask.Frame / motion.Course.Rate, 0f, motion.Course.Length), "");
+            }, marked);
+        }
+    }
+
+    // apart: the rows are different things, each on its own middle.
+    public static List<List<Cell>> Rows(Ask[] asks, IReadOnlyList<Row> rows, bool apart, Args args, int height)
+    {
+        if (asks.Length * rows.Count > Most) throw new ArtException($"{asks.Length * rows.Count} pictures on one sheet are too small to see: {Most} at most");
+        var seen = asks.Select(ask =>
+        {
+            var stage = new Stage { Lanes = [.. rows.Select(r => new Lane(r.Name, r.Yaw, [r.At(ask)], r.Marked))], Views = [ask.View], Apart = apart };
+            return stage.From(ask.View);
+        }).ToArray();
+        float Far(int i) => seen[i].From.Max(f => f.Distance);
+        var whole = Enumerable.Range(0, asks.Length).Where(i => asks[i].Close.Length == 0).Select(Far).DefaultIfEmpty(0f).Max();
+        var from = seen.Select((s, i) => s.From.Select(f => f with { Distance = asks[i].Close.Length == 0 ? whole : Far(i) }).ToArray()).ToArray();
+        var aspects = seen.Select((s, i) => s.Lanes.Select((l, r) => from[i][r].AspectOf(l.Points)).Max()).ToArray();
+
+        // A long thing close by would take the sheet for itself.
+        const float Widest = 1.4f;
+        for (var i = 0; i < asks.Length; i++)
+        {
+            if (asks[i].Close.Length == 0 || aspects[i] <= Widest) continue;
+            var back = aspects[i] / Widest;
+            from[i] = [.. from[i].Select(f => f with { Distance = f.Distance * back })];
+            aspects[i] = Widest;
+        }
+
+        // As many lines as leave them largest, each about as long; what belongs together stays under each other.
+        List<int[]>? best = null;
+        var high = 0;
+        for (var n = 1; n <= asks.Length; n++)
+        {
+            var (split, line, sum) = (new List<int[]>(), new List<int>(), 0f);
+            for (var i = 0; i < asks.Length; i++)
+            {
+                if (line.Count > 0 && sum + aspects[i] * 0.5f > aspects.Sum() / n * (split.Count + 1)) { split.Add([.. line]); line.Clear(); }
+                line.Add(i);
+                sum += aspects[i];
+            }
+            split.Add([.. line]);
+            IReadOnlyList<float>[] lines = [.. split.SelectMany(c => Enumerable.Repeat<IReadOnlyList<float>>([.. c.Select(i => aspects[i])], rows.Count))];
+            var cell = Sheet.CellHeight(lines, height, lines.Length * Sheet.Band);
+            if (best == null || cell > high * 1.15f) (best, high) = (split, cell);
+        }
+        return [.. best!.SelectMany(chunk => rows.Select((row, r) => chunk.Select(i =>
+        {
+            var lane = seen[i].Lanes[r];
+            var moment = lane.Moments[0];
+            return new Cell($"{row.Name} {asks[i].Label}".Trim(), new Shot
+            {
+                Surfaces = moment.Surfaces, Points = moment.Points, From = from[i][r], Width = Math.Clamp((int)(high * aspects[i]), 32, 2048), Height = high,
+                Marked = lane.Marked, Clay = args.Flag("clay"), Front = lane.Yaw,
+            }, above: true);
+        }).ToList()))];
+    }
+}

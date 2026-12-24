@@ -16,7 +16,7 @@ public static class Compare
         [
             new("mesh", ParamKind.Text, "the mesh or the effect as it is now, by name or file (or `name@revision`)", Main: true, Needed: true),
             new("with", ParamKind.Text, "a git revision (HEAD, HEAD~3, a hash), `file` (as on disk, under unsaved edits), or another mesh's name or file; with `clip` also another clip, named as there. Default HEAD"),
-            .. Stage.Params, .. Setting.Params,
+            .. Stage.Params, Ask.Param, .. Setting.Params,
             new("words", ParamKind.Flag, "no picture"),
         ], Run);
 
@@ -25,6 +25,7 @@ public static class Compare
         var name = args.Text("mesh")!;
         if (studio.Game.IsEffect(name, args.From)) return EffectSheet.Compare(studio, name, args);
         var after = studio.Model(name, args.From);
+        if (Ask.Of(args) is { Length: > 0 } asks) return Asked(studio, name, after, asks, args);
         if (args.List("clip") is { Length: > 0 } clips) return clips.Length == 1 ? Moving(studio, name, after, clips[0], args) : throw new ArtException("compare takes one clip; the other is `with`");
         var with = args.Text("with") is { Length: > 0 } given ? given : "HEAD";
         var (before, against) = Before(studio, after, with, args);
@@ -66,6 +67,35 @@ public static class Compare
         if (code != 0) return [];
         var files = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(f => Path.GetFullPath(Path.Combine(folder, f))).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return [.. mesh.Source.Clips.Where(c => mesh.Source.ClipFiles(c).Any(f => files.Contains(Path.GetFullPath(f)))).Select(c => c.Name)];
+    }
+
+    // ---- one by one ----
+
+    private static Answer Asked(Studio studio, string name, Model after, Ask[] asks, Args args)
+    {
+        var with = args.Text("with") is { Length: > 0 } given ? given : "HEAD";
+        var (before, against) = Before(studio, after, with, args);
+        var difference = new Difference(before, after);
+        var lines = new List<string>(difference.Lines);
+        Dictionary<string, (Motion Then, Motion Now)> clips = new(StringComparer.OrdinalIgnoreCase);
+        foreach (var clip in asks.Select(a => a.Clip).Where(c => c.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var pair = clips[clip] = (Then(studio, after, clip, with, args).Then, Motion.Of(studio, after, clip, args));
+            lines.AddRange(MotionWords.Changes(pair.Then, pair.Now).Select(l => $"{clip}: {l}"));
+        }
+        var answer = new Answer { Text = lines.Count == 0 ? $"{name}: no difference to {against} in what is asked for" : $"{name} against {against}:\n- " + string.Join("\n- ", lines) };
+        if (lines.Count == 0 || args.Flag("words")) return answer;
+
+        var now = Ask.Row.Of(studio, after, "after", args, clip => clips[clip].Now);
+        var old = Ask.Row.Of(studio, before, "before", args, clip => clips[clip].Then);
+        var whole = old.At;
+        old = old with { At = ask =>
+        {
+            try { return whole(ask); }
+            catch (ArtException) when (ask.Close.Length > 0) { return whole(ask with { Close = "" }) with { Points = now.At(ask).Points }; }     // only the later one has it: the same place without it
+        } };
+        studio.Sheet(answer, Ask.Rows(asks, [old, now], false, args, Stage.HeightOf(args, 760)), $"{after.Name}_compare", args);
+        return answer;
     }
 
     // ---- in a clip ----

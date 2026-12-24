@@ -79,11 +79,16 @@ public sealed class Stage
     public static Lane LaneOf(Model model, string name, Args args, bool[]? marked = null)
     {
         if (args.Has("frame")) throw new ArtException("`frame` needs a `clip`");
-        var close = args.Text("close") is { Length: > 0 } named ? new Choice(model.Whole, named) : null;
+        return new Lane(name, model.Yaw, [MomentOf(model, args.Text("close"), args)], marked);
+    }
+
+    public static Moment MomentOf(Model model, string? named, Args args)
+    {
+        var close = named is { Length: > 0 } ? new Choice(model.Whole, named) : null;
         var surfaces = model.Pose(props: !args.Has("props") || args.Flag("props"));
         var points = close == null ? PointsOf(surfaces) : PointsOf(surfaces, close);
         if (close != null && args.Flag("alone")) surfaces = Only(surfaces, close);
-        return new Lane(name, model.Yaw, [new Moment("", surfaces, points)], marked);
+        return new Moment("", surfaces, points);
     }
 
     public static Lane LaneOf(ISource source, string name, IEnumerable<Pick> moments) =>
@@ -161,6 +166,13 @@ public sealed class Stage
         {
             Surfaces = c.m.Surfaces, Points = c.m.Points, Paths = c.m.Paths, Also = c.m.Also, From = c.s.From, Width = Math.Clamp((int)(height * c.s.Aspect), 32, 2048), Height = height, Marked = c.s.Marked, Clay = Clay, Front = lanes[c.s.Lane].Yaw,
         }, film)).ToList())];
+    }
+
+    // Its lanes where they stand, and each one's camera.
+    public (Lane[] Lanes, Viewpoint[] From) From(View view)
+    {
+        var lanes = Apart ? [.. Lanes.Select(OnItsMiddle)] : Lanes;
+        return (lanes, Cameras(lanes, view));
     }
 
     // A camera a lane: the same for all of them, but that things apart may be turned differently by

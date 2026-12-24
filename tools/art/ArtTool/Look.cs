@@ -14,7 +14,7 @@ public static class Look
         "A picture of a mesh as the game draws it, from its .mesh as it is now (saved or not, no import). One mesh: whole from four sides, a character's face close as well; with `clip` how it moves: chosen moments from ahead and from the side, when each foot stands and slides, speeds, and its stance in numbers. Several meshes: a line-up at one scale. An effect: seven moments of its course as the game's camera sees it, close and at the game's distances, on its ground, beside its owner, and in numbers how large it is, how long it stands and when it is gone. Answers with the picture's path and each mesh's size.",
         [
             new("mesh", ParamKind.List, "one or more meshes, or one or more effects (.vfx3d), by name or file; name@HEAD~3 is it as git has it there", Main: true, Needed: true),
-            .. Stage.Params, .. Setting.Params,
+            .. Stage.Params, Ask.Param, .. Setting.Params,
             new("neighbour", ParamKind.Text, "an approved one of its kind to see it beside, in the picture and in the numbers: with `clip` a clip, named as there; of an effect another effect"),
             new("alone", ParamKind.Flag, "with `close`: draw nothing else"),
             new("mark", ParamKind.Text, "faces to paint magenta, named as in `close`"),
@@ -35,10 +35,18 @@ public static class Look
         if (models.Length > 1 && args.Flag("together")) models = [models[0].In([], [.. models[1..].Select(m => (m, (string[]?)null))])];
         models = [.. models.Select(m => State.Of(studio, m, args))];
         var several = models.Length > 1;
+        if (Ask.Of(args) is { Length: > 0 } asks)
+        {
+            if (args.Has("neighbour")) throw new ArtException("beside `shots` a neighbour is another mesh of the call, its clip as `lion:run:4`");
+            var rows = models.Select((m, i) => Ask.Row.Of(studio, m, several ? names[i] : "", args, null, Marks(m))).ToArray();
+            var told = new Answer { Text = string.Join("\n", each.Zip(names, (m, n) => Describe(m, n, !several))) };
+            studio.Sheet(told, Ask.Rows(asks, rows, several, args, Stage.HeightOf(args, 620)), string.Join("_", each.Take(3).Select(m => m.Name)) + "_shots", args);
+            return told;
+        }
+        bool[]? Marks(Model m) => args.Text("mark") is { Length: > 0 } mark ? new Choice(m.Whole, mark).Faces : null;
         if (args.List("clip").Length > 0) return Moving(studio, args, names, models);
         if (args.Has("neighbour")) throw new ArtException("`neighbour` needs a `clip`");
-        var lanes = models.Select((m, i) => Stage.LaneOf(m, several ? names[i] : "", args,
-            args.Text("mark") is { Length: > 0 } mark ? new Choice(m.Whole, mark).Faces : null)).ToArray();
+        var lanes = models.Select((m, i) => Stage.LaneOf(m, several ? names[i] : "", args, Marks(m))).ToArray();
         var close = args.Text("close") is { Length: > 0 };
         var stage = new Stage
         {
