@@ -3,7 +3,9 @@
 //
 //  Vertex snap and Auto Merge in the mesh editor's G / R / S (the view's modal transform,
 //  View3D.Transform.cs; the mesh editor as its target, MeshEditor.Transform.cs). Blender's
-//  vertex snapping and Auto Merge, always on, nothing to toggle.
+//  vertex snapping and Auto Merge. Auto Merge is on unless its toolbar button (beside
+//  Proportional Editing, the edit modes 1 / 2 / 3) is off: Editor3DViewSettings.AutoMerge, kept
+//  with the editor's settings.
 //
 //    Ctrl on G   the mesh editor's Ctrl on a Grab is the vertex snap (IView3DTransformTarget.
 //                SnapsMove / SnapMove), not the increment snap (R and S keep theirs): while Ctrl
@@ -24,8 +26,11 @@
 //                MeshOps.Weld: Merge's face rebuild; faces that collapse go, a face pinched in two
 //                becomes two, weights carried as M does). A pair already that close when the
 //                transform started isn't welded (a generated mesh's split seams stay split when
-//                the selection moves); the vertex a Ctrl snap put the anchor on always is.
-//                Nothing landed: a plain move. A cancelled transform merges nothing.
+//                the selection moves); the vertex a Ctrl snap put the anchor on always is. Two
+//                vertices without a bone in common never are (MeshOps.ShareBone: a rigged
+//                mesh's rigid parts, a plate on a hull, stay apart however close).
+//                Nothing landed, or Auto Merge off: a plain move (a Ctrl snap still puts the
+//                anchor on its vertex). A cancelled transform merges nothing.
 //    modes       vertex, edge and face select modes (welds are by vertex); View, paint, weight,
 //                Animate and Ragdoll modes keep the view's own Ctrl and never merge.
 //
@@ -35,6 +40,7 @@
 //    meshxform expect snap <vertex>|none         the vertex the anchor snaps onto now
 //    meshxform expect anchor <vertex>            the vertex that follows the cursor
 //    meshxform expect welded <n>                 vertices the last confirmed transform welded
+//    meshxform automerge [on|off|toggle]         Auto Merge (no argument: says whether it is on)
 //    meshxform expect count <vertices> [<faces>] the mesh's vertices (and faces)
 //
 
@@ -132,11 +138,12 @@ internal sealed partial class MeshEditor
             _lastMerge = "nothing moved";
             return;
         }
-        var welds = MeshOps.FindWelds(selection, positions, vertices, before: _xformStart);
-        if (target >= 0) welds[anchor] = target;
+        var mesh = _document.Source;
+        var welds = Editor3DViewSettings.AutoMerge ? MeshOps.FindWelds(selection, positions, vertices, before: _xformStart, mesh: mesh) : [];
+        if (target >= 0 && Editor3DViewSettings.AutoMerge && MeshOps.ShareBone(mesh, anchor, target)) welds[anchor] = target;
         if (welds.Count == 0)
         {
-            _lastMerge = "moved, nothing welded";
+            _lastMerge = Editor3DViewSettings.AutoMerge ? "moved, nothing welded" : "moved, Auto Merge off";
             Undo.Record(_document);
             _document.SetVertexPositions(positions);
             CancelPicks();
@@ -160,6 +167,36 @@ internal sealed partial class MeshEditor
         _lastWelded = welds.Count;
         _lastMerge = $"{result.Message}{(target >= 0 ? $" (snapped onto vertex {target})" : "")}";
         Log.Info(_lastMerge);
+    }
+
+    // Auto Merge's toolbar button, beside Proportional Editing: lit while a confirmed G / R / S welds.
+    private View3DToolbarItem? _autoMergeItem;
+    private View3DToolbarItem AutoMergeToolbarItem => _autoMergeItem ??= new(WidgetIds.AutoMergeToggle, EditorAssets.Sprites.IconConnected, "Auto Merge")
+    {
+        OnPress = ToggleAutoMerge,
+        IsSelected = () => Editor3DViewSettings.AutoMerge,
+        IsShown = () => ((IView3DTransformTarget)this).HasProportional,
+        Tooltip = "Auto Merge: a confirmed move welds each moved vertex that lands on another (lit); never two without a bone in common",
+    };
+
+    private void ToggleAutoMerge() => SetAutoMerge(!Editor3DViewSettings.AutoMerge);
+
+    private void SetAutoMerge(bool on)
+    {
+        Editor3DViewSettings.AutoMerge = on;
+        Log.Info($"meshxform: auto merge {(on ? "on" : "off")}");
+    }
+
+    private string? RunAutoMergeVerb(string[] args)
+    {
+        switch (args.Length > 2 ? args[2].ToLowerInvariant() : "")
+        {
+            case "": Log.Info($"meshxform: auto merge {(Editor3DViewSettings.AutoMerge ? "on" : "off")}"); return null;
+            case "on" or "1": SetAutoMerge(true); return null;
+            case "off" or "0": SetAutoMerge(false); return null;
+            case "toggle": ToggleAutoMerge(); return null;
+        }
+        return "meshxform: automerge [on|off|toggle]";
     }
 
     // The snap target: a white ring round an orange dot, over everything.

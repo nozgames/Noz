@@ -12,6 +12,7 @@ public enum BlendMode : byte
     Multiply = 3,       // Multiply: src * dst
     Premultiplied = 4,  // Premultiplied alpha: src + dst*(1-srcA)
     Max = 5,            // Max: max(src, dst) per channel
+    MaxAddAlpha = 6,    // rgb: max(src, dst); alpha: src + dst (a count of what was drawn there)
 }
 
 // A draw's depth over its shader's own (Graphics.SetDepthMode), so one shader can draw a mesh in

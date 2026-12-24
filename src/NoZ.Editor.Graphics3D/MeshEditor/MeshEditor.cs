@@ -63,6 +63,7 @@ internal sealed partial class MeshEditor : View3DEditor
         public static partial WidgetId LoopClip { get; }
         public static partial WidgetId BonesInFront { get; }
         public static partial WidgetId BonesToggle { get; }
+        public static partial WidgetId AutoMergeToggle { get; }
         public static partial WidgetId Scrub { get; }
         public static partial WidgetId AnimRotation { get; }
         public static partial WidgetId AnimMove { get; }

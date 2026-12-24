@@ -214,19 +214,32 @@ public sealed partial class View3D
         Graphics.SetBlendMode(BlendMode.None);
         Graphics.SetLayer(SceneLayer);
         // A gun's: with the palette's shine (View3D.Shine.cs).
-        if (mesh.Shines && ShowsShine) DrawShining(mesh, Placed(model));
-        else if (grid > 0f) DrawGridded(mesh, Placed(model), grid);
+        var gloss = GlossOf(mesh);
+        if (mesh.Shines && ShowsShine) DrawShining(mesh, Placed(model), gloss);
+        else if (grid > 0f || gloss > 0f) DrawGridded(mesh, Placed(model), grid, gloss);
         else global::NoZ.Graphics3D.Draw(mesh, Placed(model), WorldViewProjection);
         // The projection is global to the pass, not part of PushState.
         RestoreDrawCamera();
     }
 
-    private void DrawGridded(Mesh mesh, in Matrix4x4 model, float grid)
+    // 1 where the palette a mesh is painted with has gloss (Shapes3D.Gloss: a game whose palette has
+    // some draws it), else 0. Looked up once a frame for each palette (DrawBackground clears them).
+    private static readonly Dictionary<string, float> _glossOf = [];
+
+    private static float GlossOf(Mesh mesh)
+    {
+        if (string.IsNullOrEmpty(mesh.Texture)) return 0f;
+        if (!_glossOf.TryGetValue(mesh.Texture, out var gloss))
+            _glossOf[mesh.Texture] = gloss = MeshDocument.FindPaletteDocument(mesh.Texture) is { HasGloss: true } ? 1f : 0f;
+        return gloss;
+    }
+
+    private void DrawGridded(Mesh mesh, in Matrix4x4 model, float grid, float gloss)
     {
         if (mesh.Indices.Length == 0 || !Matrix4x4.Invert(model, out var inverse)) return;
         Graphics.SetDrawParameters(new TexturedLit3DParams
         {
-            Lit = new Lit3DParams { NormalToWorld = Matrix4x4.Transpose(inverse), Model = model, LightDirection = new Vector4(0f, 0f, 0f, grid) },
+            Lit = new Lit3DParams { NormalToWorld = Matrix4x4.Transpose(inverse), Model = model, LightDirection = new Vector4(0f, 0f, 0f, grid), Surface = new Vector4(0f, 0f, gloss, 0f) },
         });
         Graphics.SetViewProjection(model * WorldViewProjection);
         Graphics.SetMesh(mesh.RenderMesh);

@@ -91,7 +91,10 @@ public static class Glow3D
     // Off: no level has it (comparisons).
     public static bool Enabled { get; set; } = true;
     // Between Begin and Render: Shapes3D's draws are kept.
-    public static bool Recording { get; private set; }
+    public static bool Recording => _recording && !LeaveOut;
+    private static bool _recording;
+    // What is drawn while this is set gives no glow, and hides none.
+    public static bool LeaveOut { get; set; }
     public static bool IsInitialized => _shader != null && _mesh.Handle != nuint.Zero;
     public static int LastDraws { get; private set; }
 
@@ -144,7 +147,7 @@ public static class Glow3D
         if (_mesh.Handle != nuint.Zero) Graphics.DestroyMesh(_mesh);
         _mesh = default;
         _shader = _blurShader = null;
-        Recording = _ready = false;
+        _recording = _ready = false;
         _count = 0;
     }
 
@@ -157,7 +160,7 @@ public static class Glow3D
         _inForeground = false;
         _foregroundVfx = null;
         _foregroundVfxShader = null;
-        Recording = Enabled && IsInitialized && Environment3D.IsActive && Environment3D.Current.Glow > 0f;
+        _recording = Enabled && IsInitialized && Environment3D.IsActive && Environment3D.Current.Glow > 0f;
     }
 
     // After the world's last Shapes3D draw, before those drawn over it with a view projection of
@@ -207,8 +210,8 @@ public static class Glow3D
     // surfaces, what adds, the particles.
     public static void Render(in VfxView3D view)
     {
-        if (!Recording) return;
-        Recording = false;
+        if (!_recording) return;
+        _recording = false;
         Graphics.BeginPass(_source!, new Color(0f, 0f, 0f, 1f));
         Graphics.GpuMark(_gpuSection);
         Graphics.SetSortGroup(0);

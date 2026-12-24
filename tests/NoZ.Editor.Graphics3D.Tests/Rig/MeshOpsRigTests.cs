@@ -83,6 +83,26 @@ public class MeshOpsRigTests
         Assert.Equal(expected, actual);
     }
 
+    // Auto Merge keeps a rigged mesh's rigid parts apart: two vertices without a bone in common never
+    // weld, however close (vertex 6 has b3 b4 b5, 5 b0 b1 b2, 7 b1 b0, 9 none).
+    [Fact]
+    public void VerticesWithoutABoneInCommonDoNotWeld()
+    {
+        var mesh = Parse(RiggedGrid());
+        Assert.True(MeshOps.ShareBone(mesh, 5, 7));
+        Assert.False(MeshOps.ShareBone(mesh, 5, 6));
+        Assert.False(MeshOps.ShareBone(mesh, 5, 9));
+        Assert.True(MeshOps.ShareBone(mesh, 9, 9));
+
+        var s = Select(mesh, MeshElementKind.Vertex, 5);
+        var positions = mesh.Vertices.ToArray();
+        positions[5] = positions[6];
+        Assert.Equal(new Dictionary<int, int> { [5] = 6 }, MeshOps.FindWelds(s, positions, [5]));
+        Assert.Empty(MeshOps.FindWelds(s, positions, [5], mesh: mesh));
+        positions[5] = positions[7];
+        Assert.Equal(new Dictionary<int, int> { [5] = 7 }, MeshOps.FindWelds(s, positions, [5], mesh: mesh));
+    }
+
     // The knife: a new vertex on an edge takes its ends' weights by where it sits (a's by 1 - t,
     // b's by t; the 4 strongest, renormalised); a vertex without weights counts as none.
     [Fact]

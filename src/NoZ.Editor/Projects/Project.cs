@@ -500,7 +500,11 @@ public static class Project
             doc.IncrementVersion();
         }
         else if (DocumentLayout.PlaceNew(doc))
+        {
+            // A document the person made: where it was put is its place, saved with it.
+            doc.PlacedAt = null;
             doc.IncrementVersion();
+        }
 
         if (_initialized)
         {
@@ -577,7 +581,7 @@ public static class Project
         }
 
         // A document with no position, or on top of another of its collection, takes the
-        // nearest free cell (DocumentLayout); the next save writes its .meta.
+        // nearest free cell (DocumentLayout), not saved (Document.PlacedAt).
         if (_loadPhase == 2)
         {
             DocumentLayout.PlaceAtLoad(_documents);

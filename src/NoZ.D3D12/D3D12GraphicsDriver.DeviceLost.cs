@@ -281,7 +281,7 @@ public unsafe partial class D3D12GraphicsDriver
         }
 
         var now = Stopwatch.GetTimestamp();
-        if (occluded)
+        if (occluded && Graphics.PaceOccluded)
         {
             var elapsedMs = (now - _lastPresentTimestamp) * 1000.0 / Stopwatch.Frequency;
             if (elapsedMs >= 0 && elapsedMs < OccludedFrameMs)

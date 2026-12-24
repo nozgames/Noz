@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\NoZ.Engine\NoZ.Engine.csproj" />
+    <ProjectReference Include="..\..\src\NoZ.Windows\NoZ.Windows.csproj" />
     <!-- The Steam transport against a fake Steam, and Valve's struct layouts (Steam/). -->
     <ProjectReference Include="..\..\src\NoZ.Steam\NoZ.Steam.csproj" />
   </ItemGroup>

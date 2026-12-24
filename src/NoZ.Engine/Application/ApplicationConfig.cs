@@ -49,6 +49,11 @@ public class ApplicationConfig
     // where it goes back to.
     public bool Fullscreen { get; set; }
 
+    // Where the window was when it last closed (Platform.WindowPlace, kept by the application,
+    // read back in LoadConfig): it opens there, maximized if it was, unless that display is gone.
+    // Takes the place of Width, Height, X and Y. The Windows platform only.
+    public WindowPlace? Place { get; set; }
+
     // Whether the platform listens for gamepads. Finding them is the slowest part of the
     // platform's start on Windows (about 0.4 s), so an application that has no use for
     // one says so.

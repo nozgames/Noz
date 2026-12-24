@@ -481,6 +481,11 @@ public unsafe partial class D3D12GraphicsDriver
                 desc.DestBlend = desc.DestBlendAlpha = BlendOne;
                 desc.BlendOp = desc.BlendOpAlpha = BlendOpMax;
                 break;
+            case BlendMode.MaxAddAlpha:
+                desc.SrcBlend = desc.SrcBlendAlpha = BlendOne;
+                desc.DestBlend = desc.DestBlendAlpha = BlendOne;
+                desc.BlendOp = BlendOpMax;
+                break;
         }
         return desc;
     }

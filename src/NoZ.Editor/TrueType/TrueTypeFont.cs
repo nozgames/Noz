@@ -2,6 +2,8 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("NoZ.Editor.Graphics3D.Tests")]
+
 namespace NoZ.Editor
 {
     partial class TrueTypeFont

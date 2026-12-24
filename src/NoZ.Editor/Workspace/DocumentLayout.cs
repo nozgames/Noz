@@ -11,7 +11,9 @@
 //  merely touch or partly overlap stay where they are, so a layout someone made is never
 //  reshuffled. Of a pile, the first by path keeps its place. A document without a position starts
 //  its search beside the one before it (by name) in the same folder, else below the collection.
-//  The new position is saved with the next save (IsMetaModified: only the .meta is written).
+//  The new position is not saved (Document.PlacedAt): it is the layout's, not a person's, and the
+//  next load places the document the same way; a save after an edit leaves the .meta's position as
+//  it was. Moved by hand or by Arrange, its position is saved.
 //
 //  Arrange: lays a whole collection out in a tidy grid. Documents are grouped by the first folder
 //  under their source root (character, level, kit, ...; the document type for files at the root),
@@ -150,7 +152,7 @@ public static class DocumentLayout
         var near = doc.HasStoredPosition ? doc.Position : StartFor(doc, placed);
         var taken = placed.Select(WorldBounds).ToList();
         doc.Position = FindFreeCell(doc.Bounds, near, taken);
-        doc.IsMetaModified = true;
+        doc.PlacedAt = doc.Position;
     }
 
     // Where a document without a position starts looking: beside its neighbour by name in the

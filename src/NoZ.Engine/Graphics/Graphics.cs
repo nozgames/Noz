@@ -1082,6 +1082,12 @@ public static unsafe partial class Graphics
         _currentBatchState = 0;
     }
 
+    // Of the last frame that drew anything, all its passes: for tools.
+    public static int DrawCalls { get; private set; }
+    public static long Triangles { get; private set; }
+    // Off: a window nobody sees draws as fast as it can, for a tool that times the GPU behind the others.
+    public static bool PaceOccluded { get; set; } = true;
+
     // Hands batches to the driver: each render texture's pass, then the scene's. It reads
     // nothing of the frame being recorded, so the render thread can run it on what was put
     // aside for it while the next frame is recorded.
@@ -1096,6 +1102,8 @@ public static unsafe partial class Graphics
         ReadOnlySpan<byte> uniformBytes)
     {
         var driver = _driver;
+        var draws = 0;
+        var triangles = 0L;
 
         // With nothing to draw the targets are still cleared, as they were promised.
         if (batches.Length == 0)
@@ -1231,6 +1239,8 @@ public static unsafe partial class Graphics
             driver.BindMesh(batchState.Mesh);
             driver.BindInstanceStream(batchState.InstanceStream);
 
+            draws++;
+            triangles += (long)batch.IndexCount / 3 * (batchState.InstanceStream != 0 ? batch.InstanceCount : 1);
             if (batchState.InstanceStream != 0)
                 driver.DrawElementsInstanced(batch.IndexOffset, batch.IndexCount, batch.InstanceCount, batch.FirstInstance);
             else
@@ -1239,6 +1249,7 @@ public static unsafe partial class Graphics
 
         // The frame's uniforms for whatever the driver draws next.
         SwitchUniformOverride(driver, appliedOverride, 0, uniformOverrides, uniformBytes);
+        (DrawCalls, Triangles) = (draws, triangles);
 
         // Clear scissor before ending the final pass
         driver.ClearScissor();

@@ -47,6 +47,11 @@ public interface IPlatform
     void SetWindowSize(int width, int height);
     void SetWindowPosition(int x, int y);
 
+    // Where the window is (as it would come back from maximized or full screen, and whether it
+    // is maximized), to open it there next time (PlatformConfig.Place); null where the platform
+    // cannot say.
+    WindowPlace? GetWindowPlace() => null;
+
     /// <summary>
     /// Gets the display scale factor (DPI scale) for the window.
     /// Returns 1.0 for standard displays, 1.5 for 150% scaling, 2.0 for 200% scaling, etc.

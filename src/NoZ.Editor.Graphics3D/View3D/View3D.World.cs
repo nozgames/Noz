@@ -95,6 +95,7 @@ public sealed partial class View3D
     {
         var camera = Camera;
         var world = ActiveWorld;
+        _glossOf.Clear();
         if (world is { IsStudio: false })
         {
             Environment3D.Build(world.Environment, camera.ViewMatrix, camera.ProjectionMatrix, camera.Position, 0f, out _worldConstants);

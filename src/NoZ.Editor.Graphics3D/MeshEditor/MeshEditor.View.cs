@@ -293,10 +293,19 @@ internal sealed partial class MeshEditor
     // View's keys: the clips' (Space plays at rest too, the natural thing to do here).
     private void UpdateViewInput()
     {
-        if (DeleteSelectedCamera()) return;
+        if (DeleteSelectedCamera() || DeletePickedProp()) return;
         if (!IsRigged) return;
         if (IsPoseView) UpdatePoseInput();
         else if (View3DControls.WasKeyPressed(View3DAction.PosePlay)) TogglePlay();
+    }
+
+    // X / Delete in View: the prop picked removed (one undo step); an inherited one is its parent's.
+    private bool DeletePickedProp()
+    {
+        if (ViewPlaced() is not (MeshRestKind.Prop, { } name) || !View3DControls.WasKeyPressed(View3DAction.Delete)) return false;
+        if (PlacedReadOnly(MeshRestKind.Prop, name) is { } readOnly) KeyNote($"Prop {name} is read-only here{MeshRigKeys.NoteBreak}{readOnly}");
+        else RemovePropFromEditor(name);
+        return true;
     }
 
     private static string ModeName(MeshEditorMode mode) => mode switch

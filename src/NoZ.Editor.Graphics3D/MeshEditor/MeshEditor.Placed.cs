@@ -31,6 +31,7 @@
 //                welded to its neighbours); the active one a prop: that prop.
 //    Alt+G / R   the selected prop's, socket's or own effect's offset position / rotation back
 //                to 0 0 0 (MeshRigKeys.DecideClear), posed or not.
+//    X           removes the selected prop or camera (one undo step).
 //    refusals    what isn't this file's says so in the view's note: a variant's or kit's
 //                inherited effects and props (naming the file that places them), a held prop's
 //                own sockets and effects and its nested props (its file's), a variant's sockets

@@ -114,12 +114,10 @@ public static partial class Graphics
     public static void ReserveInstances<T>(int count) where T : unmanaged, IVertex
     {
         if (count <= 0 || !Driver.SupportsInstancing) return;
-        if (!_instanceStreams.TryGetValue(typeof(T), out var untyped))
-        {
-            untyped = new InstanceStream<T>();
-            _instanceStreams.Add(typeof(T), untyped);
-        }
-        ((InstanceStream<T>)untyped).Reserve(count);
+        if (!_instanceStreams.ContainsKey(typeof(T))) _instanceStreams.Add(typeof(T), new InstanceStream<T>());
+        // Found by its key even when just added: in a native AOT build the first lookup that meets
+        // a key allocates (it resolves the comparer's interface call), which would be a draw's.
+        ((InstanceStream<T>)_instanceStreams[typeof(T)]).Reserve(count);
     }
 
     /// <summary>

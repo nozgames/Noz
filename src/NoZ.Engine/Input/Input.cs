@@ -566,6 +566,21 @@ public static class Input
     public static float GetAxis(InputCode code, InputScope scope) =>
         CheckScope(scope) ? GetAxisValue(code) : 0f;
 
+    // Everything let go of, the axes at rest, nothing pressed: input fed by a test starts from here.
+    public static void Clear()
+    {
+        Array.Clear(Buttons);
+        Array.Clear(AxisState);
+        Array.Clear(_virtualHeld);
+        _fullscreenEnterHeld = false;
+        _penMoveSamples.Clear();
+        MousePosition = default;
+        RelativeMouseDelta = Vector2.Zero;
+        _scrollX = _scrollY = 0;
+        _textInput = string.Empty;
+        IsGamePad = false;
+    }
+
     public static void ConsumeButton(InputCode code)
     {
         ref var btn = ref Buttons[(int)code];

@@ -118,7 +118,7 @@ internal sealed partial class LevelEditor
                 return nested == args[3] ? null : $"level: expected {args[3]} nested over the level, is {nested}";
             }
             if (Workspace.ActiveEditor == level) level.TabKey();
-            else if (Workspace.ActiveEditor?.Commands.FirstOrDefault(c => c.Name == "Exit Edit Mode") is { } exit) exit.Handler();
+            else if (Workspace.ActiveEditor?.Commands?.FirstOrDefault(c => c.Name == "Exit Edit Mode") is { } exit) exit.Handler();
             else Workspace.EndEdit();
             EditorAutomation.Insert("frames 4");
             return null;

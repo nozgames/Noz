@@ -245,6 +245,7 @@ public struct VfxEmitter3D
     public VfxSilhouette3D Silhouette;  // without a texture or a mesh
     public byte Lit;
     public byte OwnColor;               // the play's tint leaves it alone
+    public byte Yields;                 // makes room for what the picture is about (VfxWorld3D.KeepClear)
     public Vector2 CameraFade;          // fully faded nearer than x, solid beyond y (0 0: off); a vector shape shrinks instead
     public Vector2 SoftParticles;       // fully faded within x of the surface behind, solid beyond y (0 0: off)
     public int Texture;                 // Vfx3D.Textures index, -1 none
@@ -271,7 +272,7 @@ public struct VfxEmitter3D
 public sealed class Vfx3D : Asset
 {
     public static readonly AssetType Type = AssetType.FromString("VFX3");
-    public const ushort Version = 6;
+    public const ushort Version = 7;
     public const int MaxEmitters = 32;
     public const int MaxBursts = 8;
     public const int MaxSubEmitters = 4;

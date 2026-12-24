@@ -107,12 +107,12 @@ public sealed partial class View3D
 
     // The preview shader's draw with the shine asked for (Shapes3D.Mesh's, no light of its own:
     // the shader's default).
-    private void DrawShining(Mesh mesh, in Matrix4x4 model)
+    private void DrawShining(Mesh mesh, in Matrix4x4 model, float gloss)
     {
         if (mesh.Indices.Length == 0 || !Matrix4x4.Invert(model, out var inverse)) return;
         Graphics.SetDrawParameters(new TexturedLit3DParams
         {
-            Lit = new Lit3DParams { NormalToWorld = Matrix4x4.Transpose(inverse), Model = model },
+            Lit = new Lit3DParams { NormalToWorld = Matrix4x4.Transpose(inverse), Model = model, Surface = new Vector4(0f, 0f, gloss, 0f) },
             Shine = new Vector4(Vector3.Transform(ShineAt ?? mesh.BoundsCenter, model), 1f),
         });
         Graphics.SetViewProjection(model * WorldViewProjection);

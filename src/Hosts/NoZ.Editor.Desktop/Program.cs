@@ -97,13 +97,20 @@ public static class Program
         if (configProps == null)
         {
             Console.WriteLine("error: editor.cfg not found");
+            Environment.ExitCode = 1;
             return;
         }
 
-        // The stamp (ImportStamp) first: an import with nothing to do stops at one line.
+        // The stamp (ImportStamp) first: an import with nothing to do stops at one line. A failed export, or an import
+        // that didn't complete, fails the command (exit code 1), so that a script stops there.
         Log.ConsoleOutput = true;
-        ProjectImport.Run(projectPath, new EditorConfig(configProps), EditorExtensions.RegisterDocumentTypes,
-            new ImportOptions { Clean = clean, Force = force, Times = times });
+        var outcome = ProjectImport.Run(projectPath, new EditorConfig(configProps), EditorExtensions.RegisterDocumentTypes,
+            new ImportOptions { Clean = clean, Force = force, Times = times }, out var report);
+        if (outcome == ProjectImport.Outcome.ImportedWithFailures || report is { Completed: false })
+        {
+            Console.Error.WriteLine(report is { ExportFailures: > 0 } r ? $"error: {r.ExportFailures} export(s) failed" : "error: the import didn't complete");
+            Environment.ExitCode = 1;
+        }
     }
 
 

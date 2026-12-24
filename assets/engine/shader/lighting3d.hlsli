@@ -834,6 +834,80 @@ float3 env_material_light(Material3D m, float3 base, float3 n, float4 shine, flo
     return add * shine.w;
 }
 
+// Gloss: the sheen of painted or bare metal, for a surface whose texture asks for it (a palette's
+// gradient, `gloss`; the texture's alpha is 1 - gloss, so an opaque texture has none) where the game has it on
+// (Shapes3D.Gloss, 0 at first; the draw's surface.z): without either the colour is
+// returned as it came. Stylised: the diffuse light gives way a little, and over it go the sun in a wide,
+// faint lobe, that brightens a flat plate as it turns to the light, and in a narrow one, for bevels and
+// round edges, and the sky over a line of ground by the reflected direction, stronger where the
+// surface grazes the view. sun: the light's colour, shadowed; to_sun: the way to it; spread: gloss_spread.
+#define GLOSS_DARKEN 0.42       // how much of the diffuse light gives way, times gloss squared: paint little, bare metal more
+#define GLOSS_WIDE 1.5          // the sun's two lobes
+#define GLOSS_NARROW 1.8
+#define GLOSS_SKY 0.22          // the share of the reflected sky, seen straight on
+#define GLOSS_SKY_EDGE 0.8      // ... and at a grazing angle
+
+// How far the normal may turn within a pixel (squared): by its derivatives, and, as a flat facet has none,
+// by the pixel's size in the world. It widens and dims the narrow lobe, so that what is small far off
+// doesn't sparkle. Takes derivatives: call it outside of any branch.
+float gloss_spread(float3 n, float3 world_position)
+{
+    float3 nx = ddx(n);
+    float3 ny = ddy(n);
+    float3 px = ddx(world_position);
+    return min(dot(nx, nx) + dot(ny, ny) + 40.0 * dot(px, px), 0.5);
+}
+
+float gloss_lobe(float nh, float a2)
+{
+    float d = a2 / (nh * nh * (a2 - 1.0) + 1.0);
+    return d * d;               // 1 where the half vector meets the normal
+}
+
+float3 env_gloss(float3 lit, float3 base, float3 n, float3 world_position, float gloss, float spread, float3 to_sun, float3 sun, float2 occ)
+{
+    // Without a camera (a thumbnail's Graphics3D.Draw) there is nothing to reflect toward.
+    if (gloss <= 0.002 || dot(env_camera.xyz, env_camera.xyz) < 1e-6)
+        return lit;
+    const float3 LUMA = float3(0.2126, 0.7152, 0.0722);
+    const float3 WHITE = float3(1.0, 1.0, 1.0);
+    float3 v = normalize(env_camera.xyz - world_position);
+    float peak = max(base.r, max(base.g, base.b));
+    float3 own = base / max(peak, 0.05);
+
+    float3 r = reflect(-v, n);
+    float3 zenith = float3(0.45, 0.58, 0.75);       // no environment (the editor's studio, the HUD's pictures): a plain sky
+    float3 horizon = float3(0.88, 0.90, 0.92);
+    float3 ground = float3(0.50, 0.48, 0.52);
+    if (env_active())
+    {
+        zenith = env_sky_zenith.rgb;
+        horizon = env_sky_horizon.rgb;
+        ground = env_sky_ground.rgb;
+    }
+    float soft = lerp(0.5, 0.2, gloss) + spread;
+    float3 sky = lerp(ground * 0.65, lerp(horizon, zenith, sqrt(saturate(r.y))), smoothstep(-soft, soft, r.y));
+    // In the surface's hue: a blue sky as it is would turn orange paint grey. What has little hue of its own,
+    // steel and grey paint, shows the sky's.
+    float colour = 1.0 - min(own.r, min(own.g, own.b));
+    sky = lerp(dot(sky, LUMA) * WHITE, sky, lerp(0.9, 0.1, saturate(colour * 2.0))) * own * lerp(own, WHITE, 0.6) * lerp(0.4, 1.0, saturate(peak * 1.4));
+    float graze = 1.0 - saturate(dot(n, v));
+    graze *= graze * graze;
+    lit = lerp(lit * (1.0 - GLOSS_DARKEN * gloss * gloss), sky, gloss * lerp(GLOSS_SKY, GLOSS_SKY_EDGE, graze) * occ.x);
+
+    float nh = saturate(dot(n, normalize(v + to_sun)));
+    float rough = lerp(0.6, 0.36, gloss);
+    float narrow = rough * rough * rough * rough;
+    float widened = min(narrow + spread, 0.5);
+    float light = GLOSS_WIDE * gloss_lobe(nh, 0.2) + GLOSS_NARROW * gloss_lobe(nh, widened) * (narrow / widened);
+    light *= gloss * saturate(dot(n, to_sun) * 4.0) * occ.y;
+    light /= 1.0 + 0.45 * light;                    // never blown out
+    light *= saturate(1.15 - dot(lit, LUMA));       // what is light already has less room: a white thing keeps its edges
+    if (!env_active())
+        light *= 0.45;                              // ... and no tone curve to take it
+    return lit + lerp(sun, dot(sun, LUMA) * WHITE, 0.4) * lerp(own, WHITE, 0.6) * light;
+}
+
 // Emission: 0 lit, 1 the color unlit, above 1 the color brighter than itself (overbright,
 // softened by env_finish's tone curve with an environment, clamped without one).
 float3 env_emissive(float3 lit, float3 color, float emission)

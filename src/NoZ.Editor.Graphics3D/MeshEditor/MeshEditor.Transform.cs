@@ -341,6 +341,7 @@ internal sealed partial class MeshEditor : IView3DTransformTarget
         if (!right.Contains(View.ProportionalToolbarItem))
         {
             right.Insert(at + 1, View.ProportionalToolbarItem);
+            right.Insert(at + 2, AutoMergeToolbarItem);
             View.ToolbarRight = right;
         }
         if (_transformVerbRegistered) return;
@@ -348,7 +349,7 @@ internal sealed partial class MeshEditor : IView3DTransformTarget
         EditorAutomation.RegisterVerb("meshxform", RunTransformVerb);
     }
 
-    private const string TransformUsage = "meshxform: grab|move <m> | rotate <deg> | scale <f> [axis|plane x|y|z] [other] | hover <vertex> | " +
+    private const string TransformUsage = "meshxform: grab|move <m> | rotate <deg> | scale <f> [axis|plane x|y|z] [other] | hover <vertex> | automerge [on|off|toggle] | " +
         "cancel | confirm | info | expect vertex <i> <x> <y> <z> [tolerance] | expect running|idle|modified|unmodified | expect header <text> | expect snap <v>|none | expect anchor <v> | expect welded <n> | expect count <vertices> [<faces>] | write <file>";
 
     private static string? RunTransformVerb(string[] args)
@@ -367,6 +368,8 @@ internal sealed partial class MeshEditor : IView3DTransformTarget
                 return editor.RunTransform(View3DTransformMode.Resize, args);
             case "hover" when args.Length > 2:
                 return editor.HoverVertex(args);
+            case "automerge":
+                return editor.RunAutoMergeVerb(args);
             case "cancel":
                 transform.Cancel();
                 return null;

@@ -389,6 +389,10 @@ public unsafe partial class MetalGraphicsDriver
                 Metal.SetBlend(attachment, Metal.BlendFactorOne, Metal.BlendFactorOne,
                     Metal.BlendFactorOne, Metal.BlendFactorOne, Metal.BlendOperationMax);
                 break;
+            case BlendMode.MaxAddAlpha:
+                Metal.SetBlend(attachment, Metal.BlendFactorOne, Metal.BlendFactorOne,
+                    Metal.BlendFactorOne, Metal.BlendFactorOne, Metal.BlendOperationMax, Metal.BlendOperationAdd);
+                break;
         }
     }
 }

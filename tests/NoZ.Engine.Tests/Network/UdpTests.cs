@@ -24,7 +24,7 @@ public class UdpTests
         return false;
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public void Datagrams_RoundTrip_On127001()
     {
         using var a = new UdpTransport(0, loopbackOnly: true);
@@ -44,7 +44,7 @@ public class UdpTests
         Assert.Equal(1, len);
     }
 
-    [Fact]
+    [Fact, Trait("Only", "PC"), Trait("Why", "binds a socket on every interface")]
     public void DualStack_Socket_TalksIPv4()
     {
         using var a = new UdpTransport(0);
@@ -62,14 +62,14 @@ public class UdpTests
         Assert.Equal(Local(b.Port), from);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public void NoData_ReturnsFalse_WithoutBlocking()
     {
         using var a = new UdpTransport(0, loopbackOnly: true);
         Assert.False(a.TryReceive(out _, new byte[1500], out _));
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public void SendToClosedPort_DoesNotBreakReceive()
     {
         using var a = new UdpTransport(0, loopbackOnly: true);
@@ -80,7 +80,7 @@ public class UdpTests
         Assert.False(a.TryReceive(out _, new byte[1500], out _));
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public void ServerAndClient_ConnectOverUdp()
     {
         using var serverSocket = new UdpTransport(NetAddress.LoopbackIPv4(0));
@@ -115,7 +115,7 @@ public class UdpTests
         client.Disconnect((int)sw.ElapsedMilliseconds);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public void BindLoopback_ReportsLoopbackAddress()
     {
         using var a = new UdpTransport(NetAddress.LoopbackIPv4(0));
@@ -125,7 +125,7 @@ public class UdpTests
         Assert.True(a.LocalAddress.IsLocalHost);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public void BindIPv6Loopback_RoundTrips_AndRefusesIPv4()
     {
         if (!System.Net.Sockets.Socket.OSSupportsIPv6) return;

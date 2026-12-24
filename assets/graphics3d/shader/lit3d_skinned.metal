@@ -31,7 +31,7 @@ struct Globals
     float4 dissolve;            // x: amount (0 off), y: edge width, z: noise cells per object unit, w: gradient share (Shapes3D.Dissolve, dissolve3d.metali)
     float4 dissolve_axis;       // xyz: gradient axis per object unit; w: offset
     float4 dissolve_color;      // rgb: the burning edge; a: char band width
-    float4 surface;             // y: the shade reach (m, Shapes3D.ShadeReach; 0: the environment's); w: added to the texture's v (another row of a palette); x unused here
+    float4 surface;             // y: the shade reach (m, Shapes3D.ShadeReach; 0: the environment's); z: how much of the texture's gloss shows (Shapes3D.Gloss, lighting3d.hlsli env_gloss); w: added to the texture's v (another row of a palette); x unused here
     float4 probe_xp;            // the baked light of open air round the draw's middle (BakedLight3D): from +x; w: 1 = there is any
     float4 probe_xn;            // ... from -x, and so on
     float4 probe_yp;
@@ -136,10 +136,13 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
         amb = float4(0.42, 0.46, 0.52, 0.55);
     }
 
-    float4 base = base_color_texture.sample(base_color_sampler, input.uv) * input.color;
+    float4 base = base_color_texture.sample(base_color_sampler, input.uv);
+    float gloss = (1.0 - base.a) * globals.surface.z;     // lighting3d.metali env_gloss
+    base *= input.color;
     base.rgb *= mix(float3(1.0, 1.0, 1.0), globals.tint.rgb, saturate(globals.tint.a));
 
     float3 n = normalize(input.world_normal);
+    float spread = gloss_spread(n, input.world_position);
     float ndl = saturate(dot(n, -light_dir));
     float hemi = n.y * 0.5 + 0.5;
     // Occlusion (lighting3d.hlsli occ): x on the ambient, y on direct light; open = (1, 1).
@@ -160,9 +163,13 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
     }
     float3 lit = base.rgb * (amb.rgb * mix(amb.a, 1.0, hemi) * occ.x + light_rgb * ndl * occ.y);
     float sun_shadow = 1.0;
+    float3 to_sun = -light_dir;
+    float3 sun = light_rgb;
     if (env_active(environment))
     {
         sun_shadow = env_sun_shadow(environment, shadow_map, shadow_base, shadow_sampler, input.world_position, n);
+        to_sun = -environment.env_sun_direction.xyz;
+        sun = environment.env_sun_color.rgb * sun_shadow;
         lit += env_surface_shade_ao(environment, base.rgb, n, sun_shadow, occ, globals.light_color.w,
             env_character_shade(environment, shadow_map, shadow_base, shadow_sampler, input.world_position, globals.light_color.w, globals.surface.y), shade, probe);   // in the sun's shadow it keeps its form
     }
@@ -177,6 +184,7 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
             lamps, globals.light_color.w);
     }
     lit = env_rim_light(environment, lit, base.rgb, n, input.world_position, globals.light_color.w, shade);
+    lit = env_gloss(environment, lit, base.rgb, n, input.world_position, gloss, spread, to_sun, sun, occ);
     float3 rgb = lit;
     rgb = env_finish(environment, rgb, input.world_position, 0.0, sun_shafts, sun_shafts_sampler);
     // A hit flash (Shapes3D.Flash): toward its color, a little of the sun's shape kept.

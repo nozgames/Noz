@@ -20,6 +20,7 @@ Graphics = new GraphicsConfig { Driver = new D3D12GraphicsDriver() },   // takes
 | `WindowsPlatform.cs` | The window (class, styles, dark title bar, placement, per-monitor DPI v2, full screen as a borderless window), the message loop, the window procedure, frames drawn from a timer while the system holds the thread (moving/sizing, `SetResizeCallback`), Ctrl+C / console close as a quit, the frame limiter (`SetPowerMode`) |
 | `WindowsPlatform.Input.cs` | Keys by scan code (position: WASD on any layout), AltGr, Alt+F4, both-Shift release; text from `WM_CHAR`/`WM_UNICHAR` (ASCII strings cached, no allocation); mouse buttons with click counts, wheel, capture, enter/leave; **relative mouse mode** |
 | `WindowsPlatform.Background.cs` | `PlatformConfig.Background` windows and `NOZ_REAL_INPUT` |
+| `WindowsPlatform.Place.cs` | A window opened where it was (`PlatformConfig.Place`, `GetWindowPlace`) |
 | `WindowsPlatform.Gamepad.cs` | XInput's four slots and four for PlayStation pads (`PlatformConfig.Gamepads`): the pad in use (`GamepadPick`) as a `GamepadReport`, turned into events by the engine's `GamepadEvents.Diff` (the conversion the diagnostics' fake pad shares), and read again when asked (`ReadGamepad`); one found or lost is a `GamepadConnected` / `GamepadDisconnected` event, every button let go first. A thread of its own looks for new pads and tells the motors (`src/game/client/pad/README.md`) |
 | `HidPad.cs` | A PlayStation pad through HID: found by its path, opened shared, a thread that waits for each report (`SonyPad` reads it), its motors, gone when the reading fails |
 | `WindowsPlatform.System.cs` | Clipboard, cursors, input method on/off for text fields, `OpenURL`, asset and persistent-data files (`DesktopFiles` in the engine) |
@@ -94,6 +95,14 @@ mode leaves the real cursor alone (no raw input, no clip, no hiding): motion is 
 between posted `WM_MOUSEMOVE` positions. A check can then drive the game with real window
 messages (`PostMessage` of `WM_KEYDOWN`/`WM_KEYUP` with scan codes in lParam, `WM_MOUSEMOVE`,
 `WM_LBUTTONDOWN`, ...), proving the platform's input path end to end.
+
+## The window where it was
+
+`PlatformConfig.Place` (an application's `WindowPlace`, saved from `GetWindowPlace` as it
+closed): the window opens on that display by its name, at that place and size, maximized if it
+was, wholly inside the display's work area; with the display gone, as if there were no place. An
+application that saves only `WindowedPosition` and `WindowedSize` gives X, Y, Width and Height
+instead.
 
 ## Audio
 

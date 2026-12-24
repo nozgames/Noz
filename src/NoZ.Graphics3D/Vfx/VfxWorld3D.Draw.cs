@@ -440,6 +440,42 @@ public sealed partial class VfxWorld3D
         p.ProbeLamps = lamps;
     }
 
+    // ---- making room ----
+
+    public const int MaxKeepClear = 16;
+    private const float YieldFrom = 0.05f, YieldBy = 0.13f;     // seconds old: a burst has its first pictures whole
+    private const float YieldLeast = 0.2f;                      // of its size, right in front
+
+    private readonly Vector4[] _keepClear = new Vector4[MaxKeepClear];
+    private int _keepClearCount;
+
+    // What the picture is about, until the next call: spheres (centre, radius). A particle whose emitter says `yields` and that
+    // stands between the eye and one of them is drawn no larger than what leaves it free, and at its size again once it has drifted off.
+    public void KeepClear(ReadOnlySpan<Vector4> spheres)
+    {
+        _keepClearCount = Math.Min(spheres.Length, MaxKeepClear);
+        spheres[.._keepClearCount].CopyTo(_keepClear);
+    }
+
+    // How much of its radius a particle keeps before one sphere.
+    public static float Room(in Vector3 position, float radius, float age, in Vector4 sphere, in VfxView3D view)
+    {
+        if (age <= YieldFrom || radius <= 0f) return 1f;
+        var ray = new Vector3(sphere.X, sphere.Y, sphere.Z) - view.Position;
+        var far = view.Orthographic ? Vector3.Dot(ray, view.Forward) : ray.Length();
+        if (far <= 0.01f) return 1f;
+        var way = view.Orthographic ? view.Forward : ray / far;
+        var from = position - view.Position;
+        var along = Vector3.Dot(from, way);
+        if (along <= 0.01f || along >= far + sphere.W) return 1f;
+        // As far to the side, and as large, as it looks at the sphere's distance.
+        var nearer = view.Orthographic ? 1f : far / along;
+        var aside = view.Orthographic ? (from - ray - way * (along - far)).Length() : (from - way * along).Length() * nearer;
+        var room = Math.Clamp((aside - sphere.W) / (radius * nearer), YieldLeast, 1f);
+        var much = MathF.Min((age - YieldFrom) / (YieldBy - YieldFrom), 1f) * MathF.Min((far + sphere.W - along) / sphere.W, 1f);
+        return 1f + (room - 1f) * much;
+    }
+
     // The run's particles as instances, in its sort mode's order; returns how many.
     private int BuildParticles(int runIndex, in VfxView3D view)
     {
@@ -497,6 +533,12 @@ public sealed partial class VfxWorld3D
                 if (biggest > 0f && clamped != biggest) size *= clamped / biggest;
             }
             size *= left;
+            if (e.Yields != 0 && _keepClearCount > 0)
+            {
+                var room = 1f;
+                for (var k = 0; k < _keepClearCount; k++) room = MathF.Min(room, Room(position, MathF.Max(size.X, size.Y) * 0.5f, p.Age, _keepClear[k], view));
+                size *= room;
+            }
 
             Vector3 ax, ay, az;
             var roll = p.Rotation.Z;

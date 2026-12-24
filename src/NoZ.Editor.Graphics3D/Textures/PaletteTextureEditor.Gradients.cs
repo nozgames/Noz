@@ -2,8 +2,8 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 //  The palette editor for a gradient-layout .palette (MeshPaletteDocument version 2): the
-//  canvas is cut into 256 x 8 px gradient slots; click a slot to select it, then name it, note
-//  its role, how it shines (MeshShinePanel.Fields; the mesh editor's SHINE edits the same with the
+//  canvas is cut into gradient slots (256 x 8 px; gradient_size); click a slot to select it, then name it, note
+//  its role, its gloss, how it shines (MeshShinePanel.Fields; the mesh editor's SHINE edits the same with the
 //  mesh in view) and set its stops (dark at the left, light at the right) in the inspector.
 //
 
@@ -18,6 +18,7 @@ internal partial class PaletteTextureEditor
     {
         public static partial WidgetId GradientName { get; }
         public static partial WidgetId GradientRole { get; }
+        public static partial WidgetId GradientGloss { get; }
         public static partial WidgetId AddGradient { get; }
         public static partial WidgetId RemoveGradient { get; }
         public static partial WidgetId AddStop { get; }
@@ -91,7 +92,7 @@ internal partial class PaletteTextureEditor
                 using (EditorInspector.BeginProperty("Size"))
                     UI.Text($"{palette.Size} × {palette.Size}");
                 using (EditorInspector.BeginProperty("Gradients"))
-                    UI.Text($"{palette.Gradients.Count} of {palette.GradientSlotCount} ({palette.GradientColumns} × {palette.GradientRows} slots of {MeshPaletteDocument.GradientWidth} × {MeshPaletteDocument.GradientHeight} px)");
+                    UI.Text($"{palette.Gradients.Count} of {palette.GradientSlotCount} ({palette.GradientColumns} × {palette.GradientRows} slots of {palette.GradientWidth} × {MeshPaletteDocument.GradientHeight} px)");
                 using (EditorInspector.BeginProperty("Filter"))
                     Document.DrawFilterDropDown(WidgetIds.Filter, SetFilter);
             }
@@ -134,6 +135,12 @@ internal partial class PaletteTextureEditor
                 var role = EditorInspector.TextField(GradientWidgetIds.GradientRole, gradient.Role, Document);
                 if (role != gradient.Role)
                     palette.SetGradient(gradient with { Role = role });
+            }
+            using (EditorInspector.BeginProperty("Gloss"))
+            {
+                var gloss = EditorInspector.FloatField(GradientWidgetIds.GradientGloss, gradient.Gloss, Document, 0.05f, 0.01f, 0f, 1f, "0.###");
+                if (UI.WasChanged())
+                    palette.SetGradient(gradient with { Gloss = gloss });
             }
             using (EditorInspector.BeginProperty("Centre"))
             {

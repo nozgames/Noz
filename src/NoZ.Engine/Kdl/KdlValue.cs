@@ -122,9 +122,11 @@ public sealed class KdlValue
     // ---- number text ----
 
     // A KDL number's text as plain decimal (underscores and '+' out, hex/octal/binary as decimal,
-    // an exponent kept), or null when the text is not a KDL number.
+    // an exponent kept), or null when the text is not a KDL number, or a hex, octal or binary one far
+    // longer than any value.
     public static string? NormalizeNumber(string text)
     {
+        const int MaxDigits = 1024;     // of which converting takes the square: a double ends there in binary
         var at = 0;
         var negative = false;
         if (text.Length > 0 && text[0] is '+' or '-')
@@ -138,7 +140,7 @@ public sealed class KdlValue
         if (radix != 10)
         {
             var digits = text.AsSpan(at + 2);
-            if (digits.Length == 0 || digits[0] == '_') return null;
+            if (digits.Length is 0 or > MaxDigits || digits[0] == '_') return null;
             var value = BigInteger.Zero;
             foreach (var c in digits)
             {

@@ -163,7 +163,7 @@ internal static partial class MeshPaintPanel
     // A gradient's ramp in the palette texture (pixels): the inset span along its row's middle.
     private static Rect GradientRect(MeshPalette palette, int slot)
     {
-        const int width = MeshPaletteDocument.GradientWidth;
+        var width = palette.GradientWidth;
         const int height = MeshPaletteDocument.GradientHeight;
         const int inset = MeshPaletteDocument.GradientInset;
         var column = slot % palette.Columns;

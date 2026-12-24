@@ -128,10 +128,15 @@ differs and the command.
   unread (the import, the editor's surface and the baked occlusion and light alike;
   `src/NoZ.Editor.Graphics3D/README.md` "Flat normals: a project switch").
   A mesh that says `shading own` ("Nodes" above) keeps its own marks in all of these.
-- **Colour:** the palette's layout (`size`, 256 x 8 gradient slots, slot = row * columns + column)
-  gives each corner the UV of its gradient at its tone: u = (column * 256 + 4 + tone * 248) / size,
+- **Colour:** the palette's layout (`size`, gradient slots of `gradient_size` (256 x 8; the width a
+  power of two from 32 to 1024), slot = row * columns + column)
+  gives each corner the UV of its gradient at its tone: u = (column * width + 4 + tone * (width - 8)) / size,
   v = (row * 8 + 4) / size. The mesh samples the palette texture asset (the material and the texture
   of every primitive are the palette's name).
+- **Gloss:** a gradient in the `.palette` may say how much of the light its paint mirrors, `gloss <0..1>` after
+  its `role` (left out: 0, matt; Gloss in the palette's inspector). About 0.6 is satin paint, 0.75 bare
+  metal, 0.1 rubber. It is kept in the texture's alpha as 1 - gloss, and drawn only in a game that sets
+  `Shapes3D.Gloss` (src/NoZ.Graphics3D README, "Gloss"); the mesh views draw it for a palette that has any.
 - **Sockets:** each socket is a primitive of its own, named after it, holding one degenerate
   triangle at its position (normal = the socket's up, +Y rotated; tangent = its +X rotated), the
   the form the runtime looks sockets up by (`mesh.Primitives`).
@@ -387,7 +392,8 @@ and the `meshselect` script verb: src/NoZ.Editor.Graphics3D README, "Mesh edit-m
 selection"). It moves vertices with Blender's modal Grab / Rotate / Scale (G / R / S: axis and
 plane constraints, typed values, Ctrl snapping (on G: onto the vertex under the cursor), one
 undo step each, moved vertices that land within 0.01 mm of another, in effect on it, welded into
-it (Auto Merge, always on; pairs already that close before the move are left alone); the moved positions are
+it (Auto Merge, the toolbar's button, on by default; pairs already that close before the move are left
+alone, and so are two vertices without a bone in common); the moved positions are
 written to 0.1 mm; W turns on Blender's proportional editing: the unselected vertices within its
 size of a selected one follow, less with distance; src/NoZ.Editor.Graphics3D README, "Mesh
 transform: G / R / S"), edits
@@ -804,8 +810,8 @@ the Bind Pose any way takes what was picked before as the selection, and its row
   file without the holder's name (`rifle_scope` on rifle.mesh is `scope`), unique. The inspector's
   Bind button lists the mesh's own sockets and bones (a variant's: its parent's) to bind the
   selected prop to (its offset and scale are
-  kept, relative to the new bind). X / Delete at the Bind Pose, a row's menu (right click) or the
-  inspector's button removes it. A prop's eye hides it for the editor session (not saved).
+  kept, relative to the new bind). X / Delete at the Bind Pose or in View, a row's menu (right click) or the
+  inspector's button removes it; Tab with it selected opens it. A prop's eye hides it for the editor session (not saved).
 - **Read-only:** a held prop's own bones and sockets (`rifle/mag` in arms.mesh) and a nested
   prop's placement belong to the prop's file: G / R are refused and the inspector names the file
   to edit. A variant's rig and its inherited props are its parent's: every other rest edit on a

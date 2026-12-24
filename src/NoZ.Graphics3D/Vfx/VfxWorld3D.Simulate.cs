@@ -25,7 +25,7 @@ public sealed partial class VfxWorld3D
     private void Emit(int runIndex, float dt)
     {
         ref var run = ref _runs[runIndex];
-        if (!run.Emitting) return;
+        if (!run.Emitting || run.Depth == 0 && _instances[run.Instance].Held) return;       // held: only what Burst asks for
         var effect = _instances[run.Instance].Effect!;
         ref readonly var e = ref effect.Emitters[run.Emitter];
         var sdt = dt * e.SimulationSpeed;
@@ -162,7 +162,7 @@ public sealed partial class VfxWorld3D
         }
         if (e.FlipRotation > 0f && VfxMath3D.Random(seed, SaltFlip) < e.FlipRotation) rotation = -rotation;
         p.Rotation = rotation * (MathF.PI / 180f) + run.InheritRotation;
-        p.StartColor = VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.StartColor], effect.Gradients, tn, VfxMath3D.Random(seed, SaltColor)) * run.InheritColor;
+        p.StartColor = VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.StartColor], effect.Gradients, tn, VfxMath3D.Random(seed, SaltColor)) * (e.OwnColor != 0 && run.Depth == 0 ? Vector4.One : run.InheritColor);
 
         var velocity = direction * speed;
         if (run.Space == VfxSpace3D.World)
@@ -411,7 +411,7 @@ public sealed partial class VfxWorld3D
         var effect = _instances[instance].Effect!;
         ref readonly var def = ref effect.Emitters[sub.Emitter];
         // Its own position and rotation, under the effect's rotation, at the particle.
-        var rotation = _instances[instance].Transform;
+        var rotation = EffectTransform(parentRun);
         rotation.Translation = Vector3.Zero;
         var local = Matrix4x4.CreateFromQuaternion(def.Rotation) * Matrix4x4.CreateTranslation(def.Position) * rotation;
         var r = StartRun(instance, sub.Emitter, parentRun.Depth + 1, local);
@@ -424,9 +424,11 @@ public sealed partial class VfxWorld3D
             run.ParentId = parent.Id;
         }
         run.World = local * Matrix4x4.CreateTranslation(world);
+        (run.BurstTransform, run.BurstTint) = (parentRun.BurstTransform, parentRun.BurstTint);
         UpdateRunFrame(ref run, 0f);
         if ((sub.Inherit & VfxInherit3D.Color) != 0) run.InheritColor = ParticleColor(ref parent, ref parentRun, effect);
-        if ((sub.Inherit & VfxInherit3D.Size) != 0) run.InheritSize = ParticleSize(ref parent, ref parentRun, effect).X / _instances[run.Instance].SizeScale;  // the parent's has it already
+        run.InheritColor *= run.BurstTint;      // as the play's tint is on all it starts (white in a played one)
+        if ((sub.Inherit & VfxInherit3D.Size) != 0) run.InheritSize = ParticleSize(ref parent, ref parentRun, effect).X / _instances[run.Instance].SizeScale;     // the parent's has it already
         if ((sub.Inherit & VfxInherit3D.Rotation) != 0) run.InheritRotation = parent.Rotation;
         if ((sub.Inherit & VfxInherit3D.Lifetime) != 0) run.InheritLifetime = MathF.Max(0f, 1f - parent.Age / parent.Lifetime);
     }

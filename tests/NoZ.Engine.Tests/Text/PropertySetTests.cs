@@ -1,0 +1,51 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  A .meta or a settings file saved again unchanged is the file it was (PropertySet).
+//
+
+using System.Numerics;
+using Xunit;
+
+namespace NoZ.Engine.Tests;
+
+public class PropertySetTests
+{
+    [Fact]
+    public void ANumberThatIsThereKeepsItsText()
+    {
+        var props = PropertySet.Load("[a]\nplace = (0.5,6.5)\nsize = 2\nat = (1,2,3)\n")!;
+        props.SetVec2("a", "place", new Vector2(0.5f, 6.5f));
+        props.SetFloat("a", "size", 2f);
+        props.SetVec3("a", "at", new Vector3(1f, 2f, 3f));
+        Assert.Equal(("(0.5,6.5)", "2", "(1,2,3)"), (props.GetString("a", "place", ""), props.GetString("a", "size", ""), props.GetString("a", "at", "")));
+
+        props.SetVec2("a", "place", new Vector2(0.5f, 6.75f));
+        props.SetFloat("a", "size", 2.001f);
+        props.SetFloat("a", "new", 0f);
+        Assert.Equal(new Vector2(0.5f, 6.75f), props.GetVector2("a", "place", default));
+        Assert.Equal(2.001f, props.GetFloat("a", "size", 0f), 5);
+        Assert.Equal(0f, props.GetFloat("a", "new", 1f));
+    }
+
+    [Fact]
+    public void AFileThatSaysTheSameIsNotWritten()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"noz-props-{Guid.NewGuid():N}.meta");
+        const string Text = "[editor]\r\nposition = (0.5,6.5)\r\n\r\nexport = true\r\n";
+        try
+        {
+            File.WriteAllText(path, Text);
+            var props = PropertySet.LoadFile(path)!;
+            props.SetVec2("editor", "position", new Vector2(0.5f, 6.5f));
+            props.SetBool("editor", "export", true);
+            Assert.False(props.SaveIfChanged(path));
+            Assert.Equal(Text, File.ReadAllText(path));
+
+            props.SetBool("editor", "export", false);
+            Assert.True(props.SaveIfChanged(path));
+            Assert.False(PropertySet.LoadFile(path)!.GetBool("editor", "export", true));
+        }
+        finally { File.Delete(path); }
+    }
+}

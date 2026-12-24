@@ -110,7 +110,9 @@ Every layer has its own pattern (`DecalPattern`, default Begin's): `Rings` (band
 decal-wide noise), `Cracks` (jagged radial cracks grown to a length), `ClawGouges` (three tapered
 parallel slashes along the decal's yaw), `EarthHole` (a ragged dark disc with a churned texture),
 `Box` (a rectangle along the yaw) and `Sector` (a slice of a disc facing the yaw), whose inner and
-outer are insets from the shape's boundary (0 to a width: its border; 0 to more: all of it);
+outer are insets from the shape's boundary (0 to a width: its border; 0 to more: all of it),
+`Burst` (a blast's soot: darkest in the middle, out along soft rays of uneven length, broken at the
+rim) and `Star` (the same blast as flat shapes with straight edges);
 `Pattern(pattern, a, b, c)` after a `Layer` sets it and its three parameters (see the enum). Thin
 parts honour the layer's minimum width in pixels along their own direction.
 Up to `MaxDecals` (64) a frame with `MaxLayers` (6) each; nothing allocates. `Draw` records the
@@ -710,6 +712,17 @@ changes and on the shade side it lifts the edge; it never reads as gloss). The a
 
 Above 1, up to 2, `Shapes3D.Rim` adds a pale edge whichever way the light comes: the draw's lit colour moved `Environment3D.RimPale` (0.4) toward white, by as much as
 the value is over 1. It reaches further in on a far body (`RIM_PALE_*`), whose edge would be thinner than a pixel. For a body before a dark or busy ground.
+
+### Gloss: painted and bare metal
+
+A gradient of a `.palette` may have a `gloss` (0 matt .. 1 polished; docs/MeshFormat.md "Gloss"), kept in the texture's
+alpha as 1 - gloss. `Shapes3D.Gloss` (0..1, 0 at first) is how much of it the textured and skinned draws show
+(`env_gloss` in `lighting3d.hlsli` and its `.metali` twin, where its strengths are): the diffuse light gives way a
+little, and over it go the sun in a wide and a narrow lobe, none in its shadow, and the environment's sky against its
+ground by the reflected direction, stronger at a grazing angle. It is worked out for each pixel, so it moves over a flat plate as
+the plate turns, where Shine (below) keeps a facet to one tone; a game takes the one that suits its look, or both. With
+`Shapes3D.Gloss` on, any texture with a real alpha drawn by these shaders shines where it is clear; at 0 a
+texture's alpha does nothing.
 
 ### Materials: shine by facet
 

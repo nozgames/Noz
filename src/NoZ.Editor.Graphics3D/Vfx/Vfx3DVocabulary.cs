@@ -307,6 +307,8 @@ public static class Vfx3DVocabulary
             "lit by the level's sun, ambient and point lights (NoZ's, not Unity's)"));
         t.Add(B(Renderer, "tinted", "Tinted", "#true", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.OwnColor = (byte)(v.Bool ? 0 : 1),
             "#false: keeps its own colours whatever tint the effect is played in (NoZ's)"));
+        t.Add(B(Renderer, "yields", "Yields", "#false", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.Yields = (byte)(v.Bool ? 1 : 0),
+            "smoke: a particle in front of what the game keeps clear shrinks out of its way (NoZ's)"));
         t.Add(V2(Renderer, "cameraFade", "Camera Fade", "0 0", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.CameraFade = v.Vector2,
             "near far: invisible nearer than near (m), solid beyond far; a silhouette shrinks there and is never half seen (NoZ's)"));
         t.Add(V2(Renderer, "softParticles", "Soft Particles", "0 0", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.SoftParticles = v.Vector2,

@@ -15,8 +15,10 @@
 //    SKELETON    no eye (the bones' visibility is the toolbar's bone button; `meshrig show|hide`,
 //                `meshoutliner show|hide skeleton`); the bones as their hierarchy, the root open
 //                at first. A click
-//                selects the bone in Animate (6), Ragdoll (7) and weight paint (5); elsewhere it
-//                highlights it in the view (again: off). Animate marks the bones with edits on
+//                selects the bone in Animate (6), Ragdoll (7) and weight paint (5); in the select
+//                modes (1 / 2 / 3) it selects the faces whose vertices' strongest bone it is (a
+//                rigged mesh's rigid part in one click) and highlights it; elsewhere it highlights
+//                it in the view (again: off). Animate marks the bones with edits on
 //                the clip (a diamond, orange when one is on the frame shown), Ragdoll those with
 //                a body, weight paint dims those it can't paint. A bone the view selects opens
 //                its branch and scrolls to it.
@@ -192,6 +194,12 @@ internal sealed partial class MeshEditor
         else if (_animating) SelectAnimBone(bone);
         else if (_ragdolling) SelectRagdollBone(bone);
         else if (_weighting) SetWeightBone(bone);
+        else if (!IsViewing && !_painting && !IsKit && _document.Source.IsRigged)
+        {
+            ClearPicked();
+            _highlightBone = bone;
+            SelectBoneFaces(bone);
+        }
         else
         {
             // A highlight (again: off), the one thing picked (G / R in View move it at the
@@ -199,6 +207,40 @@ internal sealed partial class MeshEditor
             ClearPicked();
             _highlightBone = _highlightBone == bone ? null : bone;
         }
+    }
+
+    // The select modes' bone row: the selection becomes the faces whose every vertex has `bone` as
+    // its strongest weight (one undo step): a rigged mesh's rigid part, such as a plate, whole.
+    private void SelectBoneFaces(string bone)
+    {
+        var mesh = _document.Source;
+        var faces = 0;
+        ChangeSelection(s =>
+        {
+            var t = s.Topology;
+            if (t.VertexCount != mesh.Vertices.Count) return;
+            var mine = new bool[t.VertexCount];
+            for (var v = 0; v < mine.Length; v++) mine[v] = StrongestBone(mesh.WeightsOf(v)) == bone;
+            s.DeselectAll();
+            s.SelectFaces(f =>
+            {
+                foreach (var v in t.FaceVertices[f])
+                    if (!mine[v]) return false;
+                return true;
+            });
+            faces = s.FaceCount;
+        });
+        Log.Info($"meshselect: bone {bone}: {faces} faces selected");
+    }
+
+    private static string? StrongestBone(MeshWeight[]? weights)
+    {
+        if (weights == null) return null;
+        string? best = null;
+        var most = 0f;
+        foreach (var w in weights)
+            if (w.Weight > most) { most = w.Weight; best = w.Bone; }
+        return best;
     }
 
     // At the Bind Pose a socket row selects it (again: still selected; a click on nothing in the

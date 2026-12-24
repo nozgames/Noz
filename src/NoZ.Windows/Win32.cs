@@ -52,12 +52,14 @@ internal static unsafe class Win32
     public const int GWL_STYLE = -16, GWL_EXSTYLE = -20;
     public const int CW_USEDEFAULT = unchecked((int)0x80000000);
 
-    public const int SW_SHOWNOACTIVATE = 4, SW_SHOW = 5, SW_SHOWNA = 8;
+    public const int SW_SHOWMINIMIZED = 2, SW_SHOWMAXIMIZED = 3, SW_SHOWNOACTIVATE = 4, SW_SHOW = 5, SW_SHOWNA = 8;
+    public const uint WPF_RESTORETOMAXIMIZED = 2;
     public const uint SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010;
     public const uint SWP_FRAMECHANGED = 0x0020, SWP_NOOWNERZORDER = 0x0200;
     public const nint HWND_BOTTOM = 1;
     public const uint PM_REMOVE = 1, PM_NOREMOVE = 0;
-    public const uint MONITOR_DEFAULTTONULL = 0, MONITOR_DEFAULTTONEAREST = 2;
+    public const uint MONITOR_DEFAULTTONULL = 0, MONITOR_DEFAULTTOPRIMARY = 1, MONITOR_DEFAULTTONEAREST = 2;
+    public const uint DWMWA_EXTENDED_FRAME_BOUNDS = 9;
     public const uint CF_UNICODETEXT = 13;
     public const uint GMEM_MOVEABLE = 2;
     public const uint MAPVK_VK_TO_VSC_EX = 4;
@@ -257,6 +259,8 @@ internal static unsafe class Win32
     [DllImport(User)] public static extern int IsIconic(nint window);
     [DllImport(User)] public static extern nint MonitorFromRect(WinRect* rect, uint flags);
     [DllImport(User)] public static extern nint MonitorFromWindow(nint window, uint flags);
+    [DllImport(User)] public static extern nint MonitorFromPoint(WinPoint point, uint flags);
+    [DllImport(User)] public static extern int EnumDisplayMonitors(nint dc, WinRect* clip, delegate* unmanaged[Stdcall]<nint, nint, WinRect*, nint, int> callback, nint data);
     [DllImport(User)] public static extern int GetMonitorInfoW(nint monitor, MonitorInfo* info);
     [DllImport(User, EntryPoint = "GetMonitorInfoW")] public static extern int GetMonitorInfoExW(nint monitor, byte* infoEx);
     [DllImport(User)] public static extern int EnumDisplaySettingsW(char* device, int mode, byte* devMode);
@@ -290,6 +294,7 @@ internal static unsafe class Win32
     public const uint DWMWA_USE_IMMERSIVE_DARK_MODE = 20;               // Windows 10 2004
     public const uint DWMWA_BORDER_COLOR = 34, DWMWA_CAPTION_COLOR = 35; // Windows 11 (build 22000)
     [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(nint window, uint attribute, void* value, uint size);
+    [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(nint window, uint attribute, void* value, uint size);
 
     // XInput 1.4 (Windows 8 and later, in System32): the first four controllers.
     public const uint ERROR_SUCCESS = 0;

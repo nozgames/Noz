@@ -2,13 +2,13 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 //  The gradient layout of a .palette (version 2): the texture is cut into named horizontal
-//  gradients of GradientWidth x GradientHeight px (256 x 8), Columns = Size / 256 side by side and
-//  Rows = Size / 8 down, slot = row * Columns + column (row 0 at the top). Each gradient is a ramp
-//  of colour stops, dark at the left, light at the right, interpolated in CIE Lab. A stop's
-//  position p (0..1) lies GradientInset px in from both ends of its 256 px, so p = 0.5 is the
-//  exact centre (u = (column * 256 + 128) / Size) and linear filtering at p = 0 or 1 never
-//  reaches the next gradient; a row is 8 px tall and v sits at its centre. Slots without a
-//  gradient are UnusedColor.
+//  gradients of GradientWidth x GradientHeight px (gradient_size: 256 x 8, or 128 x 8 for eight on
+//  a row), Columns = Size / GradientWidth side by side and Rows = Size / 8 down, slot = row *
+//  Columns + column (row 0 at the top). Each gradient is a ramp of colour stops, dark at the left,
+//  light at the right, interpolated in CIE Lab. A stop's position p (0..1) lies GradientInset px
+//  in from both ends, so p = 0.5 is the exact centre (u = (column + 0.5) * GradientWidth / Size)
+//  and linear filtering at p = 0 or 1 never reaches the next gradient; a row is 8 px tall and v
+//  sits at its centre. Slots without a gradient are UnusedColor.
 //
 //      version 2
 //      size 1024
@@ -18,6 +18,7 @@
 //      // a comment line
 //      gradient 36 stone_fortress_grey
 //          role fortress stone: the chapter 1 kit and props
+//          gloss 0.3                   (left out: 0, matt)
 //          stop 0 #454751
 //          stop 0.5 #a0a1a6
 //          stop 1 #dad9d5
@@ -43,7 +44,7 @@ namespace NoZ.Editor.Graphics3D;
 
 public sealed partial class MeshPaletteDocument
 {
-    public const int GradientWidth = 256;
+    public const int DefaultGradientWidth = 256;
     public const int GradientHeight = 8;
     public const int GradientInset = 4;
     public static readonly Color32 UnusedColor = new(128, 128, 128);
@@ -57,11 +58,14 @@ public sealed partial class MeshPaletteDocument
         public GradientShine Rounded() => new(Round(Shine), Round(Metal), Round(Tight));
         private static float Round(float v) => float.IsFinite(v) ? (float)Math.Round((double)Math.Clamp(v, 0f, 1f), 3) : 0f;
     }
-    public sealed record GradientSlot(int Slot, string Name, string Role, GradientStop[] Stops, GradientShine Shine = default);
+    // Gloss: the sheen of what is painted with it (0 none .. 1 polished), 1 - it in the texture's alpha;
+    // drawn where the project has Shapes3D.Gloss on (lighting3d.hlsli env_gloss).
+    public sealed record GradientSlot(int Slot, string Name, string Role, GradientStop[] Stops, GradientShine Shine = default, float Gloss = 0f);
 
     private List<GradientSlot> _gradients = [];
 
     public bool IsGradientLayout { get; private set; }
+    public int GradientWidth { get; private set; } = DefaultGradientWidth;
     public IReadOnlyList<GradientSlot> Gradients => _gradients;
     public int GradientColumns => Size / GradientWidth;
     public int GradientRows => Size / GradientHeight;
@@ -69,6 +73,17 @@ public sealed partial class MeshPaletteDocument
     // Goes up with every change to a gradient's shine, undo and reload too: who shows it live
     // (the mesh view, View3D.Shine.cs) reads the lines again.
     public int ShineRevision { get; private set; }
+
+    // A gradient has gloss: the views draw what is painted with this palette with it.
+    public bool HasGloss
+    {
+        get
+        {
+            foreach (var g in _gradients)
+                if (g.Gloss > 0f) return true;
+            return false;
+        }
+    }
 
     public GradientSlot? GetGradient(int slot)
     {
@@ -143,14 +158,14 @@ public sealed partial class MeshPaletteDocument
         var pixels = CreateGradientPixels();
         for (var y = 0; y < GridSize; y++)
         for (var x = 0; x < GridSize; x++)
-            _pixels[y * GridSize + x] = pixels[(y * CellPixelSize + CellPixelSize / 2) * Size + x * CellPixelSize + CellPixelSize / 2];
+            _pixels[y * GridSize + x] = pixels[(y * CellPixelSize + CellPixelSize / 2) * Size + x * CellPixelSize + CellPixelSize / 2] with { A = 255 };
         InvalidatePreview();
     }
 
     protected override Color32[] CreateTexturePixels() =>
         IsGradientLayout ? CreateGradientPixels() : base.CreateTexturePixels();
 
-    private Color32[] CreateGradientPixels()
+    internal Color32[] CreateGradientPixels()
     {
         var pixels = new Color32[Size * Size];
         Array.Fill(pixels, UnusedColor);
@@ -158,7 +173,7 @@ public sealed partial class MeshPaletteDocument
         foreach (var g in _gradients)
         {
             for (var x = 0; x < GradientWidth; x++)
-                ramp[x] = SampleGradient(g.Stops, PositionOfTexel(x));
+                ramp[x] = SampleGradient(g.Stops, PositionOfTexel(x, GradientWidth)) with { A = GlossAlpha(g.Gloss) };
             var x0 = g.Slot % GradientColumns * GradientWidth;
             var y0 = g.Slot / GradientColumns * GradientHeight;
             for (var y = 0; y < GradientHeight; y++)
@@ -167,8 +182,19 @@ public sealed partial class MeshPaletteDocument
         return pixels;
     }
 
-    public static float PositionOfTexel(int x) =>
-        Math.Clamp((x + 0.5f - GradientInset) / (GradientWidth - 2f * GradientInset), 0f, 1f);
+    public static byte GlossAlpha(float gloss) => (byte)(255 - (int)MathF.Round(Math.Clamp(gloss, 0f, 1f) * 255f));
+
+    public static float PositionOfTexel(int x, int width) =>
+        Math.Clamp((x + 0.5f - GradientInset) / (width - 2f * GradientInset), 0f, 1f);
+
+    // "gradient_size <width> 8" as its width: 32 to 1024, a power of two. 0: another one.
+    public static int ParseGradientWidth(ReadOnlySpan<char> size)
+    {
+        size = size.Trim();
+        var space = size.IndexOf(' ');
+        return space > 0 && size[(space + 1)..].Trim().SequenceEqual("8") && int.TryParse(size[..space], NumberStyles.None, CultureInfo.InvariantCulture, out var width) &&
+            width is >= 32 and <= 1024 && int.IsPow2(width) ? width : 0;
+    }
 
     // ---- Lab interpolation (the same maths as tools/MeshConvert/Palette.cs) ----
 
@@ -286,6 +312,7 @@ public sealed partial class MeshPaletteDocument
             if (g.Role.Length > 0) writer.WriteLine($"    role {g.Role}");
             if (!g.Shine.IsNone)
                 writer.WriteLine(FormattableString.Invariant($"    shine {g.Shine.Shine:0.###} {g.Shine.Metal:0.###} {g.Shine.Tight:0.###}"));
+            if (g.Gloss > 0f) writer.WriteLine(FormattableString.Invariant($"    gloss {g.Gloss:0.###}"));
             foreach (var s in g.Stops)
                 writer.WriteLine(FormattableString.Invariant($"    stop {s.Position:0.###} #{s.Color.R:x2}{s.Color.G:x2}{s.Color.B:x2}"));
         }
@@ -325,12 +352,14 @@ public sealed partial class MeshPaletteDocument
         try
         {
             var size = 1024;
+            var width = DefaultGradientWidth;
             var filter = TextureFilter.Linear;
             var gradients = new List<GradientSlot>();
             var pending = new List<string>();
             string? name = null, role = null;
             var shine = default(GradientShine);
             var slot = -1;
+            var gloss = 0f;
             var stops = new List<GradientStop>();
             var lineNumber = 0;
 
@@ -338,8 +367,8 @@ public sealed partial class MeshPaletteDocument
             {
                 if (name == null) return;
                 if (stops.Count == 0) throw new InvalidDataException($"Gradient '{name}' has no stops.");
-                gradients.Add(new GradientSlot(slot, name, role ?? "", [.. stops.OrderBy(s => s.Position)], shine));
-                name = null; role = null; shine = default; stops.Clear();
+                gradients.Add(new GradientSlot(slot, name, role ?? "", [.. stops.OrderBy(s => s.Position)], shine, gloss));
+                name = null; role = null; shine = default; gloss = 0f; stops.Clear();
             }
 
             foreach (var raw in text.Split('\n'))
@@ -363,12 +392,10 @@ public sealed partial class MeshPaletteDocument
                         break;
                     case "size":
                         size = int.Parse(fields[0], CultureInfo.InvariantCulture);
-                        if (size < GradientWidth || size > MaxSize || size % GradientWidth != 0)
-                            throw new InvalidDataException($"Palette size must be a multiple of {GradientWidth} up to {MaxSize}.");
                         break;
                     case "gradient_size":
-                        if (fields.Length != 2 || fields[0] != "256" || fields[1] != "8")
-                            throw new InvalidDataException("Only gradient_size 256 8 is supported.");
+                        width = ParseGradientWidth(rest);
+                        if (width == 0) throw new InvalidDataException("Expected gradient_size <32..1024, a power of two> 8.");
                         break;
                     case "filter":
                         filter = rest == "point" ? TextureFilter.Point : rest == "linear" ? TextureFilter.Linear
@@ -392,6 +419,11 @@ public sealed partial class MeshPaletteDocument
                         if (!CanShine(slot)) throw new InvalidDataException($"Gradient '{name}': slot {slot} can't shine, only 0..{Materials3D.MaxSlots - 1}.");
                         shine = new GradientShine(s, m, t);
                         break;
+                    case "gloss":
+                        if (name == null) throw new InvalidDataException("'gloss' outside a gradient.");
+                        if (!float.TryParse(rest, NumberStyles.Float, CultureInfo.InvariantCulture, out gloss) || !(gloss >= 0f && gloss <= 1f))
+                            throw new InvalidDataException("Expected 'gloss <0..1>'.");
+                        break;
                     case "stop":
                         if (name == null) throw new InvalidDataException("'stop' outside a gradient.");
                         if (fields.Length != 2 || !float.TryParse(fields[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var p) ||
@@ -403,7 +435,7 @@ public sealed partial class MeshPaletteDocument
                         throw new InvalidDataException($"Unknown keyword '{key}'.");
                 }
 
-                if (key != "gradient" && key != "role" && key != "shine" && key != "stop" && pending.Count > 0)
+                if (key != "gradient" && key != "role" && key != "shine" && key != "gloss" && key != "stop" && pending.Count > 0)
                 {
                     source._headerComments[key] = [.. pending];
                     pending.Clear();
@@ -413,10 +445,13 @@ public sealed partial class MeshPaletteDocument
             Flush();
             while (pending.Count > 0 && pending[^1].Length == 0) pending.RemoveAt(pending.Count - 1);
             if (pending.Count > 0) source._headerComments[TailComments] = pending;
+            if (size < width || size > MaxSize || size % width != 0)
+                throw new InvalidDataException($"Palette size must be a multiple of {width} up to {MaxSize}.");
+            source.GradientWidth = width;
 
             source.ResetPixels(size, UnusedColor);
             source.SetFilter(filter);
-            var columns = size / GradientWidth;
+            var columns = size / width;
             var slots = columns * (size / GradientHeight);
             var names = new HashSet<string>();
             foreach (var g in gradients)
@@ -453,6 +488,7 @@ public sealed partial class MeshPaletteDocument
     private void CloneGradients(MeshPaletteDocument native)
     {
         IsGradientLayout = native.IsGradientLayout;
+        GradientWidth = native.GradientWidth;
         _gradients = [.. native._gradients];
         ShineRevision++;
         _gradientComments = native._gradientComments.ToDictionary(p => p.Key, p => new List<string>(p.Value));

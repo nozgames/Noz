@@ -103,6 +103,11 @@ emitter "name" {
   `hollow` opens the shape from the middle: a round of fire that goes out as a ring, a shock ring that
   thins. Inside a ribbon or a trail `flat #true` is the same: one colour to a hard edge. All of the
   game's effects are made of these ([the style](../vfx_style.md)).
+- `renderer { yields #true }` (the engine's own), for smoke: a particle that stands between the eye and a
+  sphere the game keeps clear (`VfxSystem3D.KeepClear`, every frame: its players, say) is drawn no larger
+  than what leaves the sphere free, at least a fifth of its size, and grows again as it drifts off. It
+  begins at 0.05 s of its age and is whole at 0.13 s, so a burst shows its first pictures as they are.
+  Nothing is simulated otherwise; without `KeepClear` it changes nothing.
 - Untextured particles draw a soft round dot (Unity's Default-Particle); untextured trails are
   soft across their width.
 - Our additions: `renderer { lit #true }` (lit by the level's sun, ambient and point lights;
@@ -439,6 +444,7 @@ No settings of its own: up to 4 lines `birth "emitter" { ... }` or `death "emitt
 | `blend` | Blend | `alpha` or `additive` or `premultiply` | `alpha` |  |
 | `lit` | Lit | #true, #false | `mesh: #true, else #false` | lit by the level's sun, ambient and point lights (NoZ's, not Unity's); with baked light by its probes, and by the sun only outside its shadows |
 | `tinted` | Tinted | #true, #false | `#true` | #false: keeps its own colours whatever tint the effect is played in (NoZ's) |
+| `yields` | Yields | #true, #false | `#false` | smoke: a particle in front of what the game keeps clear shrinks out of its way (NoZ's) |
 | `cameraFade` | Camera Fade | a b | `0 0` | near far: invisible nearer than near (m), solid beyond far; a silhouette shrinks there and is never half seen (NoZ's) |
 | `softParticles` | Soft Particles | a b | `0 0` | near far: fades where the particle is within near..far (m) in front of the scene behind it; `0 0` off |
 
@@ -473,6 +479,9 @@ VfxSystem3D.SetTransform(h, position, rotation);                  // attached: m
 var s = VfxSystem3D.Play(effect, Matrix4x4.CreateScale(k) * at, tint, sizeScale: k);   // the whole effect at k
 VfxSystem3D.Stop(h);                                              // stop emitting; what's alive plays out, held particles end
 VfxSystem3D.Kill(h);                                              // gone now
+var held = VfxSystem3D.Hold(effect);                              // one play for many small bursts: emits only what Burst asks for
+VfxSystem3D.Burst(held, transform, tint);                         // its root emitters' bursts once, there
+VfxSystem3D.KeepClear(spheres);                                   // what `yields` makes room for, every frame
 VfxSystem3D.Update(dt);                                           // once a frame
 VfxSystem3D.Draw(VfxView3D.From(view, projection));               // after opaque geometry
 VfxSystem3D.Shutdown();                                           // before graphics shutdown
@@ -484,6 +493,13 @@ VfxSystem3D.Shutdown();                                           // before grap
   plays (`warg_eye_glow`'s halo and core, `break_tell`, `stunned`), so it ends with the stop;
   left alone it would hang where the effect stopped for its whole lifetime (30 s of a warg's
   eyes in mid-air). `Kill` ends everything at once.
+- `Hold` and `Burst` (Unity's `ParticleSystem.Emit`) are for what goes off many times a second (dust under
+  tracks, sparks off a grinder): one play, one run an emitter, for all of it. The held play emits
+  nothing by itself and lives until `Stop` or `Kill`. Only emitters that simulate in the world burst.
+  All bursts of an emitter share its run, so what a particle asks of the emitter's place later on (orbits,
+  radial speed, speeds and forces in local space, collision planes) is the last burst's; an emitter with
+  sub-emitters has a run for each burst while its particles live, and what they start has the place and the
+  tint of the burst they came from.
 - A scale in the play's transform spreads the shapes, the emitters' positions and the speeds,
   not the particles (Unity's Shape scaling mode, the default): an effect played at 0.3 is a
   wider or narrower spray of the same particles. An emitter with `scalingMode hierarchy` sizes

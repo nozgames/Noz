@@ -36,10 +36,15 @@ public class PropertySet
         SetString(group, key, value.ToString());
     }
 
+    // The numbers' setters keep the text that is there when it already says the value (to the six
+    // decimals they write): `(0.5,6.5)` stays as it is, so a file saved again unchanged is unchanged.
     public void SetFloat(string group, string key, float value)
     {
+        if (HasKey(group, key) && Same(GetFloat(group, key, float.NaN), value)) return;
         SetString(group, key, value.ToString("F6"));
     }
+
+    private static bool Same(float was, float value) => was == value || MathF.Abs(was - value) <= 5e-7f * MathF.Max(1f, MathF.Abs(value));
 
     public void SetBool(string group, string key, bool value)
     {
@@ -48,11 +53,13 @@ public class PropertySet
 
     public void SetVec2(string group, string key, Vector2 value)
     {
+        if (HasKey(group, key) && GetVector2(group, key, new Vector2(float.NaN)) is var was && Same(was.X, value.X) && Same(was.Y, value.Y)) return;
         SetString(group, key, $"({value.X:F6},{value.Y:F6})");
     }
 
     public void SetVec3(string group, string key, Vector3 value)
     {
+        if (HasKey(group, key) && GetVector3(group, key, new Vector3(float.NaN)) is var was && Same(was.X, value.X) && Same(was.Y, value.Y) && Same(was.Z, value.Z)) return;
         SetString(group, key, $"({value.X:F6},{value.Y:F6},{value.Z:F6})");
     }
 
@@ -246,6 +253,16 @@ public class PropertySet
         using var writer = new StringWriter();
         SaveTo(writer);
         return writer.ToString();
+    }
+
+    // Saves unless the file already says the same (the same groups, keys and values, whatever its
+    // spacing or line ends): a save of something unchanged touches nothing. Whether it wrote.
+    public bool SaveIfChanged(string path)
+    {
+        if (File.Exists(path) && Load(File.ReadAllText(path)) is { } was && was.SaveToString() == SaveToString())
+            return false;
+        Save(path);
+        return true;
     }
 
     public void Save(string path)

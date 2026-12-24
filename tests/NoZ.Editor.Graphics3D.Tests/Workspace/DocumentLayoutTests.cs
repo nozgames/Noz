@@ -78,7 +78,9 @@ public class DocumentLayoutTests
         Assert.Equal(new Vector2(3.1f, 0.5f), partly.Position);
         Assert.Equal(new Vector2(0.5f, 0.5f), other.Position);
         Assert.False(a.IsMetaModified || neighbour.IsMetaModified || partly.IsMetaModified || other.IsMetaModified);
-        Assert.True(pile.IsMetaModified && fresh.IsMetaModified);
+        // Where it put them is its own choice: nothing to save (Document.PlacedAt).
+        Assert.False(pile.IsMetaModified || fresh.IsMetaModified);
+        Assert.Equal((pile.Position, fresh.Position, null), (pile.PlacedAt, fresh.PlacedAt, a.PlacedAt));
 
         var meshes = docs.Where(d => d.CollectionId == "meshes").ToList();
         foreach (var moved in new Document[] { pile, fresh })
@@ -89,6 +91,28 @@ public class DocumentLayoutTests
         // A second load finds nothing to do: placements are stable.
         foreach (var d in docs) d.HasStoredPosition = true;
         Assert.Equal(0, DocumentLayout.PlaceAtLoad(docs));
+    }
+
+    // A save leaves the position a layout gave out of the .meta, and writes one a person gave.
+    [Fact]
+    public void APositionTheLayoutGaveIsNotSaved()
+    {
+        var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"noz-layout-{Guid.NewGuid():N}.mesh");
+        try
+        {
+            var doc = Doc(path, "meshes", null);
+            Assert.Equal(1, DocumentLayout.PlaceAtLoad([doc]));
+            doc.SaveLayoutMetadata();
+            Assert.False(System.IO.File.Exists(path + ".meta"));
+            doc.SaveMetadata();
+            Assert.DoesNotContain("position", System.IO.File.ReadAllText(path + ".meta"));
+
+            doc.Position += new Vector2(2f, 0f);
+            doc.SaveMetadata();
+            Assert.Equal(doc.Position, PropertySet.LoadFile(path + ".meta")!.GetVector2("editor", "position", default));
+            Assert.Null(doc.PlacedAt);
+        }
+        finally { System.IO.File.Delete(path + ".meta"); }
     }
 
     [Fact]

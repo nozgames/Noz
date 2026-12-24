@@ -20,6 +20,8 @@ public class PlatformConfig
     public bool Hidden { get; init; }
     public bool Background { get; init; }
     public bool Fullscreen { get; init; }
+    // Where the window was when it last closed (WindowPlace.cs); the platform's own place when unset or no longer on a display.
+    public WindowPlace? Place { get; init; }
     public bool Gamepads { get; init; } = true;
     public string? IconPath { get; init; }
     public bool DarkCaption { get; init; }

@@ -89,6 +89,9 @@ public sealed partial class VfxWorld3D : IDisposable
         public Vector3 InheritRotation;
         public RunPlanes Planes;                    // collision (planes): (n, d) in simulation space
         public int PlaneCount;
+        // A held play's run: the burst it stands for (Hold, Burst). A played one's are its instance's.
+        public Matrix4x4 BurstTransform;
+        public Vector4 BurstTint;
     }
 
     private struct Instance
@@ -102,6 +105,7 @@ public sealed partial class VfxWorld3D : IDisposable
         public int Runs;
         public uint HiddenEmitters;                 // bit i: emitter i not drawn (SetHiddenEmitters)
         public bool Active;
+        public bool Held;                           // Hold: emits only what Burst asks for
     }
 
     private struct Trail
@@ -186,7 +190,9 @@ public sealed partial class VfxWorld3D : IDisposable
     // along its +Y. tint multiplies every particle's color. A scale in the transform spreads the
     // shapes and the speeds, never the particles (Unity's Shape scaling); sizeScale scales every
     // particle's size too, so transform scale s with sizeScale s is the whole effect at s.
-    public VfxHandle3D Play(Vfx3D? effect, in Matrix4x4 transform, Vector4 tint, float sizeScale = 1f)
+    public VfxHandle3D Play(Vfx3D? effect, in Matrix4x4 transform, Vector4 tint, float sizeScale = 1f) => Start(effect, transform, tint, held: false, sizeScale);
+
+    private VfxHandle3D Start(Vfx3D? effect, in Matrix4x4 transform, Vector4 tint, bool held, float sizeScale = 1f)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         RetireReloadedEffects();
@@ -205,6 +211,7 @@ public sealed partial class VfxWorld3D : IDisposable
         instance.SizeScale = float.IsFinite(sizeScale) && sizeScale > 0f ? sizeScale : 1f;
         instance.Runs = 0;
         instance.HiddenEmitters = 0;
+        instance.Held = held;
         InstanceCount++;
 
         var prewarm = false;
@@ -215,7 +222,7 @@ public sealed partial class VfxWorld3D : IDisposable
             var run = StartRun(index, e, 0, Matrix4x4.CreateFromQuaternion(def.Rotation) * Matrix4x4.CreateTranslation(def.Position));
             if (run < 0) continue;
             UpdateRunFrame(ref _runs[run], 0f);
-            prewarm |= def.Prewarm != 0 && def.Looping != 0;
+            prewarm |= !held && def.Prewarm != 0 && def.Looping != 0;
         }
         if (instance.Runs == 0)
         {
@@ -225,6 +232,49 @@ public sealed partial class VfxWorld3D : IDisposable
         }
         if (prewarm) Prewarm(index);
         return new VfxHandle3D(index, instance.Version);
+    }
+
+    // One play for many small bursts (Unity's ParticleSystem.Emit): it emits nothing by itself and lives
+    // until Stop or Kill. Each Burst throws out its root emitters' bursts once, as if the effect were
+    // played there in that tint, without a run, a draw and a place in the pool for each. Only
+    // emitters that simulate in the world: their particles stay where they were born.
+    // All bursts of an emitter share its run, so what a particle asks of the emitter's place later on
+    // (orbits, radial speed, speeds and forces in local space, collision planes) is the last burst's.
+    // An emitter with sub-emitters has a run for each burst instead, while its particles live: what
+    // they start has the place and the tint of the burst they came from.
+    public VfxHandle3D Hold(Vfx3D? effect) => Start(effect, Matrix4x4.Identity, Vector4.One, held: true);
+
+    public void Burst(VfxHandle3D handle, in Matrix4x4 transform, Vector4 tint)
+    {
+        if (!IsPlaying(handle) || !_instances[handle.Index].Held || !Finite(transform)) return;
+        var effect = _instances[handle.Index].Effect!;
+        var runHigh = _runHigh;
+        for (var h = 0; h < runHigh; h++)
+        {
+            // Those that emit at the root are the held ones; a burst's own never do, they only wait for their particles.
+            if (_runs[h].Instance != handle.Index || _runs[h].Depth != 0 || !_runs[h].Emitting || _runs[h].Space != VfxSpace3D.World) continue;
+            ref readonly var e = ref effect.Emitters[_runs[h].Emitter];
+            var r = h;
+            if (e.Has(VfxModules3D.SubEmitters))
+            {
+                r = StartRun(handle.Index, _runs[h].Emitter, 0, _runs[h].Local);
+                if (r < 0) { DroppedPlays++; continue; }
+                _runs[r].Emitting = false;
+            }
+            ref var run = ref _runs[r];
+            run.BurstTransform = transform;
+            run.BurstTint = tint;
+            run.InheritColor = tint;
+            run.Moved = false;          // it is put there, it doesn't move there: no velocity
+            UpdateRunFrame(ref run, 0f);
+            for (var b = 0; b < e.BurstCount; b++)
+            {
+                ref readonly var burst = ref e.Bursts[b];
+                if (burst.Probability < 1f && VfxMath3D.NextFloat(ref run.Random) >= burst.Probability) continue;
+                var count = Math.Min(burst.CountMin + (int)(VfxMath3D.NextFloat(ref run.Random) * (burst.CountMax - burst.CountMin + 1)), burst.CountMax);
+                for (var n = 0; n < count; n++) Spawn(r, 0f, 1f);
+            }
+        }
     }
 
     public bool IsPlaying(VfxHandle3D handle)
@@ -361,13 +411,13 @@ public sealed partial class VfxWorld3D : IDisposable
         return n;
     }
 
-    // The play's particles Draw would draw: those of its emitters not hidden (tests, diagnostics).
+    // The play's particles Draw would draw: those of its emitters that aren't hidden and draw more than trails (tests, diagnostics).
     public int CountDrawnParticles(VfxHandle3D handle)
     {
         if (!Valid(handle)) return 0;
         var n = 0;
         for (var r = 0; r < _runHigh; r++)
-            if (_runs[r].Instance == handle.Index && !Hidden(_runs[r])) n += _runs[r].Particles;
+            if (_runs[r].Instance == handle.Index && !Hidden(_runs[r]) && _instances[handle.Index].Effect!.Emitters[_runs[r].Emitter].RenderMode != VfxRenderMode3D.None) n += _runs[r].Particles;
         return n;
     }
 
@@ -522,6 +572,8 @@ public sealed partial class VfxWorld3D : IDisposable
         run.InheritColor = Vector4.One;
         run.InheritSize = 1f;
         run.InheritLifetime = 1f;
+        run.BurstTransform = Matrix4x4.Identity;
+        run.BurstTint = Vector4.One;
         var effect = _instances[instance].Effect!;
         run.Delay = VfxMath3D.Evaluate(def.Curves[(int)VfxCurveId3D.StartDelay], effect.Curves, 0f, VfxMath3D.NextFloat(ref run.Random));
         for (var b = 0; b < def.BurstCount; b++) run.BurstNext[b] = def.Bursts[b].Time;
@@ -576,9 +628,17 @@ public sealed partial class VfxWorld3D : IDisposable
         !_disposed && handle.Version != 0 && (uint)handle.Index < (uint)_instances.Length &&
         _instances[handle.Index].Active && _instances[handle.Index].Version == handle.Version;
 
+    // The effect's frame a run is under: where it plays, or where its burst was.
+    private Matrix4x4 EffectTransform(in Run run)
+    {
+        ref readonly var instance = ref _instances[run.Instance];
+        return instance.Held ? run.BurstTransform : instance.Transform;
+    }
+
     private void UpdateRunFrame(ref Run run, float dt)
     {
         ref var instance = ref _instances[run.Instance];
+        var transform = EffectTransform(run);
         if (run.ParentSlot >= 0)
         {
             ref var parent = ref _particles[run.ParentSlot];
@@ -591,7 +651,7 @@ public sealed partial class VfxWorld3D : IDisposable
             }
         }
         else if (run.Depth == 0)
-            run.World = run.Local * instance.Transform;
+            run.World = run.Local * transform;
         if (!Matrix4x4.Invert(run.World, out run.Inverse)) run.Inverse = Matrix4x4.Identity;
 
         run.PreviousOrigin = run.Moved ? run.Origin : run.World.Translation;
@@ -608,8 +668,8 @@ public sealed partial class VfxWorld3D : IDisposable
         {
             for (var k = 0; k < e.PlaneCount; k++)
             {
-                var point = Vector3.Transform(e.Planes[k].Point, instance.Transform);
-                var normal = Vector3.TransformNormal(e.Planes[k].Normal, instance.Transform);
+                var point = Vector3.Transform(e.Planes[k].Point, transform);
+                var normal = Vector3.TransformNormal(e.Planes[k].Normal, transform);
                 if (run.Space == VfxSpace3D.Local)
                 {
                     point = Vector3.Transform(point, run.Inverse);

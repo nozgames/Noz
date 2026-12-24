@@ -314,6 +314,29 @@ public static unsafe class Shapes3D
         Graphics.SetTextureFilter(TextureFilter.Point, slot);
     }
 
+    // A draw with a shader of the caller's own that is lit like lit3d (lighting3d.hlsli): submits the
+    // shapes before it and binds the frame's lights, shadows and shafts where the shader declares
+    // them. Between Begin and End; the caller sets the shader first and its own textures after.
+    public static void BindScene(in SceneSlots slots)
+    {
+        Flush();
+        BindLights(slots.Lights);
+        BindShadows(slots.Shadows, slots.BaseShadows);
+        BindShafts(slots.Shafts);
+        BindSsao(slots.Ssao);
+        Graphics.SetViewProjection(_viewProjection);
+    }
+
+    // Where a shader takes them; -1: it doesn't.
+    public readonly struct SceneSlots(Shader shader)
+    {
+        internal readonly int Lights = FindTextureSlot(shader, "light_data");
+        internal readonly int Shadows = FindTextureSlot(shader, "shadow_map");
+        internal readonly int BaseShadows = FindTextureSlot(shader, "shadow_base");
+        internal readonly int Shafts = FindTextureSlot(shader, "sun_shafts");
+        internal readonly int Ssao = FindTextureSlot(shader, "ssao_texture");
+    }
+
     // A level's own light textures at lit3d's slots; white for every other draw.
     private static void BindBaked(LevelBakedLight? baked)
     {
@@ -571,6 +594,12 @@ public static unsafe class Shapes3D
         get => _params.Surface.Y;
         set => _params.Surface.Y = value;
     }
+
+    // How much of a texture's gloss shows, 0..1, on the textured and skinned draws submitted after it is
+    // set (lighting3d.hlsli env_gloss: a sheen of the sun and the sky, on what is painted with a palette's
+    // gradient that has `gloss`; its texture's alpha is 1 - gloss). 0, as it starts: none, and a texture's
+    // alpha means nothing to these draws. A game whose palette has gloss sets it once, at its start.
+    public static float Gloss { get; set; }
 
     // The palette's materials (Materials3D) on the textured and skinned draws submitted after it
     // is set, of the meshes that take them (Mesh.Shines, SkinnedMesh.Shines): xyz the one world point every pixel of them takes its view and lamp directions from
@@ -1007,6 +1036,7 @@ public static unsafe class Shapes3D
             BindShafts(dissolve ? _texturedDissolveShaftsSlot : _texturedShaftsSlot);
             BindSsao(dissolve ? _texturedDissolveSsaoSlot : _texturedSsaoSlot);
             var p = new TexturedLit3DParams { Lit = _params, Shine = mesh.Shines ? _shine : default };
+            p.Lit.Surface.Z = Gloss;
             p.Lit.Surface.W = shift;
             p.Lit.NormalToWorld = Matrix4x4.Transpose(inverse);
             p.Lit.Model = model;
@@ -1089,6 +1119,7 @@ public static unsafe class Shapes3D
             BindShafts(dissolve ? _skinnedDissolveShaftsSlot : _skinnedShaftsSlot);
             BindSsao(dissolve ? _skinnedDissolveSsaoSlot : _skinnedSsaoSlot);
             var p = new SkinnedLit3DParams { Lit = _params, Skin = new Vector4(row, 0, 0, 0), Shine = mesh.Shines ? _shine : default };
+            p.Lit.Surface.Z = Gloss;
             p.Lit.Surface.W = shift;
             p.Lit.NormalToWorld = Matrix4x4.Transpose(inverse);
             p.Lit.Model = model;

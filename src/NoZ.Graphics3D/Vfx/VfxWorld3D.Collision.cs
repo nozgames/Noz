@@ -80,7 +80,7 @@ public sealed unsafe partial class VfxWorld3D
         _raysThisUpdate++;
         var world = run.Space == VfxSpace3D.World;
         var at = world ? p.Position : Vector3.Transform(p.Position, run.World);
-        var height = _instances[run.Instance].Transform.M42;
+        var height = EffectTransform(run).M42;
         var from = at with { Y = height + reach.X };
         var to = at with { Y = height - reach.Y };
         if (!raycast(from, to, 0f, out var hit) || hit.Fraction >= 1f || hit.Normal.Y < GroundNormal) return false;

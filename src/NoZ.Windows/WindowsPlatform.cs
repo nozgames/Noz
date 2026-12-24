@@ -4,7 +4,8 @@
 //  The desktop platform on Windows, written against the system itself: one window, its
 //  messages, and what the engine asks of the system besides. This file is the window and the
 //  loop; keys, text and the mouse (relative mode included) are in WindowsPlatform.Input.cs,
-//  background windows in WindowsPlatform.Background.cs, controllers in
+//  background windows in WindowsPlatform.Background.cs, a window opened where it was in
+//  WindowsPlatform.Place.cs, controllers in
 //  WindowsPlatform.Gamepad.cs, the clipboard, the cursor and files in WindowsPlatform.System.cs.
 //
 //  The window's procedure only notes what happened: each message becomes an event in a
@@ -165,10 +166,15 @@ public unsafe partial class WindowsPlatform : IPlatform
         // No input method composes for the window until a text field is typed into
         // (ShowTextbox): its keys are the game's.
         SetTextEntry(false);
-        Place(config.X, config.Y, config.Width, config.Height);
-        // A place kept from a display that is gone since: the middle of one that is there.
-        if (!IsTitleBarInReach())
-            Place(PlatformConfig.WindowPositionCentered, PlatformConfig.WindowPositionCentered, config.Width, config.Height);
+        // Where it was last time if it can be (WindowsPlatform.Place.cs), else as asked.
+        var restored = config.Place is { } place && Restore(place);
+        if (!restored)
+        {
+            Place(config.X, config.Y, config.Width, config.Height);
+            // A place kept from a display that is gone since: the middle of one that is there.
+            if (!IsTitleBarInReach())
+                Place(PlatformConfig.WindowPositionCentered, PlatformConfig.WindowPositionCentered, config.Width, config.Height);
+        }
 
         // Full screen from the start: over the display the placed window is on, before it is
         // first shown (it never shows framed first); leaving it gives back the placed window.
@@ -179,7 +185,7 @@ public unsafe partial class WindowsPlatform : IPlatform
         if (config.Background)
             ShowInBackground(show: !config.Hidden);
         else if (!config.Hidden)
-            ShowInFront();
+            ShowInFront(maximized: restored && config.Place!.Value.Maximized && !config.Fullscreen);
 
         if (config.Gamepads)
             InitGamepads();
@@ -251,9 +257,10 @@ public unsafe partial class WindowsPlatform : IPlatform
     // Shown, and in front with the focus: whoever starts a program wants it now. The system refuses that to
     // one whose starter isn't the foreground's (a terminal's shell that belongs to another process), unless
     // the last input was its own: an empty one, a mouse that moves by nothing, makes it so.
-    private void ShowInFront()
+    private void ShowInFront(bool maximized)
     {
-        ShowWindow(_window, SW_SHOW);
+        ShowWindow(_window, maximized ? SW_SHOWMAXIMIZED : SW_SHOW);
+        if (maximized) ReadClientSize();
         if (GetForegroundWindow() == _window) return;
 
         const int inputSize = 40;       // INPUT, 64 bit; all zero: INPUT_MOUSE, no flags

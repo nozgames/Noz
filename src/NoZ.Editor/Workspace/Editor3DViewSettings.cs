@@ -58,6 +58,9 @@ public static class Editor3DViewSettings
     // unselected vertices within ProportionalSize of a selected one, less with distance (smooth
     // falloff); saved as `view_3d proportional` and `proportional_size` (metres).
     public static bool Proportional { get; set; }
+    // Auto Merge (the mesh editor's Auto Merge button; Blender's): a confirmed G / R / S welds each
+    // moved vertex that landed on another (MeshEditor.AutoMerge.cs); saved as `view_3d auto_merge`.
+    public static bool AutoMerge { get; set; } = true;
     public const float ProportionalSizeMin = 0.001f;
     public const float ProportionalSizeMax = 100f;
     public const float ProportionalSizeDefault = 0.25f;
@@ -242,6 +245,7 @@ public static class Editor3DViewSettings
         Orientation = Enum.TryParse<View3DOrientation>(props.GetString("view_3d", "orientation", ""), true, out var orientation) && Enum.IsDefined(orientation)
             ? orientation : View3DOrientation.Global;
         Proportional = props.GetBool("view_3d", "proportional", false);
+        AutoMerge = props.GetBool("view_3d", "auto_merge", true);
         ProportionalSize = props.GetFloat("view_3d", "proportional_size", ProportionalSizeDefault);
         PaintMask = props.GetBool("view_3d", "paint_mask", true);
         GradientShading = props.GetBool("view_3d", "gradient_shading", true);
@@ -311,6 +315,7 @@ public static class Editor3DViewSettings
         props.SetString("view_3d", "navigation", Navigation.ToString().ToLowerInvariant());
         props.SetString("view_3d", "orientation", Orientation.ToString().ToLowerInvariant());
         props.SetBool("view_3d", "proportional", Proportional);
+        props.SetBool("view_3d", "auto_merge", AutoMerge);
         props.SetFloat("view_3d", "proportional_size", ProportionalSize);
         props.SetBool("view_3d", "paint_mask", PaintMask);
         props.SetBool("view_3d", "gradient_shading", GradientShading);

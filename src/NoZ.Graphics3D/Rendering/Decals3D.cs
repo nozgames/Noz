@@ -70,6 +70,15 @@ public enum DecalPattern
     // A sector round the center facing local +x: a: its half angle (rad, under pi), b: its
     // radius. Inner/outer are insets from its boundary, as for Box.
     Sector = 5,
+
+    // A blast's soot: darkest in the middle, thinning out along soft rays of uneven length, its rim
+    // broken into specks. band.y its reach (the longest ray). a: how far it has grown 0..1,
+    // b: seed (keep it small, under 100), c: stretch along local +x (1: round).
+    Burst = 6,
+
+    // The same blast as flat shapes with hard edges: nine straight-sided rays of uneven length round
+    // one body and loose diamonds beyond them, one tone. Its parameters are Burst's; no feather.
+    Star = 7,
 }
 
 [StructLayout(LayoutKind.Sequential)]

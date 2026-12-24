@@ -209,7 +209,8 @@ A click on nothing or Alt+A clears the selection; picking a part or entering an 
   made on frame 12 of a swing is the same file edit as the move it stands for at rest.
 - **What each kind does**: an **effect** (own, `effects { }`): G / R on its offset, S its
   `scale`. A **prop** (own, top level): G / R its offset, S its uniform `scale`; on a kit it is
-  also the kit part selected (orange outline). A **socket** (a rigged mesh's own): G / R; S says
+  also the kit part selected; the prop selected is outlined in orange in any mesh, Tab opens it and
+  X / Delete removes it (one undo step). A **socket** (a rigged mesh's own): G / R; S says
   it doesn't scale. A **camera**: G / R; S says so. A **part** of a static mesh (a face group, picked
   by its PARTS row or a click, with the orange outline): G / R / S move its vertices
   as a whole about their median, the same edit as selecting its faces in 1 / 2 / 3 and pressing
@@ -581,7 +582,9 @@ when a transform's or the knife's text replaces the buttons, or a mode changes t
 (`view3d expect rect same` checks it against the last `view3d info`).
 
 **Vertex snap and Auto Merge** (the mesh editor, `MeshEditor.AutoMerge.cs`; Blender's vertex
-snapping and Auto Merge, always on, nothing to toggle):
+snapping and Auto Merge; Auto Merge is the toolbar's button beside Proportional Editing, in the
+select modes, on by default, kept as `view_3d auto_merge`, `Editor3DViewSettings.AutoMerge`;
+`meshxform automerge on|off|toggle`):
 
 - Ctrl held during Move (nothing typed, no axis locked) puts the anchor on the nearest visible
   vertex under the cursor that isn't moving (within 14 px times the pixel size; without X-ray not
@@ -600,7 +603,10 @@ snapping and Auto Merge, always on, nothing to toggle):
   or a typed move onto a vertex that sits on the 0.1 mm grid (one off it, from an import, is
   missed by up to 0.05 mm: snap to it, or select both and M). A pair already that close when the
   transform began isn't welded, so a generated mesh's split seams stay split when a selection
-  moves; the vertex a Ctrl snap landed on always is. Cancel merges nothing.
+  moves; the vertex a Ctrl snap landed on always is. Two vertices of a rigged mesh without a bone in
+  common never are (`MeshOps.ShareBone`), a Ctrl snap's neither: rigid parts, a plate on a hull, stay
+  apart however close a move brings them. Auto Merge off: a plain move (a Ctrl snap still puts the
+  anchor on its vertex). Cancel merges nothing.
   `FindWelds` is a spatial hash of the moved vertices (about 8 ms for a 50k-vertex grid with half
   of it moved, in a debug build).
 
@@ -858,7 +864,9 @@ view opens SKELETON):
   filter. The bones as their hierarchy, the root open at first, labelled without the
   namespace most of them share (Mixamo's `mixamorig:`; a bone added by hand, as the arms'
   `weapon`, keeps its name). A click selects the bone in Animate (6), Ragdoll (7) and weight paint
-  (5, where the bones that can't be painted are dimmed); elsewhere it highlights it in the view
+  (5, where the bones that can't be painted are dimmed); in the select modes (1 / 2 / 3) it selects
+  the faces whose every vertex has it as its strongest weight (one undo step: a rigged mesh's rigid
+  part whole in one click) and highlights it; elsewhere it highlights it in the view
   (drawn selected, as every mode's chosen bone: below, "Bones"; again: off). Animate marks the bones with edits on the clip (a diamond, orange when one
   is on the frame shown), Ragdoll those with a body (a variant's overrides green). A bone chosen
   in the view opens its branch and the outliner scrolls to it.

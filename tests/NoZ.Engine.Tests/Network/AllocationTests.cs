@@ -65,7 +65,7 @@ public class AllocationTests
         Assert.Equal(0, allocated);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public void ServerClient_SteadyState_DoesNotAllocate_Udp()
     {
         using var serverSocket = new UdpTransport(0, loopbackOnly: true);

@@ -69,7 +69,7 @@ public sealed class FakeSteam : ISteamSockets
     private readonly int[] _inboxLength = new int[InboxSize];
     private readonly uint[] _inboxConn = new uint[InboxSize];
     private readonly uint[] _inboxGroup = new uint[InboxSize];
-    private int _inboxHead;
+    private int _inboxHead = 0;
     private int _inboxCount;
     private uint _listen;
     private uint _pollGroup;

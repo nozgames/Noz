@@ -678,15 +678,10 @@ namespace NoZ.Editor
 
                 foreach (var glyph in _ttf._glyphs.Values)
                 {
-                    // If the glyph is past the end of the total number of metrics
-                    // then it is contained in the end run..
-                    if (glyph.id >= metricCount)
-                        // TODO: implement end run..
-                        throw new NotImplementedException();
-
-                    Seek(TableName.HMTX, glyph.id * 4);
+                    // Glyphs past the last metric all have its advance (a monospaced font may
+                    // hold a single one).
+                    Seek(TableName.HMTX, Math.Min(glyph.id, metricCount - 1) * 4);
                     glyph.advance = ReadUFUnit();
-                    double leftBearing = ReadFUnit();
                 }
             }
 

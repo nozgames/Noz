@@ -3,10 +3,10 @@
 //
 //  Where a gradient palette's named gradients lie in its texture, for meshes that colour faces
 //  by gradient name and tone (MeshFile). The layout is MeshPaletteDocument's gradient layout
-//  (a .palette, version 2): gradients of 256 x 8 px, columns = size / 256 side by side, rows down
+//  (a .palette, version 2): gradients of width x 8 px (`gradient_size`, 256), columns = size / width side by side, rows down
 //  from the top, slot = row * columns + column; a gradient runs dark (tone 0) to light (tone 1)
 //  between GradientInset px from both ends, and its UV sits on the row's centre:
-//      u = (column * 256 + inset + tone * (256 - 2 * inset)) / size
+//      u = (column * width + inset + tone * (width - 2 * inset)) / size
 //      v = (row * 8 + 4) / size                  (v down, as the runtime samples it)
 //
 
@@ -24,8 +24,10 @@ public sealed class MeshPalette
     // Each slot's colour stops, when the palette was read with them (Load, FromDocument): what
     // Sample needs to give a texel's colour without the texture.
     private readonly Dictionary<int, MeshPaletteDocument.GradientStop[]> _stops = [];
+    private readonly Dictionary<int, float> _gloss = [];        // those that have any
 
-    public int Columns => Math.Max(1, Size / MeshPaletteDocument.GradientWidth);
+    public int GradientWidth { get; init; } = MeshPaletteDocument.DefaultGradientWidth;
+    public int Columns => Math.Max(1, Size / GradientWidth);
 
     public MeshPalette() { }
 
@@ -39,24 +41,32 @@ public sealed class MeshPalette
 
     public static MeshPalette FromDocument(MeshPaletteDocument palette)
     {
-        var result = new MeshPalette(palette.Name, palette.Size, palette.Gradients.Select(g => (g.Slot, g.Name)));
-        foreach (var g in palette.Gradients) result._stops[g.Slot] = g.Stops;
+        var result = new MeshPalette(palette.Name, palette.Size, palette.Gradients.Select(g => (g.Slot, g.Name))) { GradientWidth = palette.GradientWidth };
+        foreach (var g in palette.Gradients)
+        {
+            result._stops[g.Slot] = g.Stops;
+            if (g.Gloss > 0f) result._gloss[g.Slot] = g.Gloss;
+        }
         return result;
     }
 
-    // Reads only what the layout needs from a .palette (version 2) file: `size` and each
-    // `gradient <slot> <name>` line. Any thread, no editor state.
+    // Reads only what the layout needs from a .palette (version 2) file: `size`, `gradient_size` and
+    // each `gradient <slot> <name>` line. Any thread, no editor state.
     public static MeshPalette Load(string path, string? name = null)
     {
         var size = 1024;
+        var width = MeshPaletteDocument.DefaultGradientWidth;
         var gradients = new List<(int, string)>();
         var stops = new Dictionary<int, List<MeshPaletteDocument.GradientStop>>();
+        var gloss = new Dictionary<int, float>();
         var current = -1;
         foreach (var raw in File.ReadLines(path))
         {
             var line = raw.Trim();
             if (line.StartsWith("size ", StringComparison.Ordinal))
                 size = int.Parse(line.AsSpan(5).Trim(), CultureInfo.InvariantCulture);
+            else if (line.StartsWith("gradient_size ", StringComparison.Ordinal))
+                width = MeshPaletteDocument.ParseGradientWidth(line.AsSpan(14)) is > 0 and var w ? w : width;
             else if (line.StartsWith("gradient ", StringComparison.Ordinal))
             {
                 var fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -68,6 +78,10 @@ public sealed class MeshPalette
                     stops[slot] = [];
                 }
             }
+            else if (line.StartsWith("gloss ", StringComparison.Ordinal) && current >= 0)
+            {
+                if (float.TryParse(line.AsSpan(6), NumberStyles.Float, CultureInfo.InvariantCulture, out var g)) gloss[current] = g;
+            }
             else if (line.StartsWith("stop ", StringComparison.Ordinal) && current >= 0)
             {
                 var fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -76,9 +90,10 @@ public sealed class MeshPalette
                     stops[current].Add(new MeshPaletteDocument.GradientStop(p, color));
             }
         }
-        var palette = new MeshPalette(name ?? System.IO.Path.GetFileNameWithoutExtension(path), size, gradients);
+        var palette = new MeshPalette(name ?? System.IO.Path.GetFileNameWithoutExtension(path), size, gradients) { GradientWidth = width };
         foreach (var (slot, list) in stops)
             palette._stops[slot] = [.. list.OrderBy(s => s.Position)];
+        foreach (var (slot, g) in gloss) palette._gloss[slot] = g;
         return palette;
     }
 
@@ -88,13 +103,13 @@ public sealed class MeshPalette
     // stops (Load or FromDocument).
     public Color32 SampleTexel(Vector2 uv)
     {
-        const int width = MeshPaletteDocument.GradientWidth;
+        var width = GradientWidth;
         const int height = MeshPaletteDocument.GradientHeight;
         var x = Math.Clamp((int)MathF.Floor(uv.X * Size), 0, Size - 1);
         var y = Math.Clamp((int)MathF.Floor(uv.Y * Size), 0, Size - 1);
         var slot = y / height * Columns + x / width;
         if (!_stops.TryGetValue(slot, out var stops)) return MeshPaletteDocument.UnusedColor;
-        return MeshPaletteDocument.SampleGradient(stops, MeshPaletteDocument.PositionOfTexel(x % width));
+        return MeshPaletteDocument.SampleGradient(stops, MeshPaletteDocument.PositionOfTexel(x % width, width));
     }
 
     // The palette's texture with every gradient flat: each slot filled with its colour at
@@ -102,7 +117,7 @@ public sealed class MeshPalette
     // tone; a slot without a gradient stays MeshPaletteDocument.UnusedColor. Needs the stops.
     public Color32[] FlatPixels(float position = 0.5f)
     {
-        const int width = MeshPaletteDocument.GradientWidth;
+        var width = GradientWidth;
         const int height = MeshPaletteDocument.GradientHeight;
         var pixels = new Color32[Size * Size];
         Array.Fill(pixels, MeshPaletteDocument.UnusedColor);
@@ -111,7 +126,7 @@ public sealed class MeshPalette
             var x = slot % Columns * width;
             var y = slot / Columns * height;
             if (x + width > Size || y + height > Size) continue;
-            var color = MeshPaletteDocument.SampleGradient(stops, position);
+            var color = MeshPaletteDocument.SampleGradient(stops, position) with { A = MeshPaletteDocument.GlossAlpha(_gloss.GetValueOrDefault(slot)) };
             for (var row = 0; row < height; row++) Array.Fill(pixels, color, (y + row) * Size + x, width);
         }
         return pixels;
@@ -134,7 +149,7 @@ public sealed class MeshPalette
 
     public Vector2 SlotUv(int slot, float tone)
     {
-        const int width = MeshPaletteDocument.GradientWidth;
+        var width = GradientWidth;
         const int height = MeshPaletteDocument.GradientHeight;
         const int inset = MeshPaletteDocument.GradientInset;
         var column = slot % Columns;
@@ -148,7 +163,7 @@ public sealed class MeshPalette
     // The gradient and tone at a UV of this layout (the inverse of TryGetUv), or false off any gradient.
     public bool TryGetGradient(Vector2 uv, out string gradient, out float tone)
     {
-        const int width = MeshPaletteDocument.GradientWidth;
+        var width = GradientWidth;
         const int height = MeshPaletteDocument.GradientHeight;
         const int inset = MeshPaletteDocument.GradientInset;
         var column = Math.Clamp((int)MathF.Floor(uv.X * Size / width), 0, Columns - 1);

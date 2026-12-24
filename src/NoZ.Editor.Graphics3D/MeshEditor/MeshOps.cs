@@ -726,10 +726,12 @@ public static class MeshOps
     // vertex onto the nearest unmoved, visible vertex used by a face within `distance` (ties: the
     // lowest index). With `before` (every vertex where the move began), a pair already within
     // the distance there isn't one (vertices that were already together, such as a generated
-    // mesh's split seams, stay apart). A spatial hash of the moved vertices, the unmoved ones
+    // mesh's split seams, stay apart). With `mesh`, two vertices without a bone in
+    // common are never a pair (ShareBone: a rigged mesh's rigid parts stay apart, such as a plate
+    // on a hull). A spatial hash of the moved vertices, the unmoved ones
     // near them looked up in it: linear in the vertices, no allocation per vertex.
     public static Dictionary<int, int> FindWelds(MeshSelection selection, IReadOnlyList<Vector3> positions, IReadOnlyCollection<int> moved,
-        IReadOnlyList<Vector3>? before = null, float distance = WeldDistance)
+        IReadOnlyList<Vector3>? before = null, float distance = WeldDistance, MeshFile? mesh = null)
     {
         var t = selection.Topology;
         var welds = new Dictionary<int, int>();
@@ -794,6 +796,7 @@ public static class MeshOps
                             // u ascends: the first at a distance is the lowest index.
                             if (d > bestDistance[i] || (d == bestDistance[i] && best[i] >= 0)) continue;
                             if (before != null && Vector3.Distance(before[v], before[u]) <= distance) continue;
+                            if (mesh != null && !ShareBone(mesh, u, v)) continue;
                             best[i] = u;
                             bestDistance[i] = d;
                         }
@@ -802,6 +805,33 @@ public static class MeshOps
         for (var i = 0; i < n; i++)
             if (best[i] >= 0) welds[movedList[i]] = best[i];
         return welds;
+    }
+
+    // Whether a weld of the two keeps both with the bones that move them: they have a bone in
+    // common, or neither is weighted. A mesh without bones: always.
+    public static bool ShareBone(MeshFile mesh, int a, int b)
+    {
+        if (!mesh.IsRigged) return true;
+        var wa = mesh.WeightsOf(a);
+        var wb = mesh.WeightsOf(b);
+        var weighted = Weighted(wb);
+        if (!Weighted(wa)) return !weighted;
+        if (!weighted) return false;
+        foreach (var w in wa!)
+        {
+            if (w.Weight <= 0f) continue;
+            foreach (var other in wb!)
+                if (other.Weight > 0f && other.Bone == w.Bone) return true;
+        }
+        return false;
+
+        static bool Weighted(MeshWeight[]? weights)
+        {
+            if (weights != null)
+                foreach (var w in weights)
+                    if (w.Weight > 0f) return true;
+            return false;
+        }
     }
 
     // A transform's commit with Auto Merge: every vertex at `positions` (the move), then each

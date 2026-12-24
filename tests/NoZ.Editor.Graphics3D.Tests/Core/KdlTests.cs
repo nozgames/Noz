@@ -61,6 +61,17 @@ public class KdlTests
         Assert.True(passed > 300, $"only {passed} cases");
     }
 
+    // A hex, octal or binary number far longer than any value is no number (converting one takes the
+    // square of its length).
+    [Fact]
+    public void AnEndlessNumberIsRefused()
+    {
+        Assert.Equal("255", KdlValue.NormalizeNumber("0xFF"));
+        Assert.NotNull(KdlValue.NormalizeNumber("0x" + new string('f', 1024)));
+        Assert.Null(KdlValue.NormalizeNumber("0x" + new string('f', 1025)));
+        Assert.Null(KdlValue.NormalizeNumber("0b" + new string('1', 1_000_000)));
+    }
+
     [Fact]
     public void ReadWriteRoundTrip()
     {

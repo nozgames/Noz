@@ -267,6 +267,18 @@ public static class Ssao3D
         if (Occluding) _occluders++;
     }
 
+    // A surface drawn with a shader of the caller's own (Shapes3D.BindScene) that reads the occlusion: what
+    // the pixels show there, or they count as empty. It only receives. Shapes3D's own shader draws the mesh
+    // into the depth, so its vertices must be MeshVertex3D; only their positions count. It draws indexCount
+    // indices from the mesh's first one: a part further on can't be given.
+    public static void AddSurface(in RenderMesh mesh, int indexCount, in Matrix4x4 model)
+    {
+        var occluding = Occluding;
+        Occluding = false;
+        Add(mesh, 0, indexCount, model, -1);
+        Occluding = occluding;
+    }
+
     // Stops recording without computing (a frame that ends early, the title's level view): the
     // texture the draws so far bound is cleared to white, so they read no occlusion.
     public static void Clear()

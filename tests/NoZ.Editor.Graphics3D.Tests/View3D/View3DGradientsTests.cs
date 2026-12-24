@@ -50,7 +50,7 @@ public class View3DGradientsTests
         for (var y = 0; y < 512; y++)
         for (var x = 0; x < 512; x++)
         {
-            var slot = y / MeshPaletteDocument.GradientHeight * 2 + x / MeshPaletteDocument.GradientWidth;
+            var slot = y / MeshPaletteDocument.GradientHeight * 2 + x / MeshPaletteDocument.DefaultGradientWidth;
             var want = slot switch
             {
                 0 => stone,

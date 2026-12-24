@@ -64,6 +64,10 @@ public static class VfxSystem3D
         return _world?.Play(effect, position, VfxMath3D.FromUp(up)) ?? default;
     }
 
+    // One play for many small bursts (VfxWorld3D.Hold).
+    public static VfxHandle3D Hold(Vfx3D? effect) => _world?.Hold(effect) ?? default;
+    public static void Burst(VfxHandle3D handle, in Matrix4x4 transform, Vector4 tint) => _world?.Burst(handle, transform, tint);
+
     public static bool IsPlaying(VfxHandle3D handle) => _world != null && _world.IsPlaying(handle);
     public static void SetTransform(VfxHandle3D handle, in Matrix4x4 transform) => _world?.SetTransform(handle, transform);
     public static void SetTransform(VfxHandle3D handle, Vector3 position, Quaternion rotation) => _world?.SetTransform(handle, position, rotation);
@@ -74,6 +78,9 @@ public static class VfxSystem3D
     public static int TrailStrip(VfxHandle3D handle, Span<System.Numerics.Vector4> strip) => _world?.TrailStrip(handle, strip) ?? 0;
     public static void Clear() => _world?.Clear();
     public static void Update(float seconds) => _world?.Update(seconds);
+
+    // VfxWorld3D.KeepClear: every frame, before Draw.
+    public static void KeepClear(ReadOnlySpan<Vector4> spheres) => _world?.KeepClear(spheres);
 
     // VfxWorld3D.Warm: the first Draw's one-off work, now (at load).
     public static void Warm() => _world?.Warm();

@@ -67,6 +67,9 @@ public static class Application
     // and gives ApplicationConfig again).
     public static Vector2Int WindowedPosition => Platform.WindowedPosition;
     public static Vector2Int WindowedSize => Platform.WindowedSize;
+    // The same with the display's name and whether it was maximized (ApplicationConfig.Place); null
+    // where the platform does not say.
+    public static WindowPlace? GetWindowPlace() => Platform.GetWindowPlace();
     public static bool IsMobile => Platform.IsMobile;
 
     // Whether presents wait for the display's vertical blank: the graphics config's Vsync at
@@ -131,6 +134,7 @@ public static class Application
             Hidden = config.Hidden,
             Background = config.Background,
             Fullscreen = config.Fullscreen,
+            Place = config.Place,
             Gamepads = config.Gamepads,
             IconPath = config.IconPath,
             DarkCaption = config.DarkCaption,

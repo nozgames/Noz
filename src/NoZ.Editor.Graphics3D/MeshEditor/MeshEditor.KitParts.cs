@@ -32,6 +32,9 @@
 //                the mode that editor was left in (its document's remembered mode: weight paint,
 //                UV paint, face select ...). With nothing selected Tab leaves the kit as it leaves
 //                every editor (nested: back to the opener; the root: the workspace).
+//    any holder  a rigged mesh that holds props (arms and their guns) has no parts, but the prop
+//                picked in its View or at the Bind Pose (MeshEditor.Placed.cs, MeshEditor.Rest.cs)
+//                is outlined as a part is, Tab opens it and X removes it.
 //
 //  Script verb `meshkit` (MeshEditor.Kit.cs): select <part>|none [add] | selectall | hide <part> |
 //  show <part> | hideselected | showall | tab | hover row|eye|part <part> (the mouse onto its
@@ -273,7 +276,8 @@ internal sealed partial class MeshEditor
         _kitTintCount = 0;
         _kitOutlineCount = 0;
         _kitSelectedFaces = 0;
-        if (!HasObjectParts || !IsViewing || _kitSelection.Count == 0) return;
+        var prop = OutlinedProp;
+        if (prop == null && (!HasObjectParts || !IsViewing || _kitSelection.Count == 0)) return;
         var kit = _document.Source.Kit;
         SyncKitHidden();
         PrepareProps();
@@ -284,12 +288,26 @@ internal sealed partial class MeshEditor
         // The parts shown, the selected ones last (each corner's id its mark).
         _kitTriangles.Clear();
         _kitMarks.Clear();
-        foreach (var part in KitPartNames())
-            if (MeshKitPart.Selectable(part) && !hide.IsHidden(part) && !_kitSelection.Contains(part))
-                AppendKitPart(kit, part, positions, hiddenProps, Outline3D.None);
-        var firstSelected = _kitTriangles.Count;
-        foreach (var part in _kitSelection.Parts)
-            AppendKitPart(kit, part, positions, hiddenProps, part == _kitSelection.Active ? Outline3D.Active : Outline3D.Selected);
+        int firstSelected;
+        if (prop != null)
+        {
+            AppendSurface(positions);
+            var top = TopProp(prop);
+            foreach (var binding in _document.Source.PropBindings)
+                if (binding.Parent < 0 && binding.Name != top)
+                    AppendKitPart(null, MeshKitPart.Prop(binding.Name), positions, hiddenProps, Outline3D.None);
+            firstSelected = _kitTriangles.Count;
+            AppendKitPart(null, MeshKitPart.Prop(prop), positions, hiddenProps, Outline3D.Active);
+        }
+        else
+        {
+            foreach (var part in KitPartNames())
+                if (MeshKitPart.Selectable(part) && !hide.IsHidden(part) && !_kitSelection.Contains(part))
+                    AppendKitPart(kit, part, positions, hiddenProps, Outline3D.None);
+            firstSelected = _kitTriangles.Count;
+            foreach (var part in _kitSelection.Parts)
+                AppendKitPart(kit, part, positions, hiddenProps, part == _kitSelection.Active ? Outline3D.Active : Outline3D.Selected);
+        }
         var count = _kitTriangles.Count;
         if (count == firstSelected) return;
 
@@ -313,6 +331,31 @@ internal sealed partial class MeshEditor
         View.DrawOutlineFaces(_kitOutlineFaces);
         View.EndOutlineMask();
         _kitOutlineCount = _kitSelectedFaces / 3;
+    }
+
+    // The one prop selected in a mesh whose props aren't its parts (a rigged one that holds them),
+    // in View or at the Bind Pose: outlined as a selected part is.
+    private string? OutlinedProp => !HasObjectParts && (IsViewing || IsRestEdit) ? _restProp : null;
+
+    // The mesh's whole drawn surface into the outline's mask: it hides what is behind it.
+    private void AppendSurface(ReadOnlySpan<Vector3> positions)
+    {
+        foreach (var group in _document.Source.Groups)
+        {
+            if (!group.Drawn) continue;
+            foreach (var face in group.Faces)
+            {
+                var v = face.Vertices;
+                for (var k = 1; k + 1 < v.Length; k++)
+                {
+                    if ((uint)v[0] >= (uint)positions.Length || (uint)v[k] >= (uint)positions.Length || (uint)v[k + 1] >= (uint)positions.Length) continue;
+                    _kitTriangles.Add(positions[v[0]]);
+                    _kitTriangles.Add(positions[v[k]]);
+                    _kitTriangles.Add(positions[v[k + 1]]);
+                }
+            }
+        }
+        _kitMarks.Add((_kitTriangles.Count, Outline3D.None));
     }
 
     private void DrawKitSelection()
@@ -385,10 +428,12 @@ internal sealed partial class MeshEditor
     // ---- Tab ----
 
     // Tab (the view's Exit Edit Mode): into the selected part of a kit (a static mesh's part: edited
-    // in place, MeshEditor.PartEdit.cs), back to View from editing a part, else out as everywhere.
+    // in place, MeshEditor.PartEdit.cs) or the prop selected in any other mesh, back to View from
+    // editing a part, else out as everywhere.
     private void TabKey()
     {
         if (View.IsTransforming || View.IsModal) return;
+        if (OutlinedProp is { } prop && OpenPropNested(prop)) return;
         var active = HasObjectParts && (IsKit || IsViewing) ? _kitSelection.Active : null;
         switch (MeshKitPart.Tab(HasObjectParts, active, _partEdit != null && !IsViewing))
         {

@@ -341,7 +341,10 @@ internal static unsafe class Metal
     // MTLColorWriteMask: None 0, All 0xF.
     public static void SetWriteMask(nint attachment, nuint mask) => SetNumber(attachment, s_setWriteMask, mask);
 
-    public static void SetBlend(nint attachment, nuint sourceColor, nuint destinationColor, nuint sourceAlpha, nuint destinationAlpha, nuint operation)
+    public static void SetBlend(nint attachment, nuint sourceColor, nuint destinationColor, nuint sourceAlpha, nuint destinationAlpha, nuint operation) =>
+        SetBlend(attachment, sourceColor, destinationColor, sourceAlpha, destinationAlpha, operation, operation);
+
+    public static void SetBlend(nint attachment, nuint sourceColor, nuint destinationColor, nuint sourceAlpha, nuint destinationAlpha, nuint operation, nuint alphaOperation)
     {
         SetFlag(attachment, s_setBlendingEnabled, true);
         SetNumber(attachment, s_setSourceRGBBlendFactor, sourceColor);
@@ -349,7 +352,7 @@ internal static unsafe class Metal
         SetNumber(attachment, s_setRgbBlendOperation, operation);
         SetNumber(attachment, s_setSourceAlphaBlendFactor, sourceAlpha);
         SetNumber(attachment, s_setDestinationAlphaBlendFactor, destinationAlpha);
-        SetNumber(attachment, s_setAlphaBlendOperation, operation);
+        SetNumber(attachment, s_setAlphaBlendOperation, alphaOperation);
     }
 
     public static nint NewVertexDescriptor() => New(s_MTLVertexDescriptor);

@@ -31,6 +31,7 @@ Environment3D.ShadeFormWarmth = 0.35
 Environment3D.SkyEnabled = True
 Environment3D.SkyGrain = False
 Glow3D.Enabled = True
+Glow3D.LeaveOut = False
 Grass3D.Amount = 1
 HiddenOutline3D.GroundSlack = 0.04
 HiddenOutline3D.Margin = 0.35
@@ -104,6 +105,7 @@ Shapes3D.CastOnly = False
 Shapes3D.CastShadows = False
 Shapes3D.Dissolve = NoZ.Dissolve3D
 Shapes3D.Flash = 0 0 0 0
+Shapes3D.Gloss = 0
 Shapes3D.LevelGloss = LevelGloss { Strength = 0, Floor = <0, 0, 0>, Level = <0, 0, 0>, Above = <0, 0, 0>, Gleam = 0, LampA = <0, 0, 0>, LampB = <0, 0, 0>, LampLight = <0, 0, 0> }
 Shapes3D.LevelGrid = 0
 Shapes3D.LevelUpper = 0 0 0 0

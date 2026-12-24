@@ -34,6 +34,10 @@ public abstract class Document : IDisposable, IChangeHandler
     public Vector2 SavedPosition { get; set; }
     // Whether the .meta had a position when it was read (DocumentLayout places the rest).
     public bool HasStoredPosition { get; set; }
+    // Where DocumentLayout put it by itself (no position, or on top of another): not the person's
+    // choice, so a save leaves the .meta's position as it is while the document is still there;
+    // the layout puts it there again at the next load. Null: its position is its own.
+    public Vector2? PlacedAt { get; set; }
     // Only the .meta needs writing (e.g. DocumentLayout moved it at load): SaveAll writes it
     // without saving the document or counting it as an edit.
     public bool IsMetaModified { get; set; }
@@ -115,15 +119,23 @@ public abstract class Document : IDisposable, IChangeHandler
         var metaPath = Path + ".meta";
         var props = PropertySet.LoadFile(metaPath) ?? new PropertySet();
 
-        props.SetVec2("editor", "position", Position);
-        HasStoredPosition = true;
+        SavePosition(props);
         IsMetaModified = false;
         if (!string.IsNullOrEmpty(CollectionId))
             props.SetString("editor", "collection", CollectionId);
         props.SetBool("editor", "export", ShouldExport);
         SaveMetadata(props);
         SaveViewMetadata(props);
-        props.Save(metaPath);
+        props.SaveIfChanged(metaPath);
+    }
+
+    // The position into the .meta, unless it is where the layout put it by itself (PlacedAt).
+    private void SavePosition(PropertySet props)
+    {
+        if (PlacedAt == Position) return;
+        PlacedAt = null;
+        props.SetVec2("editor", "position", Position);
+        HasStoredPosition = true;
     }
 
     // Writes only the position and the view choices (SaveViewMetadata) into the .meta and leaves
@@ -132,10 +144,10 @@ public abstract class Document : IDisposable, IChangeHandler
     {
         var metaPath = Path + ".meta";
         var props = PropertySet.LoadFile(metaPath) ?? new PropertySet();
-        props.SetVec2("editor", "position", Position);
+        SavePosition(props);
         SaveViewMetadata(props);
-        props.Save(metaPath);
-        HasStoredPosition = true;
+        // Nothing for it (a position of the layout's, view choices as they were): no .meta made.
+        if (props.GetGroups().Any() || File.Exists(metaPath)) props.SaveIfChanged(metaPath);
         IsMetaModified = false;
     }
 

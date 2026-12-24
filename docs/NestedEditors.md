@@ -32,7 +32,8 @@ implements), `src/NoZ.Editor.Graphics3D/View3D/View3D.Nested.cs` (the 3D view's 
 - **Closing.** Tab (the editor's Exit Edit Mode, the workspace's Edit) closes one nested editor;
   at the root it leaves to the workspace as before. The one exception is a mesh kit with a part
   selected (object mode, MeshEditor.KitParts.cs): there Tab opens that part nested (the body
-  seamlessly), and only with nothing selected does it leave. The body edited in a kit also goes
+  seamlessly), as it opens the prop selected in View or at the Bind Pose of any other mesh that holds
+  props, and only with nothing selected does it leave. The body edited in a kit also goes
   back to the kit on View, and on Animate / Ragdoll (entered on the kit). A click on an earlier crumb closes back to
   it. The parent resumes as it was (`OnResume(closed)`, the closed editor still alive to take
   what to keep of it), then the closed one is disposed.

@@ -21,7 +21,9 @@
 //    2 ClawGouges: three tapered parallel slashes along local +x (a Warg's mark);
 //    3 EarthHole: a ragged dark disc with a churned texture;
 //    4 Box: a rectangle, 5 Sector: a slice of a disc; for both the band is an inset from the
-//      shape's boundary (0 to a width: its border, 0 to more: all of it).
+//      shape's boundary (0 to a width: its border, 0 to more: all of it);
+//    6 Burst: a blast's soot, darkest in the middle, out along uneven soft rays, broken at the rim;
+//    7 Star: a blast's mark as flat shapes: straight-sided rays of uneven length, loose diamonds beyond them.
 //  Unlit (telegraphs read the same everywhere), but paint on the surface (decal_light, Decals3D.
 //  Painted) takes the light there in a level with baked light; the level's fog and grade apply as to lit3d's emissive draws (less fog the more
 //  emissive).
@@ -400,6 +402,80 @@ float sector_coverage(DecalLayer layer, float2 q, float2 fdx, float2 fdy)
     return inset_coverage(layer, sd, footprint(dir, fdx, fdy));
 }
 
+// The blast (DecalPattern.Burst): band.y its reach (m), shape.x how far it has grown (0..1),
+// shape.y seed, shape.z stretch along local +x (1: round). Darkest in the middle, thinning out
+// along soft rays of uneven length (noise round a circle, so no seam), the rim broken into specks.
+float burst_coverage(DecalLayer layer, float2 q, float2 fdx, float2 fdy)
+{
+    float reach = layer.band.y * saturate(layer.shape.x);
+    if (reach <= 1e-3)
+        return 0.0;
+    float seed = layer.shape.y;
+    float2 s = float2(q.x / max(layer.shape.z, 0.1), q.y);
+    float r = length(s);
+    // How far it reaches each way: lobes and rays of sines with whole frequencies (so no seam), each
+    // at its own seeded phase; value noise round a circle would step, flat at each line of its grid.
+    float th = atan2(s.y, s.x);
+    float edge = 0.38
+        + 0.18 * (0.5 + 0.5 * sin(2.0 * th + 6.2832 * hash21(float2(seed, 1.7))))
+        + 0.12 * (0.5 + 0.5 * sin(3.0 * th + 6.2832 * hash21(float2(seed, 2.9))))
+        + 0.24 * pow(0.5 + 0.5 * sin(7.0 * th + 6.2832 * hash21(float2(seed, 4.3))), 2.0)
+        + 0.16 * pow(0.5 + 0.5 * sin(11.0 * th + 6.2832 * hash21(float2(seed, 5.1))), 3.0);
+    edge *= reach;
+    float2 dir = r > 1e-4 ? s / r : float2(1.0, 0.0);
+    float x = r / edge;
+    float soft = (layer.band.w + footprint(dir, fdx, fdy)) / edge;
+    float fall = saturate(1.0 - x);
+    float cover = fall * fall * (3.0 - 2.0 * fall) * (1.0 - smoothstep(1.0 - soft, 1.0, x));
+    // Broken toward the rim: crossed waves at seeded phases (value noise shows its grid here).
+    float2 t = s / reach;
+    float speck = 0.5 + 0.17 * (sin(dot(t, float2(9.1, 4.3)) + 6.2832 * hash21(float2(seed, 9.3)))
+                              + sin(dot(t, float2(-3.7, 10.2)) + 6.2832 * hash21(float2(seed, 11.9)))
+                              + sin(dot(t, float2(13.3, -8.9)) + 6.2832 * hash21(float2(seed, 13.1))));
+    cover *= saturate(0.35 + 1.4 * fall + (speck - 0.5) * 1.2);
+    return cover;
+}
+
+#define STAR_CORNERS 18.0
+#define STAR_SECTOR 0.34906585
+
+// One corner of the star, of a reach of 1: ray tips (odd) of uneven length and the notches between them.
+float2 star_corner(float k, float seed)
+{
+    k = k - STAR_CORNERS * floor(k / STAR_CORNERS);
+    float h = hash21(float2(k * 1.31 + 0.7, seed));
+    float far = frac(k * 0.5) > 0.25 ? 0.46 + 0.34 * h : 0.24 + 0.14 * h;
+    float a = k * STAR_SECTOR;
+    return far * float2(cos(a), sin(a));
+}
+
+// The star (DecalPattern.Star): a blast's mark as flat shapes with hard straight sides: nine rays of uneven length
+// round one body, and beyond each ray a loose diamond or two. band.y its reach (m), shape.x how far it has grown
+// (0..1), shape.y seed, shape.z stretch along local +x (1: round).
+float star_coverage(DecalLayer layer, float2 q, float2 fdx, float2 fdy)
+{
+    float reach = layer.band.y * saturate(layer.shape.x);
+    if (reach <= 1e-3)
+        return 0.0;
+    float seed = layer.shape.y;
+    float2 s = float2(q.x / max(layer.shape.z, 0.1), q.y) / reach;
+    float a = atan2(s.y, s.x);
+    float k = floor(a / STAR_SECTOR);
+    float2 from = star_corner(k, seed);
+    float2 along = normalize(star_corner(k + 1.0, seed) - from);
+    float2 out_of = float2(along.y, -along.x);
+    float cover = saturate(0.5 - dot(s - from, out_of) * reach / footprint(out_of, fdx, fdy));
+    // The loose ones, one to a sector: |along| / length + |across| / width = 1 is a diamond's edge.
+    float h = hash21(float2(k * 2.17 + 5.3, seed + 3.1));
+    float ray = (k + 0.3 + 0.4 * h) * STAR_SECTOR;
+    float2 dir = float2(cos(ray), sin(ray));
+    float2 p = float2(dot(s, dir) - (0.62 + 0.3 * frac(h * 7.3)), dot(s, float2(-dir.y, dir.x)));
+    float size = 0.05 + 0.07 * frac(h * 13.7);
+    float gauge = abs(p.x) / size + abs(p.y) / (size * 0.42);
+    float px = footprint(dir, fdx, fdy) / (reach * size * 0.4);
+    return max(cover, saturate(0.5 - (gauge - 1.0) / px));
+}
+
 // q: the point in the decal's frame (m), r/a its radius and angle there, px meters of radius
 // per pixel; fdx/fdy the neighbouring pixels' offsets in the decal's frame.
 float pattern_coverage(DecalLayer layer, float2 q, float r, float a, float px, float2 fdx, float2 fdy)
@@ -416,6 +492,10 @@ float pattern_coverage(DecalLayer layer, float2 q, float r, float a, float px, f
             return box_coverage(layer, q, fdx, fdy);
         case 5:
             return sector_coverage(layer, q, fdx, fdy);
+        case 6:
+            return burst_coverage(layer, q, fdx, fdy);
+        case 7:
+            return star_coverage(layer, q, fdx, fdy);
         default:
             return ring_coverage(layer, r, a, px);
     }

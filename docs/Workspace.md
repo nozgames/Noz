@@ -26,9 +26,10 @@ keeps its place. A document without a position starts its search beside the one 
 in the same folder (a batch of new files fills rows of 16), else below its collection. A
 document appearing while the editor runs is placed the same way.
 
-The new position is written with the next save (Ctrl+S, leaving an editor, quitting, or at
-startup), and only the `position` line of the `.meta` changes. An automated run (`--script`,
-`--background`) places documents too but saves them only on its `save` step.
+The new position isn't saved (`Document.PlacedAt`): it is the layout's choice, not a person's, and the
+next load places the document the same way. Saving the document's other settings leaves the
+`position` in its `.meta` as it was. Moved by hand or by Arrange, or made in the editor, a document's
+position is its own and is saved. A `.meta` that would say the same is not written again.
 
 So tools and agents that add an asset leave `[editor] position` out of the new `.meta` and never
 copy another asset's position.
