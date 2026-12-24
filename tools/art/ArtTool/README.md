@@ -43,7 +43,8 @@ The rest is `editor.cfg`'s: `[source]`, `[mesh] flat_normals`, `[look] model_neu
 ## The code
 
 - `Game.cs` the project: names to files, palettes, light. `Host.cs` the engine without an editor. `Model.cs` a `.mesh` made in memory
-  into what the game draws, posed.
+  into what the game draws, posed, with all it holds: `Whole` (the engine's `MeshWhole`) numbers the faces of a mesh and of its
+  props through, and every call names, checks, compares and measures by it. `Past.cs` the same at a git revision, its props as they were.
 - `Motion.cs` a clip on a mesh, posed by the engine and measured (feet, speeds); `Stance.cs` its numbers and what is different in words;
   `Clips.cs` which clip a name means, and one of another skeleton put onto this one (MeshConvert's `clip` rule).
 - `Source.cs` what runs in time: a picture at any time, and its course. From that come the moments a sheet shows, two in step, and the

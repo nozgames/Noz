@@ -78,7 +78,7 @@ public sealed class Stage
     public static Lane LaneOf(Model model, string name, Args args, bool[]? marked = null)
     {
         if (args.Has("frame")) throw new ArtException("`frame` needs a `clip`");
-        var close = args.Text("close") is { Length: > 0 } named ? new Choice(model.Source, named, model.Props) : null;
+        var close = args.Text("close") is { Length: > 0 } named ? new Choice(model.Whole, named) : null;
         var surfaces = model.Pose(props: !args.Has("props") || args.Flag("props"));
         var points = close == null ? PointsOf(surfaces) : PointsOf(surfaces, close);
         if (close != null && args.Flag("alone")) surfaces = Only(surfaces, close);
@@ -101,11 +101,7 @@ public sealed class Stage
         var kept = new List<Surface>();
         foreach (var surface in surfaces)
         {
-            if (surface.Faces == null)
-            {
-                if (choice.Props.Contains(surface.Name)) kept.Add(surface);
-                continue;
-            }
+            if (surface.Faces == null) continue;
             var indices = new List<uint>();
             var faces = new List<int>();
             for (var t = 0; t < surface.Faces.Length; t++)

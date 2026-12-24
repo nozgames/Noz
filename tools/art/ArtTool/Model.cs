@@ -12,9 +12,18 @@ using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
 
-// What is drawn in one go: a surface with one texture. Faces: a triangle's face in the source
-// (MeshFile.Faces order), null for a prop's.
-public sealed record Surface(string Name, MeshVertex3D[] Vertices, uint[] Indices, string Texture, int[]? Faces);
+// What is drawn in one go: a surface with one texture. Faces: a triangle's face in the model's whole
+// (its own first, then its props': MeshWhole), null for what only stands beside it.
+public sealed record Surface(string Name, MeshVertex3D[] Vertices, uint[] Indices, string Texture, int[]? Faces)
+{
+    // The triangles of all that have a face in the model.
+    public static IEnumerable<(int Face, MeshVertex3D A, MeshVertex3D B, MeshVertex3D C)> Triangles(IEnumerable<Surface> surfaces)
+    {
+        foreach (var s in surfaces)
+            for (var t = 0; t < (s.Faces?.Length ?? 0); t++)
+                if (s.Faces![t] is >= 0 and var face) yield return (face, s.Vertices[s.Indices[t * 3]], s.Vertices[s.Indices[t * 3 + 1]], s.Vertices[s.Indices[t * 3 + 2]]);
+    }
+}
 
 public readonly record struct Box(Vector3 Min, Vector3 Max)
 {
@@ -55,6 +64,7 @@ public sealed class Model
     public readonly string Name;
     public readonly string File;
     public readonly MeshFile Source;                    // resolved: a variant on its parent, a kit composed
+    public readonly MeshWhole Whole;                    // with all it holds: what every call names and measures
     public readonly float Yaw;                          // the import's turn: the views are named from the source's front
     public readonly List<MeshDiagnostic> Diagnostics = [];
 
@@ -69,7 +79,13 @@ public sealed class Model
 
     public bool Rigged => _rest != null;
     public IEnumerable<string> Clips => Source.Clips.Select(c => c.Name);
-    public IEnumerable<string> Props => _rest?.Props.Select(p => p.Name) ?? [];
+    public IEnumerable<string> Props => Source.PropBindings.Select(p => p.Name);
+
+    // What its size, faces and colours are told of: itself without what it holds, or the whole when it
+    // has no surface of its own and is put together from its props.
+    public bool Assembled => Whole.Props.Length > 0 && !Source.Groups.Any(g => g.Drawn && g.Faces.Count > 0);
+    public MeshFile Body => Assembled ? Whole.Mesh : Source;
+    public Vector3[] BodyPoints() => Stage.PointsOf(Pose(props: Assembled));
 
     // text: the mesh as it is meant to be, null: as the file is.
     // at: where a clip's file is as it was at the same revision; null: as they are.
@@ -79,6 +95,7 @@ public sealed class Model
         _at = at;
         Name = Path.GetFileNameWithoutExtension(file);
         Source = text == null ? MeshFile.LoadResolved(file) : MeshFile.ParseResolved(text, file);
+        Whole = new MeshWhole(Source);
         Diagnostics.AddRange(Source.Diagnostics);
         _options = MeshImportOptions.FromMeta(MetaOf(file));
         Yaw = _options.Yaw;
@@ -88,9 +105,8 @@ public sealed class Model
         {
             // Without its clips, which take most of the time: each is baked when a picture asks for it.
             _rest = Bake([], faces);
-            foreach (var prop in _rest.Props)
-                if (!_props.ContainsKey(prop.Asset) && Source.PropFiles.FirstOrDefault(p => Path.GetFileNameWithoutExtension(p).Equals(prop.Asset, StringComparison.OrdinalIgnoreCase)) is { } path)
-                    _props[prop.Asset] = new Model(path);
+            foreach (var prop in Source.PropBindings)
+                if (!_props.ContainsKey(prop.File)) _props[prop.File] = new Model(prop.File);
         }
         else
         {
@@ -213,14 +229,15 @@ public sealed class Model
         for (var i = 0; i < mesh.Props.Length; i++)
         {
             var prop = mesh.Props[i];
-            if (!_props.TryGetValue(prop.Asset, out var held)) continue;
+            var held = _props[Source.PropBindings[i].File];
+            var faces = Array.ConvertAll(held._faces, f => f < 0 ? f : f + Whole.Props[i].First);
             if (held._rest != null)
             {
                 var propSkin = new Matrix4x4[prop.JointCount];
                 mesh.ComputePropSkin(i, world, held._rest, propSkin);
-                surfaces.Add(new Surface(prop.Name, Skin(held._rest.Vertices, propSkin), held._rest.Indices, held._rest.Texture ?? "", null));
+                surfaces.Add(new Surface(prop.Name, Skin(held._rest.Vertices, propSkin), held._rest.Indices, held._rest.Texture ?? "", faces));
             }
-            else surfaces.Add(new Surface(prop.Name, Moved(held._still!.Vertices, mesh.PropMatrix(i, world)), held._still.Indices, held._still.Texture, null));
+            else surfaces.Add(new Surface(prop.Name, Moved(held._still!.Vertices, mesh.PropMatrix(i, world)), held._still.Indices, held._still.Texture, faces));
         }
         return surfaces;
     }

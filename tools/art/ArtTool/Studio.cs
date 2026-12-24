@@ -22,6 +22,7 @@ public sealed class Studio(Game game) : IDisposable
 
     public readonly Game Game = game;
     public readonly Drafts Drafts = new(game);
+    private readonly Past _past = new(game);
     private Host? _host;
     private readonly List<(string Key, string Stamp, Model Model)> _models = [];
     private int _picture;
@@ -49,12 +50,12 @@ public sealed class Studio(Game game) : IDisposable
         return code == 0 ? hash.Trim() : throw new ArtException($"`{revision}` is no revision here, and no mesh or clip");
     }
 
-    // The mesh as it was at a git revision, and its clips with it.
+    // The mesh as it was at a git revision, with all it is made from (Past) and its clips.
     public Model At(string path, string revision)
     {
         if (revision == "file") return Made(path, File.ReadAllText(path), revision);
         var hash = HashOf(path, revision);
-        return Made(path, TextAt(path, hash), hash, clip => Kept(clip, TextAt(clip, hash)));
+        return Made(_past.Mesh(path, hash), null, hash, clip => _past.Other(clip, path, hash));
     }
 
     // A clip that is not a file of the game: under the tool's own folder, by what is in it.
@@ -112,7 +113,8 @@ public sealed class Studio(Game game) : IDisposable
     private string Stamp(Model model)
     {
         var stamp = new StringBuilder();
-        foreach (var file in model.Files) stamp.Append(File.GetLastWriteTimeUtc(file).Ticks).Append(' ');
+        // What was once never changes.
+        if (!_past.Has(model.File)) foreach (var file in model.Files) stamp.Append(File.GetLastWriteTimeUtc(file).Ticks).Append(' ');
         if (Game.Source(model.Source.Palette, MeshPaletteDocument.Extension) is { } palette) stamp.Append(File.GetLastWriteTimeUtc(palette).Ticks);
         return stamp.ToString();
     }

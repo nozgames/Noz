@@ -25,7 +25,6 @@ namespace NoZ.Art;
 public sealed class Choice
 {
     public readonly bool[] Faces;
-    public readonly HashSet<string> Props = new(StringComparer.OrdinalIgnoreCase);
     public int Count => Faces.Count(f => f);
 
     public static readonly Dictionary<string, Vector3> Directions = new(StringComparer.OrdinalIgnoreCase)
@@ -33,17 +32,22 @@ public sealed class Choice
         ["up"] = Vector3.UnitY, ["down"] = -Vector3.UnitY, ["front"] = Vector3.UnitZ, ["back"] = -Vector3.UnitZ, ["left"] = Vector3.UnitX, ["right"] = -Vector3.UnitX,
     };
 
-    public Choice(MeshFile mesh, string text, IEnumerable<string>? props = null)
+    // Of a mesh with all it holds: a prop's faces come after its own.
+    public Choice(MeshWhole whole, string text) : this(whole.Mesh, text, whole) { }
+
+    public Choice(MeshFile mesh, string text) : this(mesh, text, null) { }
+
+    private Choice(MeshFile mesh, string text, MeshWhole? whole)
     {
         var faces = mesh.Faces.ToArray();
         var parts = mesh.Groups.SelectMany(g => g.Faces.Select(_ => g.Part ?? "")).ToArray();
         var middles = faces.Select(f => Middle(mesh, f)).ToArray();
-        var held = props?.ToArray() ?? [];
+        var held = whole?.Props ?? [];
+        var own = whole?.Own ?? faces.Length;
         Faces = new bool[faces.Length];
         Array.Fill(Faces, true);
         var terms = text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (terms.Length == 0) throw new ArtException("no faces are named");
-        var onlyProps = false;
         foreach (var term in terms)
         {
             var colon = term.IndexOf(':');
@@ -61,22 +65,18 @@ public sealed class Choice
             else if (kind == "faces") fits = Listed(term, value);
             else if (kind is "" or "part" or "prop" or "bone" or "gradient")
             {
-                if (kind is "" or "part" && parts.Any(p => Like(p, value))) fits = f => Like(parts[f], value);
-                if (fits == null && kind is "" or "prop" && held.Where(p => Like(p, value)).ToArray() is { Length: > 0 } found)
-                {
-                    Props.UnionWith(found);
-                    onlyProps = true;
-                    continue;
-                }
+                // Its own part before a prop, a prop before another prop's part.
+                if (kind is "" or "part" && parts.Take(own).Any(p => Like(p, value))) fits = f => Like(parts[f], value);
+                if (fits == null && kind is "" or "prop" && held.Where(p => Like(p.Name, value) || p.Name.StartsWith(value + "/", StringComparison.OrdinalIgnoreCase)).ToArray() is { Length: > 0 } found) fits = f => found.Any(p => f >= p.First && f < p.First + p.Count);
+                if (fits == null && kind is "" or "part" && parts.Any(p => Like(p, value))) fits = f => Like(parts[f], value);
                 if (fits == null && kind is "" or "bone") fits = Bone(mesh, faces, value);
                 if (fits == null && kind is "" or "gradient" && faces.Any(f => Like(f.Gradient, value))) fits = f => Like(faces[f].Gradient, value);
-                if (fits == null) throw new ArtException($"nothing called `{term}`: {Names(mesh, parts, held, faces)}");
+                if (fits == null) throw new ArtException($"nothing called `{term}`: {Names(mesh, parts, [.. held.Select(p => p.Name)], faces)}");
             }
             else throw new ArtException($"`{term}`: a term is a name, part:, prop:, bone:, gradient:, near:x,y,z[,r], box:x,y,z,x,y,z, facing:, faces:, x>n or all");
             for (var f = 0; f < Faces.Length; f++) Faces[f] &= fits(f);
         }
-        if (onlyProps) Array.Clear(Faces);
-        else if (Count == 0) throw new ArtException($"no face fits `{text}`");
+        if (Count == 0) throw new ArtException($"no face fits `{text}`");
     }
 
     private static Match AsPlane(string term) => Regex.Match(term, "^([xyz])(<=|>=|<|>)(-?[0-9.]+)$");

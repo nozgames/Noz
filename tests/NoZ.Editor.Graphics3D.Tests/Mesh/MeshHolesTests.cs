@@ -219,4 +219,49 @@ public class MeshHolesTests
 
         public void Dispose() => Directory.Delete(Root, recursive: true);
     }
+
+    // ---- a mesh put together from others ----
+
+    private const string Holder = "version 1\npalette palette\nbones {\n    bone root { head 0 0 0; length 1 }\n    bone arm parent=root { head 2 0 0; length 1 }\n}\nprops {\n    prop whole \"whole.mesh\" bone=root\n    prop open \"open.mesh\" bone=arm { rotation 0 180 0 }\n}\n";
+
+    [Fact]
+    public void WhatAMeshHoldsIsLookedAtWhereItHoldsIt()
+    {
+        using var folder = new TempFolder();
+        File.WriteAllText(folder.File("whole.mesh"), Box(Zero, One).Mesh().Write());
+        _vertices.Clear(); _faces.Clear(); _count = 0;
+        File.WriteAllText(folder.File("open.mesh"), Box(Zero, One, without: 3).Mesh().Write());
+        File.WriteAllText(folder.File("cart.mesh"), Holder);
+        var cart = MeshFile.LoadResolved(folder.File("cart.mesh"));
+        var place = Assert.Single(MeshHoles.Find(cart));
+        Assert.Equal("open", place.Prop);
+        Assert.EndsWith("open.mesh", place.File);
+        // Turned half round on a bone at x 2: its open front looks back, and it stands between x 1 and 2.
+        Assert.True(place.Back.From.Z < -0.5f);
+        Assert.InRange(place.Back.At.X, 1f, 2f);
+        Assert.Equal(1, MeshHoles.Run([folder.File("cart.mesh")]));
+
+        var whole = new MeshWhole(cart);
+        Assert.Equal((0, 11, 6), (whole.Own, whole.Drawn, whole.Props[0].Count));
+        Assert.Equal("whole", whole.PropOf(5)?.Name);
+        Assert.Equal("open", whole.PropOf(6)?.Name);
+        Assert.Equal("arm", Assert.Single(whole.Mesh.WeightsOf(8)!).Bone);
+    }
+
+    [Fact]
+    public void AMeshWithNothingToLookAtIsNeverSaidToBeSound()
+    {
+        using var folder = new TempFolder();
+        File.WriteAllText(folder.File("bones.mesh"), "version 1\npalette palette\nbones {\n    bone root { head 0 0 0; length 1 }\n}\n");
+        Assert.Equal(2, MeshHoles.Run([folder.File("bones.mesh")]));
+        File.WriteAllText(folder.File("box.mesh"), Box(Zero, One).Mesh().Write());
+        Assert.Equal(0, MeshHoles.Run([folder.File("box.mesh"), folder.File("bones.mesh")]));
+    }
+
+    private sealed class TempFolder : IDisposable
+    {
+        private readonly string _path = Directory.CreateTempSubdirectory("mesh_holes_").FullName;
+        public string File(string name) => Path.Combine(_path, name);
+        public void Dispose() => Directory.Delete(_path, recursive: true);
+    }
 }

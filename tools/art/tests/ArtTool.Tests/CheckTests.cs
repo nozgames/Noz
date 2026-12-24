@@ -47,6 +47,59 @@ public sealed class CheckTests(TestGame game) : IClassFixture<TestGame>
         Assert.StartsWith("open: nothing broken", Text("open", "with=box"));
     }
 
+    // Put together from props, with no face of its own: the whole is looked at, a prop's fault told as the prop's.
+    [Fact]
+    public void A_mesh_of_props_alone_is_looked_at_as_the_whole()
+    {
+        game.Write("assets/cart/bed.mesh", TestGame.Box());
+        game.Write("assets/cart/wheel.mesh", Open());
+        game.Write("assets/cart/cart.mesh", TestGame.Cart());
+        var text = Text("cart");
+        Assert.StartsWith("cart: broken", text);
+        Assert.Contains("prop near, wheel.mesh", text);
+        Assert.Contains("prop far, wheel.mesh", text);
+        Assert.DoesNotContain("prop bed", text);
+        // Where it is held, and turned as it is held: the far one's open side is on the other side.
+        var model = game.Studio.Model("cart", game.Root);
+        var found = Faults.Find(model, [], []).Where(f => f.Fault).ToArray();
+        Assert.All(found, f => Assert.InRange(MathF.Abs(f.At.X), 1.4f, 2.6f));
+        Assert.InRange(new Choice(model.Whole, "far").Count, 1, 6);
+        Assert.Contains("5.00 wide", Look.Describe(model, "cart", true));
+        Assert.Contains("14 faces", Look.Describe(model, "cart", true));
+    }
+
+    [Fact]
+    public void What_has_no_face_is_an_error_and_never_sound()
+    {
+        game.Write("assets/bare.mesh", "version 1\npalette paint\nbones {\n    bone root { head 0 0 0; length 1 }\n}\n");
+        var bare = game.Call("check", "bare");
+        Assert.True(bare.Failed);
+        Assert.Contains("nothing was looked at", bare.Text);
+        var both = Text("bare", "box");
+        Assert.Contains("bare: NOT LOOKED AT", both);
+        Assert.Contains("nothing broken: box", both);
+        Assert.DoesNotContain("bare", both[both.IndexOf("nothing broken", StringComparison.Ordinal)..]);
+    }
+
+    // A prop changed since: the whole of then has the prop of then.
+    [Fact]
+    public void Since_sees_the_props_as_they_were()
+    {
+        game.Write("assets/wagon/bed.mesh", TestGame.Box());
+        game.Write("assets/wagon/wheel.mesh", TestGame.Box());
+        game.Write("assets/wagon/wagon.mesh", TestGame.Cart());
+        game.Git("add", "assets/wagon");
+        game.Git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "wagon");
+        Assert.Contains("no difference", game.Call("compare", "wagon").Text);
+        game.Write("assets/wagon/wheel.mesh", Open());
+        var text = Text("wagon", "since=HEAD");
+        Assert.StartsWith("wagon: broken", text);
+        Assert.Contains("prop near, wheel.mesh", text);
+        Assert.Contains("props near, far: faces 6 -> 4", game.Call("compare", "wagon", "words=1").Text);
+        game.Write("assets/wagon/wagon.mesh", TestGame.Cart().Replace("position 2 0 0", "position 2 0.5 0"));
+        Assert.Contains("prop near: held elsewhere: 2,0,2 -> 2,0.5,2", game.Call("compare", "wagon", "words=1").Text);
+    }
+
     [Fact]
     public void Two_colours_in_one_plane_a_double_and_an_empty_face_are_faults()
     {

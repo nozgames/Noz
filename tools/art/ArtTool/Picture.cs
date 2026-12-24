@@ -130,7 +130,7 @@ public sealed class Shot
     public required IReadOnlyList<Surface> Surfaces;
     public required Viewpoint From;
     public int Width = 512, Height = 512;
-    public bool[]? Marked;                              // faces of the first surface drawn in the mark's colour
+    public bool[]? Marked;                              // faces drawn in the mark's colour
     public float Zoom = 1f;                             // closer without coming nearer: what is before a place stays there
     public bool Clay;                                   // no colours: the form and its shading alone
     public Vector3[] Points = [];                       // what else has to be between the near and the far plane
@@ -215,7 +215,7 @@ public sealed class Photographer(Host host, Game game)
             {
                 var surface = shot.Surfaces[i];
                 var texture = shot.Clay ? host.Clay : host.Palette(surface.Texture);
-                if (i == 0 && shot.Marked != null && surface.Faces != null)
+                if (shot.Marked != null && surface.Faces != null)
                 {
                     var (marked, rest) = Split(surface, shot.Marked);
                     Submit(surface, rest, texture);

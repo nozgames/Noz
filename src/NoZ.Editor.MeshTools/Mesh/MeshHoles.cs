@@ -3,8 +3,9 @@
 //
 //  `mesh holes`: the places of a .mesh where one sees the back of a face (MeshBacks), named by
 //  part and gradient, with a picture of each. A variant or a kit is looked at whole, as it is
-//  drawn; parts never drawn (collision, shot) are left out. What a game draws together at one place
-//  (a body and its face) is looked at together: --with.
+//  drawn, and a mesh with all it holds (MeshWhole); parts never drawn (collision, shot) are left out.
+//  What a game draws together at one place (a body and its face) is looked at together: --with. A mesh
+//  with nothing to look at is said to be that, never to be sound.
 //
 
 using System.Numerics;
@@ -21,14 +22,15 @@ public static class MeshHoles
         "    the places where one sees the back of a face: a hole, faces wound backwards. --least: smaller ones are left\n" +
         "    out (default 1); --with: a mesh drawn at the same place, such as a head's face; --pictures: one PNG a mesh, the\n" +
         "    faults in red; --sheets: tell single layers (cloth, leaves) too.\n" +
-        "    Exits 1 when it found a fault, 2 when a file can't be read. A single layer, and what is seen from below only,\n" +
+        "    What a mesh holds (its props) is looked at where it holds it.\n" +
+        "    Exits 1 when it found a fault, 2 when a file can't be read or no mesh had a face to look at. A single layer, and what is seen from below only,\n" +
         "    is told and is no fault by itself";
 
     private const int PictureSize = 480;
 
     // File: where its first face is written, Line there; "" for the first mesh's own file (a kit's
     // faces are its items' and its parent's).
-    public sealed record Place(MeshBackPlace Back, string Part, string Gradients, int Mesh, string File, int Line);
+    public sealed record Place(MeshBackPlace Back, string Part, string Gradients, int Mesh, string File, int Line, string Prop = "");
 
     // The meshes are drawn together, each in the same space. A place's Mesh: which of them its first face is.
     public static List<Place> Find(params MeshFile[] meshes) => Find(meshes, 1f, 0, out _, out _);
@@ -37,25 +39,30 @@ public static class MeshHoles
     // against: the edges whose two faces are wound against each other, one of them the first mesh's.
     private static List<Place> Find(MeshFile[] meshes, float leastCm2, int threads, out MeshBacks backs, out List<(Vector3 At, string File, int Line)> against)
     {
-        var (positions, corners, faces, named) = (new List<Vector3>(), new List<int>(), new List<int>(), new List<(int Mesh, MeshFaceGroup Group, MeshFace Face)>());
+        var (positions, corners, faces, named) = (new List<Vector3>(), new List<int>(), new List<int>(), new List<(int Mesh, string Prop, MeshFaceGroup Group, MeshFace Face)>());
         for (var m = 0; m < meshes.Length; m++)
         {
-            Add(meshes[m], m, positions.Count);
-            positions.AddRange(meshes[m].Vertices);
+            var whole = new MeshWhole(meshes[m]);
+            Add(whole, m, positions.Count);
+            positions.AddRange(whole.Mesh.Vertices);
         }
         backs = new MeshBacks([.. positions], [.. corners], [.. faces]);
         against = [.. backs.Against().Where(e => named[e.A].Mesh == 0 || named[e.B].Mesh == 0).Select(e => (e.At, FileOf(e.A), named[e.A].Face.Line))];
         return [.. backs.Find(leastCm2 * 1e-4f, threads).Select(back => new Place(back,
             string.Join(", ", back.Faces.Select(f => named[f].Group.Part).Where(p => !string.IsNullOrEmpty(p)).Distinct().Take(3)),
             string.Join(", ", back.Faces.GroupBy(f => named[f].Face.Gradient).OrderByDescending(g => g.Count()).Select(g => g.Key).Take(3)),
-            named[back.Faces[0]].Mesh, FileOf(back.Faces[0]), named[back.Faces[0]].Face.Line))];
+            named[back.Faces[0]].Mesh, FileOf(back.Faces[0]), named[back.Faces[0]].Face.Line, named[back.Faces[0]].Prop))];
 
         string FileOf(int f) => named[f].Face.File ?? (named[f].Mesh > 0 ? meshes[named[f].Mesh].File : "");
 
-        void Add(MeshFile mesh, int number, int first)
+        void Add(MeshWhole whole, int number, int first)
         {
+            var mesh = whole.Mesh;
+            var at = 0;
             foreach (var group in mesh.Groups)
             {
+                var prop = whole.PropOf(at)?.Name ?? "";
+                at += group.Faces.Count;
                 if (group.Role is MeshRole.Collision or MeshRole.Shot) continue;
                 foreach (var face in group.Faces)
                 {
@@ -71,7 +78,7 @@ public static class MeshHoles
                         corners.Add(first + face.Vertices[c]);
                         faces.Add(named.Count);
                     }
-                    named.Add((number, group, face));
+                    named.Add((number, prop, group, face));
                 }
             }
         }
@@ -88,7 +95,7 @@ public static class MeshHoles
         };
         var from = MathF.Abs(b.From.Y) > 0.99f ? b.From.Y > 0 ? "above" : "below"
             : (b.From.Y > 0.5f ? "above, " : b.From.Y < -0.5f ? "below, " : "") + (MathF.Abs(b.From.Z) >= MathF.Abs(b.From.X) ? b.From.Z > 0 ? "front" : "back" : b.From.X > 0 ? "+X" : "-X");
-        return FormattableString.Invariant($"{what}: {b.Area * 1e4f:0.#} cm2 at ({b.At.X:0.###} {b.At.Y:0.###} {b.At.Z:0.###}), best seen from {from}, in {b.Views} of {MeshBacks.Views.Length} views{(b.OnlyFromBelow ? ", from below only" : "")}; {b.Faces.Count} faces, {(place.Part.Length > 0 ? place.Part + ", " : "")}{place.Gradients}, first at {Where(place.File, place.Line)}");
+        return FormattableString.Invariant($"{what}: {b.Area * 1e4f:0.#} cm2 at ({b.At.X:0.###} {b.At.Y:0.###} {b.At.Z:0.###}), best seen from {from}, in {b.Views} of {MeshBacks.Views.Length} views{(b.OnlyFromBelow ? ", from below only" : "")}; {b.Faces.Count} faces, {(place.Prop.Length > 0 ? $"prop {place.Prop}, " : "")}{(place.Part.Length > 0 ? place.Part + ", " : "")}{place.Gradients}, first at {Where(place.File, place.Line)}");
     }
 
     private static string Where(string file, int line) => file.Length > 0 ? $"line {line} of {Path.GetFileName(file)}" : $"line {line}";
@@ -114,22 +121,23 @@ public static class MeshHoles
         }
         if (files.Count == 0) { Log.Error(Usage); return 2; }
 
-        var (faulty, failed) = (0, 0);
+        var (faulty, failed, empty) = (0, 0, 0);
         var pngs = pictures.Length > 0 ? PictureNames(files) : null;
         // Several meshes at a time, told in their order; half the processors in all.
         var atOnce = Math.Min(files.Count, Math.Clamp(Environment.ProcessorCount / 4, 1, 6));
         var threads = Math.Max(1, Environment.ProcessorCount / 2 / atOnce);
-        foreach (var (text, isFaulty, error) in files.Select((file, i) => (File: file, Png: pngs != null ? Path.Combine(pictures, pngs[i]) : "")).ToList()
+        foreach (var (text, isFaulty, error, nothing) in files.Select((file, i) => (File: file, Png: pngs != null ? Path.Combine(pictures, pngs[i]) : "")).ToList()
             .AsParallel().AsOrdered().WithDegreeOfParallelism(atOnce).WithMergeOptions(ParallelMergeOptions.NotBuffered)
             .Select(f => Check(f.File, [.. withs], least, f.Png, sheets, threads, always: files.Count == 1)))
         {
             if (isFaulty) faulty++;
             if (error) failed++;
+            if (nothing) empty++;
             if (error) Log.Error(text);
             else if (text.Length > 0) Log.Info(text);
         }
-        Log.Info($"mesh holes: {files.Count} meshes, {faulty} with faults{(failed > 0 ? $", {failed} not read" : "")}");
-        return failed > 0 ? 2 : faulty > 0 ? 1 : 0;
+        Log.Info($"mesh holes: {files.Count} meshes, {faulty} with faults{(empty > 0 ? $", {empty} with nothing to look at" : "")}{(failed > 0 ? $", {failed} not read" : "")}");
+        return failed > 0 || empty == files.Count ? 2 : faulty > 0 ? 1 : 0;
     }
 
     // A picture's name is its mesh's; of meshes of one name (in several folders) the second is -2.
@@ -150,15 +158,17 @@ public static class MeshHoles
         })];
     }
 
-    private static (string Text, bool Faulty, bool Error) Check(string file, string[] withs, float least, string png, bool sheets, int threads, bool always)
+    private static (string Text, bool Faulty, bool Error, bool Nothing) Check(string file, string[] withs, float least, string png, bool sheets, int threads, bool always)
     {
         try
         {
-            var all = Find([MeshFile.LoadResolved(file), .. withs.Select(MeshFile.LoadResolved)], least, threads, out var backs, out var against);
+            var mesh = MeshFile.LoadResolved(file);
+            if (new MeshWhole(mesh).Drawn == 0) return ($"{file}: nothing looked at: it has no face, and holds nothing that has one", false, false, true);
+            var all = Find([mesh, .. withs.Select(MeshFile.LoadResolved)], least, threads, out var backs, out var against);
             var places = all.Where(p => sheets || p.Back.Kind != MeshBackKind.Sheet).ToList();
             var left = all.Count - places.Count;
             var faulty = against.Count > 0 || places.Exists(p => p.Back.Kind != MeshBackKind.Sheet && !p.Back.OnlyFromBelow);
-            if (all.Count == 0 && against.Count == 0) return (always ? $"{file}: none" : "", false, false);
+            if (all.Count == 0 && against.Count == 0) return (always ? $"{file}: none" : "", false, false, false);
             var text = new StringBuilder(places.Count == 0 ? $"{file}: none" : $"{file}: {places.Count}");
             if (left > 0) text.Append($" (and {left} single layers: --sheets)");
             if (against.Count > 0)
@@ -170,11 +180,11 @@ public static class MeshHoles
                 WritePicture(png, backs, places);
                 text.Append($"\n  {png}");
             }
-            return (text.ToString(), faulty, false);
+            return (text.ToString(), faulty, false, false);
         }
         catch (Exception e) when (e is KdlException or IOException or InvalidDataException or UnauthorizedAccessException)
         {
-            return ($"{file}: {e.Message}", false, true);
+            return ($"{file}: {e.Message}", false, true, false);
         }
     }
 

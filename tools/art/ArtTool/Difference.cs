@@ -3,7 +3,8 @@
 //
 //  What changed from one version of a mesh to another, in words and as faces: which vertices moved
 //  and how far, which faces are new, gone, turned or recoloured, how it is shaded, and what is not
-//  surface (bones, clips, props). Vertices are matched as the merge does it (MeshMatch).
+//  surface (bones, clips, props). Vertices are matched as the merge does it (MeshMatch). Of what a mesh
+//  holds each prop is compared with the one of its name, and where it is held.
 //
 
 using System.Numerics;
@@ -17,8 +18,42 @@ public sealed class Difference
 
     public readonly List<string> Lines = [];
     public readonly bool[] Changed;                     // the later version's faces that are not as they were
-    public readonly bool Shape;                         // whether any of that is the shape's (and not colour or shading alone)
+    public bool Shape { get; private set; }             // whether any of that is the shape's (and not colour or shading alone)
     public bool Any => Lines.Count > 0;
+
+    public Difference(Model before, Model after) : this(before.Source, after.Source)
+    {
+        var (old, now) = (before.Source.PropBindings, after.Source.PropBindings);
+        var changed = new List<bool>(Changed);
+        var said = new List<(string Prop, string Line)>();
+        for (var i = 0; i < now.Count; i++)
+        {
+            var then = old.FindIndex(p => p.Name == now[i].Name);
+            if (then < 0)
+            {
+                changed.AddRange(Enumerable.Repeat(true, now[i].Mesh.FaceCount));
+                Shape = true;
+                continue;
+            }
+            var its = new Difference(old[then].Mesh, now[i].Mesh);
+            said.AddRange(its.Lines.Select(l => (now[i].Name, l)));
+            var moved = before.Whole.PlaceOf(then) != after.Whole.PlaceOf(i);
+            if (moved) said.Add((now[i].Name, $"held elsewhere: {PlaceOf(before.Whole.PlaceOf(then))} -> {PlaceOf(after.Whole.PlaceOf(i))}"));
+            changed.AddRange(its.Changed.Select(c => c || moved));
+            Shape |= its.Shape || moved;
+        }
+        Shape |= old.Any(p => !now.Exists(n => n.Name == p.Name));
+        Changed = [.. changed];
+        // Held twice, told once.
+        foreach (var line in said.GroupBy(s => s.Line)) Lines.Add($"prop{(line.Count() > 1 ? "s" : "")} {string.Join(", ", line.Select(s => s.Prop))}: {line.Key}");
+
+        static string PlaceOf(Matrix4x4 at)
+        {
+            Matrix4x4.Decompose(at, out var scale, out var turn, out var place);
+            var angle = 2f * MathF.Acos(MathF.Min(MathF.Abs(turn.W), 1f)) * (180f / MathF.PI);
+            return Place(place) + (angle > 0.05f ? FormattableString.Invariant($" turned {angle:0.#} degrees") : "") + (MathF.Abs(scale.X - 1f) > 1e-4f ? FormattableString.Invariant($" at {scale.X:0.###} its size") : "");
+        }
+    }
 
     public Difference(MeshFile before, MeshFile after)
     {

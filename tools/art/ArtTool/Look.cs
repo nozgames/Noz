@@ -33,7 +33,7 @@ public static class Look
         if (args.List("clip").Length > 0) return Moving(studio, args, names, models, together);
         if (args.Has("neighbour")) throw new ArtException("`neighbour` needs a `clip`");
         var lanes = (together ? models[..1] : models).Select((m, i) => Stage.LaneOf(m, several ? names[i] : "", args,
-            args.Text("mark") is { Length: > 0 } mark ? new Choice(m.Source, mark, m.Props).Faces : null)).ToArray();
+            args.Text("mark") is { Length: > 0 } mark ? new Choice(m.Whole, mark).Faces : null)).ToArray();
         if (together)
         {
             // The first is what `close` and `mark` name; the others stand with it.
@@ -70,7 +70,7 @@ public static class Look
         var several = pairs.Length > 1;
         var motions = pairs.Select(p => Motion.Of(studio, p.Model, p.Clip, args)).ToArray();
         var picks = motions.Select(m => Stage.Frames(m, args) is { } asked ? asked : m.Choose(several ? 6 : 8)).ToArray();
-        var lanes = motions.Select((m, i) => Stage.LaneOf(m, !several ? "" : models.Length == 1 || together ? pairs[i].Clip : clips.Length == 1 ? pairs[i].Mesh : $"{pairs[i].Mesh} {pairs[i].Clip}", picks[i]) with { Marked = args.Text("mark") is { Length: > 0 } mark ? new Choice(m.Model.Source, mark, m.Model.Props).Faces : null }).ToArray();
+        var lanes = motions.Select((m, i) => Stage.LaneOf(m, !several ? "" : models.Length == 1 || together ? pairs[i].Clip : clips.Length == 1 ? pairs[i].Mesh : $"{pairs[i].Mesh} {pairs[i].Clip}", picks[i]) with { Marked = args.Text("mark") is { Length: > 0 } mark ? new Choice(m.Model.Whole, mark).Faces : null }).ToArray();
         if (together)
         {
             var rest = models[1..].SelectMany(m => m.Pose()).Select(s => s with { Faces = null }).ToArray();
@@ -152,7 +152,7 @@ public static class Look
     {
         if (!model.Rigged) return null;
         foreach (var name in new[] { "prop:face", "bone:Head" })
-            try { return new Choice(model.Source, name, model.Props); }
+            try { return new Choice(model.Whole, name); }
             catch (ArtException) { }
         return null;
     }
@@ -160,9 +160,9 @@ public static class Look
     public static string Describe(Model model, string name, bool whole)
     {
         var box = Box.Empty;
-        foreach (var p in Stage.PointsOf(model.Pose(props: false))) box = box.With(p);
+        foreach (var p in model.BodyPoints()) box = box.With(p);
         var size = box.Size;
-        var mesh = model.Source;
+        var mesh = model.Body;
         var triangles = mesh.Faces.Sum(f => Math.Max(f.Vertices.Length - 2, 0));
         var parts = mesh.Groups.Where(g => g.Part != null).Select(g => g.Part!).Distinct().ToArray();
         var text = FormattableString.Invariant($"{name}: {size.Y:0.00} m high, {size.X:0.00} wide, {size.Z:0.00} deep; {mesh.FaceCount} faces, {triangles} triangles");

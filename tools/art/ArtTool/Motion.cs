@@ -106,7 +106,7 @@ public sealed class Motion : ISource
         return new Motion(model, take, name ?? clip)
         {
             Note = note, Props = !args.Has("props") || args.Flag("props"), Alone = args.Flag("alone"),
-            Close = args.Text("close") is { Length: > 0 } close ? new Choice(model.Source, close, model.Props) : null,
+            Close = args.Text("close") is { Length: > 0 } close ? new Choice(model.Whole, close) : null,
         };
     }
 

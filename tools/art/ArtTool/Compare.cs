@@ -27,7 +27,7 @@ public static class Compare
         if (args.List("clip") is { Length: > 0 } clips) return clips.Length == 1 ? Moving(studio, name, after, clips[0], args) : throw new ArtException("compare takes one clip; the other is `with`");
         var with = args.Text("with") is { Length: > 0 } given ? given : "HEAD";
         var (before, against) = Before(studio, after, with, args);
-        var difference = new Difference(before.Source, after.Source);
+        var difference = new Difference(before, after);
         var answer = new Answer();
         if (!difference.Any)
         {
@@ -103,7 +103,7 @@ public static class Compare
             try
             {
                 var before = studio.At(after.File, with);
-                return (Motion.Of(studio, before, clip, args), after.Listed(clip) is { } listed && with != "file" ? Named(after.Source.ClipPath(listed), with) : with, new Difference(before.Source, after.Source));
+                return (Motion.Of(studio, before, clip, args), after.Listed(clip) is { } listed && with != "file" ? Named(after.Source.ClipPath(listed), with) : with, new Difference(before, after));
             }
             catch (ArtException e) when (after.Listed(clip) != null && !e.Message.StartsWith('`'))
             {
@@ -154,19 +154,14 @@ public static class Compare
         stage.Extras.Add(new Extra("changed", camera, aspect, [(1, $"{stage.Views[0].Name} changed", faces)]));
         if (close) return;
 
-        var surface = now.Moments[0].Surfaces[0];
         var (all, some) = (Box.Empty, Box.Empty);
         foreach (var p in whole) all = all.With(p);
         var points = new List<Vector3>();
-        for (var t = 0; t < surface.Faces!.Length; t++)
+        foreach (var t in Surface.Triangles(now.Moments[0].Surfaces))
         {
-            if (surface.Faces[t] is not (>= 0 and var f) || !faces[f]) continue;
-            for (var k = 0; k < 3; k++)
-            {
-                ref readonly var v = ref surface.Vertices[surface.Indices[t * 3 + k]];
-                some = some.With(v.Position);
-                points.Add(v.Position);
-            }
+            if (!faces[t.Face]) continue;
+            some = some.With(t.A.Position).With(t.B.Position).With(t.C.Position);
+            points.AddRange([t.A.Position, t.B.Position, t.C.Position]);
         }
         if (some.IsEmpty || some.Size.Length() > all.Size.Length() * 0.45f) return;
         var outward = Faults.BestSide(now.Moments[0].Surfaces, faces);

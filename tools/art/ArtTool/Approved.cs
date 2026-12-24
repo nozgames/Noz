@@ -21,8 +21,8 @@ public sealed record Measures(float Height, int Triangles, float Edge, float Smo
     public static Measures Of(Model model)
     {
         var box = Box.Empty;
-        foreach (var p in Stage.PointsOf(model.Pose(props: false))) box = box.With(p);
-        var mesh = model.Source;
+        foreach (var p in model.BodyPoints()) box = box.With(p);
+        var mesh = model.Body;
         var (triangles, smooth, whole) = (0, 0f, 0f);
         var edges = new List<float>();
         var colours = new Dictionary<string, float>(StringComparer.Ordinal);

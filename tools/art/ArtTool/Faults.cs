@@ -10,6 +10,10 @@
 //      double, empty       the same corners twice; a face without an area
 //      warning             what the importer says
 //
+//  A mesh is looked at with all it holds (MeshWhole), a prop's faults as its own: put together from
+//  props alone it is as much a thing as one of a single piece. One without any face is an error and
+//  never sound: nothing was looked at.
+//
 //  Things to know that are no fault by themselves have Fault false: a single layer of cloth, what is
 //  seen from below only or hardly at all (measured by the mesh's own size), loose vertices, the file's
 //  form.
@@ -25,8 +29,8 @@ public sealed class Finding
     public required string What;
     public bool Fault = true;
     public float Area;                                  // m2, 0 when it has none
-    public int[] Faces = [];                            // of the source, the first the one it is named by
-    public Vector3 At;                                  // in the source
+    public int[] Faces = [];                            // of the whole (MeshWhole), the first the one it is named by
+    public Vector3 At;                                  // in the whole's places: the file's, a prop's where it is held
     public Vector3 Seen, From;                          // where the picture is taken: its middle, towards the eye
     public string Clip = "";                            // in a pose, "" at rest
     public float Frame;
@@ -42,9 +46,10 @@ public static class Faults
 
     public static List<Finding> Find(Model model, IReadOnlyList<(string Clip, float Frame)> poses, IReadOnlyList<Surface> with)
     {
+        if (model.Whole.Drawn == 0) throw new ArtException($"`{model.Name}` has no face, and holds nothing that has one: nothing was looked at");
         var found = new List<Finding>();
         var rest = model.Pose();
-        var worth = MathF.Max(LeastArea, Silhouette(rest[0]) * LeastShare);
+        var worth = MathF.Max(LeastArea, rest.Sum(Silhouette) * LeastShare);
         var seen = Backs(model, [.. rest, .. with], "", 0f, worth);
         found.AddRange(seen);
         var known = seen.SelectMany(f => f.Faces.Select(face => (face, f.Area))).GroupBy(f => f.face).ToDictionary(g => g.Key, g => g.Max(f => f.Area));
@@ -86,15 +91,15 @@ public static class Faults
     private static List<Finding> Backs(Model model, List<Surface> surfaces, string clip, float frame, float worth)
     {
         var (positions, corners, faces) = (new List<Vector3>(), new List<int>(), new List<int>());
-        var count = model.Source.FaceCount;
-        var props = 0;
+        var count = model.Whole.Mesh.FaceCount;
+        var others = 0;
         foreach (var surface in surfaces)
         {
             var first = positions.Count;
             foreach (ref readonly var v in surface.Vertices.AsSpan()) positions.Add(v.Position);
             foreach (var i in surface.Indices) corners.Add(first + (int)i);
-            // A prop's faces come after the mesh's own: they cover, and are not told; it has a check of its own.
-            for (var t = 0; t < surface.Indices.Length / 3; t++) faces.Add(surface.Faces is { } own && own[t] >= 0 ? own[t] : count + props++);
+            // What only stands beside it comes after its own: it covers, and is not told.
+            for (var t = 0; t < surface.Indices.Length / 3; t++) faces.Add(surface.Faces is { } own && own[t] >= 0 ? own[t] : count + others++);
         }
         var found = new List<Finding>();
         foreach (var place in new MeshBacks([.. positions], [.. corners], [.. faces]).Find(LeastArea))
@@ -106,7 +111,7 @@ public static class Faults
                 What = place.Kind switch { MeshBackKind.Turned => "wound backwards", MeshBackKind.Sheet => "a single layer, seen from behind", _ => "a hole" },
                 Fault = place.Kind != MeshBackKind.Sheet && !place.OnlyFromBelow && place.Area >= worth,
                 Note = place.OnlyFromBelow ? "from below only" : place.Area < worth ? "hardly seen" : "",
-                Area = place.Area, Faces = own, At = SourceOf(model, surfaces[0], own, place.At), Seen = place.At, From = place.From, Clip = clip, Frame = frame,
+                Area = place.Area, Faces = own, At = SourceOf(model, surfaces, own, place.At), Seen = place.At, From = place.From, Clip = clip, Frame = frame,
             });
         }
         return found;
@@ -122,17 +127,13 @@ public static class Faults
     }
 
     // A place in the picture as a place in the file: the middle of the nearest of its faces.
-    private static Vector3 SourceOf(Model model, Surface surface, int[] own, Vector3 at)
+    private static Vector3 SourceOf(Model model, List<Surface> surfaces, int[] own, Vector3 at)
     {
         var its = own.ToHashSet();
         var (nearest, face) = (float.MaxValue, own[0]);
-        for (var t = 0; t < surface.Faces!.Length; t++)
-        {
-            if (!its.Contains(surface.Faces[t])) continue;
-            var middle = (surface.Vertices[surface.Indices[t * 3]].Position + surface.Vertices[surface.Indices[t * 3 + 1]].Position + surface.Vertices[surface.Indices[t * 3 + 2]].Position) / 3f;
-            if (Vector3.DistanceSquared(middle, at) is var d && d < nearest) (nearest, face) = (d, surface.Faces[t]);
-        }
-        return Choice.Middle(model.Source, model.Source.Faces.ElementAt(face));
+        foreach (var t in Surface.Triangles(surfaces))
+            if (its.Contains(t.Face) && Vector3.DistanceSquared((t.A.Position + t.B.Position + t.C.Position) / 3f, at) is var d && d < nearest) (nearest, face) = (d, t.Face);
+        return Choice.Middle(model.Whole.Mesh, model.Whole.Mesh.Faces.ElementAt(face));
     }
 
     // ---- two faces in one plane ----
@@ -141,18 +142,15 @@ public static class Faults
 
     private static List<Finding> Flicker(Model model, List<Surface> surfaces)
     {
-        var sources = model.Source.Faces.ToArray();
+        var sources = model.Whole.Mesh.Faces.ToArray();
         var flats = new List<Flat>();
-        var surface = surfaces[0];
-        var longest = 0f;
-        for (var t = 0; t < surface.Faces!.Length; t++)
+        foreach (var t in Surface.Triangles(surfaces))
         {
-            var (a, b, c) = (surface.Vertices[surface.Indices[t * 3]].Position, surface.Vertices[surface.Indices[t * 3 + 1]].Position, surface.Vertices[surface.Indices[t * 3 + 2]].Position);
+            var (a, b, c) = (t.A.Position, t.B.Position, t.C.Position);
             var normal = Vector3.Cross(b - a, c - a);
-            if (surface.Faces[t] < 0 || normal.Length() < LeastOver) continue;
-            var face = sources[surface.Faces[t]];
-            flats.Add(new Flat(surface.Faces[t], a, b, c, Vector3.Normalize(normal), face.Gradient, face.CornerTones is { Length: > 0 } tones ? tones.Average() : face.Tone));
-            longest = MathF.Max(longest, MathF.Max(Vector3.Distance(a, b), Vector3.Distance(b, c)));
+            if (normal.Length() < LeastOver) continue;
+            var face = sources[t.Face];
+            flats.Add(new Flat(t.Face, a, b, c, Vector3.Normalize(normal), face.Gradient, face.CornerTones is { Length: > 0 } tones ? tones.Average() : face.Tone));
         }
 
         // Sorted along the longest side of the whole: only what overlaps there is compared.
@@ -189,7 +187,7 @@ public static class Faults
                 same.Area += pair.Area;
                 continue;
             }
-            found.Add(new Finding { What = "two colours in one plane that flicker", Area = pair.Area, Faces = [pair.Key.Item1, pair.Key.Item2], At = Choice.Middle(model.Source, sources[pair.Key.Item1]), Seen = pair.First.At, From = pair.First.Normal });
+            found.Add(new Finding { What = "two colours in one plane that flicker", Area = pair.Area, Faces = [pair.Key.Item1, pair.Key.Item2], At = Choice.Middle(model.Whole.Mesh, sources[pair.Key.Item1]), Seen = pair.First.At, From = pair.First.Normal });
         }
         return found;
     }
@@ -301,7 +299,7 @@ public static class Faults
     private static List<Finding> Built(Model model)
     {
         var found = new List<Finding>();
-        var mesh = model.Source;
+        var mesh = model.Whole.Mesh;
         var faces = mesh.Faces.ToArray();
         var drawn = mesh.Groups.SelectMany(g => g.Faces.Select(_ => g.Role is not (MeshRole.Collision or MeshRole.Shot))).ToArray();
         var usable = faces.Select((f, i) => drawn[i] && MeshFile.IsFaceUsable(f, mesh.Vertices.Count)).ToArray();

@@ -351,7 +351,7 @@ noz mesh holes <mesh|folder>... [--least <cm2>] [--with <mesh>]... [--pictures <
 
 It looks at the mesh from 62 sides, at rest, and tells every place where the nearest surface shows its
 back: how much of it one sees, where, from which side, its part, gradients and line (a kit's: of which
-file). Exits 1 when it found a fault, 2 when a file can't be read. `--pictures` draws each mesh's first
+file). Exits 1 when it found a fault, 2 when a file can't be read or no mesh had a face to look at. `--pictures` draws each mesh's first
 eight places, whole and close, in red (other backs orange): a diagram, not how the game looks.
 
 - **a hole**: a back seen through an opening. An open end inside another piece is none: nobody sees it.
@@ -360,14 +360,17 @@ eight places, whole and close, in red (other backs orange): a diagram, not how t
 - **from below only**: told last, and no fault by itself (a piece that stands on the ground).
 - A single layer (cloth, a leaf) shows its back by its nature: only counted, listed with `--sheets`, and
   no fault either way.
+- What the mesh holds (`props`) is looked at with it, each where its bone or socket puts it, nested ones too: a
+  thing put together from props alone is checked as the whole it is. A place says of which prop and file it is.
+- A mesh without a face, that holds none either, is told as `nothing looked at`, never as sound.
 - `--with`: a mesh the game draws at the same place, in the same space (a head's face that is a mesh of
   its own). Without it the opening it covers is a hole.
 
 What it can't know: that a kit piece's open end or back meets the next piece, that a sleeve is meant to
 be open, or that a room is only seen from inside. Look at a garment on its body (the kit, not the item)
 and read the pictures. It doesn't see a gap under two pixels (6 mm on a 2 m mesh, 2 cm and more on a big
-one) or a place under ten (1 cm2; 10 cm2 and more), a gap that shows no back, one that only opens in a
-clip, or the props a mesh holds.
+one) or a place under ten (1 cm2; 10 cm2 and more), a gap that shows no back, or one that only opens in a
+clip.
 
 Converting from other formats: a project brings its own converter, outside the editor
 (`tools/art/MeshConvert glb` turns a generated or rigged GLB into this format on the palette).

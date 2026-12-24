@@ -62,6 +62,9 @@ public sealed class TestGame : IDisposable
         return text.Append("}\n").ToString();
     }
 
+    // A cart without a face of its own: a bed and two wheels of one file, the second turned round.
+    public static string Cart() => "version 1\npalette paint\nbones {\n    bone root { head 0 0 0; length 1 }\n    bone axle parent=root { head 0 0 2; length 1 }\n}\nprops {\n    prop bed \"bed.mesh\" bone=root\n    prop near \"wheel.mesh\" bone=axle { position 2 0 0 }\n    prop far \"wheel.mesh\" bone=axle { position -2 0 0; rotation 0 180 0 }\n}\n";
+
     public string Write(string path, string text)
     {
         var full = Path.Combine(Root, path);
