@@ -792,7 +792,10 @@ public static class EditorStyle
             Padding = EdgeInsets.Symmetric(14, 16)
         };
 
+        public static readonly ContainerStyle Wide = Root with { Width = 480 };
+
         public static readonly TextStyle MessageLabel = Control.Text;
+        public static readonly TextStyle Line = Text.Primary with { Overflow = TextOverflow.Wrap };
 
         public static readonly ContainerStyle ButtonContainer = new()
         {

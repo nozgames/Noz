@@ -27,6 +27,7 @@ public sealed class PadKeyboardTests : IDisposable
 
     private readonly IPlatform? _oldPlatform = Application.Platform;
     private bool _draws;
+    private Action? _afterBox;
     private string _text = "ab";
 
     public PadKeyboardTests()
@@ -74,6 +75,7 @@ public sealed class PadKeyboardTests : IDisposable
             ElementTree.Begin(new Vector2(1920, 1080));
             ElementTree.PadScreen(Screen, Box);
             _text = UI.TextInput(Box, _text, new TextInputStyle { Font = Plain, FontSize = 20f, Width = 200f, Height = 40f });
+            _afterBox?.Invoke();
             if (_draws) UI.PadKeyboard(Style);
             ElementTree.End();
         }
@@ -83,6 +85,24 @@ public sealed class PadKeyboardTests : IDisposable
     {
         Run(button, 2);
         Run(default, 2);
+    }
+
+    // A box typed in keeps its own text over the caller's: one that changes it meanwhile sets the
+    // box's, after it is drawn (an effect's text that a save put together with another program's).
+    [Fact]
+    public void ABoxTypedInTakesATextThatIsSetAfterIt()
+    {
+        UI.SetHot(Box);
+        Run(default, 2);
+        _text = "other";
+        Run(default);
+        Assert.Equal("ab", _text);
+        _afterBox = () => UI.SetWidgetText(Box, _text = "other");
+        Run(default);
+        _afterBox = null;
+        Run(default, 2);
+        Assert.Equal("other", _text);
+        UI.ClearHot();
     }
 
     [Fact]

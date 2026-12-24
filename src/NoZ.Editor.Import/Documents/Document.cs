@@ -116,16 +116,20 @@ public abstract class Document : IDisposable, IChangeHandler
     {
         var metaPath = Path + ".meta";
         var props = PropertySet.LoadFile(metaPath) ?? new PropertySet();
-
-        SavePosition(props);
+        FillMetadata(props);
         IsMetaModified = false;
+        props.SaveIfChanged(metaPath);
+        OnMetadataWritten();
+    }
+
+    private void FillMetadata(PropertySet props)
+    {
+        SavePosition(props);
         if (!string.IsNullOrEmpty(CollectionId))
             props.SetString("editor", "collection", CollectionId);
         props.SetBool("editor", "export", ShouldExport);
         SaveMetadata(props);
         SaveViewMetadata(props);
-        props.SaveIfChanged(metaPath);
-        OnMetadataWritten();
     }
 
     // What SaveMetadata put into the .meta is in the file.
@@ -195,6 +199,29 @@ public abstract class Document : IDisposable, IChangeHandler
     internal void MarkNotSaved()
     {
         if (!IsModified) SavedVersion = Version - 1;
+    }
+
+    // ---- what can't be saved ----
+
+    // What a save would put into the .meta, for the same.
+    internal byte[] UnsavedMetadata()
+    {
+        PropertySet? props = null;
+        try { props = PropertySet.LoadFile(Path + ".meta"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        props ??= new PropertySet();
+        FillMetadata(props);
+        return System.Text.Encoding.UTF8.GetBytes(props.SaveToString());
+    }
+
+    // The files a save would write beside the .meta, as they would be, for a state that must be kept
+    // beside them because it couldn't be written (Project.KeepUnsaved). Writes nothing and changes nothing.
+    protected internal virtual IEnumerable<(string Path, byte[] Bytes)> UnsavedFiles()
+    {
+        if (!CanSave) yield break;
+        using var stream = new MemoryStream();
+        Save(stream);
+        yield return (Path, stream.ToArray());
     }
 
     // ---- the file, which another program may write too ----

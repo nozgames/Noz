@@ -12,3 +12,5 @@ obj/
 __pycache__/
 # Another program's version of a file that the editor saved over (docs/Overview.md)
 *.theirs
+# What the editor could not save when it closed
+*.unsaved

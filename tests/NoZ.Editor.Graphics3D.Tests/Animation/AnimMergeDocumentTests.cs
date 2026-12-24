@@ -69,6 +69,20 @@ public sealed class AnimMergeDocumentTests : IDisposable
         Assert.Equal(10, Z(Saved, "arm", 2));
     }
 
+    // It couldn't be saved and the editor ends: the clip's file as a save would write it, and
+    // nothing written.
+    [Fact]
+    public void WhatIsKeptOfAnUnsavedClipIsItsFile()
+    {
+        var was = File.ReadAllText(Wave);
+        Step(e => Key(e, "arm", 6, 20));
+        var kept = _document.UnsavedFiles().Single(f => f.Path.EndsWith(".anim", StringComparison.Ordinal));
+        Assert.DoesNotContain(_document.UnsavedFiles(), f => f.Path.EndsWith(".mesh", StringComparison.Ordinal));
+        Assert.Equal(was, File.ReadAllText(Wave));
+        _document.Save();
+        Assert.Equal(File.ReadAllBytes(Wave), kept.Bytes);
+    }
+
     // Saved here, then written by the other program: a later save of anything else must not put
     // the edits of the first save back.
     [Fact]

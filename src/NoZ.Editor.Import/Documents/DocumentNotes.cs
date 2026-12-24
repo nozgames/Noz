@@ -3,7 +3,7 @@
 //
 //  What the person at the editor must know of a file two write at: a change from outside was put
 //  together with the edits here, or couldn't be, another version was kept beside the file, a save
-//  failed. The workspace shows them in every mode (Workspace.Notes.cs); each goes to
+//  failed, an earlier run couldn't save. The workspace shows them in every mode (Workspace.Notes.cs); each goes to
 //  the log too. Editor thread only.
 //
 
@@ -18,7 +18,8 @@ public enum DocumentNoteKind
     Failed,         // not saved; true until it is
 }
 
-public sealed record DocumentNote(Document Document, DocumentNoteKind Kind, string Text, long Added);
+// Document is null for a file that is none of the open ones' (an earlier run's).
+public sealed record DocumentNote(Document? Document, string Name, DocumentNoteKind Kind, string Text, long Added);
 
 public static class DocumentNotes
 {
@@ -39,7 +40,7 @@ public static class DocumentNotes
         Settle(document);
         _shown.RemoveAll(n => ReferenceEquals(n.Document, document) && (n.Kind == DocumentNoteKind.Merged || n.Text == text));
         if (_shown.Count >= Max) _shown.RemoveAt(0);
-        _shown.Add(new DocumentNote(document, kind, text, Environment.TickCount64));
+        _shown.Add(new DocumentNote(document, document.Name, kind, text, Environment.TickCount64));
     }
 
     // A change put together with the edits here, with what both changed.
@@ -59,6 +60,15 @@ public static class DocumentNotes
     public static void AddKept(Document document, string what, string kept) =>
         Add(document, DocumentNoteKind.Kept, $"{(what.Length > 0 ? what + " " : "")}saved over a change from outside; the other version is kept as {System.IO.Path.GetFileName(kept)}");
 
+    // What an earlier run couldn't save.
+    public static void AddUnsaved(string path, string kept)
+    {
+        var name = System.IO.Path.GetFileName(path);
+        var text = $"couldn't be saved when the editor closed; what it was is kept beside it as {System.IO.Path.GetFileName(kept)}: put that in its place, or delete it";
+        Log.Warning($"{name}: {text} ({kept})");
+        if (_shown.Count < Max) _shown.Add(new DocumentNote(null, name, DocumentNoteKind.Kept, text, Environment.TickCount64));
+    }
+
     // What was true until now of a document that was saved, or took its file in.
     public static void Settle(Document document) =>
         _shown.RemoveAll(n => ReferenceEquals(n.Document, document) && n.Kind is (DocumentNoteKind.Waiting or DocumentNoteKind.Failed));
@@ -70,7 +80,7 @@ public static class DocumentNotes
     public static void Update()
     {
         for (var i = _shown.Count - 1; i >= 0; i--)
-            if (_shown[i].Document.IsDisposed || (_shown[i].Kind == DocumentNoteKind.Merged && Environment.TickCount64 - _shown[i].Added > MergedMilliseconds))
+            if (_shown[i].Document is { IsDisposed: true } || (_shown[i].Kind == DocumentNoteKind.Merged && Environment.TickCount64 - _shown[i].Added > MergedMilliseconds))
                 _shown.RemoveAt(i);
     }
 }

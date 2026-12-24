@@ -14,6 +14,7 @@ public static partial class ConfirmDialog
     }
 
     private static bool _visible;
+    private static bool _focus;     // shown since the last frame, or outside of one (the window asked to close)
     private static string _message = string.Empty;
     private static Action? _onConfirm;
     private static Action? _pendingConfirm;
@@ -21,6 +22,7 @@ public static partial class ConfirmDialog
     private static string _noText = "No";
 
     public static bool IsVisible => _visible;
+    public static string Message => _message;
 
     public static void Init()
     {
@@ -40,8 +42,7 @@ public static partial class ConfirmDialog
         _noText = no; 
         _message = message;
         _onConfirm = onConfirm;
-        _visible = true;
-        UI.SetHot(WidgetIds.No);
+        _visible = _focus = true;
     }
 
     public static void Close()
@@ -83,13 +84,18 @@ public static partial class ConfirmDialog
         if (!_visible)
             return;
 
+        if (_focus) UI.SetHot(WidgetIds.No);
+        _focus = false;
         Action? executed = null;
 
         using (UI.BeginContainer(WidgetIds.Close, EditorStyle.Confirm.Backdrop))
         {
-            using (UI.BeginColumn(EditorStyle.Confirm.Root))
+            // A message of several lines: each wrapped, in a column of its own width.
+            var lines = _message.Split('\n');
+            using (UI.BeginColumn(lines.Length > 1 ? EditorStyle.Confirm.Wide : EditorStyle.Confirm.Root))
             {
-                UI.Text(_message, EditorStyle.Confirm.MessageLabel);
+                foreach (var line in lines)
+                    UI.Text(line, lines.Length > 1 ? EditorStyle.Confirm.Line : EditorStyle.Confirm.MessageLabel);
 
                 using (UI.BeginRow(EditorStyle.Confirm.ButtonContainer))
                 {

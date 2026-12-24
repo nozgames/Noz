@@ -19,7 +19,7 @@ internal static unsafe class Win32
     // ------------------------------------------------------------ messages
 
     public const uint WM_DESTROY = 0x0002, WM_MOVE = 0x0003, WM_SIZE = 0x0005, WM_ACTIVATE = 0x0006, WM_SETFOCUS = 0x0007, WM_KILLFOCUS = 0x0008;
-    public const uint WM_PAINT = 0x000F, WM_CLOSE = 0x0010, WM_QUIT = 0x0012, WM_ERASEBKGND = 0x0014;
+    public const uint WM_PAINT = 0x000F, WM_CLOSE = 0x0010, WM_QUIT = 0x0012, WM_ENDSESSION = 0x0016, WM_ERASEBKGND = 0x0014;
     public const uint WM_SETCURSOR = 0x0020, WM_GETMINMAXINFO = 0x0024, WM_DISPLAYCHANGE = 0x007E, WM_DEVICECHANGE = 0x0219;
     public const uint WM_INPUT = 0x00FF;
     public const uint WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101, WM_CHAR = 0x0102;

@@ -1130,6 +1130,26 @@ public partial class MeshDocument : Document
     protected override void Save(Stream stream)
     {
         SaveClipFiles();
+        WriteSource(stream);
+    }
+
+    // The clips' files too; the .mesh itself only when it changed.
+    protected internal override IEnumerable<(string Path, byte[] Bytes)> UnsavedFiles()
+    {
+        foreach (var (_, path, text) in ChangedClipFiles()) yield return (path, Utf8.GetBytes(text));
+        if (ReferenceEquals(Source, _fileSource)) yield break;
+        using var stream = new MemoryStream();
+        try { WriteSource(stream); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)      // the file it would keep the rest of
+        {
+            stream.SetLength(0);
+            stream.Write(Utf8.GetBytes(Source.Write()));
+        }
+        yield return (Path, stream.ToArray());
+    }
+
+    private void WriteSource(Stream stream)
+    {
         if (ReferenceEquals(Source, _fileSource) && File.Exists(Path))
         {
             var bytes = File.ReadAllBytes(Path);

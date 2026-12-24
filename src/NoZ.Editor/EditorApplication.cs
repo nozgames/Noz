@@ -56,6 +56,8 @@ public static partial class EditorApplication
         public void UnloadAssets() => EditorAssets.UnloadAssets();
         public void ReloadAssets() => EditorAssets.ReloadAssets();
         public void Shutdown() => EditorApplication.Shutdown();
+        public bool WantsToQuit() => EditorApplication.WantsToQuit();
+        public void BeforeQuit() => EditorApplication.SaveBeforeQuit();
         
         public void LoadConfig(ApplicationConfig config)
         {
@@ -91,6 +93,9 @@ public static partial class EditorApplication
             }
         }
     }
+
+    // What the platform asks (a test's too).
+    public static IApplication CreateInstance() => new EditorApplicationInstance();
 
     internal static EditorApplicationConfig AppConfig { get; private set; } = null!;
 
@@ -154,7 +159,7 @@ public static partial class EditorApplication
             BackgroundColor = EditorStyle.Workspace.FillColor,
             Platform = new NoZ.Platform.Windows.WindowsPlatform(),
             AudioBackend = new NoZ.Platform.Windows.WasapiAudioDriver(),
-            Vtable = new EditorApplicationInstance(),
+            Vtable = CreateInstance(),
             AssetPath = config.EditorAssetPath ?? Path.Combine(EditorPath, "library"),
             IsTablet = config.IsTablet,
             ResourceAssembly = config.ResourceAssembly,
@@ -312,6 +317,7 @@ public static partial class EditorApplication
                     Workspace.Init();
                     UserSettings.Load();
                     Project.SaveAll();
+                    Project.NoteUnsaved();
                 }
                 _loadStage = LoadStage.Done;
                 Log.Info($"Editor: project loaded in {System.Diagnostics.Stopwatch.GetElapsedTime(_loadStarted).TotalMilliseconds:0} ms ({Project.Count} documents)");
@@ -337,8 +343,45 @@ public static partial class EditorApplication
         UI.Text(what, EditorStyle.Text.Primary with { Color = EditorStyle.Palette.SecondaryText, Align = Align.Center });
     }
 
+    // ---- quitting ----
+    //
+    // Closing the window saves. A document that can't be saved keeps the editor open, which says
+    // which and why; Quit in that dialog, or an end nothing can hold up (the system shuts down, the
+    // program is told to end), keeps its state beside its file (Project.KeepUnsaved).
+
+    internal static bool WantsToQuit()
+    {
+        // (A place in the layout that couldn't be saved holds nothing up.)
+        if (IsLoading) return true;     // the documents were never all there to save
+        SaveDocuments();
+        if (EditorAutomation.BlocksSave || !Project.Documents.Any(d => d.IsModified)) return true;
+        const int Named = 6;
+        var files = string.Join("\n", Project.NotSaved.Take(Named));
+        if (Project.NotSaved.Count > Named) files += $"\nand {Project.NotSaved.Count - Named} more";
+        ConfirmDialog.Show($"Not saved, so the editor stays open:\n{files}\nQuit keeps what isn't saved beside each file, as *{OutsideFile.UnsavedExtension}.",
+            Application.Quit, "Quit", "Keep Working");
+        return false;
+    }
+
+    // Nothing stops this one: the platform's word before the end, and Shutdown (what is saved or
+    // kept already isn't again).
+    internal static void SaveBeforeQuit()
+    {
+        if (IsLoading) return;
+        SaveDocuments();
+        Project.KeepUnsaved();
+    }
+
+    private static void SaveDocuments()
+    {
+        try { Project.SaveAll(); }
+        catch (Exception e) { Log.Error($"Saving: {e.Message}"); }       // the manifest: made again at the next start
+    }
+
     public static void Shutdown()
     {
+        SaveBeforeQuit();
+
         // Closed while the project was still loading: only the window's placement is kept; the
         // workspace and the documents were never all there to save.
         var loaded = Project.IsInitialized && !IsLoading;
@@ -351,7 +394,6 @@ public static partial class EditorApplication
         }
         if (loaded)
         {
-            Project.SaveAll();
             Workspace.Shutdown();
         }
         _loadStage = LoadStage.None;

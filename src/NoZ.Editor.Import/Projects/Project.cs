@@ -722,12 +722,50 @@ public static class Project
             }
         }
 
+        NotSaved = failed;
         if (count > 0)
             Log.Info($"Saved {count} asset(s)");
 
         if (AssetManifest.IsModified)
             AssetManifest.Generate();
-        NotSaved = failed;
+    }
+
+    // The editor ends and SaveAll couldn't write everything: what is still unsaved is kept beside
+    // each file (OutsideFile, <file>.unsaved); the next start says so (NoteUnsaved). A place in the
+    // layout alone (IsMetaModified) isn't.
+    public static void KeepUnsaved()
+    {
+        if (BlocksSave?.Invoke() == true) return;
+        foreach (var doc in _documents)
+        {
+            if (!doc.IsModified) continue;
+            try
+            {
+                foreach (var (path, bytes) in doc.UnsavedFiles()) Keep(doc, path, bytes);
+                try { doc.SaveMetadata(); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Keep(doc, doc.Path + ".meta", doc.UnsavedMetadata()); }
+            }
+            catch (Exception error) { Log.Error($"{doc.Name}: couldn't be saved nor kept beside its file, its changes are lost: {error.Message}"); }
+        }
+    }
+
+    private static void Keep(Document doc, string path, byte[] bytes)
+    {
+        if (!Holds(path, bytes))
+            Log.Warning($"{doc.Name}: couldn't be saved; its state is kept as {OutsideFile.Keep(path, bytes, OutsideFile.UnsavedExtension)}");
+    }
+
+    private static bool Holds(string path, byte[] bytes)
+    {
+        try { return File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    // At the start: what an earlier run couldn't save, for as long as its file is there.
+    public static void NoteUnsaved(IEnumerable<string>? folders = null)
+    {
+        foreach (var kept in (folders ?? _sourcePaths).Where(Directory.Exists).SelectMany(p => Directory.EnumerateFiles(p, "*" + OutsideFile.UnsavedExtension, SearchOption.AllDirectories)))
+            DocumentNotes.AddUnsaved(OutsideFile.Original(kept), kept);
     }
 
     // What the last SaveAll couldn't write, a line a document: its name and why.
@@ -926,7 +964,7 @@ public static class Project
             foreach (var filePath in Directory.EnumerateFiles(sourcePath, "*.*", SearchOption.AllDirectories))
             {
                 var ext = System.IO.Path.GetExtension(filePath);
-                if (ext is ".meta" or OutsideFile.Extension) continue;
+                if (ext is ".meta" || OutsideFile.IsKept(filePath)) continue;
                 if (IsAuxiliaryFile(filePath)) continue;
                 sources.Add(filePath);
             }

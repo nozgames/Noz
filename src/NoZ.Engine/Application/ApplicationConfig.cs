@@ -21,7 +21,10 @@ public interface IApplication
     void UnloadAssets() { }
     void ReloadAssets() { }
 
+    // The window is asked to close; false: it stays. Not asked when the program must end, nor on a Mac.
     bool WantsToQuit() => true;
+    // The program is about to end: its window closed, it was told to, or (Windows) the system shuts
+    // down, where nothing may run after this.
     void BeforeQuit() { }
 }
 

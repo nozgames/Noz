@@ -338,11 +338,19 @@ public unsafe partial class WindowsPlatform : IPlatform
             // (The window closed or Alt+F4: the application may keep running, its WantsToQuit
             // answering no.)
             if (!_quitForced && _wantsToQuit?.Invoke() == false) return true;
-            _beforeQuit?.Invoke();
+            BeforeQuit();
             return false;
         }
 
         return true;
+    }
+
+    // Once: a shutdown of the system says it before the loop does.
+    private void BeforeQuit()
+    {
+        var before = _beforeQuit;
+        _beforeQuit = null;
+        before?.Invoke();
     }
 
     // The messages read and answered (the window moves, sizes, closes as asked) while the start
@@ -619,6 +627,14 @@ public unsafe partial class WindowsPlatform : IPlatform
         {
             case WM_CLOSE:
                 _quitAsked = true;
+                return true;
+
+            // The system shuts down or the user signs out: the process may end as soon as this
+            // returns, so what BeforeQuit does is done here, not in the loop.
+            case WM_ENDSESSION:
+                if (wParam == 0) return true;       // another program kept it from happening
+                _quitAsked = _quitForced = true;
+                BeforeQuit();
                 return true;
 
             // The class fill (black, or PlatformConfig.BackgroundColor) once, before the first frame is shown; never again, or a window that is

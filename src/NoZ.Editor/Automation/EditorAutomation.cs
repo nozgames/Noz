@@ -36,6 +36,8 @@
 //    widgets                                log every widget with its rect and text
 //    save                                   save every changed document (an automated run saves
 //                                           nothing otherwise, not even when it quits)
+//    saves on|off                           on: from here it saves as a person's editor does (its
+//                                           window closed, a document left)
 //    log <message> | quit
 //    window <w> <h>                         resize the window (to check a layout at another size)
 //    gpuremove                              Debug builds: remove the D3D12 device and wait until
@@ -114,9 +116,10 @@ public static class EditorAutomation
     // An automated run (a script, --open, --screenshot) saves nothing by itself: not when it
     // quits, not when it leaves a document, so driving a committed asset never changes it by
     // surprise. The script's `save` step (or its `key ctrl+s`) saves, as a person would.
-    public static bool BlocksSave => IsAutomated && !_saving;
+    // `saves on`: from there it saves whenever a person's editor would.
+    public static bool BlocksSave => IsAutomated && !_saving && !_savesByItself;
     static EditorAutomation() => Project.BlocksSave = () => BlocksSave;
-    private static bool _saving;
+    private static bool _saving, _savesByItself;
 
     // For hosts and tests that drive the editor without the command line.
     public static void SetAutomated(bool automated) => IsAutomated = automated;
@@ -505,6 +508,9 @@ public static class EditorAutomation
             case "save":
                 Save();
                 yield return true;
+                break;
+            case "saves":
+                _savesByItself = a[1] == "on";
                 break;
             case "text":
                 Input.ProcessEvent(new PlatformEvent { Type = PlatformEventType.TextInput, Text = string.Join(' ', a.Skip(1)) });

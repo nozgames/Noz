@@ -35,7 +35,7 @@ public static partial class Workspace
             for (var i = Math.Max(0, notes.Count - NoteStyle.Shown); i < notes.Count; i++)
                 using (UI.BeginRow(NoteStyle.Row))
                 {
-                    UI.Text(notes[i].Document.Name, NoteStyle.Name);
+                    UI.Text(notes[i].Name, NoteStyle.Name);
                     using (UI.BeginFlex()) UI.Text(notes[i].Text, notes[i].Kind == DocumentNoteKind.Failed ? NoteStyle.Failed : NoteStyle.Text);
                     if (UI.Button(NoteIds.Close + i, EditorAssets.Sprites.IconClose, EditorStyle.Button.IconOnly)) closed = notes[i];
                 }

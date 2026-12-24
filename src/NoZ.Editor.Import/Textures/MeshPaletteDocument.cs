@@ -83,6 +83,14 @@ public sealed partial class MeshPaletteDocument : PaletteTextureDocument
         using (var writer = new StreamWriter(stream, leaveOpen: true)) Save(writer);
         WriteCompanion();
     }
+    // Without its picture, which is made from the text again.
+    protected internal override IEnumerable<(string Path, byte[] Bytes)> UnsavedFiles()
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new StreamWriter(stream, leaveOpen: true)) Save(writer);
+        yield return (Path, stream.ToArray());
+    }
+
     private void WriteCompanion()
     {
         if (!GenerateTexture)
