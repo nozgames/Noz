@@ -80,7 +80,9 @@ An edit takes also what is hidden inside: read what each step says it took, and 
     edit zebra do="cut all across=x at=0" do="mirror x>0 replace=on"          the right side from the left
     edit zebra do="fill near:0.1,0.4,0.2,0.05"                                closes the hole these faces border
 
-A `.mesh` made or changed by a script of your own is as good: write the file, then `look` and `check` it.
+A `.mesh` made or changed by a script of your own is as good: write the file, then `look` and `check` it. It need not lie in the game's
+folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in the game when they are not beside it, and says so;
+`compare D:/try/zebra.mesh with=zebra` holds it against the game's. `parent=horse`: for this call on another one's bones and clips.
 
 ## Reading a motion sheet
 

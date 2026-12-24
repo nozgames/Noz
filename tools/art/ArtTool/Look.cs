@@ -20,7 +20,7 @@ public static class Look
             new("mark", ParamKind.Text, "faces to paint magenta, named as in `close`"),
             new("together", ParamKind.Flag, "several meshes at one place, as the game draws a thing of parts, not side by side"),
             new("props", ParamKind.Flag, "false: without what it holds or wears as a prop"),
-            State.Without, State.With,
+            State.Without, State.With, Studio.Parent,
         ], Run);
 
     private static readonly string[] Around = ["front34", "front", "right", "back34"];
@@ -30,7 +30,7 @@ public static class Look
         var names = args.List("mesh");
         if (names.Any(n => studio.Game.IsEffect(n, args.From)))
             return names.All(n => studio.Game.IsEffect(n, args.From)) ? EffectSheet.Look(studio, names, args) : throw new ArtException("effects and meshes don't go on one sheet; a mesh beside an effect is its `owner`");
-        var models = names.Select(n => studio.Model(n, args.From)).ToArray();
+        var models = names.Select(n => studio.Model(n, args.From, args)).ToArray();
         var each = models;
         if (models.Length > 1 && args.Flag("together")) models = [models[0].In([], [.. models[1..].Select(m => (m, (string[]?)null))])];
         models = [.. models.Select(m => State.Of(studio, m, args))];
@@ -168,6 +168,7 @@ public static class Look
         var triangles = mesh.Faces.Sum(f => Math.Max(f.Vertices.Length - 2, 0));
         var parts = mesh.Groups.Where(g => g.Part != null).Select(g => g.Part!).Distinct().ToArray();
         var text = FormattableString.Invariant($"{name}: {size.Y:0.00} m high, {size.X:0.00} wide, {size.Z:0.00} deep; {mesh.FaceCount} faces, {triangles} triangles");
+        if (model.Found.Length > 0) text += $"; from the game's folders: {Few(model.Found, 6)}";
         if (!whole) return text;
         if (parts.Length > 1) text += $"; parts {Few(parts)}";
         if (model.Props.Any()) text += $"; props {Few([.. model.Props])}";

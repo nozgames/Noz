@@ -18,7 +18,7 @@ public static class Check
         "What is broken in a mesh or an effect, all at once: holes and backwards faces one can see from any side, at rest and in poses of its clips, colours that flicker in one plane, as far as the game's cameras see them (art.cfg [camera]) and the largest on the screen first, faces that are double, empty or wound against their neighbours, the importer's warnings. Each with its place, ready for `look close=`. And what is unlike the approved ones of its kind, with both numbers. With `picture` each place is seen whole and close. An effect: whether its shapes, colours, size and time are what the game's guide and the approved version ask for, too weak as well as too strong. Several: a few words each. Nothing broken does not mean it looks good: look at it.",
         [
             new("mesh", ParamKind.List, "one or more meshes or effects, by name or file, `*` for any part of a name (tank_*, *.vfx3d); name@revision as git has it", Main: true, Needed: true),
-            State.Without, State.With,
+            State.Without, State.With, Studio.Parent,
             Cameras.Param,
             new("beside", ParamKind.List, "the approved ones to hold it against, by name or kind (default: its kind's in art.cfg [approved])"),
             new("since", ParamKind.Text, "only what a git revision (HEAD) didn't have yet: the faults of your own change"),
@@ -54,7 +54,7 @@ public static class Check
             List<Finding> found;
             try
             {
-                model = State.Of(studio, studio.Model(name, args.From), args);
+                model = State.Of(studio, studio.Model(name, args.From, args), args);
                 poses = PosesOf(model, args, several);
                 found = Faults.Find(model, poses, Cameras.For(model, cameras));
             }
@@ -78,7 +78,7 @@ public static class Check
             var near = Approved.For(studio, model.File, args.List("beside"));
             var unlike = args.Has("since") ? [] : Approved.Unlike(Measures.Of(model), [.. near.Select(n => Measures.Of(studio.Model(n, args.From)))]);
             if (shown.Count == 0 && unlike.Count == 0 && several) { good.Add(name); still |= poses.Count == 0 && model.Clips.Any(); continue; }
-            text.Append($"{name}: {(faults == 0 ? "nothing broken" : faults == 1 ? "broken in 1 place" : $"broken in {faults} places")}{(before > 0 ? $" that wasn't before ({before} there already)" : "")}");
+            text.Append($"{name}: {(faults == 0 ? "nothing broken" : faults == 1 ? "broken in 1 place" : $"broken in {faults} places")}{(before > 0 ? $" that wasn't before ({before} there already)" : "")}{(model.Found.Length > 0 ? $" (from the game's folders: {Look.Few(model.Found, 6)})" : "")}");
             if (where.Length > 0 && !several) text.Append($", {where}");
             if (cameras.Length > 0 && !several) text.Append($", as the game's camera sees it ({string.Join(", ", cameras.Select(c => c.Name.Length > 0 ? c.Name : "the one named"))}; px on a screen 1080 high)");
             text.Append('\n');

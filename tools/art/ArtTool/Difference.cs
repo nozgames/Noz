@@ -157,7 +157,8 @@ public sealed class Difference
         var (oldBox, newBox) = (Bounds(before), Bounds(after));
         if (Vector3.Distance(oldBox.Size, newBox.Size) > Still) Lines.Add($"size {Size(oldBox)} -> {Size(newBox)}");
         Value("palette", before.Palette, after.Palette);
-        Value("parent", before.Parent ?? "none", after.Parent ?? "none");
+        // One file, however it is named: a draft's parent is found elsewhere (Game.Settle).
+        if (before.ParentPath is not { } one || after.ParentPath is not { } other || !MeshFile.SamePath(one, other)) Value("parent", before.Parent ?? "none", after.Parent ?? "none");
         Names("bone", before.Bones.Select(b => b.Name), after.Bones.Select(b => b.Name));
         Names("clip", before.Clips.Select(c => c.Name), after.Clips.Select(c => c.Name));
         Names("prop", before.Props.Select(p => p.Name), after.Props.Select(p => p.Name));

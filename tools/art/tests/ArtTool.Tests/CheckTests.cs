@@ -217,7 +217,8 @@ public sealed class CheckTests(TestGame game) : IClassFixture<TestGame>
         game.Write("drafts/wheel.mesh", Open());
         var cart = game.Write("drafts/cart.mesh", TestGame.Cart());
         Assert.Contains("prop near, wheel.mesh", Text(cart));
-        File.Delete(Path.Combine(game.Root, "drafts/wheel.mesh"));
+        game.Write("drafts/cart.mesh", TestGame.Cart().Replace("wheel.mesh", "spoked_wheel.mesh", StringComparison.Ordinal));
+        File.SetLastWriteTimeUtc(cart, DateTime.UtcNow.AddSeconds(2));
         var missing = game.Call("check", cart);
         Assert.True(missing.Failed);
         Assert.Contains("near", missing.Text);

@@ -120,6 +120,51 @@ public sealed class Game
         throw new ArtException($"no {kind} `{which}`" + (near.Length > 0 ? $"; there is {string.Join(", ", near)}" : ""));
     }
 
+    // A mesh that lies outside the game's folders, a draft of a script's, names its parent, props, items and
+    // clips as if it lay in them: what is not beside it is the game's own. parent: another one than it names.
+    // The answer: what was found in the game so.
+    public string[] Settle(MeshFile mesh, string? parent)
+    {
+        if (parent != null)
+        {
+            if (mesh.Parent == null) throw new ArtException($"`{Path.GetFileNameWithoutExtension(mesh.File)}` names no parent, it has {(mesh.IsRigged ? "bones of its own" : "no bones")}: `parent` is for one that stands on another's");
+            mesh.Parent = parent;
+        }
+        if (IsOwn(mesh.File)) return [];
+        var found = new List<string>();
+        string At(string path)
+        {
+            if (System.IO.File.Exists(MeshFile.ResolvePath(mesh.File, path)) || Alike(path) is not { } own) return path;
+            if (!found.Contains(Short(own))) found.Add(Short(own));
+            return own;
+        }
+        if (mesh.Parent != null) mesh.Parent = At(mesh.Parent);
+        foreach (var prop in mesh.Props) prop.Path = At(prop.Path);
+        foreach (var item in mesh.Items?.Items ?? []) item.Path = At(item.Path);
+        foreach (var clip in mesh.Clips.Concat(mesh.OwnClips)) if (clip.Path.Length > 0) clip.Path = At(clip.Path);
+        foreach (var effect in mesh.Effects) effect.Path = At(effect.Path);
+        return [.. found];
+    }
+
+    // The .meta that says how a file is imported: a draft's is that of the game's mesh of its name.
+    public string MetaOf(string file)
+    {
+        if (!System.IO.File.Exists(file + ".meta") && !IsOwn(file) && Source(Path.GetFileNameWithoutExtension(file), MeshFile.Extension) is { } own) file = own;
+        return file + ".meta";
+    }
+
+    // In a folder of its sources, or a version of such a file that the tool has laid down (Past).
+    private bool IsOwn(string file) => Sources.Append(Work).Any(s => !Path.GetRelativePath(s, Path.GetFullPath(file)).StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(Path.GetRelativePath(s, Path.GetFullPath(file))));
+
+    // A file of the game at the end of whose path this one is, else the one of its name.
+    private string? Alike(string path)
+    {
+        path = path.Replace('\\', '/');
+        while (path.StartsWith("../", StringComparison.Ordinal) || path.StartsWith("./", StringComparison.Ordinal)) path = path[(path.IndexOf('/') + 1)..];
+        var files = Files(Path.GetExtension(path)).ToArray();
+        return files.FirstOrDefault(f => f.Replace('\\', '/').EndsWith("/" + path, StringComparison.OrdinalIgnoreCase)) ?? files.FirstOrDefault(f => Path.GetFileName(f).Equals(Path.GetFileName(path), StringComparison.OrdinalIgnoreCase));
+    }
+
     // The meshes whose names fit a pattern with `*`; effects where it ends in .vfx3d or no mesh fits.
     public string[] Named(string pattern)
     {

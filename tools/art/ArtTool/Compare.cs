@@ -17,14 +17,14 @@ public static class Compare
             new("mesh", ParamKind.Text, "the mesh or the effect as it is now, by name or file (or `name@revision`)", Main: true, Needed: true),
             new("with", ParamKind.Text, "a git revision (HEAD, HEAD~3, a hash), `file` (as on disk, under unsaved edits), or another mesh's name or file; with `clip` also another clip, named as there. Default HEAD"),
             .. Stage.Params, Ask.Param, .. Setting.Params,
-            new("words", ParamKind.Flag, "no picture"),
+            new("words", ParamKind.Flag, "no picture"), Studio.Parent,
         ], Run);
 
     public static Answer Run(Studio studio, Args args)
     {
         var name = args.Text("mesh")!;
         if (studio.Game.IsEffect(name, args.From)) return EffectSheet.Compare(studio, name, args);
-        var after = studio.Model(name, args.From);
+        var after = studio.Model(name, args.From, args);
         if (Ask.Of(args) is { Length: > 0 } asks) return Asked(studio, name, after, asks, args);
         if (args.List("clip") is { Length: > 0 } clips) return clips.Length == 1 ? Moving(studio, name, after, clips[0], args) : throw new ArtException("compare takes one clip; the other is `with`");
         var with = args.Text("with") is { Length: > 0 } given ? given : "HEAD";

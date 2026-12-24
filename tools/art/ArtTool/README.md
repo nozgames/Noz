@@ -116,7 +116,7 @@ none of this is named in the answer.
 
 ## The code
 
-- `Game.cs` the project: names to files, palettes, light. `Host.cs` the engine without an editor. `Model.cs` a `.mesh` made in memory
+- `Game.cs` the project: names to files (`Settle`: those of a draft outside its folders), palettes, light. `Host.cs` the engine without an editor. `Model.cs` a `.mesh` made in memory
   into what the game draws, posed, with all it holds: `Whole` (the engine's `MeshWhole`) numbers the faces of a mesh and of its
   props through, and every call names, checks, compares and measures by it. `Past.cs` the same at a git revision, its props as they were.
 - `Motion.cs` a clip on a mesh, posed by the engine and measured (feet, speeds); `Stance.cs` its numbers and what is different in words;

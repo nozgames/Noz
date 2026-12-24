@@ -103,7 +103,7 @@ public static class Clips
         note = "";
         if (Alike(model.Source, owner.Source)) return model.Take(clip);
         if (clip.Base != null) throw new ArtException($"`{clip.Name}` of {owner.Name} lies over a clip of its parent: name the parent's");
-        return Brought(studio, model, clip.Path, BonesOf(owner.File), out note);
+        return Brought(studio, model, clip.Path, BonesOf(owner), out note);
     }
 
     // The bones of one are in the other and rest the same, so its keys mean the same.
@@ -122,7 +122,7 @@ public static class Clips
     // Put onto the mesh's bones by MeshConvert's rule, kept in the tool's folder until a file of it changes.
     private static Take Brought(Studio studio, Model model, string path, string? sourceMesh, out string note)
     {
-        var mesh = BonesOf(model.File);
+        var mesh = BonesOf(model);
         note = $"put onto `{model.Name}` from {(sourceMesh == null ? Path.GetFileName(path) : Path.GetFileNameWithoutExtension(sourceMesh))}, another skeleton";
         var stamp = string.Join("|", new[] { path, mesh, sourceMesh }.Where(f => f != null).Select(f => FormattableString.Invariant($"{f} {File.GetLastWriteTimeUtc(f!).Ticks}"))) + "|" + typeof(ClipPose).Module.ModuleVersionId;
         var kept = studio.KeptPath("brought|" + stamp, path);
@@ -138,9 +138,5 @@ public static class Clips
     }
 
     // The file that has the bones: a variant's are its parent's.
-    private static string BonesOf(string file)
-    {
-        while (MeshFile.LoadShared(file).ParentPath is { } parent) file = parent;
-        return file;
-    }
+    private static string BonesOf(Model model) => model.Source.ParentPath ?? model.File;
 }

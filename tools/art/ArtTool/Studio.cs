@@ -38,11 +38,16 @@ public sealed class Studio(Game game) : IDisposable
     // ---- meshes ----
 
     // `which` is a mesh's name or file, with or without @revision.
-    public Model Model(string which, string from)
+    // args: a call's, whose `parent` it stands on in place of its own.
+    public Model Model(string which, string from, Args? args = null)
     {
         var (path, revision) = Split(which, from);
-        return revision == null ? Made(path, Drafts.Of(path).Unsaved) : At(path, revision);
+        var parent = args?.Text(Parent.Name) is { Length: > 0 } other ? Game.Mesh(other, from) : null;
+        if (parent != null && revision != null) throw new ArtException("`parent` is for a mesh as it is now, not for a revision");
+        return revision == null ? Made(path, Drafts.Of(path).Unsaved, parent: parent) : At(path, revision);
     }
+
+    public static readonly Param Parent = new("parent", ParamKind.Text, "for this call: the mesh stands on this one's bones and clips, not on the parent it names. A draft outside the game's folders finds its parent there by itself");
 
     // A revision by its hash: HEAD is another one after a commit.
     public static string HashOf(string path, string revision)
@@ -85,9 +90,9 @@ public sealed class Studio(Game game) : IDisposable
         return at > 0 ? (Game.Mesh(which[..at], from), which[(at + 1)..]) : (Game.Mesh(which, from), null);
     }
 
-    public Model Made(string path, string? text, string revision = "", Func<string, string>? then = null)
+    public Model Made(string path, string? text, string revision = "", Func<string, string>? then = null, string? parent = null)
     {
-        var key = path + "|" + (text == null ? "" : Hash(text)) + "|" + revision;
+        var key = path + "|" + (text == null ? "" : Hash(text)) + "|" + revision + "|" + parent;
         NoZ.Art.Model.Front = Game.Front;
         var at = _models.FindIndex(m => m.Key == key);
         if (at >= 0)
@@ -101,15 +106,15 @@ public sealed class Studio(Game game) : IDisposable
             }
         }
         Game.Use();
-        var model = Read(path, text, then);
+        var model = Read(path, text, then, parent);
         _models.Add((key, Stamp(model), model));
         if (_models.Count > KeptModels) _models.RemoveAt(0);
         return model;
     }
 
-    private static Model Read(string path, string? text, Func<string, string>? at)
+    private Model Read(string path, string? text, Func<string, string>? at, string? parent)
     {
-        try { return new Model(path, text, at); }
+        try { return new Model(Game, path, text, at, parent); }
         catch (Exception e) when (e is KdlException or InvalidDataException) { throw new ArtException(e.Message); }
     }
 

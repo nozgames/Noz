@@ -67,6 +67,7 @@ public sealed class Model
     public MeshWhole Whole { get; private set; }        // with all it holds, in its state: what every call names and measures
     public float Yaw => _options.Yaw + Front;           // where its front is, in degrees from +Z: the game's, and the import's turn
     public readonly List<MeshDiagnostic> Diagnostics = [];
+    public readonly string[] Found;                     // what a draft names and does not lie beside it: the game's own
 
     private readonly MeshImportOptions _options;
     private readonly MeshPalette? _palette;
@@ -93,15 +94,18 @@ public sealed class Model
 
     // text: the mesh as it is meant to be, null: as the file is.
     // at: where a clip's file is as it was at the same revision; null: as they are.
-    public Model(string file, string? text = null, Func<string, string>? at = null)
+    // parent: whose bones it stands on in place of its own parent's.
+    public Model(Game game, string file, string? text = null, Func<string, string>? at = null, string? parent = null)
     {
         File = file;
         _at = at;
         Name = Path.GetFileNameWithoutExtension(file);
-        Source = text == null ? MeshFile.LoadResolved(file) : MeshFile.ParseResolved(text, file);
+        var mesh = text == null ? MeshFile.Load(file) : MeshFile.Parse(text, file);
+        Found = game.Settle(mesh, parent);
+        Source = MeshFile.Resolve(mesh);
         Whole = new MeshWhole(Source);
         Diagnostics.AddRange(Source.Diagnostics);
-        _options = MeshImportOptions.FromMeta(MetaOf(file));
+        _options = MeshImportOptions.FromMeta(MetaOf(game));
         _palette = MeshDocument.ResolvePalette(Source.Palette, Source.File, Diagnostics);
         var faces = new List<int>();
         if (Source.IsRigged)
@@ -109,7 +113,7 @@ public sealed class Model
             // Without its clips, which take most of the time: each is baked when a picture asks for it.
             _rest = Bake([], faces);
             foreach (var prop in Source.PropBindings)
-                if (!_props.ContainsKey(prop.File)) _props[prop.File] = new Model(prop.File);
+                if (!_props.ContainsKey(prop.File)) _props[prop.File] = new Model(game, prop.File);
         }
         else
         {
@@ -210,15 +214,11 @@ public sealed class Model
         }
     }
 
-    private static PropertySet MetaOf(string file)
+    // Its own, else (a variant without one) its parent's.
+    private PropertySet MetaOf(Game game)
     {
-        // Its own, else (a variant without one) its parent's.
-        for (var depth = 0; depth < 8; depth++)
-        {
-            if (System.IO.File.Exists(file + ".meta")) return Host.Meta(file);
-            if (!System.IO.File.Exists(file) || MeshFile.LoadShared(file).ParentPath is not { } parent) break;
-            file = parent;
-        }
+        foreach (var file in new[] { File, Source.ParentPath })
+            if (file != null && game.MetaOf(file) is var meta && System.IO.File.Exists(meta)) return PropertySet.LoadFile(meta) ?? new PropertySet();
         return new PropertySet();
     }
 
