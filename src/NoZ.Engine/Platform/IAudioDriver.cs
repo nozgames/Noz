@@ -32,6 +32,7 @@ public interface IAudioDriver
     void SetPaused(ulong handle, bool paused) { }
     // How loud the room is that what has a place in the world is heard in (0: none).
     float Room { get => Mixer?.Room ?? 0f; set { if (Mixer is { } m) m.Room = value; } }
+    RoomShape RoomShape { get => Mixer?.RoomShape ?? new(); set { if (Mixer is { } m) m.RoomShape = value; } }
 
     // The mix stepping back for one great sound: every voice but the marked ones, turned down to Duck (0..1).
     float Duck { get => Mixer?.Duck ?? 1f; set { if (Mixer is { } m) m.Duck = value; } }

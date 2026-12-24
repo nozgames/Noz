@@ -136,9 +136,11 @@ spatial audio tests listen to the mix through it.
 
 `Audio.Room` (0..1, `RoomEcho`): how loud the room answers. The mixer mixes the spatial voices first, sends what they add up to
 through two single echoes (90 and 145 ms, a hall's far sides) and a feedback delay network of four lines (down 60 dB after about
-0.9 s, the highs sooner, nothing under about 125 Hz), and lays the music and the panned voices over it, so that the menu and the
-countdown stay dry. The game sets it with the level (`ClientGame.Hall.cs`: 0.1 in the bowl, else 0). At 0 it costs nothing.
-`RoomEchoTests` holds how long and how loud.
+0.9 s, the highs sooner, nothing under about 125 Hz), and lays the music and the panned voices over it, so that a menu and the
+like stay dry. The game sets it with the level (0.1 is a big open hall, plain to hear and never loud). At 0 it costs nothing.
+`Audio.RoomShape` says what room it is, that hall by default: the two echoes in seconds, how much comes round again (how long it
+rings), how fast the highs go and what is kept out below. Set it with the level too, before `Room`. `RoomEchoTests` holds how
+long and how loud.
 
 ## Later
 

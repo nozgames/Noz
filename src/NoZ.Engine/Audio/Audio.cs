@@ -142,6 +142,8 @@ public static class Audio
     public static void SetPaused(SoundHandle handle, bool paused) => Driver.SetPaused(handle.Value, paused);
     // The room that what has a place in the world is heard in, a hall's echo: how loud it answers, 0: none (RoomEcho).
     public static float Room { get => Driver.Room; set => Driver.Room = value; }
+    // How big and how dull that room is; the default is a big hall. Set it with the level, while Room is 0.
+    public static RoomShape RoomShape { get => Driver.RoomShape; set => Driver.RoomShape = value; }
     // The mix stepping back for one great sound: every voice but those set above it is turned down to this
     // (1: not at all), ramped; not the music. The caller moves it over time.
     public static float Duck { get => Driver.Duck; set => Driver.Duck = value; }

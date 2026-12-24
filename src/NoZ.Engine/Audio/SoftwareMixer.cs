@@ -85,6 +85,9 @@ public sealed class SoftwareMixer
         set => _room = Math.Clamp(value, 0f, 1f);
     }
 
+    // How that room sounds. Taken whole at the next block: set it while the room is silent, a new echo length clicks.
+    public RoomShape RoomShape { get; set; } = new();
+
     public void SetAbove(ulong handle, bool above)
     {
         if (Owns(handle, out var index)) _sources[index].Above = above;
@@ -396,7 +399,7 @@ public sealed class SoftwareMixer
             {
                 if (n == MaxSources)
                 {
-                    _echo.Add(outputPtr, frames, _room);
+                    _echo.Add(outputPtr, frames, _room, RoomShape);
                     lock (_musicLock)
                     {
                         MixMusic(ref _music, outputPtr, frames, musicVol);

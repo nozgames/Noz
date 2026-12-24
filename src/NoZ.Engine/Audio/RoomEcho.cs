@@ -16,10 +16,6 @@ internal sealed class RoomEcho
     private const int EchoSize = 16384, EchoMask = EchoSize - 1;
     // In samples at 44.1 kHz; no two share a factor, so that they never ring together.
     private static readonly int[] Delays = [1693, 2143, 2719, 3299];
-    private const int EchoNear = 3947, EchoFar = 6373;         // 90 and 145 ms: 15 and 25 m away and back
-    private const float Back = 0.62f;                           // what comes round again: down 60 dB after about 0.9 s
-    private const float Damp = 0.42f;                           // the highs lost each time round (a one-pole low-pass)
-    private const float LowCut = 0.018f;                        // under about 125 Hz nothing goes in: a hall's rumble hides the ball
 
     private readonly float[] _lines = new float[Lines * LineSize];
     private readonly float[] _echo = new float[EchoSize];
@@ -28,8 +24,12 @@ internal sealed class RoomEcho
     private int _at;
     private bool _silent = true;
 
+    // Math.Clamp lets NaN through, and one would stay in the lines for good.
+    private static float Held(float value, float low, float high) => value >= low ? MathF.Min(value, high) : low;
+    private static int Samples(float seconds) => (int)MathF.Round(Held(seconds * SoftwareMixer.SampleRate, 1f, EchoSize - 1));
+
     // In place: the room of what is in output (interleaved stereo), added to it, as loud as level.
-    public unsafe void Add(float* output, int frames, float level)
+    public unsafe void Add(float* output, int frames, float level, RoomShape shape)
     {
         if (level <= 0f && _level <= 0f)
         {
@@ -44,6 +44,10 @@ internal sealed class RoomEcho
         }
         _silent = false;
         var step = (level - _level) / frames;
+        var (nearAt, farAt) = (Samples(shape.EchoNear), Samples(shape.EchoFar));
+        var back = 0.5f * Held(shape.Back, 0f, 0.95f);
+        var keep = 1f - Held(shape.Damp, 0f, 0.95f);
+        var lowCut = Held(shape.LowCut, 0f, 1f);
         fixed (float* lines = _lines, echo = _echo, low = _low)
         fixed (int* delays = Delays)
         {
@@ -51,22 +55,22 @@ internal sealed class RoomEcho
             {
                 _level += step;
                 var dry = (output[i * 2] + output[i * 2 + 1]) * 0.5f;
-                _in += LowCut * (dry - _in);
+                _in += lowCut * (dry - _in);
                 echo[_at & EchoMask] = dry - _in + 1e-18f;      // never a denormal
-                var near = echo[(_at - EchoNear) & EchoMask];
-                var far = echo[(_at - EchoFar) & EchoMask];
+                var near = echo[(_at - nearAt) & EchoMask];
+                var far = echo[(_at - farAt) & EchoMask];
                 var into = (dry - _in) * 0.35f + near * 0.4f + far * 0.3f;
 
-                var a = Read(lines, low, 0, delays[0]);
-                var b = Read(lines, low, 1, delays[1]);
-                var c = Read(lines, low, 2, delays[2]);
-                var d = Read(lines, low, 3, delays[3]);
+                var a = Read(lines, low, 0, delays[0], keep);
+                var b = Read(lines, low, 1, delays[1], keep);
+                var c = Read(lines, low, 2, delays[2], keep);
+                var d = Read(lines, low, 3, delays[3], keep);
                 var (ab, cd, a_b, c_d) = (a + b, c + d, a - b, c - d);
                 var slot = _at & LineMask;
-                lines[slot] = into + (ab + cd) * (0.5f * Back);
-                lines[LineSize + slot] = into + (a_b + c_d) * (0.5f * Back);
-                lines[LineSize * 2 + slot] = into + (ab - cd) * (0.5f * Back);
-                lines[LineSize * 3 + slot] = into + (a_b - c_d) * (0.5f * Back);
+                lines[slot] = into + (ab + cd) * back;
+                lines[LineSize + slot] = into + (a_b + c_d) * back;
+                lines[LineSize * 2 + slot] = into + (ab - cd) * back;
+                lines[LineSize * 3 + slot] = into + (a_b - c_d) * back;
 
                 output[i * 2] += _level * (near * 0.5f + a + c * 0.8f - d * 0.3f);
                 output[i * 2 + 1] += _level * (far * 0.5f + b + d * 0.8f - c * 0.3f);
@@ -76,10 +80,10 @@ internal sealed class RoomEcho
         _level = level;
     }
 
-    private unsafe float Read(float* lines, float* low, int line, int delay)
+    private unsafe float Read(float* lines, float* low, int line, int delay, float keep)
     {
         var x = lines[line * LineSize + ((_at - delay) & LineMask)];
-        low[line] += (1f - Damp) * (x - low[line]);
+        low[line] += keep * (x - low[line]);
         return low[line];
     }
 }
