@@ -169,7 +169,11 @@ public abstract class Document : IDisposable, IChangeHandler
         using var stream = new MemoryStream();
         Save(stream);
         File.WriteAllBytes(Path, stream.ToArray());
+        OnWritten();
     }
+
+    // Save wrote the file (its .meta may still follow: OnSaved comes after both).
+    protected virtual void OnWritten() { }
 
     protected virtual void Save(Stream stream)
     {

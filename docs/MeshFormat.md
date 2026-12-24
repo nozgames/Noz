@@ -337,6 +337,26 @@ The text is the interface. The loop:
 Converting from other formats: a project brings its own converter, outside the editor
 (a game's `tools/MeshConvert glb` turns a generated or rigged GLB into this format on the palette).
 
+## Two at one mesh
+
+A person in the mesh editor and an agent writing the file can work on one mesh at the same time
+(`MeshMerge.cs`, `MeshDocument.Outside.cs`). When another program writes a `.mesh` that is open:
+
+- **Nothing unsaved in the editor:** the file is taken as it is.
+- **Unsaved edits:** the two are put together and stay unsaved. What only one side changed is that
+  side's. What both changed (one vertex moved by both, one face painted by both) is the editor's,
+  and the log names it. The selection stays on its vertices.
+- **They don't fit** (both cut up one face, or the file took away what was moved or painted in the
+  editor), or the file doesn't read: the editor's stays as it is and the inspector's Status says so.
+  A save then writes the editor's and keeps the other version beside it as `<name>.mesh.theirs`.
+- **During a drag or a stroke** the file waits until it ends.
+- **Undo** takes back what was done in the editor, never what the other program wrote.
+- **A save** first takes in a change of the file the editor hasn't seen yet.
+
+So an agent edits the file as it is now, changes only the lines it means to, and writes it whole at
+once. Vertices have no names: they are matched by place and order, so an agent that adds some puts
+them at the end and leaves the others in their order.
+
 ## The mesh editor
 
 Tab on a `.mesh` in the workspace opens `MeshEditor` in **View mode**: the model as it

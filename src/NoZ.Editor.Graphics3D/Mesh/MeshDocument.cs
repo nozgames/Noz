@@ -84,7 +84,7 @@ using System.Text;
 
 namespace NoZ.Editor.Graphics3D;
 
-public class MeshDocument : Document, IThumbnailDocument
+public partial class MeshDocument : Document, IThumbnailDocument
 {
     internal static Action<MeshDocument>? InspectorActions { get; set; }
 
@@ -134,11 +134,12 @@ public class MeshDocument : Document, IThumbnailDocument
     {
         base.Clone(source);
         if (source is not MeshDocument other) return;
+        ShareOutsideChanges(other);
         Entity = other.Entity?.Clone();
         _entityError = other._entityError;
         if (!ReferenceEquals(Source, other.Source))
         {
-            var next = other.Source;
+            var next = WithOutsideChanges(other);
             // An undo step made before the parent changed: the variant's own parts then, on the
             // parent now.
             // A kit's step made before an item changed: its overrides then, composed as it is now.
@@ -162,7 +163,7 @@ public class MeshDocument : Document, IThumbnailDocument
         }
         SourceError = other.SourceError;
         Diagnostics = other.Diagnostics;
-        Selection = other.Selection.Clone();
+        Selection = ReferenceEquals(Source, other.Source) ? other.Selection.Clone() : Followed(other.Selection);
         if (!ReferenceEquals(_clipEdits, other._clipEdits) || !ReferenceEquals(_clipLoops, other._clipLoops) || !ReferenceEquals(_clipRootSpeeds, other._clipRootSpeeds) || !ReferenceEquals(_clipDirections, other._clipDirections))
         {
             _clipEdits = other._clipEdits;
@@ -494,9 +495,11 @@ public class MeshDocument : Document, IThumbnailDocument
     // The file changed on disk (another program's write): an exported mesh imports again when it
     // re-exports (the export's import is the document's); one that is not exported imports again
     // here (a worker in the editor).
+    // What was edited here and isn't saved yet is kept: MeshDocument.Outside.cs.
     public override void Reload()
     {
-        ReadSource();
+        if (WaitsForTheHand()) return;
+        TakeFile();
         Diagnostics = SourceError == null ? [.. Source.Diagnostics] : [];
         LogDiagnostics();
         RenewSourceImport();
@@ -1324,26 +1327,20 @@ public class MeshDocument : Document, IThumbnailDocument
         VariantParentPath = null;
         KitItemPaths = [];
         _parent = null;
+        _fileStamp = StampOf(Path);
         try
         {
-            var parsed = MeshFile.LoadShared(Path);
-            VariantParentPath = parsed.ParentPath;
-            KitItemPaths = [.. parsed.ItemPaths];
-            // A kit as the editor shows it: the body's faces under its items kept, shown while
-            // those items are hidden (MeshFile.Kit.cs, "The editor's composition").
-            Source = MeshFile.Resolve(parsed.IsKit ? parsed.KeepingCovered() : parsed);
-            _parent = Source.ParentMesh;
-            SourceError = null;
+            Take(MeshFile.LoadShared(Path));
         }
         catch (Exception e) when (e is KdlException or IOException or InvalidDataException)
         {
             SourceError = e.Message;
             Source = new MeshFile { File = Path };
             VariantParentPath ??= ParentPathOf(Path);
+            _shownFrom = new MeshFile?[DependencyCount];
+            _fileStamp = default;
         }
         _fileSource = Source;
-        // Resolved on the files alone (TakeOpenSources takes the open documents' edits in).
-        _shownFrom = new MeshFile?[DependencyCount];
         // The files are what they are now: their own edits and loop flags again.
         _clipEdits = [];
         _clipLoops = [];
@@ -1351,6 +1348,21 @@ public class MeshDocument : Document, IThumbnailDocument
         _clipDirections = [];
         ClipEditsRevision++;
         SourceRevision++;
+    }
+
+    // Source from its text parsed, resolved on the files alone (TakeOpenSources takes the open
+    // documents' edits in). Throws InvalidDataException when it doesn't resolve.
+    private void Take(MeshFile parsed)
+    {
+        _parent = null;
+        VariantParentPath = parsed.ParentPath;
+        KitItemPaths = [.. parsed.ItemPaths];
+        _shownFrom = new MeshFile?[DependencyCount];
+        // A kit as the editor shows it: the body's faces under its items kept, shown while
+        // those items are hidden (MeshFile.Kit.cs, "The editor's composition").
+        Source = MeshFile.Resolve(parsed.IsKit ? parsed.KeepingCovered() : parsed);
+        _parent = Source.ParentMesh;
+        SourceError = null;
     }
 
     // The parent a .mesh names (null: none, or text that isn't KDL).
@@ -1373,6 +1385,7 @@ public class MeshDocument : Document, IThumbnailDocument
     // Source is still the one read (only clips edited), else Source's text.
     protected override void Save(Stream stream)
     {
+        TakeUnseenChange();
         foreach (var (clip, path, text) in ChangedClipFiles())
         {
             if (System.IO.Path.GetDirectoryName(path) is { Length: > 0 } folder) Directory.CreateDirectory(folder);
@@ -1544,6 +1557,7 @@ public class MeshDocument : Document, IThumbnailDocument
         }
         var status = new List<string>(3);
         if (IsModified) status.Add("unsaved changes");
+        if (OutsideNote.Length > 0) status.Add(OutsideNote);
         if (!ShouldExport) status.Add("not exported");
         else if (IsQueuedForExport) status.Add("exporting");
         if (status.Count > 0)

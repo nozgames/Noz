@@ -115,6 +115,8 @@ internal sealed partial class MeshEditor : View3DEditor
     public MeshEditor(MeshDocument document) : base(document, new View3DOptions { FrameLabel = "Frame Mesh", EditMode = true, RememberView = true, Gradients = true, Shine = true })
     {
         _document = document;
+        document.InHand = () => View.IsTransforming || View.IsModal || _strokeButton != InputCode.None || _weightButton != InputCode.None ||
+            _timelineDrag != TimelineDrag.None || MeshEntityPanel.IsDragging;
         View.TransformTarget = this;
         // Tab (the view's Exit Edit Mode): into a kit's selected part first (MeshEditor.KitParts.cs).
         Commands = [.. View.Commands().Select(c => c.Name == "Exit Edit Mode" ? new Command(c.Name, TabKey, c.Shortcuts, c.Icon) : c), .. ViewCommands(), .. SelectCommands(), .. OpCommands(), .. KnifeCommands(), .. PaintCommands(), .. WeightCommands(), .. StretchCommands(), .. AnimCommands(), .. AnimEditCommands(), .. RagdollCommands()];
@@ -174,6 +176,8 @@ internal sealed partial class MeshEditor : View3DEditor
 
     public override void PreUpdate()
     {
+        // The file another program wrote while something was dragged or painted here.
+        _document.TakeWaitingReload();
         // A variant's parent and a kit's items as their open documents have them (unsaved edits).
         _document.TakeOpenSources();
         // A part opened from its kit enters the mode asked; a kit its own from the body.
@@ -466,6 +470,8 @@ internal sealed partial class MeshEditor : View3DEditor
         if (_knifeEditor == this) _knifeEditor = null;
         if (_weightEditor == this) _weightEditor = null;
         View.Transform.Cancel();
+        _document.InHand = null;
+        _document.TakeWaitingReload();
         View.CancelModal();
         DisposeKnife();
         DisposeVertexSnap();

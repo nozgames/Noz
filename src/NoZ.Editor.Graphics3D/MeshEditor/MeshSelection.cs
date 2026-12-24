@@ -524,6 +524,46 @@ public sealed class MeshSelection
         return s;
     }
 
+    // On the mesh as another program's change of its file left it: the vertices matched by place
+    // and order (MeshMerge.Match), the faces by their corners.
+    public MeshSelection Follow(MeshTopology topology)
+    {
+        if (Topology.SameShape(topology))
+        {
+            var same = Clone();
+            same.Bind(topology);
+            return same;
+        }
+        var from = MeshMerge.Match(Topology.Positions, topology.Positions);
+        var vertexMap = new int[Topology.VertexCount];
+        Array.Fill(vertexMap, -1);
+        for (var v = 0; v < from.Length; v++)
+            if (from[v] >= 0) vertexMap[from[v]] = v;
+        var faces = new Dictionary<string, int>();
+        for (var f = 0; f < topology.FaceCount; f++) faces.TryAdd(string.Join(' ', topology.FaceVertices[f].Order()), f);
+        var faceMap = new int[Topology.FaceCount];
+        for (var f = 0; f < faceMap.Length; f++)
+            faceMap[f] = faces.GetValueOrDefault(string.Join(' ', Topology.FaceVertices[f].Select(v => vertexMap[v]).Order()), -1);
+
+        var select = Modes.HasFlag(MeshSelectModes.Vertex) ? SelectedVertices().Select(v => new MeshElement(MeshElementKind.Vertex, v))
+            : Modes.HasFlag(MeshSelectModes.Edge) ? SelectedEdges().Select(e => new MeshElement(MeshElementKind.Edge, e))
+            : SelectedFaces().Select(f => new MeshElement(MeshElementKind.Face, f));
+        return Remapped(this, topology, vertexMap, faceMap, select.Select(To).Where(e => !e.IsNone), To(Active));
+
+        MeshElement To(MeshElement element)
+        {
+            var at = element.Kind switch
+            {
+                MeshElementKind.Vertex => vertexMap[element.Index],
+                MeshElementKind.Edge => Edge(Topology.Edges[element.Index]),
+                MeshElementKind.Face => faceMap[element.Index],
+                _ => -1,
+            };
+            return at < 0 ? MeshElement.None : new MeshElement(element.Kind, at);
+        }
+        int Edge((int A, int B) edge) => vertexMap[edge.A] < 0 || vertexMap[edge.B] < 0 ? -1 : topology.FindEdge(vertexMap[edge.A], vertexMap[edge.B]);
+    }
+
     public MeshSelection Clone()
     {
         var copy = new MeshSelection
