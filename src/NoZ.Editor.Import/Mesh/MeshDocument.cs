@@ -3,7 +3,7 @@
 //
 //  A `.mesh` source (MeshFile, KDL text; docs/MeshFormat.md): the engine's own low-poly
 //  mesh, edited in the mesh editor (MeshEditor), by hand, by agents and written by
-//  tools/MeshConvert from models made elsewhere. It exports the runtime Mesh asset
+//  tools/art/MeshConvert from models made elsewhere. It exports the runtime Mesh asset
 //  (artifacts/assets/mesh/<name>) everything that draws a Mesh draws; a rigged one is a SkinnedMeshDocument. From the .meta: [entity]
 //  (EntityMeta, edited in the entity panel), the [mesh] import options (yaw, height, origin).
 //

@@ -37,7 +37,7 @@ noz/
 │   ├── d3d12/                  # Direct3D 12 graphics driver (hand-written bindings)
 │   └── cli/                    # Headless platform for tools/tests
 ├── generators/                 # C# source generators
-└── tools/                      # Migration scripts, the sound library search (sound/)
+└── tools/                      # Migration scripts, the art tool (art/), the sound library search (sound/)
 ```
 
 Its docs are in `docs/` and its tests in `tests/`; its build output goes to `artifacts/<project>/`, or where the `Directory.Build.props` of the game around it says.

@@ -1,7 +1,7 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
-//  What AnimSampler needs of a skeleton (IAnimRig: the importer's Rig, or tools/MeshConvert's
+//  What AnimSampler needs of a skeleton (IAnimRig: the importer's Rig, or tools/art/MeshConvert's
 //  bones), the Euler convention the clip format uses (AnimMath) and the diagnostics the clip
 //  reader writes (MeshDiagnostic): the anim project's whole outside surface.
 //

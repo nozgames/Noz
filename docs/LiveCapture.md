@@ -82,7 +82,7 @@ exit. The calibration is not kept: a T-pose frame belongs to a sitting.
 
 A joint takes the humanoid bone of the same **canonical name**: the name after its last `:`, lower
 case, without spaces, dots, dashes and underscores, then through an alias table (`HumanoidNames`,
-the table a game's offline retarget keeps in `tools/MeshConvert/rigs/names.kdl`, carried into the
+the table the offline retarget keeps in `tools/art/MeshConvert/rigs/names.kdl`, carried into the
 editor so it stands alone). Canonical names are Mixamo's: `Chest` → `spine1`, `UpperChest` →
 `spine2`, `LeftUpperArm` / `upperarm_l` → `leftarm`, `LeftLowerArm` → `leftforearm`, `LeftToes`
 → `lefttoebase`, `LeftThumbProximal` → `lefthandthumb1`, `RightLittleIntermediate` →

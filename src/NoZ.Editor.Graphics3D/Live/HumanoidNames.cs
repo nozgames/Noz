@@ -6,7 +6,7 @@
 //  of any humanoid skeleton to a character's joint: the canonical name is the name without its
 //  "namespace:" prefix, lower case, without spaces, dots, dashes and underscores, then through the
 //  alias table below (canonical names are Mixamo's: hips, leftarm, lefthandthumb1). The table is
-//  the one a game's tools/MeshConvert/rigs/names.kdl carries for its offline retarget, kept here
+//  the one tools/art/MeshConvert/rigs/names.kdl carries for its offline retarget, kept here
 //  so the editor stands alone; `*` stands for left / right and `?` for l / r.
 //
 

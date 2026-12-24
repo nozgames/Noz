@@ -36,7 +36,7 @@
 //  WithEdits rewrites only that section of a file's text: every other byte stays as it is.
 //
 //  Parse throws a KdlException (file(line,col)) when the text isn't a clip; keys out of order or
-//  given twice are diagnostics (sorted, the later kept). Write is the canonical form (tools/MeshConvert
+//  given twice are diagnostics (sorted, the later kept). Write is the canonical form (tools/art/MeshConvert
 //  writes the same): a file read and written again
 //  unchanged is the same bytes.
 //

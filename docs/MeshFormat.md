@@ -7,7 +7,7 @@ of colours or indices, a stable order, and errors with the file, line and column
 imports it (`MeshDocument`, `MeshImporter`) into the runtime `Mesh` asset
 (`artifacts/assets/mesh/<name>`); a rigged one into a `SkinnedMesh` (below, "Rig"). It is the editor's
 only mesh source: a model made elsewhere (a GLB, an FBX) is converted to `.mesh` outside the
-editor (for example: `tools/MeshConvert`).
+editor (for example: `tools/art/MeshConvert`).
 
 Conventions: metres, **Y up**, right-handed, model space (the origin is the mesh's pivot; a prop
 usually stands on y = 0). Faces are counter-clockwise seen from outside.
@@ -156,7 +156,7 @@ Nothing of this is stored: the import and the mesh editor work the normals out f
 editor they follow a drag as it goes, and a mark made or cleared at once. The marks are yours: no tool moves them.
 
 - `MeshConvert islands <mesh>` lists the islands that turn more than 40 degrees from their normal, proposes the
-  sharp edges and draws a colour an island (tools/MeshConvert/README.md "Islands").
+  sharp edges and draws a colour an island (tools/art/MeshConvert/README.md "Islands").
 - The islands are found at rest. In the game a corner's normal follows its own weights, so an island across a joint
   shades a little apart when the joint bends; the editor's surface averages them again in each pose.
 
@@ -370,7 +370,7 @@ one) or a place under ten (1 cm2; 10 cm2 and more), a gap that shows no back, on
 clip, or the props a mesh holds.
 
 Converting from other formats: a project brings its own converter, outside the editor
-(a game's `tools/MeshConvert glb` turns a generated or rigged GLB into this format on the palette).
+(`tools/art/MeshConvert glb` turns a generated or rigged GLB into this format on the palette).
 
 ## Two at one mesh
 
@@ -1363,7 +1363,7 @@ Between two frames `Sample` blends every joint alone. A joint keyed to stand sti
 on moves (a gun, its hand off at the bolt) shakes there; after `AnimationClip3D.Steady(joint, parents)` at
 load, `Sample` blends where that joint is wherever it moves on its parent, and changes nothing else.
 
-Converting from other formats happens outside the editor. A game's `tools/MeshConvert` writes a
+Converting from other formats happens outside the editor. `tools/art/MeshConvert` writes a
 rigged GLB as a `.mesh` with its bones and weights and one `.anim` per animation (`glb --kind
 character`), and retargets a Mixamo or Tripo clip (FBX or GLB) onto an existing character by joint
 name (`clip`): keys reduced until no joint moves more than 0.5 mm. Writing over an existing

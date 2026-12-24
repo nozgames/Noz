@@ -131,7 +131,7 @@ fix the text first.
 
 ## Writing sprites from tools
 
-A game's `tools/MeshConvert` (`MeshConvert icon`, `Icon/SpriteWriter.cs`, for
-A game's HUD icons) traces a white glyph PNG and writes this format the way the editor does
+`tools/art/MeshConvert` (`MeshConvert icon`, `Icon/SpriteWriter.cs`, for
+a game's HUD icons) traces a white glyph PNG and writes this format the way the editor does
 (floats as the shortest float32 text), so an editor load and save changes nothing;
 `MeshConvert sprite-render` reads it to rasterize a preview.

@@ -34,7 +34,7 @@
 //  not in a table of the game's numbers. Only slots under Materials3D.MaxSlots can have it. The
 //  texture's export carries the lines to the game (WriteChunk); the pixels don't change.
 //
-//  tools/MeshConvert reads the same text (Palette.cs) and draws the same pixels (it skips `shine`).
+//  tools/art/MeshConvert reads the same text (Palette.cs) and draws the same pixels (it skips `shine`).
 //
 
 using System.Globalization;
@@ -196,7 +196,7 @@ public sealed partial class MeshPaletteDocument
             width is >= 32 and <= 1024 && int.IsPow2(width) ? width : 0;
     }
 
-    // ---- Lab interpolation (the same maths as tools/MeshConvert/Palette.cs) ----
+    // ---- Lab interpolation (the same maths as tools/art/MeshConvert/Palette.cs) ----
 
     public static Color32 SampleGradient(GradientStop[] stops, float p)
     {

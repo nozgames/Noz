@@ -29,7 +29,9 @@ winget install Microsoft.DotNet.SDK.11
 - `assets/` - `engine/`, `graphics3d/` (each `.hlsl` with a hand-written `.metal` twin) and `editor/`, the
   editor's own. A game imports the first two.
 - `tests/` - a project for each one tested, a folder for each feature
-- `docs/`, `tools/` (scripts, and two programs of their own, in no solution and built by neither the engine nor a game)
+- `docs/`, `tools/` (scripts, and programs of their own, not in `NoZ.slnx` and built by neither the engine nor a game)
+  - `tools/art` models, rigs, clips, worn items, icons and pictures for a game, and checks of them
+    ([README](tools/art/README.md))
   - `tools/design` a design site for a game and its agents' tools ([README](tools/design/README.md))
   - `tools/sound` finds, judges and exports sounds from a library on your PC; Python ([README](tools/sound/README.md))
 

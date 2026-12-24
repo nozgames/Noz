@@ -14,7 +14,7 @@
 //  Parse throws a KdlException (file(line,col)) only when the text is not KDL or a node is
 //  missing what it must have; anything an importer can carry on past (a bad vertex index, an
 //  unknown node, a tone count that doesn't match the corners) is a Diagnostic and the item is
-//  skipped. Write is the canonical form: tools/MeshConvert writes the same, so a file read and written again unchanged is the same bytes. Comments are not kept
+//  skipped. Write is the canonical form: tools/art/MeshConvert writes the same, so a file read and written again unchanged is the same bytes. Comments are not kept
 //  yet (KdlDocument keeps no trivia), so a save drops them.
 //
 

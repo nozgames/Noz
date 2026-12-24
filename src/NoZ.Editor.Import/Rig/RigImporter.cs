@@ -110,7 +110,7 @@ public static partial class RigImporter
     public const int MaxInfluences = 4;
 
     // XYZ Euler (degrees, Blender's convention): about X, then Y, then Z (AnimMath, shared with
-    // tools/MeshConvert through the anim project).
+    // tools/art/MeshConvert through the anim project).
     public static Quaternion EulerXyz(Vector3 degrees) => AnimMath.EulerXyz(degrees);
 
     // The XYZ Euler degrees of a rotation (EulerXyz's inverse), in double; with `near`, the

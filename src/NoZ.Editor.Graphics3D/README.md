@@ -29,7 +29,7 @@ The preview shader and optional texture are exported asset names in `Project.Out
 
 Included tools:
 
-- Only NoZ's own sources: `.mesh` / `.anim` (`MeshDocument`, a rigged one `SkinnedMeshDocument`, its subclass; keeping the `Mesh` document identity and `MESH` binary format), `.level` (`LevelDocument`), `.palette` and `.vfx3d`. There is no glTF, FBX or `.blend` importer: a model from another tool is converted to `.mesh` outside the editor and the engine (for example: `tools/MeshConvert`). `ImportedMesh`, `ImportedSkinnedMesh` and `ImportedSceneNode` (`ImportedMesh.cs`) are the importers' in-memory results; `SkinnedCompare` compares two `SkinnedMesh` exports.
+- Only NoZ's own sources: `.mesh` / `.anim` (`MeshDocument`, a rigged one `SkinnedMeshDocument`, its subclass; keeping the `Mesh` document identity and `MESH` binary format), `.level` (`LevelDocument`), `.palette` and `.vfx3d`. There is no glTF, FBX or `.blend` importer: a model from another tool is converted to `.mesh` outside the editor and the engine (for example: `tools/art/MeshConvert`). `ImportedMesh`, `ImportedSkinnedMesh` and `ImportedSceneNode` (`ImportedMesh.cs`) are the importers' in-memory results; `SkinnedCompare` compares two `SkinnedMesh` exports.
 - `TextureDocument` for standalone PNG/JPEG/TGA/WebP/BMP texture import, with point/linear filtering in the inspector.
 - `MeshPaletteDocument` (`.palette`) and the **Palette** entry in the New menu: fixed 8×8-pixel cells, names, alpha, continuous multi-stop gradients, how a gradient shines ("Shine" below), and undoable PAL/GPL import. Token-based sources own optional generated PNG companions and export runtime textures and/or color constants. `IPaletteSource` connects these documents to the normal color picker; `EditorInspector.PaletteField` selects a stable cell from a specific source. Legacy `PaletteTextureDocument` PNG/metadata sources remain readable.
 - `TextureAssetWriter` for shared RGBA8 texture export, also usable by host-owned image importers.
@@ -1374,7 +1374,7 @@ Animate mode (`MeshEditor.AnimEdit.cs`; the data and maths in `NoZ.Editor.Graphi
 **edit keys** on top, in the clip file's `edits` section, and the clip played and baked is the
 base plus the edits, the editor's preview and the bake through the same `AnimSampler`, so
 the two are the same pose bit for bit. `NoZ.Editor.Graphics3D.Anim` (AnimFile, AnimEdits, AnimSampler) is a project
-of its own on the engine alone, so tools/MeshConvert poses clips through the same code
+of its own on the engine alone, so tools/art/MeshConvert poses clips through the same code
 (its `Rig/GameClip.cs`; the sampler takes any `IAnimRig`, the importer's `Rig` among them). 6 (or the toolbar's keyframe button after weight paint's;
 a rigged mesh has it) enters it on the clip shown, or the first, paused on a whole frame, and at
 the Bind Pose when that is what the person chose and still shows (the Bind Pose row in View,
@@ -1459,7 +1459,7 @@ same offsets.
   `edits` section and the header's `loop` change (`AnimFile.WithEdits`, `AnimFile.WithLoop`),
   every other byte of the `.anim` and the `.mesh` stays as it was;
   the clip files are the mesh's source dependencies, so a save (or a converter run) re-exports it.
-  A converter that rewrites a clip (a game's `MeshConvert clip`) keeps its edits and loop flag;
+  A converter that rewrites a clip (`MeshConvert clip`) keeps its edits and loop flag;
   a clip it writes new gets `loop=#true` when it measures as a closed cycle (`MeshConvert clip
   cycles` lists that measurement for every clip of a mesh).
 
