@@ -227,6 +227,24 @@ public static class Faults
         return (area.Length() * 0.5f, middle / count);
     }
 
+    // Whether any of these faces can be seen from outside.
+    public static bool Seen(Model model, bool[] which)
+    {
+        var flats = new List<Flat>();
+        foreach (var surface in model.Pose())
+            for (var t = 0; t < surface.Indices.Length / 3; t++)
+            {
+                var (a, b, c) = (surface.Vertices[surface.Indices[t * 3]].Position, surface.Vertices[surface.Indices[t * 3 + 1]].Position, surface.Vertices[surface.Indices[t * 3 + 2]].Position);
+                var normal = Vector3.Cross(b - a, c - a);
+                if (normal.LengthSquared() > 1e-16f) flats.Add(new Flat(surface.Faces?[t] ?? -1, a, b, c, Vector3.Normalize(normal), "", 0f));
+            }
+        var some = flats.Where(f => f.Face >= 0 && which[f.Face]).ToArray();
+        // Of many a few hundred, spread, are enough to say it.
+        var step = Math.Max(1, some.Length / 300);
+        return some.Length == 0 || Enumerable.Range(0, some.Length / step).AsParallel().WithDegreeOfParallelism(Half.MaxDegreeOfParallelism)
+            .Any(i => some[i * step] is var f && InSight(flats, (f.A + f.B + f.C) / 3f, f.Normal, f.Face, f.Face));
+    }
+
     // Is a place seen from this side: straight on or aslant, with nothing before it.
     private static bool InSight(List<Flat> flats, Vector3 at, Vector3 side, int a, int b)
     {

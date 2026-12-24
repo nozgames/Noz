@@ -21,6 +21,7 @@ public sealed class Studio(Game game) : IDisposable
     private const int KeptPictures = 400;
 
     public readonly Game Game = game;
+    public readonly Drafts Drafts = new(game);
     private Host? _host;
     private readonly List<(string Key, string Stamp, Model Model)> _models = [];
     private int _picture;
@@ -36,7 +37,7 @@ public sealed class Studio(Game game) : IDisposable
     public Model Model(string which, string from)
     {
         var (path, revision) = Split(which, from);
-        return Made(path, revision == null ? null : TextAt(path, revision), revision ?? "");
+        return Made(path, revision == null ? Drafts.Of(path).Unsaved : TextAt(path, revision), revision ?? "");
     }
 
     public (string Path, string? Revision) Split(string which, string from)

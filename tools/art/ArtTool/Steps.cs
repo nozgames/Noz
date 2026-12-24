@@ -1,0 +1,795 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  An edit's steps, each a line of words on a mesh in memory:
+//
+//      move <what> by=x,y,z | by=n (outward) | to=x,y,z  [soft=r]     rotate <what> by=x,y,z [about=x,y,z]
+//      scale <what> by=n | by=x,y,z [about=x,y,z]                      extrude <faces> by=n | by=x,y,z
+//      colour <faces> [gradient=name] [tone=0.4 | tone=+0.1]           delete, flip <faces>
+//      shade <faces> smooth=on|off|angle      sharp <faces> (their rim)      soften <faces> (every mark)
+//      cut <faces> across=x|y|z at=n          fill <faces> (the holes they border)     weld <what> [within=m]
+//      mirror <faces> [across=x] [replace=on]                          part <faces> to=name
+//      add <corner> <corner> <corner> ... [gradient=] [tone=] [part=]  a corner: x,y,z or v12
+//      set island_normals=1 | smooth_angle=30 | shading=own
+//
+//  <what> names faces as `close` does (Choice). With the word `points` its places (near:, box:, x>0.1)
+//  and vertices:3,7-9 pick vertices, each by its own place, not faces. `last` is what the step before left.
+//  both=on does the same to the twin on the other side of x = 0.
+//
+
+using System.Numerics;
+using NoZ.Editor.Graphics3D;
+
+namespace NoZ.Art;
+
+public sealed class Steps(MeshFile mesh, MeshPalette? palette)
+{
+    public MeshFile Mesh = mesh;
+    public readonly List<string> Said = [];
+    private int[] _last = [];
+    private bool _renumbered;
+    private int[] _took = [];
+
+    private sealed class Words
+    {
+        public string Verb = "";
+        public readonly List<string> What = [];
+        public readonly Dictionary<string, string> Options = new(StringComparer.OrdinalIgnoreCase);
+        public string Text = "";
+
+        public string? this[string name] => Options.GetValueOrDefault(name);
+        public bool On(string name) => this[name] is { } v && (v is "on" or "1" or "true" or "yes" || (v is "off" or "0" or "false" or "no" ? false : throw new ArtException($"`{Text}`: {name} is on or off")));
+        public Vector3? Place(string name) => this[name] is { } v ? Three(v) ?? throw new ArtException($"`{Text}`: {name}={v} is not x,y,z") : null;
+        public float? Number(string name) => this[name] is { } v ? Art.Text.Number(v, out var n) ? n : throw new ArtException($"`{Text}`: {name}={v} is not a number") : null;
+    }
+
+    private static readonly Dictionary<string, (string[] Options, Action<Steps, Words> Run)> Verbs = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["move"] = (["by", "to", "soft", "both"], (s, w) => s.Move(w)),
+        ["rotate"] = (["by", "about", "both"], (s, w) => s.Rotate(w)),
+        ["scale"] = (["by", "about", "both"], (s, w) => s.Scale(w)),
+        ["extrude"] = (["by", "both"], (s, w) => s.Extrude(w)),
+        ["colour"] = (["gradient", "tone", "both"], (s, w) => s.Colour(w)),
+        ["color"] = (["gradient", "tone", "both"], (s, w) => s.Colour(w)),
+        ["delete"] = (["both"], (s, w) => s.Delete(w)),
+        ["flip"] = (["both"], (s, w) => s.Flip(w)),
+        ["shade"] = (["smooth", "both"], (s, w) => s.Shade(w)),
+        ["sharp"] = (["both"], (s, w) => s.Sharp(w)),
+        ["soften"] = (["both"], (s, w) => s.Soften(w)),
+        ["cut"] = (["across", "at", "both"], (s, w) => s.Cut(w)),
+        ["fill"] = (["both"], (s, w) => s.Fill(w)),
+        ["weld"] = (["within"], (s, w) => s.Weld(w)),
+        ["mirror"] = (["across", "replace"], (s, w) => s.Mirror(w)),
+        ["part"] = (["to", "both"], (s, w) => s.Part(w)),
+        ["add"] = (["gradient", "tone", "part"], (s, w) => s.Add(w)),
+        ["set"] = (["island_normals", "smooth_angle", "shading"], (s, w) => s.Set(w)),
+    };
+
+    public void Do(string text)
+    {
+        var words = new Words { Text = text.Trim() };
+        var all = text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (all.Length == 0) throw new ArtException("a step without words");
+        words.Verb = all[0].ToLowerInvariant();
+        if (!Verbs.TryGetValue(words.Verb, out var verb)) throw new ArtException($"no step `{all[0]}`: {string.Join(", ", Verbs.Keys.Where(v => v != "color"))}");
+        foreach (var word in all[1..])
+        {
+            var equals = word.IndexOf('=');
+            if (equals > 0 && word[..equals].All(c => char.IsAsciiLetter(c) || c == '_'))
+            {
+                if (!verb.Options.Contains(word[..equals], StringComparer.OrdinalIgnoreCase)) throw new ArtException($"`{words.Text}`: {words.Verb} has no `{word[..equals]}`, it takes {string.Join(", ", verb.Options)}");
+                words.Options[word[..equals]] = word[(equals + 1)..];
+            }
+            else words.What.Add(word);
+        }
+        var (count, mesh) = (Said.Count, Mesh);
+        verb.Run(this, words);
+        // What the words took, so that a wrong pick is seen at once.
+        if (_took.Length > 0 && Said.Count > count) Said[^1] += $" ({Named(mesh, _took)})";
+        _took = [];
+        if (Mesh.FaceCount == 0) throw new ArtException($"`{words.Text}`: no face would be left");
+    }
+
+    // ---- what is meant ----
+
+    private bool[] Faces(Words words, out int[] vertices)
+    {
+        if (words.What.Count == 0) throw new ArtException($"`{words.Text}`: what? Name a part, a gradient, a place, or `all`");
+        if (_renumbered && words.What.Exists(t => t.StartsWith("faces:", StringComparison.OrdinalIgnoreCase) || t.StartsWith("vertices:", StringComparison.OrdinalIgnoreCase)))
+            throw new ArtException($"`{words.Text}`: a step before it has changed the numbers; name them by part or place, or by `last`");
+        var points = words.What.Exists(t => t.Equals("points", StringComparison.OrdinalIgnoreCase) || t.StartsWith("vertices:", StringComparison.OrdinalIgnoreCase));
+        var terms = words.What.Where(t => !t.Equals("points", StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (terms.Contains("last", StringComparer.OrdinalIgnoreCase) && _last.Length == 0) throw new ArtException($"`{words.Text}`: the step before left nothing to name");
+        terms = [.. terms.Select(t => t.Equals("last", StringComparison.OrdinalIgnoreCase) ? "faces:" + string.Join(',', _last) : t)];
+        try
+        {
+            var places = points ? terms.Where(Choice.IsPlace).ToArray() : [];
+            var rest = terms.Except(places).ToArray();
+            var faces = new Choice(Mesh, rest.Length > 0 ? string.Join(' ', rest) : "all").Faces;
+            var used = Used(faces);
+            foreach (var term in places)
+            {
+                var fits = Choice.PlaceOf(term, Mesh.Vertices);
+                for (var v = 0; v < used.Length; v++) used[v] = used[v] && fits(v);
+            }
+            vertices = [.. Enumerable.Range(0, used.Length).Where(v => used[v])];
+            if (vertices.Length == 0) throw new ArtException("no vertex fits");
+            _took = Numbers(faces);
+            return faces;
+        }
+        catch (ArtException e) { throw new ArtException($"`{words.Text}`: {e.Message}"); }
+    }
+
+    private static string Named(MeshFile mesh, int[] faces)
+    {
+        var all = mesh.Faces.ToArray();
+        var parts = mesh.Groups.SelectMany(g => g.Faces.Select(_ => g.Part ?? "")).ToArray();
+        var names = faces.Select(f => parts[f]).Where(p => p.Length > 0).Distinct().Take(3).Concat(faces.GroupBy(f => all[f].Gradient).OrderByDescending(g => g.Count()).Select(g => g.Key).Take(3));
+        var box = Box.Empty;
+        foreach (var f in faces) foreach (var v in all[f].Vertices) if ((uint)v < (uint)mesh.Vertices.Count) box = box.With(mesh.Vertices[v]);
+        return FormattableString.Invariant($"{string.Join(", ", names)}, round {box.Middle.X:0.##},{box.Middle.Y:0.##},{box.Middle.Z:0.##}");
+    }
+
+    public static string Of(int count, string thing) => $"{count} {(count != 1 ? thing : thing == "vertices" ? "vertex" : thing[..^1])}";
+
+    private bool[] Used(bool[] faces)
+    {
+        var used = new bool[Mesh.Vertices.Count];
+        var f = 0;
+        foreach (var face in Mesh.Faces)
+            if (faces[f++])
+                foreach (var v in face.Vertices) if ((uint)v < (uint)used.Length) used[v] = true;
+        return used;
+    }
+
+    // Faces alone, with their twins when `both`.
+    private bool[] Faces(Words words)
+    {
+        if (words.What.Exists(t => t.Equals("points", StringComparison.OrdinalIgnoreCase) || t.StartsWith("vertices:", StringComparison.OrdinalIgnoreCase)))
+            throw new ArtException($"`{words.Text}`: {words.Verb} takes faces, not points");
+        var faces = Faces(words, out _);
+        if (!words.On("both")) return faces;
+        var twins = Twins();
+        var byCorners = new Dictionary<string, int>(StringComparer.Ordinal);
+        var all = Mesh.Faces.ToArray();
+        for (var f = 0; f < all.Length; f++) byCorners.TryAdd(string.Join(' ', all[f].Vertices.Order()), f);
+        var (result, without) = ((bool[])faces.Clone(), 0);
+        for (var f = 0; f < all.Length; f++)
+        {
+            if (!faces[f]) continue;
+            if (all[f].Vertices.All(v => twins[v] >= 0) && byCorners.TryGetValue(string.Join(' ', all[f].Vertices.Select(v => twins[v]).Order()), out var twin)) result[twin] = true;
+            else without++;
+        }
+        if (without > 0) throw new ArtException($"`{words.Text}`: {without} of {faces.Count(f => f)} faces have no twin on the other side, so not both");
+        return result;
+    }
+
+    // Each vertex's own twin at the other side of x = 0, -1: none.
+    private int[] Twins()
+    {
+        const float Near = 0.0006f;
+        var cells = new Dictionary<(int, int, int), List<int>>();
+        static int Cell(float x) => (int)MathF.Floor(x / (Near * 2f));
+        for (var v = 0; v < Mesh.Vertices.Count; v++)
+        {
+            var p = Mesh.Vertices[v];
+            var key = (Cell(p.X), Cell(p.Y), Cell(p.Z));
+            if (!cells.TryGetValue(key, out var list)) cells[key] = list = [];
+            list.Add(v);
+        }
+        var twins = new int[Mesh.Vertices.Count];
+        for (var v = 0; v < twins.Length; v++)
+        {
+            var p = Mesh.Vertices[v] * new Vector3(-1f, 1f, 1f);
+            twins[v] = -1;
+            var nearest = Near;
+            for (var i = 0; i < 27; i++)
+                if (cells.TryGetValue((Cell(p.X) + i % 3 - 1, Cell(p.Y) + i / 3 % 3 - 1, Cell(p.Z) + i / 9 - 1), out var list))
+                    foreach (var other in list)
+                        if (Vector3.Distance(Mesh.Vertices[other], p) is var d && d <= nearest) (twins[v], nearest) = (other, d);
+        }
+        return twins;
+    }
+
+    private static Vector3? Three(string text)
+    {
+        var parts = text.Split(',');
+        return parts.Length == 3 && Text.Number(parts[0], out var x) && Text.Number(parts[1], out var y) && Text.Number(parts[2], out var z) ? new Vector3(x, y, z) : null;
+    }
+
+    private Vector3 Middle(int[] vertices)
+    {
+        var box = Box.Empty;
+        foreach (var v in vertices) box = box.With(Mesh.Vertices[v]);
+        return box.Middle;
+    }
+
+    // Which way each vertex looks, by the faces chosen.
+    private Vector3[] Outward(bool[] faces)
+    {
+        var normals = new Vector3[Mesh.Vertices.Count];
+        var f = 0;
+        foreach (var face in Mesh.Faces)
+            if (faces[f++])
+            {
+                var area = Choice.Area(Mesh, face);
+                foreach (var v in face.Vertices) normals[v] += area;
+            }
+        for (var v = 0; v < normals.Length; v++) if (normals[v].LengthSquared() > 1e-20f) normals[v] = Vector3.Normalize(normals[v]);
+        return normals;
+    }
+
+    // ---- vertices ----
+
+    private void Move(Words words)
+    {
+        var faces = Faces(words, out var vertices);
+        Func<int, Vector3, Vector3> to;
+        if (words.Place("to") is { } place)
+        {
+            var by = place - Middle(vertices);
+            to = (_, p) => p + by;
+        }
+        else if (words["by"] is { } given && Text.Number(given, out var out_))
+        {
+            var normals = Outward(faces);
+            if (words["soft"] != null) throw new ArtException($"`{words.Text}`: soft needs by=x,y,z");
+            to = (v, p) => p + normals[v] * out_;
+        }
+        else
+        {
+            var by = words.Place("by") ?? throw new ArtException($"`{words.Text}`: move needs by= or to=");
+            to = (_, p) => p + by;
+        }
+        Place(words, faces, vertices, to, "moved");
+    }
+
+    private void Rotate(Words words)
+    {
+        var faces = Faces(words, out var vertices);
+        var by = (words.Place("by") ?? throw new ArtException($"`{words.Text}`: rotate needs by=x,y,z in degrees")) * (MathF.PI / 180f);
+        var about = words.Place("about") ?? Middle(vertices);
+        var turn = Matrix4x4.CreateRotationX(by.X) * Matrix4x4.CreateRotationY(by.Y) * Matrix4x4.CreateRotationZ(by.Z);
+        Place(words, faces, vertices, (_, p) => about + Vector3.Transform(p - about, turn), "turned");
+    }
+
+    private void Scale(Words words)
+    {
+        var faces = Faces(words, out var vertices);
+        var by = words["by"] is { } given && Text.Number(given, out var one) ? new Vector3(one) : words.Place("by") ?? throw new ArtException($"`{words.Text}`: scale needs by=1.1 or by=x,y,z");
+        if (by.X <= 0 || by.Y <= 0 || by.Z <= 0) throw new ArtException($"`{words.Text}`: a scale is more than 0; `mirror` turns a side over");
+        var about = words.Place("about") ?? Middle(vertices);
+        Place(words, faces, vertices, (_, p) => about + (p - about) * by, "scaled");
+    }
+
+    private void Place(Words words, bool[] faces, int[] vertices, Func<int, Vector3, Vector3> to, string done)
+    {
+        var positions = Mesh.Vertices.ToArray();
+        var chosen = new bool[positions.Length];
+        foreach (var v in vertices) chosen[v] = true;
+        var count = vertices.Length;
+        foreach (var v in vertices) positions[v] = to(v, Mesh.Vertices[v]);
+
+        if (words.Number("soft") is { } reach && reach > 0)
+            for (var v = 0; v < positions.Length; v++)
+            {
+                if (chosen[v]) continue;
+                var nearest = float.MaxValue;
+                foreach (var c in vertices) nearest = MathF.Min(nearest, Vector3.DistanceSquared(Mesh.Vertices[v], Mesh.Vertices[c]));
+                var share = 1f - MathF.Sqrt(nearest) / reach;
+                if (share <= 0f) continue;
+                positions[v] = Vector3.Lerp(Mesh.Vertices[v], to(v, Mesh.Vertices[v]), share * share * (3f - 2f * share));
+                count++;
+            }
+
+        if (words.On("both"))
+        {
+            var twins = Twins();
+            var flip = new Vector3(-1f, 1f, 1f);
+            var moved = (Vector3[])positions.Clone();
+            var without = 0;
+            for (var v = 0; v < moved.Length; v++)
+            {
+                if (moved[v] == Mesh.Vertices[v]) continue;
+                if (twins[v] < 0) { without++; continue; }
+                // One on the middle plane stays on it; one that is moved itself keeps its own.
+                if (twins[v] == v) positions[v] = moved[v] with { X = Mesh.Vertices[v].X };
+                else if (moved[twins[v]] == Mesh.Vertices[twins[v]]) { positions[twins[v]] = moved[v] * flip; count++; }
+            }
+            if (without > 0) throw new ArtException($"`{words.Text}`: {without} vertices have no twin on the other side, so not both");
+        }
+        for (var v = 0; v < positions.Length; v++)
+        {
+            if (positions[v] == Mesh.Vertices[v]) continue;
+            var p = positions[v];
+            if (!float.IsFinite(p.X + p.Y + p.Z)) throw new ArtException($"`{words.Text}`: a vertex would be nowhere");
+            positions[v] = Rounded(p);
+        }
+        Mesh = Mesh.WithVertices(positions);
+        _last = Numbers(faces);
+        Said.Add($"{Of(count, "vertices")} {done}");
+    }
+
+    private static Vector3 Rounded(Vector3 p) => new(MeshFile.RoundPosition(p.X), MeshFile.RoundPosition(p.Y), MeshFile.RoundPosition(p.Z));
+    private static int[] Numbers(bool[] faces) => [.. Enumerable.Range(0, faces.Length).Where(f => faces[f])];
+
+    // ---- looks ----
+
+    private void Colour(Words words)
+    {
+        var faces = Faces(words);
+        var gradient = words["gradient"];
+        if (gradient != null) CheckGradient(words, gradient);
+        var (tone, add) = Tone(words);
+        if (gradient == null && tone == null) throw new ArtException($"`{words.Text}`: colour needs gradient= or tone=");
+        var f = 0;
+        Mesh = Mesh.WithFaces([.. Mesh.Faces.Select(face =>
+        {
+            if (!faces[f++]) return face;
+            var tones = new float[face.Vertices.Length];
+            for (var k = 0; k < tones.Length; k++) tones[k] = tone is { } t ? add ? face.CornerTone(k) + t : t : face.CornerTone(k);
+            return face.WithColour(gradient ?? face.Gradient, tones);
+        })]);
+        Done(faces, "coloured");
+    }
+
+    private static (float? Tone, bool Add) Tone(Words words) =>
+        words["tone"] is not { } text ? (null, false) : Art.Text.Number(text.TrimStart('+'), out var n) ? (n, text[0] is '+' or '-') : throw new ArtException($"`{words.Text}`: tone={text} is no number (0 dark to 1 light; +0.1 is lighter than it is)");
+
+    private void CheckGradient(Words words, string gradient)
+    {
+        if (palette == null || palette.Contains(gradient)) return;
+        var near = palette.Slots.Keys.Where(k => k.Contains(gradient, StringComparison.OrdinalIgnoreCase) || k.Split('_')[0].Equals(gradient.Split('_')[0], StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).ToArray();
+        throw new ArtException($"`{words.Text}`: palette {Mesh.Palette} has no gradient `{gradient}`; {(near.Length > 0 ? "near it: " : "it has ")}{Look.Few(near.Length > 0 ? near : [.. palette.Slots.Keys.Order(StringComparer.Ordinal)], 30)}");
+    }
+
+    private void Shade(Words words)
+    {
+        var faces = Faces(words);
+        bool? smooth = words["smooth"] switch { "on" or "true" or "1" => true, "off" or "false" or "0" => false, "angle" => null, _ => throw new ArtException($"`{words.Text}`: shade needs smooth=on (up to marked edges), off (flat) or angle (by the mesh's angle)") };
+        Change(faces, face => Copy(face, face.Vertices, face.CornerTones, smooth));
+        Done(faces, smooth == null ? "smooth by the angle" : smooth.Value ? "smooth" : "flat");
+    }
+
+    private void Flip(Words words)
+    {
+        var faces = Faces(words);
+        Change(faces, face => Copy(face, [.. face.Vertices.Reverse()], face.CornerTones is { } t ? [.. t.Reverse()] : null, face.Smooth));
+        Done(faces, "turned round");
+    }
+
+    private void Change(bool[] faces, Func<MeshFace, MeshFace> to)
+    {
+        var f = 0;
+        Mesh = Mesh.WithFaces([.. Mesh.Faces.Select(face => faces[f++] ? to(face) : face)]);
+    }
+
+    private static MeshFace Copy(MeshFace face, int[] vertices, float[]? tones, bool? smooth) =>
+        new() { Vertices = vertices, Gradient = face.Gradient, Tone = face.Tone, CornerTones = tones, Smooth = smooth, Line = face.Line, Column = face.Column, File = face.File };
+
+    private void Done(bool[] faces, string what)
+    {
+        _last = Numbers(faces);
+        Said.Add($"{Of(_last.Length, "faces")} {what}");
+    }
+
+    private void Sharp(Words words)
+    {
+        var faces = Faces(words);
+        var rim = new List<(int A, int B)>();
+        foreach (var ((a, b), sides) in Edges())
+            if (sides.Count > 1 && sides.Exists(s => faces[s]) && sides.Exists(s => !faces[s])) rim.Add((a, b));
+        if (rim.Count == 0) throw new ArtException($"`{words.Text}`: these faces have no rim, nothing else touches them");
+        var edit = Begin();
+        var made = rim.Count(e => !edit.IsSharp(e.A, e.B));
+        foreach (var (a, b) in rim) edit.SetSharp(a, b, true);
+        Mesh = edit.Commit().Mesh;
+        _last = Numbers(faces);
+        Said.Add($"{made} edges made sharp, {rim.Count - made} were");
+    }
+
+    private void Soften(Words words)
+    {
+        var faces = Faces(words);
+        var edit = Begin();
+        var made = 0;
+        foreach (var ((a, b), sides) in Edges())
+            if (sides.Exists(s => faces[s]) && edit.IsSharp(a, b)) { edit.SetSharp(a, b, false); made++; }
+        Mesh = edit.Commit().Mesh;
+        _last = Numbers(faces);
+        Said.Add($"{made} edges no longer sharp");
+    }
+
+    private Dictionary<(int, int), List<int>> Edges()
+    {
+        var edges = new Dictionary<(int, int), List<int>>();
+        var f = 0;
+        foreach (var face in Mesh.Faces)
+        {
+            if (MeshFile.IsFaceUsable(face, Mesh.Vertices.Count))
+                for (var i = 0; i < face.Vertices.Length; i++)
+                {
+                    var key = MeshTopology.Key(face.Vertices[i], face.Vertices[(i + 1) % face.Vertices.Length]);
+                    if (!edges.TryGetValue(key, out var list)) edges[key] = list = [];
+                    list.Add(f);
+                }
+            f++;
+        }
+        return edges;
+    }
+
+    private void Set(Words words)
+    {
+        if (words.Options.Count == 0 || words.What.Count > 0) throw new ArtException($"`{words.Text}`: set island_normals=0..1, smooth_angle=degrees or shading=own|project; `off` takes one back");
+        var mesh = Mesh.Copy();
+        foreach (var (name, value) in words.Options)
+        {
+            var off = value is "off";
+            if (name.Equals("shading", StringComparison.OrdinalIgnoreCase)) mesh.OwnShading = value is "own" || (off || value is "project" ? false : throw new ArtException($"`{words.Text}`: shading is own or project"));
+            else if (name.Equals("smooth_angle", StringComparison.OrdinalIgnoreCase)) mesh.SmoothAngle = off ? null : Math.Clamp(words.Number(name)!.Value, 0f, 180f);
+            else mesh.IslandNormals = off ? null : Math.Clamp(words.Number(name)!.Value, 0f, 1f);
+        }
+        Mesh = mesh;
+        Said.Add(string.Join(", ", words.Options.Select(o => $"{o.Key} {o.Value}")));
+    }
+
+    private void Part(Words words)
+    {
+        var faces = Faces(words);
+        var name = words["to"] is { Length: > 0 } to ? to : throw new ArtException($"`{words.Text}`: part needs to=name");
+        var groups = new List<MeshFaceGroup>();
+        var taken = new List<(MeshFaceGroup From, MeshFace Face)>();
+        var f = 0;
+        foreach (var group in Mesh.Groups)
+        {
+            var kept = group.CloneShallow();
+            kept.Faces = [];
+            foreach (var face in group.Faces)
+                if (faces[f++] && group.Part != name) taken.Add((group, face));
+                else kept.Faces.Add(face);
+            groups.Add(kept);
+        }
+        // Into a group of that name that is shaded and used alike, else one of its own, like the one they come from.
+        foreach (var from in taken.GroupBy(t => t.From))
+        {
+            var into = groups.Find(g => g.Part == name && g.Smooth == from.Key.Smooth && g.Role == from.Key.Role && g.Kind == from.Key.Kind && g.NoShot == from.Key.NoShot && g.NoShadow == from.Key.NoShadow && g.Emission == from.Key.Emission);
+            if (into == null)
+            {
+                into = from.Key.CloneShallow();
+                (into.Part, into.Faces) = (name, []);
+                groups.Add(into);
+            }
+            into.Faces.AddRange(from.Select(t => t.Face));
+        }
+        var mesh = Mesh.Copy();
+        mesh.Groups = [.. groups.Where(g => g.Faces.Count > 0)];
+        Mesh = mesh;
+        _renumbered = true;
+        _last = [];
+        Said.Add($"{Of(taken.Count, "faces")} now in {name}");
+    }
+
+    // ---- surface ----
+
+    private MeshEdit Begin() => new(Mesh, new MeshSelection(MeshTopology.Build(Mesh)));
+
+    // left: the faces the next step may call `last`.
+    private void Commit(MeshEdit edit, IEnumerable<int> left, string said)
+    {
+        // Vertices that lost their last face go with it; those that had none stay the file's.
+        for (var v = 0; v < edit.VertexCount; v++)
+            if (edit.IsVertexLive(v))
+            {
+                if (edit.VertexFaces(v).Count == 0 && (v >= Mesh.Vertices.Count || HadFace(v))) edit.RemoveVertex(v);
+                else if (v >= Mesh.Vertices.Count || edit.Position(v) != Mesh.Vertices[v]) edit.SetPosition(v, Rounded(edit.Position(v)));
+            }
+        foreach (var f in left) edit.SelectFace(f);
+        var wanted = left.ToArray();
+        var result = edit.Commit();
+        Mesh = result.Mesh;
+        _had = null;
+        _last = [.. wanted.Select(f => f < result.FaceMap.Length ? result.FaceMap[f] : -1).Where(f => f >= 0)];
+        _renumbered = true;
+        Said.Add(said);
+    }
+
+    private bool[]? _had;
+    private bool HadFace(int v)
+    {
+        if (_had == null || _had.Length != Mesh.Vertices.Count)
+        {
+            var all = new bool[Mesh.FaceCount];
+            Array.Fill(all, true);
+            _had = Used(all);
+        }
+        return _had[v];
+    }
+
+    private void Delete(Words words)
+    {
+        var faces = Faces(words);
+        var edit = Begin();
+        foreach (var f in Numbers(faces)) edit.RemoveFace(f);
+        Commit(edit, [], $"{Of(faces.Count(f => f), "faces")} deleted");
+    }
+
+    private void Extrude(Words words)
+    {
+        var faces = Faces(words);
+        var normals = Outward(faces);
+        Func<int, Vector3> by;
+        if (words["by"] is { } given && Text.Number(given, out var far)) by = v => normals[v] * far;
+        else if (words.Place("by") is { } way) by = words.On("both") ? throw new ArtException($"`{words.Text}`: both needs by=n, outward") : _ => way;
+        else throw new ArtException($"`{words.Text}`: extrude needs by=0.05 (outward) or by=x,y,z");
+
+        var edit = Begin();
+        var chosen = Numbers(faces).Where(edit.IsFaceLive).ToArray();
+        var rim = new List<(int A, int B, int Face, float ToneA, float ToneB)>();
+        var sides = new List<int>();
+        foreach (var f in chosen)
+        {
+            var corners = edit.FaceVertices(f);
+            for (var i = 0; i < corners.Length; i++)
+            {
+                var (a, b) = (corners[i], corners[(i + 1) % corners.Length]);
+                edit.EdgeFaces(a, b, sides);
+                if (!sides.Exists(s => s != f && faces[s])) rim.Add((a, b, f, edit.CornerTone(f, i), edit.CornerTone(f, (i + 1) % corners.Length)));
+            }
+        }
+        var onRim = rim.SelectMany(r => new[] { r.A, r.B }).ToHashSet();
+        var lifted = new Dictionary<int, int>();
+        foreach (var v in Used(faces).Select((used, v) => used ? v : -1).Where(v => v >= 0))
+        {
+            if (onRim.Contains(v))
+            {
+                lifted[v] = edit.AddVertex(edit.Position(v) + by(v));
+                edit.SetWeights(lifted[v], edit.Weights(v));
+            }
+            else edit.SetPosition(v, edit.Position(v) + by(v));
+        }
+        foreach (var f in chosen) edit.SetFace(f, [.. edit.FaceVertices(f).Select(v => lifted.GetValueOrDefault(v, v))], edit.CornerTones(f));
+        foreach (var (a, b, f, toneA, toneB) in rim) edit.AddFace(f, [a, b, lifted[b], lifted[a]], [toneA, toneB, toneB, toneA]);
+        Commit(edit, chosen, $"{Of(chosen.Length, "faces")} extruded, {rim.Count} made at the sides");
+    }
+
+    private void Mirror(Words words)
+    {
+        var faces = Faces(words);
+        var axis = Axis(words, "x");
+        var edit = Begin();
+        var all = Mesh.Faces.ToArray();
+        var chosen = Numbers(faces).Where(edit.IsFaceLive).ToArray();
+        var parts = Mesh.Groups.SelectMany(g => g.Faces.Select(_ => g.Part ?? "")).ToArray();
+        var gone = 0;
+        if (words.On("replace"))
+        {
+            // The other side of the same parts.
+            var side = MathF.Sign(chosen.Sum(f => Choice.Middle(Mesh, all[f])[axis]));
+            var of = chosen.Select(f => parts[f]).ToHashSet();
+            if (side == 0) throw new ArtException($"`{words.Text}`: these faces are on both sides, so which is to be replaced? Add {"xyz"[axis]}>0 or {"xyz"[axis]}<0");
+            for (var f = 0; f < all.Length; f++)
+                if (!faces[f] && edit.IsFaceLive(f) && of.Contains(parts[f]) && Choice.Middle(Mesh, all[f])[axis] * side < -1e-4f) { edit.RemoveFace(f); gone++; }
+        }
+        var at = new Dictionary<(int, int, int), int>();
+        static (int, int, int) Key(Vector3 p) => ((int)MathF.Round(p.X * 5000f), (int)MathF.Round(p.Y * 5000f), (int)MathF.Round(p.Z * 5000f));
+        for (var v = 0; v < edit.VertexCount; v++) if (edit.VertexFaces(v).Count > 0) at.TryAdd(Key(edit.Position(v)), v);
+        var known = new HashSet<string>(StringComparer.Ordinal);
+        for (var f = 0; f < edit.FaceCount; f++) if (edit.IsFaceLive(f)) known.Add(string.Join(' ', edit.FaceVertices(f).Order()));
+        var twin = new Dictionary<int, int>();
+        int Twin(int v)
+        {
+            if (twin.TryGetValue(v, out var there)) return there;
+            var p = edit.Position(v);
+            p[axis] = -p[axis];
+            p = Rounded(p);
+            if (!at.TryGetValue(Key(p), out there))
+            {
+                there = edit.AddVertex(p);
+                if (edit.Weights(v) is { } weights) edit.SetWeights(there, [.. weights.Select(w => axis == 0 ? w with { Bone = OtherSide(w.Bone) } : w)]);
+                at[Key(p)] = there;
+            }
+            return twin[v] = there;
+        }
+        var made = new List<int>();
+        foreach (var f in chosen)
+        {
+            int[] corners = [.. edit.FaceVertices(f).Select(Twin).Reverse()];
+            if (corners.Distinct().Count() < corners.Length || !known.Add(string.Join(' ', corners.Order()))) continue;
+            made.Add(edit.AddFace(f, corners, [.. edit.CornerTones(f).Reverse()], after: false));
+        }
+        foreach (var edge in Mesh.SharpEdges)
+            if (twin.TryGetValue(edge.A, out var a) && twin.TryGetValue(edge.B, out var b) && a != b) edit.SetSharp(a, b, true);
+        if (made.Count == 0 && gone == 0) throw new ArtException($"`{words.Text}`: all of it is there already on the other side");
+        Commit(edit, made, $"{Of(made.Count, "faces")} mirrored{(gone > 0 ? $", {gone} replaced" : "")}");
+    }
+
+    private static int Axis(Words words, string otherwise) => (words["across"] ?? otherwise).ToLowerInvariant() switch
+    {
+        "x" => 0, "y" => 1, "z" => 2, var other => throw new ArtException($"`{words.Text}`: across={other} is not x, y or z"),
+    };
+
+    // LeftArm for RightArm, hand_l for hand_r, as far as the mesh has such a bone.
+    private string OtherSide(string bone)
+    {
+        foreach (var (a, b) in new[] { ("Left", "Right"), ("left", "right"), ("_L", "_R"), ("_l", "_r"), (".L", ".R"), (".l", ".r") })
+            foreach (var (from, to) in new[] { (a, b), (b, a) })
+                if (bone.Contains(from, StringComparison.Ordinal) && bone.Replace(from, to) is var other && Mesh.Bones.Exists(x => x.Name == other)) return other;
+        return bone;
+    }
+
+    private void Cut(Words words)
+    {
+        var faces = Faces(words);
+        var axis = Axis(words, words["across"] ?? throw new ArtException($"`{words.Text}`: cut needs across=x|y|z and at="));
+        var at = words.Number("at") ?? throw new ArtException($"`{words.Text}`: cut needs at=");
+        var edit = Begin();
+        var cuts = new Dictionary<(int, int), int>();
+        var chosen = Numbers(faces).Where(edit.IsFaceLive).ToArray();
+        float Side(int v) => edit.Position(v)[axis] - at is var d && MathF.Abs(d) < 1e-4f ? 0f : d;
+        foreach (var f in chosen)
+        {
+            var corners = edit.FaceVertices(f);
+            for (var i = 0; i < corners.Length; i++)
+            {
+                var (a, b) = (corners[i], corners[(i + 1) % corners.Length]);
+                if (Side(a) * Side(b) >= 0 || cuts.ContainsKey(MeshTopology.Key(a, b))) continue;
+                (a, b) = MeshTopology.Key(a, b);
+                var t = Side(a) / (Side(a) - Side(b));
+                var sharp = edit.IsSharp(a, b);
+                var v = edit.AddVertexBetween(a, b, t, Rounded(Vector3.Lerp(edit.Position(a), edit.Position(b), t)));
+                cuts[(a, b)] = v;
+                if (sharp) { edit.SetSharp(a, v, true); edit.SetSharp(v, b, true); }
+            }
+        }
+        // Every face on a cut edge takes the new corner, so that nothing opens.
+        var corner = new List<int>();
+        var tones = new List<float>();
+        var split = 0;
+        var (touched, left) = (cuts.Keys.SelectMany(e => edit.VertexFaces(e.Item1).Where(f => edit.HasEdge(f, e.Item1, e.Item2))).ToHashSet(), new List<int>());
+        foreach (var f in touched.Union(chosen).ToArray())
+        {
+            (corner, tones) = ([], []);
+            var old = edit.FaceVertices(f);
+            for (var i = 0; i < old.Length; i++)
+            {
+                var (a, b) = (old[i], old[(i + 1) % old.Length]);
+                corner.Add(a);
+                tones.Add(edit.CornerTone(f, i));
+                if (!cuts.TryGetValue(MeshTopology.Key(a, b), out var v)) continue;
+                corner.Add(v);
+                var t = Vector3.Distance(edit.Position(a), edit.Position(v)) / MathF.Max(Vector3.Distance(edit.Position(a), edit.Position(b)), 1e-9f);
+                tones.Add(MeshFile.RoundTone(edit.CornerTone(f, i) + (edit.CornerTone(f, (i + 1) % old.Length) - edit.CornerTone(f, i)) * t));
+            }
+            var on = Enumerable.Range(0, corner.Count).Where(i => Side(corner[i]) == 0f || cuts.ContainsValue(corner[i])).ToArray();
+            var crosses = corner.Exists(v => Side(v) > 0) && corner.Exists(v => Side(v) < 0);
+            if (!faces[f] || !crosses || on.Length != 2 || on[1] - on[0] == 1 || on[1] - on[0] == corner.Count - 1)
+            {
+                if (corner.Count > old.Length) edit.SetFace(f, [.. corner], [.. tones]);
+                continue;
+            }
+            edit.SetFace(f, [.. corner[on[0]..(on[1] + 1)]], [.. tones[on[0]..(on[1] + 1)]]);
+            left.Add(edit.AddFace(f, [.. corner[on[1]..], .. corner[..(on[0] + 1)]], [.. tones[on[1]..], .. tones[..(on[0] + 1)]]));
+            left.Add(f);
+            split++;
+        }
+        if (split == 0) throw new ArtException($"`{words.Text}`: no face of these crosses {"xyz"[axis]} = {at}");
+        Commit(edit, left, $"{Of(split, "faces")} cut in two");
+    }
+
+    private void Fill(Words words)
+    {
+        var faces = Faces(words);
+        var edit = Begin();
+        var sides = new List<int>();
+        // An open edge a -> b of a face is b -> a of what closes it.
+        var next = new Dictionary<int, List<(int To, int Face)>>();
+        var starts = new List<int>();
+        for (var f = 0; f < Mesh.FaceCount; f++)
+        {
+            if (!edit.IsFaceLive(f)) continue;
+            var corners = edit.FaceVertices(f);
+            for (var i = 0; i < corners.Length; i++)
+            {
+                var (a, b) = (corners[i], corners[(i + 1) % corners.Length]);
+                edit.EdgeFaces(a, b, sides);
+                if (sides.Count != 1) continue;
+                if (!next.TryGetValue(b, out var list)) next[b] = list = [];
+                list.Add((a, f));
+                if (faces[f]) starts.Add(b);
+            }
+        }
+        var made = new List<int>();
+        foreach (var start in starts)
+        {
+            var (loop, of, at) = (new List<int>(), -1, start);
+            var closed = false;
+            var used = new List<(int From, (int To, int Face) Edge)>();
+            while (next.TryGetValue(at, out var ways) && ways.Count > 0)
+            {
+                var way = ways[^1];
+                ways.RemoveAt(ways.Count - 1);
+                used.Add((at, way));
+                loop.Add(at);
+                if (of < 0 || faces[way.Face]) of = way.Face;
+                at = way.To;
+                if (loop.IndexOf(at) is >= 0 and var from) { loop.RemoveRange(0, from); closed = true; break; }
+            }
+            if (!closed || loop.Count < 3) continue;
+            var tone = edit.CornerTones(of).Average();
+            var points = loop.Select(edit.Position).ToArray();
+            var normal = Enumerable.Range(0, points.Length).Aggregate(Vector3.Zero, (n, i) => n + Vector3.Cross(points[i] - points[0], points[(i + 1) % points.Length] - points[0]));
+            var middle = points.Aggregate(Vector3.Zero, (a, b) => a + b) / points.Length;
+            var size = MathF.Sqrt(normal.Length());
+            var off = normal.LengthSquared() > 1e-20f ? points.Max(p => MathF.Abs(Vector3.Dot(p - middle, Vector3.Normalize(normal)))) : 1f;
+            if (loop.Count == 3 || off < size * 0.05f) { made.Add(edit.AddFace(of, [.. loop], [.. loop.Select(_ => MeshFile.RoundTone(tone))])); continue; }
+            var centre = edit.AddVertex(middle);
+            edit.SetWeights(centre, edit.Weights(loop.MinBy(v => Vector3.DistanceSquared(edit.Position(v), middle))));
+            for (var i = 0; i < loop.Count; i++) made.Add(edit.AddFace(of, [loop[i], loop[(i + 1) % loop.Count], centre], [MeshFile.RoundTone(tone), MeshFile.RoundTone(tone), MeshFile.RoundTone(tone)]));
+        }
+        if (made.Count == 0) throw new ArtException($"`{words.Text}`: these faces border no hole that has a closed rim");
+        Commit(edit, made, $"{Of(made.Count, "faces")} made to close the hole");
+    }
+
+    private void Weld(Words words)
+    {
+        Faces(words, out var vertices);
+        var within = words.Number("within") ?? 0.0005f;
+        var selection = new MeshSelection(MeshTopology.Build(Mesh));
+        selection.SetModes(MeshSelectModes.Vertex);
+        selection.Apply(MeshElementKind.Vertex, vertices, MeshSelectOp.Set);
+        var before = Mesh.Vertices.Count;
+        var result = MeshOps.MergeByDistance(Mesh, selection, within);
+        if (!result.Changed) throw new ArtException($"`{words.Text}`: {result.Message}");
+        Mesh = result.Mesh!;
+        _renumbered = true;
+        _last = [];
+        Said.Add($"{before - Mesh.Vertices.Count} vertices welded into others");
+    }
+
+    private void Add(Words words)
+    {
+        if (words.What.Count < 3) throw new ArtException($"`{words.Text}`: a face needs three corners, each x,y,z or v12, seen from its front against the clock");
+        var gradient = words["gradient"];
+        if (gradient != null) CheckGradient(words, gradient);
+        var edit = Begin();
+        var corners = new List<int>();
+        foreach (var word in words.What)
+        {
+            if (word[0] is 'v' or 'V' && int.TryParse(word[1..], out var number))
+            {
+                if (_renumbered) throw new ArtException($"`{words.Text}`: a step before it has changed the numbers; give {word} as x,y,z");
+                corners.Add(edit.IsVertexLive(number) ? number : throw new ArtException($"`{words.Text}`: there is no vertex {number}, only 0 to {Mesh.Vertices.Count - 1}"));
+                continue;
+            }
+            var p = Rounded(Three(word) ?? throw new ArtException($"`{words.Text}`: `{word}` is no corner: x,y,z or v12"));
+            var near = Enumerable.Range(0, edit.VertexCount).Select(v => (V: v, D: Vector3.Distance(edit.Position(v), p))).DefaultIfEmpty((V: -1, D: float.MaxValue)).MinBy(x => x.D);
+            if (near.D <= 0.00011f) { corners.Add(near.V); continue; }
+            var made = edit.AddVertex(p);
+            if (near.V >= 0) edit.SetWeights(made, edit.Weights(near.V));
+            corners.Add(made);
+        }
+        if (corners.Distinct().Count() < corners.Count) throw new ArtException($"`{words.Text}`: two corners are at one place");
+        // Like a face it touches, else like the last of that part.
+        var part = words["part"];
+        var parts = Mesh.Groups.SelectMany(g => g.Faces.Select(_ => g.Part ?? "")).ToArray();
+        var like = corners.SelectMany(v => edit.VertexFaces(v)).Where(f => part == null || parts[f] == part).GroupBy(f => f).OrderByDescending(g => g.Count()).Select(g => g.Key).DefaultIfEmpty(part == null ? parts.Length - 1 : Array.LastIndexOf(parts, part)).First();
+        var (tone, _) = Tone(words);
+        var value = MeshFile.RoundTone(tone ?? (like >= 0 ? edit.CornerTones(like).Average() : MeshFile.DefaultTone));
+        var face = edit.AddFace(like, [.. corners], [.. corners.Select(_ => value)]);
+        Commit(edit, [face], "1 face added");
+        if (gradient != null) Change(Only(_last), f => f.WithColour(gradient, [.. f.Vertices.Select((_, k) => f.CornerTone(k))]));
+        if (part != null && like < 0)
+        {
+            Part(new Words { Text = words.Text, What = { "last" }, Options = { ["to"] = part } });
+            Said.RemoveAt(Said.Count - 1);
+            _took = [];
+        }
+    }
+
+    private bool[] Only(int[] which)
+    {
+        var faces = new bool[Mesh.FaceCount];
+        foreach (var f in which) faces[f] = true;
+        return faces;
+    }
+}

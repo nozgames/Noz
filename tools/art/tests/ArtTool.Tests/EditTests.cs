@@ -1,0 +1,264 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  edit, save, import: each step does what it says, a call that fails changes nothing, and saving
+//  keeps what somebody else wrote.
+//
+
+using System.Numerics;
+using NoZ.Art;
+using NoZ.Editor.Graphics3D;
+using Xunit;
+
+namespace ArtTool.Tests;
+
+public sealed class EditTests(TestGame game) : IClassFixture<TestGame>
+{
+    private static int _next;
+
+    // A box of its own for each test, edited by these steps.
+    private string New(string? text = null)
+    {
+        var name = $"edited_{_next++}";
+        game.Write($"assets/{name}.mesh", text ?? TestGame.Box());
+        return name;
+    }
+
+    private Answer Edit(string mesh, params string[] steps) => game.Call("edit", [mesh, "picture=0", .. steps.Select(s => "do=" + s)]);
+
+    private MeshFile Done(string mesh, params string[] steps)
+    {
+        var answer = Edit(mesh, steps);
+        Assert.False(answer.Failed, answer.Text);
+        return Now(mesh);
+    }
+
+    private MeshFile Now(string mesh) => game.Studio.Model(mesh, game.Root).Source;
+    private string File(string mesh) => System.IO.File.ReadAllText(Path.Combine(game.Root, "assets", mesh + ".mesh"));
+
+    private static Vector3 Size(MeshFile mesh)
+    {
+        var box = Box.Empty;
+        foreach (var f in mesh.Faces) foreach (var v in f.Vertices) box = box.With(mesh.Vertices[v]);
+        return box.Size;
+    }
+
+    // Every edge has two faces that run along it in opposite ways.
+    private static bool Closed(MeshFile mesh)
+    {
+        var edges = new HashSet<(int, int)>();
+        foreach (var f in mesh.Faces) for (var i = 0; i < f.Vertices.Length; i++) if (!edges.Add((f.Vertices[i], f.Vertices[(i + 1) % f.Vertices.Length]))) return false;
+        return edges.All(e => edges.Contains((e.Item2, e.Item1)));
+    }
+
+    [Fact]
+    public void Move_scale_and_rotate_change_what_is_named()
+    {
+        Assert.Equal(2.5f, Size(Done(New(), "move facing:up by=0,0.5,0")).Y, 3);
+        Assert.Equal(2.5f, Size(Done(New(), "move facing:up by=0.5")).Y, 3);           // outward
+        Assert.Equal(3f, Size(Done(New(), "move points y>1 by=0,1,0")).Y, 3);
+        Assert.Equal(new Vector3(2f, 4f, 2f), Size(Done(New(), "scale all by=2")));
+        var turned = Size(Done(New(), "rotate all by=0,0,90"));
+        Assert.Equal((2f, 1f), (MathF.Round(turned.X, 3), MathF.Round(turned.Y, 3)));
+    }
+
+    [Fact]
+    public void Both_moves_the_other_side_the_other_way()
+    {
+        var mesh = Done(New(), "move points x>0 y>1 by=0.2,0,0 both=on");
+        Assert.Equal(1.4f, Size(mesh).X, 3);
+        Assert.Equal(-0.7f, mesh.Vertices.Min(v => v.X), 3);
+    }
+
+    [Fact]
+    public void Soft_takes_what_is_near_along_a_little()
+    {
+        var mesh = Done(New(), "cut all across=y at=1.5", "move points y>1.9 by=0,1,0 soft=1");
+        var middle = mesh.Vertices.Select(v => v.Y).Distinct().Order().ToArray();
+        Assert.Equal(3, middle.Length);
+        Assert.InRange(middle[1], 1.6f, 2.4f);
+    }
+
+    [Fact]
+    public void Extrude_and_cut_leave_the_surface_closed()
+    {
+        var mesh = Done(New(), "extrude facing:up by=0.5", "scale last by=0.5");
+        Assert.Equal((10, 12), (mesh.FaceCount, mesh.Vertices.Count));
+        Assert.Equal(2.5f, Size(mesh).Y, 3);
+        Assert.True(Closed(mesh));
+        mesh = Done(New(), "cut all across=y at=0.7");
+        Assert.Equal((10, 12), (mesh.FaceCount, mesh.Vertices.Count));
+        Assert.True(Closed(mesh));
+        // A cut through one face only: its neighbours take the corners, nothing opens.
+        mesh = Done(New(), "cut facing:front across=y at=0.7");
+        Assert.Equal(7, mesh.FaceCount);
+        Assert.True(Closed(mesh));
+    }
+
+    [Fact]
+    public void Fill_closes_what_delete_opened_and_flip_turns_round()
+    {
+        var name = New();
+        Assert.Equal(5, Done(name, "delete facing:up").FaceCount);
+        var mesh = Done(name, "fill all");
+        Assert.Equal(6, mesh.FaceCount);
+        Assert.True(Closed(mesh));
+        Assert.StartsWith($"{name}: nothing broken", game.Call("check", name).Text);
+        Assert.False(Closed(Done(name, "flip facing:front")));
+        Assert.Contains("newly broken", Edit(New(), "flip facing:front").Text);
+    }
+
+    [Fact]
+    public void Mirror_makes_the_other_half_from_this_one()
+    {
+        var name = New();
+        // Half a box, 0.1 higher, and its other side from it.
+        var mesh = Done(name, "cut all across=x at=0", "delete x<0", "move points x>0.4 y>1 by=0,0.1,0", "mirror all");
+        Assert.Equal(10, mesh.FaceCount);
+        Assert.True(Closed(mesh));
+        Assert.Equal(1f, Size(mesh).X, 3);
+        mesh = Done(New(), "cut all across=x at=0", "move points x>0.4 y>1 by=0,0.1,0", "mirror x>0 replace=on");
+        Assert.True(Closed(mesh));
+        Assert.Equal(4, mesh.Vertices.Count(v => v.Y > 2.05f));
+    }
+
+    [Fact]
+    public void Mirror_swaps_the_bones_of_the_sides()
+    {
+        var name = New("version 1\npalette paint\nbones {\n    bone Hips { head 0 0 0; length 1 }\n    bone LeftArm parent=Hips { head 0.2 1 0; length 1 }\n    bone RightArm parent=Hips { head -0.2 1 0; length 1 }\n}\nvertices {\n    v 0.2 0 0 { w LeftArm 1 }\n    v 0.4 0 0 { w LeftArm 1 }\n    v 0.4 1 0 { w LeftArm 1 }\n}\nfaces {\n    f 0 1 2 gradient=red\n}\n");
+        var mesh = Done(name, "mirror all");
+        Assert.Equal(6, mesh.Vertices.Count);
+        Assert.Equal("RightArm", Assert.Single(mesh.WeightsOf(5)!).Bone);
+    }
+
+    [Fact]
+    public void Colour_shade_sharp_part_set_add_and_weld()
+    {
+        var name = New();
+        var mesh = Done(name, "colour facing:back gradient=red tone=0.4", "colour facing:back tone=+0.1");
+        Assert.Contains(mesh.Faces, f => f is { Gradient: "red", Tone: 0.5f } && f.Vertices[0] == 7);
+        Assert.Equal(4, Done(name, "sharp facing:up").SharpEdges.Count);
+        Assert.Empty(Done(name, "soften all").SharpEdges);
+        mesh = Done(name, "part facing:up to=lid", "shade lid smooth=off", "set island_normals=1 smooth_angle=20 shading=own");
+        Assert.Equal(["body", "lid"], mesh.Groups.Select(g => g.Part));
+        Assert.Equal((1f, 20f, true), (mesh.IslandNormals, mesh.SmoothAngle, mesh.OwnShading));
+        mesh = Done(name, "add 0.5,2,0.5 0.5,2,-0.5 0.9,2.4,0 gradient=red part=fin");
+        Assert.Equal((7, 9), (mesh.FaceCount, mesh.Vertices.Count));                   // two corners were there
+        Assert.Equal("fin", mesh.Groups[^1].Part);
+        var welded = Done(New(), "move points vertices:0 by=0.9999,0,0", "weld all within=0.001");
+        Assert.Equal(7, welded.Vertices.Count);
+    }
+
+    [Fact]
+    public void A_call_that_fails_changes_nothing_and_says_which_step()
+    {
+        var name = New();
+        var answer = Edit(name, "move all by=1,0,0", "colour all gradient=blue");
+        Assert.True(answer.Failed);
+        Assert.Contains("step 2", answer.Text);
+        Assert.Contains("red", answer.Text);
+        Assert.Equal(0.5f, Now(name).Vertices.Max(v => v.X));
+        Assert.True(Edit(name, "delete all").Failed);
+        Assert.True(Edit(name, "delete facing:up", "delete faces:3").Failed);           // the numbers have changed
+        Assert.Equal(TestGame.Box(), File(name));
+    }
+
+    [Fact]
+    public void A_draft_is_seen_and_undone_and_only_save_writes_it()
+    {
+        var name = New();
+        Done(name, "colour all gradient=red");
+        Assert.Equal(TestGame.Box(), File(name));
+        Assert.Contains("green -> red", game.Call("compare", name, "with=file", "words=1").Text);
+        Done(name, "move all by=0,1,0");
+        // Another program run sees the same draft.
+        using (var other = new Studio(new Game(game.Root))) Assert.Equal(1f, other.Model(name, game.Root).Source.Vertices.Min(v => v.Y));
+        Assert.False(game.Call("edit", name, "undo=1", "picture=0").Failed);
+        Assert.Equal(0f, Now(name).Vertices.Min(v => v.Y));
+        Assert.Contains("saved", game.Call("save", name).Text);
+        Assert.DoesNotContain("gradient=green", File(name));
+        Assert.Equal(File(name), MeshFile.Parse(File(name), "x.mesh").Write());
+        Assert.Contains("a draft", game.Call("edit", name, "undo=1", "picture=0").Text);
+        Assert.Contains("as its file has it", game.Call("edit", name, "undo=all", "picture=0").Text);
+    }
+
+    [Fact]
+    public void Saving_keeps_what_somebody_else_wrote_since()
+    {
+        var name = New();
+        Done(name, "colour facing:up gradient=red");
+        // The user moves the bottom in the editor meanwhile.
+        game.Write($"assets/{name}.mesh", TestGame.Box().Replace("v -0.5 0 0.5", "v -0.7 0 0.5"));
+        var answer = game.Call("save", name);
+        Assert.False(answer.Failed, answer.Text);
+        var mesh = MeshFile.Parse(File(name), "x.mesh");
+        Assert.Contains(mesh.Vertices, v => v.X == -0.7f);
+        Assert.Equal(2, mesh.Faces.Count(f => f.Gradient == "red"));
+        // What can't be put together is not written, and what is there stays.
+        Done(name, "cut all across=y at=1");
+        var theirs = File(name).Replace("    f 0 1 2 3 gradient=red\n", "    f 0 1 2 gradient=red\n    f 0 2 3 gradient=red\n");
+        Assert.NotEqual(File(name), theirs);
+        game.Write($"assets/{name}.mesh", theirs);
+        Assert.True(game.Call("save", name).Failed);
+        Assert.Equal(theirs, File(name));
+        Assert.False(game.Call("edit", name, "undo=all", "picture=0").Failed);
+        Assert.Equal(7, Now(name).FaceCount);
+    }
+
+    [Fact]
+    public void Save_says_what_the_game_does_not_have_yet()
+    {
+        var name = New();
+        Done(name, "move all by=0,1,0");
+        Assert.Contains("not imported yet", game.Call("save", name).Text);
+        Assert.Contains(name, game.Call("save").Text);
+    }
+
+    [Fact]
+    public void Import_runs_the_games_own_importer_and_tells_what_went_wrong()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var name = New();
+        Done(name, "move all by=0,1,0");
+        game.Call("save", name);
+        game.Write("import.cmd", $"@echo [warning] {name}.mesh is odd\r\n@echo Imported: 3 asset(s) exported in 0.1 s\r\n");
+        var answer = game.Call("import");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Contains("3 asset(s)", answer.Text);
+        Assert.Contains("is odd", answer.Text);
+        Assert.Empty(game.Studio.Drafts.NotImported);
+        Done(name, "move all by=0,1,0");
+        game.Call("save", name);
+        game.Write("import.cmd", "@exit /b 3\r\n");
+        Assert.True(game.Call("import").Failed);
+        Assert.Contains(name, Path.GetFileNameWithoutExtension(Assert.Single(game.Studio.Drafts.NotImported)));
+    }
+
+    [PictureFact]
+    public void An_edit_shows_itself_before_and_after()
+    {
+        using var picture = game.Picture("edit", New(), "do=colour facing:front gradient=green", "size=200");
+        Assert.True(picture.Width > 200);
+    }
+}
+
+public sealed class BriefTests(TestGame game) : IClassFixture<TestGame>
+{
+    [PictureFact]
+    public void Brief_has_the_rules_the_neighbours_and_itself()
+    {
+        game.Write("art.cfg", "[approved]\nboxes = box\n\n[brief]\nall = art.md#Rules\nboxes = art.md#Boxes, gone.md\n");
+        game.Write("art.md", "# Art\n\nnot this\n\n## Rules\n\nPlain shapes.\n\n### More\n\nTwo colours.\n\n## Boxes\n\nStand upright.\n\n## Else\n\nnor this\n");
+        game.Write("assets/new_box.mesh", TestGame.Box(height: 4f));
+        using var studio = new Studio(new Game(game.Root));
+        Answer Brief(params string[] words) => Calls.Run(studio, "brief", Args.FromWords(Calls.Find("brief"), words), game.Root);
+        Assert.Contains("boxes: box", Brief().Text);
+        var answer = Brief("new_box");
+        Assert.False(answer.Failed, answer.Text);
+        foreach (var said in new[] { "Plain shapes.", "Two colours.", "Stand upright.", "gone.md, which is not there", "box: 2.00 m high", "height 4.00 m, they 2.00 m" }) Assert.Contains(said, answer.Text);
+        foreach (var other in new[] { "not this", "nor this" }) Assert.DoesNotContain(other, answer.Text);
+        Assert.Single(answer.Pictures);
+        Assert.Single(Brief("boxes").Pictures);
+        Assert.Contains("boxes", Brief("no_such").Text);
+    }
+}

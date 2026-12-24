@@ -1,0 +1,128 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  brief: what an agent has to know before it makes or changes something, in the one call it starts
+//  with. art.cfg says where the game's own words stand:
+//
+//      [brief]
+//      all = docs/art.md#Rules                        for whatever is made: sections of files, commas between
+//      characters = docs/people.md#Look, docs/said.md    for a kind of [approved]
+//
+//  A section goes from its heading to the next of its level; without # the whole file.
+//
+
+using System.Text;
+using NoZ.Editor.Graphics3D;
+
+namespace NoZ.Art;
+
+public static class Brief
+{
+    public static readonly Call Call = new("brief",
+        "Before you make or change something: the game's rules for its kind, the approved ones it has to stand beside with their sizes, triangles and colours, what was said of it and changed on it before, and a picture of them at one scale. Without a name: the kinds there are.",
+        [
+            new("what", ParamKind.Text, "a kind (characters), or a mesh by name, there or not yet", Main: true),
+            new("beside", ParamKind.List, "other approved ones than its kind's, by name"),
+            new("size", ParamKind.Number, "a cell's height in pixels"),
+            new("light", ParamKind.Text, "a level whose light the picture is in"),
+            new("out", ParamKind.Text, "the .png to write"),
+        ], Run);
+
+    private const int MostLines = 150, MostShown = 5;
+
+    private static Answer Run(Studio studio, Args args)
+    {
+        var game = studio.Game;
+        var kinds = Approved.Kinds(game);
+        var what = args.Text("what") ?? "";
+        if (what.Length == 0)
+            return new Answer { Text = kinds.Count == 0 ? "this game names no approved ones yet: art.cfg, [approved], a line a kind: `characters = zebra, lion`"
+                : string.Join("\n", kinds.Select(k => $"{k.Key}: {string.Join(", ", k.Value)}")) + "\n`brief <kind or mesh>` has the rules, sizes and colours" };
+
+        string? file = null;
+        if (!kinds.ContainsKey(what))
+            try { file = game.Mesh(what, args.From); }
+            catch (ArtException) when (args.Has("beside")) { }
+            catch (ArtException e) { throw new ArtException($"{e.Message}. For something new name its kind: {(kinds.Count > 0 ? string.Join(", ", kinds.Keys) : "none in art.cfg [approved] yet")}, or beside=<approved ones>"); }
+        var names = args.List("beside") is { Length: > 0 } beside ? beside : kinds.TryGetValue(what, out var of) ? of : Approved.For(studio, file!, []);
+        var kind = kinds.ContainsKey(what) ? what : kinds.FirstOrDefault(k => k.Value.Any(n => names.Contains(n, StringComparer.OrdinalIgnoreCase))).Key;
+        var text = new StringBuilder();
+
+        // ---- the game's words ----
+        var left = MostLines;
+        foreach (var key in new[] { "all", kind }.Where(k => k != null).Distinct())
+            foreach (var section in game.Art.GetString("brief", key!, "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                left -= Words(game, section, text, left);
+        if (left == MostLines) text.Append("The game's rules are not named: art.cfg, [brief], `all = docs/art.md#Rules` and a line a kind.\n\n");
+
+        // ---- the approved ----
+        var approved = names.Select(n => studio.Model(n, args.From)).ToArray();
+        if (approved.Length > 0)
+        {
+            var measures = approved.Select(Measures.Of).ToArray();
+            text.Append($"## Approved{(kind != null ? $" {kind}" : "")}: it has to look made by the same hand\n");
+            for (var i = 0; i < approved.Length; i++) text.Append($"- {Line(approved[i].Name, measures[i])}\n");
+            text.Append($"Gradients of palette {approved[0].Source.Palette} they use, share of their surface: {Shares(measures)}\n");
+        }
+        else text.Append("No approved ones are named for this kind: art.cfg, [approved].\n");
+
+        // ---- itself ----
+        Model? own = null;
+        if (file != null)
+        {
+            own = studio.Model(what, args.From);
+            var measure = Measures.Of(own);
+            text.Append($"\n## {own.Name} as it is now\n- {Line(own.Name, measure)}\n");
+            if (Approved.Unlike(measure, [.. approved.Select(Measures.Of)]) is { Count: > 0 } unlike) text.Append($"- unlike them: {string.Join("; ", unlike)}\n");
+            var (code, log, _) = Studio.Git(Path.GetDirectoryName(file)!, "log", "-6", "--date=short", "--format=%h %ad %s", "--", Path.GetFileName(file));
+            if (code == 0 && log.Trim().Length > 0) text.Append($"- changed before: {string.Join("; ", log.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))}\n");
+        }
+        text.Append($"\nThen: `edit`{(own == null ? " a copy of the nearest approved one" : "")}, `look` it beside {(names.Length > 0 ? string.Join(' ', names.Take(3)) : "its neighbours")}, `check` it, and show it.");
+
+        var answer = new Answer { Text = text.ToString() };
+        Model[] shown = [.. approved.Take(MostShown), .. own != null ? new[] { own } : []];
+        if (shown.Length == 0) return answer;
+        var stage = new Stage
+        {
+            Lanes = [.. shown.Select(m => Stage.LaneOf(m, m == own ? m.Name + " now" : m.Name, new Args([], args.From), null))],
+            Views = Stage.ViewsOf(args, shown.Length > 1 ? ["front34"] : ["front34", "back34"]), Apart = true, Height = Stage.HeightOf(args, 620),
+        };
+        answer.Pictures.Add(studio.Sheet(stage.Rows(), $"brief_{(own?.Name ?? kind ?? "approved")}", args));
+        return answer;
+    }
+
+    private static string Line(string name, Measures m) =>
+        FormattableString.Invariant($"{name}: {m.Height:0.00} m high, {m.Triangles} triangles, a middling edge {m.Edge * 100f:0.#} cm, {m.Smooth * 100f:0} % shaded smooth, {m.Colours.Count} colours: {string.Join(", ", m.Colours.OrderByDescending(c => c.Value).Take(4).Select(c => FormattableString.Invariant($"{c.Key} {c.Value * 100f:0} %")))}");
+
+    private static string Shares(Measures[] them)
+    {
+        var all = them.SelectMany(m => m.Colours).GroupBy(c => c.Key).Select(g => (g.Key, Share: g.Sum(c => c.Value) / them.Length, In: g.Count())).OrderByDescending(g => g.Share).ToArray();
+        return Look.Few([.. all.Select(g => FormattableString.Invariant($"{g.Key} {(g.Share < 0.005f ? "<1" : $"{g.Share * 100f:0}")} %{(them.Length > 1 ? $" in {g.In}" : "")}"))], 24);
+    }
+
+    // A section of a text file. Answers with how many lines it took.
+    private static int Words(Game game, string where, StringBuilder text, int most)
+    {
+        var hash = where.IndexOf('#');
+        var name = hash < 0 ? where : where[..hash];
+        var path = Path.Combine(game.Root, name);
+        if (!File.Exists(path)) { text.Append($"art.cfg [brief] names {name}, which is not there\n\n"); return 1; }
+        var lines = File.ReadAllLines(path);
+        var (from, to) = (0, lines.Length);
+        if (hash >= 0)
+        {
+            var heading = where[(hash + 1)..].Trim();
+            from = Array.FindIndex(lines, l => l.StartsWith('#') && l.TrimStart('#').Trim().Equals(heading, StringComparison.OrdinalIgnoreCase));
+            if (from < 0) { text.Append($"art.cfg [brief] names {where}, but {name} has no heading `{heading}`\n\n"); return 1; }
+            var level = lines[from].TakeWhile(c => c == '#').Count();
+            var next = Array.FindIndex(lines, from + 1, l => l.StartsWith('#') && l.TakeWhile(c => c == '#').Count() <= level);
+            if (next >= 0) to = next;
+        }
+        while (to > from && lines[to - 1].Trim().Length == 0) to--;
+        var shown = Math.Clamp(most, 0, to - from);
+        for (var i = from; i < from + shown; i++) text.Append(lines[i]).Append('\n');
+        if (shown < to - from) text.Append($"... the rest is in {name}, from line {from + shown + 1}\n");
+        text.Append('\n');
+        return shown;
+    }
+}

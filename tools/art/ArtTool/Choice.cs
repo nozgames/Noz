@@ -51,16 +51,8 @@ public sealed class Choice
             var value = term[(colon + 1)..];
             Func<int, bool>? fits = null;
             if (term.Equals("all", StringComparison.OrdinalIgnoreCase)) fits = _ => true;
-            else if (kind == "" && Regex.Match(term, "^([xyz])(<=|>=|<|>)(-?[0-9.]+)$") is { Success: true } plane) fits = Plane(plane, middles);
-            else if (kind == "near") fits = Near(Numbers(term, value, 3, 4), middles);
-            else if (kind == "box")
-            {
-                var n = Numbers(term, value, 6, 6);
-                var a = new Vector3(n[0], n[1], n[2]);
-                var b = new Vector3(n[3], n[4], n[5]);
-                var (min, max) = (Vector3.Min(a, b), Vector3.Max(a, b));
-                fits = f => Vector3.Clamp(middles[f], min, max) == middles[f];
-            }
+            else if (kind == "vertices") throw new ArtException($"`{term}`: vertices are for an edit's move, rotate, scale and weld; here faces are named");
+            else if (IsPlace(term)) fits = PlaceOf(term, middles);
             else if (kind == "facing")
             {
                 if (!Directions.TryGetValue(value, out var direction)) throw new ArtException($"`{term}`: a face faces {string.Join(", ", Directions.Keys)}");
@@ -85,6 +77,23 @@ public sealed class Choice
         }
         if (onlyProps) Array.Clear(Faces);
         else if (Count == 0) throw new ArtException($"no face fits `{text}`");
+    }
+
+    private static Match AsPlane(string term) => Regex.Match(term, "^([xyz])(<=|>=|<|>)(-?[0-9.]+)$");
+
+    // Whether a term says where, and which of these places it means: faces' middles, or vertices.
+    public static bool IsPlace(string term) => AsPlane(term).Success || new[] { "near:", "box:", "vertices:" }.Any(k => term.StartsWith(k, StringComparison.OrdinalIgnoreCase));
+
+    public static Func<int, bool> PlaceOf(string term, IReadOnlyList<Vector3> places)
+    {
+        if (AsPlane(term) is { Success: true } plane) return Plane(plane, places);
+        var value = term[(term.IndexOf(':') + 1)..];
+        if (term.StartsWith("near:", StringComparison.OrdinalIgnoreCase)) return Near(Numbers(term, value, 3, 4), places);
+        if (term.StartsWith("vertices:", StringComparison.OrdinalIgnoreCase)) return Listed(term, value);
+        var n = Numbers(term, value, 6, 6);
+        var (a, b) = (new Vector3(n[0], n[1], n[2]), new Vector3(n[3], n[4], n[5]));
+        var (min, max) = (Vector3.Min(a, b), Vector3.Max(a, b));
+        return i => Vector3.Clamp(places[i], min, max) == places[i];
     }
 
     public static Vector3 Middle(MeshFile mesh, MeshFace face)
@@ -121,7 +130,7 @@ public sealed class Choice
         return numbers;
     }
 
-    private static Func<int, bool> Plane(Match match, Vector3[] middles)
+    private static Func<int, bool> Plane(Match match, IReadOnlyList<Vector3> middles)
     {
         var axis = match.Groups[1].Value[0] - 'x';
         Text.Number(match.Groups[3].Value, out var at);
@@ -134,11 +143,11 @@ public sealed class Choice
         };
     }
 
-    private static Func<int, bool> Near(float[] n, Vector3[] middles)
+    private static Func<int, bool> Near(float[] n, IReadOnlyList<Vector3> middles)
     {
         var at = new Vector3(n[0], n[1], n[2]);
         if (n.Length == 4) return f => Vector3.Distance(middles[f], at) <= n[3];
-        var nearest = Enumerable.Range(0, middles.Length).MinBy(f => Vector3.DistanceSquared(middles[f], at));
+        var nearest = Enumerable.Range(0, middles.Count).MinBy(f => Vector3.DistanceSquared(middles[f], at));
         return f => f == nearest;
     }
 

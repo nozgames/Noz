@@ -90,7 +90,7 @@ public static class Check
         return Faults.Poses(model, Math.Clamp((int)(args.Number("poses") ?? (several ? 0 : 8)), 0, 60));
     }
 
-    private static bool Same(Finding old, Finding now) =>
+    public static bool Same(Finding old, Finding now) =>
         old.What == now.What && old.Clip.Length > 0 == now.Clip.Length > 0 && Vector3.Distance(old.At, now.At) <= MathF.Max(0.03f, MathF.Sqrt(old.Area)) && now.Area <= old.Area * 1.5f + 1e-4f;
 
     public static string Describe(Model model, Finding f)

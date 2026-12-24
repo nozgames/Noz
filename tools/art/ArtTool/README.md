@@ -1,7 +1,7 @@
 # ArtTool
 
 A headless editor for agents: it draws a game's `.mesh` files with the engine and the game's own shaders, palettes and light, from the
-sources as they are. No editor is opened and nothing is imported. Windows only (the D3D12 driver).
+sources as they are, checks them, and changes them by steps. No editor is opened, and nothing is imported until `import`. Windows only (the D3D12 driver).
 
 ```
 src\noz\tools\art\art.cmd guide                 which call to use when: agents read this first (GUIDE.md)
@@ -27,6 +27,13 @@ level = harbour             the level whose light pictures are taken in (default
 gloss = 1                   what the game sets Shapes3D.Gloss to
 rim = 1                     ... and Shapes3D.Rim for its characters
 
+[brief]                     what `brief` tells before a work begins: sections of the game's own texts
+all = docs/art.md#Rules
+characters = docs/people.md#Look, docs/said.md
+
+[import]
+run = import.cmd            the game's own importer (default: import.cmd where there is one, else the engine's)
+
 [approved]                  the finished ones a new one has to fit beside, a line a kind
 characters = zebra, lion
 ```
@@ -40,4 +47,6 @@ The rest is `editor.cfg`'s: `[source]`, `[mesh] flat_normals`, `[look] model_neu
 - `Stage.cs` every sheet is lanes (meshes or versions) at some moments (rest, a clip's frames) from some views. `Picture.cs` takes the
   pictures, `Sheet.cs` puts them together. `Choice.cs` names faces by words. `Difference.cs` says what changed.
 - `Faults.cs` what is broken in a mesh, `Approved.cs` what is unlike the approved ones.
-- `Look.cs`, `Check.cs`, `Compare.cs` the calls; `Calls.cs` lists them; a new one is an entry there, for the command line, MCP and the help at once.
+- `Steps.cs` what an edit can do, `Drafts.cs` what is not saved yet: under `.noz/art/drafts`, put together with what others wrote
+  (`MeshMerge`) before it goes into the file.
+- `Brief.cs`, `Look.cs`, `Check.cs`, `Compare.cs`, `Edit.cs` (with save and import) the calls; `Calls.cs` lists them; a new one is an entry there, for the command line, MCP and the help at once.

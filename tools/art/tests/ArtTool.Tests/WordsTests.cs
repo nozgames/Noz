@@ -118,6 +118,6 @@ public sealed class WordsTests
     [Fact]
     public void Every_call_is_in_the_guide()
     {
-        foreach (var call in Calls.All.Where(c => c.Name != "guide")) Assert.Contains($"`{call.Name} ", Calls.Guide);
+        foreach (var call in Calls.All.Where(c => c.Name != "guide")) Assert.True(Calls.Guide.Contains($"`{call.Name} ") || Calls.Guide.Contains($"`{call.Name}`"), call.Name);
     }
 }

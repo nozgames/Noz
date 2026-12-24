@@ -1,7 +1,16 @@
-# art: this game's meshes, seen and checked without an editor
+# art: this game's meshes, seen, checked and changed without an editor
 
 It draws a `.mesh` as the game does, from the file as it is now. Nothing has to be built or imported to see a change. Names are asset
-names or files; `name@HEAD~3` is the mesh as git has it there.
+names or files; `name@HEAD~3` is the mesh as git has it there, `name@file` as it is on disk. The user may work on the same mesh in the
+editor at any time: nothing of theirs is lost.
+
+## The way of a job
+
+1. `brief zebra`, or `brief animals` for something new: the rules, the approved neighbours, their sizes and colours. Before anything else.
+2. `edit zebra do=...`: several steps in one call; it answers with what changed, what that broke, and a picture before and after.
+3. `look zebra lion giraffe`: beside its approved neighbours, at one scale. Then close, from below and in a clip.
+4. `check zebra since=HEAD`: what you broke. Then `save zebra`.
+5. `import` once, when all of the work is done: only then the game has it.
 
 ## Which call
 
@@ -11,14 +20,26 @@ names or files; `name@HEAD~3` is the mesh as git has it there.
 - does it belong with the others: `look zebra lion giraffe`: one scale, one ground
 - the form without its colours: add `clay=true`
 - what did I, or somebody else, change: `compare zebra` (since the last commit), `compare zebra with=HEAD~3`, `with=<hash>`,
-  `with=other_mesh`
+  `with=other_mesh`, `with=file` (your draft against what is saved); a change in motion: `compare zebra clip=run`
 - is anything broken: `check zebra`, with pictures `picture=true`, only your own doing `since=HEAD`, all of a kind `check horse_*`;
   parts of one thing cover each other: `check cart with=horse,wheel`, and are seen together with `look cart horse together=true`
-- a change in motion: `compare zebra clip=run`: both versions in step
+- take it back: `edit zebra undo=1`, everything not saved `edit zebra undo=all`
 
-`close` and `mark` name faces: a part, a prop, a bone or a gradient by its name, `near:x,y,z,radius`, `box:x,y,z,x,y,z`, `x>0.1`,
-`facing:up`, `faces:12,30-41`; several with a space between them have to hold together. Places are the file's: metres, front +Z, its
-left +X, up +Y.
+## Naming faces
+
+In `close`, `mark` and an edit's steps: a part, a prop, a bone or a gradient by its name, `near:x,y,z,radius`, `box:x,y,z,x,y,z`,
+`x>0.1`, `facing:up`, `faces:12,30-41`; several with a space between them have to hold together. Places are the file's: metres, front
++Z, its left +X, up +Y. `check` and `compare` name places in these words. In an edit also `last` (what the step before left) and
+`points` (vertices by their own place: `move points y>1.9 by=0,0.02,0`).
+
+An edit takes also what is hidden inside: read what each step says it took, and look at the picture.
+
+    edit zebra do="extrude y>1.3 facing:up by=0.1" do="scale last by=0.7" do="colour last tone=+0.1"
+    edit zebra do="move points near:0.2,1.5,0,0.05 by=0.01,0,0 soft=0.08 both=on"
+    edit zebra do="cut all across=x at=0" do="mirror x>0 replace=on"          the right side from the left
+    edit zebra do="fill near:0.1,0.4,0.2,0.05"                                closes the hole these faces border
+
+A `.mesh` made or changed by a script of your own is as good: write the file, then `look` and `check` it.
 
 ## Before you show it to the user
 

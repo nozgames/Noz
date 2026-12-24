@@ -56,7 +56,7 @@ public static class Compare
         return changes.Length == 0 ? "" : $"\nit changed in:\n- {string.Join("\n- ", changes)}\nwith={changes[0].Split(' ')[0]}~1 shows the last of them";
     }
 
-    private static List<List<Cell>> Rows(Model before, Model after, Difference difference, Args args)
+    public static List<List<Cell>> Rows(Model before, Model after, Difference difference, Args args, string[]? views = null)
     {
         var frames = Stage.Frames(after, args, 6);
         var now = Stage.LaneOf(after, "after", args, frames);
@@ -72,7 +72,7 @@ public static class Compare
         var stage = new Stage
         {
             Lanes = [old, now], Clay = args.Flag("clay"), Height = Stage.HeightOf(args, 760),
-            Views = Stage.ViewsOf(args, film ? ["front34"] : after.Rigged ? ["front34", "front", "right", "back34"] : ["front34", "back34"]),
+            Views = Stage.ViewsOf(args, views ?? (film ? ["front34"] : after.Rigged ? ["front34", "front", "right", "back34"] : ["front34", "back34"])),
         };
         var share = difference.Changed.Count(c => c) / (float)Math.Max(difference.Changed.Length, 1);
         if (!film && share is > 0f and < 0.7f) Changes(stage, old, now, difference.Changed, close);

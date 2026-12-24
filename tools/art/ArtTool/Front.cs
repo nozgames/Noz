@@ -33,6 +33,7 @@ public static class Front
             switch (command)
             {
                 case "serve": return Server.Run(root);
+                case "import-now": return Edit.ImportNow(root);
                 case "mcp": return Mcp.Run(root, from);
                 case "stop": Console.WriteLine(Ask(root, Request("stop", [], from), start: false) == null ? "it was not running" : "stopped"); return 0;
             }

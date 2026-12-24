@@ -1,0 +1,189 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  edit, save, import: the mesh changed by steps (Steps) as a draft (Drafts) that every other call
+//  shows, written to its file when it is right, and imported once when all is done.
+//
+
+using System.Diagnostics;
+using System.Text;
+using NoZ.Editor;
+using NoZ.Editor.Graphics3D;
+
+namespace NoZ.Art;
+
+public static class Edit
+{
+    public static readonly Call Call = new("edit",
+        "Changes a mesh by steps, all or none, and answers with what changed, what that broke and a picture before and after. It is a draft until `save` (or save=true): look, check and compare show the draft, the file and the game don't have it. "
+        + "Steps: move <what> by=x,y,z|by=n (outward)|to=x,y,z [soft=radius]; rotate <what> by=degrees x,y,z [about=x,y,z]; scale <what> by=n|x,y,z [about=]; extrude <faces> by=n; colour <faces> gradient=name tone=0..1 (+0.1 is lighter); delete, flip, fill <faces> (fill closes the hole they border); "
+        + "cut <faces> across=x at=0.1; mirror <faces> [across=x] [replace=on]; weld <what> [within=0.0005]; shade <faces> smooth=on|off|angle; sharp <faces> (marks their rim), soften <faces>; part <faces> to=name; add <corner> <corner> <corner>.. [gradient= tone= part=] (x,y,z or v12, against the clock from its front); set island_normals=1 smooth_angle=30 shading=own. "
+        + "<what> is as in look's `close`; `points` before places picks vertices; `last` is what the step before left; both=on also does the other side of x=0.",
+        [
+            new("mesh", ParamKind.Text, "the mesh, by name or file", Main: true, Needed: true),
+            new("do", ParamKind.List, "the steps in their order, one a string: \"extrude lid by=0.02\", \"scale last by=0.9\""),
+            new("undo", ParamKind.Text, "before the steps, take back this many edit calls (1), or `all`"),
+            new("save", ParamKind.Flag, "write it to its file at once"),
+            new("picture", ParamKind.Flag, "false: words only"),
+            new("view", ParamKind.List, "of the picture, as in look"),
+            new("close", ParamKind.Text, "of the picture, as in look"),
+            new("size", ParamKind.Number, "a cell's height in pixels"),
+            new("light", ParamKind.Text, "a level whose light the picture is in"),
+            new("out", ParamKind.Text, "the .png to write"),
+        ], Run);
+
+    public static readonly Call SaveCall = new("save",
+        "Writes drafts to their .mesh files. What the user or another program wrote there meanwhile is kept and put together with it; when that can't be done nothing is written and it says why. The game sees it after `import`.",
+        [
+            new("mesh", ParamKind.List, "which, by name or file (default: every draft)", Main: true),
+            new("import", ParamKind.Flag, "import afterwards"),
+        ], Save);
+
+    public static readonly Call ImportCall = new("import",
+        "Imports the game's changed sources, once, when all the work is done: until then the game doesn't have it. Says what was imported and every warning and error about it.",
+        [], Import);
+
+    private static Answer Run(Studio studio, Args args)
+    {
+        var (path, revision) = studio.Split(args.Text("mesh")!, args.From);
+        if (revision != null) throw new ArtException("edit changes the mesh as it is now: leave @ away. `compare` shows what a revision had");
+        var name = Path.GetFileNameWithoutExtension(path);
+        var draft = studio.Drafts.Of(path);
+        var steps = args.List("do");
+        var undo = args.Text("undo") ?? "";
+        var text = new StringBuilder();
+        if (undo.Length > 0)
+        {
+            if (undo != "all" && !(int.TryParse(undo, out var n) && n > 0)) throw new ArtException($"undo: `{undo}` is a number of calls or `all`");
+            var was = draft.Last >= 0 ? draft.Now : null;
+            // `all` leaves the file's own text, whatever became of it.
+            var undone = undo == "all" ? draft.Unsaved != null ? -1 : 0 : draft.Undo(int.Parse(undo));
+            if (undone == -1) draft.Drop();
+            if (undone == 0) throw new ArtException($"{name}: nothing to undo");
+            text.Append(undone < 0 ? $"{name} is as its file has it\n" : $"{name}: {undone} call{(undone > 1 ? "s" : "")} taken back\n");
+            if (steps.Length == 0)
+            {
+                var back = studio.Model(path, args.From);
+                return Told(studio, args, text, was == null ? back : studio.Made(path, was), back, draft);
+            }
+        }
+        if (steps.Length == 0) throw new ArtException("edit needs `do`: one or more steps, as do=\"colour jacket tone=+0.1\"");
+
+        var clashes = draft.Follow();
+        foreach (var clash in clashes) text.Append($"both you and somebody else changed {clash}: yours is kept\n");
+        studio.Game.Use();
+        var before = studio.Made(path, draft.Now);
+        MeshFile own;
+        try { own = MeshFile.Parse(draft.Now, path); }
+        catch (Exception e) when (e is KdlException or InvalidDataException) { throw new ArtException(e.Message); }
+        if (own.FaceCount == 0 && own.Parent != null)
+            throw new ArtException($"{name} has no surface of its own, it is that of {Path.GetFileNameWithoutExtension(own.Parent)}{(own.IsKit ? " and its items " + string.Join(", ", own.ItemPaths.Select(Path.GetFileNameWithoutExtension)) : "")}: edit there");
+
+        var work = new Steps(own, studio.Game.Palette(before.Source.Palette));
+        for (var i = 0; i < steps.Length; i++)
+            try { work.Do(steps[i]); }
+            catch (ArtException e) { throw new ArtException($"step {i + 1}: {e.Message}{(steps.Length > 1 ? "\nNone of the steps is done." : "")}"); }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException) { throw new ArtException($"step {i + 1} `{steps[i]}`: {e.Message}{(steps.Length > 1 ? "\nNone of the steps is done." : "")}"); }
+        var after = work.Mesh.Write();
+        var made = studio.Made(path, after);
+        draft.Push(after);
+        text.Append($"{name}: {string.Join("; ", work.Said)}\n");
+        return Told(studio, args, text, before, made, draft);
+    }
+
+    // What came of it: the difference, what is newly broken, whether it is saved, the picture.
+    private static Answer Told(Studio studio, Args args, StringBuilder text, Model before, Model after, Draft draft)
+    {
+        var difference = new Difference(before.Source, after.Source);
+        foreach (var line in difference.Lines) text.Append($"- {line}\n");
+        if (!difference.Any) text.Append("- nothing is different\n");
+        if (difference.Changed.Any(c => c) && !Faults.Seen(after, difference.Changed)) text.Append("! what changed is inside, out of sight: were these the faces you meant?\n");
+        var old = Faults.Find(before, [], []);
+        var broken = Faults.Find(after, [], []).Where(f => f.Fault && !old.Exists(o => Check.Same(o, f))).ToArray();
+        for (var i = 0; i < Math.Min(broken.Length, 4); i++) text.Append($"newly broken: {Check.Describe(after, broken[i])}\n");
+        if (broken.Length > 4) text.Append($"and {broken.Length - 4} more: check {after.Name}\n");
+
+        if (args.Flag("save")) text.Append(SaveOne(studio, draft));
+        else text.Append(draft.Unsaved != null ? $"a draft, not in its file yet: save {after.Name}" : "as its file has it");
+        var answer = new Answer { Text = text.ToString().TrimEnd() };
+        if (difference.Any && (!args.Has("picture") || args.Flag("picture")))
+            answer.Pictures.Add(studio.Sheet(Compare.Rows(before, after, difference, args, ["front34"]), $"{after.Name}_edit", args));
+        return answer;
+    }
+
+    private static string SaveOne(Studio studio, Draft draft)
+    {
+        var name = Path.GetFileNameWithoutExtension(draft.Path);
+        var clashes = draft.Follow();
+        if (draft.Unsaved == null) return $"{name}: nothing to save\n";
+        draft.Save();
+        studio.Drafts.Saved(draft.Path);
+        return $"{name} saved to {studio.Game.Short(draft.Path)}{(clashes.Count > 0 ? $"; somebody else changed the same, yours is kept: {string.Join(", ", clashes)}" : "")}\n";
+    }
+
+    private static Answer Save(Studio studio, Args args)
+    {
+        var names = args.List("mesh");
+        var drafts = names.Length > 0 ? [.. names.Select(n => studio.Drafts.Of(studio.Game.Mesh(n, args.From)))] : studio.Drafts.Unsaved().ToArray();
+        if (drafts.Length == 0 && args.Flag("import")) return Import(studio, args);
+        if (drafts.Length == 0) return new Answer { Text = "nothing to save" + Waiting(studio) };
+        var text = new StringBuilder();
+        var failed = false;
+        foreach (var draft in drafts)
+            try { text.Append(draft.Last < 0 ? $"{Path.GetFileNameWithoutExtension(draft.Path)}: nothing to save\n" : SaveOne(studio, draft)); }
+            catch (ArtException e) { text.Append(e.Message).Append('\n'); failed = true; }
+        if (args.Flag("import") && !failed) return new Answer { Text = text + Import(studio, args).Text };
+        return new Answer { Text = text.ToString().TrimEnd() + Waiting(studio), Failed = failed };
+    }
+
+    private static string Waiting(Studio studio) =>
+        studio.Drafts.NotImported is { Length: > 0 } waiting ? $"\nnot imported yet, so not in the game: {Look.Few([.. waiting.Select(f => Path.GetFileNameWithoutExtension(f)!)])} (`import` when all is done)" : "";
+
+    // ---- import ----
+
+    // By the game's own importer, which knows the game's own kinds of assets: art.cfg [import] run, else
+    // its import.cmd; without either the engine's importer in a process of its own.
+    private static Answer Import(Studio studio, Args args)
+    {
+        var game = studio.Game;
+        var waiting = studio.Drafts.NotImported;
+        var run = game.Art.GetString("import", "run", File.Exists(Path.Combine(game.Root, "import.cmd")) ? "import.cmd" : "");
+        // By its full path: a shell may be told not to look in its own folder.
+        var space = run.IndexOf(' ');
+        var program = Path.Combine(game.Root, space < 0 ? run : run[..space]);
+        if (run.Length > 0 && File.Exists(program)) run = $"\"{program}\"" + (space < 0 ? "" : run[space..]);
+        var start = run.Length > 0
+            ? new ProcessStartInfo("cmd.exe") { Arguments = $"/d /c \"{run}\"" }
+            : new ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { "import-now" } };
+        start.WorkingDirectory = game.Root;
+        (start.UseShellExecute, start.CreateNoWindow) = (false, true);
+        (start.RedirectStandardInput, start.RedirectStandardOutput, start.RedirectStandardError) = (true, true, true);
+        var clock = Stopwatch.StartNew();
+        using var process = Process.Start(start) ?? throw new ArtException("the importer does not start");
+        process.StandardInput.Close();
+        var error = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEnd() + "\n" + error.Result;
+        process.WaitForExit();
+        var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var ends = lines.LastOrDefault(l => l.Contains("Imported:", StringComparison.Ordinal) || l.Contains("Up to date", StringComparison.Ordinal));
+        var wrong = lines.Where(l => l.Contains("error", StringComparison.OrdinalIgnoreCase) || l.Contains("[warn", StringComparison.OrdinalIgnoreCase) || l.Contains("warning", StringComparison.OrdinalIgnoreCase))
+            .Where(l => !l.Contains("0 Warning(s)", StringComparison.Ordinal) && !l.Contains("0 Error(s)", StringComparison.Ordinal)).Distinct().ToArray();
+        var text = new StringBuilder(process.ExitCode == 0 ? FormattableString.Invariant($"imported in {clock.Elapsed.TotalSeconds:0.#} s: {ends ?? "done"}\n") : $"the import failed (exit code {process.ExitCode}): {ends ?? lines.LastOrDefault() ?? "it said nothing"}\n");
+        // What concerns the meshes of this work first, and only a few of the rest.
+        var names = waiting.Select(f => Path.GetFileNameWithoutExtension(f)!).ToArray();
+        foreach (var line in wrong.OrderByDescending(l => names.Any(n => l.Contains(n, StringComparison.OrdinalIgnoreCase))).Take(8)) text.Append(line).Append('\n');
+        if (wrong.Length > 8) text.Append($"and {wrong.Length - 8} more\n");
+        if (process.ExitCode == 0) studio.Drafts.Imported(waiting);
+        var drafts = studio.Drafts.Unsaved().Select(d => Path.GetFileNameWithoutExtension(d.Path)).ToArray();
+        if (drafts.Length > 0) text.Append($"not in it, only drafts so far: {string.Join(", ", drafts)} (`save`)\n");
+        return new Answer { Text = text.ToString().TrimEnd(), Failed = process.ExitCode != 0 };
+    }
+
+    // `art import-now`: the engine's importer on the game of this folder, in this process.
+    public static int ImportNow(string root)
+    {
+        var config = new EditorConfig(PropertySet.LoadFile(Path.Combine(root, "editor.cfg")) ?? new PropertySet());
+        Log.Listener = (level, message) => Console.WriteLine(level is LogLevel.Error or LogLevel.Warning ? $"[{level.ToString().ToLowerInvariant()}] {message}" : message);
+        return ProjectImport.Run(root, config, Graphics3DImport.RegisterDocumentTypes, new ImportOptions()) == ProjectImport.Outcome.ImportedWithFailures ? 1 : 0;
+    }
+}
