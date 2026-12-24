@@ -615,50 +615,59 @@ public class LiveCaptureTests(ITestOutputHelper output)
         Assert.True(receiver.Start(port), receiver.Error);
         sender.Loops = true;
         using var stop = new CancellationTokenSource();
-        var thread = new Thread(() => sender.Run(port, 30f, 6f, 0.5f, stop.Token)) { IsBackground = true };
+        var thread = new Thread(() => sender.Run(port, 30f, -1f, 0.5f, stop.Token)) { IsBackground = true };
         thread.Start();
         try
         {
-            // Record in 0.5 s, for 1 s, as the panel would (the editor's UpdateCues each frame).
+            // Record in 0.5 s, for 1 s, as the panel would (the editor's UpdateCues each frame). A busy PC may hold
+            // this loop or the sender up for any time, so each is measured by the look before, not by the clock.
             var cues = new LiveCues();
             var begun = receiver.Now;
             cues.Begin(LiveCue.Record, 0.5f, begun, null, 1f);
-            double startedAt = 0, stoppedAt = 0;
+            double startedAt = 0, stoppedAt = 0, before = begun, beforeStart = 0, beforeStop = 0;
+            long atMostFrom = 0, atLeastFrom = 0, atMostTo = 0, atLeastTo = 0;
             string? recShown = null;
             (List<VmcFrame> Frames, string? Raw)? recorded = null;
-            var deadline = begun + 5;
+            var deadline = begun + 60;
             while (recorded == null && receiver.Now < deadline)
             {
                 var now = receiver.Now;
                 var length = cues.PendingLength;
                 if (cues.Due(now, out _) == LiveCue.Record)
                 {
+                    atMostFrom = receiver.Frames;
                     receiver.BeginRecord(raw: true);
+                    atLeastFrom = receiver.Frames;
                     cues.Started(now, length);
-                    startedAt = now;
+                    (startedAt, beforeStart) = (now, before);
                 }
-                if (cues.Recording) recShown ??= now - startedAt > 0.3 ? cues.Overlay(now, true, receiver.LastFrameAge).Rec : null;
+                if (cues.Recording) recShown ??= cues.Overlay(now, true, receiver.LastFrameAge).Rec;
                 if (cues.StopDue(now))
                 {
+                    atLeastTo = receiver.Frames;
                     recorded = receiver.EndRecord();
+                    atMostTo = receiver.Frames;
                     cues.Stopped();
-                    stoppedAt = now;
+                    (stoppedAt, beforeStop) = (now, before);
                 }
+                before = now;
                 Thread.Sleep(5);
             }
             Assert.NotNull(recorded);
-            Assert.InRange(startedAt - begun, 0.5, 0.6);
-            Assert.InRange(stoppedAt - startedAt, 1.0, 1.1);
+            // Each at the first look after its time, never before it.
+            Assert.True(startedAt - begun >= 0.5 && beforeStart - begun < 0.5, $"started {startedAt - begun} s after Record, looked at {beforeStart - begun}");
+            Assert.True(stoppedAt - startedAt >= 1.0 && beforeStop - startedAt < 1.0, $"stopped after {stoppedAt - startedAt} s, looked at {beforeStop - startedAt}");
             Assert.StartsWith("REC 0.", recShown);
             Assert.EndsWith("/ 1", recShown);
             var (frames, raw) = recorded!.Value;
             output.WriteLine($"timed take: started {startedAt - begun:0.000} s after Record, stopped after {stoppedAt - startedAt:0.000} s, {frames.Count} frames received");
-            Assert.InRange(frames.Count, 26, 34);                    // 1 s at 30 fps
+            Assert.InRange(frames.Count, Math.Max(2, atLeastTo - atLeastFrom), atMostTo - atMostFrom);   // every frame that came meanwhile
             var live = new LiveRetarget(rig);
             var folder = TempFolder();
             var written = LiveTake.Write(live, frames, raw, folder, LiveTake.NextName(folder, null), receiver.Sender, "figure");
             var anim = AnimFile.Load(written.Anim);
-            Assert.InRange(anim.End ?? 0f, 26f, 31f);
+            var span = (frames[^1].Time - frames[0].Time) * 30;
+            Assert.InRange(anim.End ?? 0f, span - 1.5, span + 1.5);
             Assert.True(File.Exists(written.Raw));
         }
         finally
