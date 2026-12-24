@@ -22,6 +22,7 @@ public sealed record Moment(string Label, List<Surface> Surfaces, Vector3[] Poin
     public Vector3 Shift;                               // how far the camera goes along with what travels
     public Path3D[] Paths = [];                         // drawn over the picture
     public bool Other;                                  // of another mesh than its lane: no faces of it are marked
+    public Func<VfxWorld3D>? Effect;                    // what plays, as it is at this moment (Shot.Effect)
     public Action<DrawView>? Also;                      // what more is drawn here: an effect as it is at this moment
 }
 
@@ -52,7 +53,7 @@ public sealed class Stage
         new("view", ParamKind.List, "front34, front, right, left, back, back34, top, below (aslant from under), bottom, or yaw/pitch in degrees as 40/10"),
         new("close", ParamKind.Text, "close on a part, a prop (face), a bone (Head) or a gradient by name, or near:x,y,z,r | box:x,y,z,x,y,z | x>0.1 | facing:up | faces:12,30-41; several words: all must hold"),
         new("clip", ParamKind.Text, "how it moves in this clip: one of its own by name, `lion:run` of another mesh, or a file (.anim, .fbx, .glb), put onto this one if need be; any of them with @revision"),
-        new("frame", ParamKind.List, "these frames of the clip (the .anim's own) in place of the moments chosen from it"),
+        new("frame", ParamKind.List, "these frames of the clip (the .anim's own), or milliseconds of the effect, in place of the moments chosen from it"),
         new("clay", ParamKind.Flag, "without colours: the form and its shading alone"),
         new("light", ParamKind.Text, "a level whose light it stands in (default: art.cfg [look] level)"),
         new("size", ParamKind.Number, "a cell's height in pixels (less when they are many)"),

@@ -36,9 +36,14 @@ public static class Timeline
             var high = High(course);
             var y = top + 2;
             Letters.Draw(image, 6, y + 2, Fit(FormattableString.Invariant($"{name}{(name.Length > 0 ? " " : "")}{course.Length:0.00} s"), Side - 6), Scale, Ink);
+            var free = 0;
             foreach (var time in shown)
             {
                 Letters.Fill(image, X(time), y + Line - 3, 1, high - Line, Faint);
+                // Close to the one before there is no room for its name: the line alone.
+                var half = Letters.Width(course.Call(time), Scale) / 2;
+                if (X(time) - half < free) continue;
+                free = X(time) + half + 6;
                 Text(image, X(time), y + 2, course.Call(time), Ink, width);
             }
             y += Line;

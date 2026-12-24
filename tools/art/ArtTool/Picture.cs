@@ -125,10 +125,26 @@ public sealed record Path3D(Vector3[] Points, Rgba32 Ink);
 // The pass a picture is drawn in, for what draws itself.
 public readonly record struct DrawView(Matrix4x4 View, Matrix4x4 Projection, Vector3 Eye);
 
+// A picture as a game takes it: its own camera, its own size, its level's sun and glow. Crop: the part
+// of the picture that is drawn, every pixel of it where and as it is in the whole.
+public sealed record GameView(Vector3 Eye, Vector3 Forward, float FieldOfView, int Width, int Height)
+{
+    public RectInt Crop = new(0, 0, Width, Height);
+    public GameView Of(RectInt crop, float scale) => this with
+    {
+        Width = (int)(Width * scale), Height = (int)(Height * scale), Crop = new RectInt((int)(crop.X * scale), (int)(crop.Y * scale), (int)(crop.Width * scale), (int)(crop.Height * scale)),
+    };
+}
+
 public sealed class Shot
 {
     public required IReadOnlyList<Surface> Surfaces;
-    public required Viewpoint From;
+    public Viewpoint From;
+    public GameView? Game;                              // seen so in place of From; Width and Height are its crop's
+    public Func<VfxWorld3D>? Effect;                    // drawn with what it plays, as it is by then
+    public int Painted;                                 // the first so many surfaces in the mark's colour, flat
+    public bool Raw;                                    // the answer is Pixels, as the game's own picture: not taken finer and halved
+    public byte[] Pixels = [];                          // RGBA8
     public int Width = 512, Height = 512;
     public bool[]? Marked;                              // faces drawn in the mark's colour
     public float Zoom = 1f;                             // closer without coming nearer: what is before a place stays there
@@ -137,6 +153,7 @@ public sealed class Shot
     public Path3D[] Paths = [];
     public Action<DrawView>? Also;                      // drawn after the surfaces, in the same pass
     public Image<Rgba32>? Image;                        // the answer
+    internal Task<byte[]>? Glow;                        // of the whole picture, to be added to a part of it
 }
 
 public sealed class Photographer(Host host, Game game)
@@ -150,11 +167,23 @@ public sealed class Photographer(Host host, Game game)
     // Each shot's picture, all in one frame (a few where they are many).
     public void Take(IReadOnlyList<Shot> shots, string? level = null)
     {
+        try { TakeAll(shots, level); }
+        finally
+        {
+            foreach (var mesh in _meshes.Values) host.Retire(mesh);
+            _meshes.Clear();
+        }
+    }
+
+    private void TakeAll(IReadOnlyList<Shot> shots, string? level)
+    {
         var light = game.Light(level);
         light.Enabled = true;
-        for (var from = 0; from < shots.Count; from += 8)
+        // A frame has room for 64 passes, a glow takes nine of a picture's ten.
+        var many = shots.Any(s => s.Game != null) && light.Glow > 0f ? 6 : 8;
+        for (var from = 0; from < shots.Count; from += many)
         {
-            var some = shots.Skip(from).Take(8).ToArray();
+            var some = shots.Skip(from).Take(many).ToArray();
             var reads = new Task<byte[]>[some.Length];
             host.Frame(() =>
             {
@@ -162,7 +191,9 @@ public sealed class Photographer(Host host, Game game)
             });
             Parallel.For(0, some.Length, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i =>
             {
+                if (some[i].Raw) { some[i].Pixels = reads[i].Result; return; }
                 some[i].Image = Halve(reads[i].Result, some[i].Width, some[i].Height);
+                if (some[i].Glow is { } glow) Add(some[i], glow.Result);
                 foreach (var path in some[i].Paths) Trace(some[i], path);
             });
         }
@@ -170,6 +201,7 @@ public sealed class Photographer(Host host, Game game)
 
     private Task<byte[]> Draw(Shot shot, LevelEnvironment light)
     {
+        if (shot.Game is { } seen) return Draw(shot, seen, light);
         if (shot.Width is < 8 or > MaxSide || shot.Height is < 8 or > MaxSide) throw new ArtException($"a picture is 8 to {MaxSide} pixels a side, not {shot.Width} x {shot.Height}");
         var camera = shot.From;
         camera.Axes(out var right, out var up);
@@ -200,8 +232,7 @@ public sealed class Photographer(Host host, Game game)
         constants.Ssao.X = 0f;
         constants.Shadow = Vector4.Zero;
 
-        var target = RenderTexture.Create(shot.Width * Finer, shot.Height * Finer, sampleCount: Samples, format: TextureFormat.RGBA8, name: "art", depth: true);
-        host.Retire(target);
+        var target = host.Target(shot.Width * Finer, shot.Height * Finer, Samples, depth: true);
         Graphics.BeginPass(target, Paper);
         try
         {
@@ -232,6 +263,97 @@ public sealed class Photographer(Host host, Game game)
         return Graphics.ReadRenderTextureAsync(target);
     }
 
+    private Task<byte[]> Draw(Shot shot, GameView seen, LevelEnvironment light)
+    {
+        const float Near = 0.05f, Far = 400f;
+        var finer = shot.Raw ? 1 : Finer;
+        var view = Matrix4x4.CreateLookAt(seen.Eye, seen.Eye + seen.Forward, MathF.Abs(seen.Forward.Y) > 0.99f ? -Vector3.UnitZ : Vector3.UnitY);
+        var whole = Graphics3D.Perspective(seen.FieldOfView * (MathF.PI / 180f), seen.Width / (float)seen.Height, Near, Far);
+        var (w, h, crop) = ((float)seen.Width, (float)seen.Height, seen.Crop);
+        var cut = Matrix4x4.Identity;
+        (cut.M11, cut.M41) = (w / crop.Width, (w - 2f * crop.X) / crop.Width - 1f);
+        (cut.M22, cut.M42) = (h / crop.Height, 1f - (h - 2f * crop.Y) / crop.Height);
+        var projection = whole * cut;
+        Environment3D.Build(light, view, projection, seen.Eye, 0f, out var constants);
+        constants.Clusters.W = 0f;
+        constants.Ssao.X = 0f;
+        constants.Shadow = Vector4.Zero;
+        Environment3D.Set(light);                       // the glow asks it
+
+        var target = host.Target(shot.Width * finer, shot.Height * finer, Samples, depth: true);
+        Graphics.BeginPass(target, new Color(light.SkyHorizon.X, light.SkyHorizon.Y, light.SkyHorizon.Z, 1f));
+        var all = VfxView3D.From(view, whole);
+        try
+        {
+            Graphics.SetTransform(Matrix3x2.Identity);
+            Graphics.OverrideUniform(Environment3D.UniformName, constants);
+            Shapes3D.Lighting = Shapes3D.EnvironmentLighting();
+            Shapes3D.Gloss = game.Art.GetFloat("look", "gloss", 0f);
+            Shapes3D.Rim = game.Art.GetFloat("look", "rim", 1f);
+            Shapes3D.Begin(view * projection);
+            Glow3D.Begin();
+            for (var i = 0; i < shot.Surfaces.Count; i++)
+            {
+                if (i < shot.Painted) Shapes3D.Flash = Mark with { W = 1f };
+                Submit(shot.Surfaces[i], shot.Surfaces[i].Indices, host.Palette(shot.Surfaces[i].Texture));
+                Shapes3D.Flash = default;
+            }
+            Shapes3D.End();
+            if (shot.Effect?.Invoke() is { } world)
+            {
+                var near = all;
+                near.ViewProjection = view * projection;
+                world.Draw(near, host.Vfx);
+                Glow3D.ForegroundEffects(world, host.Vfx, all);
+            }
+        }
+        finally { Graphics.EndPass(); }
+        if (Glow3D.Recording)
+        {
+            Glow3D.Render(all);
+            var part = crop.Width != seen.Width || crop.Height != seen.Height;
+            if (part)
+            {
+                // It is spread over the whole picture: a small one of it, for Add.
+                var spread = host.Target(GlowWide, GlowHigh, 1, depth: false);
+                Graphics.BeginPass(spread, Color.Black);
+                Glow3D.Composite(1);
+                Graphics.EndPass();
+                shot.Glow = Graphics.ReadRenderTextureAsync(spread);
+            }
+            else
+            {
+                Graphics.ResumePass(target);
+                Glow3D.Composite(1);
+                Graphics.EndPass();
+            }
+        }
+        Environment3D.Clear();
+        return Graphics.ReadRenderTextureAsync(target);
+    }
+
+    private const int GlowWide = 480, GlowHigh = 270;
+
+    private static void Add(Shot shot, byte[] glow)
+    {
+        var (seen, crop) = (shot.Game!, shot.Game!.Crop);
+        shot.Image!.ProcessPixelRows(rows =>
+        {
+            for (var y = 0; y < shot.Height; y++)
+            {
+                var v = Math.Clamp((crop.Y + y + 0.5f) / seen.Height * GlowHigh - 0.5f, 0f, GlowHigh - 1.001f);
+                var row = rows.GetRowSpan(y);
+                for (var x = 0; x < shot.Width; x++)
+                {
+                    var u = Math.Clamp((crop.X + x + 0.5f) / seen.Width * GlowWide - 0.5f, 0f, GlowWide - 1.001f);
+                    var (i, fu, fv) = (((int)v * GlowWide + (int)u) * 4, u - (int)u, v - (int)v);
+                    int Lit(int c) => (int)((glow[i + c] * (1f - fu) + glow[i + 4 + c] * fu) * (1f - fv) + (glow[i + GlowWide * 4 + c] * (1f - fu) + glow[i + GlowWide * 4 + 4 + c] * fu) * fv + 0.5f);
+                    row[x] = new Rgba32((byte)Math.Min(row[x].R + Lit(0), 255), (byte)Math.Min(row[x].G + Lit(1), 255), (byte)Math.Min(row[x].B + Lit(2), 255));
+                }
+            }
+        });
+    }
+
     private static void Trace(Shot shot, Path3D path)
     {
         shot.From.Axes(out var right, out var up);
@@ -250,11 +372,19 @@ public sealed class Photographer(Host host, Game game)
         }
     }
 
+    private readonly Dictionary<MeshVertex3D[], Mesh> _meshes = [];
+
     private void Submit(Surface surface, uint[] indices, Texture? texture)
     {
         if (indices.Length == 0) return;
-        var mesh = Mesh.Create("art", surface.Vertices, indices, [], surface.Texture);
-        host.Retire(mesh);
+        // The same surface in many pictures is one mesh.
+        var known = indices == surface.Indices;
+        if (!known || !_meshes.TryGetValue(surface.Vertices, out var mesh))
+        {
+            mesh = Mesh.Create("art", surface.Vertices, indices, [], surface.Texture);
+            if (known) _meshes[surface.Vertices] = mesh;
+            else host.Retire(mesh);
+        }
         Shapes3D.Mesh(mesh, texture ?? Graphics.WhiteTexture, Matrix4x4.Identity);
     }
 

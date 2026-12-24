@@ -1,6 +1,6 @@
-# art: this game's meshes, seen, checked and changed without an editor
+# art: this game's meshes and effects, seen, checked and changed without an editor
 
-It draws a `.mesh` as the game does, from the file as it is now. Nothing has to be built or imported to see a change. Names are asset
+It draws a `.mesh` or a `.vfx3d` as the game does, from the file as it is now. Nothing has to be built or imported to see a change. Names are asset
 names or files; `name@HEAD~3` is the mesh as git has it there, `name@file` as it is on disk. The user may work on the same mesh in the
 editor at any time: nothing of theirs is lost.
 
@@ -27,6 +27,24 @@ editor at any time: nothing of theirs is lost.
   parts of one thing cover each other: `check cart with=horse,wheel`, and are seen together with `look cart horse together=true`
 - take it back: `edit zebra undo=1`, everything not saved `edit zebra undo=all`
 - a change in motion: `compare zebra clip=run` (since the last commit), `with=HEAD~3`, or two clips `with=walk`: in step, and what is different in words
+
+- an effect, a `.vfx3d`: `look frost_burst`; beside an approved one `neighbour=ice_hit`; several, one scale: `look small medium large`
+- is it stronger or weaker than before: `compare frost_burst` (since the last commit), `with=<hash>`, `with=ice_hit`
+
+## Effects
+
+Write or change the `.vfx3d` itself, then `look`: no build, no import. A row is one place it is seen from, a cell a part of the game's own
+picture at that moment, in milliseconds; the first row is close when it is small. Under them its size over the time. The numbers:
+
+- **largest**: against its owner, the one it comes from; in one's own view a share of the picture. **stands**: how long it has 70 % of
+  that or more. **sum**: size over time, the best single number for how strong it feels. **hides**: how long half its owner is covered.
+- `compare` says clearly weaker or stronger from a third less or half as much again. Too weak is as wrong as too much.
+
+`art.cfg` knows where each plays and from where it is seen. For one it does not know, or to try: `owner=zebra:idle`, `at=0,1.2,0.4` on it
+(its front +Z), `up=0,0,1` where the effect's +Y goes, `seen=own,12,40/64` (its owner's eyes; 12 m; 40 m and 64 degrees down),
+`ground=#7FA05A`, `tint=#FFDE70`. What is laid by a moving thing needs `travel=8,0.5`: metres a second, seconds. What holds goes into `[vfx <name>]`.
+
+A file shows an effect alone. The gun in the hand, several at once and whether it comes at the right time, only the running game shows.
 
 ## Naming faces
 

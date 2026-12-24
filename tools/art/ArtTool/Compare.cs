@@ -12,17 +12,18 @@ namespace NoZ.Art;
 public static class Compare
 {
     public static readonly Call Call = new("compare",
-        "What changed in a mesh since a git revision (default HEAD: everything not committed yet, the user's edits too), or against another file: in words (vertices, faces, parts, colours, shading, size), and before and after from the same views, side by side, the changed faces in magenta, and close on a change that is small. With `clip` the motion: two versions of it, or two clips, in step, and what is different in words (longer, wider, lower, faster, where).",
+        "What changed in a mesh since a git revision (default HEAD: everything not committed yet, the user's edits too), or against another file: in words (vertices, faces, parts, colours, shading, size), and before and after from the same views, side by side, the changed faces in magenta, and close on a change that is small. With `clip` the motion: two versions of it, or two clips, in step, and what is different in words (longer, wider, lower, faster, where). An effect: both at the same moments, and whether it is clearly weaker or stronger.",
         [
-            new("mesh", ParamKind.Text, "the mesh as it is now, by name or file (or `name@revision`)", Main: true, Needed: true),
+            new("mesh", ParamKind.Text, "the mesh or the effect as it is now, by name or file (or `name@revision`)", Main: true, Needed: true),
             new("with", ParamKind.Text, "a git revision (HEAD, HEAD~3, a hash), `file` (as on disk, under unsaved edits), or another mesh's name or file; with `clip` also another clip, named as there. Default HEAD"),
-            .. Stage.Params,
+            .. Stage.Params, .. Setting.Params,
             new("words", ParamKind.Flag, "no picture"),
         ], Run);
 
     public static Answer Run(Studio studio, Args args)
     {
         var name = args.Text("mesh")!;
+        if (studio.Game.IsEffect(name, args.From)) return EffectSheet.Compare(studio, name, args);
         var after = studio.Model(name, args.From);
         if (args.List("clip") is { Length: > 0 } clips) return clips.Length == 1 ? Moving(studio, name, after, clips[0], args) : throw new ArtException("compare takes one clip; the other is `with`");
         var with = args.Text("with") is { Length: > 0 } given ? given : "HEAD";
@@ -50,7 +51,7 @@ public static class Compare
         return (old, Named(after.File, with));
     }
 
-    private static string Named(string file, string with)
+    public static string Named(string file, string with)
     {
         var (code, line, _) = Studio.Git(Path.GetDirectoryName(file)!, "log", "-1", "--date=short", "--format=%h of %ad, \"%s\"", with, "--", Path.GetFileName(file));
         return code == 0 && line.Trim().Length > 0 ? $"{with} (last changed in {line.Trim()})" : with;
@@ -116,7 +117,7 @@ public static class Compare
     }
 
     // Where to look next when nothing is different.
-    private static string Last(string file)
+    public static string Last(string file)
     {
         var (code, lines, _) = Studio.Git(Path.GetDirectoryName(file)!, "log", "-3", "--date=short", "--format=%h of %ad, \"%s\"", "--", Path.GetFileName(file));
         var changes = code == 0 ? lines.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : [];

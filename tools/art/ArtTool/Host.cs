@@ -17,13 +17,14 @@ namespace NoZ.Art;
 
 public sealed class Host : IApplication, IDisposable
 {
-    private static readonly string[] Shaders = ["text", "ui", "lit3d", "lit3d_textured", "lit3d_skinned"];
+    private static readonly string[] Shaders = ["text", "ui", "lit3d", "lit3d_textured", "lit3d_skinned", "vfx3d", Glow3D.ShaderName, Glow3D.BlurShaderName];
 
     private readonly Game _game;
     private readonly Dictionary<string, (Texture Texture, DateTime Time)> _textures = new(StringComparer.Ordinal);
     private readonly List<(IDisposable Resource, int Frames)> _retired = [];
     private Action? _draw;
     private Exception? _failed;
+    public Shader Vfx { get; private set; } = null!;
 
     public Host(Game game)
     {
@@ -52,6 +53,8 @@ public sealed class Host : IApplication, IDisposable
         Asset.Load(AssetType.Shader, "text", libraryPath: _game.Work);
         Asset.Load(AssetType.Shader, "ui", libraryPath: _game.Work);
         Shapes3D.Init(Shader("lit3d"), Shader("lit3d_textured"), skinnedShader: Shader("lit3d_skinned"));
+        Vfx = Shader("vfx3d");
+        Glow3D.Init(Shader(Glow3D.ShaderName), Shader(Glow3D.BlurShaderName));
     }
 
     void IApplication.Update()
@@ -69,6 +72,15 @@ public sealed class Host : IApplication, IDisposable
             _retired[i].Resource.Dispose();
             _retired.RemoveAt(i);
         }
+        // What the frame before drew into is read by now: free again, and gone when nobody wants its size.
+        for (var i = _targets.Count - 1; i >= 0; i--)
+        {
+            var (target, _, idle) = _targets[i];
+            _targets[i] = (target, true, idle + 1);
+            if (idle < 3) continue;
+            target.Dispose();
+            _targets.RemoveAt(i);
+        }
         _draw = draw;
         _failed = null;
         try
@@ -84,6 +96,18 @@ public sealed class Host : IApplication, IDisposable
 
     // A mesh or a target that a frame still under way may draw: freed a few frames on.
     public void Retire(IDisposable resource) => _retired.Add((resource, 3));
+
+    // A picture to draw into, this frame's alone: to make a new one for each takes longer than to draw it.
+    public RenderTexture Target(int width, int height, int samples, bool depth)
+    {
+        var at = _targets.FindIndex(t => t.Free && t.Target.Width == width && t.Target.Height == height && t.Target.SampleCount == samples);
+        var target = at >= 0 ? _targets[at].Target : RenderTexture.Create(width, height, sampleCount: samples, format: TextureFormat.RGBA8, name: "art", depth: depth);
+        if (at >= 0) _targets.RemoveAt(at);
+        _targets.Add((target, false, 0));
+        return target;
+    }
+
+    private readonly List<(RenderTexture Target, bool Free, int Idle)> _targets = [];
 
     // ---- the game's shaders and palettes ----
 
@@ -134,6 +158,9 @@ public sealed class Host : IApplication, IDisposable
     {
         foreach (var (resource, _) in _retired) resource.Dispose();
         _retired.Clear();
+        foreach (var (target, _, _) in _targets) target.Dispose();
+        _targets.Clear();
+        Glow3D.Shutdown();
         Shapes3D.Shutdown();
         Application.Shutdown();
     }

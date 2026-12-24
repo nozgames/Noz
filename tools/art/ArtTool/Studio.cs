@@ -29,6 +29,7 @@ public sealed class Studio(Game game) : IDisposable
     private bool _swept;
 
     public Host Host => _host ??= new Host(Game);
+    public Player Player { get; } = new();
 
     // Between calls.
     public void Idle() => _host?.Idle();
@@ -151,6 +152,16 @@ public sealed class Studio(Game game) : IDisposable
         return (process.ExitCode, output, error.Result);
     }
 
+    // ---- effects ----
+
+    // By name or file, as it is now or at a revision.
+    public Effect Effect(string which, Args args)
+    {
+        var at = which.LastIndexOf('@');
+        var path = Game.Effect(at > 0 ? which[..at] : which, args.From);
+        return new Effect(this, which, path, at > 0 ? TextAt(path, HashOf(path, which[(at + 1)..])) : File.ReadAllText(path), args);
+    }
+
     // ---- pictures ----
 
     // Takes every cell's picture and puts them on one sheet, in the call's `out` or the tool's own folder.
@@ -186,5 +197,9 @@ public sealed class Studio(Game game) : IDisposable
         return path;
     }
 
-    public void Dispose() => _host?.Dispose();
+    public void Dispose()
+    {
+        Player.Dispose();
+        _host?.Dispose();
+    }
 }

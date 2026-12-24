@@ -23,6 +23,8 @@
     <ProjectReference Include="..\..\..\src\NoZ.Graphics3D\NoZ.Graphics3D.csproj" />
     <ProjectReference Include="..\..\..\src\NoZ.Windows\NoZ.Windows.csproj" />
     <ProjectReference Include="..\..\..\src\NoZ.D3D12\NoZ.D3D12.csproj" />
+    <!-- What a picture of an effect says (MomentPictures), as in the film of a running game. -->
+    <ProjectReference Include="..\..\..\src\NoZ.Diagnostics\NoZ.Diagnostics.csproj" />
     <!-- NullAudioDriver -->
     <ProjectReference Include="..\..\..\src\NoZ.Cli\NoZ.Cli.csproj" />
     <ProjectReference Include="..\..\..\src\NoZ.Editor.Import\NoZ.Editor.Import.csproj" />

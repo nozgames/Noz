@@ -5,6 +5,7 @@
 //  whole (an agent's eyes shrink what is wider than about 1560 pixels).
 //
 
+using System.Numerics;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
@@ -25,6 +26,37 @@ public static class Sheet
     private const int Gap = 4;
     private const int LabelScale = 2;
     private static readonly Rgba32 Ground = new(0x2B, 0x2D, 0x31), Ink = new(0xFF, 0xFF, 0xFF), Under = new(0x2B, 0x2D, 0x31);
+
+    // ---- parts of a picture, in pixels ----
+
+    public static RectInt Both(RectInt a, RectInt b)
+    {
+        var (x, y) = (Math.Min(a.X, b.X), Math.Min(a.Y, b.Y));
+        return new RectInt(x, y, Math.Max(a.X + a.Width, b.X + b.Width) - x, Math.Max(a.Y + a.Height, b.Y + b.Height) - y);
+    }
+
+    public static RectInt Grown(RectInt a, int by) => new(a.X - by, a.Y - by, a.Width + 2 * by, a.Height + 2 * by);
+
+    public static RectInt Inside(RectInt a, int width, int height) => new(Math.Clamp(a.X, 0, Math.Max(width - a.Width, 0)), Math.Clamp(a.Y, 0, Math.Max(height - a.Height, 0)), a.Width, a.Height);
+
+    // Where these points are in a game's picture; empty: none is in it.
+    public static RectInt Around(GameView view, IReadOnlyList<Vector3> points)
+    {
+        var right = Vector3.Normalize(Vector3.Cross(view.Forward, MathF.Abs(view.Forward.Y) > 0.99f ? -Vector3.UnitZ : Vector3.UnitY));
+        var up = Vector3.Cross(right, view.Forward);
+        var scale = view.Height * 0.5f / MathF.Tan(view.FieldOfView * (MathF.PI / 360f));
+        float x0 = view.Width, y0 = view.Height, x1 = 0f, y1 = 0f;
+        foreach (var p in points)
+        {
+            var at = p - view.Eye;
+            var depth = Vector3.Dot(at, view.Forward);
+            if (depth < 0.05f) continue;
+            var (x, y) = (view.Width * 0.5f + Vector3.Dot(at, right) * scale / depth, view.Height * 0.5f - Vector3.Dot(at, up) * scale / depth);
+            (x0, y0, x1, y1) = (MathF.Min(x0, x), MathF.Min(y0, y), MathF.Max(x1, x), MathF.Max(y1, y));
+        }
+        (x0, y0, x1, y1) = (MathF.Max(x0, 0f), MathF.Max(y0, 0f), MathF.Min(x1, view.Width), MathF.Min(y1, view.Height));
+        return x1 > x0 && y1 > y0 ? new RectInt((int)x0, (int)y0, (int)(x1 - x0) + 1, (int)(y1 - y0) + 1) : default;
+    }
 
     // The height in pixels at which rows of these aspects (width over height) fit the sheet, so many
     // pixels of its height taken by something else.

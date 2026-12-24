@@ -20,7 +20,6 @@ public sealed class Game
 {
     public readonly string Root;
     public readonly EditorConfig Config;
-    public readonly PropertySet Art;                    // art.cfg, empty without one
     public readonly string[] Sources;                   // full paths, in the order a name is looked for
     public string Work => Path.Combine(Root, ".noz", "art");
 
@@ -30,15 +29,29 @@ public sealed class Game
     {
         Root = Path.GetFullPath(root);
         Config = new EditorConfig(PropertySet.LoadFile(Path.Combine(Root, "editor.cfg")) ?? new PropertySet());
-        Art = PropertySet.LoadFile(Path.Combine(Root, "art.cfg")) ?? new PropertySet();
         Sources = [.. Config.SourcePaths.Select(p => Path.GetFullPath(Path.Combine(Root, p))).Concat(EngineSources()).Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase)];
     }
+
+    // art.cfg as it is now, empty without one: the program stays while it is being written.
+    public PropertySet Art
+    {
+        get
+        {
+            var file = Path.Combine(Root, "art.cfg");
+            var time = System.IO.File.GetLastWriteTimeUtc(file);
+            if (_art == null || time != _artTime) (_art, _artTime) = (PropertySet.LoadFile(file) ?? new PropertySet(), time);
+            return _art;
+        }
+    }
+
+    private PropertySet? _art;
+    private DateTime _artTime;
 
     public static string? FindRoot(string from)
     {
         foreach (var name in new[] { "art.cfg", "editor.cfg" })
             for (var dir = new DirectoryInfo(from); dir != null; dir = dir.Parent)
-                if (File.Exists(Path.Combine(dir.FullName, name))) return dir.FullName;
+                if (System.IO.File.Exists(Path.Combine(dir.FullName, name))) return dir.FullName;
         return null;
     }
 
@@ -68,18 +81,34 @@ public sealed class Game
     public IEnumerable<string> Meshes() => Files(MeshFile.Extension);
 
     // A mesh by its file (absolute, from the root or from where the call was made) or its asset name.
-    public string Mesh(string which, string? from = null)
+    public string Mesh(string which, string? from = null) => File(which, from, MeshFile.Extension, "mesh");
+
+    // An effect, the same way.
+    public string Effect(string which, string? from = null) => File(which, from, Vfx3DDocument.Extension, "effect");
+
+    // Whether a name is an effect's: it says so, or there is one and no mesh of that name.
+    public bool IsEffect(string which, string from)
+    {
+        var at = which.LastIndexOf('@');
+        if (at > 0) which = which[..at];
+        if (which.EndsWith(Vfx3DDocument.Extension, StringComparison.OrdinalIgnoreCase)) return true;
+        if (which.EndsWith(MeshFile.Extension, StringComparison.OrdinalIgnoreCase) || Source(Path.GetFileNameWithoutExtension(which), Vfx3DDocument.Extension) == null) return false;
+        try { return Mesh(which, from) == null; }
+        catch (ArtException) { return true; }
+    }
+
+    private string File(string which, string? from, string extension, string kind)
     {
         foreach (var folder in new[] { from, Root })
             if (folder != null && Path.Combine(folder, which) is var path)
             {
-                if (File.Exists(path) && path.EndsWith(MeshFile.Extension, StringComparison.OrdinalIgnoreCase)) return Path.GetFullPath(path);
-                if (File.Exists(path + MeshFile.Extension)) return Path.GetFullPath(path + MeshFile.Extension);
+                if (System.IO.File.Exists(path) && path.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) return Path.GetFullPath(path);
+                if (System.IO.File.Exists(path + extension)) return Path.GetFullPath(path + extension);
             }
         var name = Path.GetFileNameWithoutExtension(which);
-        if (Source(name, MeshFile.Extension) is { } found) return found;
-        var near = Meshes().Select(f => Path.GetFileNameWithoutExtension(f)).Where(n => n.Contains(name, StringComparison.OrdinalIgnoreCase)).Take(12).ToArray();
-        throw new ArtException($"no mesh `{which}`" + (near.Length > 0 ? $"; there is {string.Join(", ", near)}" : ""));
+        if (Source(name, extension) is { } found) return found;
+        var near = Files(extension).Select(f => Path.GetFileNameWithoutExtension(f)).Where(n => n.Contains(name, StringComparison.OrdinalIgnoreCase)).Take(12).ToArray();
+        throw new ArtException($"no {kind} `{which}`" + (near.Length > 0 ? $"; there is {string.Join(", ", near)}" : ""));
     }
 
     // The meshes whose names fit a pattern with `*`.
@@ -120,7 +149,7 @@ public sealed class Game
         lock (_palettes)
         {
             if (Source(name, MeshPaletteDocument.Extension) is not { } path) return null;
-            var time = File.GetLastWriteTimeUtc(path);
+            var time = System.IO.File.GetLastWriteTimeUtc(path);
             if (_palettes.TryGetValue(name, out var known) && known.Time == time) return known.Palette;
             var palette = MeshPalette.Load(path, name);
             _palettes[name] = (palette, time);
@@ -129,13 +158,26 @@ public sealed class Game
     }
 
     // The light a picture is taken in: a level named by the call, else by art.cfg `[look] level`, else
-    // by editor.cfg `[mesh] picture_level`, else the engine's own.
+    // by editor.cfg `[mesh] picture_level`, else the engine's own. A level that sets no light has none of
+    // its own to show: the engine's then, and `Unlit` says so.
     public LevelEnvironment Light(string? level)
     {
+        Unlit = "";
+        if (LevelOf(level) is not { } file) return LevelEnvironment.Defaults;
+        var light = LevelAssembly.Environment(file);
+        if (light.Enabled) return light;
+        Unlit = $"{Path.GetFileName(file.File)} has no `environment`: this is the engine's own light, not the game's";
+        return LevelEnvironment.Defaults;
+    }
+
+    public string Unlit { get; private set; } = "";
+
+    public LevelFile? LevelOf(string? level)
+    {
         if (string.IsNullOrEmpty(level)) level = Art.GetString("look", "level", Config.PictureLevel);
-        if (string.IsNullOrEmpty(level)) return LevelEnvironment.Defaults;
+        if (string.IsNullOrEmpty(level)) return null;
         var path = Path.Combine(Root, level);
-        if (!File.Exists(path)) path = Source(Path.GetFileNameWithoutExtension(level), ".level") ?? throw new ArtException($"no level `{level}` to light it");
-        return LevelAssembly.Environment(LevelFile.Load(path));
+        if (!System.IO.File.Exists(path)) path = Source(Path.GetFileNameWithoutExtension(level), ".level") ?? throw new ArtException($"no level `{level}` to light it");
+        return LevelFile.Load(path);
     }
 }

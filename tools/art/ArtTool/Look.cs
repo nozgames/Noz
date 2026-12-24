@@ -11,11 +11,11 @@ namespace NoZ.Art;
 public static class Look
 {
     public static readonly Call Call = new("look",
-        "A picture of a mesh as the game draws it, from its .mesh as it is now (saved or not, no import). One mesh: whole from four sides, a character's face close as well; with `clip` how it moves: chosen moments from ahead and from the side, when each foot stands and slides, speeds, and its stance in numbers. Several meshes: a line-up at one scale. Answers with the picture's path and each mesh's size.",
+        "A picture of a mesh as the game draws it, from its .mesh as it is now (saved or not, no import). One mesh: whole from four sides, a character's face close as well; with `clip` how it moves: chosen moments from ahead and from the side, when each foot stands and slides, speeds, and its stance in numbers. Several meshes: a line-up at one scale. An effect: seven moments of its course as the game's camera sees it, close and at the game's distances, on its ground, beside its owner, and in numbers how large it is, how long it stands and when it is gone. Answers with the picture's path and each mesh's size.",
         [
-            new("mesh", ParamKind.List, "one or more meshes, by name or file; name@HEAD~3 is the mesh as git has it there", Main: true, Needed: true),
-            .. Stage.Params,
-            new("neighbour", ParamKind.Text, "with `clip`: a clip to see it beside, in the picture and in the numbers, named as in `clip`: an approved one of its kind"),
+            new("mesh", ParamKind.List, "one or more meshes, or one or more effects (.vfx3d), by name or file; name@HEAD~3 is it as git has it there", Main: true, Needed: true),
+            .. Stage.Params, .. Setting.Params,
+            new("neighbour", ParamKind.Text, "an approved one of its kind to see it beside, in the picture and in the numbers: with `clip` a clip, named as there; of an effect another effect"),
             new("alone", ParamKind.Flag, "with `close`: draw nothing else"),
             new("mark", ParamKind.Text, "faces to paint magenta, named as in `close`"),
             new("together", ParamKind.Flag, "several meshes at one place, as the game draws a thing of parts, not side by side"),
@@ -27,6 +27,8 @@ public static class Look
     public static Answer Run(Studio studio, Args args)
     {
         var names = args.List("mesh");
+        if (names.Any(n => studio.Game.IsEffect(n, args.From)))
+            return names.All(n => studio.Game.IsEffect(n, args.From)) ? EffectSheet.Look(studio, names, args) : throw new ArtException("effects and meshes don't go on one sheet; a mesh beside an effect is its `owner`");
         var models = names.Select(n => studio.Model(n, args.From)).ToArray();
         var together = models.Length > 1 && args.Flag("together");
         var several = models.Length > 1 && !together;

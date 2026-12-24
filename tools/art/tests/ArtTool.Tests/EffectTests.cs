@@ -1,0 +1,149 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  Effects: a burst made here, before a box, seen as a game's camera sees it.
+//
+
+using NoZ;
+using NoZ.Art;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
+using Xunit;
+
+namespace ArtTool.Tests;
+
+public sealed class EffectTests : IClassFixture<TestGame>
+{
+    private readonly TestGame _game;
+
+    public EffectTests(TestGame game)
+    {
+        _game = game;
+        game.Write("art.cfg", """
+            [look]
+            level = field
+            front = -z
+
+            [vfx]
+            seen = 10, 30/40
+            fov = 60
+            ground = #406040
+            owner = box
+
+            [vfx pop*]
+            at = 0,1,1.5
+            """);
+        game.Write("assets/field.level", "version 1\nenvironment {\n    glow 1\n    sun_intensity 0.5\n}\n");
+    }
+
+    // One flat diamond that stands and shrinks at last.
+    private static string Pop(float size, float life) => FormattableString.Invariant($$"""
+        version 1
+        emitter "pop" { looping #false; duration 0.1; startLifetime {{life}}; startSpeed 0; startSize {{size}}; startColor "#FFC040"
+          emission { rateOverTime 0; burst { time 0; count 1 } } shape { enabled #false }
+          sizeOverLifetime { size curve { key 0 1; key 0.8 1; key 1 0 } } renderer { silhouette octagon } }
+        """);
+
+    private Answer Call(string name, params string[] words) => _game.Call(name, words);
+
+    private static int Gone(string line) => int.Parse(System.Text.RegularExpressions.Regex.Match(line, "gone after (\\d+) ms").Groups[1].Value);
+
+    [PictureFact]
+    public void An_effect_is_seen_from_each_place_and_measured_against_its_owner()
+    {
+        _game.Write("assets/pop.vfx3d", Pop(1f, 0.5f));
+        var answer = Call("look", "pop");
+        Assert.False(answer.Failed, answer.Text);
+        var lines = answer.Text.Split('\n');
+        Assert.StartsWith("10 m: largest 0.", lines[0]);
+        Assert.StartsWith("30 m: largest 0.", lines[1]);
+        Assert.Contains("x its owner", lines[0]);
+        Assert.InRange(Gone(lines[0]), 420, 520);
+        using var sheet = Image.Load<Rgba32>(Assert.Single(answer.Pictures));
+        Assert.InRange(sheet.Width, 1000, 1570);
+        var (yellow, ground) = (0, 0);
+        for (var y = 0; y < sheet.Height; y++)
+            for (var x = 0; x < sheet.Width; x++)
+            {
+                var p = sheet[x, y];
+                if (p.R > 200 && p.G > 140 && p.B < 150) yellow++;
+                if (p.G > p.R + 15 && p.G > p.B + 15) ground++;
+            }
+        Assert.True(yellow > 5000 && ground > 50000, $"{yellow} of the effect, {ground} of the ground");
+        // Every time the same picture.
+        Assert.Equal(File.ReadAllBytes(answer.Pictures[0]), File.ReadAllBytes(Call("look", "pop").Pictures[0]));
+    }
+
+    [PictureFact]
+    public void Smaller_and_shorter_is_clearly_weaker_and_the_other_way_stronger()
+    {
+        _game.Write("assets/pop_shot.vfx3d", Pop(1f, 0.6f));
+        _game.Git("add", ".");
+        _game.Git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "a shot");
+        Assert.Contains("no difference to HEAD", Call("compare", "pop_shot").Text);
+        _game.Write("assets/pop_shot.vfx3d", Pop(0.6f, 0.2f));
+        var weaker = Call("compare", "pop_shot");
+        Assert.True(weaker.Text.Split("clearly weaker").Length == 3, weaker.Text);
+        Assert.Single(weaker.Pictures);
+        Assert.Contains("clearly stronger", Call("compare", "pop_shot@HEAD", "with=pop_shot@file", "seen=10", "words=1").Text);
+        _game.Write("assets/pop_shot.vfx3d", Pop(1.05f, 0.6f));
+        Assert.Contains("about as strong", Call("compare", "pop_shot", "seen=10", "words=1").Text);
+        _game.Write("assets/pop_shot.vfx3d", Pop(0.6f, 2f));
+        Assert.Contains("more in one, less in another", Call("compare", "pop_shot", "seen=10", "words=1").Text);
+    }
+
+    [PictureFact]
+    public void What_is_born_by_its_way_needs_one()
+    {
+        _game.Write("assets/trail.vfx3d", """
+            version 1
+            emitter "puff" { looping #true; duration 1; startLifetime 0.3; startSpeed 0; simulationSpace world; startSize 0.5
+              emission { rateOverTime 0; rateOverDistance 3 } shape { enabled #false } renderer { silhouette octagon } }
+            """);
+        var still = Call("look", "trail", "seen=10");
+        Assert.Contains("nothing of it is seen", still.Text);
+        Assert.Contains("travel=", still.Text);
+        var moving = Call("look", "trail", "seen=10", "travel=8,0.4", "up=1,0,0", "at=-2,1,1").Text;
+        Assert.InRange(Gone(moving), 580, 740);
+    }
+
+    [PictureFact]
+    public void What_is_wrong_is_said()
+    {
+        _game.Write("assets/bad.vfx3d", "version 1\nemitter \"x\" { looping 3 }\n");
+        Assert.Contains("line 2", Call("look", "bad").Text);
+        Assert.True(Call("look", "pop", "box").Failed);
+        _game.Write("assets/pop.vfx3d", Pop(1f, 0.5f));
+        _game.Write("assets/dark.level", "version 1\ngroup empty {\n}\n");
+        Assert.Contains("dark.level has no `environment`", Call("look", "pop", "seen=10", "light=dark").Text);
+        _game.Write("assets/inside.vfx3d", Pop(0.3f, 0.2f));
+        Assert.Contains("hides it", Call("look", "inside").Text);
+        Assert.Contains("own view: largest", Call("look", "pop", "seen=own").Text);
+    }
+
+    // A part of the picture is that part of the whole one: every pixel of it, its glow too.
+    [PictureFact]
+    public void A_part_is_as_it_is_in_the_whole()
+    {
+        _game.Write("assets/pop.vfx3d", Pop(1f, 0.5f).Replace("startColor \"#FFC040\"", "startColor 3 2 1"));
+        var effect = _game.Studio.Effect("pop", new Args([], _game.Root));
+        var view = effect.Setting.ViewOf(effect.Setting.From[0]);
+        var moment = effect.At(0.1f, "");
+        var crop = new RectInt(800, 400, 400, 300);
+        Shot Of(GameView v) => new() { Surfaces = moment.Surfaces, Game = v, Width = v.Crop.Width, Height = v.Crop.Height, Effect = moment.Effect };
+        var (whole, part) = (Of(view), Of(view.Of(crop, 1f)));
+        whole.Raw = true;
+        new Photographer(_game.Studio.Host, _game.Studio.Game).Take([whole, part]);
+        var (apart, lit) = (0, 0);
+        for (var y = 0; y < crop.Height; y++)
+            for (var x = 0; x < crop.Width; x++)
+            {
+                var i = ((y + crop.Y) * view.Width + x + crop.X) * 4;
+                var p = part.Image![x, y];
+                if (Math.Abs(p.R - whole.Pixels[i]) + Math.Abs(p.G - whole.Pixels[i + 1]) + Math.Abs(p.B - whole.Pixels[i + 2]) > 24) apart++;
+                if (p.R > 200 && p.G > 200) lit++;
+            }
+        Assert.True(lit > 1000, $"{lit} lit");
+        Assert.True(apart < crop.Width * crop.Height / 50, $"{apart} pixels differ");
+    }
+}
