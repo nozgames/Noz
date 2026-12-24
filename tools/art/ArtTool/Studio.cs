@@ -116,10 +116,11 @@ public sealed class Studio(Game game) : IDisposable
     // ---- pictures ----
 
     // Takes every cell's picture and puts them on one sheet, in the call's `out` or the tool's own folder.
-    public string Sheet(IReadOnlyList<IReadOnlyList<Cell>> rows, string name, Args args)
+    // under: a strip below them, made for the sheet's width.
+    public string Sheet(IReadOnlyList<IReadOnlyList<Cell>> rows, string name, Args args, Func<int, Image<Rgba32>>? under = null)
     {
         new Photographer(Host, Game).Take([.. rows.SelectMany(r => r).Select(c => c.Shot)], args.Text("light"));
-        using var sheet = Art.Sheet.Compose(rows);
+        using var sheet = Art.Sheet.Compose(rows, under);
         return Save(sheet, name, args);
     }
 

@@ -17,11 +17,16 @@ using System.Numerics;
 namespace NoZ.Art;
 
 // A lane at one moment. Points: what the picture has to have in it.
-public sealed record Moment(string Label, List<Surface> Surfaces, Vector3[] Points);
+public sealed record Moment(string Label, List<Surface> Surfaces, Vector3[] Points)
+{
+    public Vector3 Shift;                               // how far the camera goes along with what travels
+    public Path3D[] Paths = [];                         // drawn over the picture
+    public Action<DrawView>? Also;                      // what more is drawn here: an effect as it is at this moment
+}
 
 public sealed record Lane(string Name, float Yaw, Moment[] Moments, bool[]? Marked = null)
 {
-    public Vector3[] Points => Moments.Length == 1 ? Moments[0].Points : [.. Moments.SelectMany(m => m.Points)];
+    public Vector3[] Points => Moments.Length == 1 ? Moments[0].Points : [.. Moments.SelectMany(m => m.Shift == default ? m.Points : m.Points.Select(p => p - m.Shift))];
 }
 
 // A group of its own beside the views', in a sheet of one moment: a face, a changed place.
@@ -88,6 +93,9 @@ public sealed class Stage
         return new Lane(name, model.Yaw, moments, marked);
     }
 
+    public static Lane LaneOf(ISource source, string name, IEnumerable<Pick> moments) =>
+        new(name, source.Yaw, [.. moments.Select(m => source.At(m.Time, $"{source.Course.Call(m.Time)} {m.Label}".TrimEnd()))]);
+
     public static Vector3[] PointsOf(IReadOnlyList<Surface> surfaces) => [.. surfaces.SelectMany(s => s.Indices.Select(i => s.Vertices[i].Position)).Distinct()];
 
     public static Vector3[] PointsOf(IReadOnlyList<Surface> surfaces, Choice choice)
@@ -138,7 +146,7 @@ public sealed class Stage
             string Name(int lane, string moment) => string.Join(' ', new[] { Views.Length > 1 || lanes.Length == 1 ? Views[v].Name : "", lanes[lane].Name, moment }.Where(t => t.Length > 0));
             if (film)
                 for (var l = 0; l < lanes.Length; l++)
-                    groups.Add([.. lanes[l].Moments.Select((m, i) => new Seen(l, i, Name(l, m.Label), from[l], aspects[l], lanes[l].Marked))]);
+                    groups.Add([.. lanes[l].Moments.Select((m, i) => new Seen(l, i, i == 0 ? Name(l, m.Label) : m.Label, from[l] with { Target = from[l].Target + m.Shift }, aspects[l], lanes[l].Marked))]);
             else
                 groups.Add([.. lanes.Select((l, i) => new Seen(i, 0, Name(i, l.Moments[0].Label), from[i], aspects[i], l.Marked))]);
         }
@@ -152,9 +160,9 @@ public sealed class Stage
             rows = [.. Sheet.Flow([.. groups[0].Select(s => s.Aspect)], Height).Select(r => r.Select(i => groups[0][i]).ToList())];
         else rows = [.. Sheet.Flow([.. groups.Select(g => g.Sum(s => s.Aspect))], Height).Select(r => r.SelectMany(i => groups[i]).ToList())];
         var height = Sheet.CellHeight([.. rows.Select(r => (IReadOnlyList<float>)[.. r.Select(s => s.Aspect)])], Height);
-        return [.. rows.Select(r => r.Select(s => new Cell(s.Label, new Shot
+        return [.. rows.Select(r => r.Select(s => (s, m: lanes[s.Lane].Moments[s.Moment])).Select(c => new Cell(c.s.Label, new Shot
         {
-            Surfaces = lanes[s.Lane].Moments[s.Moment].Surfaces, From = s.From, Width = Math.Clamp((int)(height * s.Aspect), 32, 2048), Height = height, Marked = s.Marked, Clay = Clay,
+            Surfaces = c.m.Surfaces, Points = c.m.Points, Paths = c.m.Paths, Also = c.m.Also, From = c.s.From, Width = Math.Clamp((int)(height * c.s.Aspect), 32, 2048), Height = height, Marked = c.s.Marked, Clay = Clay,
         })).ToList())];
     }
 

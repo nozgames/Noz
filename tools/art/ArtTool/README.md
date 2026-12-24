@@ -44,6 +44,8 @@ The rest is `editor.cfg`'s: `[source]`, `[mesh] flat_normals`, `[look] model_neu
 
 - `Game.cs` the project: names to files, palettes, light. `Host.cs` the engine without an editor. `Model.cs` a `.mesh` made in memory
   into what the game draws, posed.
+- `Source.cs` what runs in time: a picture at any time, and its course. From that come the moments a sheet shows, two in step, and the
+  strip with bars and curves under the pictures (`Timeline.cs`). A new kind of thing to look at is a new `ISource`.
 - `Stage.cs` every sheet is lanes (meshes or versions) at some moments (rest, a clip's frames) from some views. `Picture.cs` takes the
   pictures, `Sheet.cs` puts them together. `Choice.cs` names faces by words. `Difference.cs` says what changed.
 - `Faults.cs` what is broken in a mesh, `Approved.cs` what is unlike the approved ones.

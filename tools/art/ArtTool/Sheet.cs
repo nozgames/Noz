@@ -49,11 +49,13 @@ public static class Sheet
         return best!;
     }
 
-    public static Image<Rgba32> Compose(IReadOnlyList<IReadOnlyList<Cell>> rows)
+    public static Image<Rgba32> Compose(IReadOnlyList<IReadOnlyList<Cell>> rows, Func<int, Image<Rgba32>>? under = null)
     {
         var width = rows.Max(r => r.Sum(c => c.Shot.Width + Gap)) + Gap;
         var height = rows.Sum(r => r.Max(c => c.Shot.Height) + Gap) + Gap;
-        var sheet = new Image<Rgba32>(width, height, Ground);
+        using var strip = under?.Invoke(width);
+        var sheet = new Image<Rgba32>(Math.Max(width, strip?.Width ?? 0), height + (strip?.Height ?? 0), Ground);
+        if (strip != null) sheet.Mutate(s => s.DrawImage(strip, new Point(0, height), 1f));
         var y = Gap;
         foreach (var row in rows)
         {

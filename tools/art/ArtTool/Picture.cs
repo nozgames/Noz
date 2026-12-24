@@ -119,6 +119,12 @@ public readonly record struct Viewpoint(Vector3 Target, float Yaw, float Pitch, 
     }
 }
 
+// A line through the world, a dot at each place: near dots are slow, wide ones fast.
+public sealed record Path3D(Vector3[] Points, Rgba32 Ink);
+
+// The pass a picture is drawn in, for what draws itself.
+public readonly record struct DrawView(Matrix4x4 View, Matrix4x4 Projection, Vector3 Eye);
+
 public sealed class Shot
 {
     public required IReadOnlyList<Surface> Surfaces;
@@ -127,6 +133,9 @@ public sealed class Shot
     public bool[]? Marked;                              // faces of the first surface drawn in the mark's colour
     public float Zoom = 1f;                             // closer without coming nearer: what is before a place stays there
     public bool Clay;                                   // no colours: the form and its shading alone
+    public Vector3[] Points = [];                       // what else has to be between the near and the far plane
+    public Path3D[] Paths = [];
+    public Action<DrawView>? Also;                      // drawn after the surfaces, in the same pass
     public Image<Rgba32>? Image;                        // the answer
 }
 
@@ -151,7 +160,11 @@ public sealed class Photographer(Host host, Game game)
             {
                 for (var i = 0; i < some.Length; i++) reads[i] = Draw(some[i], light);
             });
-            Parallel.For(0, some.Length, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i => some[i].Image = Halve(reads[i].Result, some[i].Width, some[i].Height));
+            Parallel.For(0, some.Length, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i =>
+            {
+                some[i].Image = Halve(reads[i].Result, some[i].Width, some[i].Height);
+                foreach (var path in some[i].Paths) Trace(some[i], path);
+            });
         }
     }
 
@@ -169,6 +182,11 @@ public sealed class Photographer(Host host, Game game)
                 var depth = Vector3.Dot(eye - v.Position, toEye);
                 (near, far) = (MathF.Min(near, depth), MathF.Max(far, depth));
             }
+        foreach (var p in shot.Points)
+        {
+            var depth = Vector3.Dot(eye - p, toEye);
+            (near, far) = (MathF.Min(near, depth), MathF.Max(far, depth));
+        }
         far = MathF.Max(far * 1.01f, 0.02f);
         near = Math.Clamp(near * 0.99f, far * 1e-4f, far * 0.99f);
         var view = Matrix4x4.CreateLookAt(eye, camera.Target, up);
@@ -208,9 +226,28 @@ public sealed class Photographer(Host host, Game game)
                 else Submit(surface, surface.Indices, texture);
             }
             Shapes3D.End();
+            shot.Also?.Invoke(new DrawView(view, projection, eye));
         }
         finally { Graphics.EndPass(); }
         return Graphics.ReadRenderTextureAsync(target);
+    }
+
+    private static void Trace(Shot shot, Path3D path)
+    {
+        shot.From.Axes(out var right, out var up);
+        var toEye = shot.From.ToEye;
+        var scale = shot.Height * 0.5f / MathF.Tan(Viewpoint.FieldOfView * 0.5f);
+        Vector2? before = null;
+        foreach (var p in path.Points)
+        {
+            var at = p - shot.From.Target;
+            var depth = shot.From.Distance - Vector3.Dot(at, toEye);
+            if (depth < 0.01f) { before = null; continue; }
+            var here = new Vector2(shot.Width * 0.5f + Vector3.Dot(at, right) * scale / depth, shot.Height * 0.5f - Vector3.Dot(at, up) * scale / depth);
+            if (before is { } from) Timeline.Stroke(shot.Image!, from.X, from.Y, here.X, here.Y, path.Ink, 1);
+            Letters.Fill(shot.Image!, (int)here.X - 1, (int)here.Y - 1, 3, 3, path.Ink);
+            before = here;
+        }
     }
 
     private void Submit(Surface surface, uint[] indices, Texture? texture)
