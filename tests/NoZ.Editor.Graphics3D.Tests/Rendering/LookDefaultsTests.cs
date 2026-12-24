@@ -43,6 +43,7 @@ public class LookDefaultsTests
         var lines = new List<string>();
         foreach (var type in assembly.GetExportedTypes())
         {
+            if (type.ContainsGenericParameters) continue;       // no one value to read: its settings are another type's
             const BindingFlags Static = BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly;
             foreach (var p in type.GetProperties(Static))
                 if (p is { CanRead: true, SetMethod.IsPublic: true } && IsValue(p.PropertyType))
