@@ -73,7 +73,8 @@ is built apart. Namespaces don't follow the folders. A package's version is in `
   made at run time that nobody keeps (a level's own meshes, an editor preview) is freed.
 - Text: `Graphics.MeasureTextInk` (`TextRender.MeasureInk`) gives the box round a line's visible
   ink, from each glyph's `InkMin` / `InkMax`. Use it to centre the glyphs themselves, not the
-  line's advance. `Font.Read` reads a font file without the registry, for tools and tests.
+  line's advance. `TextLine` (`src/NoZ.Engine/Text/TextLine.cs`) formats a line into the caller's own
+  buffer, so text that changes every frame allocates nothing. `Font.Read` reads a font file without the registry, for tools and tests.
 - Saved data (`src/NoZ.Engine/Platform/DesktopFiles.cs`): `SavePersistentData` returns false when
   nothing was saved. `ReadPersistentData` tells a missing file from one it can't read
   (`PersistentRead.Unreadable`, after a few quick retries on a busy file).
