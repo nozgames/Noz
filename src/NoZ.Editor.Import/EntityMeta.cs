@@ -98,9 +98,12 @@ public sealed class EntityMeta
     }
 
     // Writes this over the .meta's [entity] and [entity_properties] sections.
-    // Groups that exist are cleared in place, so a saved .meta keeps its order.
+    // Groups that exist are cleared in place, so a saved .meta keeps its order; a key of [entity]
+    // that isn't one of these is kept.
     public void WriteTo(PropertySet meta)
     {
+        var others = meta.GetKeys(Section).Where(k => k != "kind" && k != BoxKey && !k.StartsWith(BoxKey + "_", StringComparison.Ordinal))
+            .Select(k => (Key: k, Value: meta.GetString(Section, k, ""))).ToArray();
         meta.ClearGroup(Section);
         meta.ClearGroup(PropertiesSection);
         if (!Properties.Any(p => p.Key.Length > 0))
@@ -108,6 +111,8 @@ public sealed class EntityMeta
         meta.SetString(Section, "kind", Kind);
         foreach (var box in Boxes)
             meta.SetString(Section, box.Key, box.Value);
+        foreach (var (key, value) in others)
+            meta.SetString(Section, key, value);
         foreach (var (key, value) in Properties)
             if (key.Length > 0)
                 meta.SetString(PropertiesSection, key, value);
@@ -126,6 +131,49 @@ public sealed class EntityMeta
             copy.Boxes.Add(new Box { Name = b.Name, Bone = b.Bone, Min = b.Min, Max = b.Max });
         copy.Properties.AddRange(Properties);
         return copy;
+    }
+
+    // ---- two edits of one put together ----
+
+    // What the sections hold, by key (null: no [entity]). The kind and the boxes by their own
+    // names, a property as `[entity_properties] <key>`.
+    private static SortedDictionary<string, string> Values(EntityMeta? entity)
+    {
+        var values = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        if (entity == null) return values;
+        values["[entity] kind"] = entity.Kind;
+        foreach (var box in entity.Boxes) values[$"[{Section}] {box.Key}"] = box.Value;
+        foreach (var (key, value) in entity.Properties)
+            if (key.Length > 0) values[$"[{PropertiesSection}] {key}"] = value;
+        return values;
+    }
+
+    public static bool Same(EntityMeta? a, EntityMeta? b) => (a == null) == (b == null) && Values(a).SequenceEqual(Values(b));
+
+    // Three ways, key by key: what one side changed is taken, what both changed is mine and is named.
+    public static EntityMeta? Merge(EntityMeta? from, EntityMeta? mine, EntityMeta? theirs, List<string> clashes)
+    {
+        if (Same(mine, from)) return theirs;
+        if (Same(theirs, from) || Same(mine, theirs)) return mine;
+        if (mine == null || theirs == null)
+        {
+            clashes.Add(mine == null ? "[entity]: mine took it away, theirs changed it" : "[entity]: theirs took it away, mine changed it");
+            return mine;
+        }
+        SortedDictionary<string, string> b = Values(from), m = Values(mine), t = Values(theirs);
+        var merged = new EntityMeta();
+        foreach (var key in b.Keys.Concat(m.Keys).Concat(t.Keys).Distinct().Order(StringComparer.Ordinal))
+        {
+            string? was = b.GetValueOrDefault(key), my = m.GetValueOrDefault(key), other = t.GetValueOrDefault(key);
+            if (my != was && other != was && my != other)
+                clashes.Add($"{key}: {(my == null ? "taken away" : $"`{my}`")} is mine, {(other == null ? "taken away" : $"`{other}`")} theirs");
+            if ((my == was ? other : my) is not { } value) continue;
+            var name = key[(key.IndexOf(' ') + 1)..];
+            if (key.StartsWith($"[{PropertiesSection}]", StringComparison.Ordinal)) merged.Properties.Add(new(name, value));
+            else if (name == "kind") merged.Kind = value;
+            else merged.Boxes.Add(ParseBox(name, value));
+        }
+        return merged;
     }
 
     // A unique name for a new box (box, box_2, box_3 ...).

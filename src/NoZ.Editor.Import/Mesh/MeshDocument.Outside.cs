@@ -38,6 +38,8 @@ public partial class MeshDocument
         public readonly Dictionary<string, ClipFile> Clips = [];
         public readonly List<(string Clip, AnimFile From, AnimFile To)> ClipList = [];
         public int ClipSnapshot;
+        // The .meta's [entity].
+        public readonly List<(EntityMeta? From, EntityMeta? To)> EntityList = [];
     }
 
     private OutsideChanges _outside = new();
@@ -155,6 +157,7 @@ public partial class MeshDocument
         _outside = other._outside;
         _outsideSeen = _outside.Snapshot = _outside.List.Count;
         _clipsSeen = _outside.ClipSnapshot = _outside.ClipList.Count;
+        _entitySeen = _outside.EntityList.Count;
     }
 
     // An undo step's mesh with the changes the file has had since it was made. One that doesn't go
@@ -179,6 +182,61 @@ public partial class MeshDocument
             }
         }
         return mesh;
+    }
+
+    // ---- the .meta's [entity] ----
+    //
+    // Not watched: a save looks at it. Not changed here, the file's sections stay as they are;
+    // else the two are put together key by key (EntityMeta.Merge).
+
+    private EntityMeta? _entityRead;        // as last read or saved
+    private int _entitySeen;                // a snapshot's
+    private (EntityMeta? Theirs, bool Changed)? _entitySaving;
+
+    private void SaveEntity(PropertySet meta)
+    {
+        EntityMeta? theirs;
+        try { theirs = EntityMeta.FromMeta(meta); }
+        catch (FormatException e)
+        {
+            if (EntityMeta.Same(Entity, _entityRead)) return;
+            DocumentNotes.AddKept(this, $"[entity] doesn't read ({e.Message}):", OutsideFile.Keep(Path + ".meta"));
+            theirs = _entityRead;
+        }
+        var changed = !EntityMeta.Same(theirs, _entityRead);
+        if (EntityMeta.Same(Entity, _entityRead))
+        {
+            if (changed) Entity = theirs?.Clone();
+        }
+        else
+        {
+            if (changed)
+            {
+                var clashes = new List<string>();
+                Entity = EntityMeta.Merge(_entityRead, Entity, theirs, clashes)?.Clone();
+                DocumentNotes.AddMerged(this, "[entity]", clashes);
+            }
+            if (Entity != null) Entity.WriteTo(meta);
+            else EntityMeta.RemoveFrom(meta);
+        }
+        _entitySaving = (theirs, changed);
+    }
+
+    protected override void OnMetadataWritten()
+    {
+        if (_entitySaving is not { } saved) return;
+        if (saved.Changed) _outside.EntityList.Add((_entityRead, saved.Theirs));
+        _entityRead = Entity?.Clone();
+        _entitySaving = null;
+    }
+
+    // An undo step's with the changes the file has had since it was made.
+    private EntityMeta? WithEntityChanges(MeshDocument step)
+    {
+        var entity = step.Entity;
+        for (var i = step._entitySeen; i < _outside.EntityList.Count; i++)
+            entity = EntityMeta.Merge(_outside.EntityList[i].From, entity, _outside.EntityList[i].To, []);
+        return entity?.Clone();
     }
 
     private MeshSelection Followed(MeshSelection selection) =>

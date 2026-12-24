@@ -395,7 +395,7 @@ A person in the mesh editor and an agent writing the file can work on one mesh a
 - **Nothing unsaved in the editor:** the file is taken as it is.
 - **Unsaved edits:** the two are put together and stay unsaved. What only one side changed is that
   side's. What both changed (one vertex moved by both, one face painted by both) is the editor's,
-  and the log names it. The selection stays on its vertices.
+  and it is named. The selection stays on its vertices.
 - **They don't fit** (both cut up one face, or the file took away what was moved or painted in the
   editor), or the file doesn't read: the editor's stays as it is and the inspector's Status says so.
   A save then writes the editor's and keeps the other version beside it as `<name>.mesh.theirs`.
@@ -410,11 +410,16 @@ The clips' `.anim` files, which the mesh's document writes, go the same way (`An
   stay, and a key one side took away goes. What the editor sets of the header (`loop`, `root_speed`,
   `direction`) is put together by name; the rest of the file (the clip's own keys, markers, `fps`,
   `end`) is the file's as it is now, byte for byte.
-- A key both changed is the editor's, and the log names it with both values. A key one side changed
+- A key both changed is the editor's, and is named with both values. A key one side changed
   and the other took away is what the editor did with it, and is named too.
 - A clip's file that doesn't read is kept as `<clip>.anim.theirs` when a save writes the editor's
   edits over it. One that was deleted is written again if it has unsaved edits.
 - `AnimMerge.Merge` puts any three texts of a clip together, its own keys, markers and header too.
+
+The `.meta`'s `[entity]` and `[entity_properties]` stay as the file has them when they weren't edited
+in the editor; else a save puts the two together key by key.
+
+The editor says all of this in a line along the bottom of its window; the log has every clash.
 
 So an agent edits the file as it is now, changes only the lines it means to, and writes it whole at
 once. Vertices have no names: they are matched by place and order, so an agent that adds some puts

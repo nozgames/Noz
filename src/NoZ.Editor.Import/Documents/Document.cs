@@ -125,7 +125,11 @@ public abstract class Document : IDisposable, IChangeHandler
         SaveMetadata(props);
         SaveViewMetadata(props);
         props.SaveIfChanged(metaPath);
+        OnMetadataWritten();
     }
+
+    // What SaveMetadata put into the .meta is in the file.
+    protected virtual void OnMetadataWritten() { }
 
     // The position into the .meta, unless it is where the layout put it by itself (PlacedAt).
     private void SavePosition(PropertySet props)

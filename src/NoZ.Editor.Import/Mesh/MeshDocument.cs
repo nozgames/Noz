@@ -118,15 +118,14 @@ public partial class MeshDocument : Document
             _entityError = ex.Message;
             ReportError(ex.Message);
         }
+        _entityRead = Entity?.Clone();
         Body = MeshBodyViews.FromMeta(meta);
         if (Body != MeshBodyView.Off) BodyShown = Body;
     }
 
     public override void SaveMetadata(PropertySet meta)
     {
-        if (_entityError != null) return;
-        if (Entity != null) Entity.WriteTo(meta);
-        else EntityMeta.RemoveFrom(meta);
+        if (_entityError == null) SaveEntity(meta);        // MeshDocument.Outside.cs
     }
 
     public override void Clone(Document source)
@@ -135,7 +134,7 @@ public partial class MeshDocument : Document
         if (source is not MeshDocument other) return;
         var step = ReferenceEquals(_outside, other._outside);      // an undo or a redo; else a snapshot is made
         ShareOutsideChanges(other);
-        Entity = other.Entity?.Clone();
+        Entity = step ? WithEntityChanges(other) : other.Entity?.Clone();
         _entityError = other._entityError;
         if (!ReferenceEquals(Source, other.Source))
         {
