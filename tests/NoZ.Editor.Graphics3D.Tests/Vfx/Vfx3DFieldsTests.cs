@@ -329,7 +329,7 @@ public class Vfx3DDocumentTests
     [Fact]
     public void TypingInTheTextPaneIsUndoneWithTheInspectorsEditsByteForByte()
     {
-        var original = System.Text.Encoding.UTF8.GetBytes(Vfx3DRuntimeTests.Sample("smoke_puff"));
+        var original = System.Text.Encoding.UTF8.GetBytes(Vfx3DRuntimeTests.Own("smoke_puff"));
         var temp = Path.Combine(Path.GetTempPath(), $"vfx3d_{Guid.NewGuid():N}.vfx3d");
         File.WriteAllBytes(temp, original);
         try
@@ -415,8 +415,7 @@ public class Vfx3DDocumentTests
 
 public class Vfx3DEveryFileTests
 {
-    // Every file opens in the editor without an error, its text untouched (save writes the same
-    // bytes), and every texture it names is one of the project's.
+    // Every file opens in the editor without an error, its text untouched (save writes the same bytes).
     [Theory]
     [MemberData(nameof(Vfx3DTextEditTests.Samples), MemberType = typeof(Vfx3DTextEditTests))]
     public void OpensWithoutErrorsAndSavesTheSameBytes(string name)
@@ -440,14 +439,47 @@ public class Vfx3DEveryFileTests
         }
     }
 
-    [GameTheory]
-    [MemberData(nameof(Vfx3DTextEditTests.Samples), MemberType = typeof(Vfx3DTextEditTests))]
+    public static TheoryData<string> OfTheGame => new(Vfx3DRuntimeTests.GameEffects);
+
+    // The game's own alone: the textures the tests' effects name are in no project.
+    [GameEffectTheory]
+    [MemberData(nameof(OfTheGame))]
     public void EveryTextureItNamesIsInTheProject(string name)
     {
-        var dir = Path.GetDirectoryName(Vfx3DRuntimeTests.SamplePath(name))!;
-        var assets = Path.GetDirectoryName(dir)!;
+        var assets = Path.Combine(EngineFolder.Game!, "assets");
         var baked = Vfx3DSource.Parse(Vfx3DRuntimeTests.Sample(name)).Bake();
         foreach (var texture in baked.Textures)
             Assert.True(Directory.GetFiles(assets, texture + ".png", SearchOption.AllDirectories).Length > 0, $"{name}: texture \"{texture}\" is not in assets/");
+    }
+
+    // A game's effects are found whatever their names, not by one the tests happen to know.
+    [Fact]
+    public void AGamesEffectsAreFoundByTheirFolder()
+    {
+        var game = Directory.CreateTempSubdirectory("noz_game_effects_").FullName;
+        try
+        {
+            Assert.Empty(Vfx3DRuntimeTests.EffectsOf(null));
+            Assert.Empty(Vfx3DRuntimeTests.EffectsOf(game));
+            var folder = Directory.CreateDirectory(Path.Combine(game, "assets", "vfx")).FullName;
+            Assert.Empty(Vfx3DRuntimeTests.EffectsOf(game));
+            File.WriteAllText(Path.Combine(folder, "rain.vfx3d"), "");
+            File.WriteAllText(Path.Combine(folder, "door_glow.vfx3d"), "");
+            Assert.Equal(["door_glow", "rain"], Vfx3DRuntimeTests.EffectsOf(game));
+        }
+        finally
+        {
+            Directory.Delete(game, recursive: true);
+        }
+        Assert.Equal(Vfx3DRuntimeTests.GameEffects, Vfx3DRuntimeTests.GameEffects.Intersect(Vfx3DRuntimeTests.AllEffects()));
+        Assert.Contains("sparks", Vfx3DRuntimeTests.AllEffects());
+    }
+
+    private sealed class GameEffectTheoryAttribute : TheoryAttribute
+    {
+        public GameEffectTheoryAttribute()
+        {
+            if (Vfx3DRuntimeTests.GameEffects.Length == 0) Skip = "Reads a game's effects, and there is no assets/vfx with a .vfx3d around the engine here.";
+        }
     }
 }

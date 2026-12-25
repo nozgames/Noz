@@ -322,7 +322,7 @@ public unsafe class Vfx3DCollisionTests
     [Fact]
     public void CollidingAllocatesNothing()
     {
-        var effect = Effect(Vfx3DRuntimeTests.Sample("sample_impact_sparks"));
+        var effect = Effect(Vfx3DRuntimeTests.Own("sample_impact_sparks"));
         using var world = new VfxWorld3D(8192, 512, 128, 256);
         world.CollisionRaycast = &Floor;
         world.Play(effect, new Vector3(0f, 0.3f, 0f));

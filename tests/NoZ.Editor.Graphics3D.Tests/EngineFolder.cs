@@ -51,11 +51,3 @@ internal sealed class GameFactAttribute : FactAttribute
         if (EngineFolder.Game == null) Skip = "Reads a game's assets, and there is no game around the engine here.";
     }
 }
-
-internal sealed class GameTheoryAttribute : TheoryAttribute
-{
-    public GameTheoryAttribute()
-    {
-        if (EngineFolder.Game == null) Skip = "Reads a game's assets, and there is no game around the engine here.";
-    }
-}

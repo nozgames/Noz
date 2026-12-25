@@ -13,7 +13,7 @@ namespace NoZ.Editor.Graphics3D.Tests;
 
 public class Vfx3DTextEditTests
 {
-    // Every effect in assets/vfx (the samples, the game's, the ones made by hand in the editor).
+    // Every effect in the game's assets/vfx, and the tests' own.
     public static TheoryData<string> Samples => new(Vfx3DRuntimeTests.AllEffects());
 
     private static List<Vfx3DDiagnostic> Errors(string text)
@@ -197,7 +197,7 @@ public class Vfx3DTextEditTests
     [Fact]
     public void AOneLineBlockTakesANewSettingInline()
     {
-        var text = Vfx3DRuntimeTests.Sample("ember_aura");
+        var text = Vfx3DRuntimeTests.Own("ember_aura");
         var after = Vfx3DTextEdit.SetSetting(text, "motes", Vfx3DVocabulary.Shape, "arc", Vfx3DValue.Constant(180));
         Assert.Contains("    shape { shapeType circle; radius 0.7; radiusThickness 0; arc 180 }", after);
         var removed = Vfx3DTextEdit.RemoveSetting(after, "motes", Vfx3DVocabulary.Shape, "arc");
@@ -209,7 +209,7 @@ public class Vfx3DTextEditTests
     [Fact]
     public void AKeyMovedChangesItsNumbersOnly()
     {
-        var text = Vfx3DRuntimeTests.Sample("ember_aura");
+        var text = Vfx3DRuntimeTests.Own("ember_aura");
         var source = Vfx3DSource.Parse(text);
         var size = Vfx3DFields.Clone(source.Emitters[0].Get(Vfx3DVocabulary.SizeLife, "size")!);
         Vfx3DFields.MoveKey(size.CurveA!, 1, 0.6f, 0.9f);
@@ -221,7 +221,7 @@ public class Vfx3DTextEditTests
     [Fact]
     public void CommentsInsideACurveStay()
     {
-        var text = Vfx3DRuntimeTests.Sample("smoke_puff");
+        var text = Vfx3DRuntimeTests.Own("smoke_puff");
         var source = Vfx3DSource.Parse(text);
         var size = Vfx3DFields.Clone(source.Emitters[0].Get(Vfx3DVocabulary.SizeLife, "size")!);
         Vfx3DFields.MoveKey(size.CurveA!, 0, 0, 0.5f);
@@ -236,7 +236,7 @@ public class Vfx3DTextEditTests
     [Fact]
     public void KeysAddedAndRemovedAreLines()
     {
-        var text = Vfx3DRuntimeTests.Sample("smoke_puff");
+        var text = Vfx3DRuntimeTests.Own("smoke_puff");
         var size = Vfx3DFields.Clone(Vfx3DSource.Parse(text).Emitters[0].Get(Vfx3DVocabulary.SizeLife, "size")!);
         var index = Vfx3DFields.AddKey(size.CurveA!, 0.5f);
         Assert.Equal(1, index);
@@ -299,7 +299,7 @@ public class Vfx3DTextEditTests
     [Fact]
     public void EmittersAddedRenamedDuplicatedAndRemoved()
     {
-        var text = Vfx3DRuntimeTests.Sample("ribbon_trail");
+        var text = Vfx3DRuntimeTests.Own("ribbon_trail");
         var added = Vfx3DTextEdit.AddEmitter(text, "dust");
         Valid(added);
         Assert.EndsWith("}\r\n\r\nemitter \"dust\" {\r\n}\r\n", added);

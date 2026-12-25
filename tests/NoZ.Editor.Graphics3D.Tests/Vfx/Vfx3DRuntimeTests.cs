@@ -13,23 +13,33 @@ namespace NoZ.Editor.Graphics3D.Tests;
 
 public class Vfx3DRuntimeTests
 {
-    // An effect of the game around the engine, else one of the tests' own (fixtures/effects).
-    internal static string SamplePath(string name)
-    {
-        var game = EngineFolder.Game is { } root ? Path.Combine(root, "assets", "vfx", name + ".vfx3d") : null;
-        return File.Exists(game) ? game : EngineFolder.File($"tests/NoZ.Editor.Graphics3D.Tests/fixtures/effects/{name}.vfx3d");
-    }
+    // The effects in the assets/vfx of the game around the engine, whatever their names; none without a game.
+    internal static readonly string[] GameEffects = EffectsOf(EngineFolder.Game);
 
-    // With CRLF line ends whatever the checkout has (a Mac's has LF): what the text tests edit and keep.
+    internal static string[] EffectsOf(string? game) =>
+        game != null && Path.Combine(game, "assets", "vfx") is var folder && Directory.Exists(folder) ? EffectsIn(folder) : [];
+
+    private static string[] EffectsIn(string folder) =>
+        Directory.GetFiles(folder, "*.vfx3d").Select(p => Path.GetFileNameWithoutExtension(p)).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+
+    // The game's effects and the tests' own (fixtures/effects); of two with one name, the game's.
+    internal static string[] AllEffects() =>
+        GameEffects.Union(EffectsIn(Path.GetDirectoryName(OwnPath("sparks"))!)).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+
+    internal static string SamplePath(string name) =>
+        GameEffects.Contains(name) ? Path.Combine(EngineFolder.Game!, "assets", "vfx", name + ".vfx3d") : OwnPath(name);
+
+    private static string OwnPath(string name) => EngineFolder.File($"tests/NoZ.Editor.Graphics3D.Tests/fixtures/effects/{name}.vfx3d");
+
+    // One of AllEffects. With CRLF line ends whatever the checkout has (a Mac's has LF): what the text tests edit and keep.
     internal static string Sample(string name) => File.ReadAllText(SamplePath(name)).ReplaceLineEndings("\r\n");
+
+    // The tests' own of that name, for a test that knows what is in it: a game's may be another effect.
+    internal static string Own(string name) => File.ReadAllText(OwnPath(name)).ReplaceLineEndings("\r\n");
 
     // A file of the tests' own, with the comments, ranges and blocks they edit: the game's change with its look.
     internal static string Fixture(string name) =>
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "vfx", name + ".vfx3d")).ReplaceLineEndings("\r\n");
-
-    internal static string[] AllEffects() =>
-        Directory.GetFiles(Path.GetDirectoryName(SamplePath("sparks"))!, "*.vfx3d")
-            .Select(p => Path.GetFileNameWithoutExtension(p)).OrderBy(n => n, StringComparer.Ordinal).ToArray();
 
     internal static Vfx3D Effect(string text, string name = "test")
     {
@@ -231,7 +241,7 @@ public class Vfx3DRuntimeTests
     [Fact]
     public void StunStarsStayVisibleAcrossOrbitBoundaries()
     {
-        using var effect = Effect(Sample("stunned"));
+        using var effect = Effect(Own("stunned"));
         using var world = new VfxWorld3D(256, 16, 4, 8);
         world.Play(effect, Vector3.Zero);
         var stars = Array.IndexOf(effect.EmitterNames, "stars");
@@ -403,7 +413,7 @@ public class Vfx3DRuntimeTests
     [Fact]
     public void HidingAllocatesNothing()
     {
-        var effect = Effect(Sample("sparks"), "sparks");
+        var effect = Effect(Own("sparks"), "sparks");
         using var world = new VfxWorld3D(4096, 64, 8, 64);
         var h = world.Play(effect, Vector3.Zero);
         world.Update(1f / 60f);
@@ -640,7 +650,7 @@ public class Vfx3DRuntimeTests
     public void WrittenAssetLoadsBack()
     {
         Graphics3DModule.RegisterAssetTypes();
-        var baked = Vfx3DSource.Parse(Sample("ember_aura")).Bake();
+        var baked = Vfx3DSource.Parse(Own("ember_aura")).Bake();
         using var stream = new MemoryStream();
         baked.Write(stream);
         stream.Position = 0;
