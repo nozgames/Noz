@@ -510,8 +510,19 @@ public sealed partial class Steps
 
     private void Weld(Words words)
     {
+        var along = words["along"] is { Length: > 0 } two ? PairsOf(words, two, Mesh.Faces.Select(f => f.Plane).Where(p => p.Length > 0).ToHashSet(StringComparer.Ordinal)).ToArray() : null;
+        if (along != null && words.What.Count == 0) words.What.Add("all");
         Faces(words, out var vertices);
         var within = words.Number("within") ?? 0.0005f;
+        if (along != null)
+        {
+            var its = along.SelectMany(p => Along(p.A, p.B, within)).ToHashSet();
+            vertices = [.. vertices.Where(its.Contains)];
+            if (vertices.Length == 0) throw new ArtException(FormattableString.Invariant($"`{words.Text}`: no two points of that border lie within {within * 1000f:0.##} mm of one another: joined already, or farther (within=)"));
+            // What lies there, not all that was looked through.
+            _took = [.. Numbers([.. Mesh.Faces.Select(f => f.Vertices.Any(vertices.Contains) && along.Any(p => f.Plane == p.A || f.Plane == p.B))])];
+            _points = vertices;
+        }
         var selection = new MeshSelection(MeshTopology.Build(Mesh));
         selection.SetModes(MeshSelectModes.Vertex);
         selection.Apply(MeshElementKind.Vertex, vertices, MeshSelectOp.Set);
@@ -524,7 +535,7 @@ public sealed partial class Steps
             blend = how is "first" ? at => Mesh.WeightsOf(at.Min())
                 : at => MeshFile.MergeWeights(at.Where(v => its.Length > 0 && its[v]).DefaultIfEmpty(-1).ToArray() is [>= 0, ..] named ? named.Select(Mesh.WeightsOf) : at.Select(Mesh.WeightsOf));
         }
-        var result = MeshOps.MergeByDistance(Mesh, selection, within, blend);
+        var result = MeshOps.MergeByDistance(Mesh, selection, within, blend, walls: true);
         // Those left apart are the very ones that tear in motion: said first, with the step.
         var apart = blend == null ? System.Text.RegularExpressions.Regex.Match(result.Message, $@"(\d+) {System.Text.RegularExpressions.Regex.Escape(MeshWeld.Describe(MeshWeldReason.Weights))}") : null;
         var differ = apart is { Success: true } ? $"{Of(int.Parse(apart.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), "places")} not welded, their weights differ, and there it tears in motion: `{words.Text} weights=mean` joins them (weights=first: the lower number's; weights=<a part or gradient>: that one's); " : "";
@@ -533,6 +544,26 @@ public sealed partial class Steps
         _renumbered = _moved = true;
         _last = [];
         Said.Add($"{differ}{before - Mesh.Vertices.Count} vertices welded into others{(result.Message.IndexOf("places left", StringComparison.Ordinal) is > 0 and var at_ ? "; " + result.Message[(result.Message.LastIndexOf(';', at_) + 2)..] : "")}");
+    }
+
+    // The points of the border between two planes that has not closed: on the outline of the one and the nearest there to one on the
+    // other's, each the other's nearest. The far side of a thin wall is nearer to its own near side.
+    private IEnumerable<int> Along(string a, string b, float within)
+    {
+        var (one, two) = (Outline(a), Outline(b));
+        var both = one.Intersect(two).ToHashSet();
+        int[] from = [.. one.Except(both)], to = [.. two.Except(both)];
+        if (from.Length == 0 || to.Length == 0) return [];
+        float Far(int v, int[] others) => others.Min(w => Vector3.Distance(Mesh.Vertices[v], Mesh.Vertices[w]));
+        var (its, theirs) = (from.ToDictionary(v => v, v => Far(v, to)), to.ToDictionary(v => v, v => Far(v, from)));
+        var found = new HashSet<int>();
+        foreach (var v in from)
+            foreach (var w in to)
+                if (Vector3.Distance(Mesh.Vertices[v], Mesh.Vertices[w]) is var far && far <= within && far <= its[v] + 1e-6f && far <= theirs[w] + 1e-6f) { found.Add(v); found.Add(w); }
+        return found;
+
+        HashSet<int> Outline(string plane) =>
+            [.. Mesh.Faces.Where(f => f.Plane == plane && MeshFile.IsFaceUsable(f, Mesh.Vertices.Count)).SelectMany(f => f.Vertices.Select((v, k) => MeshTopology.Key(v, f.Vertices[(k + 1) % f.Vertices.Length]))).GroupBy(e => e).Where(g => g.Count() == 1).SelectMany(g => new[] { g.Key.Item1, g.Key.Item2 })];
     }
 
     // Faces by an option's words, + between them.

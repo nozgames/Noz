@@ -149,6 +149,48 @@ public sealed class JoinTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("tuck <points or faces> behind <faces>", Edit(New(Two), "tuck red by=0.002").Text);
     }
 
+    // A plate 5 mm thick: a top, walls that end 1 mm below it on points of their own, and a bottom.
+    private static string Plate(float gap = 0.001f)
+    {
+        var text = new StringBuilder("version 1\npalette paint\nvertices {\n");
+        foreach (var y in new[] { 0.005f, 0.005f - gap, 0f })
+            foreach (var (x, z) in new[] { (0f, 0f), (0.1f, 0f), (0.1f, -0.1f), (0f, -0.1f) }) text.Append(FormattableString.Invariant($"    v {x} {y:0.0000} {z}\n"));
+        text.Append("}\nfaces part=body {\n    f 0 1 2 3 gradient=green plane=lapel_top\n    f 11 10 9 8 gradient=green plane=under\n");
+        for (var k = 0; k < 4; k++) text.Append($"    f {8 + k} {8 + (k + 1) % 4} {4 + (k + 1) % 4} {4 + k} gradient=green plane=lapel_edge\n");
+        return text.Append("}\n").ToString();
+    }
+
+    // Reaching farther than the wall is thick, it joins the top to its wall and never the top to the bottom.
+    [Theory]
+    [InlineData("weld all within=0.0055", true)]
+    [InlineData("weld along=lapel_edge/lapel_top within=0.0055", false)]
+    [InlineData("weld along=lapel_*/lapel_* within=0.0055", null)]
+    public void A_weld_joins_no_two_sides_of_one_wall(string step, bool? left)
+    {
+        var answer = Edit(New(Plate()), step);
+        if (left == null) { Assert.True(answer.Failed, answer.Text); return; }
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Contains("4 vertices welded into others", answer.Text);
+        Assert.Equal(left.Value, answer.Text.Contains("4 they are the two sides of one wall (the first at 0,0.005,0)", StringComparison.Ordinal));
+        var mesh = Done(New(Plate()), step);
+        Assert.Equal(6, mesh.FaceCount);
+        Assert.Equal(8, mesh.Vertices.Count);
+        Assert.Empty(Rim.Of(mesh));
+    }
+
+    [Fact]
+    public void A_weld_of_a_closed_plate_says_why_it_joins_nothing()
+    {
+        var name = New(Plate());
+        Done(name, "weld along=lapel_edge/lapel_top within=0.002");
+        var refused = Edit(name, "weld all within=0.0055");
+        Assert.True(refused.Failed);
+        Assert.Contains("4 they are the two sides of one wall", refused.Text);
+        Assert.Contains("no two points of that border", Edit(name, "weld along=lapel_edge/lapel_top within=0.002").Text);
+        // The bottom has its points in common with the walls.
+        Assert.Contains("no two points of that border", Edit(New(Plate()), "weld along=lapel_edge/lapel_top").Text);
+    }
+
     [Fact]
     public void Weld_says_how_to_go_on_with_unlike_weights_and_blends_them()
     {

@@ -17,7 +17,7 @@
 //  Refused, each with its place (MeshWeldReason): weights that differ, faces of two bodies (what
 //  the caller says moves or collides on its own), an edge that would have more than two faces,
 //  a face that would double another, touch itself, turn over or fall flat, faces that would lie
-//  back to back, faces wound against each other, a chain of near vertices longer than the
+//  back to back, the two sides of one thin wall (where Walls asks for it), faces wound against each other, a chain of near vertices longer than the
 //  distance, and surfaces that only touch there (a closed shell on another, one corner on a corner).
 //
 //  The lowest index of the joined ones is kept, where it is and with its own weights: no vertex
@@ -34,6 +34,7 @@ namespace NoZ.Editor.Graphics3D;
 public enum MeshWeldReason
 {
     Weights,
+    Wall,
     Crowded,
     Doubled,
     Flat,
@@ -53,6 +54,7 @@ public sealed class MeshWeldInput
     public IReadOnlyList<bool>? Allowed;                        // per vertex; null: all
     public Func<int, IReadOnlyList<(string Bone, float Weight)>>? Weights;
     public float Distance;                                      // metres; 0: exactly the same spot
+    public bool Walls;                                          // the two sides of a wall thinner than the distance stay two
     public float WeightTolerance = MeshWeld.WeightTolerance;
 }
 
@@ -95,6 +97,8 @@ public static class MeshWeld
     public const float WeightTolerance = 0.02f;
     public const float CreaseAngle = 30f;
     private const float FoldCosine = 0.9995f;                   // under 1.8 degrees between two faces' insides
+    private const float WallLeast = 0.0005f;                    // m: what lies nearer is one place, whatever it looks
+    private const float WallCosine = -0.3f;
     private const float NoArea = 1e-12f;                        // twice a face's area, squared metres
 
     private readonly record struct Open(int A, int B, int Face);
@@ -102,6 +106,7 @@ public static class MeshWeld
     public static string Describe(MeshWeldReason reason) => reason switch
     {
         MeshWeldReason.Weights => "their weights differ",
+        MeshWeldReason.Wall => "they are the two sides of one wall",
         MeshWeldReason.Crowded => "an edge would have more than two faces",
         MeshWeldReason.Doubled => "a face would double another or touch itself",
         MeshWeldReason.Flat => "a face would turn over or fall flat",
@@ -140,6 +145,7 @@ public static class MeshWeld
         private readonly Dictionary<int, List<int>> _members = [];
         private readonly List<int>?[] _near;                    // the others within the distance
         private readonly Dictionary<(int, int), MeshWeldReason> _why = [];
+        private readonly List<int>?[] _around;                  // each vertex's faces, for Walls
 
         public Planner(MeshWeldInput input)
         {
@@ -152,6 +158,25 @@ public static class MeshWeld
             _into = new int[_count];
             for (var v = 0; v < _count; v++) _into[v] = v;
             _near = new List<int>?[_count];
+            _around = new List<int>?[input.Walls ? _count : 0];
+            for (var f = 0; input.Walls && f < _faces.Count; f++)
+                foreach (var v in _faces[f]) (_around[v] ??= []).Add(f);
+        }
+
+        // Two points on either side of something thin: what goes on from the one looks the other way than what goes on from the
+        // other. The faces that have both, the wall itself, say nothing of it, but where nothing goes on from one of them.
+        private bool Wall(int a, int b)
+        {
+            if (!_in.Walls || a == b || Vector3.Distance(_p[a], _p[b]) <= WallLeast) return false;
+            Vector3 from = Vector3.Zero, to = Vector3.Zero, between = Vector3.Zero;
+            foreach (var f in _around[a]!) if (_faces[f].Contains(b)) between += _normals[f]; else from += _normals[f];
+            foreach (var f in _around[b]!) if (!_faces[f].Contains(b) || !_faces[f].Contains(a)) to += _normals[f];
+            var (one, two, wall) = (from.Length() > NoArea, to.Length() > NoArea, between.Length() > NoArea);
+            if (one && two) return Vector3.Dot(from, to) < WallCosine * from.Length() * to.Length();
+            // A strip by itself, or one that hangs on one side only: a wall where it stands off that side, a sliver where it goes on.
+            if (!wall || _around[a]!.Count < 2 || _around[b]!.Count < 2) return false;
+            var side = one ? from : to;
+            return !one && !two || Vector3.Dot(side, between) < 0.5f * side.Length() * between.Length();
         }
 
         private Vector3 Newell(int[] corners, List<int>? kept)
@@ -185,6 +210,9 @@ public static class MeshWeld
             foreach (var face in _faces)
                 foreach (var v in face) used[v] = true;
             FindNear(used);
+            for (var v = 0; _in.Walls && v < _count; v++)
+                foreach (var w in _near[v] ?? [])
+                    if (v < w && Wall(v, w)) Refuse(v, w, MeshWeldReason.Wall);
 
             // Every edge with its faces, and the open ones by their ends.
             var edges = new Dictionary<(int, int), int>();
@@ -367,6 +395,12 @@ public static class MeshWeld
             }
             foreach (var set in sets)
             {
+                if (_in.Walls && set.Any(v => set.Any(w => v < w && _why.TryGetValue((v, w), out var why) && why == MeshWeldReason.Wall)))
+                {
+                    Refuse(first.A, first.B, MeshWeldReason.Wall);
+                    Refuse(second.A, second.B, MeshWeldReason.Wall);
+                    return;
+                }
                 var kept = set.Min();
                 foreach (var v in set)
                     if (Vector3.Distance(_p[v], _p[kept]) > _in.Distance || Difference(v, kept) > _in.WeightTolerance)

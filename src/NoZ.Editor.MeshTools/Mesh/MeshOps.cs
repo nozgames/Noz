@@ -631,7 +631,7 @@ public static class MeshOps
     });
 
     // weights: what vertices that become one are weighted then; none: those that differ are refused.
-    public static MeshOpResult MergeByDistance(MeshFile mesh, MeshSelection selection, float distance = WeldDistance, Func<IReadOnlyList<int>, MeshWeight[]?>? weights = null) => Run(mesh, selection, m =>
+    public static MeshOpResult MergeByDistance(MeshFile mesh, MeshSelection selection, float distance = WeldDistance, Func<IReadOnlyList<int>, MeshWeight[]?>? weights = null, bool walls = false) => Run(mesh, selection, m =>
     {
         // The faces the operators work on, with what MeshWeld needs of each.
         var smooth = new bool[mesh.FaceCount];
@@ -667,11 +667,11 @@ public static class MeshOps
         if (selected < 2) throw new Refusal("merge by distance: select two or more vertices");
         var plan = MeshWeld.Plan(new MeshWeldInput
         {
-            Positions = mesh.Vertices, Faces = [.. faces.Select(m.FaceVertices)], Body = body, Fused = fused, Allowed = allowed, Distance = distance,
+            Positions = mesh.Vertices, Faces = [.. faces.Select(m.FaceVertices)], Body = body, Fused = fused, Allowed = allowed, Distance = distance, Walls = walls,
             Weights = weights == null && (mesh.IsRigged || mesh.Weights.Count > 0) ? v => m.Weights(v) is { } w ? [.. w.Select(x => (x.Bone, x.Weight))] : [] : null,
         });
         var left = plan.Refused.Count == 0 ? "" : $"; {plan.Refused.Count} places left: " +
-            string.Join(", ", plan.Refused.GroupBy(r => r.Reason).OrderBy(g => g.Key).Select(g => $"{g.Count()} {MeshWeld.Describe(g.Key)}"));
+            string.Join(", ", plan.Refused.GroupBy(r => r.Reason).OrderBy(g => g.Key).Select(g => FormattableString.Invariant($"{g.Count()} {MeshWeld.Describe(g.Key)} (the first at {g.First().At.X:0.###},{g.First().At.Y:0.###},{g.First().At.Z:0.###})")));
         if (plan.Joined == 0) throw new Refusal($"merge by distance: no vertex to join{left}");
 
         var into = new Dictionary<int, int>();
