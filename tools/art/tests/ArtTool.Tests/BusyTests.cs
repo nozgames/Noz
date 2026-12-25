@@ -1,7 +1,7 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
-//  Many calls at once on few threads, as the program that stays has them (Server): none waits for a thread that itself waits
+//  Many calls at once on few threads, as the program that stays has them (Server) and on a pool that grows slowly: none waits for a thread that itself waits
 //  for it, and what is registered on first use is registered by many at once. Each with a time limit: what hung, hung for good.
 //
 
@@ -17,7 +17,7 @@ public sealed class BusyTests(TestGame game) : IClassFixture<TestGame>
     private static readonly TimeSpan Most = TimeSpan.FromSeconds(60);
     private const int Few = 5;
 
-    // As Server sets it, and back again.
+    // As few as a PC in use has free for it, and back again.
     private static void OnFewThreads(Action work)
     {
         ThreadPool.GetMinThreads(out var least, out var leastPorts);
@@ -100,22 +100,50 @@ public sealed class BusyTests(TestGame game) : IClassFixture<TestGame>
     public void Checks_at_once_in_a_program_just_started()
     {
         AwayTests.WithShaders(game);
-        const int Rounds = 5, Checks = 3;
-        for (var i = 0; i < Checks; i++) game.Write($"assets/fresh{i}.mesh", TestGame.Rigged());
+        for (var i = 0; i < 3; i++) game.Write($"assets/fresh{i}.mesh", TestGame.Rigged());
         game.Write("assets/nod.anim", "version 1\nanim fps=30 end=30\nbone Head {\n    r 0 0 0 0; r 30 0 0 40\n}\n");
+        AtOnce(5, afresh: true, ["check", "fresh0", "picture=false"], ["check", "fresh1", "picture=false"], ["check", "fresh2", "picture=false"]);
+    }
+
+    // What stood for good: a sheet laid on another, by itself and beside two meshes held against one.
+    [PictureFact, Trait("Binds", "loopback")]
+    public void A_sheet_on_another_has_its_answer_alone_and_beside_others()
+    {
+        AwayTests.WithShaders(game);
+        SheetTests.Sheets(game);
+        AtOnce(2, afresh: true, ["look", "sheet=bust.png", "whole=figure.png", "out=one.png"]);
+        AtOnce(4, afresh: false, ["look", "sheet=bust.png", "whole=figure.png", "out=one.png"], ["look", "doll", "sheet=figure.png", "planes=1", "out=two.png"], ["look", "doll", "sheet=figure.png", "out=three.png"]);
+    }
+
+    [PictureFact, Trait("Binds", "loopback")]
+    public void Calls_of_every_kind_at_once_in_a_program_just_started()
+    {
+        AwayTests.WithShaders(game);
+        SheetTests.Sheets(game);
+        game.Write("assets/figure.mesh", TestGame.Rigged());
+        game.Write("assets/nod.anim", "version 1\nanim fps=30 end=30\nbone Head {\n    r 0 0 0 0; r 30 0 0 40\n}\n");
+        AtOnce(3, afresh: true, ["check", "figure", "out=a.png"], ["rig", "figure", "out=b.png"], ["poses", "figure"], ["brief", "characters"], ["look", "doll", "sheet=figure.png", "out=c.png"], ["look", "figure", "view=front,back", "out=d.png"]);
+    }
+
+    // The same calls from as many callers at the same moment, round after round; none hangs and none fails for the others.
+    private void AtOnce(int rounds, bool afresh, params string[][] calls)
+    {
         try
         {
-            for (var round = 0; round < Rounds; round++)
+            for (var round = 0; round < rounds; round++)
             {
-
-                using var start = new Barrier(Checks);
-                var asked = Enumerable.Range(0, Checks).Select(i => Task.Factory.StartNew(() => { start.SignalAndWait(); return game.Art("check", $"fresh{i}", "picture=false"); }, TaskCreationOptions.LongRunning)).ToArray();
-                Assert.True(Task.WaitAll(asked, Most), "a check hangs");
-                Assert.All(asked, a => Assert.DoesNotContain("exclusive access", a.Result.Text));
-                Assert.All(asked, a => Assert.True(a.Result.Code < 2, a.Result.Text));
-                game.Art("stop");
+                using var start = new Barrier(calls.Length);
+                var asked = calls.Select(c => Task.Factory.StartNew(() => { start.SignalAndWait(); return game.Art(c); }, TaskCreationOptions.LongRunning)).ToArray();
+                Assert.True(Task.WaitAll(asked, Most), $"no answer: {string.Join("; ", calls.Where((_, i) => !asked[i].IsCompleted).Select(c => string.Join(' ', c)))}");
+                Assert.All(asked, a => Assert.True(a.Result.Code < 2 && !a.Result.Text.Contains("log.txt"), a.Result.Text));
+                if (afresh) game.Art("stop");
             }
         }
-        finally { game.Art("stop"); }
+        finally
+        {
+            // One that hangs answers no `stop` either.
+            if (!Task.Factory.StartNew(() => game.Art("stop"), TaskCreationOptions.LongRunning).Wait(TimeSpan.FromSeconds(10)))
+                foreach (var left in AwayTests.Running(Away.CopyOf(Away.Home))) { left.Kill(); left.WaitForExit(); }
+        }
     }
 }

@@ -143,7 +143,8 @@ public static class SheetTrace
             return count == 0 ? Most : sum / count;
         }
         var step = MathF.Max(reach / 24f, 0.5f);
-        var tries = Enumerable.Range(-24, 49).AsParallel().AsOrdered().Select(i => (At: middle + i * step, Cost: Cost(middle + i * step))).ToArray();
+        var tries = new (float At, float Cost)[49];
+        Parallel.For(0, tries.Length, Skin.Quarter, i => tries[i] = (middle + (i - 24) * step, Cost(middle + (i - 24) * step)));
         var best = tries.MinBy(t => t.Cost);
         foreach (var fine in new[] { step * 0.5f, step * 0.25f, step * 0.125f })
             foreach (var at in new[] { best.At - fine, best.At + fine })
@@ -285,7 +286,10 @@ public static class SheetTrace
             if (about != null) break;
         }
         // The best few are laid finely: the nearest at first sight may be a neighbour of the right one.
-        var firsts = tries.AsParallel().AsOrdered().Select(t => (t.Size, t.Shift, Off: Far(t.Size, t.Shift).Average())).OrderBy(t => t.Off).Take(8).ToArray();
+        // Not as a parallel query: with an order its parts, one a core, all wait for each other, and stand where fewer threads are free.
+        var off = new float[tries.Count];
+        Parallel.For(0, off.Length, Skin.Quarter, i => off[i] = Far(tries[i].Size, tries[i].Shift).Average());
+        var firsts = tries.Zip(off, (t, o) => (t.Size, t.Shift, Off: o)).OrderBy(t => t.Off).Take(8).ToArray();
         return firsts.Select(f => Finely(f.Size, f.Shift)).Select(f => (f.Size, f.Shift, Far(f.Size, f.Shift) is var far ? far[far.Length / 2] / view.Px : 0f)).MinBy(f => f.Item3);
 
         (float Size, Vector2 Shift) Finely(float size, Vector2 shift)

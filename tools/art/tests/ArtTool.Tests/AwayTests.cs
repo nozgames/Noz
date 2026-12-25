@@ -64,7 +64,7 @@ public sealed class AwayTests
         game.Write("editor.cfg", $"[editor]\noutput_path = ./artifacts/assets\nsave_path = ./assets\n\n[source]\nassets\n{TestGame.Engine}/assets/engine\n{TestGame.Engine}/assets/graphics3d\n");
     }
 
-    private static Process[] Running(string folder) => [.. Process.GetProcessesByName("art").Where(p =>
+    internal static Process[] Running(string folder) => [.. Process.GetProcessesByName("art").Where(p =>
     {
         try { return p.MainModule?.FileName.StartsWith(folder, StringComparison.OrdinalIgnoreCase) == true; }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { return false; }

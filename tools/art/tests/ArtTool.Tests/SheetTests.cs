@@ -153,9 +153,14 @@ public sealed class SheetTests(TestGame game) : IClassFixture<TestGame>
         Assert.InRange(judged.Unlike.All[0].Size, 0.035f, 0.055f);
     }
 
-    // A sheet of the head alone, larger, cut off below: laid where that head is on the whole figure.
-    [Fact]
-    public void A_head_is_laid_on_the_whole_figure()
+    // figure.png, its lines in art.cfg, bust.png of its head alone, and the doll itself.
+    internal static void Sheets(TestGame game)
+    {
+        Bust(game);
+        game.Write("assets/doll.mesh", Mesh(Doll()));
+    }
+
+    private static void Bust(TestGame game)
     {
         game.Write("art.cfg", "[sheet figure]\nsize = 1000x640\npixels = 300\nfloor = 600\nfront = 200\nleft = 500\nback = 800\n");
         Paint(Path.Combine(game.Root, "figure.png"), Doll());
@@ -167,6 +172,13 @@ public sealed class SheetTests(TestGame game) : IClassFixture<TestGame>
                 bust.Mutate(b => b.DrawImage(figure.Clone(f => f.Crop(new Rectangle(from, 50, 270, 130)).Resize(675, 325)), new Point(to, 30), 1f));
             bust.SaveAsPng(Path.Combine(game.Root, "bust.png"));
         }
+    }
+
+    // A sheet of the head alone, larger, cut off below: laid where that head is on the whole figure.
+    [Fact]
+    public void A_head_is_laid_on_the_whole_figure()
+    {
+        Bust(game);
         var text = SheetTrace.Run(game.Studio, new Args(Args.FromWords(global::NoZ.Art.Look.Call, ["sheet=bust.png", "whole=figure.png"]), game.Root)).Text;
         float Of(string name) => float.Parse(text.Split('\n').First(l => l.StartsWith($"  {name} = ")).Split('=')[1].Split(',')[0], System.Globalization.CultureInfo.InvariantCulture);
         Assert.Contains("[sheet bust]", text);

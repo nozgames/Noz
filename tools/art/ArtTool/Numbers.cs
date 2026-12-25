@@ -59,15 +59,17 @@ public sealed class Numbers
         foreach (var i in surface.Indices) if (_corners.Contains(corners[i])) at[corners[i]] = surface.Vertices[i].Position;
         var candidates = new List<View>();
         foreach (var pitch in new[] { 15f, -20f, 50f, -60f }) for (var turn = 0; turn < 360; turn += 30) candidates.Add(new View(FormattableString.Invariant($"{(turn > 180 ? turn - 360 : turn)},{pitch}"), turn, pitch));
-        var seen = candidates.AsParallel().AsOrdered().WithDegreeOfParallelism(4).Select(view =>
+        var seen = new (View View, HashSet<int> Its)[candidates.Count];
+        Parallel.For(0, seen.Length, new ParallelOptions { MaxDegreeOfParallelism = 4 }, n =>
         {
+            var view = candidates[n];
             var aspect = 1f;
             var depths = new Depths(new Shot { Surfaces = moment.Surfaces, From = Viewpoint.Fit(moment.Points, view, yaw, ref aspect), Width = Size, Height = Size }, 1, (s, face) => s == surface ? face : -1);
             // Faces below 0 are vertices.
             var its = depths.Tag.Where(f => f >= 0 && f < _chosen.Length && _chosen[f]).GroupBy(f => f).Where(g => g.Count() >= 20).Select(g => g.Key).ToHashSet();
             foreach (var (v, p) in at) if (depths.Sees(depths.On(p))) its.Add(-1 - v);
-            return (View: view, Its: its);
-        }).ToArray();
+            seen[n] = (view, its);
+        });
         var first = seen.MaxBy(s => s.Its.Count);
         var second = seen.MaxBy(s => s.Its.Except(first.Its).Count());
         return second.Its.Except(first.Its).Count() * 4 > first.Its.Count ? [first.View, second.View] : [first.View];
