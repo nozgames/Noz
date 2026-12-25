@@ -18,7 +18,7 @@ namespace NoZ.Art;
 public sealed partial class ClipWork
 {
     private const float PoseOver = 0.2f;                // seconds it comes in when nothing says how long
-    private const float PoseLoose = 0.006f;             // of the height: what a hand may leave what it holds
+    private const float PoseLoose = 0.008f;             // of the height: what a hand may leave what it holds
     private const string Was = "/was";
 
     private readonly Dictionary<string, AnimEdits> _laid;
@@ -75,7 +75,7 @@ public sealed partial class ClipWork
         {
             if (at[i] < 0 || i > 0 && at[i] <= at[i - 1]) throw new ArtException($"at {said.Moments[i].At}: the moments go forward, each a frame at least after the one before");
             if (at[i] <= End) continue;
-            if (!Still) throw new ArtException(FormattableString.Invariant($"at {said.Moments[i].At}: the clip ends at {Length:0.##}s, frame {End}"));
+            if (!Still) throw new ArtException(FormattableString.Invariant($"at {said.Moments[i].At}: the clip ends at {Length:0.##}s, frame {End} (`length` before it; one that began with from=rest: say from=rest again, and it is as long as its last moment)"));
             // Nothing moves in it: it is as long as what is done in it.
             _played = [.. _played, .. Enumerable.Range(End, at[^1] - End).Select(_ => (JointPose[])_played[^1].Clone())];
             _keys = null;
@@ -180,7 +180,9 @@ public sealed partial class ClipWork
         var frames = laid.Frames();
         Said.Add($"pose{(said.Name == "pose" ? "" : " " + said.Name)}: {laid.KeyCount} keys on {Look.Few([.. laid.Bones.Select(b => b.Name[(b.Name.LastIndexOf(':') + 1)..])], 12)} at the frames {string.Join(", ", frames.Take(16))}{(frames.Length > 16 ? $" and {frames.Length - 16} more" : "")}"
             + (again ? "; what it laid before has given way (`pose second: at ..` keeps both)" : ""));
-        if (laid.KeyCount > told) Said.Add($"{laid.KeyCount - told} of the keys only because {string.Join(" and ", held)} would leave its place between the moments");
+        if (laid.KeyCount > told) Said.Add($"{laid.KeyCount - told} more keys between the moments keep {string.Join(" and ", held)} at its place");
+        // The sheet shows what was asked for.
+        if (said.Moments.Count <= 8) foreach (var key in keys.Where(k => k.Moment.Length > 0)) Seams.Add((key.Frame / Fps, "pose"));
         if (kept.Count > 0) Said.Add($"changed by hand since, and left so: {Kept(kept)} (`anew` after the pose lays them again)");
         var strange = _edits.Bones.Where(b => laid.Find(b.Name) != null).SelectMany(b => Both.SelectMany(c => b.Keys(c).Where(k => k.Frame > frames[0] && k.Frame < frames[^1] && laid.Key(b.Name, c, (int)k.Frame) == null)
             .Select(k => $"{b.Name[(b.Name.LastIndexOf(':') + 1)..]} at {k.Frame:0}"))).Distinct().ToArray();

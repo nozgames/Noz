@@ -164,6 +164,19 @@ public sealed class WeightTests : IDisposable
     }
 
     [Fact]
+    public void A_hop_that_hardly_leaves_the_ground_is_named_and_not_passed_over()
+    {
+        string up = string.Join("; ", Enumerable.Range(0, 61).Select(f => FormattableString.Invariant($"t {f} 0 {(f is > 20 and < 32 ? 0.11f * MathF.Sin((f - 20) / 12f * MathF.PI) : 0f):0.####} 0")));
+        // As high as his heels go when the toes stay down: feet of the doll have no toes, so theirs hang from it.
+        _game.Write("assets/doll.mesh", File.ReadAllText(Path.Combine(_game.Root, "assets/doll.mesh")).Replace("}\nclips {", "    bone LeftToeBase parent=LeftFoot { head 0.1 0.02 0.12; length 0.05 }\n    bone RightToeBase parent=RightFoot { head -0.1 0.02 0.12; length 0.05 }\n}\nclips {", StringComparison.Ordinal));
+        string toes = "r 0 0 0 0; r 20 0 0 0; r 26 65 0 0; r 32 0 0 0";
+        _game.Write("assets/doll/lift.anim", MotionTests.Clip("fps=30 end=60", ("Hips", up), ("LeftFoot", toes), ("RightFoot", toes)));
+        var text = Clip("lift", "weight");
+        Assert.Contains("up on his toes", text);
+        Assert.Contains("lands at frame 32", Clip("lift", "weight off=20 land=32"));
+    }
+
+    [Fact]
     public void Where_there_is_no_room_it_says_so_and_a_clip_with_nothing_to_do_stays()
     {
         Assert.Contains("weight changes nothing", Clip("sway", "weight"));

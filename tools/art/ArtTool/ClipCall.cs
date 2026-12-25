@@ -37,6 +37,7 @@ public static class ClipCall
             new("do", ParamKind.List, "the steps in their order, one a string (or with `;` between them): \"cut 12..40\", \"loop\""),
             new("undo", ParamKind.Text, "before the steps, take back this many clip calls (1), or `all`: it names their steps; after a call that failed it takes nothing back and says so"),
             new("save", ParamKind.Flag, "write it to its file at once, and list it in the mesh"),
+            new("words", ParamKind.Text, "writes what he does into this file as poses in words (after the steps, if there are any): words=cheer.pose; the clip stays. To read it, change it and play it again with do=\"pose cheer.pose\""),
             new("picture", ParamKind.Flag, "false: words only"),
             .. Stage.Params.Where(p => p.Name is "view" or "close" or "frame" or "size" or "light" or "clay" or "out"),
         ], Run);
@@ -147,6 +148,17 @@ public static class ClipCall
                 return Told(studio, args, text, model, then, [(name, draft, back, time => Moments.InStep(back.Course, then.Course, time), false)]);
             }
         }
+        if (args.Text("words") is { Length: > 0 } words)
+        {
+            if (few) throw new ArtException("words: one clip at a time");
+            var file = Path.GetFullPath(Path.Combine(args.From, words.EndsWith(".pose", StringComparison.OrdinalIgnoreCase) ? words : words + ".pose"));
+            if (File.Exists(file)) throw new ArtException($"{file} is there already: another name, or take it away first");
+            var (_, its) = Make(studio, model, name, source, fit, steps, args.From, TextOf(draft), FileText(draft), out _)[0];
+            var (lines, about) = its.Words(fps => Rest(studio, model, fps), Path.GetFileName(file));
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, lines);
+            return new Answer { Text = text.Append($"{file}: {about}").ToString() };
+        }
         if (steps.Length == 0 && source.Length == 0) throw new ArtException("clip needs `from`, the clip it is made of, or `do`, its steps: do=\"cut 12..40; loop\"");
 
         if (draft.Last >= 0) foreach (var line in Follow(studio, draft)) text.Append(line).Append('\n');
@@ -206,6 +218,10 @@ public static class ClipCall
     private static string TextOf(Draft draft) => draft.Unsaved ?? FileText(draft);
     private static string FileText(Draft draft) => File.Exists(draft.Path) ? File.ReadAllText(draft.Path) : "";
 
+    // As he stands, for one frame.
+    private static Take Rest(Studio studio, Model model, float fps) =>
+        model.Take(new MeshClipRef { Name = "rest", Path = studio.Kept("rest", FormattableString.Invariant($"version 1\nanim fps={fps} end=0\n")) });
+
     // The .anim a clip of this mesh is, or would be.
     public static string FileOf(Model model, string name)
     {
@@ -232,7 +248,7 @@ public static class ClipCall
         if (source.Length > 0)
         {
             // `rest`: as he stands at rest, as long as what a pose does in it.
-            take = source == "rest" && model.Listed(source) == null ? model.Take(new MeshClipRef { Name = source, Path = studio.Kept(source, "version 1\nanim fps=30 end=0\n") })
+            take = source == "rest" && model.Listed(source) == null ? Rest(studio, model, 30f)
                 : Clips.Find(studio, model, source, from, out note, fit: fit);
             if (fit.Length > 0 && !note.Contains("another skeleton", StringComparison.Ordinal)) throw new ArtException($"fit says how another skeleton's clip is put on; `{source}` rests as `{model.Name}` does and is played as it is");
         }

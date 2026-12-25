@@ -63,6 +63,54 @@ public sealed class PoseTests : IDisposable
     private static void Near(Vector3 a, Vector3 b, float within = 0.012f) => Assert.True(Vector3.Distance(a, b) < within, $"{a} and {b}: {Vector3.Distance(a, b) * 100f:0.0} cm");
 
     [Fact]
+    public void A_clip_written_out_as_words_and_played_again_is_the_same_motion()
+    {
+        var file = Path.Combine(_game.Root, "swing.pose");
+        var answer = _game.Call("clip", "doll:swing", "words=" + file);
+        Assert.False(answer.Failed, answer.Text);
+        var text = File.ReadAllText(file);
+        Assert.Contains("hand_r to chest", text);
+        // Few moments, and at each only what changed: the feet stand all the while.
+        Assert.InRange(text.Split('\n').Count(l => l.StartsWith("at ", StringComparison.Ordinal)), 3, 12);
+        Assert.Equal(1, text.Split('\n').Count(l => l.Contains("foot_l", StringComparison.Ordinal)));
+        Clip("doll:again", "pose " + file.Replace('\\', '/'), "from=rest", "save=true");
+        var (was, now) = (Take("swing"), Take("again"));
+        Assert.Equal(was.Last, now.Last);
+        for (var f = 0; f <= 40; f += 2)
+            foreach (var joint in new[] { "RightHand", "LeftHand", "RightForeArm", "Head", "LeftFoot" }) Near(Of(was, f, joint), Of(now, f, joint), 0.045f);
+        Assert.True(_game.Call("clip", "doll:swing", "words=" + file).Failed);
+    }
+
+    [Fact]
+    public void Elbows_a_flat_foot_and_the_side_of_a_staff_are_said_as_one_would()
+    {
+        Clip("doll:sway", "pose at 0.4s | hands to chest 0.3 0 0.3 | elbows out | knees out ahead | at 0.9s off");
+        var up = At(Take("sway"), 12);
+        Vector3 On(Matrix4x4[] at, string joint) => at[Array.IndexOf(Take("sway").Mesh.JointNames.ToArray(), joint)].Translation;
+        Assert.True(On(up, "LeftForeArm").X > On(up, "LeftHand").X - 0.02f && On(up, "RightForeArm").X < On(up, "RightHand").X + 0.02f);
+        // In the air, toes down; then flat on the ground where they are.
+        _game.Write("assets/doll/sway.anim", MotionTests.Clip("fps=30 end=30", ("Hips", "t 0 0 0.2 0"), ("LeftFoot", "r 0 40 0 0"), ("RightFoot", "r 0 40 0 0")));
+        Clip("doll:sway", "pose at 0.5s | feet to ground | hips by 0 -0.2 0");
+        var flat = At(Take("sway"), 15);
+        foreach (var foot in new[] { "LeftFoot", "RightFoot" })
+        {
+            Assert.Equal(0.05f, On(flat, foot).Y, 0.01f);
+            var sole = Vector3.TransformNormal(Vector3.UnitZ, flat[Array.IndexOf(Take("sway").Mesh.JointNames.ToArray(), foot)]);
+            Assert.True(MathF.Abs(Vector3.Normalize(sole).Y) < 0.03f, $"{sole}");
+        }
+        // The staff runs ahead: one palm faces up under it, the other down over it.
+        float Palm(string way)
+        {
+            _game.Call("clip", "doll:swing", "undo=all", "picture=false");
+            Clip("doll:swing", $"pose at 0.5s | hand_l on staff 0.2 ahead, palm {way}");
+            var at = At(Take("swing"), 15);
+            var staff = On(at, "RightHand");
+            return On(at, "LeftHand").Y - staff.Y;
+        }
+        Assert.True(Palm("up") < Palm("down"), $"{Palm("up")} {Palm("down")}");
+    }
+
+    [Fact]
     public void A_figure_that_wears_items_has_clips_of_its_own()
     {
         _game.Write("assets/hat.mesh", "version 1\nparent \"doll.mesh\"\npalette paint\nvertices {\n    v -0.1 1.7 0 { w Head 1 }\n    v 0.1 1.7 0 { w Head 1 }\n    v 0 1.8 0 { w Head 1 }\n}\nfaces {\n    f 0 1 2 gradient=red\n}\n");
@@ -162,7 +210,7 @@ public sealed class PoseTests : IDisposable
         Assert.True(first.Z is > 0.1f and < 0.3f, $"{first}: {text}");
         Assert.True(new Vector2(first.X, first.Y).Length() < 0.12f, $"{first}");
         for (var f = 1; f <= 40; f++) Near(first, On(f));
-        Assert.Contains("hand_l would leave its place", text);
+        Assert.Contains("keep hand_l at its place", text);
         Assert.True(now.File.Edits.Frames().Length < 20, string.Join(" ", now.File.Edits.Frames()));
     }
 

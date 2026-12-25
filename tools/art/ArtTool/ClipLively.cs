@@ -337,7 +337,9 @@ public sealed partial class ClipWork
             foreach (var joint in joints)
             {
                 var out_ = Quaternion.Normalize(Quaternion.Conjugate(middle[joint]) * pose[joint].Rotation);
-                var way = BodyMath.Log(out_) * (Rad * (by - 1f) * weight);
+                var log = BodyMath.Log(out_);
+                // Half round from the middle either way is out: there it stays as it is.
+                var way = log * (Rad * (by - 1f) * weight * Smooth((170f - log.Length()) / 60f));
                 if (way.Length() > 30f * Rad) way = Vector3.Normalize(way) * 30f * Rad;
                 var then = pose[joint].Rotation;
                 pose[joint].Rotation = Quaternion.Normalize(then * Exp(way));
@@ -407,11 +409,12 @@ public sealed partial class ClipWork
     // ---- what has to stay ----
 
     // Feet that stood stand where they did, and a hand that went along with the other one, both on one thing, still does;
-    // no farther `apart` than that: arms that do the same look like it too. `down`: where each leg's foot is on the ground besides.
-    private void Keep(PoseBody body, JointPose[][] before, Motion was, float apart, float[][]? down = null)
+    // no farther `apart` than that: arms that do the same look like it too. A foot that only touches the ground does there what it did, too.
+    private void Keep(PoseBody body, JointPose[][] before, Motion was, float apart)
     {
         if (before.Length != _played.Length) return;
         var ease = MathF.Max(Ease * Fps, 1f);
+        var down = Contacts(body, before, [.. body.Limbs.Where(l => l.Leg)]).Down;
         // No foot goes lower than one did before.
         float Low(JointPose[] pose, PoseBody.Limb leg) { var at = Models(pose); return Enumerable.Range(0, at.Length).Where(j => j == leg.End || body.Carries(leg.End, j)).Min(j => at[j].Translation.Y); }
         var ground = body.Limbs.Where(l => l.Leg).SelectMany(l => before.Select(p => Low(p, l))).DefaultIfEmpty(0f).Min();

@@ -31,6 +31,7 @@ public sealed class PosePlace
 // What is asked of one part, as it stands at a moment.
 public sealed class PoseGoal
 {
+    public bool Flat;                                   // the sole on the ground, turned as the clip has it
     public PosePlace? Place;
     public string[]? Palm, Fingers, Elbow, Points;
     public string? Shape;
@@ -41,7 +42,7 @@ public sealed class PoseGoal
     public PoseGoal Copy() => (PoseGoal)MemberwiseClone();
 }
 
-public sealed class PoseBody
+public sealed partial class PoseBody
 {
     public sealed record Limb(string Name, int Side, bool Leg, int Collar, int Root, int Mid, int End);
 
@@ -120,7 +121,8 @@ public sealed class PoseBody
         + "hips: by.., turn.., lean..; chest, head, or any joint by its name: turn left 15, lean ahead 5, tip up 10; shoulder_l, shoulders: up 8; "
         + "arm_l, forearm_l, thigh_l, shin_l, arms, forearms, thighs, shins: points down 40 ahead";
 
-    private static readonly Dictionary<string, string> Both = new() { ["hands"] = "hand", ["feet"] = "foot", ["shoulders"] = "shoulder", ["arms"] = "arm", ["forearms"] = "forearm", ["thighs"] = "thigh", ["shins"] = "shin" };
+    private static readonly Dictionary<string, string> Both = new() { ["hands"] = "hand", ["feet"] = "foot", ["shoulders"] = "shoulder", ["arms"] = "arm", ["forearms"] = "forearm", ["thighs"] = "thigh", ["shins"] = "shin",
+        ["elbows"] = "hand", ["knees"] = "foot", ["elbow_l"] = "hand_l", ["elbow_r"] = "hand_r", ["knee_l"] = "foot_l", ["knee_r"] = "foot_r" };
 
     // A line's goals laid over what stood before. The part's own state starts from the moment before's.
     public void Ask(Dictionary<string, PoseGoal> goals, PoseLine line)
@@ -132,19 +134,22 @@ public sealed class PoseBody
             var goal = goals.TryGetValue(key, out var before) ? before.Copy() : new PoseGoal();
             goal.Line = line.Text;
             var turned = false;
-            foreach (var clause in line.Clauses)
+            foreach (var given in line.Clauses)
             {
+                // `elbows down back`, `knee_l ahead`: of the hand, of the foot.
+                var clause = line.Part.StartsWith("elbow", StringComparison.Ordinal) ? ["elbow", .. given] : line.Part.StartsWith("knee", StringComparison.Ordinal) ? ["knee", .. given] : given;
                 var rest = clause[1..];
                 switch (clause[0])
                 {
                     case "to" or "on" or "by" when key.StartsWith("hand_", StringComparison.Ordinal) || key.StartsWith("foot_", StringComparison.Ordinal) || key == "hips" && clause[0] == "by":
-                        goal.Place = PlaceOf(clause, side, one != null, line.Text);
+                        goal.Flat = clause is ["to", "ground"] && key.StartsWith("foot_", StringComparison.Ordinal);
+                        goal.Place = PlaceOf(goal.Flat ? [.. clause, "0", "0", "0"] : clause, side, one != null, line.Text);
                         break;
                     case "palm" when key.StartsWith("hand_", StringComparison.Ordinal): goal.Palm = Checked(rest, side, line.Text); break;
                     case "fingers" when key.StartsWith("hand_", StringComparison.Ordinal): goal.Fingers = Checked(rest, side, line.Text); break;
                     case "elbow" when key.StartsWith("hand_", StringComparison.Ordinal): goal.Elbow = Checked(rest, side, line.Text); break;
                     case "knee" when key.StartsWith("foot_", StringComparison.Ordinal): goal.Elbow = Checked(rest, side, line.Text); break;
-                    case "points" when Segment(key) >= 0: goal.Points = Checked(rest, side, line.Text); break;
+                    case "points" or "point" when Segment(key) >= 0: goal.Points = Checked(rest, side, line.Text); break;
                     case "up" or "down" when key.StartsWith("shoulder_", StringComparison.Ordinal):
                         if (rest is not [var much] || !Text.Number(much, out _)) throw new ArtException($"`{line.Text}`: how many degrees: shoulders up 8");
                         (goal.Turns, turned) = ([clause], true);
@@ -256,6 +261,13 @@ public sealed class PoseBody
             }
         }
         if (goals.GetValueOrDefault("chest") is { } chest) Turn(pose, _back, chest, 0);
+        // Of the back by name, before what it carries.
+        void Named(Func<int, bool> which)
+        {
+            foreach (var (key, goal) in goals.Where(g => g.Key.StartsWith("joint:", StringComparison.Ordinal)).Select(g => (int.Parse(g.Key[6..]), g.Value)).Where(g => which(g.Item1)).OrderBy(g => g.Item1))
+                Turn(pose, [key], goal, _names[key].StartsWith("left", StringComparison.Ordinal) ? 1 : _names[key].StartsWith("right", StringComparison.Ordinal) ? -1 : 0);
+        }
+        Named(_back.Contains);
         if (goals.GetValueOrDefault("head") is { } head) Turn(pose, _neck, head, 0);
         foreach (var limb in Limbs.Where(l => l.Collar >= 0))
             if (goals.GetValueOrDefault("shoulder_" + limb.Name[^1]) is { Turns: [var clause] })
@@ -264,8 +276,7 @@ public sealed class PoseBody
                 Turned(pose, limb.Collar, HisTurn(Quaternion.CreateFromAxisAngle(Vector3.UnitZ, degrees * limb.Side * (clause[0] == "up" ? 1f : -1f) * MathF.PI / 180f)));
             }
         foreach (var limb in Limbs) Point(pose, limb, goals);
-        foreach (var (key, goal) in goals.Where(g => g.Key.StartsWith("joint:", StringComparison.Ordinal)).Select(g => (int.Parse(g.Key[6..]), g.Value)).OrderBy(g => g.Item1))
-            Turn(pose, [key], goal, _names[key].StartsWith("left", StringComparison.Ordinal) ? 1 : _names[key].StartsWith("right", StringComparison.Ordinal) ? -1 : 0);
+        Named(j => !_back.Contains(j));
         foreach (var limb in Ordered(goals))
         {
             var goal = goals.GetValueOrDefault(limb.Name);
@@ -393,6 +404,8 @@ public sealed class PoseBody
             var floor = Limbs.Where(l => l.Leg).Select(l => _at[l.End].Y).DefaultIfEmpty(0f).Min();
             var hips = at[Math.Max(Hips, 0)].Translation;
             // A foot stands on it: up is over how its ankle is when it does.
+            // No numbers: flat on it where the clip has it.
+            if (goal.Flat) { place.Local = new Vector3(at[limb.End].Translation.X, floor, at[limb.End].Translation.Z); return; }
             place.Local = new Vector3(hips.X, limb.Leg ? floor : 0f, hips.Z) + HisMetres(place.Offset);
             return;
         }
@@ -433,7 +446,7 @@ public sealed class PoseBody
             Find(pose, at, limb, place, goal);
             To(pose, limb, Wanted(at, before, limb, place), goal, place.Kind == "by");
             // Moved from where it is, and a foot wherever it goes, it stays turned as it is: a sole stays level.
-            if (limb.Leg) Put(pose, limb.End, before[limb.End].Rotation);
+            if (limb.Leg) Put(pose, limb.End, goal.Flat ? Level(before[limb.End].Rotation, limb.End) : before[limb.End].Rotation);
             else if (place.Kind == "by") Put(pose, limb.End, Rig.Parents[limb.Root] is >= 0 and var trunk ? Quaternion.Normalize(at[trunk].Rotation * Quaternion.Conjugate(before[trunk].Rotation) * before[limb.End].Rotation) : before[limb.End].Rotation);
         }
         else if (goal.Elbow != null) To(pose, limb, at[limb.End].Translation, goal, false);
@@ -448,8 +461,10 @@ public sealed class PoseBody
         if (goal.Place is { Palm: { } lies } on)
         {
             var carried = on.Joint < 0 ? Quaternion.Identity : at[on.Joint].Rotation;
-            palm ??= Vector3.Transform(lies, carried);
-            fingers ??= Vector3.Transform(on.Fingers!.Value, carried);
+            // On what is held `palm` and `fingers` have chosen the side of it, and it lies there as the thing runs.
+            var thing = on.Joint >= 0 && Holder(on.Anchor, on.Line).Prop >= 0;
+            if (thing || palm == null) palm = Vector3.Transform(lies, carried);
+            if (thing || fingers == null) fingers = Vector3.Transform(on.Fingers!.Value, carried);
         }
         if (palm != null || fingers != null)
         {
@@ -460,6 +475,16 @@ public sealed class PoseBody
             Rolled(pose, limb, Quaternion.Normalize(world * _rest[limb.End]));
         }
         if (goal.Turns.Count > 0) Turn(pose, [limb.End], goal, limb.Side);
+    }
+
+    // Turned as at rest but for the way it points.
+    private Quaternion Level(Quaternion world, int joint)
+    {
+        var turn = Quaternion.Normalize(world * Quaternion.Conjugate(_rest[joint]));
+        var way = Vector3.Transform(His(Vector3.UnitZ), turn);
+        var (rest, flat) = (His(Vector3.UnitZ), BodyMath.Across(way, Vector3.UnitY));
+        if (flat.Length() < 0.1f) return _rest[joint];
+        return Quaternion.Normalize(BodyMath.FromFrames(rest, Vector3.UnitY, Vector3.Normalize(flat), Vector3.UnitY) * _rest[joint]);
     }
 
     // The end's turn, with the forearm taking two thirds of the roll between them.
@@ -634,6 +659,9 @@ public sealed class PoseBody
                 Notes.Add(FormattableString.Invariant($"{limb.Name}: {place.Anchor} ends {MathF.Max(low - spots[0], spots[0] - high) / _metre * 100f:0} cm before that, so it is at its end"));
         }
         if (spots.Length == 0) spots = [held];
+        Vector3? facing = goal.Palm is { } p && BodyMath.Across(His(PoseWords.Direction(p, limb.Side, goal.Line)), along) is var q && q.Length() > 0.3f ? Vector3.Normalize(q) : null;
+        Vector3? pointing = goal.Fingers is { } f && BodyMath.Across(His(PoseWords.Direction(f, limb.Side, goal.Line)), along) is var g && g.Length() > 0.3f ? Vector3.Normalize(g) : null;
+        if (goal.Palm != null && facing == null) Notes.Add($"{limb.Name}: {place.Anchor} runs the way the palm is to face there, so the palm lies against it as it can");
         var best = (Cost: float.MaxValue, Spot: Vector3.Zero, Way: Vector3.Zero, Fingers: Vector3.Zero);
         foreach (var asked in spots)
         {
@@ -641,7 +669,7 @@ public sealed class PoseBody
             // Its shoulder's side of it, and up to so far round.
             var near = BodyMath.Across(at[limb.Root].Translation - axis, along);
             near = near.Length() > 1e-4f ? Vector3.Normalize(near) : Vector3.Normalize(BodyMath.Across(His(-Vector3.UnitZ), along));
-            for (var round = -150; round <= 180; round += 30)
+            for (var round = -165; round <= 180; round += 15)
             {
                 var way = Vector3.Transform(near, Quaternion.CreateFromAxisAngle(along, round * MathF.PI / 180f));
                 var surface = Farthest(faces, points, axis, way) ?? axis;
@@ -654,6 +682,9 @@ public sealed class PoseBody
                     var bent = MathF.Acos(Math.Clamp(Vector3.Dot(fingers, Vector3.Normalize(there[limb.End].Translation - there[limb.Mid].Translation)), -1f, 1f)) * 180f / MathF.PI;
                     var wrung = MathF.Abs(Roll(tried, limb.End, limb) + Roll(tried, limb.Mid, limb));
                     var cost = bent + 0.5f * wrung + MathF.Max(bent - 60f, 0f) * 3f + MathF.Max(wrung - 80f, 0f) * 3f + Vector3.Distance(there[limb.End].Translation, spot) / _metre * 1000f
+                        // As it was asked to lie, as far as the thing lets it.
+                        + (facing is { } faced ? 4f * MathF.Acos(Math.Clamp(Vector3.Dot(-way, faced), -1f, 1f)) * 180f / MathF.PI : 0f)
+                        + (pointing is { } pointed ? 2f * MathF.Acos(Math.Clamp(Vector3.Dot(fingers, pointed), -1f, 1f)) * 180f / MathF.PI : 0f)
                         // Nobody holds it before his face when he has the choice.
                         + 60f * MathF.Max(Vector3.Dot(spot - at[limb.Root].Translation, His(Vector3.UnitY)) / Vector3.Distance(at[limb.Root].Translation, at[limb.Mid].Translation) + 0.2f, 0f);
                     if (cost < best.Cost) best = (cost, spot, way, fingers);

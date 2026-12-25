@@ -189,6 +189,7 @@ none of this is named in the answer.
 - `Cameras.cs` where the game sees its things from, and the state a mesh is in (`without`, `with`).
 - `Faults.cs` what is broken in a mesh, `Approved.cs` what is unlike the approved ones.
 - `Plays.cs` which mesh plays which clip (`[plays]` above).
+- `ClipWords.cs` a clip written out as poses in words (`words=`).
 - `ClipWeight.cs` the step `weight`; `BodyMiddle.cs` where the body's middle is, what each part weighs and where that sits (`[weight]`, `[mass]` above).
 - `ClipFaults.cs` what is broken in a clip (feet, seam, pops, shakes (`ClipFaults.Shake.cs`), limbs wrung thin (`ClipFaults.Thin.cs`), jerks, joints bent backward) and the numbers it is held to the approved ones by;
   `ClipThrough.cs` a limb in another, by MeshConvert's scan; `ClipVerdict.cs` which clips are its kind, and the answer of `check zebra:run`.

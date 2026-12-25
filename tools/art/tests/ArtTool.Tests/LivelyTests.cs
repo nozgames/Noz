@@ -119,6 +119,18 @@ public sealed class LivelyTests : IDisposable
     }
 
     [Fact]
+    public void An_arm_that_swings_all_the_way_up_is_not_thrown_about_half_round_from_its_middle()
+    {
+        // From far behind him over his head and down in front: more than half a turn on either side of the middle.
+        string arm = "r 0 60 0 0; r 15 60 0 0; r 45 -300 0 0; r 60 -300 0 0";
+        _game.Write("assets/doll/both.anim", MotionTests.Clip("fps=30 end=60", ("RightArm", arm), ("Spine", Eased("5 0 0"))));
+        static float Jerk(Take take) => Enumerable.Range(2, 57).Max(f => Vector3.Distance(Of(take, f, "RightHand") - Of(take, f - 1, "RightHand"), Of(take, f - 1, "RightHand") - Of(take, f - 2, "RightHand")));
+        var was = Jerk(Take("both", "@file"));
+        Clip("doll:both", "push by=0.7");
+        Assert.True(Jerk(Take("both")) < 1.7f * was, $"{Jerk(Take("both"))} {was}");
+    }
+
+    [Fact]
     public void It_goes_past_its_mark_and_settles()
     {
         var was = Take("typed", "@file");

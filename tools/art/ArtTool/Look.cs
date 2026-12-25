@@ -178,6 +178,7 @@ public static class Look
     {
         var course = motion.Course;
         var text = FormattableString.Invariant($"{course.Length:0.00} s, frames 0 to {course.Call(course.Length)}{(course.Loop ? ", a loop" : "")}{(motion.Belt.Length() > 0f && !motion.Guessed ? FormattableString.Invariant($", in place at {motion.Belt.Length():0.0#} m/s") : "")}; lines on the floor every {motion.Grid:0.##} m");
+        if (!motion.Taken) text += motion.Take.File.Markers is { Count: > 0 } marks ? $"; markers {string.Join(", ", marks.Select(m => FormattableString.Invariant($"{m.Name} {m.Frame:0.#}")))}" : "; no markers";
         if (motion.Still) text += "; nothing moves in it: one pose";
         if (motion.Guessed) text += FormattableString.Invariant($"; it has no root_speed, its feet go {motion.Belt.Length():0.0#} m/s");
         if (motion.Seam is { } seam) text += $"; the loop does not close: {seam}";

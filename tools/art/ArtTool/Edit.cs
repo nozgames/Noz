@@ -92,7 +92,7 @@ public static class Edit
         Action? keep = null;
         if (undo.Length > 0)
         {
-            if (shown != null && !draft.Undoable(undo)) return new Answer { Text = $"{name}: nothing to undo" };
+            if (shown != null && !draft.Undoable(undo)) return new Answer { Text = $"{name}: nothing to undo; a clip of it: clip {name}:<clip> undo=1" };
             var was = draft.Last >= 0 ? draft.Now : null;
             if (steps.Length > 0) keep = draft.Keep();
             var (said, taken) = draft.TakeBack(undo, name, steps.Length > 0);

@@ -49,6 +49,19 @@ public sealed partial class ClipWork
         var airs = Airs(low, off, land);
         var metre = 1f / body.Metres(1f);
         if (_loop == true && airs.Count > 0) { Said.Add("a loop: what is in the air in it stays as it is"); airs.Clear(); }
+        if (off == null && land == null && _loop != true)
+        {
+            // Up with both heels and hardly off his toes: on them, or a jump typed too low?
+            var rest = legs.Select(l => _rig.RestModel[l.End].Translation.Y).ToArray();
+            var heels = before.Select(p => { var at = Models(p); return legs.Select((l, i) => at[l.End].Translation.Y - rest[i]).Min() / _height; }).ToArray();
+            for (var f = 0; f <= End; f++)
+            {
+                var from = f;
+                while (f <= End && heels[f] > 0.01f) f++;
+                if (f - from < 0.12f * Fps || heels[from..f].Max() < 0.05f || airs.Exists(a => a.Off < f && (a.Land < 0 || a.Land > from))) continue;
+                Said.Add(FormattableString.Invariant($"from frame {Math.Max(from - 1, 0)} to {Math.Min(f, End)} he is up on his toes and hardly off the ground: left as it is; if that is a jump, `weight off={Math.Max(from - 1, 0)} land={Math.Min(f, End)}` before this one"));
+            }
+        }
         foreach (var air in airs)
         {
             var (rise, drop) = air.Off >= 0 || air.Land >= 0 ? Fly(middle, air, by, over) : (0f, 0f);
@@ -61,7 +74,7 @@ public sealed partial class ClipWork
         }
         Over(body, middle, legs, before, stood, airs, was, mass, by);
         _keys = null;
-        Keep(body, before, was, 0f, stood);        // (the chest carries both hands alike)
+        Keep(body, before, was, 0f);        // (the chest carries both hands alike)
         if (Said.Count == said) Said.Add("he stands on both feet all the while and his arms do little: weight changes nothing here");
         else Said.Add(FormattableString.Invariant($"mass {mass:0.##}; as long as before, up and down when he was and as high, markers where they were"));
     }
@@ -83,7 +96,7 @@ public sealed partial class ClipWork
             at => at.Select((p, j) => p.Translation.Y - thick[j]).Min() - ground);
     }
 
-    private const float Touch = 0.016f;         // of the height: so near the ground is on it
+    private const float Touch = 0.012f;         // of the height: so near the ground is on it
 
     // Where nothing of him is on the ground.
     private List<Air> Airs(float[] low, int? off, int? land)
@@ -98,7 +111,7 @@ public sealed partial class ClipWork
         {
             var from = f;
             while (f <= End && low[f] > Touch * _height) f++;
-            if (f - from >= 0.12f * Fps && Enumerable.Range(from, f - from).Max(k => low[k]) > 0.045f * _height) airs.Add(new Air(from - 1, f > End ? -1 : f));
+            if (f - from >= 0.12f * Fps && Enumerable.Range(from, f - from).Max(k => low[k]) > 0.022f * _height) airs.Add(new Air(from - 1, f > End ? -1 : f));
         }
         return airs;
     }
