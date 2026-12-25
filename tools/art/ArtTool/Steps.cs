@@ -386,7 +386,8 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette, List<MeshBone>? b
         var faces = Faces(words);
         bool? smooth = words["smooth"] switch { "on" or "true" or "1" => true, "off" or "false" or "0" => false, "angle" => null, _ => throw new ArtException($"`{words.Text}`: shade needs smooth=on (up to marked edges), off (flat) or angle (by the mesh's angle)") };
         Change(faces, face => Copy(face, face.Vertices, face.CornerTones, smooth));
-        Done(faces, smooth == null ? "smooth by the angle" : smooth.Value ? "smooth" : "flat");
+        var flat = MeshNormals.ForceFlat && !Mesh.OwnShading ? ", but the game draws every face flat (editor.cfg flat_normals; `set shading=own` keeps this mesh its own marks)" : "";
+        Done(faces, smooth == null ? "smooth by the angle" + flat : smooth.Value ? "smooth" + flat : "flat");
     }
 
     private void Flip(Words words)

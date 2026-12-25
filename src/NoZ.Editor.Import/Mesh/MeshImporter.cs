@@ -309,8 +309,19 @@ public static class MeshImporter
 
     private static void CheckPlanar(MeshFile mesh, MeshFace face, Vector3 normal, List<Vector3> positions, List<MeshDiagnostic> diagnostics)
     {
-        var v = face.Vertices;
-        if (v.Length <= 3) return;
+        if (Bent(positions, face.Vertices, normal, out var worst, out var size))
+            diagnostics.Add(new MeshDiagnostic(face.File ?? mesh.File, face.Line, face.Column,
+                $"{NotPlanar} (a corner is {worst * 1000:0.#} mm off its plane, the face is {size * 1000:0} mm across)"));
+    }
+
+    public const string NotPlanar = "face is not planar";
+
+    // Whether a face's corners lie so far off one plane that its fold shows: how far the worst does, and how large
+    // the face is. normal: the face's (MeshNormals.Newell), of length 1.
+    public static bool Bent(List<Vector3> positions, int[] v, Vector3 normal, out float worst, out float size)
+    {
+        (worst, size) = (0f, 0f);
+        if (v.Length <= 3) return false;
         var center = Vector3.Zero;
         var min = positions[v[0]];
         var max = min;
@@ -321,13 +332,10 @@ public static class MeshImporter
             max = Vector3.Max(max, positions[index]);
         }
         center /= v.Length;
-        var size = (max - min).Length();
-        var worst = 0f;
+        size = (max - min).Length();
         foreach (var index in v)
             worst = MathF.Max(worst, MathF.Abs(Vector3.Dot(positions[index] - center, normal)));
-        if (worst > size * NonPlanarTolerance && worst > 1e-4f)
-            diagnostics.Add(new MeshDiagnostic(face.File ?? mesh.File, face.Line, face.Column,
-                $"face is not planar (a corner is {worst * 1000:0.#} mm off its plane, the face is {size * 1000:0} mm across)"));
+        return worst > size * NonPlanarTolerance && worst > 1e-4f;
     }
 
     // Triangles as corner indices: a fan from corner 0 for a convex polygon, ear clipping in the

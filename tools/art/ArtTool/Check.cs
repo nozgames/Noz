@@ -3,7 +3,7 @@
 //
 //  check: every fault of a mesh in one call (Faults), each with its place in the words `look` takes.
 //  Three verdicts: broken (a fact, in any style), unlike the approved ones (Approved, with both
-//  numbers), not known.
+//  numbers), not known. The program's exit code: 0 nothing broken, 1 something is, 2 something was not looked at.
 //
 
 using System.Numerics;
@@ -21,7 +21,7 @@ public static class Check
             State.Without, State.With, Studio.Parent,
             Cameras.Param,
             new("beside", ParamKind.List, "the approved ones to hold it against, by name or kind (default: its kind's in art.cfg [approved])"),
-            new("since", ParamKind.Text, "only what a git revision (HEAD) didn't have yet: the faults of your own change"),
+            new("since", ParamKind.Text, "only what a git revision (HEAD) didn't have yet: the faults of your own change. `whole`: only what this state (without=, with=) has and the whole mesh hasn't"),
             new("clip", ParamKind.List, "look at it in these clips, five moments each"),
             new("poses", ParamKind.Number, "how many moments of all its clips to look at (default 8, of several meshes 0)"),
             new("picture", ParamKind.Flag, "a sheet of the first six: whole, close with the faces in magenta, close as it is"),
@@ -43,7 +43,7 @@ public static class Check
         var names = asked;
         var several = names.Length > 1;
         var (text, good, still) = (new StringBuilder(), new List<string>(), false);
-        var missed = 0;
+        var (missed, broken) = (0, 0);
         var pictured = new List<(Model Model, Finding Finding, string Label)>();
         var all = args.Flag("all");
         var cameras = Cameras.Of(studio.Game, args);
@@ -59,10 +59,10 @@ public static class Check
                 found = Faults.Find(model, poses, Cameras.For(model, cameras));
             }
             catch (ArtException e) when (several) { text.Append($"{name}: NOT LOOKED AT: {e.Message}\n"); missed++; continue; }
-            var before = 0;
+            var (before, whole) = (0, args.Text("since") == "whole");
             if (args.Text("since") is { Length: > 0 } since)
             {
-                var older = State.Of(studio, studio.At(model.File, since), args, since);
+                var older = since == "whole" ? studio.Model(name, args.From, args) : State.Of(studio, studio.At(model.File, since), args, since);
                 var old = older.Whole.Drawn == 0 ? [] : Faults.Find(older, [.. poses.Where(p => older.Clips.Contains(p.Clip, StringComparer.OrdinalIgnoreCase))], Cameras.For(older, cameras));
                 var were = found.Count;
                 found = New(older, old, model, found);
@@ -71,6 +71,7 @@ public static class Check
             if (studio.Form(name, args.From) is { } form) found.Add(new Finding { What = form, Fault = false });
 
             var faults = found.Count(f => f.Fault);
+            if (faults > 0) broken++;
             var shown = found.Where(f => f.Fault || all).ToList();
             var told = all ? shown.Count : several ? ToldOfMany : Told;
             var aside = found.Count - shown.Count;
@@ -78,7 +79,7 @@ public static class Check
             var near = Approved.For(studio, model.File, args.List("beside"));
             var unlike = args.Has("since") ? [] : Approved.Unlike(Measures.Of(model), [.. near.Select(n => Measures.Of(studio.Model(n, args.From)))]);
             if (shown.Count == 0 && unlike.Count == 0 && several) { good.Add(name); still |= poses.Count == 0 && model.Clips.Any(); continue; }
-            text.Append($"{name}: {(faults == 0 ? "nothing broken" : faults == 1 ? "broken in 1 place" : $"broken in {faults} places")}{(before > 0 ? $" that wasn't before ({before} there already)" : "")}{(model.Found.Length > 0 ? $" (from the game's folders: {Look.Few(model.Found, 6)})" : "")}");
+            text.Append($"{name}: {(faults == 0 ? "nothing broken" : faults == 1 ? "broken in 1 place" : $"broken in {faults} places")}{(before > 0 ? $" {(whole ? "that the whole mesh doesn't have" : "that wasn't before")} ({before} {(whole ? "the whole has too" : "there already")})" : "")}{(model.Found.Length > 0 ? $" (from the game's folders: {Look.Few(model.Found, 6)})" : "")}");
             if (where.Length > 0 && !several) text.Append($", {where}");
             if (cameras.Length > 0 && !several) text.Append($", as the game's camera sees it ({string.Join(", ", cameras.Select(c => c.Name.Length > 0 ? c.Name : "the one named"))}; px on a screen 1080 high)");
             text.Append('\n');
@@ -93,7 +94,7 @@ public static class Check
             if (aside > 0 && !several) text.Append($"no fault by itself: {string.Join("; ", found.Where(f => !f.Fault).GroupBy(f => f.Note.Length > 0 ? $"{f.What}, {f.Note}" : f.What).Select(g => (g.Count() > 1 ? $"{g.Count()} x " : "") + g.Key))} (all=true)\n");
         }
         if (good.Count > 0) text.Append($"nothing broken{(still ? " (at rest: poses=8 looks at them in their clips too)" : "")}: {Look.Few([.. good], 60)}\n");
-        var answer = new Answer { Text = text.ToString().TrimEnd(), Failed = missed == names.Length };
+        var answer = new Answer { Text = text.ToString().TrimEnd(), Failed = missed == names.Length, Code = missed > 0 ? 2 : broken > 0 ? 1 : 0 };
         if (args.Flag("picture") && pictured.Count > 0) studio.Sheet(answer, Rows(pictured, args), (several ? "several" : pictured[0].Model.Name) + "_check", args);
         return answer;
     }
@@ -111,7 +112,11 @@ public static class Check
         foreach (var p in Stage.PointsOf(after.Pose())) box = box.With(p);
         return Faults.New(Pieces(before, old), Pieces(after, now), box.Size.Length());
 
-        static (Finding, string)[] Pieces(Model model, IReadOnlyList<Finding> found) => [.. found.Select(f => (f, f.Faces.Length == 0 ? "" : model.Whole.PropOf(f.Faces[0])?.Name ?? ""))];
+        static (Finding, string, Vector3[])[] Pieces(Model model, IReadOnlyList<Finding> found)
+        {
+            var (mesh, faces) = (model.Whole.Mesh, model.Whole.Mesh.Faces.ToArray());
+            return [.. found.Select(f => (f, f.Faces.Length == 0 ? "" : model.Whole.PropOf(f.Faces[0])?.Name ?? "", f.Faces.Select(i => Choice.Middle(mesh, faces[i])).ToArray()))];
+        }
     }
 
     public static string Describe(Model model, Finding f)

@@ -37,7 +37,7 @@ public static class EffectCheck
         foreach (var other in new[] { "with", "without", "camera", "beside", "since", "clip", "poses" })
             if (args.Has(other)) throw new ArtException($"`{other}` is for meshes; `compare` says what is different in an effect, art.cfg [vfx <name>] group which approved ones it is held against");
         var several = names.Length > 1;
-        var (text, good, unseen, missed) = (new StringBuilder(), new List<string>(), new List<string>(), 0);
+        var (text, good, unseen, missed, broken) = (new StringBuilder(), new List<string>(), new List<string>(), 0, 0);
         var (unjudged, strong) = (new List<string>(), new List<string>());
         var pictured = new List<(string Name, Film Now, Film? Approved)>();
         var used = new List<Shown>();
@@ -59,6 +59,8 @@ public static class EffectCheck
             var approved = effect is Effect file ? Against(studio, file, films, judged, args) : [];
             if (approved.Count > 0) used.Add(approved[0].Shown);
 
+            if (judged.Broken.Count > 0) broken++;
+            if (judged.Unseen) missed++;
             if (judged.Unseen && several) unseen.Add(name);
             if (judged.Good && judged.Unseen && several) continue;
             if (judged.Good && several) { (effect is Filmed ? strong : effect.Rows.Length > 0 ? good : unjudged).Add(judged.See.Count > 0 ? $"{name} (look at it: {judged.See[0]})" : name); continue; }
@@ -81,7 +83,7 @@ public static class EffectCheck
         if (unjudged.Count > 0) text.Append($"nothing broken, how strong not judged (in no group of a guide): {Look.Few([.. unjudged], 60)}\n");
         if (strong.Count > 0) text.Append($"moments with nothing broken and nothing unlike in what the film can say; `check` one for what isn't judged of it: {Look.Few([.. strong], 60)}\n");
         if (unseen.Count > 0) text.Append($"NOT SEEN, only their files looked at: art.cfg doesn't say where they play (`[vfx <name>] at = 0,1,0`) or how they move (`travel = 8,0.5`): {Look.Few([.. unseen], 60)}\n");
-        var answer = new Answer { Text = text.ToString().TrimEnd(), Failed = opened.Count == 0 };
+        var answer = new Answer { Text = text.ToString().TrimEnd(), Failed = opened.Count == 0, Code = missed > 0 ? 2 : broken > 0 ? 1 : 0 };
         if (args.Flag("picture") && pictured.Count > 0) answer.Pictures.Add(EffectSheet.Held(studio, [.. pictured.Take(Pictured)], args));
         EffectSheet.Retire(studio, used);
         return answer;
@@ -196,8 +198,9 @@ public static class EffectCheck
         var (foreign, families, glow, white) = (new Dictionary<string, List<string>>(), new List<string>(), 0f, false);
         var (strokes, specks) = (new List<string>(), new List<string>());
         // How many pixels a metre is from the nearest place.
-        var near = setting.From.Where(s => !s.Own).Select(s => s.Distance).DefaultIfEmpty(0f).Min();
-        var pixels = near > 0f ? setting.Height / (2f * near * MathF.Tan(setting.Fov * MathF.PI / 360f)) : 0f;
+        var nearest = setting.From.Where(s => !s.Own).MinBy(s => s.Distance * MathF.Tan(setting.FovOf(s) * MathF.PI / 360f));
+        var near = nearest?.Distance ?? 0f;
+        var pixels = nearest != null ? setting.Height / (2f * near * MathF.Tan(setting.FovOf(nearest) * MathF.PI / 360f)) : 0f;
 
         for (var i = 0; i < asset.Emitters.Length; i++)
         {

@@ -230,7 +230,7 @@ public sealed class CheckTests(TestGame game) : IClassFixture<TestGame>
     private static Finding Hole(float x, float cm2, bool fault = true, bool hidden = false) =>
         new() { What = "a hole", Area = cm2 * 1e-4f, At = new(x, 0f, 0f), Seen = new(x, 0f, 0f), From = Vector3.UnitZ, Faces = [0], Fault = fault, Hidden = hidden };
 
-    private static int New(Finding[] old, params Finding[] now) => Faults.New([.. old.Select(f => (f, ""))], [.. now.Select(f => (f, ""))], 1f).Count;
+    private static int New(Finding[] old, params Finding[] now) => Faults.New([.. old.Select(f => (f, "", new[] { f.At }))], [.. now.Select(f => (f, "", new[] { f.At }))], 1f).Count;
 
     [Fact]
     public void A_place_that_moved_a_little_is_the_same_and_one_beside_it_is_new()
@@ -241,7 +241,9 @@ public sealed class CheckTests(TestGame game) : IClassFixture<TestGame>
         Assert.Equal(1, New([Hole(0f, 4f)], Hole(0.01f, 4f), Hole(0.02f, 4f)));       // a second one beside it
         Assert.Equal(0, New([Hole(0f, 8f)], Hole(-0.01f, 4f), Hole(0.01f, 4f)));      // one in two pieces
         Assert.Equal(1, New([Hole(0f, 4f, fault: false, hidden: true)], Hole(0f, 4f)));  // come to light
-        Assert.Equal(1, Faults.New([(Hole(0f, 4f), "wheel")], [(Hole(0f, 4f), "bed")], 1f).Count);
+        Assert.Equal(1, Faults.New([(Hole(0f, 4f), "wheel", [])], [(Hole(0f, 4f), "bed", [])], 1f).Count);
+        // Another part of the same hole is seen: it has a face of it.
+        Assert.Empty(Faults.New([(Hole(0f, 4f), "", [Vector3.One, Vector3.Zero])], [(Hole(0.5f, 4f), "", [Vector3.One])], 1f));
     }
 
     [Fact]
@@ -303,5 +305,64 @@ public sealed class CheckTests(TestGame game) : IClassFixture<TestGame>
         game.Write("assets/turned.mesh", TestGame.Box(turned: 0));
         using var picture = game.Picture("check", "turned", "picture=1", "size=200");
         Assert.True(picture.Width > 300);
+    }
+
+    [Fact]
+    public void The_exit_code_says_a_fault_and_what_was_not_looked_at()
+    {
+        game.Write("assets/open.mesh", Open());
+        game.Write("assets/torn.mesh", "version 1\nvertices {\n");
+        int Code(params string[] words) => game.Call("check", words).Code;
+        Assert.Equal(0, Code("box"));
+        Assert.Equal(1, Code("open"));
+        Assert.Equal(1, Code("box", "open"));
+        Assert.Equal(2, Code("box", "open", "torn"));
+        Assert.Equal(2, Code("nobody"));
+        Assert.Equal(1, game.Call("look", "nobody").Code);
+        var there = Front.Read(System.Text.Json.Nodes.JsonNode.Parse(Front.Write(game.Call("check", "open")).ToJsonString())!);
+        Assert.Equal((1, false), (there.Code, there.Failed));
+    }
+
+    // What a state lays open, without the holes the whole has as well.
+    [Fact]
+    public void A_state_is_held_against_the_whole()
+    {
+        game.Write("assets/state/box.mesh", TestGame.Box());
+        game.Write("assets/state/wheel.mesh", Open());
+        game.Write("assets/state/state.mesh", TestGame.Cart().Replace("bed.mesh", "box.mesh"));
+        Assert.StartsWith("state: broken", Text("state", "without=far"));
+        Assert.StartsWith("state: nothing broken that the whole mesh doesn't have", Text("state", "without=far", "since=whole"));
+    }
+
+    [Fact]
+    public void Bent_faces_are_named_the_worst_first()
+    {
+        game.Write("assets/bent.mesh", TestGame.Box().Replace("v 0.5 2 0.5", "v 2 2 0.5"));
+        var text = Text("bent");
+        Assert.Contains("a bent face, ", text);
+        Assert.Contains(" cm off its plane", text);
+        Assert.Contains("near:", text[text.IndexOf("a bent face", StringComparison.Ordinal)..]);
+        Assert.DoesNotContain("not planar", text);
+        Assert.StartsWith("box: nothing broken", Text("box"));
+    }
+
+    // Shading is told as the game draws it.
+    [Fact]
+    public void Smooth_is_what_is_drawn_smooth()
+    {
+        var mesh = NoZ.Editor.Graphics3D.MeshFile.Parse(TestGame.Box(), "a.mesh");
+        var group = mesh.Groups[0];
+        try
+        {
+            NoZ.Editor.Graphics3D.MeshNormals.ForceFlat = true;
+            Assert.False(mesh.DrawnSmooth(group, group.Faces[0]));
+            var angle = new Difference(mesh, NoZ.Editor.Graphics3D.MeshFile.Parse(TestGame.Box(more: "smooth_angle 180\n"), "a.mesh"));
+            Assert.DoesNotContain(angle.Lines, l => l.Contains("take the light otherwise"));
+            Assert.Contains("smooth_angle 30 -> 180: not seen, the game draws every face flat", angle.Lines);
+            mesh.OwnShading = true;
+            Assert.True(mesh.DrawnSmooth(group, group.Faces[0]));
+        }
+        finally { game.Studio.Game.Use(); }
+        Assert.True(mesh.DrawnSmooth(group, group.Faces[0]));
     }
 }

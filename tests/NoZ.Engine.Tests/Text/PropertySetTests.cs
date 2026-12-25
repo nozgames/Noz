@@ -48,4 +48,14 @@ public class PropertySetTests
         }
         finally { File.Delete(path); }
     }
+
+    [Fact]
+    public void ALineThatBeginsWithAHashIsACommentAndAColourAValue()
+    {
+        var props = PropertySet.Load("# the game's own\n[camera]\n# from above\n  # [other]\nmatch = pitch 64\n#[off]\n[vfx]\nground = #7FA05A\nname = a # b\n")!;
+        Assert.Equal(["camera", "vfx"], props.GetGroups());
+        Assert.Equal(["match"], props.GetKeys("camera"));
+        Assert.Equal("#7FA05A", props.GetString("vfx", "ground", ""));
+        Assert.Equal("a # b", props.GetString("vfx", "name", ""));
+    }
 }

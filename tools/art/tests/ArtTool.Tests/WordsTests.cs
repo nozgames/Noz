@@ -80,6 +80,34 @@ public sealed class WordsTests
         Assert.False(round.Shape);
     }
 
+    // Another program writes a file in an order of its own.
+    [Fact]
+    public void A_mesh_in_another_order_is_the_same()
+    {
+        static MeshFile Turned(MeshFile mesh)
+        {
+            int[] to = [5, 2, 7, 0, 3, 6, 1, 4];                // where each vertex goes
+            Vector3[] were = [.. mesh.Vertices];
+            for (var v = 0; v < to.Length; v++) mesh.Vertices[to[v]] = were[v];
+            foreach (var face in mesh.Faces) for (var k = 0; k < face.Vertices.Length; k++) face.Vertices[k] = to[face.Vertices[k]];
+            mesh.Groups[0].Faces.Reverse();
+            return mesh;
+        }
+        var before = Mesh(TestGame.Box());
+        var same = new Difference(before, Turned(Mesh(TestGame.Box())));
+        Assert.Contains("another order", Assert.Single(same.Lines));
+        Assert.DoesNotContain(true, same.Changed);
+        Assert.False(same.Shape);
+
+        // What did change is still found.
+        var painted = new Difference(before, Turned(Mesh(TestGame.Box(front: "green"))));
+        Assert.Contains("1 faces recoloured: 1 red -> green", painted.Lines);
+        var moved = new Difference(before, Turned(Mesh(TestGame.Box().Replace("v 0.5 2 0.5", "v 0.5 2.1 0.5"))));
+        Assert.Contains(moved.Lines, l => l.StartsWith("1 of 8 vertices moved, the furthest 10 cm", StringComparison.Ordinal));
+        Assert.DoesNotContain(moved.Lines, l => l.Contains(" gone"));
+        Assert.Equal(3, moved.Changed.Count(c => c));
+    }
+
     [Fact]
     public void A_camera_has_everything_in_its_picture()
     {

@@ -6,7 +6,8 @@
 //  those of a name; a call can say otherwise:
 //
 //      [vfx]
-//      seen = own, 12, 35/20           from where: the owner's own eyes, or metres away / degrees down / degrees round
+//      seen = own, 12, 35/20 fov 34    from where: the owner's own eyes, or metres away / degrees down / degrees round,
+//                                      through a lens of its own where that camera has another
 //      guide = docs/effects.md         the game's style guide, its palette and the limits of its groups (Style)
 //      shapes = any                    a game whose shapes needn't be plain silhouettes
 //      fov = 74                        the game camera's, degrees from top to bottom
@@ -17,7 +18,9 @@
 //      group = own shot                which of the guide's groups it is in: seen from where that is, held to its limits
 //      at = 0,1.2,0.4                  where on its owner it plays (front +Z)
 //      up = 0,0,1                      where its +Y goes
+//      turn = 180                      degrees round that way: one made with its front at -Z
 //      travel = 8,0.4                  metres a second along that way, and for how long
+//      travel = 0,0,8,0.4              ... or whichever way: metres a second to its owner's left, up and ahead
 //      tint = #FFDE70                  what the game colours it with
 //
 
@@ -29,7 +32,8 @@ using SixLabors.ImageSharp.PixelFormats;
 namespace NoZ.Art;
 
 // From where it is seen. Yaw: round the owner from its front.
-public sealed record Seen(string Name, float Distance, float Pitch, float Yaw)
+// Fov: the lens it is seen through there, 0: the game's one.
+public sealed record Seen(string Name, float Distance, float Pitch, float Yaw, float Fov = 0f)
 {
     public bool Own => Distance <= 0f;
 }
@@ -41,18 +45,19 @@ public sealed class Setting
 
     public static readonly Param[] Params =
     [
-        new("seen", ParamKind.List, "an effect: from where, `own` (the owner's eyes) or metres/degrees down/degrees round as 12 or 40/64 (default: art.cfg [vfx])"),
+        new("seen", ParamKind.List, "an effect: from where, `own` (the owner's eyes) or metres/degrees down/degrees round as 12 or 40/64, with a lens of its own as `40/64 fov 34` (default: art.cfg [vfx])"),
         new("owner", ParamKind.Text, "an effect: whose it is, a mesh or `zebra:idle`, `none`"),
         new("ground", ParamKind.Text, "an effect: what it plays on, a colour as #7FA05A, a mesh, or an object of the level by its name"),
         new("at", ParamKind.Text, "an effect: where on its owner it plays, x,y,z in metres, front +Z"),
         new("up", ParamKind.Text, "an effect: where its +Y goes, x,y,z: 0,0,1 for a shot forward"),
-        new("travel", ParamKind.Text, "an effect: it moves along that way, metres a second and for how many seconds, as 8,0.5"),
+        new("turn", ParamKind.Text, "an effect: degrees it is turned round that way, 180 for one made with its front at -Z"),
+        new("travel", ParamKind.Text, "an effect: it moves along that way, metres a second and for how many seconds, as 8,0.5; another way as x,y,z,seconds: 0,0,8,0.5 is ahead"),
         new("tint", ParamKind.Text, "an effect: the colour the game plays it with, as #FFDE70"),
     ];
 
     public readonly Seen[] From;
-    public readonly float Fov, Eye, Speed, For;
-    public readonly Vector3 At, Up;
+    public readonly float Fov, Eye, Turn, For;
+    public readonly Vector3 At, Up, Travel;             // Travel: metres a second, for so long (For)
     public readonly Vector4 Tint = Vector4.One;
     public readonly Surface[] Owner;
     public readonly string OwnerName;
@@ -89,7 +94,7 @@ public sealed class Setting
         var places = like != null ? [.. like.Films.Select(f => f.Seen).Where(s => !float.IsNaN(s.Distance)).Select(s => (s.Name, s.Distance)).Take(4)]
             : !args.Has("seen") && Own(art, effect, "seen") == null ? Rows.SelectMany(r => r.Seen).DistinctBy(s => s.Distance).ToArray() : [];
         if (places.Length > 0)
-            From = [.. places.Select(p => p.Distance <= 0f ? SeenOf("own", view)
+            From = [.. places.Select(p => p.Distance <= 0f ? From.FirstOrDefault(f => f.Own) ?? SeenOf("own", view)
                 : From.Where(f => !f.Own).DefaultIfEmpty(SeenOf("12", view)).MinBy(f => MathF.Abs(f.Distance - p.Distance))! with { Name = FormattableString.Invariant($"{p.Distance:0.##} m"), Distance = p.Distance })];
         Seen[] PlacesOf(string text) => [.. text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(s => SeenOf(s, view))];
         if (From.Length > 4) throw new ArtException("seen from four places at most");
@@ -100,10 +105,15 @@ public sealed class Setting
         Placed = args.Has("at") || Own(art, effect, "at") != null || Said("owner", "none") == "none";
         if (Up.LengthSquared() < 1e-6f) throw new ArtException("up: 0,0,0 is no direction");
         Up = Vector3.Normalize(Up);
+        Turn = Number("turn", 0f);
         if (Said("travel", "") is { Length: > 0 } travel)
         {
             var parts = travel.Split(',', StringSplitOptions.TrimEntries);
-            if (parts.Length > 2 || !Text.Number(parts[0], out Speed) || !(parts.Length < 2 ? "0.5" : parts[1]).Equals("0") && !Text.Number(parts.Length < 2 ? "0.5" : parts[1], out For)) throw new ArtException($"travel: `{travel}` is not metres a second, seconds");
+            var n = new float[parts.Length];
+            for (var i = 0; i < n.Length; i++)
+                if (n.Length > 4 || !Text.Number(parts[i], out n[i])) throw new ArtException($"travel: `{travel}` is not metres a second and seconds as 8,0.5, or x,y,z and seconds as 0,0,8,0.5");
+            Travel = n.Length > 2 ? new Vector3(n[0], n[1], n[2]) : Up * n[0];
+            For = n.Length is 2 or 4 ? n[^1] : 0.5f;
         }
         if (Said("tint", "") is { Length: > 0 } tint) Tint = ColourOf(tint) ?? throw new ArtException($"tint: `{tint}` is no colour as #FFDE70");
 
@@ -117,13 +127,19 @@ public sealed class Setting
 
     private static Seen SeenOf(string text, View? view)
     {
-        if (text.Equals("own", StringComparison.OrdinalIgnoreCase)) return new Seen("own view", 0f, 0f, 0f);
+        var (fov, lens) = (0f, text.IndexOf(" fov ", StringComparison.OrdinalIgnoreCase));
+        if (lens > 0)
+        {
+            if (!Text.Number(text[(lens + 5)..].Trim(), out fov) || fov is < 5f or > 150f) throw new ArtException($"seen: `{text}`: fov is 5 to 150 degrees");
+            text = text[..lens].Trim();
+        }
+        if (text.Equals("own", StringComparison.OrdinalIgnoreCase)) return new Seen("own view", 0f, 0f, 0f, fov);
         var parts = text.Split('/');
         var numbers = new float[parts.Length];
         for (var i = 0; i < parts.Length; i++)
             if (!Text.Number(i == 0 ? parts[i].TrimEnd('m', ' ') : parts[i], out numbers[i])) throw new ArtException($"seen: `{text}` is not `own` or metres/degrees down/degrees round");
         if (numbers[0] <= 0f) throw new ArtException($"seen: `{text}` is no distance");
-        return new Seen(FormattableString.Invariant($"{numbers[0]:0.##} m"), numbers[0], view?.Pitch ?? (numbers.Length > 1 ? numbers[1] : 8f), view?.Yaw ?? (numbers.Length > 2 ? numbers[2] : -60f));
+        return new Seen(FormattableString.Invariant($"{numbers[0]:0.##} m"), numbers[0], view?.Pitch ?? (numbers.Length > 1 ? numbers[1] : 8f), view?.Yaw ?? (numbers.Length > 2 ? numbers[2] : -60f), fov);
     }
 
     private static Vector3 Vector(string text, string name)
@@ -157,20 +173,23 @@ public sealed class Setting
         return [.. studio.Model(ground, args.From).Pose()];
     }
 
+    public float FovOf(Seen seen) => seen.Fov > 0f ? seen.Fov : Fov;
+
     public GameView ViewOf(Seen seen)
     {
-        if (seen.Own) return new GameView(new Vector3(0f, Eye, 0f), Vector3.UnitZ, Fov, Width, Height);
+        if (seen.Own) return new GameView(new Vector3(0f, Eye, 0f), Vector3.UnitZ, FovOf(seen), Width, Height);
         var toEye = new Viewpoint(default, seen.Yaw, seen.Pitch, 1f).ToEye;
-        return new GameView(Middle + toEye * seen.Distance, -toEye, Fov, Width, Height);
+        return new GameView(Middle + toEye * seen.Distance, -toEye, FovOf(seen), Width, Height);
     }
 
-    // Where it is after so many seconds: +Y along its way, +Z up where that lies flat.
+    // Where it is after so many seconds: +Y along `up`, +Z up where that lies flat, then turned round +Y.
     public Matrix4x4 Place(float time)
     {
         var z = MathF.Abs(Up.Y) < 0.7f ? Vector3.UnitY : Vector3.UnitZ;
         z = Vector3.Normalize(z - Up * Vector3.Dot(z, Up));
+        z = Vector3.Transform(z, Quaternion.CreateFromAxisAngle(Up, Turn * (MathF.PI / 180f)));
         var x = Vector3.Cross(Up, z);
-        var at = At + Up * (Speed * MathF.Min(time, For));
+        var at = At + Travel * MathF.Min(time, For);
         return new Matrix4x4(x.X, x.Y, x.Z, 0f, Up.X, Up.Y, Up.Z, 0f, z.X, z.Y, z.Z, 0f, at.X, at.Y, at.Z, 1f);
     }
 }

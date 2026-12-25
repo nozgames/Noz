@@ -32,13 +32,16 @@ public static class Calls
             Args.Check(call, values);
             return call.Run(studio, new Args(values, from));
         }
-        catch (ArtException e) { return new Answer { Text = e.Message, Failed = true }; }
+        catch (ArtException e) { return new Answer { Text = e.Message, Failed = true, Code = CodeOf(name) }; }
         catch (Exception e)
         {
             Log.Error($"{name}: {e}");
-            return new Answer { Text = $"{name} failed: {e.Message} ({e.GetType().Name}; .noz/art/log.txt has the rest)", Failed = true };
+            return new Answer { Text = $"{name} failed: {e.Message} ({e.GetType().Name}; .noz/art/log.txt has the rest)", Failed = true, Code = CodeOf(name) };
         }
     }
+
+    // When it couldn't be done. A check's 1 says that it found a fault, as `mesh holes` has it.
+    public static int CodeOf(string name) => name == Check.Call.Name ? 2 : 1;
 
     public static Call Find(string name) =>
         All.FirstOrDefault(c => c.Name == name) ?? throw new ArtException($"no call `{name}`: {string.Join(", ", All.Select(c => c.Name))}");

@@ -303,12 +303,61 @@ public class MeshHolesTests
         Assert.Equal(0, MeshHoles.Run([cart, "--camera", "pitch 5 yaw -10..10 distance 5"]));
         Assert.Equal(1, MeshHoles.Run([cart, "--camera", "pitch 5 yaw 170..190 distance 5"]));
         Assert.Equal(2, MeshHoles.Run([cart, "--camera", "distance 5"]));
+        Assert.Equal(1, MeshHoles.Run([cart, "--camera", "pitch 5 yaw -10..10 distance 5", "--camera", "pitch 5 yaw 170..190 distance 5"]));
+    }
+
+    [Fact]
+    public void TheCamerasAreTheGamesOwnWhereItNamesThem()
+    {
+        using var folder = new TempFolder();
+        var open = folder.File("open.mesh");
+        File.WriteAllText(open, Box(Zero, One, without: 3).Mesh().Write());
+        Assert.Equal(1, MeshHoles.Run([open]));
+        // Its open side is +Z: from behind it is nobody's fault, and front turns the cameras with the game's things.
+        File.WriteAllText(folder.File("art.cfg"), "[camera]\n# from behind\nback = pitch 5 yaw 170..190 distance 5\nahead = pitch 5 yaw -10..10 distance 5\n");
+        Assert.Equal(1, MeshHoles.Run([open]));
+        Assert.Equal(0, MeshHoles.Run([open, "--camera", "back"]));
+        Assert.Equal(1, MeshHoles.Run([open, "--camera", "any"]));
+        Assert.Equal(2, MeshHoles.Run([open, "--camera", "nobody"]));
+        File.WriteAllText(folder.File("art.cfg"), "[look]\nfront = -z\n[camera]\nback = pitch 5 yaw 170..190 distance 5\n");
+        Assert.Equal(1, MeshHoles.Run([open, "--project", folder.File("")]));
+    }
+
+    [Fact]
+    public void WhatWasThereBeforeIsKnownAgain()
+    {
+        using var folder = new TempFolder();
+        File.WriteAllText(folder.File("whole.mesh"), Box(Zero, One).Mesh().Write());
+        _vertices.Clear(); _faces.Clear(); _count = 0;
+        var openBox = Box(Zero, One, without: 3).Mesh().Write();
+        File.WriteAllText(folder.File("open.mesh"), openBox);
+        _vertices.Clear(); _faces.Clear(); _count = 0;
+        File.WriteAllText(folder.File("aside.mesh"), Box(new(5f, 0f, 0f), new(6f, 1f, 1f), without: 3).Mesh().Write());
+        File.WriteAllText(folder.File("cart.mesh"), Holder);
+        var cart = folder.File("cart.mesh");
+        // The state without the whole box has the hole it had with it, and no other.
+        Assert.Equal(1, MeshHoles.Run([cart, "--without", "whole"]));
+        Assert.Equal(0, MeshHoles.Run([cart, "--without", "whole", "--since", "whole"]));
+        Assert.Equal(1, MeshHoles.Run([cart, "--without", "arm", "--with", folder.File("aside.mesh"), "--since", "whole"]));
+
+        Git("init", "-q"); Git("add", "."); Git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "a cart");
+        Assert.Equal(0, MeshHoles.Run([cart, "--since", "HEAD"]));
+        File.WriteAllText(folder.File("whole.mesh"), openBox);
+        Assert.Equal(1, MeshHoles.Run([cart, "--since", "HEAD"]));
+        Assert.Equal(2, MeshHoles.Run([cart, "--since", "nothing"]));
+
+        void Git(params string[] arguments) => Assert.Equal(0, MeshPast.Git(folder.File(""), arguments).Code);
     }
 
     private sealed class TempFolder : IDisposable
     {
         private readonly string _path = Directory.CreateTempSubdirectory("mesh_holes_").FullName;
         public string File(string name) => Path.Combine(_path, name);
-        public void Dispose() => Directory.Delete(_path, recursive: true);
+        public void Dispose()
+        {
+            // git writes its own read-only.
+            foreach (var file in Directory.EnumerateFiles(_path, "*", SearchOption.AllDirectories)) System.IO.File.SetAttributes(file, FileAttributes.Normal);
+            Directory.Delete(_path, recursive: true);
+        }
     }
 }

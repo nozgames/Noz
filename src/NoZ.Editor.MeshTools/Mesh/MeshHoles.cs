@@ -7,6 +7,9 @@
 //  What a game draws together at one place (a body and its face) is looked at together: --with. A mesh
 //  with nothing to look at is said to be that, never to be sound.
 //
+//  As the art tool's `check` it goes by the game's cameras (MeshSight.Of), which art.cfg names, and tells new
+//  places from old ones (--since, MeshFault).
+//
 
 using System.Numerics;
 using System.Text;
@@ -18,29 +21,35 @@ namespace NoZ.Editor.Graphics3D;
 public static class MeshHoles
 {
     public const string Usage =
-        "noz mesh holes <mesh|folder>... [--least <cm2>] [--with <mesh>[:<joints>]]... [--without <joints>] [--camera \"<where>\"] [--pictures <folder>] [--sheets]\n" +
+        "noz mesh holes <mesh|folder>... [--least <cm2>] [--with <mesh>[:<joints>]]... [--without <joints>] [--camera <which>]... [--since <revision>|whole]\n" +
+        "               [--pictures <folder>] [--sheets]\n" +
         "    the places where one sees the back of a face: a hole, faces wound backwards. --least: smaller ones are left\n" +
         "    out (default 1); --with: a mesh drawn at the same place, such as a head's face, or only some\n" +
         "    joints of it (worn.mesh:torn_deck+torn_back); --without: joints or props that are not there; --camera: only what is\n" +
-        "    seen from there, as \"pitch 5..40 distance 6 fov 60\" (degrees down, metres), the largest on the screen first; --pictures: one PNG a mesh, the\n" +
+        "    seen from there, a camera of the game's art.cfg by name or one as \"pitch 5..40 distance 6 fov 60\" (degrees down, metres), the largest on\n" +
+        "    the screen first; default: all of art.cfg's [camera], `any`: from every side; --since: only what wasn't there at a git revision, or\n" +
+        "    (whole) what this state has and the mesh without --with and --without hasn't; --pictures: one PNG a mesh, the\n" +
         "    faults in red; --sheets: tell single layers (cloth, leaves) too.\n" +
         "    What a mesh holds (its props) is looked at where it holds it.\n" +
-        "    Exits 1 when it found a fault, 2 when a file can't be read or no mesh had a face to look at. A single layer, and what is seen from below only,\n" +
-        "    is told and is no fault by itself";
+        "    Exits 1 when it found a fault, 2 when a file can't be read or no mesh had a face to look at. A single layer, and what is seen from below only\n" +
+        "    or in a pixel or two from the game's camera, is told and is no fault by itself";
 
     private const int PictureSize = 480;
 
     // File: where its first face is written, Line there; "" for the first mesh's own file (a kit's
-    // faces are its items' and its parent's).
-    public sealed record Place(MeshBackPlace Back, string Part, string Gradients, int Mesh, string File, int Line, string Prop = "", string Joint = "");
+    // faces are its items' and its parent's). Middles: its faces', the nearest to what is seen first.
+    public sealed record Place(MeshBackPlace Back, string Part, string Gradients, int Mesh, string File, int Line, string Prop = "", string Joint = "", Vector3[]? Middles = null);
 
     // The meshes are drawn together, each in the same space. A place's Mesh: which of them its first face is.
-    public static List<Place> Find(params MeshFile[] meshes) => Find([.. meshes.Select(m => new MeshWhole(m))], 1f, 0, null, out _, out _);
-    public static List<Place> Find(MeshFile mesh, float leastCm2) => Find([new MeshWhole(mesh)], leastCm2, 0, null, out _, out _);
-    public static List<Place> Find(MeshWhole whole, MeshSight? camera = null) => Find([whole], 1f, 0, camera, out _, out _);
+    public static List<Place> Find(params MeshFile[] meshes) => Find([.. meshes.Select(m => new MeshWhole(m))], 1f, 0, new Eyes([], 0f), out _, out _);
+    public static List<Place> Find(MeshFile mesh, float leastCm2) => Find([new MeshWhole(mesh)], leastCm2, 0, new Eyes([], 0f), out _, out _);
+    public static List<Place> Find(MeshWhole whole, params MeshSight[] cameras) => Find([whole], 1f, 0, new Eyes(cameras, 0f), out _, out _);
+
+    // The game's cameras, none: from every side. Front: degrees its things' front is turned from +Z.
+    private sealed record Eyes(MeshSight[] Cameras, float Front);
 
     // against: the edges whose two faces are wound against each other, one of them the first mesh's.
-    private static List<Place> Find(MeshWhole[] meshes, float leastCm2, int threads, MeshSight? camera, out MeshBacks backs, out List<(Vector3 At, string File, int Line)> against)
+    private static List<Place> Find(MeshWhole[] meshes, float leastCm2, int threads, Eyes eyes, out MeshBacks backs, out List<(Vector3 At, string File, int Line)> against)
     {
         var (positions, corners, faces, named) = (new List<Vector3>(), new List<int>(), new List<int>(), new List<(int Mesh, string Prop, MeshFaceGroup Group, MeshFace Face, int Number)>());
         for (var m = 0; m < meshes.Length; m++)
@@ -52,12 +61,20 @@ public static class MeshHoles
         against = [.. backs.Against().Where(e => named[e.A].Mesh == 0 || named[e.B].Mesh == 0).Select(e => (e.At, FileOf(e.A), named[e.A].Face.Line))];
         var (min, max) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
         foreach (var i in corners) (min, max) = (Vector3.Min(min, positions[i]), Vector3.Max(max, positions[i]));
-        MeshBacks.Sight[]? sights = camera == null || corners.Count == 0 ? null : [.. camera.Of(0f, (max - min).Length())];
+        MeshBacks.Sight[]? sights = corners.Count == 0 ? null : [.. eyes.Cameras.SelectMany(c => c.Of(eyes.Front, (max - min).Length()))];
         return [.. backs.Find(leastCm2 * 1e-4f, threads, sights).Where(back => !back.Hidden).Select(back => new Place(back,
             string.Join(", ", back.Faces.Select(f => named[f].Group.Part).Where(p => !string.IsNullOrEmpty(p)).Distinct().Take(3)),
             string.Join(", ", back.Faces.GroupBy(f => named[f].Face.Gradient).OrderByDescending(g => g.Count()).Select(g => g.Key).Take(3)),
             named[back.Faces[0]].Mesh, FileOf(back.Faces[0]), named[back.Faces[0]].Face.Line, named[back.Faces[0]].Prop,
-            meshes[named[back.Faces[0]].Mesh].JointOf([.. back.Faces.Where(f => named[f].Mesh == named[back.Faces[0]].Mesh).Select(f => named[f].Number)])))];
+            meshes[named[back.Faces[0]].Mesh].JointOf([.. back.Faces.Where(f => named[f].Mesh == named[back.Faces[0]].Mesh).Select(f => named[f].Number)]),
+            [.. back.Faces.Select(MiddleOf).OrderBy(m => Vector3.DistanceSquared(m, back.At))]))];
+
+        Vector3 MiddleOf(int f)
+        {
+            var (its, sum) = (named[f], Vector3.Zero);
+            foreach (var v in its.Face.Vertices) sum += meshes[its.Mesh].Mesh.Vertices[v];
+            return sum / its.Face.Vertices.Length;
+        }
 
         string FileOf(int f) => named[f].Face.File ?? (named[f].Mesh > 0 ? meshes[named[f].Mesh].Holder.File : "");
 
@@ -111,7 +128,7 @@ public static class MeshHoles
     {
         var (least, pictures, sheets) = (1f, "", false);
         var (files, withs, without) = (new List<string>(), new List<string>(), new List<string>());
-        MeshSight? camera = null;
+        var (cameras, since, project) = (new List<string>(), "", "");
         for (var i = 0; i < args.Length; i++)
         {
             if (args[i] == "--least" && i + 1 < args.Length && float.TryParse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture, out least)) i++;
@@ -122,18 +139,22 @@ public static class MeshHoles
                 withs.Add(args[i]);
             }
             else if (args[i] == "--without" && i + 1 < args.Length) without.AddRange(args[++i].Split([',', '+'], StringSplitOptions.RemoveEmptyEntries));
-            else if (args[i] == "--camera" && i + 1 < args.Length)
-            {
-                try { camera = MeshSight.Parse("", args[++i]); }
-                catch (ArgumentException e) { Log.Error($"mesh holes: {e.Message}"); return 2; }
-            }
+            else if (args[i] == "--camera" && i + 1 < args.Length) cameras.Add(args[++i]);
+            else if (args[i] == "--since" && i + 1 < args.Length) since = args[++i];
             else if (args[i] == "--sheets") sheets = true;
-            else if (args[i] == "--project" && i + 1 < args.Length) i++;         // editor.cmd adds it to every command
+            else if (args[i] == "--project" && i + 1 < args.Length) project = args[++i];         // editor.cmd adds it to every command
             else if (Directory.Exists(args[i])) files.AddRange(Directory.GetFiles(args[i], "*" + MeshFile.Extension, SearchOption.AllDirectories).Order(StringComparer.Ordinal));
             else if (File.Exists(args[i])) files.Add(args[i]);
             else { Log.Error($"mesh holes: no file, folder or option {args[i]}\n{Usage}"); return 2; }
         }
         if (files.Count == 0) { Log.Error(Usage); return 2; }
+        Eyes eyes;
+        try
+        {
+            var art = ArtOf(project.Length > 0 ? project : Path.GetDirectoryName(Path.GetFullPath(files[0]))!, climb: project.Length == 0);
+            eyes = new Eyes(MeshSight.Of(art, cameras), MeshSight.FrontOf(art));
+        }
+        catch (ArgumentException e) { Log.Error($"mesh holes: {e.Message}"); return 2; }
 
         var (faulty, failed, empty) = (0, 0, 0);
         var pngs = pictures.Length > 0 ? PictureNames(files) : null;
@@ -142,7 +163,7 @@ public static class MeshHoles
         var threads = Math.Max(1, Environment.ProcessorCount / 2 / atOnce);
         foreach (var (text, isFaulty, error, nothing) in files.Select((file, i) => (File: file, Png: pngs != null ? Path.Combine(pictures, pngs[i]) : "")).ToList()
             .AsParallel().AsOrdered().WithDegreeOfParallelism(atOnce).WithMergeOptions(ParallelMergeOptions.NotBuffered)
-            .Select(f => Check(f.File, [.. withs], [.. without], camera, least, f.Png, sheets, threads, always: files.Count == 1)))
+            .Select(f => Check(f.File, [.. withs], [.. without], eyes, since, least, f.Png, sheets, threads, always: files.Count == 1)))
         {
             if (isFaulty) faulty++;
             if (error) failed++;
@@ -150,8 +171,16 @@ public static class MeshHoles
             if (error) Log.Error(text);
             else if (text.Length > 0) Log.Info(text);
         }
-        Log.Info($"mesh holes: {files.Count} meshes, {faulty} with faults{(empty > 0 ? $", {empty} with nothing to look at" : "")}{(failed > 0 ? $", {failed} not read" : "")}");
+        Log.Info($"mesh holes: {files.Count} meshes, {faulty} with faults{(empty > 0 ? $", {empty} with nothing to look at" : "")}{(failed > 0 ? $", {failed} not read" : "")}{(eyes.Cameras.Length > 0 ? $"; as the game's camera sees it ({string.Join(", ", eyes.Cameras.Select(c => c.Name.Length > 0 ? c.Name : "the one named"))}), --camera any: from every side" : "")}");
         return failed > 0 || empty == files.Count ? 2 : faulty > 0 ? 1 : 0;
+    }
+
+    // The art.cfg of the game a folder is in; a game has it beside its editor.cfg.
+    private static PropertySet? ArtOf(string folder, bool climb)
+    {
+        for (var at = Path.GetFullPath(folder); at != null; at = climb ? Path.GetDirectoryName(at) : null)
+            if (File.Exists(Path.Combine(at, "art.cfg")) || File.Exists(Path.Combine(at, "editor.cfg"))) return PropertySet.LoadFile(Path.Combine(at, "art.cfg"));
+        return null;
     }
 
     // `worn.mesh:torn_deck+torn_back`: the file, and the joints of it that are meant (null: all of it).
@@ -179,21 +208,33 @@ public static class MeshHoles
         })];
     }
 
-    private static (string Text, bool Faulty, bool Error, bool Nothing) Check(string file, string[] withs, string[] without, MeshSight? camera, float least, string png, bool sheets, int threads, bool always)
+    private static (string Text, bool Faulty, bool Error, bool Nothing) Check(string file, string[] withs, string[] without, Eyes eyes, string since, float least, string png, bool sheets, int threads, bool always)
     {
         try
         {
-            // Those of which only some joints are there are part of it; the others stand with it.
-            var others = withs.Select(w => (Split(w).Joints, Whole: new MeshWhole(MeshFile.LoadResolved(Split(w).File)))).ToArray();
-            var whole = new MeshWhole(MeshFile.LoadResolved(file));
-            whole = new MeshWhole(whole, without, [.. others.Where(o => o.Joints != null).Select(o => new MeshWhole.Other(Path.GetFileNameWithoutExtension(o.Whole.Holder.File), o.Whole, o.Joints))]);
-            if (whole.Drawn == 0) return ($"{file}: nothing looked at: it has no face, and holds nothing that has one", false, false, true);
-            var all = Find([whole, .. others.Where(o => o.Joints == null).Select(o => o.Whole)], least, threads, camera, out var backs, out var against);
+            var whole = State(file, withs, without, f => f, whole: false);
+            if (whole[0].Drawn == 0) return ($"{file}: nothing looked at: it has no face, and holds nothing that has one", false, false, true);
+            var all = Find(whole, least, threads, eyes, out var backs, out var against);
+            var before = 0;
+            if (since.Length > 0)
+            {
+                var hash = since == "whole" ? "" : MeshPast.HashOf(file, since);
+                var past = new MeshPast(Path.Combine(Path.GetTempPath(), "noz-past"));
+                var older = State(file, withs, without, f => hash.Length == 0 ? f : past.Mesh(f, hash), whole: hash.Length == 0);
+                List<(Vector3 At, string File, int Line)> were = [];
+                var old = older[0].Drawn == 0 ? [] : Find(older, least, threads, eyes, out _, out were);
+                var size = SizeOf(whole);
+                var known = MeshFault.Known([.. old.Select(p => FaultOf(older, p))], [.. all.Select(p => FaultOf(whole, p))], size);
+                all = [.. all.Where((_, n) => !known[n])];
+                var kept = against.Count;
+                against = [.. against.Where(a => !were.Exists(w => Vector3.Distance(w.At, a.At) <= MathF.Max(0.03f, size * 0.03f)))];
+                before = known.Count(k => k) + kept - against.Count;
+            }
             var places = all.Where(p => sheets || p.Back.Kind != MeshBackKind.Sheet).ToList();
             var left = all.Count - places.Count;
-            var faulty = against.Count > 0 || places.Exists(p => p.Back.Kind != MeshBackKind.Sheet && !p.Back.OnlyFromBelow);
-            if (all.Count == 0 && against.Count == 0) return (always ? $"{file}: none" : "", false, false, false);
-            var text = new StringBuilder(places.Count == 0 ? $"{file}: none" : $"{file}: {places.Count}");
+            var faulty = against.Count > 0 || places.Exists(p => p.Back.Kind != MeshBackKind.Sheet && !p.Back.OnlyFromBelow && !Hardly(p));
+            if (all.Count == 0 && against.Count == 0) return (always ? $"{file}: none{Already()}" : "", false, false, false);
+            var text = new StringBuilder(places.Count == 0 ? $"{file}: none" : $"{file}: {places.Count}").Append(Already());
             if (left > 0) text.Append($" (and {left} single layers: --sheets)");
             if (against.Count > 0)
                 text.Append(FormattableString.Invariant($"\n  neighbours wound against each other: {against.Count} edges, the first at ({against[0].At.X:0.###} {against[0].At.Y:0.###} {against[0].At.Z:0.###}), {Where(against[0].File, against[0].Line)}"));
@@ -205,11 +246,42 @@ public static class MeshHoles
                 text.Append($"\n  {png}");
             }
             return (text.ToString(), faulty, false, false);
+
+            // Told, and no fault: a pixel or two.
+            bool Hardly(Place p) => eyes.Cameras.Length > 0 && MathF.Sqrt(p.Back.Share) * 1080f < MeshSight.LeastPixels;
+            string Already() => since.Length == 0 ? "" : $" new ({before} {(since == "whole" ? "the whole has too" : $"there already at {since}")})";
         }
         catch (Exception e) when (e is KdlException or IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
         {
             return ($"{file}: {e.Message}", false, true, false);
         }
+    }
+
+    // A mesh in its state, first, and what stands with it. then: where a file is as it was at the time that is meant;
+    // whole: without the state.
+    private static MeshWhole[] State(string file, string[] withs, string[] without, Func<string, string> then, bool whole)
+    {
+        MeshWhole Read(string path) => new(MeshFile.LoadResolved(then(path)));
+        // Those of which only some joints are there are part of it; the others stand with it.
+        var it = Read(file);
+        if (whole) return [it];
+        var others = withs.Select(w => (Split(w).Joints, Whole: Read(Split(w).File))).ToArray();
+        it = new MeshWhole(it, without, [.. others.Where(o => o.Joints != null).Select(o => new MeshWhole.Other(Path.GetFileNameWithoutExtension(o.Whole.Holder.File), o.Whole, o.Joints))]);
+        return [it, .. others.Where(o => o.Joints == null).Select(o => o.Whole)];
+    }
+
+    private static float SizeOf(MeshWhole[] meshes)
+    {
+        var (min, max) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
+        foreach (var v in meshes[0].Mesh.Vertices) (min, max) = (Vector3.Min(min, v), Vector3.Max(max, v));
+        return min.X > max.X ? 0f : (max - min).Length();
+    }
+
+    private static MeshFault FaultOf(MeshWhole[] meshes, Place place)
+    {
+        var back = place.Back;
+        var piece = place.Mesh > 0 ? Path.GetFileNameWithoutExtension(meshes[place.Mesh].Holder.File) : place.Prop;
+        return new MeshFault(back.Kind.ToString(), piece, place.Middles![0], back.At, back.Area, place.Middles, Fault: back.Kind != MeshBackKind.Sheet && !back.OnlyFromBelow, Unseen: back.OnlyFromBelow);
     }
 
     // The first eight places, a row of two each: the whole mesh from the view that shows it best, and the

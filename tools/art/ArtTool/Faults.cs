@@ -8,7 +8,8 @@
 //      flicker             two faces of different colours in one plane, over each other, in sight
 //      against             neighbours wound against each other
 //      double, empty       the same corners twice; a face without an area
-//      warning             what the importer says
+//      bent                a face whose corners are not in one plane, as the importer measures it, the worst first
+//      warning             what else the importer says
 //
 //  A mesh is looked at with all it holds (MeshWhole), a prop's faults as its own: put together from
 //  props alone it is as much a thing as one of a single piece. One without any face is an error and
@@ -48,7 +49,6 @@ public static class Faults
 {
     private const float LeastArea = 1e-4f;              // of what is seen, m2
     private const float LeastShare = 5e-4f;             // ... and of what one sees of the whole mesh: less is a peep
-    private const float LeastPixels = 3f;               // a fault smaller than this by this on the screen is none
     private const float OnePlane = 3e-4f;               // m
     private const float LeastOver = 2e-5f;              // of two faces over each other, m2
 
@@ -86,33 +86,17 @@ public static class Faults
 
     public const string Unseen = "the game's camera never sees it";
 
-    // What the later has and the earlier had not. One is the same when it is of the same kind, on the same
-    // piece, and about as large, at about the same place: a place is the middle of what is seen of a hole, and
-    // goes a few centimetres when a vertex beside it does. size: the mesh's, from corner to corner.
-    public static List<Finding> New(IReadOnlyList<(Finding Finding, string Piece)> old, IReadOnlyList<(Finding Finding, string Piece)> now, float size)
+    // What the later has and the earlier had not (MeshFault). size: the mesh's, from corner to corner.
+    public static List<Finding> New(IReadOnlyList<(Finding Finding, string Piece, Vector3[] Middles)> old, IReadOnlyList<(Finding Finding, string Piece, Vector3[] Middles)> now, float size)
     {
-        // Each earlier one can answer for half as much again as it was, in one piece or in several.
-        var left = old.Select(o => o.Finding.Area * 1.5f + 3e-5f).ToArray();
-        var known = new bool[now.Count];
-        var pairs = new List<(float Far, int Old, int Now)>();
-        for (var n = 0; n < now.Count; n++)
-            for (var o = 0; o < old.Count; o++)
-            {
-                var (was, its) = (old[o].Finding, now[n].Finding);
-                if (old[o].Piece != now[n].Piece || KindOf(was.What) != KindOf(its.What) || was.Clip.Length > 0 != its.Clip.Length > 0) continue;
-                // One that nobody saw is new when it comes to light.
-                if (its.Fault && !was.Fault && (was.Hidden || was.Note == FromBelow)) continue;
-                if (was.Area == 0f && its.Area == 0f) { if (its.Faces.Length <= was.Faces.Length) pairs.Add((0f, o, n)); continue; }
-                var far = MathF.Min(Vector3.Distance(was.At, its.At), was.From == default || its.From == default ? float.MaxValue : Vector3.Distance(was.Seen, its.Seen));
-                if (far <= MathF.Max(MathF.Max(0.03f, size * 0.03f), MathF.Sqrt(was.Area))) pairs.Add((far, o, n));
-            }
-        foreach (var (_, o, n) in pairs.OrderBy(p => p.Far))
-        {
-            if (known[n] || now[n].Finding.Area > left[o]) continue;
-            known[n] = true;
-            left[o] -= now[n].Finding.Area;
-        }
+        var known = MeshFault.Known([.. old.Select(Of)], [.. now.Select(Of)], size);
         return [.. now.Where((_, n) => !known[n]).Select(n => n.Finding)];
+
+        static MeshFault Of((Finding Finding, string Piece, Vector3[] Middles) one)
+        {
+            var f = one.Finding;
+            return new MeshFault(KindOf(f.What), one.Piece, f.At, f.From == default ? null : f.Seen, f.Area, one.Middles, f.Clip.Length > 0, f.Fault, f.Hidden || f.Note == FromBelow);
+        }
 
         static string KindOf(string what) => string.Concat(what.Where(c => !char.IsAsciiDigit(c))).Replace("faces", "face").Replace("edges", "edge").Trim();
     }
@@ -153,7 +137,7 @@ public static class Faults
         foreach (var place in backs.Find(LeastArea, 0, sights))
         {
             // From the game's camera what counts is how large it is there.
-            var small = sights.Count > 0 && !place.Hidden ? MathF.Sqrt(place.Share) * 1080f < LeastPixels : place.Area < worth;
+            var small = sights.Count > 0 && !place.Hidden ? MathF.Sqrt(place.Share) * 1080f < MeshSight.LeastPixels : place.Area < worth;
             var own = place.Faces.Where(f => f < count).ToArray();
             if (own.Length == 0) continue;
             found.Add(new Finding
@@ -249,7 +233,7 @@ public static class Faults
         }
         foreach (var f in found)
             if (f.Hidden) (f.Fault, f.Note) = (false, Unseen);
-            else if (sights.Count > 0 && f.Pixels < LeastPixels) (f.Fault, f.Note) = (false, Hardly);
+            else if (sights.Count > 0 && f.Pixels < MeshSight.LeastPixels) (f.Fault, f.Note) = (false, Hardly);
         return found;
     }
 
@@ -389,7 +373,14 @@ public static class Faults
         var against = new MeshBacks([.. mesh.Vertices], [.. corners], [.. of]).Against();
         if (against.Count > 0) found.Add(Named([.. against.SelectMany(e => new[] { e.A, e.B }).Distinct()], $"neighbours wound against each other, along {against.Count} edge{(against.Count > 1 ? "s" : "")}"));
 
-        foreach (var said in model.Diagnostics.Select(d => $"{d.Where(model.File)} {d.Message}".Trim()).Distinct()) found.Add(new Finding { What = "the importer: " + said });
+        var bent = new List<(int Face, float Off, float Across)>();
+        for (var f = 0; f < faces.Length; f++)
+            if (usable[f] && MeshNormals.Newell(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(mesh.Vertices), faces[f].Vertices) is var normal && normal.LengthSquared() > 1e-20f
+                && MeshImporter.Bent(mesh.Vertices, faces[f].Vertices, Vector3.Normalize(normal), out var off, out var across)) bent.Add((f, off, across));
+        foreach (var (f, off, across) in bent.OrderByDescending(b => b.Off))
+            found.Add(new Finding { What = "a bent face", Note = FormattableString.Invariant($"a corner {Difference.Length(off)} off its plane, {Difference.Length(across)} across"), Area = Choice.Area(mesh, faces[f]).Length() * 0.5f, Faces = [f], At = Choice.Middle(mesh, faces[f]) });
+
+        foreach (var said in model.Diagnostics.Where(d => !d.Message.StartsWith(MeshImporter.NotPlanar, StringComparison.Ordinal)).Select(d => $"{d.Where(model.File)} {d.Message}".Trim()).Distinct()) found.Add(new Finding { What = "the importer: " + said });
 
         var used = new bool[mesh.Vertices.Count];
         foreach (var face in faces) foreach (var v in face.Vertices) if (v >= 0 && v < used.Length) used[v] = true;

@@ -11,6 +11,9 @@
 //  sees, all round it when not said (things turn). distance in metres and fov, the picture's from top to
 //  bottom in degrees (60): how large a thing is in the picture; without a distance it fills it.
 //
+//  A game's own stand in its art.cfg, a line a camera, `[camera] match = pitch 64 distance 40 fov 34`, and where its
+//  things look at rest, `[look] front = -z`. The art tool's `check` and `mesh holes` go by the same.
+//
 
 using System.Globalization;
 using System.Numerics;
@@ -19,8 +22,31 @@ namespace NoZ.Editor.Graphics3D;
 
 public sealed record MeshSight(string Name, float PitchFrom, float PitchTo, float YawFrom, float YawTo, float Distance, float Fov)
 {
+    public const float LeastPixels = 3f;                    // a fault smaller than this by this, on a screen 1080 high, is none
+
     private const float Step = 25f;                         // degrees between two pitches, at most
     private const float Around = 24f;                       // directions all round
+
+    // Those asked for, by their names in art.cfg or in words; none asked for: all of art.cfg's. `any`, and a game that
+    // names none: empty, from every side. Throws ArgumentException, its message what is wrong.
+    public static MeshSight[] Of(PropertySet? art, IReadOnlyList<string> asked)
+    {
+        if (asked is ["any"]) return [];
+        var keys = art?.GetKeys("camera").ToArray() ?? [];
+        return [.. (asked.Count == 0 ? keys : asked).Select(n =>
+        {
+            var key = keys.FirstOrDefault(k => k.Equals(n, StringComparison.OrdinalIgnoreCase));
+            if (key == null && !n.Contains(' ')) throw new ArgumentException($"no camera `{n}`: {(keys.Length > 0 ? string.Join(", ", keys) : "art.cfg [camera] names none")}, `any`, or one as `pitch 40..64 distance 30 fov 34`");
+            return Parse(key ?? "", key == null ? n : art!.GetString("camera", key, ""));
+        })];
+    }
+
+    // Where a game's things look at rest, in degrees from +Z: art.cfg `[look] front`, +z, -z, +x or -x.
+    public static float FrontOf(PropertySet? art) => (art?.GetString("look", "front", "+z") ?? "+z").Trim().ToLowerInvariant() switch
+    {
+        "+z" or "z" => 0f, "-z" => 180f, "+x" or "x" => 90f, "-x" => -90f,
+        var other => throw new ArgumentException($"art.cfg [look] front: `{other}` is not +z, -z, +x or -x"),
+    };
 
     // Throws ArgumentException, its message what is wrong.
     public static MeshSight Parse(string name, string text)

@@ -192,6 +192,10 @@ public sealed partial class MeshFile
     // Is the face smooth: its own flag, else its group's, else smooth (the default).
     public static bool FaceSmooth(MeshFaceGroup group, MeshFace face) => face.Smooth ?? group.Smooth ?? true;
 
+    // ... and as it is drawn: flat in a project that turns every mesh flat, but for one with `shading own`.
+    public bool DrawnSmooth(MeshFaceGroup group, MeshFace face) => !DrawnFlat(group) && FaceSmooth(group, face);
+    public bool DrawnFlat(MeshFaceGroup group) => MeshNormals.ForceFlat && !OwnShading && !group.OwnShading;
+
     // Every face's smooth flag and its smooth angle's limit (MeshNormals.MinDot), in Faces order:
     // what the import's normals take (MeshImporter, the editor's surface). A face with no
     // flag (its own or its group's) takes GroupSmoothAngle, one written smooth=#true
@@ -203,7 +207,7 @@ public sealed partial class MeshFile
         var f = 0;
         foreach (var group in Groups)
         {
-            var flat = MeshNormals.ForceFlat && !OwnShading && !group.OwnShading;
+            var flat = DrawnFlat(group);
             var limit = MeshNormals.MinDot(GroupSmoothAngle(group));
             var marked = MeshNormals.MinDot(GroupMarkedSmoothAngle(group));
             foreach (var face in group.Faces)

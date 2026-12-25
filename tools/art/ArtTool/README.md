@@ -33,7 +33,8 @@ rim = 1                     ... and Shapes3D.Rim for its characters
 front = -z                  where its things look at rest: +z (the default), -z, +x or -x
 
 [vfx]                       how effects are seen; a call can say otherwise
-seen = own, 12, 40/64       from where: its owner's eyes, or metres / degrees down / degrees round (4 at most)
+seen = own, 12, 40/64 fov 34        from where: its owner's eyes, or metres / degrees down / degrees round (4 at most), each with
+                            a lens of its own where that camera has another
 fov = 74                    the game camera's, from top to bottom
 ground = #7FA05A            a colour, a mesh, or an object of the level by its name
 owner = zebra:idle          whom they come from, their measure: a mesh, a clip's first frame, several as cart, horse
@@ -45,7 +46,8 @@ shapes = any                for a game whose effects needn't be plain silhouette
 group = own shot            its group in the guide: seen from where that says, held to its limits
 at = 0,1.2,0.4              where on its owner, front +Z
 up = 0,0,1                  where the effect's +Y goes
-travel = 30,0.4             along that way: metres a second, seconds
+turn = 180                  degrees round that way: one made with its front at -Z
+travel = 30,0.4             along that way: metres a second, seconds. Another way, x,y,z and seconds: 0,0,30,0.4 is ahead
 tint = #FFDE70              the colour the game plays it with
 
 [vfx moment:goal]           a moment of the game: its group, all else is the game's
@@ -61,7 +63,7 @@ seconds = 240               it is ended when it takes longer
 
 [camera]                    where the game looks at its things from, a line a camera, any name: what none of them
 match = pitch 64 distance 40 fov 34         shows is no fault to `check`, what is largest there comes first. Degrees down,
-follow = pitch 5..25 distance 7 fov 50      metres, degrees from top to bottom; `yaw -60..60`: from ahead only
+follow = pitch 5..25 distance 7 fov 50      metres, degrees from top to bottom; `yaw -60..60`: from ahead only. `noz mesh holes` goes by them too
 
 [brief]                     what `brief` tells before a work begins: sections of the game's own texts
 all = docs/art.md#Rules
@@ -75,6 +77,8 @@ run = import.cmd            the game's own importer (default: import.cmd where t
 characters = zebra, lion
 runs = zebra:run            clips as well: `clips` has them first
 ```
+
+A line that begins with # is a comment, in any `.cfg`.
 
 What only this PC has is in `<game>/.noz/art.cfg`, never in git; a worktree takes the main working copy's when it has none of its own:
 

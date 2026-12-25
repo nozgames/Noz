@@ -34,12 +34,14 @@ editor at any time: nothing of theirs is lost.
 - what did I, or somebody else, change: `compare zebra` (since the last commit), `compare zebra with=HEAD~3`, `with=<hash>`,
   `with=other_mesh`, `with=file` (your draft against what is saved)
 - is anything broken: `check zebra`, with pictures `picture=true`, only your own doing `since=HEAD`, all of a kind `check horse_*`;
+  as a program it exits with 0 for nothing broken, 1 for something broken, 2 when something could not be looked at;
   parts of one thing cover each other: `check cart with=horse,wheel`, and are seen together with `look cart horse together=true`
 - does its rig hold in motion: `rig zebra`: every clip measured, the worst poses looked at: pinched joints, wrung skin, faces that stretch too
   far or unlike those round them, the largest first, with what is wrong in the weights and the step to try; what the approved ones do as
   well is no fault. Only your own doing `since=HEAD`, only one clip `clip=run`, one bone's weights in colours `view=weights bone=LeftArm`
 - a state of it, as the game shows it: `check cart without=deck with=worn:torn_deck`, the same in `look`: a joint or prop hidden, another
-  mesh's in its stead. Look at every state a player sees: what a plate covers is open only without it
+  mesh's in its stead. Look at every state a player sees: what a plate covers is open only without it.
+  `since=whole` tells only what that state adds to the whole mesh's faults
 - as the game's camera sees it: that is what `check` goes by, where the game says its cameras; `camera=any` for every side, or
   `camera="pitch 30 distance 18 fov 46"`. px is how large a fault is on the screen
 - take it back: `edit zebra undo=1`, everything not saved `edit zebra undo=all`
@@ -66,7 +68,8 @@ picture at that moment, in milliseconds; the first row is close when it is small
 
 `art.cfg` knows where each plays and from where it is seen. For one it does not know, or to try: `owner=zebra:idle`, `at=0,1.2,0.4` on it
 (its front +Z), `up=0,0,1` where the effect's +Y goes, `seen=own,12,40/64` (its owner's eyes; 12 m; 40 m and 64 degrees down),
-`ground=#7FA05A`, `tint=#FFDE70`. What is laid by a moving thing needs `travel=8,0.5`: metres a second, seconds. What holds goes into `[vfx <name>]`.
+`ground=#7FA05A`, `tint=#FFDE70`. What is laid by a moving thing needs `travel=8,0.5`: metres a second, seconds; another way than `up`,
+`travel=0,0,8,0.5` (left, up, ahead). Made with its front at -Z: `turn=180`. A camera with another lens: `seen=66/64 fov 34`. What holds goes into `[vfx <name>]`.
 
 A file shows an effect alone. The gun in the hand, several at once, what is still drawn in code and whether it comes at the right time, only
 the game shows: `look moment:goal`, `check moment:hit_*`. The game is built when something of it is newer than its build, started hidden, films

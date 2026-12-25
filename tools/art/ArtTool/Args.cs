@@ -115,6 +115,7 @@ public sealed class Answer
     public string Text = "";
     public readonly List<string> Pictures = [];
     public bool Failed;
+    public int Code;                                    // the program's exit code, 0: as Failed says. check: 1 a fault, 2 not looked at
 }
 
 public sealed record Call(string Name, string About, Param[] Params, Func<Studio, Args, Answer> Run);

@@ -157,4 +157,36 @@ public sealed class EffectTests : IClassFixture<TestGame>
         Assert.True(lit > 1000, $"{lit} lit");
         Assert.True(apart < crop.Width * crop.Height / 50, $"{apart} pixels differ");
     }
+
+    [Fact]
+    public void A_place_has_its_own_lens_and_an_effect_its_way_and_turn()
+    {
+        _game.Write("assets/pop.vfx3d", Pop(1f, 0.5f));
+        Setting Of(params (string Key, string Value)[] said)
+        {
+            var args = new System.Text.Json.Nodes.JsonObject();
+            foreach (var (key, value) in said) args[key] = value;
+            return _game.Studio.Effect("pop", new Args(args, _game.Root)).Setting;
+        }
+        var seen = Of(("seen", "own fov 46, 66/64 fov 34, 12"));
+        Assert.Equal([46f, 34f, 60f], seen.From.Select(seen.FovOf));
+        Assert.Equal((66f, 64f), (seen.From[1].Distance, seen.From[1].Pitch));
+        Assert.Throws<ArtException>(() => Of(("seen", "12 fov wide")));
+
+        var up = Of(("at", "0,1,0"), ("travel", "8,0.5"));
+        Assert.Equal(new System.Numerics.Vector3(0f, 3f, 0f), up.Place(0.25f).Translation);
+        Assert.Equal(new System.Numerics.Vector3(0f, 5f, 0f), up.Place(9f).Translation);
+        // Sideways to where its spray goes.
+        var side = Of(("at", "0,1,0"), ("up", "0,0,-1"), ("travel", "4,0,0,0.5"));
+        Assert.Equal(new System.Numerics.Vector3(2f, 1f, 0f), side.Place(1f).Translation);
+        Assert.Equal(-1f, side.Place(0f).M23, 5);
+        Assert.Throws<ArtException>(() => Of(("travel", "1,2,3,4,5")));
+
+        // One made with its front at -Z, on an owner whose front is +Z.
+        var made = System.Numerics.Vector3.TransformNormal(-System.Numerics.Vector3.UnitZ, Of(("turn", "180")).Place(0f));
+        Assert.Equal(1f, made.Z, 5);
+        Assert.Equal(1f, System.Numerics.Vector3.TransformNormal(System.Numerics.Vector3.UnitZ, Of().Place(0f)).Z, 5);
+        // To its left, as a thing turns: 90 is +X.
+        Assert.Equal(1f, System.Numerics.Vector3.TransformNormal(System.Numerics.Vector3.UnitZ, Of(("turn", "90")).Place(0f)).X, 5);
+    }
 }

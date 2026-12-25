@@ -22,17 +22,8 @@ public static class Cameras
 
     public static MeshSight[] Of(Game game, Args args)
     {
-        var named = args.List(Param.Name);
-        if (named is ["any"]) return [];
-        var keys = game.Art.GetKeys("camera").ToArray();
-        if (named.Length == 0) named = keys;
-        return [.. named.Select(n =>
-        {
-            var key = keys.FirstOrDefault(k => k.Equals(n, StringComparison.OrdinalIgnoreCase));
-            if (key == null && !n.Contains(' ')) throw new ArtException($"no camera `{n}`: {(keys.Length > 0 ? string.Join(", ", keys) : "art.cfg [camera] names none")}, `any`, or one as `pitch 40..64 distance 30 fov 34`");
-            try { return MeshSight.Parse(key ?? "", key == null ? n : game.Art.GetString("camera", key, "")); }
-            catch (ArgumentException e) { throw new ArtException(e.Message.Replace("  ", " ")); }
-        })];
+        try { return MeshSight.Of(game.Art, args.List(Param.Name)); }
+        catch (ArgumentException e) { throw new ArtException(e.Message.Replace("  ", " ")); }
     }
 
     public static MeshBacks.Sight[] For(Model model, MeshSight[] cameras)

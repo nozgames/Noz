@@ -42,12 +42,12 @@ public static class Front
             var writer = answer.Failed ? Console.Error : Console.Out;
             if (answer.Text.Length > 0) writer.WriteLine(answer.Text);
             foreach (var picture in answer.Pictures) writer.WriteLine(picture);
-            return answer.Failed ? 1 : 0;
+            return answer.Code != 0 ? answer.Code : answer.Failed ? 1 : 0;
         }
         catch (ArtException e)
         {
             Console.Error.WriteLine(e.Message);
-            return 1;
+            return Calls.CodeOf(args.Length > 0 ? args[0] : "");
         }
     }
 
@@ -70,11 +70,11 @@ public static class Front
     public static JsonObject Request(string call, JsonObject values, string from) => new() { ["call"] = call, ["args"] = values, ["from"] = from };
 
     public static JsonObject Write(Answer answer) =>
-        new() { ["text"] = answer.Text, ["failed"] = answer.Failed, ["pictures"] = new JsonArray([.. answer.Pictures.Select(p => (JsonNode)p)]) };
+        new() { ["text"] = answer.Text, ["failed"] = answer.Failed, ["code"] = answer.Code, ["pictures"] = new JsonArray([.. answer.Pictures.Select(p => (JsonNode)p)]) };
 
     public static Answer Read(JsonNode node)
     {
-        var answer = new Answer { Text = (string)node["text"]!, Failed = (bool)node["failed"]! };
+        var answer = new Answer { Text = (string)node["text"]!, Failed = (bool)node["failed"]!, Code = (int?)node["code"] ?? 0 };
         answer.Pictures.AddRange(node["pictures"]!.AsArray().Select(p => (string)p!));
         return answer;
     }

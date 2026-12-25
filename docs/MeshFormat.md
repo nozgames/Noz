@@ -366,14 +366,15 @@ picture, only lit wrong. `mesh holes` finds them:
 
 ```
 noz mesh holes <mesh|folder>... [--least <cm2>] [--with <mesh>[:<joints>]]... [--without <joints>]
-               [--camera "<where>"] [--pictures <folder>] [--sheets]
+               [--camera <which>]... [--since <revision>|whole] [--pictures <folder>] [--sheets]
 ```
 
 From PowerShell, `noz mesh holes <file> | Out-Host` or `cmd /c noz mesh holes <file>`: `noz.exe` is a program with
 windows, and PowerShell waits for one, shows its text and sets `$LASTEXITCODE` only in a pipe or through `cmd`.
 Called plainly, it comes back at once with neither. That goes for every `noz` command.
 
-It looks at the mesh from 62 sides, at rest, and tells every place where the nearest surface shows its
+It looks at the mesh, at rest, from the cameras the game names in its `art.cfg` (`[camera]`, as the art tool's `check` does), or
+from 62 sides where it names none, and tells every place where the nearest surface shows its
 back: how much of it one sees, where, from which side, its joint, part, gradients and line (a kit's: of which
 file). Exits 1 when it found a fault, 2 when a file can't be read or no mesh had a face to look at. `--pictures` draws each mesh's first
 eight places, whole and close, in red (other backs orange): a diagram, not how the game looks.
@@ -393,9 +394,12 @@ eight places, whole and close, in red (other backs orange): a diagram, not how t
 - `--without deck,back`: joints or props that are not there, with what hangs on them. With `--with` a state as the
   game shows it: a plate shot off, a torn one in its stead. What the plate covered is seen only then.
 - `--camera "pitch 5..40 distance 6 fov 60"`: only what is seen from there, all round the mesh, the largest on the
-  screen first, with its size in pixels. `pitch`: degrees it looks down (needed); `yaw -60..60`: only from that side
+  screen first, with its size in pixels. By a name (`--camera match`) it is one of `art.cfg`'s; several can be given; without it, it is all of
+  `art.cfg`'s, and `any` is from every side. `pitch`: degrees it looks down (needed); `yaw -60..60`: only from that side
   (0: from +Z); `distance` in metres and `fov`, top to bottom, say how large it is; without a distance it fills the
-  picture. Without `--camera` it is looked at from every side, and the largest place comes first.
+  picture. What is under 3 pixels there is told and is no fault. From every side the largest place comes first.
+- `--since HEAD`: only what wasn't there at that git revision. `--since whole`: only what this state (`--with`, `--without`) has and the
+  whole mesh hasn't. A place is known again by its kind, its piece, about its size and about where it is, though a swapped plate shows another part of it.
 
 What it can't know: that a kit piece's open end or back meets the next piece, that a sleeve is meant to
 be open, or that a room is only seen from inside. Look at a garment on its body (the kit, not the item)

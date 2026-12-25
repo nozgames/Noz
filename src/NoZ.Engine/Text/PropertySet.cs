@@ -6,6 +6,9 @@ using System.Numerics;
 
 namespace NoZ;
 
+// Groups of `key = value` lines: every .cfg and .meta. A line whose first sign is # is a comment and no key; a #
+// further on is part of what it stands in (`ground = #7FA05A`). What is saved again has no comments: a file the
+// editor writes (a .meta) is no place for them.
 public class PropertySet
 {
     private readonly Dictionary<string, Dictionary<string, string>> _properties = new();
@@ -218,6 +221,8 @@ public class PropertySet
 
             if (string.IsNullOrEmpty(line))
                 continue;
+
+            if (line.AsSpan().TrimStart().StartsWith("#")) continue;
 
             // Group header: [groupname]
             if (line.StartsWith('[') && line.EndsWith(']'))

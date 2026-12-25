@@ -184,11 +184,14 @@ public sealed class Game
     }
 
     // Where a game's things look at rest, in degrees from +Z: art.cfg `[look] front`, +z, -z, +x or -x.
-    public float Front => Art.GetString("look", "front", "+z").Trim().ToLowerInvariant() switch
+    public float Front
     {
-        "+z" or "z" => 0f, "-z" => 180f, "+x" or "x" => 90f, "-x" => -90f,
-        var other => throw new ArtException($"art.cfg [look] front: `{other}` is not +z, -z, +x or -x"),
-    };
+        get
+        {
+            try { return MeshSight.FrontOf(Art); }
+            catch (ArgumentException e) { throw new ArtException(e.Message); }
+        }
+    }
 
     // ---- what the importers ask for ----
 
@@ -201,6 +204,7 @@ public sealed class Game
         MeshPropImports.Documents = _ => null;
         Environment3D.ModelNeutral = Config.ModelNeutral;
         Environment3D.SkyGrain = Config.SkyGrain;
+        (Environment3D.GridAcross, Environment3D.GridUp) = (Config.GridAcross, Config.GridUp);
     }
 
     public MeshPalette? Palette(string name)

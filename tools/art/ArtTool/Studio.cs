@@ -23,7 +23,7 @@ public sealed class Studio(Game game) : IDisposable
     public readonly Game Game = game;
     public readonly Drafts Drafts = new(game);
     public readonly Library Library = new(game);
-    private readonly Past _past = new(game);
+    private readonly MeshPast _past = new(Path.Combine(game.Work, "past"));
     private Host? _host;
     private readonly List<(string Key, string Stamp, Model Model)> _models = [];
     private int _picture;
@@ -73,16 +73,22 @@ public sealed class Studio(Game game) : IDisposable
     public static string HashOf(string path, string revision)
     {
         if (revision == "file") return revision;
-        var (code, hash, _) = Git(Path.GetDirectoryName(path)!, "rev-parse", "--verify", "--quiet", "--end-of-options", revision + "^{commit}");
-        return code == 0 ? hash.Trim() : throw new ArtException($"`{revision}` is no revision here, and no mesh or clip");
+        try { return MeshPast.HashOf(path, revision); }
+        catch (InvalidDataException e) { throw new ArtException(e.Message + ", and no mesh or clip"); }
     }
 
-    // The mesh as it was at a git revision, with all it is made from (Past) and its clips.
+    // The mesh as it was at a git revision, with all it is made from (MeshPast) and its clips.
     public Model At(string path, string revision)
     {
         if (revision == "file") return Made(path, File.ReadAllText(path), revision);
         var hash = HashOf(path, revision);
-        return Made(_past.Mesh(path, hash), null, hash, clip => _past.Other(clip, path, hash));
+        return Made(Then(() => _past.Mesh(path, hash)), null, hash, clip => Then(() => _past.Other(clip, path, hash)));
+
+        static string Then(Func<string> file)
+        {
+            try { return file(); }
+            catch (InvalidDataException e) { throw new ArtException(e.Message); }
+        }
     }
 
     // A clip that is not a file of the game: under the tool's own folder, by what is in it.
@@ -162,21 +168,14 @@ public sealed class Studio(Game game) : IDisposable
     public static string TextAt(string path, string revision)
     {
         if (revision == "file") return File.ReadAllText(path);
-        if (revision.StartsWith('-')) throw new ArtException($"`{revision}` is no revision");
-        var (code, text, error) = Git(Path.GetDirectoryName(path)!, "show", $"{revision}:./{Path.GetFileName(path)}");
-        return code == 0 ? text : throw new ArtException($"git has no {Path.GetFileName(path)} at `{revision}`: {error.Trim().Split('\n')[0]}");
+        try { return MeshPast.TextAt(path, revision); }
+        catch (InvalidDataException e) { throw new ArtException(e.Message); }
     }
 
     public static (int Code, string Output, string Error) Git(string folder, params string[] arguments)
     {
-        var start = new ProcessStartInfo("git") { WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8 };
-        foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        using var process = Process.Start(start) ?? throw new ArtException("git does not start");
-        process.StandardInput.Close();
-        var error = process.StandardError.ReadToEndAsync();
-        var output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-        return (process.ExitCode, output, error.Result);
+        try { return MeshPast.Git(folder, arguments); }
+        catch (InvalidDataException e) { throw new ArtException(e.Message); }
     }
 
     // ---- effects ----

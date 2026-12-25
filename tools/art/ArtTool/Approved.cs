@@ -36,7 +36,7 @@ public sealed record Measures(float Height, int Triangles, float Edge, float Smo
                 triangles += face.Vertices.Length - 2;
                 var area = Choice.Area(mesh, face).Length() * 0.5f;
                 whole += area;
-                if (MeshFile.FaceSmooth(group, face)) smooth += area;
+                if (mesh.DrawnSmooth(group, face)) smooth += area;
                 colours[face.Gradient] = colours.GetValueOrDefault(face.Gradient) + area;
                 for (var i = 0; i < face.Vertices.Length; i++) edges.Add(Vector3.Distance(mesh.Vertices[face.Vertices[i]], mesh.Vertices[face.Vertices[(i + 1) % face.Vertices.Length]]));
             }
