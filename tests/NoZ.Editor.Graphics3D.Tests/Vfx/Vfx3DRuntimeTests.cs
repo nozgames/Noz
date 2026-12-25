@@ -693,6 +693,77 @@ public class Vfx3DRuntimeTests
         Assert.Equal(0f, VfxMath3D.Evaluate(effect.Emitters[2].Curves[(int)VfxCurveId3D.Hollow], effect.Curves, 0.5f, 0.5f), 4);
     }
 
+    private static string Shape(string renderer, string size = "curve { key 0 1; key 1 1 }") => $$"""
+        version 1
+        emitter "shape" {
+            looping #false; duration 0.1; startLifetime 1; startSpeed 0; startSize 2
+            emission { rateOverTime 0; burst { time 0; count 1 } }
+            sizeOverLifetime { size {{size}} }
+            renderer { {{renderer}} }
+        }
+        """;
+
+    // What the one playing effect covers after so long, m², and how old its particle is.
+    private static (float Area, float Age) AreaAfter(string text, float seconds)
+    {
+        using var effect = Effect(text);
+        using var world = new VfxWorld3D(maxInstances: 4, maxParticles: 16, seed: 1);
+        world.Play(effect, Vector3.Zero);
+        Run(world, seconds);
+        var states = new VfxInstanceState3D[4];
+        Assert.Equal(1, world.CopyInstances(states));
+        Assert.Equal(1, states[0].Drawn);
+        return (states[0].Area, Particles(world)[0].Age);
+    }
+
+    // An effect's area is what is drawn of it: a ring's without its hole, and whole for what the
+    // renderer never opens (a cross, the soft spot), whatever its hollow says.
+    [Theory]
+    [InlineData("silhouette octagon", 4f)]
+    [InlineData("silhouette octagon; hollow 0.8", 4f * 0.36f)]
+    [InlineData("silhouette diamond; hollow 0.5", 4f * 0.75f)]
+    [InlineData("silhouette octagon; hollow 1", 0f)]
+    [InlineData("silhouette cross; hollow 0.8", 4f)]
+    [InlineData("hollow 0.8", 4f)]
+    public void AreaIsWithoutTheHoleOfARing(string renderer, float area) =>
+        Assert.Equal(area, AreaAfter(Shape(renderer), 0.5f).Area, 3);
+
+    // One that runs out and thins covers less at its end than in between, where a plate covers its most;
+    // its hole is the one of the particle's age.
+    [Fact]
+    public void AreaOfAGrowingRingFollowsItsAge()
+    {
+        const string Grows = "curve { key 0 0.2; key 1 1 }";
+        const string Ring = "silhouette octagon; hollow curve { key 0 0; key 1 1 }";
+        foreach (var t in (ReadOnlySpan<float>)[0.25f, 0.5f, 0.95f])
+        {
+            using var effect = Effect(Shape(Ring, Grows));
+            var (plate, age) = AreaAfter(Shape("silhouette octagon", Grows), t);
+            var hollow = VfxMath3D.Evaluate(effect.Emitters[0].Curves[(int)VfxCurveId3D.Hollow], effect.Curves, age, 0.5f);
+            Assert.Equal(plate * (1f - hollow * hollow), AreaAfter(Shape(Ring, Grows), t).Area, 4);
+        }
+        Assert.True(AreaAfter(Shape(Ring, Grows), 0.95f).Area < 0.5f * AreaAfter(Shape(Ring, Grows), 0.5f).Area);
+        Assert.True(AreaAfter(Shape("silhouette octagon", Grows), 0.95f).Area > AreaAfter(Shape("silhouette octagon", Grows), 0.5f).Area);
+    }
+
+    // What an effect's file says of its end: a ring that opens is as wide as ever and yet nearly gone.
+    [Fact]
+    public void WhatIsLeftOfARingIsWithoutItsHole()
+    {
+        static (float Dies, float Opens, float Left) Of(string text)
+        {
+            using var effect = Effect(text);
+            ref readonly var e = ref effect.Emitters[0];
+            return (NoZ.Diagnostics.VfxFacts.SizesOf(effect, e).Dies, NoZ.Diagnostics.VfxFacts.Opens(effect, e), NoZ.Diagnostics.VfxFacts.Left(effect, e));
+        }
+        Assert.Equal((1f, 0f, 1f), Of(Shape("silhouette octagon")));
+        var ring = Of(Shape("silhouette octagon; hollow curve { key 0 0; key 1 0.95 }"));
+        Assert.Equal(1f, ring.Dies, 3);
+        Assert.Equal(MathF.Sqrt(1f - 0.95f * 0.95f), ring.Left, 3);
+        Assert.Equal(1f, Of(Shape("silhouette octagon; hollow 0.8")).Left, 3);        // thin all along: it goes at a stroke
+        Assert.Equal((1f, 0f, 1f), Of(Shape("silhouette cross; hollow curve { key 0 0; key 1 1 }")));
+    }
+
     // The view an effect is drawn for: perspective as before; orthographic (the editor's numpad
     // views) known as such, its screen one height at every depth and "toward the camera" back
     // along its rays, off centre too.

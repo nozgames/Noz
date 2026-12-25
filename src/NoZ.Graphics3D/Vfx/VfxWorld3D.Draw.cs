@@ -650,9 +650,13 @@ public sealed partial class VfxWorld3D
 
     private static bool IsVector(in VfxEmitter3D e) => e.Silhouette != VfxSilhouette3D.Soft && e.Texture < 0 && e.RenderMode != VfxRenderMode3D.Mesh;
 
-    // How much of a vector shape's middle is gone (renderer hollow, over the particle's life).
-    private static float Hollow(ref Particle p, in VfxEmitter3D e, Vfx3D effect) => Math.Clamp(
-        VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.Hollow], effect.Curves, p.Age / p.Lifetime, VfxMath3D.Random(p.Seed, SaltHollow)), 0f, 1f);
+    // How much of a vector shape's middle is gone, along its radius (renderer hollow, over the particle's life).
+    private static float Hollow(ref Particle p, in VfxEmitter3D e, Vfx3D effect) => HollowAt(effect, e, p.Age / p.Lifetime, VfxMath3D.Random(p.Seed, SaltHollow));
+
+    // The same at `t` of a life (0 to 1) for a particle that picks `pick`. 0 for what is never opened: a cross
+    // (vfx3d.hlsl), a texture, a mesh, the soft spot. Of the shape's area 1 - hollow² is left.
+    public static float HollowAt(Vfx3D effect, in VfxEmitter3D e, float t, float pick) => !IsVector(e) || e.Silhouette == VfxSilhouette3D.Cross ? 0f
+        : Math.Clamp(VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.Hollow], effect.Curves, t, pick), 0f, 1f);
 
     // Texture Sheet Animation: the particle's frame as a uv rect (x, y, width, height).
     private static Vector4 SheetUv(ref Particle p, in VfxEmitter3D e, Vfx3D effect)

@@ -159,6 +159,11 @@ public sealed class EffectCheckTests : IClassFixture<TestGame>
         Assert.Contains("colours the palette doesn't have: pop #30A0FF", soft);
         _game.Write("assets/pop_stroke.vfx3d", Pop(1f, 0.6f).Replace("key 0.8 1; key 1 0", "key 1 1"));
         Assert.Contains("gone at a stroke", Check("pop_stroke"));
+        // A ring as wide as ever that has thinned to a tenth of its area is gone by then; one that was thin all along is not.
+        _game.Write("assets/pop_ring.vfx3d", Pop(1f, 0.6f, "silhouette octagon; hollow curve { key 0 0; key 1 0.95 }").Replace("key 0.8 1; key 1 0", "key 1 1"));
+        Assert.DoesNotContain("gone at a stroke", Check("pop_ring"));
+        _game.Write("assets/pop_thin.vfx3d", Pop(1f, 0.6f, "silhouette octagon; hollow 0.8").Replace("key 0.8 1; key 1 0", "key 1 1"));
+        Assert.Contains("gone at a stroke instead of shrinking: pop at 100 %", Check("pop_thin"));
     }
 
     [PictureFact]

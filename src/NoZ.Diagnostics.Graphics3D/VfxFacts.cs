@@ -12,6 +12,7 @@ namespace NoZ.Diagnostics;
 public static class VfxFacts
 {
     // The start size's least and most, across and along (m), and the share of its largest it has as it is born and as it dies.
+    // Its outline's: what a ring has open is not taken off (Opens, Left).
     public readonly record struct Sizes(float AcrossLeast, float AcrossMost, float AlongLeast, float AlongMost, float Born, float Dies);
 
     public static float Most(Vfx3D effect, in VfxCurve3D c)
@@ -21,20 +22,36 @@ public static class VfxFacts
         return most;
     }
 
-    // How far a ring is open at the end of its life; 1: nothing of it is left.
-    public static float Opens(Vfx3D effect, in VfxEmitter3D e) => VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.Hollow], effect.Curves, 1f, 0.5f);
+    // How far a ring is open at the end of its life; 1: nothing of it is left. 0 for what the renderer never opens.
+    public static float Opens(Vfx3D effect, in VfxEmitter3D e) => VfxWorld3D.HollowAt(effect, e, 1f, 0.5f);
+
+    // What is still drawn as it dies, as a share of the most it has over its life: the side of a square of that area,
+    // so a plate's is its Sizes.Dies, and a ring's is without its hole.
+    public static float Left(Vfx3D effect, in VfxEmitter3D e)
+    {
+        var (most, left) = (1e-6f, 0f);
+        for (var k = 0; k <= 20; k++)
+        {
+            var hollow = VfxWorld3D.HollowAt(effect, e, k / 20f, 0.5f);
+            left = Over(effect, e, k / 20f) * (1f - hollow * hollow);
+            most = MathF.Max(most, left);
+        }
+        return MathF.Sqrt(left / most);
+    }
+
+    // Its size's area at `t` of its life, times what it started with.
+    private static float Over(Vfx3D effect, in VfxEmitter3D e, float t) => !e.Has(VfxModules3D.SizeOverLifetime) ? 1f
+        : VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.SizeX], effect.Curves, t, 0.5f) *
+          VfxMath3D.Evaluate(e.Curves[(int)(e.SizeSeparateAxes != 0 ? VfxCurveId3D.SizeY : VfxCurveId3D.SizeX)], effect.Curves, t, 0.5f);
 
     public static Sizes SizesOf(Vfx3D effect, in VfxEmitter3D e)
     {
         var along = e.StartSize3D != 0 ? VfxCurveId3D.StartSizeY : VfxCurveId3D.StartSizeX;
         float Start(in VfxEmitter3D e, VfxCurveId3D id, float pick) => VfxMath3D.Evaluate(e.Curves[(int)id], effect.Curves, 0f, pick);
-        float Over(in VfxEmitter3D e, float t) => !e.Has(VfxModules3D.SizeOverLifetime) ? 1f
-            : VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.SizeX], effect.Curves, t, 0.5f) *
-              VfxMath3D.Evaluate(e.Curves[(int)(e.SizeSeparateAxes != 0 ? VfxCurveId3D.SizeY : VfxCurveId3D.SizeX)], effect.Curves, t, 0.5f);
         var most = 1e-6f;
-        for (var k = 0; k <= 20; k++) most = MathF.Max(most, Over(e, k / 20f));
+        for (var k = 0; k <= 20; k++) most = MathF.Max(most, Over(effect, e, k / 20f));
         return new Sizes(Start(e, VfxCurveId3D.StartSizeX, 0f), Start(e, VfxCurveId3D.StartSizeX, 1f), Start(e, along, 0f), Start(e, along, 1f),
-            MathF.Sqrt(Over(e, 0f) / most), MathF.Sqrt(Over(e, 1f) / most));
+            MathF.Sqrt(Over(effect, e, 0f) / most), MathF.Sqrt(Over(effect, e, 1f) / most));
     }
 
     // The colours a particle, or its trail, goes through: its start colours over its life, eleven moments of each.

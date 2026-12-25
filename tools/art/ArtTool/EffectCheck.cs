@@ -218,7 +218,7 @@ public static class EffectCheck
                 var life = VfxFacts.Most(asset, e.Curves[(int)VfxCurveId3D.StartLifetime]);
                 var colours = VfxFacts.ColoursOf(asset, e, trail: false);
                 // A flash may go at once; what drifts or lies about shrinks, opens or thins.
-                if (life is > 0.25f and < 10f && sizes.Dies > Stroke && colours[10].W > 0.3f && VfxFacts.Opens(asset, e) < 0.97f) strokes.Add($"{name} at {sizes.Dies * 100f:0} %");
+                if (life is > 0.25f and < 10f && VfxFacts.Left(asset, e) is > Stroke and var left && colours[10].W > 0.3f) strokes.Add($"{name} at {left * 100f:0} %");
                 if (sizes.AcrossMost > 0f && pixels > 0f && sizes.AcrossMost * pixels < Speck) specks.Add(name);
                 Colours(colours, name, e.OwnColor != 0);
             }

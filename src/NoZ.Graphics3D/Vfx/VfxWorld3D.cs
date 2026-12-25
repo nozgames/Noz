@@ -32,7 +32,7 @@ public readonly struct VfxHandle3D
 public readonly record struct VfxParticleState3D(Vector3 Position, Vector3 Velocity, float Age, float Lifetime, int Emitter, float Size = 0f);
 
 // One playing effect as a tool sees it: how many of its particles are drawn now, their quads'
-// area together (m²), its trails, and where it plays.
+// area together (m², without what `hollow` leaves open), its trails, and where it plays.
 public readonly record struct VfxInstanceState3D(Vfx3D Effect, VfxHandle3D Handle, int Drawn, float Area, int Trails, Vector3 At);
 
 public sealed partial class VfxWorld3D : IDisposable
@@ -446,7 +446,8 @@ public sealed partial class VfxWorld3D : IDisposable
                 ref var particle = ref _particles[p];
                 if (particle.Run < 0 || _runs[particle.Run].Instance != i || Hidden(_runs[particle.Run]) || instance.Effect.Emitters[_runs[particle.Run].Emitter].RenderMode == VfxRenderMode3D.None) continue;
                 var size = ParticleSize(ref particle, ref _runs[particle.Run], instance.Effect);
-                area += size.X * size.Y;
+                var hollow = Hollow(ref particle, instance.Effect.Emitters[_runs[particle.Run].Emitter], instance.Effect);
+                area += size.X * size.Y * (1f - hollow * hollow);
             }
             var trails = 0;
             for (var t = 0; t < _trails.Length; t++)
