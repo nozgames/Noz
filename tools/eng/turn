@@ -1,0 +1,5 @@
+#!/bin/sh
+# turn.cmd for Git Bash: straight to the program, for cmd would read an & in the arguments.
+exe="$(MSYS_NO_PATHCONV=1 cmd.exe /d /c "$(cygpath -w "$(dirname "$0")")\\turn.cmd --where" < /dev/null | tr -d '\r')"
+[ -n "$exe" ] || exit 125
+exec "$(cygpath -u "$exe")" "$@"

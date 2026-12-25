@@ -57,7 +57,7 @@ public sealed class SampleGame : IDisposable
         return exe;
     });
 
-    static string Here([CallerFilePath] string file = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "..", ".."));
+    public static string Here([CallerFilePath] string file = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "..", ".."));
 
     public string Write(string path, string text)
     {

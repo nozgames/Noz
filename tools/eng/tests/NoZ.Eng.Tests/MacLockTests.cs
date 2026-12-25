@@ -24,7 +24,7 @@ public sealed class MacLockTests
     static string Eng([CallerFilePath] string file = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "..", ".."));
 
     // Git Bash on Windows, beside git; never Windows' own.
-    static string Bash()
+    public static string Bash()
     {
         if (!OperatingSystem.IsWindows()) return "bash";
         return (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)

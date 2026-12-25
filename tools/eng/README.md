@@ -41,12 +41,42 @@ build output goes where the game's `Directory.Build.props` puts it: `artifacts/<
 | `build-if-needed.ps1` | the same arguments: restores, then builds when anything the program is made of is newer; the program's path is in the stamp it leaves |
 | `build-paths.ps1` | to be dot-sourced by a game's own scripts: `Get-GameRoot`, `Get-GameEnv`, `Get-BuildDir`, `Get-References` |
 | `clean.ps1` | deletes the build output and nothing else of `artifacts/` |
+| `turn`, `turn.cmd`, `turn.cs` | `<program> <arguments>`: heavy work of everybody on the PC, one after the other (below) |
 | `editor-startup-check.ps1` | the editor's window never stays unanswered over a second while it starts (`docs/EditorStartup.md`) |
 
 An import that fails stops the start and says so; started again, the game runs with the assets it did make.
 
 `dotnet test tools/eng/tests/NoZ.Eng.Tests` runs the scripts as they are in a made-up game's folder, with a `dotnet` that only writes
 down what it was asked (Windows only).
+
+## Heavy work takes turns: `turn`
+
+One line for the whole PC, whatever project the work is from. What an agent has to know:
+
+1. `turn <program> <arguments>` for whatever is heavy: test suites, builds of several projects, sweeps, films. `src/noz/tools/eng/turn` in Git
+   Bash, `turn.cmd` in cmd and PowerShell. It waits, first come first served, and its exit code is the program's.
+2. What takes under two minutes, a build of one project: `turn --short <program> <arguments>`. It has a narrow place of its own and never stands
+   behind a suite; after two minutes it is ended.
+3. A turn ends after 20 minutes, with all it started: exit code 124 and a sentence (`--max <minutes>`). Longer work: several turns, one after the other.
+4. What the program leaves running ends with it (servers, a game). What must stay is started outside.
+5. `turn status` says who runs and who waits, the next one first: a folder's second job stands behind every other
+   folder's first, its third behind their second; `--as <name>`, or `TURN_AS` in the environment, says who you are.
+   Killing the turn, its shell or its program is safe at any time: nothing stays, and the line goes on. A turn inside a turn runs straight through.
+
+The arguments arrive as they were typed; only from PowerShell a quote inside a word is written `\"`, as for every `.cmd`. Other exit codes: 127 there
+is no such program, 2 wrong use, 125 it could not run or whoever asked is gone. A build in a turn does without the compiler's and MSBuild's servers.
+
+`%LOCALAPPDATA%\noz\turn.env` is the PC's own, every line of it optional: `PLACES=` (2, on fewer than 12 cores 1), `CORES=` a place and
+`SHORTCORES=` for the short one (all together half of the PC, 2 of it for the short one), `MAX=` and `SHORTMAX=` minutes (20, 2), `PRIORITY=`
+(`BelowNormal`, or `Idle`, `Normal`), and for one line with a script that has the same kind of mutexes `NAME=` (theirs without the 0 and 1) and
+`INSIDE=` (the variable it sets in a turn).
+
+For a program that shows the line: `turn status --json`, or the files in `%LOCALAPPDATA%\noz\turn\`, one a job, `<ticket>.waiting.json` or
+`.running.json` (both for a moment as its turn begins: the running one counts). Each is whole when it appears, never changes, and the system deletes
+it when its process ends. So whoever reads one has to share it for deletion (.NET: `FileShare.ReadWrite | FileShare.Delete`; Node does; Python's
+`open` can't: `turn status --json`). After a power cut one may stand there whose process, `pid` and `born`, is gone; the next turn deletes it. `rounds.txt` is the turns' own.
+
+`turn.cmd` compiles `turn.cs` once, with the compiler that is part of Windows, into `%LOCALAPPDATA%\noz\turn\bin`: nothing to build or install.
 
 ## A Mac, over ssh
 

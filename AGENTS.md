@@ -16,3 +16,4 @@ build it, `docs/Overview.md` describes the systems, and each folder's README its
 - `NoZ.Editor.Import` and `NoZ.Editor.MeshTools` reference no editor, and no engine or game project
   references them (`ProjectReferencesTests`).
 - Every test project passes before a commit; a fix leaves its check behind.
+- Heavy work (test suites, large builds, sweeps) goes through `tools/eng/turn`, one line for the whole PC (`tools/eng/README.md`).

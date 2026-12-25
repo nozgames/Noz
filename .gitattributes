@@ -6,6 +6,7 @@
 *.metal text eol=lf
 *.metali text eol=lf
 *.sh text eol=lf
+/tools/eng/turn text eol=lf
 
 # cmd reads a batch file safely only with CRLF
 *.cmd text eol=crlf
