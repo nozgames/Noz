@@ -77,13 +77,17 @@ public static class Compare
         var (before, against) = Before(studio, after, with, args);
         var difference = new Difference(before, after);
         var lines = new List<string>([.. difference.Lines, .. difference.Left]);
+        var none = new List<string>();
         Dictionary<string, (Motion Then, Motion Now)> clips = new(StringComparer.OrdinalIgnoreCase);
         foreach (var clip in asks.Select(a => a.Clip).Where(c => c.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             var pair = clips[clip] = (Then(studio, after, clip, with, args).Then, Motion.Of(studio, after, clip, args));
-            lines.AddRange(MotionWords.Changes(pair.Then, pair.Now).Select(l => $"{clip}: {l}"));
+            var change = new MotionChange(pair.Then, pair.Now);
+            lines.AddRange(change.Lines.Select(l => $"{clip}: {l}"));
+            if (change.Lines.Count == 0) none.Add($"{clip}: {None(change)}");
         }
         var answer = new Answer { Text = lines.Count == 0 ? $"{name}: no difference to {against} in what is asked for" : $"{name} against {against}:\n- " + string.Join("\n- ", lines) };
+        if (none.Count > 0) answer.Text += $"\n{string.Join("\n", none)}\n({MotionChange.Looked})";
         if (lines.Count == 0 || args.Flag("words")) return answer;
 
         var now = Ask.Row.Of(studio, after, "after", args, clip => clips[clip].Now);
@@ -105,23 +109,40 @@ public static class Compare
         var now = Motion.Of(studio, after, clip, args);
         var with = args.Text("with") is { Length: > 0 } given ? given : Filmed.Means(clip) ? $"{clip}@{Cinema.Before}" : "HEAD";
         var (then, against, mesh) = Then(studio, after, clip, with, args);
-        var lines = MotionWords.Changes(then, now);
+        var change = new MotionChange(then, now);
+        var lines = change.Lines;
+        var still = lines.Count == 0;
         if (mesh is { Any: true }) lines.AddRange(mesh.Lines.Select(l => "the mesh: " + l));
-        var answer = new Answer { Text = lines.Count == 0 ? $"{name} {clip}: no difference to {against}" : $"{name} {clip} against {against}:\n- " + string.Join("\n- ", lines) };
+        var answer = new Answer { Text = lines.Count == 0 ? $"{name} {clip}: {None(change, against)}\n({MotionChange.Looked})" : $"{name} {clip} against {against}:\n- " + string.Join("\n- ", lines) };
+        if (still && lines.Count > 0) answer.Text += $"\nthe motion: {None(change)}\n({MotionChange.Looked})";
         if (then.Note.Length > 0) answer.Text += $"\n({with}: {then.Note})";
         if (lines.Count == 0 || args.Flag("words")) return answer;
 
         var picks = Stage.Frames(now, args) ?? now.Choose(6);
         // Nothing moves in the later one: the earlier one says when to look.
         if (picks.Length == 1 && !args.Has("frame") && !then.Still) picks = [.. then.Choose(6).Select(p => p with { Time = Moments.InStep(then.Course, now.Course, p.Time) })];
+        // Where a joint is turned most, in place of the nearest moment.
+        var close = change.Turned != null && !args.Has("frame");
+        if (close && change.Turned is var (_, when, label))
+        {
+            var near = Enumerable.Range(0, picks.Length).MinBy(i => MathF.Abs(picks[i].Time - when));
+            Pick[] others = picks.Length >= 6 || MathF.Abs(picks[near].Time - when) < 0.5f / now.Course.Rate ? [.. picks.Where((_, i) => i != near)] : picks;
+            picks = [.. others.Append(new Pick(when, label, 0f)).OrderBy(p => p.Time)];
+        }
+        close &= change.Hidden && args.Text("close") is not { Length: > 0 };
         now.Trace(picks);
         var same = then.Trace([.. picks.Select(p => p with { Time = Moments.InStep(now.Course, then.Course, p.Time) })]);
         var lanes = new[] { Stage.LaneOf(then, "before", same), Stage.LaneOf(now, "after", picks) };
         string[] words = [MotionWords.Line(now, then) + " (in brackets: before)"];
-        var stage = new Stage { Lanes = lanes, Views = Look.ViewsOf(args), Clay = args.Flag("clay"), Height = Stage.HeightOf(args, 760), Below = Timeline.HighOf([then.Course, now.Course], words) };
-        studio.Sheet(answer, stage.Rows(), $"{after.Name}_compare", args, width => Timeline.Draw([("before", then.Course, Look.Times(same)), ("after", now.Course, Look.Times(picks))], width, words));
+        var stage = new Stage { Lanes = lanes, Views = Look.ViewsOf(args), Clay = args.Flag("clay"), Height = Stage.HeightOf(args, 760), Below = Timeline.HighOf([then.Course, now.Course], words) + (close ? Near + Sheet.Band : 0) };
+        studio.Sheet(answer, [.. stage.Rows(), .. close ? change.Close(stage.Views, stage.Clay, Near) : []], $"{after.Name}_compare", args, width => Timeline.Draw([("before", then.Course, Look.Times(same)), ("after", now.Course, Look.Times(picks))], width, words));
         return answer;
     }
+
+    private const int Near = 300;                       // pixels: a joint close under the whole
+
+    private static string None(MotionChange change, string against = "") =>
+        $"no difference{(against.Length > 0 ? " to " + against : "")}{(change.Small.Length > 0 ? $" one would see, but it is not the same: at most {change.Small}" : "")}";
 
     // Another clip on this mesh, the same clip on another mesh, or both as they were at a revision.
     private static (Motion Then, string Name, Difference? Mesh) Then(Studio studio, Model after, string clip, string with, Args args)

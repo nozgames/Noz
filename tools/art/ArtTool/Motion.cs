@@ -51,6 +51,7 @@ public sealed class Motion : ISource
     public readonly int Count;                          // baked frames
     public readonly float Step, Height, Ground;         // seconds between them; metres
     public readonly Vector3[][] At;                     // [frame][joint], metres
+    public readonly JointPose[][] Poses;                // [frame][joint], each against what carries it
     public readonly Vector3[] Rest;                     // [joint]
     public readonly Vector3 Belt;                       // the ground under a clip played in place, metres a second
     public readonly bool Guessed;                       // ... taken from the feet: the clip names no speed
@@ -78,11 +79,13 @@ public sealed class Motion : ISource
         for (var j = 0; j < mesh.JointCount; j++) _joints.TryAdd(ClipNames.Canonical(mesh.JointNames[j]), j);
 
         At = new Vector3[Count][];
+        Poses = new JointPose[Count][];
         _skins = new Matrix4x4[Count][];
-        var (pose, offsets) = (new JointPose[mesh.JointCount], new JointPose[mesh.JointCount]);
+        var offsets = new JointPose[mesh.JointCount];
         var world = new Matrix4x4[mesh.JointCount];
         for (var f = 0; f < Count; f++)
         {
+            var pose = Poses[f] = new JointPose[mesh.JointCount];
             take.Sample(f * Step, pose, offsets);
             mesh.ComputeSkin(pose, world, _skins[f] = new Matrix4x4[mesh.JointCount]);
             At[f] = [.. world.Select(m => m.Translation)];

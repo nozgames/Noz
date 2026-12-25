@@ -52,6 +52,7 @@ public sealed class Difference
         }
         Shape |= old.Any(p => !now.Exists(n => n.Name == p.Name));
         Changed = [.. changed];
+        if (Others(before.Source, after.Source) is { Length: > 0 } others) Lines.Add($"also other in the file, and not told here how: {string.Join(", ", others)}");
         // Held twice, told once.
         foreach (var line in said.GroupBy(s => s.Line)) Lines.Add($"prop{(line.Count() > 1 ? "s" : "")} {string.Join(", ", line.Select(s => s.Prop))}: {line.Key}");
 
@@ -60,6 +61,21 @@ public sealed class Difference
             Matrix4x4.Decompose(at, out var scale, out var turn, out var place);
             var angle = 2f * MathF.Acos(MathF.Min(MathF.Abs(turn.W), 1f)) * (180f / MathF.PI);
             return Place(place) + (angle > 0.05f ? FormattableString.Invariant($" turned {angle:0.#} degrees") : "") + (MathF.Abs(scale.X - 1f) > 1e-4f ? FormattableString.Invariant($" at {scale.X:0.###} its size") : "");
+        }
+    }
+
+    // The parts of the file that nothing here looks into beyond the names in them.
+    private string[] Others(MeshFile before, MeshFile after)
+    {
+        string[] told = ["version", "palette", "smooth_angle", "shading", "island_normals", "vertices", "faces", "edges", "parent"];
+        var (old, now) = (Parts(before), Parts(after));
+        return [.. now.Keys.Union(old.Keys).Where(n => !told.Contains(n) && old.GetValueOrDefault(n) != now.GetValueOrDefault(n)
+            && !Lines.Exists(l => l.StartsWith($"new {n.TrimEnd('s')}", StringComparison.Ordinal) || l.StartsWith($"no {n.TrimEnd('s')}", StringComparison.Ordinal)))];
+
+        static Dictionary<string, string> Parts(MeshFile mesh)
+        {
+            var text = mesh.Write().Replace("\r\n", "\n");
+            return MeshConvert.Rig.RigMath.TopLevelSpans(text).GroupBy(s => s.Name).ToDictionary(g => g.Key, g => string.Concat(g.Select(s => text[s.Start..s.End])));
         }
     }
 

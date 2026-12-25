@@ -160,7 +160,7 @@ none of this is named in the answer.
   `Outside.cs` starts the game's own programs.
 - `Place.cs` a spot in a level, with all of the light the game has there.
 - `Stage.cs` every sheet is lanes (meshes or versions) at some moments (rest, a clip's frames) from some views. `Picture.cs` takes the
-  pictures, `Sheet.cs` puts them together. `Shots.cs`: pictures asked for one by one, on one sheet. `Choice.cs` names faces by words. `Difference.cs` says what changed: by the vertices, or by the faces where a mesh was made anew.
+  pictures, `Sheet.cs` puts them together. `Shots.cs`: pictures asked for one by one, on one sheet. `Choice.cs` names faces by words. `Difference.cs` says what changed: by the vertices, or by the faces where a mesh was made anew. `MotionChange.cs` the same of two motions: places, turns, sizes, the file's header.
 - `Numbers.cs` numbers of vertices and faces on a picture and what lies at a spot, `Rims.cs` open edges in their order, `Where.cs` a place in words, `Depths.cs` where
   a place is on a picture and what hides it.
 - `Cameras.cs` where the game sees its things from, and the state a mesh is in (`without`, `with`).

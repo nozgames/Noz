@@ -61,7 +61,8 @@ editor at any time: nothing of theirs is lost.
 - take it back: `edit zebra undo=1`, everything not saved `edit zebra undo=all`. It names the steps it took back. A call that failed did nothing:
   `undo=1` after it says so and leaves the good one before it alone
 - a setting tried, nothing written: `look zebra set=island_normals=1`, beside the last commit `compare zebra set=island_normals=1`
-- a change in motion: `compare zebra clip=run` (since the last commit), `with=HEAD~3`, or two clips `with=walk`: in step, and what is different in words
+- a change in motion: `compare zebra clip=run` (since the last commit), `with=HEAD~3`, or two clips `with=walk`: in step, and what is different in words.
+  A joint turned where no place tells it, a hand rolled about its forearm, is named with degrees and frames and shown close. *no difference one would see* names what is other all the same
 
 - an effect, a `.vfx3d`: `look frost_burst`; beside an approved one `neighbour=ice_hit`; several, one scale: `look small medium large`
 - is it stronger or weaker than before: `compare frost_burst` (since the last commit), `with=<hash>`, `with=ice_hit`, `with=approved`

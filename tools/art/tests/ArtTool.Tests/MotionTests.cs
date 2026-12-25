@@ -186,12 +186,81 @@ public sealed class MotionTests : IClassFixture<TestGame>
     [Fact]
     public void What_is_different_is_said_in_words()
     {
-        var lines = MotionWords.Changes(Motion("stand"), Motion("wide"));
+        var lines = new MotionChange(Motion("stand"), Motion("wide")).Lines;
         Assert.Contains(lines, l => l.StartsWith("the feet are wider apart", StringComparison.Ordinal));
         Assert.Contains(lines, l => l.StartsWith("furthest from where they were", StringComparison.Ordinal));
-        Assert.Empty(MotionWords.Changes(Motion("wave"), Motion("wave")));
-        var shorter = MotionWords.Changes(Motion("go"), Motion("belt"));
+        var same = new MotionChange(Motion("wave"), Motion("wave"));
+        Assert.Empty(same.Lines);
+        Assert.Equal("", same.Small);
+        var shorter = new MotionChange(Motion("go"), Motion("belt")).Lines;
         Assert.Contains(shorter, l => l.StartsWith("0.67 s shorter", StringComparison.Ordinal));
+    }
+
+    // What no joint's place tells, and what a clip's file says beside its keys: "no difference" is said of none of it.
+    [Fact]
+    public void Nothing_that_is_other_is_called_the_same()
+    {
+        const string arm = "r 0 0 0 0; r 15 -60 0 0; r 30 0 0 0";
+        string[] names = ["base", "roll", "little", "slow", "size", "aside", "marks", "rate", "back"];
+        _game.Write("assets/puppet.mesh", Figure(string.Concat(names.Select(n => $"    clip {n} \"puppet/{n}.anim\"\n"))));
+        void Write(string name, string header = "fps=30 end=30 root_speed=1", string hand = "r 0 0 0 0", string more = "", string marks = "marker hit 10; marker hit 20", params (string, string)[] others) =>
+            _game.Write($"assets/puppet/{name}.anim", Clip(header, [("RightArm", arm), ("RightHand", hand), .. others]).Replace("bone RightArm", $"markers {{\n    {marks.Replace("; ", "\n    ")}\n}}\nbone RightArm", StringComparison.Ordinal) + more);
+        Write("base");
+        Write("roll", hand: "r 0 0 0 0; r 10 0 0 0; r 15 0 93 0; r 20 0 0 0; r 30 0 0 0");
+        Write("little", hand: "r 0 0 0.4 0");
+        Write("slow", header: "fps=30 end=30 root_speed=1.1");
+        Write("size", others: ("Head", "s 0 1; s 15 1.2; s 30 1"));
+        Write("aside", others: ("Hips", "t 0 0.05 0 0"));
+        Write("marks", marks: "marker hit 10; marker hit 24");
+        Write("rate", header: "fps=24 end=24 root_speed=1", marks: "marker hit 8; marker hit 16");
+        Write("back", header: "fps=30 end=30 root_speed=1 direction=back");
+
+        MotionChange Against(string clip) => new(Motion("base", "puppet"), Motion(clip, "puppet"));
+        var roll = Against("roll");
+        Assert.StartsWith("most turned against what carries it: RightHand 93 degrees about its length at 15, from ", Assert.Single(roll.Lines));
+        Assert.True(roll.Hidden);
+        Assert.Equal(0.5f, roll.Turned!.Value.Time, 3);
+        // The arm that swings carries it: its turn is the hand's own.
+        Assert.DoesNotContain("Arm", roll.Lines[0]);
+
+        var little = Against("little");
+        Assert.Empty(little.Lines);
+        Assert.Equal("RightHand 0.4 degrees", little.Small);
+        Assert.Equal("root_speed 1.1 instead of 1", Assert.Single(Against("slow").Lines));
+        Assert.Contains("another size: Head 20 % larger at 15", Against("size").Lines);
+        Assert.Contains("he is elsewhere over the ground: 5 cm at 0", Against("aside").Lines);
+        Assert.Equal("`hit` at 0.33, 0.80 s instead of 0.33, 0.67", Assert.Single(Against("marks").Lines));
+        Assert.Contains("24 frames a second instead of 30", Against("rate").Lines);
+        Assert.Contains("its direction is back instead of forward", Against("back").Lines);
+    }
+
+    [PictureFact]
+    public void A_turn_that_no_place_tells_is_shown_close()
+    {
+        const string arm = "r 0 0 0 0; r 15 -60 0 0; r 30 0 0 0";
+        _game.Write("assets/carrier.mesh", Figure("    clip carry \"carrier/carry.anim\"\n    clip mended \"carrier/mended.anim\"\n"));
+        _game.Write("assets/carrier/carry.anim", Clip("fps=30 end=30", ("RightArm", arm)));
+        _game.Write("assets/carrier/mended.anim", Clip("fps=30 end=30", ("RightArm", arm), ("RightHand", "r 0 0 40 0")));
+        var turned = _game.Call("compare", "carrier", "clip=mended", "with=carry", "view=front,right");
+        Assert.Contains("RightHand 40 degrees about its length at 0, all through", turned.Text);
+        using var close = Image.Load<Rgba32>(Assert.Single(turned.Pictures));
+        using var whole = _game.Picture("compare", "carrier", "clip=mended", "with=carry", "view=front,right", "frame=0");
+        Assert.True(close.Height > whole.Height, "nothing close under the whole");
+
+        // The same is said to be, with what was looked at.
+        var same = _game.Call("compare", "carrier", "clip=carry", "with=carry").Text;
+        Assert.Contains("no difference to carry\n", same);
+        Assert.Contains("Not looked at", same);
+    }
+
+    // What a mesh's file holds beside its surface.
+    [Fact]
+    public void A_bone_that_rests_elsewhere_is_a_difference()
+    {
+        _game.Write("assets/one.mesh", Figure(""));
+        _game.Write("assets/two.mesh", Figure("").Replace("bone Head parent=Neck { head 0 1.6 0", "bone Head parent=Neck { head 0 1.62 0", StringComparison.Ordinal));
+        Assert.Contains("also other in the file, and not told here how: bones", _game.Call("compare", "two", "with=one", "words=1").Text);
+        Assert.Contains("no difference", _game.Call("compare", "one", "with=one", "words=1").Text);
     }
 
     [PictureFact]
