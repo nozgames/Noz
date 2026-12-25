@@ -28,7 +28,7 @@ public static class Rig
             new("view", ParamKind.Text, "`weights`: how much each place hangs on one bone, blue nothing, red all of it"),
             new("bone", ParamKind.Text, "with view=weights: which bone"),
             new("frame", ParamKind.Number, "with view=weights and one clip: in that frame of it (default: at rest)"),
-            new("all", ParamKind.Flag, "also specks, and cloth that stretches evenly by less than 4 times"),
+            new("all", ParamKind.Flag, "also specks, and skin that is drawn out, squashed or wrung without a line to be seen of it"),
             new("picture", ParamKind.Flag, "false: words only"),
             new("light", ParamKind.Text, "a level whose light the picture is in, as in `look`"),
             new("size", ParamKind.Number, "a cell's height in pixels"),
@@ -37,8 +37,7 @@ public static class Rig
 
     private const int Told = 10, Beside = 3;
     private const float Alike = 1.25f, AsLarge = 1.5f, AndSo = 4.5e-4f;       // so much past an approved one's is still as it does it (15 cm2 more, on a person)
-    private const float EvenMost = 4f;
-    private const float LeastPixels = 6f, Least = 3e-4f;     // on the game's screen; without a camera of its height squared: 10 cm2 on a person
+    private const float LeastPixels = 6f, LeastStreaked = 18f, Least = 3e-4f;     // on the game's screen; without a camera of its height squared: 10 cm2 on a person
 
     private static readonly ConditionalWeakTable<Model, Dictionary<string, Breaks>> Known = [];
 
@@ -103,12 +102,13 @@ public static class Rig
         text.Insert(0, $"{model.Name}: " + (told.Count == 0 ? "nothing past the limits" : $"past the limits in {places}")
             + (args.Has("since") ? $" that wasn't at {args.Text("since")}{(before > 0 ? $" ({before} there already)" : "")}" : "")
             + (alike > 0 ? $"{(told.Count == 0 ? " but" : ";")} {alike} more that {string.Join(", ", beside.Select(b => b.Name))} have too{(beside.Count > 1 ? " (half of them or more)" : "")}, no fault of the rig" : told.Count > 0 && beside.Count > 0 && !args.Has("since") ? $" and worse there than {string.Join(", ", beside.Select(b => b.Name))}" : "")
-            + $"; {where}{(small > 0 ? $"; {small} specks and even stretches left out (all=true)" : "")}\n");
+            + $"; {where}{(small > 0 ? $"; {small} places left out that are specks or show no streaks (all=true)" : "")}\n");
         Missed(text, breaks);
         if (!args.Has("clip")) text.Append(Plays.Note(studio.Game, model));
-        var blame = new Blame(model.Name, model.Source);
+        var blame = breaks.Blame;
         var (torn, uneven) = blame.Facts();
         if (torn.Length > 0) text.Append($"broken: {blame.Vertices(torn)} lie on others and have not the same weights: the surface tears there\n");
+        foreach (var (why, step) in blame.Strays().Take(4)) text.Append($"broken: {why}. To try: {step}\n");
         if (uneven.Length > 0) text.Append($"the weights of {blame.Vertices(uneven)} are not 1 in sum; the importer evens them out\n");
         if (blame.Aside() is not { } aside) text.Append("not known: whether a joint lies where the limb bends: left and right are not alike at rest\n");
         else foreach (var (bone, twin, off) in aside.Take(4)) text.Append(FormattableString.Invariant($"to look at: {bone} lies {off * 100f:0.#} cm from the place opposite {twin}: one of the two is not where the limb bends\n"));
@@ -128,13 +128,12 @@ public static class Rig
         return answer;
     }
 
+    // A limb that is pinched is seen by its outline. What is drawn out, squashed or wrung is seen by its streaks (Streaks); where there
+    // are none it is a fault only if the weights are wrong by themselves, which another clip or a colour would show.
     private static bool Shows(Breaks breaks, Break f)
     {
-        // One only just out of proportion is seen when it is large.
-        var weight = f.What == Breaks.Odd ? MathF.Min(f.Much - 1f, 1f) : 1f;
-        // Cloth that is drawn out evenly, with all that is round it, shows little of it.
-        var even = f.What == Breaks.Stretched && f.Much < EvenMost && !breaks.Found.Exists(o => o.What == Breaks.Odd && o.Much >= 1.3f && o.Faces.Count(f.Faces.Contains) * 10 >= f.Faces.Length);
-        return !even && (f.Share > 0f ? f.Pixels * MathF.Sqrt(weight) >= LeastPixels : f.Area * weight >= Least * Squared(breaks));
+        var large = f.Share > 0f ? f.Pixels : MathF.Sqrt(f.Area / Squared(breaks) / Least) * LeastPixels;
+        return f.What == Breaks.Pinched ? large >= LeastPixels : large >= LeastStreaked && f.Seen || large >= LeastPixels && breaks.Blame.Plain(f.Faces);
     }
 
     // One place, whatever is wrong there.
@@ -224,6 +223,8 @@ public static class Rig
         if (f.Share > 0f) text.Append(FormattableString.Invariant($", {f.Pixels:0} px"));
         text.Append(FormattableString.Invariant($", in {f.In.Clip} frame {f.In.Frame:0.#}")).Append(f.Clips.Count > 1 ? $" and {f.Clips.Count - 1} more clip{(f.Clips.Count > 2 ? "s" : "")}" : "");
         if (f.Why.Length > 0) text.Append($"; {f.Why}");
+        if (f.Lines >= Streaks.Most) text.Append(FormattableString.Invariant($"; {f.Lines:0} lines across it that rest has not"));
+        if (f.Folds >= Streaks.MostFolds) text.Append("; it folds over where another colour begins");
         foreach (var other in also.DistinctBy(a => a.What).Where(a => a.What != f.What)) text.Append($"; also {Much(other.What, other.Much)}");
         if (beside.Count > 0)
             text.Append("; there ").Append(string.Join(", ", beside.Select(b => $"{b.Name} " + (b.Breaks.Found.Where(o => Same(o, b.Breaks, f, breaks)).MaxBy(o => o.Area) is { } o ? FormattableString.Invariant($"{Number(o)} on {o.Area * 1e4f:0.#} cm2") : "nothing"))));

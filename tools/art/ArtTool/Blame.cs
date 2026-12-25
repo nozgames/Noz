@@ -24,11 +24,12 @@ public sealed class Blame
     private const float Apart = 0.1f, Jump = 0.35f, Border = 0.6f, Twin = 0.2f;       // shares of a vertex's weight that are elsewhere
 
     private readonly MeshFile _mesh;
+    private readonly MeshFace[] _faces;
     private readonly int[] _place;                      // of each vertex
     private readonly List<List<int>> _at = [];          // a place's vertices
     private readonly Dictionary<string, float>[] _weights;  // a place's, 1 in sum
     private readonly HashSet<int>[] _near;              // places an edge away
-    private readonly Dictionary<string, (Vector3 Head, Vector3 Tail)> _bones = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (Vector3 Head, Vector3[] Tails)> _bones = new(StringComparer.Ordinal);
     private readonly int[] _twins;                      // places; -1: none
     private readonly BoneSides _sides;
     private readonly float _height;
@@ -36,16 +37,17 @@ public sealed class Blame
 
     public Blame(string name, MeshFile mesh)
     {
-        (_name, _mesh, _sides) = (name, mesh, MeshBone.SidesOf(mesh.Bones));
+        (_name, _mesh, _faces, _sides) = (name, mesh, [.. mesh.Faces], MeshBone.SidesOf(mesh.Bones));
         _place = Weld(mesh, _at);
         _weights = [.. _at.Select(p => Even(mesh.WeightsOf(p[0])))];
         _near = Near(mesh, _place, _at.Count);
         _height = mesh.Vertices.Count == 0 ? 1f : MathF.Max(mesh.Vertices.Max(p => p.Y) - mesh.Vertices.Min(p => p.Y), 1e-3f);
         foreach (var bone in mesh.Bones)
         {
-            var next = mesh.Bones.Find(b => b.Parent == bone.Name && b.Deform && Vector3.Distance(b.Head, bone.Head) > 1e-4f);
+            // To each joint that hangs on it: a chest reaches to both shoulders.
+            Vector3[] next = [.. mesh.Bones.Where(b => b.Parent == bone.Name && b.Deform && Vector3.Distance(b.Head, bone.Head) > 1e-4f).Select(b => b.Head)];
             var before = mesh.Bones.Find(b => b.Name == bone.Parent);
-            _bones[bone.Name] = (bone.Head, next?.Head ?? (before != null ? bone.Head + (bone.Head - before.Head) * 0.5f : bone.Head));
+            _bones[bone.Name] = (bone.Head, next.Length > 0 ? next : [before != null ? bone.Head + (bone.Head - before.Head) * 0.5f : bone.Head]);
         }
         var twins = Steps.TwinsOf(mesh);
         _twins = [.. _at.Select(p => twins[p[0]] is >= 0 and var there ? _place[there] : -1)];
@@ -100,8 +102,7 @@ public sealed class Blame
     // faces: of the source. Why, and what to do.
     public (string Why, string Try) Of(IEnumerable<int> faces)
     {
-        var all = _mesh.Faces.ToArray();
-        int[] places = [.. faces.Where(f => f < all.Length).SelectMany(f => all[f].Vertices).Where(v => (uint)v < (uint)_place.Length).Select(v => _place[v]).Distinct()];
+        var places = Places(faces);
         if (places.Length == 0) return ("it has no weights of its own", "");
 
         var torn = places.Where(Torn).ToArray();
@@ -113,9 +114,7 @@ public sealed class Blame
         if (far.Length > 0)
         {
             var bone = far.GroupBy(f => f.Bone!).MaxBy(g => g.Count())!;
-            var worst = bone.MaxBy(f => _weights[f.Place][bone.Key]).Place;
-            var better = _bones.Where(b => Used.Contains(b.Key)).MinBy(b => Off(worst, b.Key)).Key;
-            return (FormattableString.Invariant($"{Vertices([.. bone.Select(f => f.Place)])} {(bone.Count() > 1 ? "hang" : "hangs")} on {Short(bone.Key)} ({_weights[worst][bone.Key]:0.##}), {Off(worst, bone.Key) * 100f:0} cm away; {Short(better)} is {Off(worst, better) * 100f:0} cm away"), Repair([.. bone.Select(f => f.Place)]));
+            return Strayed(bone.Key, [.. bone.Select(f => f.Place)]);
         }
 
         var jumps = places.Where(p => Jumps(p, out _)).ToArray();
@@ -142,6 +141,26 @@ public sealed class Blame
         return ("nothing stands out in its weights: the pose, the clip, or too few rows of faces for the bend", "");
     }
 
+    private (string Why, string Try) Strayed(string bone, int[] places)
+    {
+        var worst = places.MaxBy(p => _weights[p][bone]);
+        var better = _bones.Where(b => Used.Contains(b.Key)).MinBy(b => Off(worst, b.Key)).Key;
+        var other = _sides.Other(bone) is { } twin && twin != bone && Rest(worst).X * _bones[twin].Head.X > 0f;
+        return (FormattableString.Invariant($"{Vertices(places)} {(Many(places) ? "hang" : "hangs")} on {Short(bone)} ({_weights[worst][bone]:0.##}){(other ? ", a bone of the other side" : "")}, {Off(worst, bone) * 100f:0} cm away; {Short(better)} is {Off(worst, better) * 100f:0} cm away"), Repair(places));
+    }
+
+    // Every bone that moves places far away from it, though another is near, those of the other side first: what is wrong
+    // whatever the pose, and the cause of more than one place that breaks.
+    public List<(string Why, string Try)> Strays() =>
+        [.. Enumerable.Range(0, _at.Count).Select(p => (Place: p, Bone: Far(p))).Where(f => f.Bone != null).GroupBy(f => f.Bone!)
+            .Select(g => (Told: Strayed(g.Key, [.. g.Select(f => f.Place)]), Count: g.Count())).OrderByDescending(s => s.Told.Why.Contains("other side", StringComparison.Ordinal)).ThenByDescending(s => s.Count).Select(s => s.Told)];
+
+    // Whether the weights there are wrong by themselves, however little a pose shows of it: they tear, are missing, hang on a
+    // bone far away or are one vertex's alone. A border is not: the sole of a shoe is meant to have one.
+    public bool Plain(IEnumerable<int> faces) => Places(faces).Any(p => Torn(p) || _weights[p].Count == 0 || Far(p) != null || Jumps(p, out _));
+
+    private int[] Places(IEnumerable<int> faces) => [.. faces.Where(f => f < _faces.Length).SelectMany(f => _faces[f].Vertices).Where(v => (uint)v < (uint)_place.Length).Select(v => _place[v]).Distinct()];
+
     // What is wrong whatever the pose: places that tear, and weights that are not 1 in sum (the importer evens
     // them out, so nothing is seen of it; it says that a hand or a script left them so).
     public (int[] Torn, int[] Uneven) Facts() => ([.. Enumerable.Range(0, _at.Count).Where(Torn)], [.. Enumerable.Range(0, _at.Count).Where(Uneven)]);
@@ -164,7 +183,7 @@ public sealed class Blame
     private HashSet<string>? _used;
     private HashSet<string> Used => _used ??= [.. _weights.SelectMany(w => w.Where(b => b.Value > 0.3f).Select(b => b.Key))];
 
-    private float Off(int place, string bone) => Skin.Off(Rest(place), _bones[bone].Head, _bones[bone].Tail);
+    private float Off(int place, string bone) => _bones[bone].Tails.Min(t => Skin.Off(Rest(place), _bones[bone].Head, t));
 
     // The bone that moves it from far away, though another is near.
     private string? Far(int place)

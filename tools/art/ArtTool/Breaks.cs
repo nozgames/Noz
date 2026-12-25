@@ -30,6 +30,8 @@ public sealed class Break
     public int[] Faces = [];                            // of the whole
     public Vector3 At, Rest, From;                      // its middle in the pose and at rest, and where it is seen best from
     public List<string> Clips = [];                     // that show it at least half as large
+    public float Lines, Folds;                          // new ones across it, as one sees them (Streaks)
+    public bool Seen => Lines >= Streaks.Most || Folds >= Streaks.MostFolds;
 
     public float Pixels => MathF.Sqrt(Share) * 1080f;
 }
@@ -49,9 +51,12 @@ public sealed class Breaks
     public readonly List<Break> Found = [];             // the largest first
     public readonly List<(string Name, Played At)> Furthest = [];       // an arm raised, a leg lifted: the furthest its clips go
     public int Clips, Frames, Looked;
+    public Blame Blame => _blame ??= new Blame(Model.Name, Model.Source);
+    private Blame? _blame;
     public Played First => new(_takes.Keys.First(), 0f);
 
     private readonly Rings _rings;
+    private readonly Streaks _streaks;
     private readonly Dictionary<string, Take> _takes = new(StringComparer.OrdinalIgnoreCase);
 
     // only: these of its clips; none: all it plays. poses: these as well. take: where a clip comes from, if not from it.
@@ -59,6 +64,7 @@ public sealed class Breaks
     {
         Model = model;
         (Skin, _rings) = (new Skin(model.Skeleton), Rings.Of(model));
+        _streaks = new Streaks(Skin, model);
         foreach (var clip in only.Length > 0 ? only : [.. model.Played])
             try { _takes[clip] = take?.Invoke(clip) ?? model.Take(clip); }
             catch (ArtException e) { Failed.Add(e.Message); }
@@ -214,6 +220,7 @@ public sealed class Breaks
             var surfaces = Model.Pose(take, pose.Frame / take.Fps);
             var flat = Flat(surfaces);
             var pictures = from.Select(s => flat.Draw(s.From, Size)).ToArray();
+            var (lines, folds, shown) = (_streaks.New(surfaces[0], at), _streaks.Folds(at), new HashSet<int>?[pictures.Length]);
             void Add(string what, Func<int, float> much, IEnumerable<int> which, Rings.Thin thin = default)
             {
                 foreach (var place in Together(which))
@@ -239,7 +246,13 @@ public sealed class Breaks
                         What = what, Joint = j, Place = Skin.Names[j], In = pose, Much = much(worst), Area = area, Share = share, From = from[best].From, At = Middle(at), Rest = Middle(Skin.Rest), Clips = [pose.Clip], Why = thin.Ring != null ? _rings.Turned(thin.Joint, skin) : "",
                         Faces = [.. place.Select(t => surfaces[0].Faces![t]).Where(f => f >= 0).Distinct()],
                     };
-                    if (found.Faces.Length > 0) lock (all) all.Add(found);
+                    if (found.Faces.Length == 0) continue;
+                    if (what != Pinched)
+                    {
+                        var visible = shown[best] ??= [.. pictures[best]!.Face.Where((t, i) => t >= 0 && !pictures[best]!.Back[i])];
+                        (found.Lines, found.Folds) = (_streaks.Across(lines, place, visible, area), _streaks.Across(folds, place, visible, area));
+                    }
+                    lock (all) all.Add(found);
                 }
             }
             var ids = Enumerable.Range(0, count);
@@ -250,8 +263,8 @@ public sealed class Breaks
             Add(Odd, t => posed.Odd[t], ids.Where(t => posed.Odd[t] > 1f));
         });
 
-        // The same place in other poses, and what is more than half of a larger one's faces, is one.
-        foreach (var kind in all.OrderByDescending(b => b.Area).GroupBy(b => b.What))
+        // The same place in other poses, and what is more than half of a larger one's faces, is one: told where one sees it, if anywhere.
+        foreach (var kind in all.OrderByDescending(b => b.Seen).ThenByDescending(b => b.Area).GroupBy(b => b.What))
         {
             var kept = new List<(Break Break, HashSet<int> Faces)>();
             foreach (var b in kind)

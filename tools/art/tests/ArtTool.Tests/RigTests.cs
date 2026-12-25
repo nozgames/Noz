@@ -194,7 +194,7 @@ public sealed class RigTests : IClassFixture<TestGame>
     public void Skin_that_turns_too_fast_along_its_bone_is_wrung()
     {
         _game.Write("assets/rope.mesh", Tubes((p, _) => p.X > 0.15f && p.Y > 1f && Math.Clamp((1.22f - p.Y) / 0.04f, 0f, 1f) is var share ? [("LeftArm", 1f - share), ("LeftForeArm", share)] : null, clips: Clips + "    clip turn \"tube/turn.anim\"\n", high: 0.0125f));
-        Has("wrung, ", Rig("rope", "clip=turn"));
+        Has("wrung, ", Rig("rope", "clip=turn", "all=true"));
         Assert.DoesNotContain("wrung", Rig("rope", "clip=bend", "all=true"));
         _game.Write("assets/hose.mesh", Tubes(clips: "    clip turn \"tube/turn.anim\"\n", high: 0.0125f));
         Assert.DoesNotContain("wrung", Rig("hose", "all=true"));
@@ -238,9 +238,36 @@ public sealed class RigTests : IClassFixture<TestGame>
     public void A_hard_border_is_told()
     {
         _game.Write("assets/hard.mesh", Tubes((p, _) => p.X > 0.15f ? [(p.Y > 1.2f ? "LeftArm" : p.Y > 0.95f ? "LeftForeArm" : "LeftHand", 1f)] : null));
-        var text = Rig("hard", "clip=bend");
+        var text = Rig("hard", "clip=bend", "all=true");
         Has("a border: LeftArm 1 beside LeftForeArm 1 within one edge", text.Replace("LeftForeArm 1 beside LeftArm 1", "LeftArm 1 beside LeftForeArm 1"));
         Has("smooth=3", text);
+    }
+
+    // Chest and arm of a sleeve, a stripe of another colour on it or not: the same weights, the same clip.
+    [Fact]
+    public void Skin_drawn_out_is_told_where_one_sees_it()
+    {
+        // Every other one of a ring hangs on the forearm: the skin goes to and fro, in one colour or in two.
+        static (string, float)[]? Teeth(Vector3 p, (string, float)[] _) => p.X > 0.15f && MathF.Abs(p.Y - 1.35f) < 0.06f && p.Z > 0.02f ? [(p.X > 0.2f ? "LeftForeArm" : "LeftArm", 1f)] : null;
+        _game.Write("assets/teeth.mesh", Tubes(Teeth));
+        Assert.Matches("lines across it that rest has not|hang on|folds over", Rig("teeth", "clip=bend"));
+        // Drawn out smoothly by the bend of an elbow it is not told, and said to be left out.
+        _game.Write("assets/smooth.mesh", Tubes((p, _) => p.X > 0.15f && Math.Clamp((1.23f - p.Y) / 0.06f, 0f, 1f) is var share ? [("LeftArm", 1f - share), ("LeftForeArm", share)] : null));
+        var text = Rig("smooth", "clip=bend");
+        Has("smooth: nothing past the limits", text);
+        Has("places left out that are specks or show no streaks (all=true)", text);
+        Has("stretched ", Rig("smooth", "clip=bend", "all=true"));
+    }
+
+    [Fact]
+    public void Corners_on_a_bone_of_the_other_side_lead_the_answer()
+    {
+        _game.Write("assets/strayed.mesh", Tubes((p, _) => Forearm(p) ? [("LeftForeArm", 0.5f), ("RightForeArm", 0.5f)] : null));
+        var lines = Rig("strayed", "clip=bend").Split('\n');
+        var first = Array.FindIndex(lines, l => l.StartsWith("broken: ", StringComparison.Ordinal));
+        Assert.Matches("hang on RightForeArm \\(0.5\\), a bone of the other side, [0-9]+ cm away; LeftForeArm is [0-9]+ cm away. To try: ", lines[first]);
+        Assert.True(first < Array.FindIndex(lines, l => l.StartsWith("1. ", StringComparison.Ordinal)));
+        Assert.DoesNotContain("other side", Rig("tube", "clip=bend"));
     }
 
     [Fact]
