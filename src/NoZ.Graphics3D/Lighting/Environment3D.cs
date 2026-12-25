@@ -60,6 +60,7 @@ public struct Environment3DConstants
     public Vector4 ShadowStatic;    // x: 1 = the fixed map, its static and live atlases (0: cascades), y: texels a pixel covers before the coarser tile, z: smallest filter half width (texels; the cascades too), w: width of the blend at a tile's edge (texels)
     public ShadowLiveMask ShadowLiveFocus;  // the cells of tiles 0 and 1 where the live map holds anything
     public ShadowLiveMask ShadowLiveScene;  // and those of tile 2
+    public Vector4 ShadowSkin;      // x: how far toward the sun a character's draw looks its shadow up (m, Shadows3D.OwnSkin), yzw: free
     // Look (LevelEnvironment's look fields):
     public Vector4 ShadeTone;       // rgb: shadow tone (split-tone target); w: shade desaturation
     public Vector4 Tone;            // x: split-tone amount, y: share of a level lamp's colour cast characters lose (CharacterLampNeutral), z: tonemap knee, w: 1 = hue-preserving tonemap

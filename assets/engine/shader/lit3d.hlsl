@@ -167,7 +167,7 @@ float4 fs_main(VertexOutput input) : SV_Target
     base *= lerp(float3(1.0, 1.0, 1.0), tint.rgb, upper);
     float3 lit = base * (amb * occ.x + light_color.rgb * ndl * occ.y + env_low_light(n.xz) * upper);
     if (env_active())
-        lit += env_surface_ao(base, n, env_sun_shadow(input.world_position, n), occ, light_color.w, shade);
+        lit += env_surface_ao(base, n, env_sun_shadow_skin(input.world_position, n, light_color.w), occ, light_color.w, shade);
     if (env_clusters.w > 0.5)
         lit += base * point_lights(input.world_position, n, lamps, light_color.w) * occ.y;
     lit = env_rim_light(lit, base, n, input.world_position, light_color.w, shade);

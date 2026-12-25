@@ -283,6 +283,13 @@ public static unsafe partial class Shadows3D
     // their spheres against the cascade's sphere only (off, as before: the same image, more
     // triangles; `shadows cull 0|1`, the level then casting in its coarse chunks).
     public static bool CullToReceivers { get; set; } = true;
+    // A character's own draws (Shapes3D.Rim > 0; lighting3d.hlsli env_sun_shadow_skin) look the sun's shadow up so many metres
+    // toward the sun and straight across its ray. Normals may light a whole plane of a body in one tone while some of its
+    // triangles turn from the sun: those stood in their own shadow and showed one by one. It has to be more than such a plane is
+    // uneven, along the sun's ray, and less than what should still cast on the body is off it (a cap's bill, an arm); what is
+    // nearer casts nothing on it, a sheet of a wall thinner than this either. The default suits a person's size. 0: looked up where it is.
+    public static float OwnSkin { get; set; } = DefaultOwnSkin;
+    public const float DefaultOwnSkin = 0.05f;
     // Diagnostics: no ambient, so what the sun doesn't reach is black (`shadows debug`).
     public static bool Debug { get; set; }
     public static bool IsInitialized => _map != null;
@@ -442,7 +449,8 @@ public static unsafe partial class Shadows3D
                 max = Vector3.Max(max, p);
             }
             var offset = 2f * NormalBiasTexels * _normalBias * cascade.TexelSize;
-            var across = 6f * cascade.TexelSize + offset;
+            // A character's pixel picks its cascade where it looks (OwnSkin): so much past the slice, forward and to the sides.
+            var across = 6f * cascade.TexelSize + offset + MathF.Max(OwnSkin, 0f) * (1f + tanX + tanY);
             var beyond = 20f * cascade.TexelSize + offset;
             _readMin[i] = new Vector3(min.X - across, min.Y - across, min.Z - beyond);
             _readMax[i] = new Vector3(max.X + across, max.Y + across, float.MaxValue);
@@ -484,6 +492,7 @@ public static unsafe partial class Shadows3D
         var soft = MathF.Min(_softness, 8f);
         c.ShadowFilter = new Vector4(MinPenumbra * soft, MaxPenumbra * soft, PenumbraPerMeter * soft,
             1f / (_staticActive ? ShadowSceneFit.AtlasWidth(_resolution) : _resolution * _cascadeCount));
+        c.ShadowSkin = new Vector4(MathF.Max(OwnSkin, 0f), 0f, 0f, 0f);
         WriteTileConstants(ref c);
     }
 

@@ -157,7 +157,7 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
     base *= mix(float3(1.0), globals.tint.rgb, upper);
     float3 lit = base * (amb * occ.x + globals.light_color.rgb * ndl * occ.y + env_low_light(environment, n.xz) * upper);
     if (env_active(environment))
-        lit += env_surface_ao(environment, base, n, env_sun_shadow(environment, shadow_map, shadow_base, shadow_blocks, shadow_sampler, input.world_position, n), occ, globals.light_color.w, shade);
+        lit += env_surface_ao(environment, base, n, env_sun_shadow_skin(environment, shadow_map, shadow_base, shadow_blocks, shadow_sampler, input.world_position, n, globals.light_color.w), occ, globals.light_color.w, shade);
     if (environment.env_clusters.w > 0.5)
         lit += base * point_lights(environment, light_data, input.world_position, n, lamps, globals.light_color.w) * occ.y;
     lit = env_rim_light(environment, lit, base, n, input.world_position, globals.light_color.w, shade);

@@ -25,7 +25,8 @@
 //      #define LIGHTING3D_SHADOW_BLOCKS
 //      NOZ_TEXTURE2D(shadow_blocks, <a free one>)
 //  and multiplies the sun term by env_sun_shadow(world_position, n) (in uniform control flow:
-//  it takes screen derivatives); Shapes3D
+//  it takes screen derivatives), or, when it draws characters too, by
+//  env_sun_shadow_skin(world_position, n, draw_rim), the same where draw_rim is 0; Shapes3D
 //  binds the shadow map to shadow_map's slot. Only the sun is shadowed: ambient (the level's
 //  shadow color) and point lights are not.
 //
@@ -89,6 +90,7 @@ cbuffer environment : register(b2)
     float4 env_shadow_tile[4]; // where each cascade, or each tile of the static scene's map, lies in its atlas: xy: first texel, z: texels a side, w: 1 / atlas height
     float4 env_shadow_static;  // x: 1 = the static scene's fixed map (Shadows3D.Static.cs; 0 = cascades), y: texels a pixel covers before the coarser tile, z: smallest filter half width (texels), w: width of the blend at a tile's edge (texels)
     uint4 env_shadow_live[4];  // a bit for each of 16 x 16 cells of a tile that the live map holds anything in: [0..1] tiles 0 and 1, [2..3] tile 2
+    float4 env_shadow_skin;    // x: how far toward the sun a character's draw looks its shadow up (m, Shadows3D.OwnSkin; 0 = where it is); yzw: free
     // Look (LevelEnvironment's look fields; all zero but the knee = the plain look):
     float4 env_shade_tone;      // rgb: shadow tone (split-tone target); w: shade desaturation
     float4 env_tone;            // x: split-tone amount, y: share of a level lamp's colour cast characters lose (point_lights), z: tonemap knee, w: 1 = hue-preserving tonemap
@@ -511,12 +513,9 @@ float shadow_cascade(uint c, float3 world_position, float3 n, float ndl, float3 
     return saturate(lit);
 }
 
-// How much of the sun reaches a surface: 1 .. 0 (the environment's strength applied). Call it
-// in uniform control flow (it takes screen derivatives).
-float env_sun_shadow(float3 world_position, float3 n)
+// env_sun_shadow for a surface whose screen derivatives are dpdx, dpdy.
+float env_sun_shadow_over(float3 world_position, float3 n, float3 dpdx, float3 dpdy)
 {
-    float3 dpdx = ddx(world_position);
-    float3 dpdy = ddy(world_position);
     if (env_shadow.x <= 0.0)
         return 1.0;
     float ndl = dot(n, -env_sun_direction.xyz);
@@ -585,6 +584,31 @@ float env_sun_shadow(float3 world_position, float3 n)
         s = lerp(s, shadow_cascade(second, world_position, n, ndl, dpdx, dpdy), t);
     s = lerp(1.0, s, there);
     return lerp(1.0, s, env_shadow.x);
+}
+
+// How much of the sun reaches a surface: 1 .. 0 (the environment's strength applied). Call it
+// in uniform control flow (it takes screen derivatives).
+float env_sun_shadow(float3 world_position, float3 n)
+{
+    return env_sun_shadow_over(world_position, n, ddx(world_position), ddy(world_position));
+}
+
+// The same on a character's draw (draw_rim > 0; Shadows3D.OwnSkin). Its light goes by the normals, which may hold a whole
+// plane of the form in one tone; the map holds the real triangles, and some of such a plane turn from the sun. They must not
+// show one by one in what is lit as one: looked up env_shadow_skin.x metres toward the sun, off its own skin, and straight
+// across the sun's ray, not by the triangle's slope. What is farther off (an arm, a cap's bill) casts as before.
+float env_sun_shadow_skin(float3 world_position, float3 n, float draw_rim)
+{
+    float3 dpdx = ddx(world_position);
+    float3 dpdy = ddy(world_position);
+    if (draw_rim > 0.0 && env_shadow_skin.x > 0.0)
+    {
+        float3 to_sun = -env_sun_direction.xyz;
+        dpdx -= to_sun * dot(to_sun, dpdx);
+        dpdy -= to_sun * dot(to_sun, dpdy);
+        world_position += to_sun * env_shadow_skin.x;
+    }
+    return env_sun_shadow_over(world_position, n, dpdx, dpdy);
 }
 
 // The tile of the shadow map that holds a point, and how much of its shadow counts there (cascades fade out

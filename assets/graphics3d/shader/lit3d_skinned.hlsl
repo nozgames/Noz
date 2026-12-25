@@ -182,7 +182,7 @@ float4 fs_main(VertexOutput input) : SV_Target
     float3 sun = light_rgb;
     if (env_active())   // a character in the sun's shadow keeps its form (env_surface_shade_ao)
     {
-        sun_shadow = env_sun_shadow(input.world_position, n);
+        sun_shadow = env_sun_shadow_skin(input.world_position, n, light_color.w);
         to_sun = -env_sun_direction.xyz;
         sun = env_sun_color.rgb * sun_shadow;
         lit += env_surface_shade_ao(base.rgb, n, sun_shadow, occ, light_color.w,

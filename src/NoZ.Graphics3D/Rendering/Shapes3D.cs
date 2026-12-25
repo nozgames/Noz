@@ -577,7 +577,8 @@ public static unsafe class Shapes3D
     // The rim (Environment3D.Rim) on draws submitted after it is set: 0 none (the world),
     // 1 the environment's rim (characters and the weapons they hold), up to 2: a pale edge besides, whichever
     // way the light comes, for a body before a dark or busy ground.
-    // Setting Lighting replaces it (LightColor.W).
+    // Setting Lighting replaces it (LightColor.W). Above 0 a draw is a character's to the shaders: the shade form (ShadeReach),
+    // its shadow off its own skin (Shadows3D.OwnSkin), a level's lamps (Environment3D.CharacterLampNeutral).
     public static float Rim
     {
         get => _params.LightColor.W;

@@ -513,6 +513,17 @@ server.
   `NOZ_TEXTURE2D(shadow_blocks, ...)`, in the `.metal` twin the texture after `shadow_base` in the call of
   `env_sun_shadow`; `Shapes3D.BindScene` binds it. Without them it filters every pixel, as before.
 
+  **A character's own skin** (`Shadows3D.OwnSkin`, 0.05 m; `env_sun_shadow_skin(world, n, draw_rim)`). Normals can light a
+  whole plane of a body in one tone (`island_normals`), but the map holds its real triangles, and those that turn from the
+  sun stood in their own shadow and showed one by one, on a face most of all. So a draw with `Shapes3D.Rim` above 0 looks its shadow up so
+  many metres toward the sun, and straight across the sun's ray instead of along the triangle. What is farther off
+  casts on it as before. What lies wholly nearer along the ray doesn't: a finger on the chest, a strap, and a
+  sheet of a wall or roof whose far side is nearer than that (3 cm of air and a wall thinner than 2 cm), through which it would
+  be lit. More than the planes are uneven, less than what should cast is off: 0.05 for a person, less for a
+  cat, more for a giant. 0: looked up as the world is. `lit3d`, `lit3d_textured` and `lit3d_skinned` (and their
+  dissolves) do it; a shader of the game's own that draws characters calls it in place of `env_sun_shadow`.
+  One value holds for all of a frame's draws.
+
   **The plain shadow** (`lighting3d.hlsli` `env_sun_shadow_plain(world, n, apart)`), for a game's grass, leaves and
   the like: four points `apart` meters from each other (0.02 is a good start) across the normal, one gather each,
   in place of `env_sun_shadow`. The full filter takes the surface's slope from screen derivatives; on a blade a few
@@ -702,7 +713,8 @@ changes and on the shade side it lifts the edge; it never reads as gloss). The a
 `RimStrength` (1) times a backlight term, 1 when the camera looks into the sun and `RimFloor`
 (0.25) looking away. It draws only where a draw asks for it: `Shapes3D.Rim` (the per-draw
 `LightColor.W`, 0 for the world) is 1 around characters and the weapons they hold,
-0.4 on the first person's arms. Its constant is `env_rim` (zero
+0.4 on the first person's arms. Any value above 0 also marks the draw as a character's to the shaders: the shade form, a level's
+lamps and its shadow off its own skin (`Shadows3D.OwnSkin`). Its constant is `env_rim` (zero
 = off, as in `Isolate` and editor previews).
 
 Above 1, up to 2, `Shapes3D.Rim` adds a pale edge whichever way the light comes: the draw's lit colour moved `Environment3D.RimPale` (0.4) toward white, by as much as

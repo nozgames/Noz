@@ -102,6 +102,7 @@ Shadows3D.Blocks = True
 Shadows3D.CullToReceivers = True
 Shadows3D.Debug = False
 Shadows3D.Enabled = True
+Shadows3D.OwnSkin = 0.05
 Shadows3D.Quality = High
 Shadows3D.StaticEnabled = True
 Shapes3D.BoxesAsked = 0

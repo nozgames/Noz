@@ -49,6 +49,7 @@ struct Environment
     float4 env_shadow_tile[4]; // where each cascade, or each tile of the static scene's map, lies in its atlas: xy: first texel, z: texels a side, w: 1 / atlas height
     float4 env_shadow_static;  // x: 1 = the static scene's fixed map (Shadows3D.Static.cs; 0 = cascades), y: texels a pixel covers before the coarser tile, z: smallest filter half width (texels), w: width of the blend at a tile's edge (texels)
     uint4 env_shadow_live[4];  // a bit for each of 16 x 16 cells of a tile that the live map holds anything in: [0..1] tiles 0 and 1, [2..3] tile 2
+    float4 env_shadow_skin;    // x: how far toward the sun a character's draw looks its shadow up (m, Shadows3D.OwnSkin; 0 = where it is); yzw: free
     float4 env_shade_tone;      // rgb: shadow tone (split-tone target); w: shade desaturation
     float4 env_tone;            // x: split-tone amount, y: share of a level lamp's colour cast characters lose (point_lights), z: tonemap knee, w: 1 = hue-preserving tonemap
     float4 env_sky_look;        // x: sky mid desaturation, y: sun disc tint, z: share of the ambient's and the sun's colour cast that models lose (env_own_colours), w: how much of the pale band over the horizon is left out
@@ -424,13 +425,10 @@ static float shadow_cascade(constant Environment& E, depth2d<float> map, depth2d
     return saturate(lit);
 }
 
-// How much of the sun reaches a surface: 1 .. 0 (the environment's strength applied). Call it
-// in uniform control flow (it takes screen derivatives).
-static float env_sun_shadow(constant Environment& E, depth2d<float> shadow_map, depth2d<float> shadow_base, SHADOW_BLOCKS(texture2d<float> shadow_blocks) sampler shadow_sampler,
-                            float3 world_position, float3 n)
+// env_sun_shadow for a surface whose screen derivatives are dpdx, dpdy.
+static float env_sun_shadow_over(constant Environment& E, depth2d<float> shadow_map, depth2d<float> shadow_base, SHADOW_BLOCKS(texture2d<float> shadow_blocks) sampler shadow_sampler,
+                                 float3 world_position, float3 n, float3 dpdx, float3 dpdy)
 {
-    float3 dpdx = dfdx(world_position);
-    float3 dpdy = dfdy(world_position);
     if (E.env_shadow.x <= 0.0)
         return 1.0;
     float ndl = dot(n, -E.env_sun_direction.xyz);
@@ -496,6 +494,33 @@ static float env_sun_shadow(constant Environment& E, depth2d<float> shadow_map, 
         s = mix(s, shadow_cascade(E, shadow_map, shadow_base, SHADOW_BLOCKS(shadow_blocks) shadow_sampler, second, world_position, n, ndl, dpdx, dpdy), t);
     s = mix(1.0, s, there);
     return mix(1.0, s, E.env_shadow.x);
+}
+
+// How much of the sun reaches a surface: 1 .. 0 (the environment's strength applied). Call it
+// in uniform control flow (it takes screen derivatives).
+static float env_sun_shadow(constant Environment& E, depth2d<float> shadow_map, depth2d<float> shadow_base, SHADOW_BLOCKS(texture2d<float> shadow_blocks) sampler shadow_sampler,
+                            float3 world_position, float3 n)
+{
+    return env_sun_shadow_over(E, shadow_map, shadow_base, SHADOW_BLOCKS(shadow_blocks) shadow_sampler, world_position, n, dfdx(world_position), dfdy(world_position));
+}
+
+// The same on a character's draw (draw_rim > 0; Shadows3D.OwnSkin). Its light goes by the normals, which may hold a whole
+// plane of the form in one tone; the map holds the real triangles, and some of such a plane turn from the sun. They must not
+// show one by one in what is lit as one: looked up env_shadow_skin.x metres toward the sun, off its own skin, and straight
+// across the sun's ray, not by the triangle's slope. What is farther off (an arm, a cap's bill) casts as before.
+static float env_sun_shadow_skin(constant Environment& E, depth2d<float> shadow_map, depth2d<float> shadow_base, SHADOW_BLOCKS(texture2d<float> shadow_blocks) sampler shadow_sampler,
+                                 float3 world_position, float3 n, float draw_rim)
+{
+    float3 dpdx = dfdx(world_position);
+    float3 dpdy = dfdy(world_position);
+    if (draw_rim > 0.0 && E.env_shadow_skin.x > 0.0)
+    {
+        float3 to_sun = -E.env_sun_direction.xyz;
+        dpdx -= to_sun * dot(to_sun, dpdx);
+        dpdy -= to_sun * dot(to_sun, dpdy);
+        world_position += to_sun * E.env_shadow_skin.x;
+    }
+    return env_sun_shadow_over(E, shadow_map, shadow_base, SHADOW_BLOCKS(shadow_blocks) shadow_sampler, world_position, n, dpdx, dpdy);
 }
 
 // The tile of the shadow map that holds a point, and how much of its shadow counts there (cascades fade out

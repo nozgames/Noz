@@ -3,7 +3,7 @@
 //
 //  Where a thing stands when its picture is taken: a spot in a level of the game, in all the light the
 //  game has there: the level's sun and its shadows, lamps, baked light, fog and look, and what the game
-//  adds to its characters by code (art.cfg [look] own_light, shade_reach). The level is built from its
+//  adds to its characters by code (art.cfg [look] own_light, shade_reach, own_skin). The level is built from its
 //  source by the importer's own code, into <root>/.noz/art/level, when something it is made from has
 //  changed. It is not drawn, only its light and shadows are.
 //

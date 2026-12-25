@@ -150,7 +150,7 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
     float3 sun = light_rgb;
     if (env_active(environment))
     {
-        sun_shadow = env_sun_shadow(environment, shadow_map, shadow_base, shadow_blocks, shadow_sampler, input.world_position, n);
+        sun_shadow = env_sun_shadow_skin(environment, shadow_map, shadow_base, shadow_blocks, shadow_sampler, input.world_position, n, globals.light_color.w);
         to_sun = -environment.env_sun_direction.xyz;
         sun = environment.env_sun_color.rgb * sun_shadow;
         lit += env_surface_shade_ao(environment, base.rgb, n, sun_shadow, occ, globals.light_color.w,

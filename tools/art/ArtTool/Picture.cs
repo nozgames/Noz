@@ -297,6 +297,7 @@ public sealed class Photographer(Host host, Game game)
     // One frame: a mesh at its spot in the level.
     private Task<byte[]> Draw(Shot shot, Place place)
     {
+        Shadows3D.OwnSkin = game.Art.GetFloat("look", "own_skin", Shadows3D.DefaultOwnSkin);
         var (near, projection, from) = Through(shot);
         var stand = place.Stand(shot.Front, shot.Sun ?? Place.Usual);
         Matrix4x4.Invert(stand, out var back);

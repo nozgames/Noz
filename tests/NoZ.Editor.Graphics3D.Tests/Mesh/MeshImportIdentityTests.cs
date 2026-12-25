@@ -390,7 +390,8 @@ public class MeshImportIdentityTests(ITestOutputHelper output)
     // Every face written smooth=#true in the project shades as it did before 2026-12-20, when a
     // face with no flag was flat: smooth to its marked edges, no angle, its unflagged neighbours
     // not blended in (MeshFile.FaceShading, MeshNormals.WithinAngle). Nothing authored smooth
-    // changes look.
+    // changes look. Island normals light a plane in one tone and are newer: its faces are left out
+    // (MeshIslandNormalsTests).
     [Fact]
     public void SmoothTrueFacesShadeAsBefore()
     {
@@ -400,40 +401,61 @@ public class MeshImportIdentityTests(ITestOutputHelper output)
             MeshFile mesh;
             try { mesh = MeshFile.LoadResolved(file); }
             catch (Exception) { continue; }
-            var faceVertices = new List<int[]>();
-            var marked = new List<bool>();
-            var drawn = new List<bool>();
-            foreach (var g in mesh.Groups)
-                foreach (var f in g.Faces)
-                {
-                    faceVertices.Add(f.Vertices);
-                    marked.Add((f.Smooth ?? g.Smooth) == true);
-                    drawn.Add(g.Drawn);
-                }
-            if (!marked.Contains(true)) continue;
-            checkedMeshes++;
-            var now = MeshImporter.ExportCornerNormals(mesh);
-            var faceStart = new int[faceVertices.Count + 1];
-            for (var i = 0; i < faceVertices.Count; i++) faceStart[i + 1] = faceStart[i] + faceVertices[i].Length;
-            var span = CollectionsMarshal.AsSpan(mesh.Vertices);
-            MeshNormals.FaceNormals(span, faceVertices, out var usable, out var normals);
-            for (var f = 0; f < drawn.Count; f++) if (!drawn[f]) usable[f] = false;
-            if (mesh.Kit is { } kit)
-                foreach (var f in kit.CoveredFaces)
-                    if ((uint)f < (uint)usable.Length) usable[f] = false;
-            // Before: only the smooth=#true faces smooth, no angle.
-            var before = new Vector3[faceStart[^1]];
-            MeshNormals.CornerNormals(span, faceVertices, marked, MeshNormals.SharpSet(mesh.SharpEdges), usable, normals, faceStart, before,
-                (mesh.SmoothAngle ?? mesh.ParentMesh?.SmoothAngle) is { } set ? marked.Select(_ => MeshNormals.MinDot(set)).ToArray() : default);
-            for (var f = 0; f < faceVertices.Count; f++)
-                if (marked[f] && usable[f])
-                    for (var k = 0; k < faceVertices[f].Length; k++)
-                    {
-                        var c = faceStart[f] + k;
-                        Assert.True(Vector3.Dot(now[c], before[c]) > 0.99999f, $"{file}: face {f} corner {k} {now[c]}, before {before[c]}");
-                    }
+            if (ShadesAsBefore(mesh, file)) checkedMeshes++;
         }
         Assert.True(checkedMeshes > 0 || FindProjectRoot() == null);
+    }
+
+    // False: no face of it is marked smooth.
+    private static bool ShadesAsBefore(MeshFile mesh, string file)
+    {
+        var faceVertices = new List<int[]>();
+        var marked = new List<bool>();
+        var drawn = new List<bool>();
+        foreach (var g in mesh.Groups)
+            foreach (var f in g.Faces)
+            {
+                faceVertices.Add(f.Vertices);
+                marked.Add((f.Smooth ?? g.Smooth) == true);
+                drawn.Add(g.Drawn);
+            }
+        if (!marked.Contains(true)) return false;
+        var planes = mesh.FaceIslands();
+        var now = MeshImporter.ExportCornerNormals(mesh);
+        var faceStart = new int[faceVertices.Count + 1];
+        for (var i = 0; i < faceVertices.Count; i++) faceStart[i + 1] = faceStart[i] + faceVertices[i].Length;
+        var span = CollectionsMarshal.AsSpan(mesh.Vertices);
+        MeshNormals.FaceNormals(span, faceVertices, out var usable, out var normals);
+        for (var f = 0; f < drawn.Count; f++) if (!drawn[f]) usable[f] = false;
+        if (mesh.Kit is { } kit)
+            foreach (var f in kit.CoveredFaces)
+                if ((uint)f < (uint)usable.Length) usable[f] = false;
+        // Before: only the smooth=#true faces smooth, no angle.
+        var before = new Vector3[faceStart[^1]];
+        MeshNormals.CornerNormals(span, faceVertices, marked, MeshNormals.SharpSet(mesh.SharpEdges), usable, normals, faceStart, before,
+            (mesh.SmoothAngle ?? mesh.ParentMesh?.SmoothAngle) is { } set ? marked.Select(_ => MeshNormals.MinDot(set)).ToArray() : default);
+        for (var f = 0; f < faceVertices.Count; f++)
+            if (marked[f] && usable[f] && !(planes?[f] > 0f))
+                for (var k = 0; k < faceVertices[f].Length; k++)
+                {
+                    var c = faceStart[f] + k;
+                    Assert.True(Vector3.Dot(now[c], before[c]) > 0.99999f, $"{file}: face {f} corner {k} {now[c]}, before {before[c]}");
+                }
+        return true;
+    }
+
+    // A plane lit in one tone does not, and isn't held to it; the faces beside it are.
+    [Fact]
+    public void PlanesNeedNotShadeAsBefore()
+    {
+        var mesh = RandomMesh(1);
+        foreach (var group in mesh.Groups) group.Smooth = true;
+        mesh.SmoothAngle = null;
+        Assert.True(ShadesAsBefore(mesh, "without planes"));
+        var before = MeshImporter.ExportCornerNormals(mesh);
+        mesh.Groups[^1].IslandNormals = 1f;
+        Assert.False(before.AsSpan().SequenceEqual(MeshImporter.ExportCornerNormals(mesh)));
+        Assert.True(ShadesAsBefore(mesh, "one group in planes"));
     }
 
     [Fact]
