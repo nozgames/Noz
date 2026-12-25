@@ -147,6 +147,9 @@ none of this is named in the answer.
   pictures, `Sheet.cs` puts them together. `Shots.cs`: pictures asked for one by one, on one sheet. `Choice.cs` names faces by words. `Difference.cs` says what changed.
 - `Cameras.cs` where the game sees its things from, and the state a mesh is in (`without`, `with`).
 - `Faults.cs` what is broken in a mesh, `Approved.cs` what is unlike the approved ones.
+- `Rig.cs` the call `rig`: where a rig breaks in motion, beside the approved ones. `Strain.cs` what a pose does to each triangle, against rest
+  and against those round it; `Breaks.cs` which poses are looked at, and what one sees of it; `Blame.cs` why, from the weights;
+  `Weights.cs` weights as colours, and an edit of them before and after in a pose.
 - `Steps.cs` what an edit can do, `Drafts.cs` what is not saved yet: under `.noz/art/drafts`, put together with what others wrote
   (`MeshMerge`) before it goes into the file.
 - `Brief.cs`, `Look.cs`, `Check.cs`, `Compare.cs`, `Edit.cs` (with save and import) the calls; `Calls.cs` lists them; a new one is an entry there, for the command line, MCP and the help at once.

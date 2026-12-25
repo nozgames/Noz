@@ -35,6 +35,9 @@ editor at any time: nothing of theirs is lost.
   `with=other_mesh`, `with=file` (your draft against what is saved)
 - is anything broken: `check zebra`, with pictures `picture=true`, only your own doing `since=HEAD`, all of a kind `check horse_*`;
   parts of one thing cover each other: `check cart with=horse,wheel`, and are seen together with `look cart horse together=true`
+- does its rig hold in motion: `rig zebra`: every clip measured, the worst poses looked at: pinched joints, wrung skin, faces that stretch too
+  far or unlike those round them, the largest first, with what is wrong in the weights and the step to try; what the approved ones do as
+  well is no fault. Only your own doing `since=HEAD`, only one clip `clip=run`, one bone's weights in colours `view=weights bone=LeftArm`
 - a state of it, as the game shows it: `check cart without=deck with=worn:torn_deck`, the same in `look`: a joint or prop hidden, another
   mesh's in its stead. Look at every state a player sees: what a plate covers is open only without it
 - as the game's camera sees it: that is what `check` goes by, where the game says its cameras; `camera=any` for every side, or
@@ -91,6 +94,7 @@ An edit takes also what is hidden inside: read what each step says it took, and 
     edit zebra do="extrude y>1.3 facing:up by=0.1" do="scale last by=0.7" do="colour last tone=+0.1"
     edit zebra do="move points near:0.2,1.5,0,0.05 by=0.01,0,0 soft=0.08 both=on"
     edit zebra do="cut all across=x at=0" do="mirror x>0 replace=on"          the right side from the left
+    edit zebra do="weights points near:0.2,1.4,0,0.06 smooth=3"               toward their neighbours; or mirror=on, from=lion
     edit zebra do="fill near:0.1,0.4,0.2,0.05"                                closes the hole these faces border
 
 **Planes.** A form of few faces reads as planes, one tone each; with `island_normals` each is lit as one. Say which faces are one plane, never which
@@ -99,6 +103,9 @@ lists what is in none yet by its patches of one colour, each as the words a step
 other by naming them again. After steps that cut or move a border: `plane all`.
 
     edit zebra do="plane bone:LeftUpLeg x>0.1 to=thigh_side tone=0.55 both=on" do="plane bone:LeftUpLeg facing:front to=thigh_front tone=0.7 both=on"
+
+Weights changed are shown before and after in the pose where it is seen most, in the colours of `rig`: grey is well, yellow at the limit, red
+at twice it. More yellow after than before: `undo=1`. A smoothing takes one place's fault to the next: `rig zebra since=file` after it.
 
 A `.mesh` made or changed by a script of your own is as good: write the file, then `look` and `check` it. It need not lie in the game's
 folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in the game when they are not beside it, and says so;
@@ -122,5 +129,6 @@ game: blends, turning and speed are not in it.
 2. Look at the picture yourself, whole and close, from the side and from below as well as from the front (`shots` has them on one sheet). What was sent back in this
    work before was seldom broken; it was seen from the front only, at rest, and not beside its neighbours.
 3. `look` it beside two or three that are approved.
-4. In a clip or two, when it has bones: necks, shoulders and hips open there and not at rest. A clip of its own: beside its neighbour.
+4. In a clip or two, when it has bones: necks, shoulders and hips open there and not at rest. `rig` finds the poses; look at its furthest
+   ones yourself, a number sees neither an arm in the ribs nor a leg through the shorts. A clip of its own: beside its neighbour.
 5. `compare` it with the version the user last saw. If they liked something there, it must still be so.

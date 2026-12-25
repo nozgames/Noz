@@ -19,6 +19,7 @@ public sealed class Difference
     public readonly List<string> Lines = [];
     public readonly bool[] Changed;                     // the later version's faces that are not as they were
     public bool Shape { get; private set; }             // whether any of that is the shape's (and not colour or shading alone)
+    public int Weighted { get; private set; }           // vertices whose weights are others
     public bool Any => Lines.Count > 0;
 
     public Difference(Model before, Model after) : this(before.Source, after.Source)
@@ -167,8 +168,8 @@ public sealed class Difference
         Names("clip", before.Clips.Select(c => c.Name), after.Clips.Select(c => c.Name));
         Names("prop", before.Props.Select(p => p.Name), after.Props.Select(p => p.Name));
         Names("socket", before.Sockets.Select(s => s.Name), after.Sockets.Select(s => s.Name));
-        var weighted = Enumerable.Range(0, match.Length).Count(v => match[v] >= 0 && !SameWeights(before.WeightsOf(match[v]), after.WeightsOf(v)));
-        if (weighted > 0) Lines.Add($"{weighted} vertices weighted anew");
+        Weighted = Enumerable.Range(0, match.Length).Count(v => match[v] >= 0 && !SameWeights(before.WeightsOf(match[v]), after.WeightsOf(v)));
+        if (Weighted > 0) Lines.Add($"{Weighted} vertices weighted anew");
     }
 
     // ---- reading a mesh ----

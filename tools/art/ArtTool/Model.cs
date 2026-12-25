@@ -86,6 +86,7 @@ public sealed class Model
     public static float Front;
 
     public bool Rigged => _rest != null;
+    public SkinnedMesh Skeleton => _rest ?? throw new ArtException($"`{Name}` has no bones");       // at rest, without its clips
     public IEnumerable<string> Clips => Source.Clips.Select(c => c.Name);
     public IEnumerable<string> Props => Source.PropBindings.Select(p => p.Name);
 

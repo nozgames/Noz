@@ -1,0 +1,109 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  A rig's weights seen: one bone's as colours on the mesh (rig view=weights), and what an edit of them does,
+//  before and after, in the pose of its clips that shows most of it: at rest nothing of it is to be seen.
+//
+
+using System.Numerics;
+using System.Text;
+
+namespace NoZ.Art;
+
+public static class Weights
+{
+    private static readonly (float At, Vector3 Ink)[] Inks = [(0f, new(0.1f, 0.12f, 0.35f)), (0.02f, new(0.1f, 0.2f, 0.75f)), (0.33f, new(0f, 0.75f, 0.7f)), (0.66f, new(0.95f, 0.85f, 0.1f)), (1f, new(0.95f, 0.1f, 0.05f))];
+
+    public static Answer Shown(Studio studio, Model model, Args args)
+    {
+        var mesh = model.Skeleton;
+        var names = mesh.JointNames.Select(n => n[(n.LastIndexOf(':') + 1)..]).ToArray();
+        var asked = args.Text("bone") is { Length: > 0 } b ? b[(b.LastIndexOf(':') + 1)..] : throw new ArtException($"view=weights needs bone=: {Look.Few([.. Heavy()], 40)}");
+        var bone = Array.FindIndex(names, n => n.Equals(asked, StringComparison.OrdinalIgnoreCase));
+        if (bone < 0) throw new ArtException($"`{model.Name}` has no bone `{asked}`: {Look.Few([.. Heavy()], 40)}");
+        var clips = args.List("clip");
+        if (clips.Length > 1 || clips.Length == 0 && args.Has("frame")) throw new ArtException("view=weights is at rest, or in one clip at one frame: clip=run frame=12");
+
+        var its = mesh.Vertices.Select(v => { var sum = 0f; for (var k = 0; k < 4; k++) if (v.GetJoint(k) == bone) sum += v.Weights[k]; return sum; }).ToArray();
+        var text = new StringBuilder();
+        // By places: the drawn mesh has a vertex more than once.
+        var skin = new Skin(mesh);
+        var on = Enumerable.Range(0, skin.Rest.Length).Where(p => its[skin.First[p]] > 0.005f).ToArray();
+        text.Append($"{model.Name}: {names[bone]} moves {on.Length} of {skin.Rest.Length} places, {on.Count(p => its[skin.First[p]] > 0.99f)} of them alone");
+        var others = new Dictionary<int, int>();
+        foreach (var p in on) for (var k = 0; k < 4; k++) if (mesh.Vertices[skin.First[p]] is var v && v.Weights[k] > 0.02f && v.GetJoint(k) != bone) others[v.GetJoint(k)] = others.GetValueOrDefault(v.GetJoint(k)) + 1;
+        if (others.Count > 0) text.Append($"; shares with {string.Join(", ", others.OrderByDescending(o => o.Value).Take(6).Select(o => $"{names[o.Key]} {o.Value}"))}");
+        text.Append("\nblue nothing, green a third, yellow two thirds, red all of it");
+
+        var frame = clips.Length > 0 ? args.Number("frame") ?? 0f : 0f;
+        var surfaces = model.Pose(clips.FirstOrDefault(), frame);
+        var indices = surfaces[0].Indices;
+        var coloured = Rig.Coloured(surfaces, i => Rig.Between(Inks, its[indices[i]]));
+        var height = Sheet.CellHeight([[1f, 1f, 1f]], Stage.HeightOf(args, 520));
+        var where = clips.Length > 0 ? FormattableString.Invariant($"{clips[0]} {frame:0}") : "at rest";
+        var rows = new[] { ("front34", -35f, 15f), ("front", 0f, 5f), ("left", 90f, 5f), ("right", -90f, 5f), ("back34", 145f, 15f), ("back", 180f, 5f) }
+            .Select(v => new Cell($"{v.Item1} {where}", new Shot { Surfaces = coloured, From = Rig.Whole(surfaces, new View("", v.Item2 + model.Yaw, v.Item3)), Width = height, Height = height })).Chunk(3).Select(r => r.ToList()).ToList();
+        var answer = new Answer { Text = text.ToString() };
+        if (!args.Has("picture") || args.Flag("picture")) studio.Sheet(answer, rows, $"{model.Name}_weights", args);
+        return answer;
+
+        IEnumerable<string> Heavy() => mesh.Vertices.SelectMany(v => Enumerable.Range(0, 4).Where(k => v.Weights[k] > 0.1f).Select(k => (int)v.GetJoint(k))).Distinct().Order().Select(j => names[j]);
+    }
+
+    // What another weighting does to it. null: it can't be shown in a pose, and why is said.
+    public static List<List<Cell>>? Changed(Model before, Model after, Args args, StringBuilder text)
+    {
+        var (old, now) = (new Skin(before.Skeleton), new Skin(after.Skeleton));
+        if (!old.Corners.SequenceEqual(now.Corners)) { text.Append("the shape changed as well: `rig` shows it in poses\n"); return null; }
+        var (most, at, failed) = (0f, default(Played), 0);
+        Take? shown = null;
+        var clips = before.Clips.ToArray();
+        foreach (var clip in clips)
+        {
+            Take take;
+            try { take = before.Take(clip); }
+            catch (ArtException) { failed++; continue; }
+            var best = new (float Much, int Frame)[Skin.Quarter.MaxDegreeOfParallelism];
+            var count = (take.Clip.FrameCount + 2) / 3;
+            Parallel.For(0, best.Length, Skin.Quarter, part =>
+            {
+                var joints = take.Mesh.JointCount;
+                var (pose, offsets, world, skin, a, b) = (new JointPose[joints], new JointPose[joints], new Matrix4x4[joints], new Matrix4x4[joints], new Vector3[old.Rest.Length], new Vector3[old.Rest.Length]);
+                for (var f = part; f < count; f += best.Length)
+                {
+                    take.Sample(f * 3 / take.Clip.SampleRate, pose, offsets);
+                    take.Mesh.ComputeSkin(pose, world, skin);
+                    old.Place(skin, a);
+                    now.Place(skin, b);
+                    var far = 0f;
+                    for (var i = 0; i < a.Length; i++) far += Vector3.Distance(a[i], b[i]);
+                    if (far > best[part].Much) best[part] = (far, f);
+                }
+            });
+            var (much, frame) = best.MaxBy(b => b.Much);
+            if (much <= most) continue;
+            (most, at, shown) = (much, new Played(clip, MathF.Round(frame * 3 / take.Clip.SampleRate * take.Fps, 2)), take);
+        }
+        if (failed > 0) text.Append($"NOT LOOKED AT: {failed} of {clips.Length} clips could not be played (`rig` says why)\n");
+        if (shown == null) { text.Append(clips.Length == 0 ? "NOT LOOKED AT in a pose: it has no clips\n" : failed < clips.Length ? "no clip shows a difference\n" : ""); return null; }
+
+        var (was, its) = (old.At(shown, at.Frame, out var from), now.At(shown, at.Frame, out var to));
+        var moved = Enumerable.Range(0, to.Length).Where(i => Vector3.Distance(from[i], to[i]) > 1e-4f).ToArray();
+        int[] faces = [.. now.Around(moved)];
+        text.Append(FormattableString.Invariant($"seen most in {at.Clip} frame {at.Frame:0.#}, up to {moved.Max(i => Vector3.Distance(from[i], to[i])) * 100f:0.#} cm: "));
+        // How much of what moved, with what is round it, is past a limit; the kind with the most of it gives the colours.
+        float Past(Skin skin, Vector3[] places, float[] heat) => faces.Where(t => heat[t] > 1f).Sum(t => skin.Area(places, t));
+        var kinds = Breaks.Kinds.Select(k => (Kind: k, Was: Breaks.Heat(old, was, k), Now: Breaks.Heat(now, its, k))).Select(k => (k.Kind, k.Was, k.Now, From: Past(old, from, k.Was) * 1e4f, To: Past(now, to, k.Now) * 1e4f)).OrderByDescending(k => MathF.Max(k.From, k.To)).ToArray();
+        var past = kinds.Where(k => MathF.Max(k.From, k.To) >= 0.5f).ToArray();
+        text.Append(past.Length == 0 ? "nothing there is past a limit, before or after" : string.Join(", ", past.Select(k => FormattableString.Invariant($"{k.Kind} past the limit on {k.From:0.#} -> {k.To:0.#} cm2")))).Append($"\n`rig {after.Name} since=file` says what it broke elsewhere\n");
+        var worst = kinds[0];
+
+        var (one, two) = (before.Pose(at.Clip, at.Frame), after.Pose(at.Clip, at.Frame));
+        var side = Breaks.Side(two, [.. faces]);
+        var middle = moved.Aggregate(Vector3.Zero, (sum, i) => sum + to[i]) / moved.Length;
+        var reach = MathF.Max(moved.Max(i => Vector3.Distance(to[i], middle)) * 1.2f, 0.07f * now.Height);
+        var height = Sheet.CellHeight([[1f, 1f, 1f], [1f, 1f, 1f]], Stage.HeightOf(args, 420));
+        var name = FormattableString.Invariant($"{at.Clip} {at.Frame:0}");
+        return [Rig.Cells(one, [.. worst.Was.Select(Rig.Heat)], side, middle, reach, height, $"before {name}", $"before: {worst.Kind}", "before"), Rig.Cells(two, [.. worst.Now.Select(Rig.Heat)], side, middle, reach, height, $"after {name}", $"after: {worst.Kind}", "after")];
+    }
+}

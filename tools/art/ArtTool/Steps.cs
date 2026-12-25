@@ -13,6 +13,7 @@
 //      plane <faces> to=name|none [gradient=] [tone=0.4|+0.1|mean]     its border sharp, inside it nothing, one colour
 //      plane <faces>              the borders of the planes these are in closed again
 //      set island_normals=1 | smooth_angle=30 | shading=own
+//      weights <what> smooth=n (toward their neighbours) | mirror=on (their twins') | from=mesh  [share=0..1]
 //
 //  <what> names faces as `close` does (Choice). With the word `points` its places (near:, box:, x>0.1)
 //  and vertices:3,7-9 pick vertices, each by its own place, not faces. `last` is what the step before left.
@@ -20,14 +21,18 @@
 //
 
 using System.Numerics;
+using MeshConvert.AutoRig;
 using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
 
-public sealed class Steps(MeshFile mesh, MeshPalette? palette)
+// bones: the skeleton it stands on where that is not its own (a variant's parent's). read: another mesh by its
+// name, for its weights.
+public sealed class Steps(MeshFile mesh, MeshPalette? palette, List<MeshBone>? bones = null, Func<string, Rigged>? read = null)
 {
     public MeshFile Mesh = mesh;
     public readonly List<string> Said = [];
+    private List<MeshBone> Bones => bones ?? Mesh.Bones;
     private int[] _last = [];
     private bool _renumbered;
     private int[] _took = [];
@@ -65,6 +70,7 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette)
         ["part"] = (["to", "both"], (s, w) => s.Part(w)),
         ["plane"] = (["to", "gradient", "tone", "both"], (s, w) => s.Plane(w)),
         ["add"] = (["gradient", "tone", "part"], (s, w) => s.Add(w)),
+        ["weights"] = (["smooth", "mirror", "from", "share", "both"], (s, w) => s.Weigh(w)),
         ["set"] = (["island_normals", "smooth_angle", "shading"], (s, w) => s.Set(w)),
     };
 
@@ -194,29 +200,31 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette)
     }
 
     // Each vertex's own twin at the other side of the middle, -1: none.
-    private int[] Twins()
+    private int[] Twins() => TwinsOf(Mesh);
+
+    public static int[] TwinsOf(MeshFile mesh)
     {
-        var middle = MeshMiddle.Of(Mesh.Vertices);
+        var middle = MeshMiddle.Of(mesh.Vertices);
         const float Near = 0.0006f;
         var cells = new Dictionary<(int, int, int), List<int>>();
         static int Cell(float x) => (int)MathF.Floor(x / (Near * 2f));
-        for (var v = 0; v < Mesh.Vertices.Count; v++)
+        for (var v = 0; v < mesh.Vertices.Count; v++)
         {
-            var p = Mesh.Vertices[v];
+            var p = mesh.Vertices[v];
             var key = (Cell(p.X), Cell(p.Y), Cell(p.Z));
             if (!cells.TryGetValue(key, out var list)) cells[key] = list = [];
             list.Add(v);
         }
-        var twins = new int[Mesh.Vertices.Count];
+        var twins = new int[mesh.Vertices.Count];
         for (var v = 0; v < twins.Length; v++)
         {
-            var p = Mesh.Vertices[v] with { X = 2f * middle - Mesh.Vertices[v].X };
+            var p = mesh.Vertices[v] with { X = 2f * middle - mesh.Vertices[v].X };
             twins[v] = -1;
             var nearest = Near;
             for (var i = 0; i < 27; i++)
                 if (cells.TryGetValue((Cell(p.X) + i % 3 - 1, Cell(p.Y) + i / 3 % 3 - 1, Cell(p.Z) + i / 9 - 1), out var list))
                     foreach (var other in list)
-                        if (Vector3.Distance(Mesh.Vertices[other], p) is var d && d <= nearest) (twins[v], nearest) = (other, d);
+                        if (Vector3.Distance(mesh.Vertices[other], p) is var d && d <= nearest) (twins[v], nearest) = (other, d);
         }
         return twins;
     }
@@ -649,7 +657,7 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette)
             if (!at.TryGetValue(Key(p), out there))
             {
                 there = edit.AddVertex(p);
-                if (edit.Weights(v) is { } weights) edit.SetWeights(there, [.. weights.Select(w => axis == 0 ? w with { Bone = OtherSide(w.Bone) } : w)]);
+                if (edit.Weights(v) is { } weights) edit.SetWeights(there, [.. weights.Select(w => axis == 0 ? w with { Bone = Blame.OtherSide(w.Bone, Bones) } : w)]);
                 at[Key(p)] = there;
             }
             return twin[v] = there;
@@ -672,13 +680,103 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette)
         "x" => 0, "y" => 1, "z" => 2, var other => throw new ArtException($"`{words.Text}`: across={other} is not x, y or z"),
     };
 
-    // LeftArm for RightArm, hand_l for hand_r, as far as the mesh has such a bone.
-    private string OtherSide(string bone)
+    // ---- weights ----
+
+    // What lies at one place is weighted alike. Nothing of the shape changes.
+    private void Weigh(Words words)
     {
-        foreach (var (a, b) in new[] { ("Left", "Right"), ("left", "right"), ("_L", "_R"), ("_l", "_r"), (".L", ".R"), (".l", ".r") })
-            foreach (var (from, to) in new[] { (a, b), (b, a) })
-                if (bone.Contains(from, StringComparison.Ordinal) && bone.Replace(from, to) is var other && Mesh.Bones.Exists(x => x.Name == other)) return other;
-        return bone;
+        var faces = Faces(words, out var vertices);
+        if (Bones.Count == 0) throw new ArtException($"`{words.Text}`: it has no bones");
+        var (smooth, from, mirror, share) = (words.Number("smooth"), words["from"], words.On("mirror"), Math.Clamp(words.Number("share") ?? 1f, 0f, 1f));
+        if ((smooth != null ? 1 : 0) + (from != null ? 1 : 0) + (mirror ? 1 : 0) != 1) throw new ArtException($"`{words.Text}`: weights needs one of smooth=3 (times), mirror=on or from=<mesh>");
+        if (smooth is < 1f or > 50f) throw new ArtException($"`{words.Text}`: smooth is 1 to 50 times");
+        var at = new List<List<int>>();
+        var place = Blame.Weld(Mesh, at);
+        var taken = vertices.Select(v => place[v]).Distinct().ToArray();
+        var changed = new Dictionary<int, MeshWeight[]?>();       // by place
+        int[] twins = mirror || words.On("both") ? Twins() : [];
+        var said = "";
+        if (smooth is { } times)
+        {
+            var near = Blame.Near(Mesh, place, at.Count);
+            var now = at.Select(p => MeshFile.MergeWeights(p.Select(Mesh.WeightsOf))).ToArray();
+            for (var n = 0; n < (int)times; n++)
+            {
+                var next = taken.Select(p => near[p].Count == 0 ? now[p] : MeshFile.LerpWeights(now[p], MeshFile.MergeWeights(near[p].Select(o => now[o]).Where(w => w != null)), now[p] == null ? 1f : 0.5f * share)).ToArray();
+                for (var i = 0; i < taken.Length; i++) now[taken[i]] = next[i];
+            }
+            foreach (var p in taken) changed[p] = now[p];
+            said = "smoothed";
+        }
+        else if (mirror)
+        {
+            var without = taken.Count(p => twins[at[p][0]] < 0);
+            if (without > 0) throw new ArtException($"`{words.Text}`: {without} of {Of(taken.Length, "vertices")} have no twin on the other side");
+            foreach (var p in taken)
+            {
+                var (own, there) = (Mesh.WeightsOf(at[p][0]), Turned(Mesh.WeightsOf(twins[at[p][0]])));
+                changed[p] = MeshFile.LerpWeights(own, there, place[twins[at[p][0]]] == p ? 0.5f : share);
+            }
+            said = "weighted as their twins on the other side";
+        }
+        else said = Copied(words, from!, taken, at, share, changed);
+
+        if (words.On("both"))
+        {
+            if (mirror) throw new ArtException($"`{words.Text}`: mirror takes from the other side, so not both");
+            var without = taken.Count(p => twins[at[p][0]] < 0);
+            if (without > 0) throw new ArtException($"`{words.Text}`: {without} vertices have no twin on the other side, so not both");
+            foreach (var p in taken)
+                if (changed.TryGetValue(p, out var its)) changed.TryAdd(place[twins[at[p][0]]], Turned(its));
+        }
+        Mesh = Mesh.WithWeights(changed.SelectMany(c => at[c.Key].Select(v => (v, c.Value))).ToDictionary(c => c.v, c => c.Value));
+        _last = Numbers(faces);
+        Said.Add($"{Of(changed.Count, "vertices")} {said}");
+    }
+
+    private MeshWeight[]? Turned(MeshWeight[]? weights) => weights == null ? null : [.. weights.Select(w => w with { Bone = Blame.OtherSide(w.Bone, Bones) })];
+
+    // As another mesh is weighted at that place of its body, laid onto this skeleton (MeshConvert's `copy`).
+    private string Copied(Words words, string from, int[] taken, List<List<int>> at, float share, Dictionary<int, MeshWeight[]?> changed)
+    {
+        if (read == null) throw new ArtException($"`{words.Text}`: from= is not for here");
+        var reference = read(from);
+        var list = Bones;
+        int Index(string? name) => list.FindIndex(b => b.Name == name);
+        var its = new CopyBones
+        {
+            Short = [.. list.Select(b => b.Name[(b.Name.LastIndexOf(':') + 1)..])], Head = [.. list.Select(b => b.Head)],
+            Tail = [.. list.Select(b => b.Head + Vector3.Transform(Vector3.UnitY * b.Length, MeshFile.BoneRestRotation(b)))],
+            Parent = [.. list.Select(b => Index(b.Parent))], Deform = [.. list.Select(b => b.Deform)],
+        };
+        var mesh = RigMesh.Build(Mesh.Vertices, Mesh.Faces.Select(f => f.Vertices));
+        var own = new float[mesh.P.Length][];
+        for (var v = 0; v < Mesh.Vertices.Count; v++)
+        {
+            if (own[mesh.Weld[v]] != null) continue;
+            var w = own[mesh.Weld[v]] = new float[list.Count];
+            foreach (var one in Mesh.WeightsOf(v) ?? []) if (Index(one.Bone) is >= 0 and var b) w[b] += one.Weight;
+        }
+        // Which part of the other one a place belongs to is told by all that is round it: its own weights may be the fault.
+        for (var n = 0; n < 8; n++)
+            own = [.. own.Select((w, v) => mesh.Adj[v].Count == 0 ? w : w.Select((x, b) => 0.5f * x + 0.5f * mesh.Adj[v].Average(o => own[o][b])).ToArray())];
+        var middle = Index(list.Find(b => ClipNames.Canonical(b.Name) == "hips")?.Name) is >= 0 and var hips ? list[hips].Head.X : (mesh.Min.X + mesh.Max.X) * 0.5f;
+        var field = WeightCopy.Transfer(reference, mesh, its, middle, "both", own);
+        var none = 0;
+        foreach (var p in taken)
+        {
+            var v = mesh.Weld[at[p][0]];
+            var much = field.Share[v] * share;
+            if (much < 0.02f) { none++; continue; }
+            // What hangs on bones the other one hasn't stays on them.
+            var his = new float[list.Count];
+            foreach (var one in Mesh.WeightsOf(at[p][0]) ?? []) if (Index(one.Bone) is >= 0 and var b) his[b] += one.Weight;
+            var kept = Enumerable.Range(0, list.Count).Where(b => !field.Mapped[b]).Sum(b => his[b]);
+            var there = Enumerable.Range(0, list.Count).Select(b => new MeshWeight(list[b].Name, field.Mapped[b] ? field.W[v][b] * MathF.Max(1f - kept, 0f) : his[b])).Where(w => w.Weight > 0f).ToArray();
+            changed[p] = MeshFile.LerpWeights(Mesh.WeightsOf(at[p][0]), there, much);
+        }
+        if (changed.Count == 0) throw new ArtException($"`{words.Text}`: {from} has nothing like it at that place");
+        return $"weighted as {from} is there{(none > 0 ? $", {none} left as they were: it has nothing like them there" : "")}";
     }
 
     private void Cut(Words words)

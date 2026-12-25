@@ -1,0 +1,249 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  rig: where a character breaks in the poses its clips really play (Breaks), beside what the approved ones do
+//  at that place, with why (Blame) and the step of `edit` to try. In colours: grey is well, yellow at the limit,
+//  red at twice, magenta past that.
+//
+//  Three verdicts, as in check: worse than on the approved ones; as they do it, which is no fault; and not known,
+//  where none are named. A clip that could not be played is said to be not looked at.
+//
+
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Text;
+
+namespace NoZ.Art;
+
+public static class Rig
+{
+    public static readonly Call Call = new("rig",
+        "Where a rigged mesh breaks in the poses its clips really play: every clip is measured, the worst poses are looked at. Pinched joints, skin wrung about a bone, faces stretched or squashed too far, and faces that stretch or turn unlike those round them. The largest on the screen first, at most ten lines, each with clip, frame, joint, place, the same place on the approved ones (what they do as well is no fault), what is wrong in the weights there, and the step of `edit` to try. With a sheet: the furthest poses, then each place whole and close, in colours (yellow at the limit, red at twice it) and as it is. `since=HEAD` tells only what your own change broke; `view=weights bone=LeftArm` shows one bone's weights as colours. The numbers don't see everything: look at the furthest poses too.",
+        [
+            new("mesh", ParamKind.Text, "the rigged mesh, by name or file; name@revision as git has it", Main: true, Needed: true),
+            new("clip", ParamKind.List, "only in these of its clips (default: all of them)"),
+            new("since", ParamKind.Text, "only what a git revision (HEAD) didn't have yet, or `file`: what your draft broke; both in today's clips"),
+            new("beside", ParamKind.List, "the approved ones to hold it against, by name or kind (default: its kind's in art.cfg [approved])"),
+            Cameras.Param,
+            new("view", ParamKind.Text, "`weights`: how much each place hangs on one bone, blue nothing, red all of it"),
+            new("bone", ParamKind.Text, "with view=weights: which bone"),
+            new("frame", ParamKind.Number, "with view=weights and one clip: in that frame of it (default: at rest)"),
+            new("all", ParamKind.Flag, "also specks, and cloth that stretches evenly by less than 4 times"),
+            new("picture", ParamKind.Flag, "false: words only"),
+            new("light", ParamKind.Text, "a level whose light the picture is in, as in `look`"),
+            new("size", ParamKind.Number, "a cell's height in pixels"),
+            new("out", ParamKind.Text, "the .png to write"), Studio.Parent,
+        ], Run);
+
+    private const int Told = 10, Beside = 3;
+    private const float Alike = 1.25f, AsLarge = 1.5f, AndSo = 4.5e-4f;       // so much past an approved one's is still as it does it (15 cm2 more, on a person)
+    private const float EvenMost = 4f;
+    private const float LeastPixels = 6f, Least = 3e-4f;     // on the game's screen; without a camera of its height squared: 10 cm2 on a person
+
+    private static readonly ConditionalWeakTable<Model, Dictionary<string, Breaks>> Known = [];
+
+    public static Answer Run(Studio studio, Args args)
+    {
+        var model = studio.Model(args.Text("mesh")!, args.From, args);
+        if (!model.Rigged) throw new ArtException($"`{model.Name}` has no bones, so nothing to break");
+        if (args.Text("view") is { Length: > 0 } view)
+            return view.Equals("weights", StringComparison.OrdinalIgnoreCase) ? Weights.Shown(studio, model, args) : throw new ArtException($"rig has no view `{view}`, only weights");
+        if (args.Has("bone") || args.Has("frame")) throw new ArtException("bone= and frame= are for view=weights; clip= takes whole clips");
+        foreach (var clip in args.List("clip")) if (model.Listed(clip) == null) model.Take(clip);        // says which there are
+
+        var breaks = Of(studio, model, args.List("clip"), args);
+        var text = new StringBuilder();
+        if (breaks.Looked == 0)
+        {
+            text.Append($"{model.Name}: NOT LOOKED AT: {(breaks.Failed.Count > 0 ? "none of its clips could be played" : "it has no clips, so nobody knows its poses (parent=, or clips in its file)")}\n");
+            Missed(text, breaks);
+            return new Answer { Text = text.ToString().TrimEnd(), Failed = true };
+        }
+
+        // One only just out of proportion is seen when it is large.
+        static float Weight(Break f) => f.What == Breaks.Odd ? MathF.Min(f.Much - 1f, 1f) : 1f;
+        // Cloth that is drawn out evenly, with all that is round it, shows little of it.
+        bool Even(Break f) => f.What == Breaks.Stretched && f.Much < EvenMost && !breaks.Found.Exists(o => o.What == Breaks.Odd && o.Much >= 1.3f && o.Faces.Count(f.Faces.Contains) * 10 >= f.Faces.Length);
+        var found = breaks.Found.Where(f => args.Flag("all") || !Even(f) && (f.Share > 0f ? f.Pixels * MathF.Sqrt(Weight(f)) >= LeastPixels : f.Area * Weight(f) >= Least * Squared(breaks))).ToList();
+        var small = breaks.Found.Count - found.Count;
+        var before = 0;
+        if (args.Text("since") is { Length: > 0 } since)
+        {
+            var older = studio.At(model.File, since);
+            if (!older.Rigged) throw new ArtException($"{model.Name} had no bones at {since}, so there is nothing to hold it against: leave since= away");
+            // In the same poses, so that nothing is new only because nobody looked; both in today's clips: what a clip's change does is for `compare`.
+            var clips = args.List("clip") is { Length: > 0 } only ? only : [.. model.Clips];
+            var old = new Breaks(older, clips, Cameras.For(older, Cameras.Of(studio.Game, args)), found.Select(f => f.In), c => older.Take(model.Read(model.Listed(c)!)));
+            Missed(text, old, $" at {since}");
+            var count = found.Count;
+            found.RemoveAll(f => old.Found.Exists(o => o.What == f.What && Vector3.Distance(o.Rest, f.Rest) < 0.08f * breaks.Skin.Height && AsBad(o, f, 1.1f) && f.Area <= o.Area * 1.3f));
+            before = count - found.Count;
+        }
+
+        // What the approved ones do as well, half of them at least: one may have a fault of its own there.
+        var beside = new List<(string Name, Breaks Breaks)>();
+        var named = found.Count > 0 ? Approved.For(studio, model.File, args.List("beside")) : [];
+        foreach (var name in named)
+        {
+            if (beside.Count == Beside) break;
+            try { if (studio.Model(name, args.From) is { Rigged: true } other && Of(studio, other, [], args) is { Looked: > 0 } its) beside.Add((name, its)); }
+            catch (ArtException e) { text.Append($"NOT HELD AGAINST {name}: {e.Message}\n"); }
+        }
+        // One's own change is told whoever else has the like, with their numbers beside it.
+        bool Does(Breaks other, Break f) => other.Found.Exists(o => Same(o, other, f, breaks) && AsBad(o, f, Alike) && f.Area / Squared(breaks) <= MathF.Max(o.Area / Squared(other) * AsLarge, o.Area / Squared(other) + AndSo));
+        var alike = beside.Count == 0 || args.Has("since") ? 0 : found.RemoveAll(f => beside.Count(b => Does(b.Breaks, f)) * 2 >= beside.Count);
+
+        // One place, whatever is wrong there.
+        var told = new List<(Break Break, List<Break> Also)>();
+        foreach (var f in found)
+        {
+            var same = told.Find(t => f.Faces.Count(t.Break.Faces.Contains) * 2 >= f.Faces.Length);
+            if (same.Break != null) same.Also.Add(f); else told.Add((f, []));
+        }
+        // What is too small to be told by itself says more of a place that is told.
+        foreach (var f in breaks.Found.Where(f => !args.Has("since") && !told.Exists(t => t.Break == f || t.Also.Contains(f))))
+            told.Find(t => f.In == t.Break.In && f.Faces.Count(t.Break.Faces.Contains) * 2 >= f.Faces.Length).Also?.Add(f);
+
+        var where = FormattableString.Invariant($"{breaks.Frames:n0} frames of {breaks.Clips} clip{(breaks.Clips == 1 ? "" : "s")} measured, {breaks.Looked} poses looked at");
+        var places = told.Count == 1 ? "1 place" : $"{told.Count} places";
+        text.Insert(0, $"{model.Name}: " + (told.Count == 0 ? "nothing past the limits" : $"past the limits in {places}")
+            + (args.Has("since") ? $" that wasn't at {args.Text("since")}{(before > 0 ? $" ({before} there already)" : "")}" : "")
+            + (alike > 0 ? $"{(told.Count == 0 ? " but" : ";")} {alike} more that {string.Join(", ", beside.Select(b => b.Name))} have too{(beside.Count > 1 ? " (half of them or more)" : "")}, no fault" : told.Count > 0 && beside.Count > 0 && !args.Has("since") ? $" and worse there than {string.Join(", ", beside.Select(b => b.Name))}" : "")
+            + $"; {where}{(small > 0 ? $"; {small} specks and even stretches left out (all=true)" : "")}\n");
+        Missed(text, breaks);
+        var blame = new Blame(model.Name, model.Source);
+        var (torn, uneven) = blame.Facts();
+        if (torn.Length > 0) text.Append($"broken: {blame.Vertices(torn)} lie on others and have not the same weights: the surface tears there\n");
+        if (uneven.Length > 0) text.Append($"the weights of {blame.Vertices(uneven)} are not 1 in sum; the importer evens them out\n");
+        for (var i = 0; i < Math.Min(Told, told.Count); i++) text.Append($"{i + 1}. {Line(breaks, blame, told[i].Break, told[i].Also, beside)}\n");
+        if (told.Count > Told) text.Append($"and {told.Count - Told} more, smaller\n");
+        if (told.Count > 0 && beside.Count == 0) text.Append("not known: whether the approved ones do the same, none are named for its kind (beside=, or art.cfg [approved]). Bends that every character has are among these: look at the pictures\n");
+
+        var answer = new Answer { Text = text.ToString().TrimEnd() };
+        if (!args.Has("picture") || args.Flag("picture")) studio.Sheet(answer, Rows(breaks, [.. told.Take(Told).Select(t => t.Break)], args), $"{model.Name}_rig", args);
+        return answer;
+    }
+
+    private static Breaks Of(Studio studio, Model model, string[] clips, Args args)
+    {
+        var known = Known.GetOrCreateValue(model);
+        var key = string.Join("|", args.List(Cameras.Param.Name)) + "||" + string.Join("|", clips) + "||" + string.Join("|", studio.Game.Art.GetKeys("camera").Select(k => studio.Game.Art.GetString("camera", k, "")));
+        return known.TryGetValue(key, out var its) ? its : known[key] = new Breaks(model, clips, Cameras.For(model, Cameras.Of(studio.Game, args)));
+    }
+
+    private static void Missed(StringBuilder text, Breaks breaks, string when = "")
+    {
+        if (breaks.Failed.Count > 0) text.Append($"NOT LOOKED AT{when}: {breaks.Failed.Count} clip{(breaks.Failed.Count > 1 ? "s" : "")}: {string.Join("; ", breaks.Failed.Take(3))}{(breaks.Failed.Count > 3 ? " ..." : "")}\n");
+    }
+
+    // ---- against another ----
+
+    private static float Squared(Breaks breaks) => breaks.Skin.Height * breaks.Skin.Height;
+    private static bool AsBad(Break old, Break now, float slack) => now.What == Breaks.Pinched ? now.Much * slack >= old.Much : now.Much <= old.Much * slack;
+
+    // The same joint, left or right.
+    private static bool Same(Break o, Breaks other, Break f, Breaks breaks) => o.What == f.What && Sideless(other, o) == Sideless(breaks, f);
+    private static string Sideless(Breaks breaks, Break f) => breaks.Skin.Canonical[f.Joint] is var name && name.StartsWith("left", StringComparison.Ordinal) ? name[4..] : name.StartsWith("right", StringComparison.Ordinal) ? name[5..] : name;
+
+    // ---- in words ----
+
+    public static string Much(string what, float much) => what switch
+    {
+        Breaks.Pinched => FormattableString.Invariant($"pinched to {much * 100f:0} % of its width"),
+        Breaks.Twisted => FormattableString.Invariant($"wrung, {much:0} degrees within its own thickness"),
+        Breaks.Stretched => FormattableString.Invariant($"stretched {much:0.#} times"),
+        Breaks.Squashed => FormattableString.Invariant($"squashed {much:0.#} times"),
+        _ => FormattableString.Invariant($"out of proportion to what is round it, {much:0.#} times the limit"),
+    };
+
+    private static string Line(Breaks breaks, Blame blame, Break f, List<Break> also, List<(string Name, Breaks Breaks)> beside)
+    {
+        var text = new StringBuilder(FormattableString.Invariant($"{f.Place} {Much(f.What, f.Much)}, {f.Area * 1e4f:0.#} cm2"));
+        if (f.Share > 0f) text.Append(FormattableString.Invariant($", {f.Pixels:0} px"));
+        text.Append(FormattableString.Invariant($", in {f.In.Clip} frame {f.In.Frame:0.#}")).Append(f.Clips.Count > 1 ? $" and {f.Clips.Count - 1} more clip{(f.Clips.Count > 2 ? "s" : "")}" : "");
+        foreach (var other in also.DistinctBy(a => a.What).Where(a => a.What != f.What)) text.Append($"; also {Much(other.What, other.Much)}");
+        if (beside.Count > 0)
+            text.Append("; there ").Append(string.Join(", ", beside.Select(b => $"{b.Name} " + (b.Breaks.Found.Where(o => Same(o, b.Breaks, f, breaks)).MaxBy(o => o.Area) is { } o ? FormattableString.Invariant($"{Number(o)} on {o.Area * 1e4f:0.#} cm2") : "nothing"))));
+        var (at, reach) = SourceOf(breaks.Model, f);
+        text.Append(FormattableString.Invariant($"; near:{at.X:0.###},{at.Y:0.###},{at.Z:0.###},{reach:0.##}"));
+        var (why, step) = blame.Of(f.Faces);
+        text.Append($"\n   {why}");
+        return step.Length > 0 ? text.Append($". To try: {step}").ToString() : text.ToString();
+    }
+
+    private static string Number(Break f) => f.What == Breaks.Pinched ? FormattableString.Invariant($"{f.Much * 100f:0} %") : f.What == Breaks.Twisted ? FormattableString.Invariant($"{f.Much:0} degrees") : FormattableString.Invariant($"{f.Much:0.#}");
+
+    // Its place in the file.
+    private static (Vector3 At, float Reach) SourceOf(Model model, Break f)
+    {
+        var (mesh, its) = (model.Whole.Mesh, f.Faces.ToHashSet());
+        Vector3[] middles = [.. mesh.Faces.Where((_, i) => its.Contains(i)).Select(face => Choice.Middle(mesh, face))];
+        var at = middles.Aggregate(Vector3.Zero, (a, b) => a + b) / middles.Length;
+        return (at, MathF.Max(middles.Max(m => Vector3.Distance(m, at)) + 0.005f, 0.03f));
+    }
+
+    // ---- the sheet ----
+
+    private static List<List<Cell>> Rows(Breaks breaks, Break[] told, Args args)
+    {
+        // An arm at its highest, a leg up and one back, from ahead and behind: what no number tells.
+        Played[] far = [.. new[] { "left arm up", "right leg up", "left leg back", "right arm ahead" }.Select(n => breaks.Furthest.Find(f => f.Name == n)).Where(f => f.Name != null).Select(f => f.At).Distinct().Take(3)];
+        var (across, lines) = (Math.Max(far.Length * 2, told.Length > 1 ? 6 : 3), (far.Length > 0 ? 1 : 0) + (told.Length + 1) / 2);
+        if (lines == 0) { far = [breaks.First]; (across, lines) = (3, 1); }
+        var height = Sheet.CellHeight([.. Enumerable.Range(0, lines).Select(_ => (IReadOnlyList<float>)[.. Enumerable.Repeat(1f, across)])], Stage.HeightOf(args, 420));
+        var rows = new List<List<Cell>>();
+        if (far.Length > 0) rows.Add([.. far.SelectMany(p =>
+        {
+            var surfaces = breaks.Model.Pose(p.Clip, p.Frame);
+            return new[] { -35f, 145f }.Select(yaw => new Cell(FormattableString.Invariant($"{p.Clip} {p.Frame:0}"), new Shot { Surfaces = surfaces, From = Whole(surfaces, new View("", yaw + breaks.Model.Yaw, 10f)), Width = height, Height = height }));
+        })]);
+        rows.AddRange(told.Select((f, i) => (Break: f, Number: i + 1)).Chunk(2).Select(pair => pair.SelectMany(p =>
+        {
+            var (f, surfaces) = (p.Break, breaks.Model.Pose(p.Break.In.Clip, p.Break.In.Frame));
+            var values = Breaks.Heat(breaks.Skin, breaks.Skin.At(breaks.TakeOf(f.In), f.In.Frame, out _), f.What);
+            return Cells(surfaces, [.. values.Select(Heat)], f.From, f.At, MathF.Max(MathF.Sqrt(f.Area) * 2f, 0.07f * breaks.Skin.Height), height, FormattableString.Invariant($"{p.Number} {f.In.Clip} {f.In.Frame:0}"), $"{p.Number} close", $"{p.Number} as it is");
+        }).ToList()));
+        return rows;
+    }
+
+    public static Viewpoint Whole(List<Surface> surfaces, View view)
+    {
+        var aspect = 1f;
+        return Viewpoint.Fit(Stage.PointsOf(surfaces), view, 0f, ref aspect);
+    }
+
+    // Whole and close in colours, a colour a triangle of its own, and close as it is.
+    public static List<Cell> Cells(List<Surface> surfaces, Vector4[] colours, Vector3 from, Vector3 at, float reach, int height, string whole, string close, string own)
+    {
+        const float Degrees = 180f / MathF.PI;
+        var hot = Coloured(surfaces, i => colours[i / 3]);
+        var far = Whole(surfaces, new View("", MathF.Atan2(from.X, from.Z) * Degrees, Math.Clamp(MathF.Asin(Math.Clamp(from.Y, -1f, 1f)) * Degrees, -89.5f, 89.5f)));
+        var zoom = MathF.Max(far.Distance * MathF.Tan(Viewpoint.FieldOfView * 0.5f) / reach, 1.6f);
+        Cell Of(string name, Viewpoint camera, List<Surface> what, float closer) => new(name, new Shot { Surfaces = what, From = camera, Width = height, Height = height, Zoom = closer });
+        return [Of(whole, far, hot, 1f), Of(close, far with { Target = at }, hot, zoom), Of(own, far with { Target = at }, surfaces, zoom)];
+    }
+
+    // Its own surface in colours, one for each corner of its triangles; what it holds white.
+    public static List<Surface> Coloured(List<Surface> surfaces, Func<int, Vector4> colour)
+    {
+        var s = surfaces[0];
+        var vertices = new MeshVertex3D[s.Indices.Length];
+        for (var i = 0; i < vertices.Length; i++)
+        {
+            ref readonly var v = ref s.Vertices[s.Indices[i]];
+            vertices[i] = new MeshVertex3D(v.Position, v.Normal, v.Tangent, default, colour(i));
+        }
+        return [s with { Vertices = vertices, Indices = [.. Enumerable.Range(0, vertices.Length).Select(i => (uint)i)], Texture = "" }, .. surfaces.Skip(1).Select(p => p with { Texture = "" })];
+    }
+
+    private static readonly (float At, Vector3 Ink)[] Hot = [(0.5f, new(0.45f, 0.47f, 0.5f)), (0.99f, new(0.75f, 0.7f, 0.35f)), (1f, new(1f, 0.8f, 0f)), (2f, new(0.95f, 0.1f, 0.05f)), (4f, new(1f, 0f, 0.8f))];
+
+    public static Vector4 Heat(float value) => Between(Hot, value);
+
+    public static Vector4 Between((float At, Vector3 Ink)[] steps, float value)
+    {
+        for (var i = 0; i < steps.Length; i++)
+            if (value <= steps[i].At) return new Vector4(i == 0 ? steps[0].Ink : Vector3.Lerp(steps[i - 1].Ink, steps[i].Ink, (value - steps[i - 1].At) / (steps[i].At - steps[i - 1].At)), 1f);
+        return new Vector4(steps[^1].Ink, 1f);
+    }
+}

@@ -1,0 +1,298 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  rig, view=weights and the weights step of an edit, on a made-up figure of tubes: sound it is clean, and a
+//  fault of each kind put into it is found, at its place, with its cause.
+//
+
+using System.Numerics;
+using System.Text;
+using System.Text.RegularExpressions;
+using NoZ.Art;
+using NoZ.Editor.Graphics3D;
+using Xunit;
+
+namespace ArtTool.Tests;
+
+public sealed class RigTests : IClassFixture<TestGame>
+{
+    private const int Sides = 12;
+    private const float Thick = 0.05f;
+
+    private readonly TestGame _game;
+
+    // The limbs, each a closed tube along its bones, weighted from one bone to the next over 8 cm to either side.
+    private static readonly (string[] Bones, float Radius)[] Limbs =
+    [
+        (["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head"], 0.1f), (["LeftArm", "LeftForeArm", "LeftHand"], Thick), (["RightArm", "RightForeArm", "RightHand"], Thick),
+        (["LeftUpLeg", "LeftLeg", "LeftFoot"], 0.04f), (["RightUpLeg", "RightLeg", "RightFoot"], 0.04f),
+    ];
+
+    private const string Clips = "    clip bend \"tube/bend.anim\"\n    clip wring \"tube/wring.anim\"\n";
+
+    // weigh: what a vertex hangs on in place of what is sound. own: faces that take vertices of their own, at the same places.
+    private static string Tubes(Func<Vector3, (string Bone, float Weight)[], (string Bone, float Weight)[]?>? weigh = null, Func<Vector3, bool>? own = null, string clips = Clips, float high = 0.025f)
+    {
+        var text = new StringBuilder("version 1\npalette paint\nbones {\n");
+        foreach (var (name, parent, head) in MotionTests.Bones) text.Append(FormattableString.Invariant($"    bone {name}{(parent == null ? "" : " parent=" + parent)} {{ head {head.X} {head.Y} {head.Z}; length 0.1 }}\n"));
+        text.Append("}\nclips {\n" + clips + "}\nvertices {\n");
+        var (faces, count) = (new StringBuilder("}\nfaces part=figure {\n"), 0);
+        foreach (var (bones, radius) in Limbs)
+        {
+            var heads = bones.Select(b => MotionTests.Bones.First(x => x.Name == b).Head).ToArray();
+            var way = Vector3.Normalize(heads[^1] - heads[0]);
+            var length = Vector3.Distance(heads[0], heads[^1]) + 0.1f;
+            var rows = (int)MathF.Round(length / high);
+            var first = count;
+            (string, float)[] Sound(float along)
+            {
+                var its = new Dictionary<string, float> { [bones[0]] = 1f };
+                for (var b = 1; b < bones.Length; b++)
+                {
+                    var over = MathF.Min(0.08f, 0.49f * Vector3.Distance(heads[b], heads[b - 1]));
+                    var share = Math.Clamp((along - Vector3.Distance(heads[b], heads[0]) + over) / (2f * over), 0f, 1f);
+                    if (share <= 0f) break;
+                    (its[bones[b - 1]], its[bones[b]]) = (1f - share, share);
+                }
+                return [.. its.Where(w => w.Value > 0.001f).Select(w => (w.Key, w.Value))];
+            }
+            Vector3 At(int row, int side) => heads[0] + way * (row * length / rows) + radius * new Vector3(MathF.Sin(side * MathF.Tau / Sides), 0f, MathF.Cos(side * MathF.Tau / Sides));
+            void Vertex(Vector3 p, float along)
+            {
+                var sound = Sound(along);
+                text.Append(FormattableString.Invariant($"    v {p.X:0.####} {p.Y:0.####} {p.Z:0.####} {{ {string.Join("; ", (weigh?.Invoke(p, sound) ?? sound).Select(w => FormattableString.Invariant($"w {w.Item1} {w.Item2:0.###}")))} }}\n"));
+                count++;
+            }
+            for (var row = 0; row <= rows; row++) for (var side = 0; side < Sides; side++) Vertex(At(row, side), row * length / rows);
+            for (var row = 0; row < rows; row++)
+                for (var side = 0; side < Sides; side++)
+                {
+                    int A(int r, int s) => first + r * Sides + s % Sides;
+                    int[] face = way.Y < 0f ? [A(row, side), A(row + 1, side), A(row + 1, side + 1), A(row, side + 1)] : [A(row, side), A(row, side + 1), A(row + 1, side + 1), A(row + 1, side)];
+                    faces.Append($"    f {string.Join(' ', face)} gradient=green\n");
+                }
+            var top = Enumerable.Range(0, Sides).Select(s => first + s);
+            var end = Enumerable.Range(0, Sides).Select(s => first + rows * Sides + s);
+            faces.Append($"    f {string.Join(' ', way.Y < 0f ? top : top.Reverse())} gradient=red\n    f {string.Join(' ', way.Y < 0f ? end.Reverse() : end)} gradient=red\n");
+        }
+        var mesh = text.ToString() + faces + "}\n";
+        if (own == null) return mesh;
+        // Faces at the place get vertices of their own, which hang wholly on the bone above.
+        var read = MeshFile.Parse(mesh, "tube.mesh");
+        var (positions, weights, all) = (read.Vertices.ToList(), read.Weights.ToList(), new List<MeshFace>());
+        foreach (var face in read.Faces)
+        {
+            if (!own(Choice.Middle(read, face))) { all.Add(face); continue; }
+            var corners = new int[face.Vertices.Length];
+            for (var i = 0; i < corners.Length; i++) { corners[i] = positions.Count; positions.Add(read.Vertices[face.Vertices[i]]); weights.Add([new MeshWeight("LeftArm", 1f)]); }
+            all.Add(new MeshFace { Vertices = corners, Gradient = face.Gradient, Tone = face.Tone });
+        }
+        read.Vertices = positions;
+        read.Weights = weights;
+        return read.WithFaces(all).Write();
+    }
+
+    public RigTests(TestGame game)
+    {
+        _game = game;
+        if (File.Exists(Path.Combine(game.Root, "assets/tube.mesh"))) return;
+        game.Write("assets/tube.mesh", Tubes());
+        // An elbow and a knee bend, and the hand turns; and a forearm that is turned right round.
+        game.Write("assets/tube/bend.anim", MotionTests.Clip("fps=30 end=30", ("LeftForeArm", "r 0 0 0 0; r 15 -60 0 0; r 30 0 0 0"), ("RightForeArm", "r 0 0 0 0; r 15 -60 0 0; r 30 0 0 0"), ("LeftHand", "r 0 0 0 0; r 15 -30 0 0"), ("LeftLeg", "r 0 0 0 0; r 15 50 0 0"), ("RightArm", "r 0 0 0 0; r 30 0 0 -60")));
+        game.Write("assets/tube/wring.anim", MotionTests.Clip("fps=30 end=30", ("LeftForeArm", "r 0 0 0 0; r 15 0 85 0; r 30 0 170 0")));
+        game.Write("assets/tube/turn.anim", MotionTests.Clip("fps=30 end=30", ("LeftForeArm", "r 0 0 0 0; r 30 0 120 0")));
+        game.Git("add", ".");
+        game.Git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "tubes");
+    }
+
+    private string Rig(string mesh, params string[] words)
+    {
+        var answer = _game.Call("rig", [mesh, "picture=false", .. words]);
+        Assert.False(answer.Failed, answer.Text);
+        return answer.Text;
+    }
+
+    private static void Has(string expected, string text) => Assert.True(text.Contains(expected, StringComparison.Ordinal), $"`{expected}` is not in: {text}");
+    private static string First(string text) => text.Split('\n').First(l => l.StartsWith("1. ", StringComparison.Ordinal));
+    private static bool Forearm(Vector3 p) => p.X > 0.15f && MathF.Abs(p.Y - 1.075f) < 0.02f && p.Z > 0.02f;       // the front of its middle
+
+    [Fact]
+    public void A_sound_rig_is_clean()
+    {
+        var text = Rig("tube", "clip=bend");
+        Has("tube: nothing past the limits; ", text);
+        Has("of 1 clip measured", text);
+        Assert.DoesNotContain("NOT", text);
+    }
+
+    [Fact]
+    public void A_wrung_joint_is_pinched()
+    {
+        var text = Rig("tube", "clip=wring");
+        Has("LeftForeArm pinched to ", First(text));
+        Has("wring frame ", First(text));
+        Has("nothing stands out in its weights", text);
+        Has("not known: whether the approved ones do the same", text);
+    }
+
+    [Fact]
+    public void Skin_that_turns_too_fast_along_its_bone_is_wrung()
+    {
+        _game.Write("assets/rope.mesh", Tubes((p, _) => p.X > 0.15f && p.Y > 1f && Math.Clamp((1.22f - p.Y) / 0.04f, 0f, 1f) is var share ? [("LeftArm", 1f - share), ("LeftForeArm", share)] : null, clips: Clips + "    clip turn \"tube/turn.anim\"\n", high: 0.0125f));
+        Has("wrung, ", Rig("rope", "clip=turn"));
+        Assert.DoesNotContain("wrung", Rig("rope", "clip=bend", "all=true"));
+        _game.Write("assets/hose.mesh", Tubes(clips: "    clip turn \"tube/turn.anim\"\n", high: 0.0125f));
+        Assert.DoesNotContain("wrung", Rig("hose", "all=true"));
+    }
+
+    [Fact]
+    public void Places_on_a_bone_far_away_are_told_and_copied_back_from_the_other_side()
+    {
+        _game.Write("assets/far.mesh", Tubes((p, sound) => Forearm(p) ? [("LeftForeArm", 0.5f), ("RightHand", 0.5f)] : null));
+        var text = Rig("far", "clip=bend");
+        Assert.Matches("stretched [0-9.]+ times", text);
+        var cause = text.Split('\n').First(l => l.Contains("hang on RightHand (0.5)", StringComparison.Ordinal));
+        Has("LeftForeArm is ", cause);
+        var step = Regex.Match(cause, "do=\"(weights [^\"]* mirror=on)\"").Groups[1].Value;
+        Assert.NotEmpty(step);
+        var edited = _game.Call("edit", "far", "do=" + step, "picture=false");
+        Assert.False(edited.Failed, edited.Text);
+        Has("weighted as their twins", edited.Text);
+        Assert.Matches(@"seen most in bend frame [0-9.]+, up to [0-9.]+ cm: .*past the limit on [0-9.]+ -> 0 cm2", edited.Text);
+        Has("nothing past the limits", Rig("far", "clip=bend"));
+        // The draft is the better one: the file has faults the draft hasn't, and none the other way.
+        Has("nothing past the limits that wasn't at file", Rig("far", "clip=bend", "since=file"));
+        _game.Call("edit", "far", "undo=all", "picture=false");
+        Has("past the limits in", Rig("far", "clip=bend"));
+    }
+
+    [Fact]
+    public void One_unlike_its_neighbours_is_told_and_smoothed()
+    {
+        _game.Write("assets/jump.mesh", Tubes((p, sound) => p.X > 0.15f && MathF.Abs(p.Y - 1.275f) < 0.01f && p.Z > 0.045f ? [("LeftArm", 0.1f), ("LeftHand", 0.9f)] : null));
+        var text = Rig("jump", "clip=bend", "all=true");
+        Has("out of proportion to what is round it", text);
+        var cause = text.Split('\n').First(l => l.Contains("unlike its neighbours", StringComparison.Ordinal) || l.Contains("hangs on LeftHand", StringComparison.Ordinal));
+        Has("vertex ", cause);
+        var number = Regex.Match(cause, "vertex ([0-9]+)").Groups[1].Value;
+        Assert.False(_game.Call("edit", "jump", $"do=weights vertices:{number} smooth=6", "picture=false").Failed);
+        Assert.DoesNotContain("neighbours", Rig("jump", "clip=bend", "all=true"));
+    }
+
+    [Fact]
+    public void A_hard_border_is_told()
+    {
+        _game.Write("assets/hard.mesh", Tubes((p, _) => p.X > 0.15f ? [(p.Y > 1.2f ? "LeftArm" : p.Y > 0.95f ? "LeftForeArm" : "LeftHand", 1f)] : null));
+        var text = Rig("hard", "clip=bend");
+        Has("a border: LeftArm 1 beside LeftForeArm 1 within one edge", text.Replace("LeftForeArm 1 beside LeftArm 1", "LeftArm 1 beside LeftForeArm 1"));
+        Has("smooth=3", text);
+    }
+
+    [Fact]
+    public void A_seam_with_two_weightings_tears_and_weights_not_one_in_sum_are_told()
+    {
+        _game.Write("assets/torn.mesh", Tubes(own: Forearm));
+        var text = Rig("torn", "clip=bend");
+        Has("lie on others and have not the same weights: the surface tears there", text);
+        Assert.False(_game.Call("edit", "torn", "do=weights points near:0.2,1.075,0.04,0.06 smooth=1", "picture=false").Failed);
+        Assert.DoesNotContain("tears", Rig("torn", "clip=bend"));
+
+        _game.Write("assets/sum.mesh", Tubes((p, sound) => Forearm(p) ? [("LeftForeArm", 0.7f)] : null));
+        var uneven = Rig("sum", "clip=bend");
+        Has("nothing past the limits", uneven);
+        Has("are not 1 in sum", uneven);
+    }
+
+    [Fact]
+    public void What_an_approved_one_does_as_well_is_no_fault()
+    {
+        _game.Write("assets/twin.mesh", Tubes());
+        var text = Rig("tube", "clip=wring", "beside=twin");
+        Has("tube: nothing past the limits but ", text);
+        Has("more that twin have too, no fault", text);
+        // One that is worse than it is told, with both numbers.
+        _game.Write("assets/far2.mesh", Tubes((p, _) => Forearm(p) ? [("LeftForeArm", 0.5f), ("RightHand", 0.5f)] : null));
+        Has("; there twin nothing; near:", Rig("far2", "clip=bend", "beside=twin"));
+        Has("no mesh `nobody`", _game.Call("rig", "tube", "clip=wring", "beside=nobody").Text);
+    }
+
+    [Fact]
+    public void Since_tells_only_what_came_new()
+    {
+        var file = Path.Combine(_game.Root, "assets/tube.mesh");
+        var sound = File.ReadAllText(file);
+        Assert.Matches(@"nothing past the limits that wasn't at HEAD \([0-9]+ there already\)", Rig("tube", "since=HEAD"));
+        try
+        {
+            _game.Write("assets/tube.mesh", Tubes((p, _) => Forearm(p) ? [("LeftForeArm", 0.5f), ("RightHand", 0.5f)] : null));
+            var text = Rig("tube", "since=HEAD");
+            Has("hang on RightHand", text);
+            Assert.DoesNotContain("pinched", First(text));
+            // A clip that came since shows the older mesh as well: no fault of the mesh's change.
+            _game.Write("assets/tube.mesh", Tubes(clips: Clips + "    clip spun \"tube/spun.anim\"\n"));
+            _game.Write("assets/tube/spun.anim", MotionTests.Clip("fps=30 end=10", ("RightForeArm", "r 0 0 170 0; r 10 0 170 0")));
+            Has("pinched", Rig("tube", "clip=spun"));
+            Has("nothing past the limits that wasn't at HEAD (", Rig("tube", "since=HEAD"));
+        }
+        finally { File.WriteAllText(file, sound); }
+    }
+
+    [Fact]
+    public void What_was_not_looked_at_is_never_called_fine()
+    {
+        _game.Write("assets/still.mesh", Tubes(clips: ""));
+        var still = _game.Call("rig", "still");
+        Assert.True(still.Failed);
+        Has("still: NOT LOOKED AT: it has no clips", still.Text);
+        _game.Write("assets/lost.mesh", Tubes(clips: "    clip gone \"tube/gone.anim\"\n"));
+        Assert.True(_game.Call("rig", "lost").Failed);
+        _game.Write("assets/half.mesh", Tubes(clips: "    clip bend \"tube/bend.anim\"\n    clip gone \"tube/gone.anim\"\n"));
+        Has("NOT LOOKED AT: 1 clip: ", Rig("half"));
+        Assert.True(_game.Call("rig", "box").Failed);
+        Has("has no clip `nope`", _game.Call("rig", "tube", "clip=nope").Text);
+    }
+
+    [Fact]
+    public void Weights_are_copied_from_another_mesh()
+    {
+        _game.Write("assets/copy.mesh", Tubes((p, _) => Forearm(p) ? [("LeftHand", 1f)] : null));
+        var edited = _game.Call("edit", "copy", "do=weights points near:0.2,1.075,0.04,0.06 from=tube", "picture=false");
+        Assert.False(edited.Failed, edited.Text);
+        Has("weighted as tube is there", edited.Text);
+        Has("nothing past the limits", Rig("copy", "clip=bend"));
+        Has("needs one of smooth", _game.Call("edit", "copy", "do=weights all").Text);
+        Has("needs one of smooth", _game.Call("edit", "copy", "do=weights all smooth=2 mirror=on").Text);
+    }
+
+    [Fact]
+    public void Smooth_with_both_does_the_other_side_too()
+    {
+        MeshWeight[]? Of(string mesh, Vector3 near) { var m = _game.Studio.Model(mesh, _game.Root).Source; return m.WeightsOf(Enumerable.Range(0, m.Vertices.Count).MinBy(v => Vector3.Distance(m.Vertices[v], near))); }
+        _game.Write("assets/both.mesh", Tubes((p, _) => MathF.Abs(p.X) > 0.14f ? [(p.X > 0f ? "Left" : "Right") is var side && p.Y > 1.2f ? (side + "Arm", 1f) : (side + "ForeArm", 1f)] : null));
+        Assert.False(_game.Call("edit", "both", "do=weights points near:0.2,1.2,0,0.09 smooth=3 both=on", "picture=false").Failed);
+        var (left, right) = (Of("both", new(0.2f, 1.2f, 0.05f)), Of("both", new(-0.2f, 1.2f, 0.05f)));
+        Assert.Equal(2, left!.Length);
+        Assert.Equal(left.Select(w => (w.Bone.Replace("Left", "Right"), w.Weight)).Order(), right!.Select(w => (w.Bone, w.Weight)).Order());
+    }
+
+    [PictureFact]
+    public void The_pictures_show_the_place_in_colours()
+    {
+        _game.Write("assets/shown.mesh", Tubes((p, _) => Forearm(p) ? [("LeftForeArm", 0.5f), ("RightHand", 0.5f)] : null));
+        using var sheet = _game.Picture("rig", "shown", "clip=bend", "light=plain");
+        Assert.True(Hot(sheet) > 100, $"{Hot(sheet)} hot pixels");
+        using var weights = _game.Picture("rig", "tube", "view=weights", "bone=LeftForeArm", "light=plain");
+        Assert.True(Hot(weights) > 100);
+        Has("LeftForeArm moves ", _game.Call("rig", "tube", "view=weights", "bone=leftforearm", "picture=false").Text);
+        Has("no bone `Tail`", _game.Call("rig", "tube", "view=weights", "bone=Tail").Text);
+        using var edit = _game.Picture("edit", "shown", "do=weights points near:0.2,1.075,0.04,0.06 mirror=on", "light=plain");
+        Assert.True(edit.Height > edit.Width / 2);
+
+        static int Hot(SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Rgba32> image)
+        {
+            var hot = 0;
+            for (var y = 0; y < image.Height; y++) for (var x = 0; x < image.Width; x++) if (image[x, y] is var p && p.R > 120 && p.G < 60) hot++;
+            return hot;
+        }
+    }
+}
