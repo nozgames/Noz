@@ -97,7 +97,7 @@ public static class Flipbook
         {
             Surfaces = l.Moments[0].Surfaces, Points = l.Points, From = cameras[v][i], Width = Math.Clamp((int)(height * aspects[v]), 32, 2048), Height = height, Clay = args.Flag("clay"), Front = l.Yaw,
         }, true)).ToList()).ToList();
-        new Photographer(studio.Host, studio.Game).Take([.. rows.SelectMany(r => r).Select(c => c.Shot)], args.Text("light"));
+        studio.Take([.. rows.SelectMany(r => r).Select(c => c.Shot)], args.Text("light"));
         for (var i = 0; i < rows.Count; i++) foreach (var cell in rows[i]) Dots(cell.Shot, motions[i], shown[i]);
         studio.Sheet(answer, [.. rows.Chunk(together).Select(some => some.SelectMany(r => r).ToList())], file + "_film", args, width => Timeline.Draw(courses, width, words));
         answer.Text += "\n" + string.Join("\n", words);
@@ -152,7 +152,6 @@ public static class Flipbook
         var aspects = views.Select((_, v) => lanes.Select((l, i) => cameras[v][i].AspectOf(l.Points)).Max()).ToArray();
         var height = Math.Clamp((int)(args.Number("size") ?? (views.Length > 1 ? 420 : 620)), 120, 1000);
         var cells = Enumerable.Range(0, views.Length).SelectMany(v => Enumerable.Range(0, motions.Length).Select(i => (View: v, Lane: i, Wide: Math.Clamp((int)(height * aspects[v]), 80, 1600), Frames: new string[times[i].Length]))).ToArray();
-        var photographer = new Photographer(studio.Host, studio.Game);
         // A few at a time: every pose is a mesh of its own.
         foreach (var some in cells.SelectMany(c => c.Frames.Select((_, f) => (Cell: c, Frame: f))).GroupBy(p => (p.Cell.Lane, p.Frame)).Chunk(12))
         {
@@ -165,7 +164,7 @@ public static class Flipbook
                     Width = p.Cell.Wide, Height = height, Clay = args.Flag("clay"), Front = motions[p.Cell.Lane].Yaw,
                 }));
             }).ToArray();
-            photographer.Take([.. shots.Select(s => s.Shot)], args.Text("light"));
+            studio.Take([.. shots.Select(s => s.Shot)], args.Text("light"));
             foreach (var (cell, frame, shot) in shots)
             {
                 using var jpeg = new MemoryStream();

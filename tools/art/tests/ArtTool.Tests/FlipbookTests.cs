@@ -62,6 +62,23 @@ public sealed class FlipbookTests : IClassFixture<TestGame>
         Assert.Contains("a dot every 1/30 s", answer.Text);
     }
 
+    // In the program that stays a film is asked for on a thread that isn't the engine's: alone, and beside others.
+    [Fact]
+    public void The_program_that_stays_films_too()
+    {
+        string[][] calls = [["look", "juggler", "clip=wave,go", "film=true", "size=120"], ["compare", "juggler", "clip=wave", "with=go", "film=true", "size=120"], ["look", "juggler", "clip=go", "film=true", "size=120"]];
+        try
+        {
+            var alone = _game.Art(calls[0]);
+            Assert.True(alone.Code == 0, alone.Text);
+            Assert.Matches(@"film: .+?\.html", alone.Text);
+            var asked = calls.Select(c => Task.Factory.StartNew(() => _game.Art(c), TaskCreationOptions.LongRunning)).ToArray();
+            Assert.True(Task.WaitAll(asked, TimeSpan.FromMinutes(2)), "a film has no answer");
+            Assert.All(asked, a => { Assert.True(a.Result.Code == 0, a.Result.Text); Assert.Matches(@"film: .+?\.html", a.Result.Text); });
+        }
+        finally { _game.Art("stop"); }
+    }
+
     [Fact]
     public void Compare_films_two_versions_and_a_stretch_of_them()
     {

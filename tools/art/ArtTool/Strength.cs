@@ -96,7 +96,6 @@ public static class Strength
                 }
                 films.Add((effect, seen, shots));
             }
-        var photographer = new Photographer(studio.Host, studio.Game);
         var result = new List<Film>();
         foreach (var (effect, seen, shots) in films)
         {
@@ -106,7 +105,7 @@ public static class Strength
             {
                 var some = shots.GetRange(from, Math.Min(24, shots.Count - from));
                 Bare[] bares = [.. some.Select(s => s.Without).Distinct()];
-                photographer.Take([.. some.Select(s => s.Shot), .. bares.Where(b => b.Picture.Pixels.Length == 0).SelectMany(b => new[] { b.Picture, b.Owner }).OfType<Shot>()], level);
+                studio.Take([.. some.Select(s => s.Shot), .. bares.Where(b => b.Picture.Pixels.Length == 0).SelectMany(b => new[] { b.Picture, b.Owner }).OfType<Shot>()], level);
                 var first = from;
                 Parallel.For(0, some.Count, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i =>
                 {
