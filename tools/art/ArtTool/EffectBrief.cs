@@ -57,9 +57,9 @@ public static class EffectBrief
             }
         }
         var left = MostLines;
+        var cut = new List<string>();
         foreach (var key in new[] { "vfx" }.Concat(groups))
-            foreach (var section in art.GetString("brief", key, "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                left -= Brief.Words(game, section, text, left);
+            left -= Brief.Words(game, key, text, left, cut);
         if (style != null && left == MostLines && style.Lines.Where(l => l.StartsWith("## ", StringComparison.Ordinal)).Select(l => l[3..].Trim()).Where(h => !h.Contains("palette", StringComparison.OrdinalIgnoreCase) && !h.Contains("groups", StringComparison.OrdinalIgnoreCase)).ToArray() is { Length: > 0 } headings)
             text.Append($"Read in {style.File} too: {string.Join(", ", headings)}. (`[brief] vfx = {style.File}#{headings[0]}` in art.cfg puts a section here.)\n\n");
 
@@ -102,7 +102,7 @@ public static class EffectBrief
         text.Append(file != null ? $"\nThen: change {game.Short(file)}, " : from != null ? $"\nThen: start from a copy of {game.Short(game.Effect(from, args.From))}, " : "\nThen: write the .vfx3d, ");
         if (Setting.Own(art, name, "group") == null) text.Append($"give it a section in art.cfg (`[vfx <name>]`: {(style != null ? $"group = {(groups.Length > 0 ? groups[0] : "...")}, " : "")}owner, at, up), ");
         text.Append($"`look` it{(from != null ? $" with neighbour={from}" : "")}, `check` it, and show it.");
-        answer.Text = text.ToString();
+        answer.Text = Brief.CutOff(cut) + text;
         return answer;
     }
 

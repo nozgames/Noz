@@ -310,4 +310,24 @@ public sealed class BriefTests(TestGame game) : IClassFixture<TestGame>
         Assert.Single(Brief("boxes").Pictures);
         Assert.Contains("boxes", Brief("no_such").Text);
     }
+
+    [PictureFact]
+    public void A_heading_with_commas_is_found_and_what_was_cut_off_is_said_first()
+    {
+        game.Write("art.cfg", "[approved]\nboxes = box\n\n[brief]\nall = words.md#Size, colour, light, words.md#Else\nboxes = long.md\nvfx = long.md\n");
+        game.Write("words.md", "# Words\n\n## Size\n\nnot this\n\n## Size, colour, light\n\nAll three.\n\n## Else\n\nand this\n");
+        using var studio = new Studio(new Game(game.Root));
+        Answer Brief(string what) => Calls.Run(studio, "brief", Args.FromWords(Calls.Find("brief"), [what]), game.Root);
+        game.Write("long.md", "short\n");
+        var whole = Brief("boxes").Text;
+        foreach (var said in new[] { "All three.", "and this" }) Assert.Contains(said, whole);
+        foreach (var other in new[] { "not this", "no heading", "CUT OFF" }) Assert.DoesNotContain(other, whole);
+        game.Write("long.md", string.Join('\n', Enumerable.Range(1, 400).Select(i => i == 300 ? "## The far end" : $"line {i}")));
+        foreach (var what in new[] { "boxes", "effects" })
+        {
+            var cut = Brief(what).Text;
+            Assert.StartsWith("CUT OFF", cut);
+            Assert.Contains("to 400 are not (The far end)", cut);
+        }
+    }
 }

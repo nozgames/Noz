@@ -66,8 +66,8 @@ seconds = 240               it is ended when it takes longer
 match = pitch 64 distance 40 fov 34         shows is no fault to `check`, what is largest there comes first. Degrees down,
 follow = pitch 5..25 distance 7 fov 50      metres, degrees from top to bottom; `yaw -60..60`: from ahead only. `noz mesh holes` goes by them too
 
-[brief]                     what `brief` tells before a work begins: sections of the game's own texts
-all = docs/art.md#Rules
+[brief]                     what `brief` tells before a work begins: sections of the game's own texts,
+all = docs/art.md#Rules     commas between; a heading may have some in it. 150 lines in all, more is said to be cut off
 vfx = docs/effects.md#Words
 characters = docs/people.md#Look, docs/said.md
 

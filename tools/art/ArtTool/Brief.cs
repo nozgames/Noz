@@ -10,7 +10,8 @@
 //
 //      vfx = docs/effects.md#Words                     for effects (EffectBrief)
 //
-//  A section goes from its heading to the next of its level; without # the whole file.
+//  A section goes from its heading to the next of its level; without # the whole file. A heading may have commas
+//  in it: the longest that is there is meant. What was too long to be told whole is said at the top.
 //
 
 using System.Text;
@@ -54,9 +55,9 @@ public static class Brief
 
         // ---- the game's words ----
         var left = MostLines;
+        var cut = new List<string>();
         foreach (var key in new[] { "all", kind }.Where(k => k != null).Distinct())
-            foreach (var section in game.Art.GetString("brief", key!, "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                left -= Words(game, section, text, left);
+            left -= Words(game, key!, text, left, cut);
         if (left == MostLines) text.Append("The game's rules are not named: art.cfg, [brief], `all = docs/art.md#Rules` and a line a kind.\n\n");
 
         // ---- the approved ----
@@ -83,7 +84,7 @@ public static class Brief
         }
         text.Append($"\nThen: `edit`{(own == null ? " a copy of the nearest approved one" : "")}, `look` it beside {(names.Length > 0 ? string.Join(' ', names.Take(3)) : "its neighbours")}, `check` it, and show it.");
 
-        var answer = new Answer { Text = text.ToString() };
+        var answer = new Answer { Text = CutOff(cut) + text };
         Model[] shown = [.. approved.Take(MostShown), .. own != null ? new[] { own } : []];
         if (shown.Length == 0) return answer;
         var stage = new Stage
@@ -104,11 +105,40 @@ public static class Brief
         return Look.Few([.. all.Select(g => FormattableString.Invariant($"{g.Key} {(g.Share < 0.005f ? "<1" : $"{g.Share * 100f:0}")} %{(them.Length > 1 ? $" in {g.In}" : "")}"))], 24);
     }
 
-    // A section of a text file. Answers with how many lines it took.
-    public static int Words(Game game, string where, StringBuilder text, int most)
+    // What art.cfg names for a kind. Answers with how many lines it took.
+    public static int Words(Game game, string key, StringBuilder text, int most, List<string> cut)
+    {
+        var pieces = game.Art.GetString("brief", key, "").Split(',');
+        var took = 0;
+        for (var i = 0; i < pieces.Length;)
+        {
+            var many = pieces[i].Contains('#') ? pieces.Length - i : 1;
+            while (many > 1 && !HasHeading(game, string.Join(',', pieces[i..(i + many)]))) many--;
+            var where = string.Join(',', pieces[i..(i + many)]).Trim();
+            if (where.Length > 0) took += Section(game, where, text, most - took, cut);
+            i += many;
+        }
+        return took;
+    }
+
+    // Told first: who reads on takes what stands there for the whole.
+    public static string CutOff(List<string> cut) =>
+        cut.Count == 0 ? "" : $"CUT OFF, read the rest yourself: {string.Join("; ", cut)}. (art.cfg [brief] can name the sections that matter: `file.md#Heading`)\n\n";
+
+    private static bool HasHeading(Game game, string where)
     {
         var hash = where.IndexOf('#');
-        var name = hash < 0 ? where : where[..hash];
+        var path = Path.Combine(game.Root, where[..hash].Trim());
+        return File.Exists(path) && Heading(File.ReadAllLines(path), where[(hash + 1)..].Trim()) >= 0;
+    }
+
+    private static int Heading(string[] lines, string heading) =>
+        Array.FindIndex(lines, l => l.StartsWith('#') && l.TrimStart('#').Trim().Equals(heading, StringComparison.OrdinalIgnoreCase));
+
+    private static int Section(Game game, string where, StringBuilder text, int most, List<string> cut)
+    {
+        var hash = where.IndexOf('#');
+        var name = hash < 0 ? where : where[..hash].Trim();
         var path = Path.Combine(game.Root, name);
         if (!File.Exists(path)) { text.Append($"art.cfg [brief] names {name}, which is not there\n\n"); return 1; }
         var lines = File.ReadAllLines(path);
@@ -116,7 +146,7 @@ public static class Brief
         if (hash >= 0)
         {
             var heading = where[(hash + 1)..].Trim();
-            from = Array.FindIndex(lines, l => l.StartsWith('#') && l.TrimStart('#').Trim().Equals(heading, StringComparison.OrdinalIgnoreCase));
+            from = Heading(lines, heading);
             if (from < 0) { text.Append($"art.cfg [brief] names {where}, but {name} has no heading `{heading}`\n\n"); return 1; }
             var level = lines[from].TakeWhile(c => c == '#').Count();
             var next = Array.FindIndex(lines, from + 1, l => l.StartsWith('#') && l.TakeWhile(c => c == '#').Count() <= level);
@@ -125,7 +155,12 @@ public static class Brief
         while (to > from && lines[to - 1].Trim().Length == 0) to--;
         var shown = Math.Clamp(most, 0, to - from);
         for (var i = from; i < from + shown; i++) text.Append(lines[i]).Append('\n');
-        if (shown < to - from) text.Append($"... the rest is in {name}, from line {from + shown + 1}\n");
+        if (shown < to - from)
+        {
+            text.Append($"... the rest is in {name}, from line {from + shown + 1}\n");
+            var unseen = lines[(from + shown)..to].Where(l => l.StartsWith('#')).Select(l => l.TrimStart('#').Trim()).ToArray();
+            cut.Add($"{where}, {shown} of its {to - from} lines are here, lines {from + shown + 1} to {to} are not{(unseen.Length > 0 ? $" ({Look.Few(unseen, 8)})" : "")}");
+        }
         text.Append('\n');
         return shown;
     }
