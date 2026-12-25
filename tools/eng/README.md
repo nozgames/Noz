@@ -37,6 +37,7 @@ build output goes where the game's `Directory.Build.props` puts it: `artifacts/<
 | `game.cmd` | `game [-c Debug] <the game's arguments>`: imports if there are no assets, restores if needed, `dotnet run` |
 | `editor.cmd` | `editor [-c Debug] <the editor's>`: builds if needed and starts it on the project; `bake <level> --on mac` is the game's `eng/mac/mac.sh` |
 | `import.cmd` | `editor import` |
+| `cut-options.cmd` | what the two above take out of what was typed: `-c`, `--configuration`, `--on mac` and the first `--`. Behind that one nothing is theirs: `game -c Debug -- --a -c Release -- --b` hands on `--a -c Release -- --b` |
 | `restore-if-needed.ps1` | `<host.csproj> <configuration>`: restores when a project file, a package's version, the configuration or another build made it necessary |
 | `build-if-needed.ps1` | the same arguments: restores, then builds when anything the program is made of is newer; the program's path is in the stamp it leaves |
 | `build-paths.ps1` | to be dot-sourced by a game's own scripts: `Get-GameRoot`, `Get-GameEnv`, `Get-BuildDir`, `Get-References` |

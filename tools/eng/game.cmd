@@ -2,20 +2,28 @@
 rem A game, built and started from its working copy (dotnet run), with its root as the working directory whatever folder
 rem this is called from. The game's own game.cmd ends with this one, after it has set here=<its root, with the last \>;
 rem what is started is PROJECT in its eng\game.env (README.md).
-rem -c or --configuration selects Release (the default) or Debug; -- ends launcher options.
+rem -c or --configuration selects Release (the default) or Debug; the first -- ends launcher options.
 rem Everything else goes to the game; its exit code is this script's.
 setlocal DisableDelayedExpansion
 rem shift moves %0 too, so this file's folder is taken before the arguments are read.
 set "tools=%~dp0"
 set "configuration=Release"
-rem What goes on is cut out of %* as it was typed: cmd splits %1 and shift at = , and ; as at a space, so `--x a=6,b=3`
-rem would arrive as four words. No quotes round the set: the arguments may have their own.
-set gameArgs= %* & rem a space at both ends, for the cuts below
+rem What goes on is cut out of %* as it was typed (cut-options.cmd): cmd splits %1 and shift at = , and ; as at a space,
+rem so `--x a=6,b=3` would arrive as four words. No quotes round the set: the arguments may have their own.
+set typed= %* & rem a space at both ends, for its cuts
+set "cuts=0"
+set "quoted=0"
+set "split="
+set "on="
 :parse
 if "%~1"=="" goto run
 if /i "%~1"=="-c" goto configuration
 if /i "%~1"=="--configuration" goto configuration
 if "%~1"=="--" goto remaining
+set "word=.%~1"
+rem A -- inside quotes ends nothing: it is counted, for the cut to pass over it.
+:dashes
+if not "%word: -- =%"=="%word%" set /a quoted+=1 & set "word=.%word:* -- =%" & goto dashes
 shift
 goto parse
 :configuration
@@ -27,16 +35,15 @@ if /i "%~2"=="Debug" (
     echo Expected Debug or Release after -c or --configuration. 1>&2
     exit /b 2
 )
-set gameArgs=%gameArgs: --configuration Debug = %
-set gameArgs=%gameArgs: --configuration Release = %
-set gameArgs=%gameArgs: -c Debug = %
-set gameArgs=%gameArgs: -c Release = %
+set /a cuts+=1
 shift
 shift
 goto parse
 :remaining
-set gameArgs=%gameArgs: -- = %
+set "split=1"
 :run
+call "%tools%cut-options.cmd"
+if not %errorlevel%==0 exit /b 1
 set "game_PROJECT="
 for /f "usebackq eol=# tokens=1,* delims==" %%a in ("%here%eng\game.env") do set "game_%%a=%%b"
 if not defined game_PROJECT (
@@ -64,7 +71,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%tools%restore-if-needed.ps
 if not %errorlevel%==0 exit /b %errorlevel%
 rem --no-launch-profile: launchSettings.json is Visual Studio's; pushd gives the working directory.
 pushd "%here%"
-dotnet run --project "%here%%game_PROJECT%" -c %configuration% --no-restore --no-launch-profile -- %gameArgs%
+dotnet run --project "%here%%game_PROJECT%" -c %configuration% --no-restore --no-launch-profile -- %typed%
 set "code=%errorlevel%"
 popd
 exit /b %code%

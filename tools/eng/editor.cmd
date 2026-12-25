@@ -2,7 +2,7 @@
 rem The NoZ editor on a game's project (--project <its root>, so its editor.cfg, not the engine's), built and started
 rem from the game's working copy, whatever folder this is called from. The game's own editor.cmd ends with this one,
 rem after it has set here=<its root, with the last \> (README.md).
-rem -c or --configuration selects Release (the default) or Debug; -- ends launcher options.
+rem -c or --configuration selects Release (the default) or Debug; the first -- ends launcher options.
 rem `bake <level> --on mac` goes to the game's eng\mac\mac.sh, if it has one that bakes.
 rem Everything else goes to the editor; its exit code is this script's.
 setlocal DisableDelayedExpansion
@@ -11,16 +11,25 @@ set "tools=%~dp0"
 rem Without the trailing \ , which would escape the closing quote in the editor's argument.
 set "root=%here:~0,-1%"
 set "configuration=Release"
-rem What goes on is cut out of %* as it was typed: game.cmd says why.
-set editorArgs= %* & rem a space at both ends, for the cuts below
-set "command=%~1"
+rem What goes on is cut out of %* as it was typed (cut-options.cmd): game.cmd says why.
+set typed= %* & rem a space at both ends, for its cuts
+set "cuts=0"
+set "quoted=0"
+set "split="
+rem The editor's own command (import, bake): the first word that is no option of the launcher's.
+set "command="
 set "on="
 :parse
 if "%~1"=="" goto run
 if /i "%~1"=="-c" goto configuration
 if /i "%~1"=="--configuration" goto configuration
 if "%~1"=="--" goto remaining
+set "word=.%~1"
+rem A -- inside quotes ends nothing: it is counted, for the cut to pass over it.
+:dashes
+if not "%word: -- =%"=="%word%" set /a quoted+=1 & set "word=.%word:* -- =%" & goto dashes
 if /i "%command%"=="bake" if /i "%~1"=="--on" goto on
+if not defined command set "command=%~1"
 shift
 goto parse
 :configuration
@@ -32,10 +41,7 @@ if /i "%~2"=="Debug" (
     echo Expected Debug or Release after -c or --configuration. 1>&2
     exit /b 2
 )
-set editorArgs=%editorArgs: --configuration Debug = %
-set editorArgs=%editorArgs: --configuration Release = %
-set editorArgs=%editorArgs: -c Debug = %
-set editorArgs=%editorArgs: -c Release = %
+set /a cuts+=1
 shift
 shift
 goto parse
@@ -45,13 +51,15 @@ if /i not "%~2"=="mac" (
     exit /b 2
 )
 set "on=mac"
-set editorArgs=%editorArgs: --on mac = %
 shift
 shift
 goto parse
 :remaining
-set editorArgs=%editorArgs: -- = %
+set "split=1"
+if not defined command set "command=%~2"
 :run
+call "%tools%cut-options.cmd"
+if not %errorlevel%==0 exit /b 1
 if defined on goto mac
 set "game_NAME="
 for /f "usebackq eol=# tokens=1,* delims==" %%a in ("%here%eng\game.env") do set "game_%%a=%%b"
@@ -90,7 +98,7 @@ if not exist "%here%artifacts\assets\" (
     exit /b 1
 )
 :launch
-"%exe%" %editorArgs% --project "%root%"
+"%exe%" %typed% --project "%root%"
 set "code=%errorlevel%"
 popd
 exit /b %code%
@@ -109,7 +117,7 @@ if not defined bash (
     exit /b 1
 )
 pushd "%here%"
-"%bash%" eng/mac/mac.sh%editorArgs%
+"%bash%" eng/mac/mac.sh%typed%
 set "code=%errorlevel%"
 popd
 exit /b %code%
