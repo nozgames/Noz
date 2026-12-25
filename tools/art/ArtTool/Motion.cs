@@ -23,11 +23,12 @@ namespace NoZ.Art;
 
 public sealed class Motion : ISource
 {
-    private const float Touch = 0.012f, Lift = 0.12f, Patch = 0.25f;      // on the ground: of the height, of it a second, of the flat sole
+    private const float Touch = 0.012f, Lift = 0.12f, Patch = 0.25f, Swing = 0.35f;     // on the ground: of the height, of it a second, of the flat sole; a step: of the height a second
     private float Shortest => Taken ? 0.045f : 0.08f;   // seconds of a stand: a take has every frame, and one who runs fast stands four of them
     private static readonly Rgba32 LeftInk = new(0x5A, 0xB4, 0xFF), RightInk = new(0xFF, 0xA0, 0x3C), BodyInk = new(0xF4, 0xF4, 0xF4), HeadInk = new(0xF0, 0xE0, 0x50), OtherInk = new(0x80, 0xE0, 0xA0);
 
-    public sealed record Stand(float From, float To, float Slide);
+    // Drift: at each of its frames, how far it has gone since the first, over the ground.
+    public sealed record Stand(float From, float To, float Slide, Vector3[] Drift);
 
     public sealed class Foot(string name, int joint, int side)
     {
@@ -120,7 +121,8 @@ public sealed class Motion : ISource
     }
 
     // Where a loop's end is not its start: a joint that jumps there further than it goes anywhere in a frame.
-    public string? Seam
+    public string? Seam => Jump is var (joint, far) ? FormattableString.Invariant($"{Take.Mesh.JointNames[joint]} jumps {far * 100f:0.#} cm") : null;
+    public (int Joint, float Far)? Jump
     {
         get
         {
@@ -134,7 +136,7 @@ public sealed class Motion : ISource
                 var gap = Vector3.Distance(At[0][j] + gone, At[^1][j]);
                 if (gap > most && gap > 0.006f * Height && gap > jump) (worst, jump) = (j, gap);
             }
-            return worst < 0 ? null : FormattableString.Invariant($"{Take.Mesh.JointNames[worst]} jumps {jump * 100f:0.#} cm");
+            return worst < 0 ? null : (worst, jump);
         }
     }
 
@@ -232,22 +234,40 @@ public sealed class Motion : ISource
         var guessed = !Taken && speed < 0.02f * Height && Take.Clip.Loop && travel < 0.3f * Height && steady.Length() > 0.25f * Height;
         var belt = Taken ? Vector3.Zero : guessed ? steady : speed > 0.02f * Height && steady.Length() > 1e-4f ? Vector3.Normalize(steady) * speed : Vector3.Zero;
         var turn = Taken ? Matrix4x4.Identity : Round(paces, belt);
+        var hurried = new List<(Foot Foot, Stand Stand)>();
         for (var i = 0; i < Feet.Length; i++)
+        {
+            var passing = new List<Stand>();
             for (var f = 0; f < paces[i].Length; f++)
             {
                 if (!paces[i][f].On) continue;
-                var (from, net, slid) = (f, Vector3.Zero, 0f);
+                var (from, ways) = (f, new List<Vector3>());
                 for (; f < paces[i].Length && paces[i][f].On; f++)
                 {
                     // By the place of the sole that moves least: a foot that turns on its ball or rolls over its toes stands.
                     var least = paces[i][f].B - Vector3.Transform(paces[i][f].A, turn) - belt * Step;
                     for (var k = 0; k < soles[i][f].Length; k++)
                         if (Touches(f, soles[i][f][k], soles[i][f + 1][k]) && Flat(soles[i][f + 1][k]) - Vector3.Transform(Flat(soles[i][f][k]), turn) - belt * Step is var way && way.LengthSquared() < least.LengthSquared()) least = way;
-                    net += least;
-                    slid = MathF.Max(slid, net.Length());
+                    ways.Add(least);
                 }
-                if ((f - from) * Step >= Shortest) Feet[i].Stands.Add(new Stand(from * Step, f * Step, slid));
+                // A step that comes in or leaves low over the ground is none yet, nor one that passes so, short, between
+                // stands. A foot that never comes to rest slides.
+                bool Steps(Vector3 way) => way.Length() > Swing * Height * Step;
+                var (first, last) = (ways.FindIndex(w => !Steps(w)), ways.FindLastIndex(w => !Steps(w)));
+                var passes = first < 0 && ways.Count * Step < 0.35f;
+                // Nor is the little a take has of a stand cut to nothing.
+                if (first < 0 || Taken && (last + 1 - first) * Step < Shortest) (first, last) = (0, ways.Count - 1);
+                var drift = new Vector3[last + 2 - first];
+                for (var k = first; k <= last; k++) drift[k + 1 - first] = drift[k - first] + ways[k];
+                var slid = drift.Max(d => d.Length());
+                if ((last + 1 - first) * Step >= Shortest) (passes ? passing : Feet[i].Stands).Add(new Stand((from + first) * Step, (from + last + 1) * Step, slid, drift));
             }
+            if (Feet[i].Stands.Count == 0) Feet[i].Stands = passing;
+            else if (Taken) hurried.AddRange(passing.Select(p => (Feet[i], p)));
+        }
+        // In a take that is just how a foot goes that slides: a step only while he stands on another one.
+        foreach (var (foot, stand) in hurried.Where(h => !Feet.Any(o => o != h.Foot && o.Stands.Exists(s => s.From < h.Stand.To && s.To > h.Stand.From))).ToArray())
+            foot.Stands = [.. foot.Stands.Append(stand).OrderBy(s => s.From)];
         return (belt, guessed, uneven);
 
         bool Touches(int f, Vector3 p, Vector3 q) => p.Y - level[f] <= Touch * Height && q.Y - level[f + 1] <= Touch * Height && MathF.Abs(q.Y - p.Y) <= Lift * Height * Step;

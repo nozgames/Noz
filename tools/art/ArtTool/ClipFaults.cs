@@ -32,7 +32,8 @@ public static partial class ClipFaults
 {
     public const float Slide = 0.03f, Sink = 0.025f, Air = 0.03f;       // metres; more on one larger than a person
     private const float AirFor = 0.15f;                                 // seconds
-    private const float Jump = 0.06f, Turn = 30f, Before = 3.5f;             // a pop: of the height, degrees, times as far as in the frames round it
+    private const float Jump = 0.06f, Turn = 45f, TurnAll = 30f;        // a pop: of the height, degrees; when the whole body jumps
+    private const float Before = 3.5f, Alone = 4.5f;                    // ... and times as far as in the frames round it, as in the two round one joint
     private const float Reach = 0.06f;                                  // ... and what hangs on it goes this far, of the height
     private const float KneeBack = 15f, ElbowBack = 60f;                // degrees: an upper arm turns about itself, a thigh hardly
     private const float Person = 1.8f;
@@ -63,7 +64,7 @@ public static partial class ClipFaults
             if (Array.FindIndex(motion.At[f], p => !float.IsFinite(p.LengthSquared())) is >= 0 and var lost)
                 return [new ClipFault("number", $"{Joint(motion, lost)} is nowhere: not a number", f * motion.Step, f * motion.Step, Joint(motion, lost), 100f)];
         if (!FeetAreTheGames(game, motion)) Feet(game, motion, found);
-        if (motion.Seam is { } seam) found.Add(new ClipFault("seam", $"the loop does not close: {seam}", motion.Course.Length, motion.Course.Length, "", 2f));
+        if (motion.Seam is { } seam) found.Add(new ClipFault("seam", $"the loop does not close: {seam}", motion.Course.Length, motion.Course.Length, "", MathF.Max(motion.Jump!.Value.Far / (Jump * motion.Height), 1f)));
         Jerks(motion, found);
         Pops(motion, found);
         Shakes(motion, found);
@@ -72,10 +73,11 @@ public static partial class ClipFaults
     }
 
     // Of what is broken in it what wasn't in the clip it was made of, or not so far, and what was so before.
-    // back: the time of that one a time of it was; a jump at another moment is another jump.
-    public static (List<ClipFault> New, List<ClipFault> Before) Since(Game game, Motion motion, Motion before, Func<float, float> back)
+    // back: the time of that one a time of it was; a jump at another moment is another jump. mirrored: its left was right.
+    public static (List<ClipFault> New, List<ClipFault> Before) Since(Game game, Motion motion, Motion before, Func<float, float> back, bool mirrored = false)
     {
         var was = Find(game, before);
+        if (mirrored) was = [.. was.Select(w => w with { Joint = w.Joint switch { "L foot" => "R foot", "R foot" => "L foot", var joint => ClipWork.Other(joint) } })];
         var found = Find(game, motion).ToLookup(f => was.Exists(w => Same(f, w) && (f.Kind != "pop" || back(f.From) < w.To + 0.05f && back(f.To) > w.From - 0.05f)));
         return ([.. found[false]], [.. found[true]]);
     }
@@ -173,23 +175,38 @@ public static partial class ClipFaults
         var reach = new float[parents.Length];
         for (var j = parents.Length - 1; j >= 0; j--)
             for (var p = parents[j]; p >= 0; p = parents[p]) reach[p] = MathF.Max(reach[p], Vector3.Distance(motion.Rest[j], motion.Rest[p]));
+        // [joint][frame]: how far it turns and goes to come there.
+        var turned = new float[parents.Length][];
+        var gone = new float[parents.Length][];
+        for (var j = 0; j < parents.Length; j++)
+            (turned[j], gone[j]) = ([0f, .. Enumerable.Range(1, count - 1).Select(f => Between(poses[f - 1][j].Rotation, poses[f][j].Rotation))], [0f, .. Enumerable.Range(1, count - 1).Select(f => Vector3.Distance(poses[f - 1][j].Translation, poses[f][j].Translation))]);
+        static float At(float[] steps, int f) => f < 1 || f >= steps.Length ? 0f : steps[f];
+        // Another pose: most of what moves there does so much further than just before and after. A quick move is that
+        // of a few joints, the others go on.
+        var cut = new bool[count];
+        for (var f = 1; f < count; f++)
+        {
+            var moving = Enumerable.Range(0, parents.Length).Where(j => turned[j][f] > 3f).ToArray();
+            cut[f] = moving.Length >= parents.Length / 5 && moving.Count(j => turned[j][f] > Before * MathF.Max(At(turned[j], f - 1), At(turned[j], f + 1))) >= moving.Length * 2 / 3;
+        }
         var pops = new List<(int Joint, int Frame, bool Back, float Far, string Text)>();
         for (var j = 0; j < parents.Length; j++)
         {
-            var (turns, places) = (poses.Select(p => p[j].Rotation).ToArray(), poses.Select(p => p[j].Translation).ToArray());
-            Look(f => Between(turns[f - 1], turns[f]), (f, g) => Between(turns[f], turns[g]), MathF.Max(Turn, Reach * motion.Height / MathF.Max(reach[j], 1e-4f) * (180f / MathF.PI)), far => FormattableString.Invariant($"turns {far:0} degrees"));
-            Look(f => Vector3.Distance(places[f - 1], places[f]), (f, g) => Vector3.Distance(places[f], places[g]), Jump * motion.Height, far => FormattableString.Invariant($"jumps {far * 100f:0} cm"));
+            Look(turned[j], (f, g) => Between(poses[f][j].Rotation, poses[g][j].Rotation), f => MathF.Max(cut[f] ? TurnAll : Turn, Reach * motion.Height / MathF.Max(reach[j], 1e-4f) * (180f / MathF.PI)), far => FormattableString.Invariant($"turns {far:0} degrees"));
+            Look(gone[j], (f, g) => Vector3.Distance(poses[f][j].Translation, poses[g][j].Translation), _ => Jump * motion.Height, far => FormattableString.Invariant($"jumps {far * 100f:0} cm"));
 
-            void Look(Func<int, float> step, Func<int, int, float> between, float least, Func<float, string> text)
+            void Look(float[] steps, Func<int, int, float> between, Func<int, float> limit, Func<float, string> text)
             {
-                float Step(int f) => f < 1 || f >= count ? 0f : step(f);
                 for (var f = 1; f < count; f++)
                 {
-                    var far = Step(f);
-                    if (far < least) continue;
+                    var (far, least) = (steps[f], limit(f));
+                    // Further than it is tall: a thing put out of sight.
+                    if (far < least || gone[j][f] > motion.Height) continue;
+                    float Step(int g) => At(steps, g);
                     // There and back: the frames round it are alike and it isn't. A blow is as fast, but comes from somewhere and goes on.
                     var back = f + 1 < count && Step(f + 1) >= least * 0.7f && between(f - 1, f + 1) < 0.35f * far && MathF.Max(Step(f - 1), Step(f + 2)) < 0.5f * far;
                     if (!back && MathF.Max(Step(f - 1), Step(f + 1)) * Before > far) continue;
+                    if (!back && !cut[f] && MathF.Max(Step(f - 2), Step(f + 2)) * Alone > far) continue;
                     // The first and the last step the game blends over, unless it is a pose of another kind.
                     if (!back && (f == 1 || f == count - 1) && far < 2f * least) continue;
                     pops.Add((j, f, back, far / least, text(far)));

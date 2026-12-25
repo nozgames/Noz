@@ -139,10 +139,14 @@ writes it and lists a new one in the mesh, `undo=1` takes a call back.
     clip zebra:throw do="split raise=start..release follow=release..end"   by markers, seconds or frames
     clip zebra:throw do="length release=0.25s end=0.6s"                    a marker to its time, the rest goes smoothly along
     clip zebra:rise do="join idle over=0.2s"
+    clip zebra:throw do="marker release=1.6s contact=40; plant"
 
 - `loop` looks for the end that is most like the start and spreads what is left over the last part. *closed: ... was 40 cm off* is too much to
   hide: take the `cut` it names, or another start. `in_place` first when it travels
 - `layer` over a loop takes as many rounds of both as fit. A hard line at the waist: grade it, `from=Spine:0.3,Spine1:0.6,Spine2`
+- `plant`: a foot that stands stays there, one in the ground comes out of it, the leg bends for it. After `join`, `layer from=Hips` or a closed loop
+  when *slides* is among what was newly broken. In a `join` a foot that stands elsewhere afterwards steps there by itself
+- a clip that plays once, laid over a loop, makes the whole play once; `loop` after it makes it go round
 - a shorter or faster clip has the same keys; `mirror` changes the markers' names as well; `travel` and `in_place` turn into each other
 - keys the user set on the clip in the editor stay and move along with what is under them, also when they set another one before you save;
   the answer says which had to go

@@ -131,6 +131,61 @@ public sealed class ClipTests : IDisposable
         Assert.Contains("stay in their order", _game.Call("clip", "doll:wave", "do=length top=0.5s end=0.4s").Text);
     }
 
+    // The hips go aside over feet that should stand, and sink; and a wide stand to join.
+    private void Skates()
+    {
+        _game.Write("assets/doll.mesh", MotionTests.Figure(Listed + "    clip skate \"doll/skate.anim\"\n    clip wide \"doll/wide.anim\"\n"));
+        _game.Write("assets/doll/skate.anim", MotionTests.Clip("fps=30 end=30", ("Hips", "t 0 0 -0.03 0; t 30 0.12 -0.05 0"), ("Head", "r 0 0 0 0; r 30 20 0 0")));
+        _game.Write("assets/doll/wide.anim", MotionTests.Clip("fps=30 end=30", ("LeftUpLeg", "r 0 0 0 14"), ("LeftFoot", "r 0 0 0 -14"), ("Hips", "t 0 0 -0.01 0"), ("Head", "r 0 0 0 0; r 30 10 0 0")));
+    }
+
+    [Fact]
+    public void Planted_the_feet_stand_and_the_body_goes_on()
+    {
+        Skates();
+        Assert.Contains("slides 12 cm", _game.Call("check", "doll:skate", "through=false").Text);
+        Assert.Contains("nothing broken", Clip("doll:skate", "plant").Text);
+        var (was, now) = (new Motion(Doll("@file"), Doll("@file").Take("skate"), ""), new Motion(Doll(), Doll().Take("skate"), ""));
+        foreach (var foot in now.Feet)
+        {
+            Assert.True(foot.Low.Min() > -0.006f, $"{foot.Name} is {foot.Low.Min()} under the ground");
+            for (var f = 0; f < now.Count; f++) Assert.True(Vector3.Distance(Motion.Flat(foot.Middle[f]), Motion.Flat(foot.Middle[0])) < 0.01f, $"{foot.Name} at {f}");
+        }
+        for (var f = 0; f < now.Count; f++) Assert.True(Vector3.Distance(was.At[f][0], now.At[f][0]) < 0.001f);
+        Assert.Contains("the feet stand already", Clip("doll:skate", "plant").Text);
+    }
+
+    [Fact]
+    public void Across_a_join_a_foot_steps_where_it_would_slide()
+    {
+        Skates();
+        _game.Write("assets/doll/still.anim", MotionTests.Clip("fps=30 end=30", ("Head", "r 0 0 0 0; r 30 20 0 0")));
+        var answer = Clip("doll:stepped", "join wide over=0.3s", "from=assets/doll/still.anim");
+        Assert.Contains("the L foot steps", answer.Text);
+        Assert.Contains("nothing broken", answer.Text);
+        var take = Clips.Find(_game.Studio, Doll(), "stepped", _game.Root, out _);
+        var left = new Motion(Doll(), take, "").Feet.Single(f => f.Side > 0);
+        Assert.InRange(left.Low[21..30].Max(), 0.02f, 0.08f);
+    }
+
+    [Fact]
+    public void A_fault_is_the_same_one_on_the_other_side()
+    {
+        _game.Write("assets/doll/lame.anim", MotionTests.Clip("fps=30 end=30", ("LeftUpLeg", "t 0 0 0 0; t 30 0.12 0 0")));
+        Assert.Contains("was so before: the right foot slides 12 cm", Clip("doll:lame", "mirror", "from=assets/doll/lame.anim").Text);
+    }
+
+    [Fact]
+    public void Markers_are_set_moved_and_taken_away()
+    {
+        Assert.Contains("markers: hit at frame 12, top at frame 18", Clip("doll:wave", "marker hit=0.4s top=18 right_hand=off").Text);
+        Assert.Equal([("hit", 12f), ("top", 18f)], Doll().Take("wave").File.Markers.Select(m => (m.Name, m.Frame)));
+        Clip("doll:wave", "cut hit..end");
+        Assert.Equal(18f, Doll().Take("wave").File.EndFrame);
+        Assert.Contains("no marker `hot`", _game.Call("clip", "doll:wave", "do=marker hot=off").Text);
+        Assert.Contains("the frames 0 to 18", _game.Call("clip", "doll:wave", "do=marker hit=40").Text);
+    }
+
     [Fact]
     public void Mirrored_the_users_keys_are_on_the_other_side_and_twice_is_nothing()
     {
@@ -173,6 +228,13 @@ public sealed class ClipTests : IDisposable
         Assert.True(Quaternion.Dot(Local(take, "Spine", 10).Rotation, Local(bow, "Spine", 10).Rotation) > 0.99999f);
         Assert.True(Quaternion.Dot(Local(take, "RightArm", 14).Rotation, Local(wave, "RightArm", 14).Rotation) > 0.99999f);
         Assert.True(Quaternion.Dot(Local(take, "LeftUpLeg", 14).Rotation, Local(bow, "LeftUpLeg", 14).Rotation) > 0.99999f);
+        // The one plays once, so both do, to its end, and the legs stay as they are in the clip they come from.
+        Assert.Contains("which plays once, so this does: 1.00 s", answer.Text);
+        for (var f = 0; f <= 30; f++)
+        {
+            var (made, legs) = (new Motion(model, take, "").At[f], new Motion(model, bow, "").At[f % 20]);
+            foreach (var joint in new[] { "Hips", "LeftFoot", "RightFoot" }) Assert.True(Vector3.Distance(made[take.Mesh.FindJoint(joint)], legs[take.Mesh.FindJoint(joint)]) < 0.001f, $"{joint} at {f}");
+        }
         Assert.Contains("no bone `Tail`", _game.Call("clip", "doll:both", "do=layer wave from=Tail").Text);
 
         // The user's keys on what is replaced are told to be gone.

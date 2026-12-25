@@ -150,6 +150,33 @@ public static class ClipRule
     private static Quaternion RotationOf(Matrix4x4 m) =>
         Matrix4x4.Decompose(m, out _, out var r, out _) ? Quaternion.Normalize(r) : Quaternion.Identity;
 
+    // Per foot and frame, 0 to 1: the source's foot is low and stands.
+    private static float[][] Still(ClipRun run, (int Ball, int Foot)[] feet, Vector3[] rest, float height)
+    {
+        static float Smooth(float t) => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+        var frames = run.SourcePos.Length;
+        var still = feet.Select(_ => new float[frames]).ToArray();
+        if (frames < 3) return still;
+        float Up((int Ball, int Foot) foot, int f) => MathF.Min(run.SourcePos[f][foot.Ball].Y - rest[foot.Ball].Y, run.SourcePos[f][foot.Foot].Y - rest[foot.Foot].Y) * run.Unit;
+        Vector3 Speed(int ball, int f)
+        {
+            int a = Math.Max(f - 1, 0), b = Math.Min(f + 1, frames - 1);
+            var way = (run.SourcePos[b][ball] - run.SourcePos[a][ball]) * (run.Unit * (float)run.Fps / (b - a));
+            return way with { Y = 0 };
+        }
+        // The ground of a clip made in place goes with the feet that are down.
+        var low = feet.SelectMany(foot => Enumerable.Range(0, frames).Where(f => Up(foot, f) < 0.01f * height).Select(f => Speed(foot.Ball, f))).ToArray();
+        var ground = low.Length == 0 ? Vector3.Zero : low.Aggregate(Vector3.Zero, (a, b) => a + b) / low.Length;
+        if (low.Length > 0 && low.Average(v => (v - ground).Length()) > 0.5f * ground.Length()) ground = Vector3.Zero;
+        for (var i = 0; i < feet.Length; i++)
+            for (var f = 0; f < frames; f++)
+            {
+                var way = Speed(feet[i].Ball, f);
+                still[i][f] = (1 - Smooth((MathF.Min(way.Length(), (way - ground).Length()) / height - 0.12f) / 0.25f)) * (1 - Smooth((Up(feet[i], f) / height - 0.02f) / 0.01f));
+            }
+        return still;
+    }
+
     public static ClipRun Run(List<RigBone> bones, SourceClip clip, ClipRuleOptions o)
     {
         if (o.Align is not ("build" or "all" or "none")) throw new ArgumentException($"--align {o.Align}: build, all or none");
@@ -390,9 +417,14 @@ public static class ClipRule
         //   onBallOf   1 while the source's ball is on its ground, 0 once it is 2 % of the height up,
         //              eased over 0.1 s before it lands and after it leaves, so that a foot leaving
         //              the ground in one frame does not hand over in one;
+        //   stillOf    1 while the source's foot, low, stays where it is on the ground (or goes with the
+        //              ground of a clip made in place): it stands, though its ball rests a finger over
+        //              where it does at rest. A foot that goes low over the ground makes a step and is
+        //              not pressed onto it;
         //   levelOf    how level the foot's side axis is (a foot rolled onto its side has no heading);
         //   anchorOf   the offset: the nearest stance's, giving way to the frame's own away from one.
         var onBallOf = new float[legChains.Count][];
+        var stillOf = Still(run, [.. legChains.Select(c => (run.Source[c.Ball >= 0 ? c.Ball : c.Foot], run.Source[c.Foot]))], restPosition, height);
         var levelOf = new float[legChains.Count][];
         var anchorOf = new Vector3[legChains.Count][];
         // A clip that ends as it starts (each joint where it was beside the root, the root as high)
@@ -435,6 +467,7 @@ public static class ClipRule
             for (var f = 0; f < frames; f++)
             {
                 raw[f] = 1 - Smooth(((run.SourcePos[f][sBall].Y - restPosition[sBall].Y) * run.Unit - 0.004f * height) / (0.016f * height));
+                raw[f] = MathF.Max(raw[f], stillOf[leg][f]);
                 // The foot's heading from its side axis, which a pitch leaves alone.
                 var across = Vector3.Cross(Vector3.UnitY, Vector3.Normalize(rest));
                 across = Vector3.Transform(across, Quaternion.Normalize(RotationOf(worldsOf[f][foot]) * Quaternion.Inverse(restRot[foot])));
@@ -508,7 +541,7 @@ public static class ClipRule
                     }
                     var needed = soleGround - lowest;
                     var down = (1 - Smooth((sourceUp - 0.004f * height) / (0.02f * height))) * (1 - lying);
-                    lift = needed > 0 ? needed : needed * down;
+                    lift = needed > 0 ? needed : MathF.Min(needed + MathF.Max(sourceUp, 0) * (1 - stillOf[leg][f]), 0) * down;
                 }
                 else
                 {

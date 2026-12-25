@@ -21,11 +21,11 @@ using AnimRig = NoZ.Editor.Graphics3D.Rig;
 
 namespace NoZ.Art;
 
-public sealed class ClipWork
+public sealed partial class ClipWork
 {
     public const string About =
         "cut 12..40 (frames, seconds as 0.4s, or markers: cut contact..end); loop [over=0.2s] [end=keep] (finds the best end, spreads what is left over the last part), loop off; "
-        + "length 0.6s, speed 1.5, or marker by marker: length contact=0.2s end=0.7s; mirror; in_place, travel [1.4] (m/s); "
+        + "length 0.6s, speed 1.5, or marker by marker: length contact=0.2s end=0.7s; marker release=1.6s (off: away); mirror; plant (feet that stand stay where they are, none in the ground); in_place, travel [1.4] (m/s); "
         + "layer <clip> from=Spine1 (that joint and all it carries from the other clip; graded: from=Spine:0.3,Spine1:0.6,Spine2); join <clip> [over=0.15s]; "
         + "split plant=0..14 push=14..30 (last: each a clip of its own)";
 
@@ -41,6 +41,7 @@ public sealed class ClipWork
     private readonly AnimRig _rig;
     private readonly string _from;
     private readonly int _hips;
+    public bool Turned { get; private set; }          // left was right in the clip it was made from
     private readonly float _height;                     // of the skeleton, in the file's own metres
     private JointPose[][] _played;                      // [frame][joint], relative to the parent
     private AnimEdits _edits;
@@ -94,6 +95,7 @@ public sealed class ClipWork
     {
         (_studio, _model, _mesh, _rig, _from, _hips, _height, Fps) = (of._studio, of._model, of._mesh, of._rig, of._from, of._hips, of._height, of.Fps);
         (_played, _edits, _keys, _markers, _loop, _speed, _direction, _back) = (of._played, of._edits, of._keys, [.. of._markers], of._loop, of._speed, of._direction, of._back);
+        Turned = of.Turned;
     }
 
     // The time of the clip it was made from that a time of it was.
@@ -167,7 +169,21 @@ public sealed class ClipWork
                 Faster(Length / length);
                 break;
             }
+            case "marker":
+                if (named.Count == 0) throw new ArtException("marker names a moment: marker release=1.6s contact=40, or takes one away: marker contact=off");
+                foreach (var (name, value) in named)
+                {
+                    if (value == "off" ? _markers.RemoveAll(m => m.Name == name) == 0 : name.Any(c => char.IsWhiteSpace(c) || c is '"' or '=')) throw new ArtException($"no marker `{name}`{Marked}");
+                    if (value == "off") continue;
+                    var at = MathF.Round(At(value), 3);
+                    if (at < 0f || at > End) throw new ArtException($"marker {name}={value}: the clip has the frames 0 to {End}");
+                    _markers = [.. _markers.Where(m => m.Name != name).Append(new AnimMarker(name, at)).OrderBy(m => m.Frame)];
+                }
+                named.Clear();
+                Said.Add($"markers{(_markers.Count > 0 ? ": " + string.Join(", ", _markers.Select(m => FormattableString.Invariant($"{m.Name} at frame {m.Frame:0.#}"))) : ": none left")}");
+                break;
             case "mirror": Mirror(); break;
+            case "plant": Plant(); break;
             case "in_place": InPlace(); break;
             case "travel":
             {
@@ -200,8 +216,10 @@ public sealed class ClipWork
         var marked = _markers.FindIndex(m => m.Name.Equals(word, StringComparison.OrdinalIgnoreCase));
         if (marked >= 0) return _markers[marked].Frame;
         if (word.Equals("end", StringComparison.OrdinalIgnoreCase)) return End;
-        throw new ArtException($"no marker `{word}`{(_markers.Count > 0 ? "; there is " + string.Join(", ", _markers.Select(m => m.Name).Distinct()) : ", the clip has none")}");
+        throw new ArtException($"no marker `{word}`{Marked}");
     }
+
+    private string Marked => _markers.Count > 0 ? "; there is " + string.Join(", ", _markers.Select(m => m.Name).Distinct()) : ", the clip has none (`marker release=1.6s` sets one)";
 
     // A length, in frames.
     private float Span(string word) => word.EndsWith('s') && Text.Number(word[..^1], out var seconds) ? seconds * Fps : Text.Number(word, out var frames) ? frames : throw new ArtException($"`{word}` is no length: 0.2s, or frames");
@@ -323,7 +341,7 @@ public sealed class ClipWork
             }
             edits = edits.WithBone(new AnimEditBone(_rig.BoneNames[p], Keys(bone.Rotation, true), Keys(bone.Translation, false)));
         }
-        (_edits, _played, _keys) = (edits, clip, null);
+        (_edits, _played, _keys, Turned) = (edits, clip, null, !Turned);
         var swapped = 0;
         _markers = [.. _markers.Select(m =>
         {
@@ -342,7 +360,7 @@ public sealed class ClipWork
         return [.. frames.Select((_, f) => mirrored.GetFrame(f).ToArray())];
     }
 
-    private static string Other(string name)
+    public static string Other(string name)
     {
         foreach (var (a, b) in new[] { ("left", "right"), ("Left", "Right"), ("right", "left"), ("Right", "Left") })
             if (name.Contains(a, StringComparison.Ordinal)) return name.Replace(a, b, StringComparison.Ordinal);
@@ -549,7 +567,7 @@ public sealed class ClipWork
 
     // ---- with another clip ----
 
-    private AnimFile Other(string clip, out string note)
+    private AnimFile Second(string clip, out string note)
     {
         var take = Clips.Find(_studio, _model, clip, _from, out note);
         if (take.File.Additive != null) throw new ArtException($"`{clip}` is additive: it has offsets and no poses");
@@ -558,7 +576,7 @@ public sealed class ClipWork
 
     private void Layer(string clip, string from)
     {
-        var other = Other(clip, out var note);
+        var other = Second(clip, out var note);
         var weights = new float[_rig.JointCount];
         foreach (var one in from.Split(',', StringSplitOptions.RemoveEmptyEntries))
         {
@@ -569,7 +587,7 @@ public sealed class ClipWork
             PoseLayers3D.SetLayerWeight(_rig.Parents, weights, Joint(name), Math.Clamp(weight, 0f, 1f));
         }
         // Two loops: as many rounds of both as fit without the upper one being hurried or slowed by much.
-        // What plays once keeps its own time.
+        // What plays once keeps its own time, and all of it: the loop goes on under it as long, and the whole plays once.
         var length = other.EndFrame / other.Fps;
         var both = _loop == true && other.Loop == true && length > 0f;
         var rounds = 0f;
@@ -582,6 +600,15 @@ public sealed class ClipWork
             if (fits == 0) fits = times.MinBy(Off);
             if (fits > 1) Repeat(fits);
             rounds = MathF.Max(MathF.Round(Length / length), 1f);
+        }
+        var once = _loop == true && !both && length > 0f;
+        if (once)
+        {
+            if (length > Length) Repeat((int)MathF.Ceiling(length / Length - 0.001f));
+            var whole = Said.Count;
+            Cut(0, Math.Clamp((int)MathF.Round(length * Fps), 1, End));
+            if (Said.Count > whole) Said.RemoveAt(whole);
+            _loop = false;
         }
         var pace = rounds > 0f ? rounds * length / Length : 1f;
         var over = Frames(other, End, f =>
@@ -603,6 +630,7 @@ public sealed class ClipWork
         _markers = [.. _markers.Concat(marked).OrderBy(m => m.Frame)];
         Said.Add($"{clip} from {from} upward ({weights.Count(w => w > 0f)} of {weights.Length} bones)"
             + (rounds > 0f && MathF.Abs(pace - 1f) > 0.005f ? FormattableString.Invariant($", {pace:0.##} times as fast to fit {rounds:0} round{(rounds > 1f ? "s" : "")}") : "")
+            + (once ? FormattableString.Invariant($", which plays once, so this does: {Length:0.00} s (`loop` after it makes it go round)") : "")
             + (rounds == 0f && length < Length - 0.5f / Fps && other.Loop != true ? FormattableString.Invariant($", which ends at {length:0.00} s and holds") : "")
             + (marked.Length > 0 ? $", with its markers {string.Join(", ", marked.Select(m => m.Name))}" : "")
             + (gone > 0 ? $"; {gone} keys edited by hand on those bones are gone with what they lay on" : "")
@@ -611,7 +639,7 @@ public sealed class ClipWork
 
     private void Join(string clip, float over)
     {
-        var other = Other(clip, out var note);
+        var other = Second(clip, out var note);
         var (length, count) = (other.EndFrame / other.Fps, (int)MathF.Round(over));
         var frames = Math.Max((int)MathF.Round(length * Fps), 1);
         if (count < 0 || count >= End || count >= frames) throw new ArtException(FormattableString.Invariant($"over={over / Fps:0.##}s is longer than one of the two ({Length:0.00} and {length:0.00} s)"));
@@ -649,6 +677,7 @@ public sealed class ClipWork
             + (facing > 40f ? FormattableString.Invariant($"; the two face {facing:0} degrees apart there") : "")
             + (speeds ? "; the two go at different speeds in place, so it names no root_speed: the ground will slide under one of them" : "")
             + (note.Length > 0 ? "; " + note : ""));
+        if (count > 1) StepOver(start, count);
     }
 
     private float Heading(Quaternion hips)

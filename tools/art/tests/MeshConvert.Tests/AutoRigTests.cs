@@ -214,7 +214,8 @@ public class AutoRigTests(BipedFixture biped) : IClassFixture<BipedFixture>
     // frame the world's. It squats on planted feet (the knees solved, so its own feet do not
     // move), twists its spine, nods, and swings and bends its arms: 13 frames at 24 fps, looping,
     // with markers. Returns the .anim; its .mesh (bones only) is beside it as the clip's folder says.
-    private static (string Anim, string Mesh) Source()
+    // step: on bent knees, the left foot goes 0.3 m ahead instead, 1.5 cm over the ground.
+    private static (string Anim, string Mesh) Source(bool step = false)
     {
         var names = new[]
         {
@@ -245,11 +246,14 @@ public class AutoRigTests(BipedFixture biped) : IClassFixture<BipedFixture>
             float t = f / (frames - 1f), bump = MathF.Pow(MathF.Sin(MathF.PI * t), 2), wave = MathF.Sin(2 * MathF.PI * t);
             var local = Enumerable.Repeat(Quaternion.Identity, names.Length).ToArray();
             // The squat: the hips drop, thigh and calf turn so that the ankle stays under the hip joint.
-            float drop = 0.14f * bump, thigh = 0.45f, calf = 0.42f, reach = thigh + calf - drop;
+            float drop = step ? 0.1f : 0.14f * bump, thigh = 0.45f, calf = 0.42f;
             static float Angle(float a, float b, float c) => MathF.Acos(Math.Clamp((a * a + b * b - c * c) / (2 * a * b), -1, 1));
-            float atHip = Angle(thigh, reach, calf), atAnkle = Angle(calf, reach, thigh);
             foreach (var side in new[] { 15, 19 })
             {
+                var steps = step && side == 15;
+                float down = thigh + calf - drop - (steps ? 0.015f * bump : 0), ahead = steps ? 0.3f * t * t * (3 - 2 * t) : 0;
+                float reach = MathF.Sqrt(down * down + ahead * ahead), swing = MathF.Atan2(ahead, down);
+                float atHip = Angle(thigh, reach, calf) + swing, atAnkle = Angle(calf, reach, thigh) - swing;
                 local[side] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -atHip);
                 local[side + 1] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, atHip + atAnkle);
                 local[side + 2] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -atAnkle);
@@ -344,6 +348,21 @@ public class AutoRigTests(BipedFixture biped) : IClassFixture<BipedFixture>
                 Assert.True(Degrees(Flip(left), right) < 0.1f, $"frame {f}: {bone}");
             }
         }
+    }
+
+    [Fact]
+    public void AStepLowOverTheGroundIsNotPressedOntoIt()
+    {
+        var (anim, _) = Source(step: true);
+        var mesh = biped.Copy("stepper");
+        var imported = ClipPose.Import(new ClipImportOptions { Source = anim, Mesh = mesh });
+        var rig = Rigged.Load(mesh);
+        var play = ClipPlayback.Load(rig, imported.AnimPath);
+        int left = rig.Need("LeftToeBase"), right = rig.Need("RightToeBase");
+        Assert.InRange(play.Heads[6][left].Y - play.Heads[0][left].Y, 0.009f, 0.016f);
+        Assert.InRange(play.Heads[12][left].Y - play.Heads[0][left].Y, -0.002f, 0.002f);
+        Assert.InRange(play.Heads[12][left].Z - play.Heads[0][left].Z, 0.3f * imported.Run.Unit - 0.01f, 0.3f * imported.Run.Unit + 0.01f);
+        for (var f = 0; f < play.Frames; f++) Assert.True((play.Heads[f][right] - play.Heads[0][right]).Length() < 0.003f, $"frame {f}: the foot that stands moved");
     }
 
     [Fact]

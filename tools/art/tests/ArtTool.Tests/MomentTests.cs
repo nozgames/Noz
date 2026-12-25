@@ -201,6 +201,10 @@ public sealed class MomentTests : IDisposable
         Assert.Contains("a foot slides 1", _game.Call("look", "walker", "clip=moment:chase", "neighbour=walk").Text);
         Assert.Contains("1 clip", _game.Call("rig", "walker", "clip=moment:chase", "picture=false").Text);
 
+        // So fast from halfway on that every foot flies past while the other is in the air: that is no step.
+        Take("t 0 0 -0.06 0; t 15 0 -0.06 0.5; t 30 0 -0.06 1.5");
+        Assert.Matches(@"foot slides \d\d", _game.Call("check", "walker:moment:chase", "through=false").Text);
+
         // Drawn at the server's ticks: none in one frame, two in the next.
         Take("t 0 0 -0.06 0; " + string.Join("; ", Enumerable.Range(1, 30).Select(f => FormattableString.Invariant($"t {f} 0 -0.06 {(f + 1) / 2 * 2 / 30f:0.###}"))));
         text = _game.Call("check", "walker:moment:chase", "through=false").Text;

@@ -44,7 +44,7 @@ public sealed class ClipFaultsTests : IClassFixture<TestGame>
     {
         _game = game;
         if (File.Exists(Path.Combine(game.Root, "assets/walker.mesh"))) return;
-        string[] names = ["walk", "walk_skid", "walk_sunk", "walk_air", "walk_open", "walk_knee", "walk_stiff", "walk_stoop", "nod", "glitch", "cut", "blow", "dance", "walk_palm", "shake"];
+        string[] names = ["walk", "walk_skid", "walk_sunk", "walk_air", "walk_open", "walk_knee", "walk_stiff", "walk_stoop", "nod", "glitch", "cut", "blow", "dance", "walk_palm", "shake", "snap", "poses", "stride"];
         game.Write("assets/walker.mesh", MotionTests.Figure(string.Concat(names.Select(n => $"    clip {n} \"walker/{n}.anim\"\n"))));
         void Clip(string name, string text) => game.Write($"assets/walker/{name}.anim", text);
         Clip("walk", Walk());
@@ -63,6 +63,11 @@ public sealed class ClipFaultsTests : IClassFixture<TestGame>
         Clip("cut", MotionTests.Clip("fps=30 end=30", ("Head", nod), ("RightArm", "r 0 0 0 0; r 11 0 0 0; r 12 -70 0 0; r 30 -70 0 0")));
         // As fast, but it comes from somewhere and goes on.
         Clip("blow", MotionTests.Clip("fps=30 end=30", ("RightArm", "r 0 0 0 0; r 10 0 0 0; r 11 -25 0 0; r 12 -75 0 0; r 13 -130 0 0; r 14 -155 0 0; r 30 -160 0 0")));
+        // One arm starts at once and goes on; the whole of him in another pose from one frame to the next.
+        Clip("snap", MotionTests.Clip("fps=30 end=30", ("Head", nod), ("RightArm", "r 0 0 0 0; r 11 0 0 0; r 12 -55 0 0; r 13 -62 0 0; r 14 -84 0 0; r 30 -90 0 0")));
+        Clip("poses", MotionTests.Clip("fps=24 end=30", [.. new[] { "Spine", "Spine2", "Head", "LeftArm", "RightArm", "LeftForeArm", "RightForeArm" }.Select(b => (b, "r 0 0 0 0; r 14 1 0 0; r 15 -34 0 0; r 30 -36 0 0"))]));
+        // The left foot goes 40 cm ahead a finger over the ground and stands there.
+        Clip("stride", MotionTests.Clip("fps=30 end=30", ("Head", nod), ("LeftUpLeg", "t 0 0 0 0; t 10 0 0 0; t 11 0 0.008 0.02; t 15 0 0.012 0.2; t 19 0 0.008 0.38; t 20 0 0 0.4; t 30 0 0 0.4")));
         Clip("dance", MotionTests.Clip("fps=30 end=30 loop=#true", ("Head", nod)));
         game.Git("add", ".");
         game.Git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "a walker");
@@ -90,6 +95,8 @@ public sealed class ClipFaultsTests : IClassFixture<TestGame>
     [InlineData("nod")]
     [InlineData("blow")]
     [InlineData("dance")]
+    [InlineData("snap")]
+    [InlineData("stride")]
     public void A_sound_clip_is_clean_and_what_nobody_knows_is_said(string clip)
     {
         var text = Check("walker:" + clip);
@@ -105,6 +112,7 @@ public sealed class ClipFaultsTests : IClassFixture<TestGame>
     [InlineData("walk_open", "the loop does not close: LeftHand jumps", "frame 30")]
     [InlineData("walk_knee", "the left knee is bent 40 degrees the wrong way", "frames ")]
     [InlineData("glitch", "RightArm turns 70 degrees in one frame and back", "frames 11 to 12")]
+    [InlineData("poses", " turns 35 degrees in one frame, and 5 more joints", "frames 14 to 15")]
     [InlineData("cut", "RightArm turns 70 degrees in one frame,", "frames 11 to 12")]
     [InlineData("shake", "RightArm shakes, 20 degrees to and fro in every frame", "frames 0 to 30")]
     public void A_fault_of_each_kind_is_found_with_its_frames(string clip, string fault, string when)

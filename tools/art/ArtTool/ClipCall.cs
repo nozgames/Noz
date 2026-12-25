@@ -66,7 +66,7 @@ public static class ClipCall
                 if (now.Length == 0) return new Answer { Text = text.Append("so there is no such clip").ToString() };
                 var back = Motion(studio, model, name, now, args);
                 var then = was.Length > 0 ? Motion(studio, model, name, was, args) : back;
-                return Told(studio, args, text, model, then, [(name, draft, back, time => Moments.InStep(back.Course, then.Course, time))]);
+                return Told(studio, args, text, model, then, [(name, draft, back, time => Moments.InStep(back.Course, then.Course, time), false)]);
             }
         }
         if (steps.Length == 0 && source.Length == 0) throw new ArtException("clip needs `from`, the clip it is made of, or `do`, its steps: do=\"cut 12..40; loop\"");
@@ -75,7 +75,7 @@ public static class ClipCall
         var made = Make(studio, model, name, source, steps, args.From, TextOf(draft), FileText(draft), out var before);
         // Every one of them is there and can be played before any is kept.
         var all = made.Select(m => (m.Name, m.Work, Draft: studio.Drafts.Of(FileOf(model, m.Name)), Text: m.Work.Write(m.Name))).ToArray();
-        var after = all.Select(m => (m.Name, m.Draft, Motion: Motion(studio, model, m.Name, m.Text, args), (Func<float, float>)m.Work.Back)).ToArray();
+        var after = all.Select(m => (m.Name, m.Draft, Motion: Motion(studio, model, m.Name, m.Text, args), (Func<float, float>)m.Work.Back, m.Work.Turned)).ToArray();
         foreach (var (part, _, its, _) in all)
             if (part != name && FileText(its).Length > 0 && !Parsed(FileText(its), part).Edits.IsEmpty) throw new ArtException($"{model.Name}:{part} is there already, with keys edited by hand: give the part another name");
         foreach (var (part, _, its, now) in all)
@@ -211,23 +211,23 @@ public static class ClipCall
 
     // ---- the answer ----
 
-    private static Answer Told(Studio studio, Args args, StringBuilder text, Model model, Motion before, (string Name, Draft Draft, Motion Motion, Func<float, float> Back)[] after)
+    private static Answer Told(Studio studio, Args args, StringBuilder text, Model model, Motion before, (string Name, Draft Draft, Motion Motion, Func<float, float> Back, bool Mirrored)[] after)
     {
         var several = after.Length > 1;
         var words = new List<string>();
-        foreach (var (name, _, motion, back) in after)
+        foreach (var (name, _, motion, back, mirrored) in after)
         {
             var called = several ? name + ": " : "";
             words.Add($"{called}{MotionWords.Line(motion, before)} (in brackets: before)");
             text.Append($"{called}{Look.Describe(motion)}\n{words[^1]}\n");
-            var (fresh, kept) = ClipFaults.Since(studio.Game, motion, before, back);
+            var (fresh, kept) = ClipFaults.Since(studio.Game, motion, before, back, mirrored);
             foreach (var fault in fresh.Take(5)) text.Append($"newly broken: {called}{fault.What}, {ClipFaults.When(motion, fault)}\n");
             if (fresh.Count > 5) text.Append($"and {fresh.Count - 5} more\n");
             if (kept.Count > 0) text.Append($"was so before: {called}{string.Join("; ", kept.Take(4).Select(f => $"{f.What}, {ClipFaults.When(motion, f)}"))}{(kept.Count > 4 ? $" and {kept.Count - 4} more" : "")}\n");
             if (fresh.Count + kept.Count == 0) text.Append($"{called}nothing broken\n");
             text.Append($"not known{(several ? $" of {name}" : "")}: {(ClipFaults.FeetAreTheGames(studio.Game, motion) ? "whether the feet slide or sink, which the game puts on the ground itself; " : motion.Feet.Length == 0 ? "whether the feet slide: it has none that are called so; " : "")}whether a limb goes through another (check {model.Name}:{name})\n");
         }
-        if (args.Flag("save")) foreach (var (_, draft, _, _) in after) text.Append(Save(studio, draft));
+        if (args.Flag("save")) foreach (var (_, draft, _, _, _) in after) text.Append(Save(studio, draft));
         else if (after.Where(a => a.Draft.Unsaved != null).Select(a => $"{model.Name}:{a.Name}").ToArray() is { Length: > 0 } drafts) text.Append($"a draft, not in its file yet: save {string.Join(' ', drafts)}");
         else text.Append("as its file has it");
         var answer = new Answer { Text = text.ToString().TrimEnd() };
