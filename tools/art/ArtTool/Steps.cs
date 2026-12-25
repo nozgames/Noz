@@ -117,8 +117,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             ["off", "edge", "to", "gradient", "tone", "lining", "part", "both"], (s, w) => s.Cloth(w)),
         ["thicken"] = new("<faces> by=0.01: a sheet gets a back and walls",
             ["by", "gradient", "tone", "both"], (s, w) => s.Thicken(w)),
-        ["weights"] = new("<what> smooth=n | mirror=on | from=mesh | like=<faces> | to=Bone | fade=Bone,Bone",
-            ["smooth", "mirror", "from", "to", "like", "fade", "over", "share", "both"], (s, w) => s.Weigh(w)),
+        ["weights"] = new("<what> smooth=n | mirror=on | from=mesh [like=<its faces>] | like=<faces> | to=Bone | fade=Bone,Bone",
+            ["smooth", "mirror", "from", "to", "like", "within", "fade", "over", "share", "both"], (s, w) => s.Weigh(w)),
         ["bone"] = new("name on=Head at=x,y,z to=x,y,z: a bone of its own for what swings",
             ["on", "at", "to", "both"], (s, w) => s.Bone(w)),
         ["set"] = new("island_normals=1 smooth_angle=30 shading=own",
@@ -1025,8 +1025,9 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         var faces = Faces(words, out var vertices);
         if (Bones.Count == 0) throw new ArtException($"`{words.Text}`: it has no bones");
         var (smooth, from, like, to, fade, mirror, share) = (words.Number("smooth"), words["from"], words["like"], words["to"], words["fade"], words.On("mirror"), Math.Clamp(words.Number("share") ?? 1f, 0f, 1f));
-        if ((smooth != null ? 1 : 0) + (from != null ? 1 : 0) + (like != null ? 1 : 0) + (to != null ? 1 : 0) + (fade != null ? 1 : 0) + (mirror ? 1 : 0) != 1) throw new ArtException($"`{words.Text}`: weights needs one of smooth=3 (times), mirror=on, from=<mesh>, like=<faces of this mesh>, fade=<bone>,<bone> or to=<bone>, to=<bone>:0.7,<bone>:0.3");
+        if ((smooth != null ? 1 : 0) + (from != null ? 1 : 0) + (like != null && from == null ? 1 : 0) + (to != null ? 1 : 0) + (fade != null ? 1 : 0) + (mirror ? 1 : 0) != 1) throw new ArtException($"`{words.Text}`: weights needs one of smooth=3 (times), mirror=on, from=<mesh> (with like=<faces of that one> only as those), like=<faces of this mesh>, fade=<bone>,<bone> or to=<bone>, to=<bone>:0.7,<bone>:0.3");
         if (words["over"] != null && fade == null) throw new ArtException($"`{words.Text}`: over= goes with fade=");
+        if (words["within"] != null && from == null) throw new ArtException($"`{words.Text}`: within= goes with from=");
         if (smooth is < 1f or > 50f) throw new ArtException($"`{words.Text}`: smooth is 1 to 50 times");
         var at = new List<List<int>>();
         var place = Blame.Weld(Mesh, at);
@@ -1066,8 +1067,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             said = $"weighted {string.Join(" ", set.Select(w => FormattableString.Invariant($"{MeshWhole.LastOf(w.Bone)} {w.Weight:0.##}")))}{(share < 1f ? FormattableString.Invariant($" by {share:0.##}") : "")}";
         }
         else if (fade != null) said = Faded(words, fade, taken, at, share, changed);
-        else if (like != null) said = Alike(words, like, faces, taken, at, share, changed);
-        else said = Copied(words, from!, taken, at, share, changed);
+        else if (like != null && from == null) said = Alike(words, like, faces, taken, at, share, changed);
+        else said = Copied(words, from!, like, taken, at, share, changed);
 
         if (words.On("both"))
         {
@@ -1149,12 +1150,14 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         : weights.All(w => Pairs.Told(w.Bone)) ? [.. weights.Select(w => w with { Bone = Opposite(w.Bone) })]
         : [.. weights.GroupBy(w => Opposite(w.Bone)).Select(g => new MeshWeight(g.Key, g.Sum(w => w.Weight)))];
 
-    // As another mesh is weighted at that place of its body, laid onto this skeleton (MeshConvert's `copy`).
-    private string Copied(Words words, string from, int[] taken, List<List<int>> at, float share, Dictionary<int, MeshWeight[]?> changed)
+    // As another mesh is weighted at that place of its body, laid onto this skeleton, however far beside it that lies
+    // (MeshConvert's WeightReach). What the place alone can't say is told as a guess.
+    private string Copied(Words words, string from, string? like, int[] taken, List<List<int>> at, float share, Dictionary<int, MeshWeight[]?> changed)
     {
         if (read == null) throw new ArtException($"`{words.Text}`: from= is not for here");
-        var reference = read(from);
-        var list = Bones;
+        var within = words.Number("within") ?? float.MaxValue;
+        if (within <= 0f) throw new ArtException($"`{words.Text}`: within= is metres, more than 0");
+        var (reference, list) = (read(from), Bones);
         int Index(string? name) => list.FindIndex(b => b.Name == name);
         var its = new CopyBones
         {
@@ -1162,34 +1165,98 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             Tail = [.. list.Select(b => b.Head + Vector3.Transform(Vector3.UnitY * b.Length, MeshFile.BoneRestRotation(b)))],
             Parent = [.. list.Select(b => Index(b.Parent))], Deform = [.. list.Select(b => b.Deform)],
         };
-        var mesh = RigMesh.Build(Mesh.Vertices, Mesh.Faces.Select(f => f.Vertices));
-        var own = new float[mesh.P.Length][];
-        for (var v = 0; v < Mesh.Vertices.Count; v++)
+        bool[]? faces = null;
+        if (like != null)
         {
-            if (own[mesh.Weld[v]] != null) continue;
-            var w = own[mesh.Weld[v]] = new float[list.Count];
-            foreach (var one in Mesh.WeightsOf(v) ?? []) if (Index(one.Bone) is >= 0 and var b) w[b] += one.Weight;
+            var theirs = MeshFile.Resolve(MeshFile.Load(reference.Path));
+            faces = theirs.FaceCount == reference.File.Faces.Count && theirs.FaceCount > 0 ? new Steps(theirs, palette).Only(words, like) : throw new ArtException($"`{words.Text}`: {from} has no surface of its own to name faces of");
         }
-        // Which part of the other one a place belongs to is told by all that is round it: its own weights may be the fault.
-        for (var n = 0; n < 8; n++)
-            own = [.. own.Select((w, v) => mesh.Adj[v].Count == 0 ? w : w.Select((x, b) => 0.5f * x + 0.5f * mesh.Adj[v].Average(o => own[o][b])).ToArray())];
+        var mesh = RigMesh.Build(Mesh.Vertices, Mesh.Faces.Select(f => f.Vertices));
         var middle = Index(list.Find(b => ClipNames.Canonical(b.Name) == "hips")?.Name) is >= 0 and var hips ? list[hips].Head.X : (mesh.Min.X + mesh.Max.X) * 0.5f;
-        var field = WeightCopy.Transfer(reference, mesh, its, middle, "both", own);
-        var none = 0;
+        var wanted = new bool[mesh.P.Length];
+        foreach (var p in taken) wanted[mesh.Weld[at[p][0]]] = true;
+        ReachField field;
+        try { field = WeightReach.Find(reference, mesh, its, middle, wanted, within, faces == null ? null : f => faces[f]); }
+        catch (InvalidDataException e) { throw new ArtException($"`{words.Text}`: {e.Message}"); }
+
+        var (none, own, far, doubtful) = (new List<int>(), new List<int>(), new List<(int V, float Off)>(), new List<(int V, string Bone, string Other)>());
+        var hang = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var p in taken)
         {
-            var v = mesh.Weld[at[p][0]];
-            var much = field.Share[v] * share;
-            if (much < 0.02f) { none++; continue; }
+            var (first, v) = (at[p][0], mesh.Weld[at[p][0]]);
+            if (field.W[v].Length == 0) { none.Add(first); continue; }
             // What hangs on bones the other one hasn't stays on them.
             var his = new float[list.Count];
-            foreach (var one in Mesh.WeightsOf(at[p][0]) ?? []) if (Index(one.Bone) is >= 0 and var b) his[b] += one.Weight;
-            var kept = Enumerable.Range(0, list.Count).Where(b => !field.Mapped[b]).Sum(b => his[b]);
-            var there = Enumerable.Range(0, list.Count).Select(b => new MeshWeight(list[b].Name, field.Mapped[b] ? field.W[v][b] * MathF.Max(1f - kept, 0f) : his[b])).Where(w => w.Weight > 0f).ToArray();
-            changed[p] = MeshFile.LerpWeights(Mesh.WeightsOf(at[p][0]), there, much);
+            foreach (var one in Mesh.WeightsOf(first) ?? []) if (Index(one.Bone) is >= 0 and var b) his[b] += one.Weight;
+            var kept = Enumerable.Range(0, list.Count).Where(b => !field.Fit.Mapped[b]).Sum(b => his[b]);
+            if (kept > 0.99f) { own.Add(first); continue; }
+            var there = Enumerable.Range(0, list.Count).Select(b => new MeshWeight(list[b].Name, field.Fit.Mapped[b] ? field.W[v][b] * MathF.Max(1f - kept, 0f) : his[b])).Where(w => w.Weight > 0f).ToArray();
+            changed[p] = MeshFile.LerpWeights(Mesh.WeightsOf(first), there, share);
+            far.Add((first, field.Far[v]));
+            var most = MeshWhole.LastOf(list[Array.IndexOf(field.W[v], field.W[v].Max())].Name);
+            hang[most] = hang.GetValueOrDefault(most) + 1;
+            if (field.Rival[v] < Either) doubtful.Add((first, most, field.Other[v]));
+            else if (field.Far[v] > Afar) doubtful.Add((first, most, ""));
         }
-        if (changed.Count == 0) throw new ArtException($"`{words.Text}`: {from} has nothing like it at that place");
-        return $"weighted as {from} is there{(none > 0 ? $", {none} left as they were: it has nothing like them there" : "")}";
+        if (changed.Count == 0)
+            throw new ArtException(own.Count > 0 && none.Count == 0 ? $"`{words.Text}`: all of it hangs on bones {from} hasn't: to= first, then from="
+                : $"`{words.Text}`: {from} has nothing{(within < float.MaxValue ? $" within {within * 100f:0.#} cm" : " with weights on a bone of this one")} there");
+        var said = $"weighted as {from}{(like != null ? $"'s {like}" : "")} is there";
+        var (near, beside) = (far.Count(f => f.Off <= 0.01f), far.Count(f => f.Off is > 0.01f and <= Reached));
+        said += $": {near} lie within 1 cm of it{(beside > 0 ? $", {beside} within {Reached * 100f:0} cm" : "")}";
+        if (far.Where(f => f.Off > Reached).ToArray() is { Length: > 0 } reached)
+            said += $", {reached.Length} had to reach farther, the farthest {string.Join("; ", Farthest(reached).Select(f => FormattableString.Invariant($"{f.Off * 100f:0.#} cm at {Mesh.Vertices[f.V].X:0.###},{Mesh.Vertices[f.V].Y:0.###},{Mesh.Vertices[f.V].Z:0.###}")))}";
+        said += $"; now hung most on {Look.Few([.. hang.OrderByDescending(h => h.Value).Select(h => $"{h.Key} {h.Value}")], 12)}";
+        if (none.Count > 0) said += $"; {none.Count} left as they were, nothing of it is {(within < float.MaxValue ? "so near" : "like them")}: {string.Join("; ", Spots(none, 3).Select(s => s.Said))}";
+        if (own.Count > 0) said += $"; {own.Count} left on bones {from} hasn't";
+        // Joined to what was not named: that kept its weights.
+        float[] Now(int v, Dictionary<int, MeshWeight[]?> now) => [.. list.Select(b => (now.TryGetValue(v, out var w) ? w : Mesh.WeightsOf(v))?.Where(x => x.Bone == b.Name).Sum(x => x.Weight) ?? 0f)];
+        var (set, whose) = (changed.SelectMany(c => at[c.Key].Select(v => (v, c.Value))).ToDictionary(c => c.v, c => c.Value), new Dictionary<int, int>());
+        for (var v = 0; v < Mesh.Vertices.Count; v++) whose.TryAdd(mesh.Weld[v], v);
+        int[] torn = [.. changed.Keys.Select(p => at[p][0]).Where(v => mesh.Adj[mesh.Weld[v]].Any(o => !wanted[o] && WeightReach.Alike(Now(v, set), Now(whose[o], set)) < 0.4f))];
+        if (torn.Length > 0) Doubts.Add($"{torn.Length} are joined to vertices that were not named and hang otherwise, and may tear there: {string.Join("; ", Spots(torn, 3).Select(s => s.Said))}; `weights points near:... smooth=3`");
+        if (doubtful.Count > 0)
+        {
+            var guess = doubtful.ToDictionary(d => d.V);
+            var spots = Spots([.. guess.Keys], 6);
+            var lines = spots.Select(s =>
+            {
+                var (bone, other) = s.Its.Select(v => (guess[v].Bone, guess[v].Other)).GroupBy(d => d).MaxBy(g => g.Count())!.Key;
+                return $"{s.Said}: hung on {bone}{(other.Length > 0 ? $", {other} is about as near" : $", more than {Afar * 100f:0} cm off")}";
+            }).ToArray();
+            var rest = doubtful.Count - spots.Sum(s => s.Its.Length);
+            Doubts.Add($"A GUESS at {doubtful.Count} of {Of(far.Count, "vertices")}, look at them bent (`look ... bend=LeftArm:40` or a clip, close=near:...):{string.Concat(lines.Select(l => "\n    " + l))}{(rest > 0 ? $"\n    and {rest} elsewhere" : "")}"
+                + $"\n  wrong ones: again with like=<the faces of {from} that are the same cloth>, or `weights points near:... to=<bone>`, then smooth=2");
+        }
+        return said;
+    }
+
+    private const float Either = 1.25f, Afar = 0.06f, Reached = 0.03f;      // another part's surface counts so little farther; metres
+
+    // The three that reached farthest, not side by side.
+    private IEnumerable<(int V, float Off)> Farthest((int V, float Off)[] reached)
+    {
+        for (var (left, n) = (reached, 0); left.Length > 0 && n < 3; n++)
+        {
+            var most = left.MaxBy(f => f.Off);
+            yield return most;
+            left = [.. left.Where(f => Vector3.Distance(Mesh.Vertices[f.V], Mesh.Vertices[most.V]) > 0.1f)];
+        }
+    }
+
+    // Where most of these lie, a hand's breadth each, in the words an edit takes for it.
+    private List<(int[] Its, string Said)> Spots(IEnumerable<int> vertices, int most)
+    {
+        const float Wide = 0.06f;
+        var (left, spots) = (vertices.ToList(), new List<(int[], string)>());
+        while (left.Count > 0 && spots.Count < most)
+        {
+            var middle = Mesh.Vertices[left.MaxBy(v => left.Count(o => Vector3.DistanceSquared(Mesh.Vertices[o], Mesh.Vertices[v]) < Wide * Wide))];
+            int[] its = [.. left.Where(o => Vector3.DistanceSquared(Mesh.Vertices[o], middle) < Wide * Wide)];
+            left.RemoveAll(its.Contains);
+            spots.Add((its, FormattableString.Invariant($"{its.Length} at near:{middle.X:0.###},{middle.Y:0.###},{middle.Z:0.###},{Wide}")));
+        }
+        return spots;
     }
 
     private void Cut(Words words)

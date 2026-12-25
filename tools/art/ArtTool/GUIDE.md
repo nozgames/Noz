@@ -300,7 +300,8 @@ sixty corners and sixty planes as well as six. `both=on` makes the other side: g
       planes both=on part=head
       forehead=crown,brow,nose:skin/0.7
 
-- `on=Head` is the bone they hang on; without it each is weighted as the surface nearest to it. One number of a new corner may be `?`: it is laid on its plane.
+- `on=Head` is the bone they hang on: say it for all that hangs on one. Without it each is weighted as the surface beside it that faces as its planes do, a hand's only where nothing else is near,
+  and the answer says on which bones they hang; a cloth over joints is weighted from an approved body next (`guide deform`). One number of a new corner may be `?`: it is laid on its plane.
 - a plane is its corners in order round it, either way round: it is turned to face outward. Then `:gradient/tone`. The same name twice in one `planes` is
   one plane of two polygons (a cheek round an eye): the colour once is enough, and between them is no sharp edge.
 - the answer says which planes are not flat and by how much, and which edges are open, by the corners' names. Is something wrong, all of it is said at once
@@ -339,6 +340,21 @@ it is weighted from one to the next, `on=Head` hangs all of it on one, else it i
 It is the part `vest`; where the skin has planes it has them too (`vest_chest`), its lining is the plane `vest_lining`. Then `delete` the skin nobody sees any more.
 
     edit zebra do="cloth bone:Spine not:bone:Neck,LeftArm,RightArm off=0.015 edge=0.008 to=vest gradient=cloth tone=0.55 lining=cloth/0.2"
+
+## Deform: a new cloth's weights, from an approved body
+
+A jersey or trousers out of `corners` and `planes` hang on whatever lay beside them. Take them from an approved body, the one built most
+like it: `from=` finds the nearest surface there that faces the same way, however far beside it the cloth lies; bodies with longer arms are laid onto each other bone
+by bone. With `like=` only those faces of the other one answer, named as its own parts, planes, gradients or bones are (`+` between words): always say it, a jersey's
+collar else takes a beard for its like and a sleeve the trunk beside it. Piece by piece is surest.
+
+    edit zebra do="weights plane:sleeve* from=lion like=bone:LeftArm,RightArm+not:bone:LeftHand,RightHand" do="weights plane:front*,back* from=lion like=bone:Spine+not:bone:Neck,LeftArm,RightArm"
+    edit zebra do="weights part:trousers from=lion like=bone:LeftUpLeg,RightUpLeg,Hips+not:bone:Spine,LeftFoot,RightFoot"
+    look zebra bend=LeftArm:60:ahead,RightArm:50:back,Spine1:25:ahead          the jersey; bend=LeftUpLeg:70:ahead,LeftLeg:80:back the trousers
+
+The answer says how many lie near, which had to reach far, and on which bones the cloth hangs now: a jersey with some on `Head` or `LeftHand` is wrong there. *A GUESS* names
+the places that might as well be another part's, or lie more than 6 cm off: look at these bent, and then `like=` narrower, or `weights points near:... to=<bone>` and `smooth=2`.
+What is not named as a guess can be wrong too, where the two cloths are cut otherwise (a long hem over a thigh): `rig zebra` at the end. `within=0.05` takes nothing from farther than that.
 
 ## New: a character from nothing to the game, what the game asks of it
 
@@ -444,7 +460,7 @@ moved most; `undo` takes it back.
 - `tube along=x,y,z:x,y,z|LeftArm,LeftForeArm rows=0.1x0.08,0.09,0 to=name gradient= [sides=6] [tone=] [ends=open|closed|start|end] [on=Bone] [turn=degrees] [part=]`
 - `cloth <faces> off=0.015 to=name [edge=0.008] [gradient=] [tone=] [lining=dark/0.2] [part=]`
 - `thicken <faces> by=0.01` a back so far behind it, `by=-0.01` grows forward; `[gradient=] [tone=]` the back's
-- `weights <what>` one of `smooth=3` toward their neighbours so many times, `mirror=on` as their twins on the other side, `from=mesh` as an approved one is weighted there, `like=<faces of this mesh>`
+- `weights <what>` one of `smooth=3` toward their neighbours so many times, `mirror=on` as their twins on the other side, `from=mesh [like=<its faces>] [within=0.05]` as an approved one is weighted there, of these faces only, no farther than so many metres, `like=<faces of this mesh>`
   as a lining is as its cloth (`+` between words), `fade=Head,Lock.L [over=0.05]` metres from a bone onto the next, `to=Head`, `to=Head:0.7,LeftEar:0.3`; `[share=0..1]` only so far.
   A bone's pair is known by its name (`LeftEar`, `hand_l`, `Cap_L`, `HemL`); of one without a pair the answer says which bone took its weight on the other side. `! 75 corners now hang on a bone of the other side`:
   no sound body has such, weight them again

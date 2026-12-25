@@ -13,6 +13,7 @@
 //
 
 using System.Numerics;
+using MeshConvert.AutoRig;
 using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
@@ -29,6 +30,7 @@ public sealed partial class Steps
     private readonly MeshFile _first = mesh;                                // before the first step
     private readonly HashSet<string> _left = new(StringComparer.Ordinal);       // there before, whose last face went in this call
     private readonly HashSet<string> _loose = new(StringComparer.Ordinal);      // made here, in no plane yet
+    private readonly HashSet<string> _hung = new(StringComparer.Ordinal);       // made here, weighted as what lies beside them
 
     private const float OnMiddle = 0.0005f;
 
@@ -46,6 +48,7 @@ public sealed partial class Steps
         var loose = _loose.Where(n => MeshCorners.Find(Mesh, n) is >= 0 and var v && !HadFace(v)).ToArray();
         if (loose.Length > 0 && Said.Count > 0) Said[^1] += $"; in no plane yet: {Look.Few(loose, 12)}";
         _loose.Clear();
+        _hung.Clear();
     }
 
     // Once, after the last step: a named corner that lost its last face and got none since goes too.
@@ -127,6 +130,7 @@ public sealed partial class Steps
         var middle = MeshMiddle.Of(Mesh.Vertices);
         var edit = Begin();
         MeshFace[] all = [.. Mesh.Faces];
+        _skin = null;
         var (made, moved, given) = (0, new Dictionary<int, Vector3>(), new HashSet<string>(StringComparer.Ordinal));
         foreach (var word in words.What)
         {
@@ -177,6 +181,7 @@ public sealed partial class Steps
             if (open >= 0) { _unknown[full] = new(at, open, weights, both && side.Length > 0); continue; }
             Make(full, at, weights);
             if (both && side.Length > 0) Make(MeshCorners.Other(full), at with { X = 2f * middle - at.X }, Turned(weights ?? edit.Weights(edit.VertexCount - 1)));
+            if (weights == null && both && side.Length > 0 && _hung.Contains(full)) _hung.Add(MeshCorners.Other(full));
         }
         Mesh = edit.Commit().Mesh;
         _had = null;
@@ -184,7 +189,7 @@ public sealed partial class Steps
         var told = Look.Few([.. far.Select(m => $"{m.Name} {(m.By < 0.01f ? FormattableString.Invariant($"{m.By * 1000f:0.#} mm") : FormattableString.Invariant($"{m.By * 100f:0.#} cm"))}")], 16);
         // A short name taken twice moves the first one's corner far away: seen here, or not before the picture.
         if (made > 0 && far.Length > 0 && far[0].By > 0.05f) Doubts.Add($"{far[0].Name} was there already and moved with a call that makes new ones: is that meant? `corners new ...` refuses a name that is there");
-        Said.Add($"corners: {made} new{(moved.Count > 0 ? $", {moved.Count} moved: {told}" : "")}{(_unknown.Count > 0 ? $", {_unknown.Count} to be laid on their planes" : "")}");
+        Said.Add($"corners: {made} new{(moved.Count > 0 ? $", {moved.Count} moved: {told}" : "")}{(_unknown.Count > 0 ? $", {_unknown.Count} to be laid on their planes" : "")}{Hung(_hung.Where(n => given.Contains(n) || given.Contains(MeshCorners.Bare(n))))}");
         var its = moved.Keys.ToHashSet();
         _last = [.. Enumerable.Range(0, all.Length).Where(f => all[f].Vertices.Any(its.Contains))];
         (_took, _points) = (_last, _last.Length > 0 ? [.. its] : []);
@@ -211,8 +216,71 @@ public sealed partial class Steps
     {
         var v = edit.AddVertex(Rounded(at));
         edit.SetName(v, name);
-        edit.SetWeights(v, weights ?? (Bones.Count > 0 && Choice.Nearest(Mesh, all, at) is { Face: >= 0 } near ? WeightsAt(all[near.Face], at) : null));
+        if (weights == null && Bones.Count > 0) _hung.Add(name);
+        edit.SetWeights(v, weights ?? (Bones.Count > 0 ? Beside(all, at, Vector3.Zero) : null));
         _loose.Add(name);
+    }
+
+    // As the surface beside a place is weighted. A hand hangs beside the hip and is hardly ever meant: it answers only
+    // where nothing else is nearly as near. facing: how the new surface faces there, once that is known: then another
+    // that faces it (the trunk beside a sleeve) and one that would lie over it count as farther.
+    private MeshWeight[]? Beside(MeshFace[] all, Vector3 at, Vector3 facing)
+    {
+        var (hands, fresh, normals, middles) = _skin ??= SkinOf(all);
+        bool Turned(int f) => facing != Vector3.Zero && Vector3.Dot(normals[f], facing) < WeightReach.Facing;
+        bool Over(int f) => facing != Vector3.Zero && Vector3.Dot(at - middles[f], normals[f]) < 0f;
+        var best = (Face: -1, Counts: float.MaxValue);
+        for (var kind = 0; kind < 8; kind++)
+        {
+            var (hand, turned, over) = ((kind & 1) > 0, (kind & 2) > 0, (kind & 4) > 0);
+            if (facing == Vector3.Zero && (turned || over)) continue;
+            var (face, far) = Choice.Nearest(Mesh, all, at, f => hands[f] == hand && !fresh[f] && Turned(f) == turned && Over(f) == over);
+            var counts = far * (hand ? 3f : 1f) * (over && !turned ? 1f + WeightReach.Under : 1f) + (turned ? 0.1f : 0f);
+            if (face >= 0 && counts < best.Counts) best = (face, counts);
+        }
+        // Nothing but what this call made: as that is.
+        if (best.Face < 0) best.Face = Choice.Nearest(Mesh, all, at).Face;
+        return best.Face >= 0 ? WeightsAt(all[best.Face], at) : null;
+    }
+
+    // Of each face, for one step: whether it is a hand's or made in this call, its normal and its middle.
+    private (bool[] Hands, bool[] Fresh, Vector3[] Normals, Vector3[] Middles)? _skin;
+
+    private (bool[], bool[], Vector3[], Vector3[]) SkinOf(MeshFace[] all)
+    {
+        var hands = Bones.Where(b => WeightCopy.IsHand(ClipNames.Canonical(b.Name))).Select(b => b.Name).ToHashSet(StringComparer.Ordinal);
+        bool[] on = [.. Enumerable.Range(0, Mesh.Vertices.Count).Select(v => Mesh.WeightsOf(v) is { Length: > 0 } w && hands.Contains(w.MaxBy(x => x.Weight).Bone))];
+        return ([.. all.Select(f => f.Vertices.All(v => on[v]))], [.. all.Select(f => f.Vertices.Any(v => _hung.Contains(Mesh.NameOf(v))))], [.. all.Select(f => Choice.Normal(Mesh, f))], [.. all.Select(f => Choice.Middle(Mesh, f))]);
+    }
+
+    // The bones these hang on, to be seen before anything bends.
+    private string Hung(IEnumerable<string> names)
+    {
+        var bones = names.Select(n => MeshCorners.Find(Mesh, n)).Where(v => v >= 0).Select(v => Mesh.WeightsOf(v)).OfType<MeshWeight[]>().Where(w => w.Length > 0).GroupBy(w => MeshWhole.LastOf(w.MaxBy(x => x.Weight).Bone)).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key} {g.Count()}").ToArray();
+        return bones.Length > 0 ? $"; hung as what lies beside them: {Look.Few(bones, 8)}" : "";
+    }
+
+    // Now that their planes say how they face.
+    private void HangAgain(MeshFace[] all, IEnumerable<string> names)
+    {
+        var (sums, wanted) = (new Dictionary<int, Vector3>(), names.Where(_hung.Contains).Select(n => MeshCorners.Find(Mesh, n)).Where(v => v >= 0).ToHashSet());
+        if (wanted.Count == 0) return;
+        foreach (var face in Mesh.Faces)
+            foreach (var v in face.Vertices)
+                if (wanted.Contains(v)) sums[v] = sums.GetValueOrDefault(v) + Choice.Area(Mesh, face);
+        _skin = null;
+        var its = new Dictionary<int, MeshWeight[]?>();
+        foreach (var (v, sum) in sums)
+        {
+            // Two sides alike: the left one says it for both.
+            if (Mesh.NameOf(v).EndsWith(MeshCorners.Right, StringComparison.Ordinal) && MeshCorners.Find(Mesh, MeshCorners.Other(Mesh.NameOf(v))) is >= 0 and var left && wanted.Contains(left)) continue;
+            if (sum.LengthSquared() < 1e-16f) continue;
+            its[v] = Beside(all, Mesh.Vertices[v], Vector3.Normalize(sum));
+            if (Mesh.NameOf(v).EndsWith(MeshCorners.Left, StringComparison.Ordinal) && MeshCorners.Find(Mesh, MeshCorners.Other(Mesh.NameOf(v))) is >= 0 and var right && wanted.Contains(right)) its[right] = Turned(its[v]);
+        }
+        _skin = null;
+        Mesh = Mesh.WithWeights(its);
+        Said[^1] += Hung(wanted.Select(Mesh.NameOf));
     }
 
     // ---- planes ----
@@ -268,6 +336,7 @@ public sealed partial class Steps
 
         var edit = Begin();
         MeshFace[] all = [.. Mesh.Faces];
+        _skin = null;
         Lay(edit, all, written, middle);
         if (_wrong.Count > 0) return;
 
@@ -299,7 +368,9 @@ public sealed partial class Steps
         var names = planes.Select(p => p.Name).Distinct().Count();
         var said = $"{Of(planes.Count, "planes")} made{(both || names == planes.Count ? "" : $" of {Of(names, "names")}")}{(gone.Count > 0 ? $" in the place of {Of(gone.Count, "faces")}" : "")}";
         if (made.Bent.Count > 0) said += $"; not flat: {Look.Few([.. made.Bent.OrderByDescending(b => MathF.Round(b.By, 4)).ThenBy(b => edit.Name(b.Corner).EndsWith(MeshCorners.Right, StringComparison.Ordinal)).DistinctBy(b => b.Plane).Select(b => FormattableString.Invariant($"{b.Plane} by {b.By * 1000f:0.#} mm at {MeshForm.Called(edit, b.Corner)}"))], 10)}";
+        string[] named = [.. planes.SelectMany(p => p.Corners).Distinct().Select(edit.Name)];
         Commit(edit, made.Faces, said + open);
+        HangAgain([.. Mesh.Faces], named);
         if (part != null && like < 0) IntoPart(words, part, planes.Count);
 
         int Side(float x) => MathF.Abs(x - middle) < 1e-4f ? 0 : MathF.Sign(x - middle);
@@ -336,6 +407,7 @@ public sealed partial class Steps
             at[one.Axis] = best.Value;
             NewCorner(edit, all, best.Name, at, one.Weights);
             if (one.Both) NewCorner(edit, all, MeshCorners.Other(best.Name), at with { X = 2f * middle - at.X }, Turned(one.Weights ?? edit.Weights(edit.VertexCount - 1)));
+            if (one.Weights == null && one.Both && _hung.Contains(best.Name)) _hung.Add(MeshCorners.Other(best.Name));
         }
         foreach (var name in _unknown.Keys) _wrong.Add($"corner {name}: its {"xyz"[_unknown[name].Axis]} is left open, and none of its planes has three other corners that say it: give the number");
         _unknown.Clear();

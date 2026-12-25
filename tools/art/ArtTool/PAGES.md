@@ -25,7 +25,8 @@ you wished for. A step's words: `guide tube`, any step by its name.
 
 5. `look okapi sheet=concept.png`, whole and `close=Head`: what is unlike, the largest first, with the step for it. Take the one `corners ..` step it
    gives, look again, twice at most. Colours: `look okapi sheet=concept.png colours=true`, then `edit okapi do="colour all sheet=concept.png"`.
-6. Weights: `weights part:vest from=zebra` first, for each new part, `weights lining like=vest` for what lies under it. More rows where it bends with
+6. Weights: `weights part:vest from=zebra like=jacket` first, for each new part, as those faces of the approved one hang (`guide deform`); *A GUESS* in the answer
+   names what to look at bent. `weights lining like=vest` for what lies under it. More rows where it bends with
    `cut`. Then `rig okapi`, before any detail, and after every change of weights: it names the place and the step. A shoulder or a hip as a whole:
    `weights points near:0.2,1.4,0,0.14 smooth=40 both=on`, not sixty points by hand. When `rig` falls silent, look whether the cloth still goes with the limb.
 7. `look okapi bend=Lock:30` for each bone that swings. `quads all` when the form is done.

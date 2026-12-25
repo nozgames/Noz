@@ -177,6 +177,8 @@ public static class WeightCopy
     public static bool IsFinger(string canonical) =>
         Sides.Any(s => canonical.StartsWith(s + "hand", StringComparison.Ordinal) && canonical.Length > s.Length + 4);
 
+    public static bool IsHand(string canonical) => IsFinger(canonical) || Sides.Any(s => canonical == s + "hand");
+
     private static string Limb(string canonical)
     {
         foreach (var side in Sides)
@@ -236,8 +238,9 @@ public static class WeightCopy
         return true;
     }
 
-    // Which bones meet, and each met bone's map.
-    public static CopyField Fit(Rigged reference, RigMesh mesh, CopyBones bones)
+    // Which bones meet, and each met bone's map. sections: a limb is as thick here as this mesh is; without them
+    // (a mesh that is half made says nothing of that) the reference keeps its own thickness, in the measure of the trunks.
+    public static CopyField Fit(Rigged reference, RigMesh mesh, CopyBones bones, bool sections = true)
     {
         var field = new CopyField { Reach = NoneBeyond * mesh.H };
         var refNames = reference.Short.Select(ClipNames.Canonical).ToArray();
@@ -314,12 +317,13 @@ public static class WeightCopy
             var ratio = fit.LengthT / fit.LengthR;
             fit.Scale = new Vector2(ratio);
             fit.Before = fit.After = ratio;
+            if (!sections) (fit.Scale, fit.Before, fit.After, fit.By) = (new Vector2(torso), torso, torso, "trunk");
             fits[r] = fit;
         }
         BoneFit? Of(string canonical) => Ref(canonical) is var r and >= 0 ? fits[r] : null;
         foreach (var fit in fits)
         {
-            if (fit == null) continue;
+            if (fit == null || !sections) continue;
             var limb = Limb(refNames[fit.Ref]);
             float[]? cuts = limb switch
             {
@@ -354,7 +358,7 @@ public static class WeightCopy
         }
         foreach (var fit in fits)
         {
-            if (fit == null || Limb(refNames[fit.Ref]) != "shoulder") continue;
+            if (fit == null || !sections || Limb(refNames[fit.Ref]) != "shoulder") continue;
             // A collar bone lies in the chest: up it scales as the torso does, forward as the chest's depth.
             fit.Scale = new Vector2(torso, Of("spine2") is { By: not "length" } chest ? chest.Scale.Y : torso);
             fit.Before = fit.After = torso;
@@ -388,7 +392,7 @@ public static class WeightCopy
         return field;
     }
 
-    private static Vector3 Closest(Vector3 p, Vector3 a, Vector3 b, Vector3 c, out Vector3 bary)
+    internal static Vector3 Closest(Vector3 p, Vector3 a, Vector3 b, Vector3 c, out Vector3 bary)
     {
         Vector3 ab = b - a, ac = c - a, ap = p - a;
         float d1 = Vector3.Dot(ab, ap), d2 = Vector3.Dot(ac, ap);

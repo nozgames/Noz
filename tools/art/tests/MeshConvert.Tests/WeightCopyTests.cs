@@ -69,6 +69,23 @@ public class WeightCopyTests(BipedFixture biped) : IClassFixture<BipedFixture>
     }
 
     [Fact]
+    public void Reach_FindsTheClothsBones_BesideABodyOfAnotherBuild()
+    {
+        // Smaller, the arms higher, and 3 cm off the skin; nothing is known of its own weights.
+        var target = Other("reach_small", 1.2f, 25);
+        var mesh = target.Mesh;
+        var cloth = RigMesh.Build([.. mesh.P.Select((p, v) => p + mesh.Normal[v] * 0.03f)], mesh.Faces, 1e-9f);
+        Assert.Equal(mesh.P.Length, cloth.P.Length);
+        var own = WeightDiff.Dense(target);
+        // Fingers so far off are no fingers any more.
+        var taken = own.Select((w, v) => !WeightCopy.IsHand(ClipNames.Canonical(target.Short[target.Dominant(v)]))).ToArray();
+        var field = WeightReach.Find(biped.Rig, cloth, CopyBones.Of(target), target.Cx, taken);
+        var diff = WeightDiff.Compare(mesh, target.Short, v => taken[v] ? own[v] : null, v => field.W[v]);
+        Assert.Equal(taken.Count(t => t), diff.Compared);
+        Assert.True(diff.SameStrongest > 0.85f && diff.Mean < 0.12f, diff.Line("beside another build"));
+    }
+
+    [Fact]
     public void Copy_Left_GivesBothSidesTheReferencesLeft()
     {
         var rig = biped.Rig;

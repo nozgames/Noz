@@ -326,8 +326,69 @@ public sealed class RigTests : IClassFixture<TestGame>
         Assert.False(edited.Failed, edited.Text);
         Has("weighted as tube is there", edited.Text);
         Has("nothing past the limits", Rig("copy", "clip=bend"));
+        // What lies there says so; and a cloth of another part of the body is none.
+        Has("lie within 1 cm of it", edited.Text);
+        Has("within= goes with from=", _game.Call("edit", "copy", "do=weights all smooth=2 within=0.05").Text);
         Has("needs one of smooth", _game.Call("edit", "copy", "do=weights all").Text);
         Has("needs one of smooth", _game.Call("edit", "copy", "do=weights all smooth=2 mirror=on").Text);
+    }
+
+    // A cloth beside the approved one, hung on a hand as corners from nothing may be.
+    [Theory]
+    [InlineData(0.01f)]
+    [InlineData(0.04f)]
+    public void A_cloth_beside_the_approved_one_takes_its_weights(float off)
+    {
+        _game.Write("assets/cloth.mesh", Tubes());
+        var was = _game.Studio.Model("cloth", _game.Root).Source;
+        // All of the figure: arms beside the trunk, two legs with their insides to each other.
+        var edited = _game.Call("edit", "cloth", "do=weights all to=RightHand", FormattableString.Invariant($"do=move all by={off}"), "do=weights all from=tube", "picture=false");
+        Assert.False(edited.Failed, edited.Text);
+        Assert.DoesNotContain("left as they were", edited.Text);
+        if (off > 0.03f) Has("had to reach farther, the farthest", edited.Text);
+        var now = _game.Studio.Model("cloth", _game.Root).Source;
+        var (near, wrong) = (0, 0);
+        for (var v = 0; v < was.Vertices.Count; v++)
+        {
+            var alike = was.WeightsOf(v)!.Sum(w => MathF.Min(w.Weight, now.WeightsOf(v)!.Where(o => o.Bone == w.Bone).Sum(o => o.Weight)));
+            if (alike > 0.75f) near++;
+            if (alike < 0.1f) wrong++;
+        }
+        Assert.True(near > was.Vertices.Count * 0.85f && wrong < was.Vertices.Count * 0.02f, $"{near} near and {wrong} wrong of {was.Vertices.Count}\n{edited.Text}");
+    }
+
+    [Fact]
+    public void Of_the_other_mesh_only_the_faces_named_answer_and_only_within_reach()
+    {
+        _game.Write("assets/reach.mesh", Tubes());
+        string Edit(params string[] steps) { _game.Call("edit", "reach", "undo=all", "picture=false"); var answer = _game.Call("edit", ["reach", .. steps.Select(s => "do=" + s), "picture=false"]); return answer.Text; }
+        MeshWeight[] At(float x) { var m = _game.Studio.Model("reach", _game.Root).Source; return m.WeightsOf(Enumerable.Range(0, m.Vertices.Count).MinBy(v => Vector3.Distance(m.Vertices[v], new(x, 1.075f, 0.04f))))!; }
+        Has("weighted as tube's bone:RightArm is there", Edit("weights points near:0.2,1.075,0.04,0.06 from=tube like=bone:RightArm"));
+        // The left arm, asked of the right one: by the mirror it is its own side's.
+        Assert.All(At(0.2f), w => Assert.StartsWith("Left", w.Bone));
+        var far = Edit("move all by=0,0,0.3", "weights all from=tube within=0.05");
+        Assert.Contains("nothing within 5 cm there", far);
+        Has("A GUESS at", Edit("move all by=0,0,0.3", "weights all from=tube"));
+    }
+
+    // A body whose parent is in the game and not beside it.
+    // On a hip with the hand beside it: new corners hang on the hip.
+    [Fact]
+    public void New_corners_do_not_hang_on_a_hand()
+    {
+        _game.Write("assets/hip.mesh", Tubes());
+        var read = _game.Studio.Model("hip", _game.Root).Source;
+        var hand = Enumerable.Range(0, read.Vertices.Count).Where(v => read.WeightsOf(v)!.MaxBy(w => w.Weight).Bone.StartsWith("LeftHand", StringComparison.Ordinal)).Select(v => read.Vertices[v]).ToArray();
+        var (low, inner) = (hand.Min(p => p.Y), hand.Min(p => p.X));
+        // Just inside of the hand, a plane that faces it.
+        var (x, y) = (inner - 0.01f, (low + hand.Max(p => p.Y)) * 0.5f);
+        var said = _game.Call("edit", "hip", FormattableString.Invariant($"do=corners new a={x},{y},0.03 b={x},{y},-0.03 c={x},{y + 0.05f},-0.03 d={x},{y + 0.05f},0.03"), "do=planes part=skirt side=a,b,c,d:red/0.5", "picture=false").Text;
+        Has("hung as what lies beside them: ", said);
+        Assert.DoesNotContain("LeftHand", said[said.IndexOf("hung as", StringComparison.Ordinal)..].Split('\n')[0].Split(';')[0]);
+        // A glove's lie on the hand, and hang on it.
+        var top = hand.MinBy(p => p.Y);
+        said = _game.Call("edit", "hip", FormattableString.Invariant($"do=corners new glove={top.X},{top.Y - 0.003f},{top.Z}"), "picture=false").Text;
+        Has("hung as what lies beside them: LeftHand 1", said);
     }
 
     [Fact]
