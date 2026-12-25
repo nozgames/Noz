@@ -16,7 +16,10 @@ namespace NoZ;
 // reject (fine for room-sized levels), and each mesh has its own BVH over its triangles.
 //
 // The world owns the meshes it builds (AddMesh) and frees them on Clear and Shutdown.
-public static unsafe class CollisionWorld
+//
+// Boxes that come and go while playing (what players build) are a set of their own beside the
+// level's shapes: CollisionWorld.Loose.cs. Every query here meets them too.
+public static unsafe partial class CollisionWorld
 {
     public const int DefaultMeshCapacity = 16;
 
@@ -67,6 +70,7 @@ public static unsafe class CollisionWorld
         _count = 0;
         _capacity = 0;
         _meshCapacity = 0;
+        FreeLoose();
         Changed();
     }
 
@@ -74,6 +78,7 @@ public static unsafe class CollisionWorld
     {
         FreeMeshes();
         _count = 0;
+        ClearLoose();
         Changed();
     }
 
@@ -174,6 +179,8 @@ public static unsafe class CollisionWorld
         TraceCount++;
         tr = BoxTrace.Begin(q);
         BoxTrace.ClipShapes(ref tr, q, Shapes);
+        if (_looseCount > 0 && !tr.AllSolid)
+            ClipLoose(ref tr, q, false);
         if (!tr.AllSolid)
             BoxTrace.ClipShapes(ref tr, q, dynamicShapes);
         BoxTrace.Finish(ref tr, q);
@@ -198,17 +205,22 @@ public static unsafe class CollisionWorld
             if (tr.Fraction < 1f)
                 return true;
         }
-        return false;
+        if (_looseCount > 0)
+            ClipLoose(ref tr, q, true);
+        return tr.Fraction < 1f;
     }
 
     // A trace against given world shapes (a Gather of the world's) plus dynamic shapes. The
     // same result as Trace with every world shape when the shapes left out don't overlap the
     // query's sweep (ClipShape would skip them anyway): Gather a region that holds the sweep.
+    // Given Shapes itself, the level's, it meets the loose boxes too (a Gather holds them already).
     public static void Trace(out TraceResult tr, in TraceQuery q, ReadOnlySpan<CollisionShape> worldShapes, ReadOnlySpan<CollisionShape> dynamicShapes)
     {
         TraceCount++;
         tr = BoxTrace.Begin(q);
         BoxTrace.ClipShapes(ref tr, q, worldShapes);
+        if (_looseCount > 0 && !tr.AllSolid && worldShapes == Shapes)
+            ClipLoose(ref tr, q, false);
         if (!tr.AllSolid)
             BoxTrace.ClipShapes(ref tr, q, dynamicShapes);
         BoxTrace.Finish(ref tr, q);
@@ -226,7 +238,7 @@ public static unsafe class CollisionWorld
             if (n == capacity) return -1;
             dst[n++] = s;
         }
-        return n;
+        return _looseCount > 0 ? GatherLoose(min, max, dst, n, capacity) : n;
     }
 
     // OR of the contents of every shape containing the point. Meshes contain a point only
@@ -241,6 +253,8 @@ public static unsafe class CollisionWorld
         for (var i = 0; i < shapes.Length; i++)
             if ((shapes[i].Contents & mask) != 0 && BoxTrace.ContainsPoint(shapes[i], point))
                 contents |= shapes[i].Contents;
+        if (_looseCount > 0)
+            contents |= LooseContents(point, mask);
         for (var i = 0; i < dynamicShapes.Length; i++)
             if (dynamicShapes[i].Id != ignoreId && (dynamicShapes[i].Contents & mask) != 0 && BoxTrace.ContainsPoint(dynamicShapes[i], point))
                 contents |= dynamicShapes[i].Contents;

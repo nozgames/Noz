@@ -128,7 +128,7 @@ Immediate-mode hierarchical UI built on `ElementTree`. Facade: `UI.cs`. Core: `E
 
 ### Physics (`src/NoZ.Engine/Physics/`, `Physics3D/`)
 
-2D: triangle overlap, line intersection, point-in-polygon, raycast, circle cast, collision bounds. 3D: a box or a line traced against boxes and triangle meshes (`BoxTrace`, `CollisionMesh`, `MeshTrace`), a world of moving shapes (`CollisionWorld`). No rigid bodies; the ragdoll solver is the 3D extension's.
+2D: triangle overlap, line intersection, point-in-polygon, raycast, circle cast, collision bounds. 3D: a box or a line traced against boxes and triangle meshes (`BoxTrace`, `CollisionMesh`, `MeshTrace`), a world of moving shapes (`CollisionWorld`). No rigid bodies; the ragdoll solver is the 3D extension's. Boxes that come and go while playing (walls that players build) are put into the world and taken out by a handle (`CollisionWorld.InitLoose`, `SetLoose`, `RemoveLoose`).
 
 ### Animation & Skeleton (`src/NoZ.Engine/Graphics/Animation.cs`, `Skeleton.cs`, `Animator.cs`)
 
