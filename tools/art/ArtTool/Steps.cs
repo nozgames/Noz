@@ -769,11 +769,10 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         if (words["keep"] is not (null or "joints")) throw new ArtException($"`{words.Text}`: keep=joints leaves the rows where a limb bends; nothing else is known there");
         if (all && words["keep"] == null) throw new ArtException($"`{words.Text}`: the whole mesh only as `thin all keep=joints`, which leaves the rows where a limb bends; else name the island, as thin plane:shin");
         var moved = Moved?.Invoke();
-        var options = new MeshThinOptions
-        {
-            Border = words["border"] == null ? all : words.On("border"), Kept = words["keep"] != null ? Fades.Of(Mesh, Bones) : null, Clips = moved?.Clips, Within = words.Number("within") ?? 0.002f, To = (int)(words.Number("to") ?? 0f),
-            Rows = words["rows"] switch { null => MeshThinRows.All, "along" => MeshThinRows.Along, "across" => MeshThinRows.Across, _ => throw new ArtException($"`{words.Text}`: rows=along takes only those that run along the island's longer side, rows=across those across it") },
-        };
+        var options = words["keep"] != null ? Spare.Options(Mesh, Bones, moved) : new MeshThinOptions { Clips = moved?.Clips };
+        if (!all || words["border"] != null) options.Border = words.On("border");
+        (options.Within, options.To) = (words.Number("within") ?? options.Within, (int)(words.Number("to") ?? 0f));
+        options.Rows = words["rows"] switch { null => MeshThinRows.All, "along" => MeshThinRows.Along, "across" => MeshThinRows.Across, _ => throw new ArtException($"`{words.Text}`: rows=along takes only those that run along the island's longer side, rows=across those across it") };
         if (options.Within is <= 0f or > 0.05f) throw new ArtException($"`{words.Text}`: within is metres the surface may be off, 0.002 for two millimetres, 0.05 at most");
         if (moved is { Missed.Length: > 0 }) Doubts.Add($"not looked at: {Look.Few(moved.Missed, 4)}");
         if (options.To < 0) throw new ArtException($"`{words.Text}`: to is how many faces are to be left");

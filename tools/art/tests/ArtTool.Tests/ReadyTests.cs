@@ -476,8 +476,10 @@ public sealed class ReadyTests : IDisposable
         for (var i = 0; i < 100; i++) { var v = i / 10 * 11 + i % 10; sheet.Append($"    f {v} {v + 1} {v + 12} {v + 11} gradient=red\n"); }
         _game.Write("assets/sheet.mesh", sheet + "}\n");
         var rows = Ready("sheet").Text;
-        Has("quads.rows: rows that neither the form nor a joint needs, of the largest islands: red, faces:0-99: 100 faces, 1 would do (no joint bends it)", rows);
-        Has("edit sheet do=\"thin faces:0-99 border=on\"", rows);
+        Has("quads.rows: 99 of 100 faces could go in all, rows that neither the form nor any frame needs (most 0.0 mm at rest, 0 clips looked at): red, faces:0-99: 100 -> 1", rows);
+        Has("edit sheet do=\"thin all keep=joints\"", rows);
+        // The step does what the row says.
+        Has("100 faces are 1,", _game.Call("edit", "sheet", "do=thin all keep=joints", "picture=false").Text);
     }
 
     [Fact]

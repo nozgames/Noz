@@ -660,7 +660,7 @@ It goes through every clip by itself, where `check zebra` looks at the eight pos
   are alike, a seam down a face: a place that would need one is `light.middle`, to be looked at. Where there are no such rows it is a drawn line, `cut island:.. line=` and the plane
   beside it, and whole faces only where no line does it without slivers
 - `patches`: a few faces of one plane that lie among another of the same colour and face its way, so that the border runs in and out: `plane faces:.. to=` for each. To be looked at: a border may be meant so
-- `quads.rows`, once the triangles are quads: islands that would lose a fifth of their faces and more by `thin`, and which joint bends them. Only advice: rows may be there for what the game does with them
+- `quads.rows`, once the triangles are quads: how many faces `thin all keep=joints` would take out, and where most. Only advice: rows may be there for what the game does with them
 - `rig` tells more than a row does: `rig zebra all=true`. A place in a test pose the game's clips come near is open like one of theirs; one they never come near is to be looked at
 - a plain `ready` changes nothing in the sources; what it worked out stays in the tool's own folder, and the next run is quick. `zebra.ready` beside the mesh (a clip's:
   `run.zebra.ready`) is written by `accept=`, `seen=` and, at the end of a job, `ready zebra keep=on`: a line a thing, commit it with the mesh. Where it is there, a plain run

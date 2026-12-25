@@ -49,7 +49,7 @@ public static class MeshReady
         new("smears", Ready.Mesh, "light that runs over a plane in its clips", Moved, Smeared, Rule: 2, Turned: true),
         new("unlike", Ready.Mesh, "what is unlike the approved ones of its kind", w => [.. Body(w), "art.cfg#approved", .. Near(w).Select(n => w.Studio.Game.Mesh(n))], Unlike),
         new("look", Ready.Mesh, "what no number tells", w => [.. Body(w), "art.cfg#approved", "art.cfg#dress", "art.cfg#sheet", "art.cfg#moments", "art.cfg#needs", "art.cfg#skeleton"], Looks, Turned: true),
-        new("quads", Ready.Mesh, "triangles that could be quads, and then islands with more rows than their form or a joint needs", w => [w.Subject.Model.File], Quads, Rule: 2),
+        new("quads", Ready.Mesh, "triangles that could be quads, and then how many faces could go: rows that neither its form nor any frame of its clips needs", Moved, Quads, Rule: 3),
     ];
 
     private static IEnumerable<ReadyRow> Needed(ReadyWork work) =>
@@ -326,7 +326,7 @@ public static class MeshReady
         if (made is not { Joined: > 0 })
         {
             if (three > 0) yield return new ReadyRow { Id = "quads", State = ReadyState.Passed, Says = $"{three} triangles are meant so" };
-            foreach (var row in Rows(name, mesh, Moves.Of(work.Studio.Game, work.Subject.Model))) yield return row;
+            foreach (var row in Rows(work, mesh)) yield return row;
             yield break;
         }
         // Which are gone, by where they lie: the faces have other numbers now.
@@ -347,32 +347,23 @@ public static class MeshReady
         static string Corners(MeshFile mesh, MeshFace f) => string.Join('|', f.Vertices.Select(v => mesh.Vertices[v]).Select(p => FormattableString.Invariant($"{p.X:0.####},{p.Y:0.####},{p.Z:0.####}")).Order(StringComparer.Ordinal));
     }
 
-    private const int Many = 40;                        // quads of an island worth a word
-    private const float Spare = 0.2f;                   // of its faces that go
+    private const int Many = 40;                        // quads of an island worth a word ...
+    private const float Share = 0.2f;                   // ... where so many of its faces could go
+    private const int Worth = 500;                      // of the whole mesh: so many are worth one wherever they lie
 
-    // Never a fault: whoever made it knows whether the rows are there for a purpose. By what `thin` takes out, tried here, so that row and step agree.
-    private static IEnumerable<ReadyRow> Rows(string name, MeshFile mesh, Moves moves)
+    // Never a fault: whoever made it knows whether the rows are there for a purpose.
+    private static IEnumerable<ReadyRow> Rows(ReadyWork work, MeshFile mesh)
     {
-        var faces = mesh.Faces.ToArray();
-        Difference.Islands(mesh, out var of);
-        var spare = new List<(int[] Its, MeshThinResult Made)>();
-        foreach (var its in Enumerable.Range(0, faces.Length).Where(f => of[f] >= 0).GroupBy(f => of[f]).Where(g => g.Count(f => faces[f].Vertices.Length == 4) >= Many).OrderByDescending(g => g.Count()).Take(Leading).Select(g => g.ToArray()))
-        {
-            var chosen = new bool[faces.Length];
-            foreach (var f in its) chosen[f] = true;
-            var selection = new MeshSelection(MeshTopology.Build(mesh));
-            selection.SetModes(MeshSelectModes.Face);
-            selection.Apply(MeshElementKind.Face, its, MeshSelectOp.Set);
-            if (MeshThin.Make(mesh, selection, chosen, new MeshThinOptions { Border = true, Clips = moves.Clips }) is { Changed: true } made && made.FacesAfter <= made.Faces * (1f - Spare)) spare.Add((its, made));
-        }
-        if (spare.Count == 0) yield break;
-        var most = spare.OrderByDescending(s => s.Made.Faces - s.Made.FacesAfter).ToArray();
-        string Named(int[] its) => faces[its[0]].Plane is { Length: > 0 } plane ? $"{plane}, {Check.Listed(its, 2)}" : $"{faces[its[0]].Gradient}, {Check.Listed(its, 2)}";
+        var (name, faces) = (work.Subject.Name, mesh.Faces.ToArray());
+        if (faces.Count(f => f.Vertices.Length == 4) < Many) yield break;
+        var spare = Spare.Of(mesh, work.Subject.Model.Source.Bones, Moves.Of(work.Studio.Game, work.Subject.Model));
+        if (spare.Gone < Worth && !Array.Exists(spare.Islands, i => i.Share >= Share && i.Faces.Count(f => faces[f].Vertices.Length == 4) >= Many)) yield break;
+        var most = spare.Islands.Where(i => i.Gone > 0).ToArray();
         yield return new ReadyRow
         {
-            Id = "quads.rows", State = ReadyState.Look, Past = 0.3f, Size = most.Sum(s => s.Made.Faces - s.Made.FacesAfter), Unit = " faces", At = Choice.Middle(mesh, faces[most[0].Its[0]]), Picture = $"look {name} edges=true close={Check.Listed(most[0].Its, 400)}",
-            Says = $"rows that neither the form nor a joint needs, of the largest islands: {string.Join("; ", most.Select(s => $"{Named(s.Its)}: {s.Made.Faces} faces, {s.Made.FacesAfter} would do ({(s.Made.Joints.Count > 0 ? $"bent by {Look.Few([.. s.Made.Joints.Keys], 3)}, whose rows stay" : "no joint bends it")})"))}. Are they there for a purpose?",
-            Try = $"edit {name} do=\"thin {Check.Listed(most[0].Its, 400)} border=on\"",
+            Id = "quads.rows", State = ReadyState.Look, Past = 0.3f, Size = spare.Gone, Unit = " faces", At = Choice.Middle(mesh, faces[most[0].Faces[0]]), Picture = $"look {name} edges=true close={Check.Listed(most[0].Faces, 400)}",
+            Says = $"{spare.Gone} of {spare.Made.Faces} faces could go in all, rows that neither the form nor any frame needs ({spare.Made.Most()}, {spare.Made.Clips} clips looked at): {string.Join("; ", most.Take(Leading).Select(i => $"{i.Name}, {Check.Listed(i.Faces, 2)}: {i.Faces.Length} -> {i.Left}"))}{(most.Length > Leading ? $"; and in {most.Length - Leading} more islands" : "")}. Are they there for a purpose?",
+            Try = $"edit {name} do=\"thin all keep=joints\"",
         };
     }
 

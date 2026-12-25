@@ -66,6 +66,7 @@ public sealed class MeshThinResult
     public float Frame;                     // ... at this frame
     public int Clips, Frames;               // looked at ...
     public string Unposed = "";             // ... or why they could not be: only the weights told then what a joint needs
+    public int[] Standing = [];             // of the chosen faces that are left: which of the faces before each has its look from
     public int Uncut;                       // of the chosen faces that are no quads: those have no rows (MeshQuads first)
     public Dictionary<MeshThinLeft, int> Left = [];     // lines
     public Dictionary<string, int> Joints = [], Bends = [];     // over which bones those lie that a joint keeps, and those that motion does
@@ -111,6 +112,7 @@ public static class MeshThin
         work.Run(result);
         work.Tell(result, lines);
         result.FacesAfter = work.Chosen;
+        result.Standing = work.Standing;
         if (result.Gone == 0) return result;
         var edit = new MeshEdit(mesh, selection);
         work.Write(edit);
@@ -169,6 +171,7 @@ public static class MeshThin
         public MeshMotion Motion { get; }
         public string Unposed { get; } = "";
         public int Chosen => _cells.Count(c => c.Chosen);
+        public int[] Standing => [.. _cells.Where(c => c.Chosen).Select(c => c.From)];
         public int Uncut => _cells.Count(c => c.Chosen && c.V.Length != 4);
 
         public Work(MeshFile mesh, MeshFile whole, bool[] chosen, MeshThinOptions options)
