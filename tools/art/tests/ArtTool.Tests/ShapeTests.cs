@@ -244,6 +244,68 @@ public sealed class ShapeTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("holds face", game.Call("new", $"{from}_e", $"from={from}", "hold=hat:x").Text);
     }
 
+    // What the one head has changed the others get, and keep their looks.
+    [Fact]
+    public void A_changed_head_is_carried_to_its_other_faces()
+    {
+        var calm = Empty();
+        Done(calm, "corners both=on top=0,1,0 brow=0.2,0.8,0.1 jaw=0.1,0.2,0.1 chin=0,0,0.1", "planes both=on brow=top,brow.L,brow.R:red/0.7 face=brow.L,jaw.L,chin,jaw.R,brow.R:red/0.5");
+        game.Call("save", calm);
+        Assert.False(game.Call("new", $"{calm}_glad,{calm}_sad", $"from={calm}", "picture=0").Failed);
+        Done($"{calm}_glad", "move corner:chin by=0,-0.05,0", "colour plane:brow tone=0.2");
+        var answer = game.Call("edit", calm, $"also={calm}_*", "picture=0", "do=move corner:chin by=0,0,0.02", "do=move corner:top by=0,0.1,0", "do=colour plane:face tone=0.9", "do=cut plane:face across=x at=0");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Contains($"{calm}_glad: carried over", answer.Text);
+        MeshFile Of(string name) => game.Studio.Model(name, game.Root).Source;
+        Vector3 At(MeshFile mesh, string corner) => mesh.Vertices[MeshCorners.Find(mesh, corner)];
+        var (own, glad, sad) = (Of(calm), Of($"{calm}_glad"), Of($"{calm}_sad"));
+        Assert.Equal(new Vector3(0, -0.05f, 0.12f), At(glad, "chin"));
+        Assert.Equal(new Vector3(0, 0, 0.12f), At(sad, "chin"));
+        Assert.Equal(new Vector3(0, 1.1f, 0), At(glad, "top"));
+        Assert.Equal((own.FaceCount, own.Vertices.Count), (glad.FaceCount, glad.Vertices.Count));
+        Assert.All(glad.Faces.Where(f => f.Plane == "brow"), f => Assert.Equal(0.2f, f.Tone));
+        Assert.All(glad.Faces.Where(f => f.Plane == "face"), f => Assert.Equal(0.9f, f.Tone));
+        // Taken back and done otherwise in one call, with a cut and a move wider than the corners are apart.
+        answer = game.Call("edit", calm, $"also={calm}_*", "picture=0", "undo=1", "do=cut plane:face across=x at=0", "do=move all by=0,3,0");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Equal(new Vector3(0, 2.95f, 0.1f), At(Of($"{calm}_glad"), "chin"));
+        // Taken back on all of them, and refused for all when one step is wrong.
+        Assert.Contains("taken back", game.Call("edit", calm, $"also={calm}_*", "picture=0", "undo=1").Text);
+        Assert.Equal(new Vector3(0, -0.05f, 0.1f), At(Of($"{calm}_glad"), "chin"));
+        Assert.True(game.Call("edit", calm, $"also={calm}_sad", "picture=0", "do=move corner:nose by=0,1,0").Failed);
+        Assert.Equal(new Vector3(0, 0, 0.1f), At(Of($"{calm}_sad"), "chin"));
+    }
+
+    // A corner new to the calm face goes as far as the mouth it lies on was moved by the smile.
+    [Fact]
+    public void What_is_new_goes_with_what_it_hangs_on()
+    {
+        const string Before = "version 1\nvertices {\n    v 0 0 0\n    v 1 0 0\n    v 1 1 0\n    v 0 1 0\n}\nfaces {\n    f 0 1 2 3 gradient=red\n}\n";
+        var glad = Before.Replace("v 0 0 0", "v 0 -0.2 0").Replace("v 1 0 0", "v 1 -0.4 0");
+        var after = Before.Replace("    v 0 1 0\n", "    v 0 1 0\n    v 0.5 0 0\n    v 0.5 1 0\n").Replace("f 0 1 2 3 gradient=red", "f 0 4 5 3 gradient=red\n    f 4 1 2 5 gradient=red");
+        var made = MeshMerge.Carry(Before, glad, after, "face.mesh");
+        Assert.Equal("", made.Why);
+        var mesh = MeshFile.Parse(made.Text!, "face.mesh");
+        Assert.Contains(mesh.Vertices, v => Vector3.Distance(v, new Vector3(0.5f, -0.3f, 0)) < 1e-3f);
+        Assert.Contains(new Vector3(0.5f, 1f, 0), mesh.Vertices);
+    }
+
+    // And the other way round: a corner only the smile has goes with the calm face it lies in, a piece that hangs on nothing with the nearest.
+    [Fact]
+    public void What_only_the_other_face_has_goes_with_the_head()
+    {
+        const string Before = "version 1\nvertices {\n    v 0 0 0\n    v 1 0 0\n    v 1 1 0\n    v 0 1 0\n}\nfaces {\n    f 0 1 2 3 gradient=red\n}\n";
+        var glad = Before.Replace("    v 0 1 0\n", "    v 0 1 0\n    v 0.5 0 0\n    v 0.5 1 0\n    v 0.4 0.5 0.2\n    v 0.6 0.5 0.2\n    v 0.5 0.6 0.2\n")
+            .Replace("f 0 1 2 3 gradient=red", "f 0 4 5 3 gradient=red\n    f 4 1 2 5 gradient=red\n    f 6 7 8 gradient=red");
+        var after = Before.Replace(" 0\n    v", " 0.5\n    v").Replace("v 0 1 0\n", "v 0 1 0.5\n");
+        var made = MeshMerge.Carry(Before, glad, after, "face.mesh");
+        Assert.Equal("", made.Why);
+        Assert.Empty(made.Clashes);
+        var mesh = MeshFile.Parse(made.Text!, "face.mesh");
+        Assert.Equal(9, mesh.Vertices.Count);
+        Assert.Equal([0.5f, 0.7f], mesh.Vertices.Select(v => v.Z).Distinct().Order());
+    }
+
     [Fact]
     public void One_face_without_a_twin_doesnt_stop_a_step_for_both_sides()
     {

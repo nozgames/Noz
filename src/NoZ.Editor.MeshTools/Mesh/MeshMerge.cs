@@ -89,7 +89,14 @@ public static class MeshMerge
     }
 
     // The three as texts of the file at `path` (its parent and items are found from there).
-    public static Result Merge(string baseText, string mine, string theirs, string path)
+    public static Result Merge(string baseText, string mine, string theirs, string path) => Merge(baseText, mine, theirs, path, false);
+
+    // What was done to a mesh (from `before` to `after`) done to one that was made out of it by moving and painting: another
+    // face of the same head. A vertex moved in both is moved by both, and what is new goes as far as what it hangs on.
+    // A face cut there keeps, in its pieces, the paint it has here.
+    public static Result Carry(string before, string variation, string after, string path) => Merge(before, variation, after, path, true);
+
+    private static Result Merge(string baseText, string mine, string theirs, string path, bool carry)
     {
         var clashes = new List<string>();
         try
@@ -101,10 +108,10 @@ public static class MeshMerge
             if (textT == textB || textT == textM) return new Result(textM, clashes);
             if (textM == textB) return new Result(textT, clashes);
 
-            Number(b, m, t);
+            Number(b, m, t, carry);
             var document = new KdlDocument { Version = MeshFile.FormatVersion, NewLine = m.Document.NewLine };
             foreach (var node in MergeLists(Others(b), Others(m), Others(t), "", clashes)) document.Add(node);
-            MergeSurface(document, b, m, t, clashes);
+            MergeSurface(document, b, m, t, clashes, carry ? new Moved(Moves(b, m, t, false), Moves(b, t, m, true)) : null);
             return new Result(MeshFile.Parse(KdlWriter.Write(document), path).Write(), clashes);
         }
         catch (Exception e) when (e is Refusal or KdlException or InvalidDataException)
@@ -141,13 +148,14 @@ public static class MeshMerge
     // ---- which vertex is which ----
 
     // The base's vertices are 0.. in its order; a side's own follow.
-    private static void Number(Side b, Side m, Side t)
+    // carry: a side with the same faces of the same corners has the same vertices, however far they moved.
+    private static void Number(Side b, Side m, Side t, bool carry)
     {
         var next = b.Positions.Count;
         b.Ids = [.. Enumerable.Range(0, next)];
         foreach (var side in (Side[])[m, t])
         {
-            side.Ids = MeshMatch.Match(b.Positions, side.Positions, i => b.Names[i], i => side.Names[i]);
+            side.Ids = carry && SameFaces(b, side) ? [.. b.Ids] : MeshMatch.Match(b.Positions, side.Positions, i => b.Names[i], i => side.Names[i]);
             for (var i = 0; i < side.Ids.Length; i++)
                 if (side.Ids[i] < 0) side.Ids[i] = next++;
         }
@@ -156,6 +164,50 @@ public static class MeshMerge
             for (var i = 0; i < side.Ids.Length; i++) side.IndexOf[side.Ids[i]] = i;
             ReadFaces(side);
         }
+    }
+
+    private static Vector3 Rounded(Vector3 p) => new(MeshFile.RoundPosition(p.X), MeshFile.RoundPosition(p.Y), MeshFile.RoundPosition(p.Z));
+
+    private static bool SameFaces(Side a, Side b)
+    {
+        static IEnumerable<int> Corners(Side side) => side.Document.Nodes.Where(n => n.Name == "faces").SelectMany(n => n.Children ?? []).SelectMany(f => Enumerable.Range(0, f.ArgCount).Select(f.GetInt).Append(-1));
+        return a.Positions.Count == b.Positions.Count && Corners(a).SequenceEqual(Corners(b));
+    }
+
+    private sealed record Moved(Dictionary<int, Vector3> ByMine, Dictionary<int, Vector3> ByTheirs);
+
+    // How far `by` moved each vertex of the base; one that only `own` has goes with those it is joined to, the nearer the more.
+    // whole: a piece of it that hangs on none of them goes with the nearest, else it stays where it was made.
+    private static Dictionary<int, Vector3> Moves(Side b, Side by, Side own, bool whole)
+    {
+        var moves = b.Ids.Where(by.Has).ToDictionary(id => id, id => by.Position(id) - b.Position(id));
+        var near = new Dictionary<int, HashSet<int>>();
+        foreach (var (from, to) in own.Faces.SelectMany(Edges))
+            foreach (var (one, other) in ((int, int)[])[(from, to), (to, from)])
+                if (!moves.ContainsKey(one)) (near.TryGetValue(one, out var its) ? its : near[one] = []).Add(other);
+        while (near.Count > 0)
+        {
+            var next = new List<(int Id, Vector3 Move)>();
+            foreach (var (id, its) in near)
+            {
+                var (sum, all) = (Vector3.Zero, 0f);
+                foreach (var other in its)
+                    if (moves.TryGetValue(other, out var move))
+                    {
+                        var share = 1f / MathF.Max(Vector3.Distance(own.Position(id), own.Position(other)), 1e-5f);
+                        (sum, all) = (sum + move * share, all + share);
+                    }
+                if (all > 0f) next.Add((id, sum / all));
+            }
+            if (next.Count == 0)
+            {
+                var known = moves.Keys.Where(own.Has).ToArray();
+                if (!whole || known.Length == 0) break;
+                next.AddRange(near.Keys.Select(id => (id, moves[known.MinBy(k => Vector3.DistanceSquared(own.Position(k), own.Position(id)))])));
+            }
+            foreach (var (id, move) in next) { moves[id] = move; near.Remove(id); }
+        }
+        return moves;
     }
 
     private static void ReadFaces(Side side)
@@ -203,7 +255,7 @@ public static class MeshMerge
 
     // ---- the surface ----
 
-    private static void MergeSurface(KdlDocument document, Side b, Side m, Side t, List<string> clashes)
+    private static void MergeSurface(KdlDocument document, Side b, Side m, Side t, List<string> clashes, Moved? carried)
     {
         RefuseTwoCuts(b, m, t);
 
@@ -212,12 +264,13 @@ public static class MeshMerge
         {
             if (!b.ByKey.TryGetValue(mine.Key, out var old)) { faces.Add(mine); continue; }
             if (t.ByKey.TryGetValue(mine.Key, out var other)) { faces.Add(Look(old, mine, other, clashes)); continue; }
-            if (!mine.SameLook(old)) throw new Refusal($"theirs took away or cut a face that mine painted ({Where(m, mine)})");
+            if (carried == null && !mine.SameLook(old)) throw new Refusal($"theirs took away or cut a face that mine painted ({Where(m, mine)})");
         }
+        var cut = carried == null ? [] : b.Faces.Where(f => !t.ByKey.ContainsKey(f.Key) && m.ByKey.ContainsKey(f.Key)).ToList();
         foreach (var other in t.Faces)
         {
             if (m.ByKey.ContainsKey(other.Key)) continue;
-            if (!b.ByKey.TryGetValue(other.Key, out var old)) faces.Add(other);
+            if (!b.ByKey.TryGetValue(other.Key, out var old)) faces.Add(CutFrom(b, cut, t, other) is { } whole ? Look(whole, m.ByKey[whole.Key], other, clashes) : other);
             else if (!other.SameLook(old)) clashes.Add($"a face mine took away was painted by theirs ({Where(t, other)})");
         }
 
@@ -226,12 +279,12 @@ public static class MeshMerge
         foreach (var id in m.Ids)
         {
             if (!b.Has(id) || t.Has(id) || used.Contains(id)) { kept.Add(id); continue; }
-            if (m.Position(id) != b.Position(id)) throw new Refusal($"theirs took away a vertex that mine moved ({At(m.Position(id))})");
+            if (carried == null && m.Position(id) != b.Position(id)) throw new Refusal($"theirs took away a vertex that mine moved ({At(m.Position(id))})");
         }
         foreach (var id in t.Ids)
             if (!m.Has(id) && (!b.Has(id) || used.Contains(id))) kept.Add(id);
         foreach (var id in b.Ids)
-            if (!m.Has(id) && t.Has(id) && !used.Contains(id) && t.Position(id) != b.Position(id))
+            if (carried == null && !m.Has(id) && t.Has(id) && !used.Contains(id) && t.Position(id) != b.Position(id))
                 clashes.Add($"a vertex mine took away was moved by theirs ({At(t.Position(id))})");
 
         RefuseBrokenSurface(faces, b, m, t);
@@ -244,7 +297,13 @@ public static class MeshMerge
         {
             index[id] = index.Count;
             var position = Three(Position(b), Position(m), Position(t), out var clash);
-            if (clash && movedByBoth++ < 8) clashes.Add($"a vertex moved by both ({At(m.Position(id))} is mine, {At(t.Position(id))} theirs)");
+            if (carried != null)
+            {
+                // A vertex of the base that one side took away has its place from the other alone, as one that is new there has.
+                if ((clash || !m.Has(id)) && t.Has(id) && carried.ByMine.TryGetValue(id, out var move)) position = Rounded(t.Position(id) + move);
+                else if (!t.Has(id) && carried.ByTheirs.TryGetValue(id, out move)) position = Rounded(m.Position(id) + move);
+            }
+            else if (clash && movedByBoth++ < 8) clashes.Add($"a vertex moved by both ({At(m.Position(id))} is mine, {At(t.Position(id))} theirs)");
             var weights = Three(Weight(b), Weight(m), Weight(t), out clash).Text;
             if (clash) clashes.Add($"the weights of a vertex changed by both ({At(position)})");
             var name = Three(Name(b), Name(m), Name(t), out clash).Text;
@@ -334,16 +393,28 @@ public static class MeshMerge
         for (var i = 0; i < face.Corners.Length; i++) yield return (face.Corners[i], face.Corners[(i + 1) % face.Corners.Length]);
     }
 
+    // Which of the faces that theirs cut this new one was a piece of.
+    private static Face? CutFrom(Side b, List<Face> cut, Side t, Face piece)
+    {
+        static Vector3 Middle(Side side, Face face) => face.Corners.Aggregate(Vector3.Zero, (sum, id) => sum + side.Position(id)) / face.Corners.Length;
+        var at = Middle(t, piece);
+        return cut.Where(f => f.SameLook(piece) || f.Corners.Count(piece.Corners.Contains) >= 2)
+            .OrderByDescending(f => f.SameLook(piece)).ThenByDescending(f => f.Plane == piece.Plane).ThenByDescending(f => f.Corners.Count(piece.Corners.Contains)).ThenBy(f => Vector3.Distance(Middle(b, f), at)).FirstOrDefault();
+    }
+
+    // The look of three, on the corners theirs has: a face cut by theirs takes the paint mine gave the whole one.
     private static Face Look(Face old, Face mine, Face other, List<string> clashes)
     {
-        if (other.SameLook(old) || other.SameLook(mine)) return mine;
+        if (other.Key == mine.Key && (other.SameLook(old) || other.SameLook(mine))) return mine;
         var clash = false;
-        var face = new Face { Corners = mine.Corners, First = mine.First, Key = mine.Key, Group = Pick(old.Group, mine.Group, other.Group), Gradient = Pick(old.Gradient, mine.Gradient, other.Gradient),
+        var face = new Face { Corners = other.Corners, First = other.Key == mine.Key ? mine.First : other.First, Key = other.Key, Group = Pick(old.Group, mine.Group, other.Group), Gradient = Pick(old.Gradient, mine.Gradient, other.Gradient),
             Tones = Pick(old.Tones, mine.Tones, other.Tones), Smooth = Pick(old.Smooth, mine.Smooth, other.Smooth), Plane = mine.Plane };
         if (clash) clashes.Add($"a face painted by both (`{mine.Gradient}` {mine.Tones} is mine, `{other.Gradient}` {other.Tones} theirs)");
         clash = false;
         face.Plane = Pick(old.Plane, mine.Plane, other.Plane);
         if (clash) clashes.Add($"a face put in another plane by both (`{mine.Plane}` is mine, `{other.Plane}` theirs)");
+        // A tone a corner is of the corners the whole face had.
+        if (face.Key != mine.Key && face.Tones == mine.Tones && mine.Tones.Contains(' ')) face.Tones = other.Tones;
         return face;
 
         string Pick(string was, string a, string b)

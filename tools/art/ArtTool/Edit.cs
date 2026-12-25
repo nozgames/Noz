@@ -22,6 +22,7 @@ public static class Edit
         [
             new("mesh", ParamKind.Text, "the mesh, by name or file; several by the same steps, all or none: `zebra,lion` or `zebra_*`", Main: true, Needed: true),
             new("do", ParamKind.List, "the steps in their order, one a string (or with `;` between them): \"extrude lid by=0.02\", \"scale last by=0.9\""),
+            new("also", ParamKind.List, "meshes made out of this one that keep what is their own: the other faces of a head, `okapi_*`. What the steps did here is carried to them, each keeps its look; `undo` with it takes back theirs too"),
             new("undo", ParamKind.Text, "before the steps, take back this many edit calls (1), or `all`: it names their steps; after a call that failed it takes nothing back and says so"),
             new("save", ParamKind.Flag, "write it to its file at once"),
             new("picture", ParamKind.Flag, "false: words only"),
@@ -46,6 +47,7 @@ public static class Edit
     private static Answer Run(Studio studio, Args args)
     {
         var which = args.Text("mesh")!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (args.List("also") is { Length: > 0 } also) return which.Length == 1 && !which[0].Contains('*') ? Carried(studio, which[0], also, args) : throw new ArtException("also= goes with one mesh, the one the steps are made on");
         if (which.Length == 1 && !which[0].Contains('*')) return One(studio, which[0], args);
         var names = which.SelectMany(w => w.Contains('*') ? Fitting(studio, w) : [w]).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         if (args.Has("out") && args.Has("close") && names.Length > 6) throw new ArtException("one picture shows six meshes at most");
@@ -72,6 +74,65 @@ public static class Edit
         return answer;
     }
 
+    // The steps on one, and what they made of it on those that were made out of it: not the steps again, for `tone=mean`
+    // or a cut would come out otherwise on a face that smiles.
+    private static Answer Carried(Studio studio, string main, string[] also, Args args)
+    {
+        var path = studio.Split(main, args.From).Path;
+        var others = also.SelectMany(w => w.Contains('*') ? Fitting(studio, w) : [w]).Select(n => studio.Split(n, args.From).Path).Where(p => !MeshFile.SamePath(p, path)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (others.Length == 0) throw new ArtException("also= names no other mesh than the one itself");
+        var (steps, undo) = (args.Lines("do"), args.Text("undo") ?? "");
+        var (own, drafts) = (studio.Drafts.Of(path), others.Select(studio.Drafts.Of).ToArray());
+        var way = new List<string>();
+        var back = drafts.Prepend(own).Select(d => d.Keep()).ToArray();
+        var (text, shown, name) = (new StringBuilder(), new List<(Model, Model, Difference)>(), Path.GetFileNameWithoutExtension(path));
+        try
+        {
+            text.Append(One(studio, main, args.With("save", "false"), shown, way).Text).Append("\n\n");
+            foreach (var draft in drafts)
+            {
+                name = Path.GetFileNameWithoutExtension(draft.Path);
+                var said = new StringBuilder();
+                Model? was = null;
+                if (undo.Length > 0)
+                {
+                    was = draft.Undoable(undo) ? studio.Made(draft.Path, draft.Now) : null;
+                    said.Append(was != null ? draft.TakeBack(undo, name, false).Said : $"{name}: nothing to undo").Append('\n');
+                }
+                if (steps.Length > 0)
+                {
+                    foreach (var clash in draft.Follow()) said.Append($"both you and somebody else changed {clash}: yours is kept\n");
+                    var before = draft.Now;
+                    was = studio.Made(draft.Path, before);
+                    // Step by step: after a cut and a wide move at once no corner is found again by its place.
+                    var (made, clashes) = (before, new List<string>());
+                    for (var i = 0; i < steps.Length; i++)
+                    {
+                        var next = MeshMerge.Carry(way[i], made, way[i + 1], draft.Path);
+                        made = next.Text ?? throw new ArtException($"what step {i + 1} did to {Path.GetFileNameWithoutExtension(path)} can't be carried here: {next.Why}");
+                        clashes.AddRange(next.Clashes);
+                    }
+                    draft.Push(made, steps);
+                    said.Append($"{name}: carried over from {Path.GetFileNameWithoutExtension(path)}{(clashes.Count > 0 ? $"; its own is kept where both differ: {Look.Few([.. clashes.Distinct()], 4)}" : "")}\n");
+                }
+                if (was != null) Told(studio, args.With("save", "false"), said, was, studio.Model(draft.Path, args.From), draft, shown);
+                text.Append(said.ToString().TrimEnd()).Append("\n\n");
+            }
+        }
+        catch (ArtException e)
+        {
+            var failed = own.HasFailed;
+            foreach (var put in back) put();
+            if (failed) foreach (var draft in drafts.Prepend(own)) draft.Failed(steps);
+            throw new ArtException($"{name}: {e.Message}\nNone of the meshes is changed.");
+        }
+        if (args.Flag("save")) foreach (var draft in drafts.Prepend(own)) text.Append(SaveOne(studio, draft));
+        var answer = new Answer { Text = text.ToString().TrimEnd() };
+        if (shown.Count > 0 && (!args.Has("picture") || args.Flag("picture")))
+            studio.Sheet(answer, [.. shown.Take(6).SelectMany(s => Compare.Rows(s.Item1, s.Item2, s.Item3, args, ["front34"]))], $"{shown[0].Item2.Name}_and_{shown.Count - 1}_edit", args);
+        return answer;
+    }
+
     private static string[] Fitting(Studio studio, string pattern)
     {
         var like = "^" + System.Text.RegularExpressions.Regex.Escape(pattern).Replace("\\*", ".*") + "$";
@@ -80,7 +141,8 @@ public static class Edit
     }
 
     // shown: where what is to be seen of it goes when it is one of several; null: a picture of its own.
-    private static Answer One(Studio studio, string which, Args args, List<(Model, Model, Difference)>? shown = null)
+    // way: how the mesh was before the steps and after each.
+    private static Answer One(Studio studio, string which, Args args, List<(Model, Model, Difference)>? shown = null, List<string>? way = null)
     {
         var (path, revision) = studio.Split(which, args.From);
         if (revision != null) throw new ArtException("edit changes the mesh as it is now: leave @ away. `compare` shows what a revision had");
@@ -117,11 +179,13 @@ public static class Edit
             throw new ArtException($"{name} has no surface of its own, it is that of {Path.GetFileNameWithoutExtension(own.Parent)}{(own.IsKit ? " and its items " + string.Join(", ", own.ItemPaths.Select(Path.GetFileNameWithoutExtension)) : "")}: edit there");
 
         var work = new Steps(own, studio.Game.Palette(before.Source.Palette), before.Source.Bones, other => Reference(studio, other, args.From), other => studio.Model(other, args.From).Source);
+        way?.Add(draft.Now);
         for (var i = 0; i < steps.Length; i++)
             try
             {
                 work.Do(steps[i]);
                 if (i == steps.Length - 1) work.End();
+                way?.Add(work.Mesh.Write());
             }
             catch (Exception e) when (e is ArtException or ArgumentException or InvalidOperationException)
             {

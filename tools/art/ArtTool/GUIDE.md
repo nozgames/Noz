@@ -165,6 +165,12 @@ the other side), `inside:<line>@front` what it goes round. Only what faces you i
 **Bridging.** Two open edges that go round and lie apart, or differ much in their corners (a head of planes, a neck of 48): `bridge part:head to bone:Neck`
 puts a band between them and moves neither. `name=` makes it a plane, its colour is the first one's.
 
+**One head, several faces.** Make the calm one first, then `new okapi_glad,okapi_sad from=okapi_calm` and give each its look by moving corners and
+colouring. Is the head changed later, change the calm one and carry it over: `also=` puts what the steps did onto the others, on top of what is
+their own (a corner that the smile has moved goes along and stays moved, a face painted otherwise stays so). All of them or none.
+
+    edit okapi_calm also=okapi_* do="corners both=on brow=0.05,1.82,0.1" do="colour plane:cheek tone=0.6"
+
 **Making faces.** `add` with the corners in order round the face, from `look ... numbers=true`: it faces as its neighbours do, whichever way round
 you wrote it, and `both=on` makes the other side's. Four corners not in one plane are cut by a diagonal, and the answer says which: near
 another layer choose it (`diagonal=2-4`) or the two cross. Where no neighbour has an open edge the answer says "facing as told": then the corners run

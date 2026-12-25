@@ -442,6 +442,10 @@ A person in the mesh editor and an agent writing the file can work on one mesh a
 - **Undo** takes back what was done in the editor, never what the other program wrote.
 - **A save** first takes in a change of the file the editor hasn't seen yet.
 
+`MeshMerge.Carry` is the same with a mesh that was made out of another (a second face of one head): what is
+done to the first is done to it, on top of its own. A vertex moved in both is moved by both, a new one goes
+with those it is joined to, and the pieces of a face cut there keep the paint they have here.
+
 The clips' `.anim` files, which the mesh's document writes, go the same way (`AnimMerge.cs`,
 `MeshDocument.Clips.cs`), each by itself:
 
