@@ -42,16 +42,19 @@ public static partial class Ready
             for (var round = 0; round < Rounds; round++)
             {
                 var (tried, start) = (new List<(string Part, ReadyRow Row, string Step)>(), draft.Now);
-                foreach (var (part, row) in now)
+                // What names places, no numbers, is as good after a cut as before it: so that comes last.
+                var gone = false;
+                foreach (var (part, row) in now.OrderBy(r => ByPlace(r.Row.Try)))
                 {
-                    if (left.Exists(l => Alike(l.Row, row))) continue;
+                    if (left.Exists(l => Alike(l.Row, row)) || gone && !ByPlace(row.Try)) continue;
                     if (!Step(row, out var mesh, out var step)) { left.Add((row, "it names no step")); continue; }
                     if (!mesh.Equals(subject.Name, StringComparison.OrdinalIgnoreCase)) { left.Add((row, $"it is {mesh}'s: ready {mesh} mend={part}")); continue; }
+                    if (tried.Exists(t => OverMiddle(t.Step, step))) continue;       // done with its twin's
                     var counted = Counts(draft.Now);
                     try { Edit.Call.Run(studio, new Args(new System.Text.Json.Nodes.JsonObject { ["mesh"] = path, ["do"] = step, ["picture"] = "false" }, args.From)); }
                     catch (ArtException e) { left.Add((row, $"its step can't be done: {One(e.Message)}")); continue; }
                     tried.Add((part, row, step));
-                    if (Counts(draft.Now) != counted) break;        // the numbers the others are told by are gone
+                    gone |= Counts(draft.Now) != counted;           // the numbers the others are told by
                 }
                 if (tried.Count == 0) break;
                 now = Again();
@@ -121,6 +124,15 @@ public static partial class Ready
         var its = Regex.Match(row.Try, "^edit (\\S+) do=\"([^\"<]+)\"$");
         (mesh, step) = (its.Groups[1].Value, its.Groups[2].Value);
         return its.Success;
+    }
+
+    private static bool ByPlace(string step) => !Regex.IsMatch(step, "faces:|vertices:|edges=|row:\\d");
+
+    // Whether one step does with both=on what the other is to do on the other side: its first place is the first's twin.
+    private static bool OverMiddle(string done, string step)
+    {
+        static Vector3? At(string step) => Regex.Match(step, "island:([^ ]+)") is { Success: true } its ? Steps.Three(its.Groups[1].Value) : null;
+        return done.Contains(" both=on", StringComparison.Ordinal) && At(done) is { } a && At(step) is { } b && Vector3.Distance(a with { X = -a.X }, b) < 0.03f;
     }
 
     // The same fault, before and after: by its name and place, for the numbers behind the names follow the order.

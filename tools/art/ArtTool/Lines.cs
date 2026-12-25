@@ -35,11 +35,13 @@ public sealed partial class Steps
         var edit = Begin();
         var chosen = Enumerable.Range(0, one.Length).Where(f => one[f]).ToHashSet();
         var (left, bends, loose, away, slid) = (new List<int>(), 0, 0, 0, 0);
+        var along = new HashSet<(int, int)>();              // edges that lie on the line as they are
         Slice(line, chosen);
         if (words.On("both")) Slice(line.Mirrored(MeshMiddle.Of(Mesh.Vertices)), [.. Enumerable.Range(0, faces.Length).Where(f => faces[f]), .. left]);
+        if (left.Count == 0 && along.Count > 0) left.AddRange(along.SelectMany(e => edit.VertexFaces(e.Item1).Where(f => edit.HasEdge(f, e.Item1, e.Item2))));
         if (left.Count == 0) throw new ArtException($"`{words.Text}`: the line crosses none of these faces from one edge to another{(away > 0 ? $"; {away} are turned away from that view (through=on cuts them too)" : "")}");
         Slivers(edit, left);
-        Commit(edit, left.Distinct(), $"{Of(left.Distinct().Count(), "faces")} on both sides of the line{(bends > 0 ? $", {Of(bends, "corners")} of it inside a face" : "")}{(loose > 0 ? "; an end of it lies inside a face: the cut stops at that face's edge before it" : "")}{(slid > 0 ? $"; {Of(slid, "corners")} close to it moved onto it" : "")}");
+        Commit(edit, left.Distinct(), $"{Of(left.Distinct().Count(), "faces")} on both sides of the line{(bends > 0 ? $", {Of(bends, "corners")} of it inside a face" : "")}{(loose > 0 ? "; an end of it lies inside a face: the cut stops at that face's edge before it" : "")}{(slid > 0 ? $"; {Of(slid, "corners")} close to it moved onto it" : "")}{(along.Count > 0 ? $"; {Of(along.Count, "edges")} lay along it already" : "")}");
 
         void Slice(Drawn line, HashSet<int> of)
         {
@@ -107,6 +109,7 @@ public sealed partial class Steps
                     var between = i + 1 < hits.Count ? Enumerable.Range(0, last + 1).Where(k => k > from.S + 1e-4f && k < to.S - 1e-4f).Select(k => line.Points[k]).ToArray()
                         : [.. Enumerable.Range(1, last).Where(k => k > from.S + 1e-4f).Concat(Enumerable.Range(1, last).Where(k => k < to.S - 1e-4f)).Select(k => line.Points[k])];
                     if (between.Any(p => !Drawn.Inside(round, p)) || from.Node == to.Node) continue;
+                    if (between.Length == 0 && from.Node >= 0 && to.Node >= 0 && edit.HasEdge(f, from.Node, to.Node)) { along.Add(MeshTopology.Key(from.Node, to.Node)); continue; }
                     var middle = between.Length > 0 ? between[0] : line.Along((from.S + to.S) * 0.5f);
                     if (!Drawn.Inside(round, middle)) continue;
                     cuts.Add((f, Vertex(from.Node), Vertex(to.Node), [.. between.Where(p => Far(p, from.S) && Far(p, to.S))]));
@@ -173,7 +176,7 @@ public sealed partial class Steps
 
             // A corner taken for on the line would make it waver: inside a plane it goes along its edge onto the line. One on a border,
             // a sharp or an open edge, or with a name, stays: that is somebody's.
-            foreach (var corner in cuts.SelectMany(c => new[] { c.From, c.To }).Where(took.ContainsKey).Distinct().ToArray())
+            foreach (var corner in cuts.SelectMany(c => new[] { c.From, c.To }).Concat(along.SelectMany(e => new[] { e.Item1, e.Item2 })).Where(took.ContainsKey).Distinct().ToArray())
             {
                 var (far, to, t) = took[corner];
                 if (far < 0.0001f || edit.Name(corner).Length > 0 || !Within(corner)) continue;

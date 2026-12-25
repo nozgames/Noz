@@ -11,7 +11,7 @@ using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
 
-public sealed class LeakMend
+public sealed partial class LeakMend
 {
     private const float BentMost = LeakRows.BentMost, LeastShare = 0.03f, TurnSaves = 0.85f;
     private const int PlanesMost = 8;
@@ -79,7 +79,12 @@ public sealed class LeakMend
             var names = planes.Distinct().ToList();
             part = [.. planes.Select(p => names.IndexOf(p))];
         }
-        else part = Halves(its) ?? Rows(its) ?? Split(its);
+        else if ((Halves(its) ?? Rows(its)) is { } along) part = along;
+        else
+        {
+            _noGrid.Add(island);
+            part = Split(its);
+        }
         var size = part.Zip(its, (p, f) => (p, Area: _areas[f].Length())).GroupBy(p => p.p).OrderByDescending(g => g.Sum(x => x.Area)).Select(g => g.Key).ToList();
         return [.. part.Select(p => size.IndexOf(p))];
     }
@@ -297,7 +302,7 @@ public sealed class LeakMend
         var before = Off(_leaks, _areas, its, out var noWay);
         var planes = its.Select(f => _faces[f].Plane).Distinct().ToArray();
         foreach (var step in Tried())
-            if (step.Length > 0 && Mends(step)) return step;
+            if (step.Length > 0 && (step.StartsWith("cut ", StringComparison.Ordinal) || Mends(step))) return step;
         // Nothing but the two sides of the middle: that is for a person to say.
         if (kind != LeakKind.Stops && its.Length > 1 && _leaks.Edges.Any(e => e.Value.Count == 2 && _leaks.Of[e.Value[0]] == island && _leaks.Of[e.Value[1]] == island && OnMiddle(e.Key, e.Value))) Seam = true;
         return "";
@@ -313,6 +318,8 @@ public sealed class LeakMend
             if (Finished(island) is { Length: > 0 } line) yield return line;
             var part = Parts(island);
             if (part.Max() == 0) yield break;
+            // Whole faces would step: a line first, measured where it was drawn.
+            if (_noGrid.Contains(island) && Lines(island, noWay ? 0.05f : 0.2f) is { Length: > 0 } drawn) { yield return drawn; yield break; }
             if (planes[0].Length == 0) { yield return "sharp edges=" + EdgeLines.Write(Between(island, part)); yield break; }
             // In one plane a mark is taken out again by the next `plane`: the parts need names of their own.
             var taken = _faces.Select(f => f.Plane).ToHashSet(StringComparer.Ordinal);

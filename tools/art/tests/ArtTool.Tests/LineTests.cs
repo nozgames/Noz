@@ -186,6 +186,19 @@ public sealed class LineTests(TestGame game) : IClassFixture<TestGame>
         Assert.All(Border(Now(name), f => f.Plane == "low"), v => Assert.Equal(0.2f, Now(name).Vertices[v].Y, 4));
     }
 
+    // It runs over corners all the way: they go onto it, and nothing is cut.
+    [Fact]
+    public void A_line_along_edges_takes_them_onto_it()
+    {
+        var name = New(Sheet(6, 6));
+        var answer = Edit(name, "cut all line=-0.1,0.304,0:0.7,0.304,0 snap=0.01");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Contains("6 edges lay along it already", answer.Text);
+        var mesh = Now(name);
+        Assert.Equal((49, 36), (mesh.Vertices.Count, mesh.FaceCount));
+        Assert.All(Enumerable.Range(22, 5), v => Assert.Equal(0.304f, mesh.Vertices[v].Y, 4));
+    }
+
     private static int[] Border(MeshFile mesh, Func<MeshFace, bool> one) => [.. mesh.Faces.Where(one).SelectMany(f => f.Vertices).Intersect(mesh.Faces.Where(f => !one(f)).SelectMany(f => f.Vertices))];
 
     // Between two planes and no other: the faces' own outline goes elsewhere, and a third plane's border lies near.

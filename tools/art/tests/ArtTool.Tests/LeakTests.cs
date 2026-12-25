@@ -104,6 +104,60 @@ public sealed class LeakTests : IDisposable
         Assert.Equal(columns.Select(l => l[0] % 9).Order(), columns.Select(l => 8 - l[0] % 9).Order());
     }
 
+    // A fold aslant over triangles: no row goes along it, and whole faces would step.
+    private static string Aslant(float at = 0f, bool both = false)
+    {
+        var text = new StringBuilder("version 1\npalette paint\nsmooth_angle 180\nisland_normals 1\nvertices {\n");
+        foreach (var side in both ? new[] { 1f, -1f } : [1f])
+            for (var y = 0; y <= 12; y++)
+                for (var x = 0; x <= 10; x++)
+                    text.Append(FormattableString.Invariant($"    v {side * (at + x * 0.05f):0.#####} {y * 0.05f:0.#####} {-1.5f * MathF.Abs(Fold(x * 0.05f, y * 0.05f)):0.#####}\n"));
+        text.Append("}\nfaces part=roof {\n");
+        for (var s = 0; s < (both ? 2 : 1); s++)
+            for (var y = 0; y < 12; y++)
+                for (var x = 0; x < 10; x++)
+                {
+                    var a = s * 143 + y * 11 + x;
+                    foreach (var f in new[] { new[] { a, a + 1, a + 12 }, [a, a + 12, a + 11] }) text.Append($"    f {string.Join(' ', s == 0 ? f : f.Reverse())} gradient=green plane=slope\n");
+                }
+        return text.Append("}\n").ToString();
+    }
+
+    // How far a place lies off the fold.
+    private static float Fold(float x, float y) => ((x - 0.25f) * 0.9f - (y - 0.3f) * 0.3f) / MathF.Sqrt(0.9f);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WithoutRowsTheBorderIsADrawnLine(bool both)
+    {
+        game.Write("assets/slant.mesh", Aslant(both ? 0.1f : 0f, both));
+        var step = Mended("slant", Check("slant"));
+        Assert.StartsWith("cut island:", step);
+        Assert.Contains("through=on snap=", step);
+        Assert.Contains("to=slope_2", step);
+        Assert.DoesNotContain("edit slant do=\"cut", Check("slant"));
+        var mesh = game.Studio.Model("slant", game.Root).Source;
+        var faces = mesh.Faces.ToArray();
+        foreach (var side in both ? new[] { 1f, -1f } : [1f])
+        {
+            int[] Of(string plane) => [.. faces.Where(f => f.Plane == plane && Choice.Middle(mesh, f).X * side > 0f).SelectMany(f => f.Vertices).Distinct()];
+            var border = Of("slope").Intersect(Of("slope_2")).ToArray();
+            Assert.True(border.Length > 8, $"{border.Length}");
+            // One straight line, near the fold; its ends may lie at a corner of the open edge.
+            Assert.True(border.Count(v => MathF.Abs(Fold(MathF.Abs(mesh.Vertices[v].X) - (both ? 0.1f : 0f), mesh.Vertices[v].Y)) < 0.02f) >= border.Length - 2);
+        }
+        // Each is one slope now, but for the faces whose corners lay on both.
+        foreach (var plane in faces.GroupBy(f => (f.Plane, Choice.Middle(mesh, f).X > 0f)))
+        {
+            var way = System.Numerics.Vector3.Normalize(plane.Aggregate(default(System.Numerics.Vector3), (s, f) => s + Choice.Area(mesh, f)));
+            Assert.True(plane.Where(f => System.Numerics.Vector3.Dot(System.Numerics.Vector3.Normalize(Choice.Area(mesh, f)), way) < 0.97f).Sum(f => Choice.Area(mesh, f).Length()) < plane.Sum(f => Choice.Area(mesh, f).Length()) * 0.05f);
+        }
+        // No slivers, and everything is there.
+        Assert.All(faces, f => Assert.True(Choice.Area(mesh, f).Length() / Enumerable.Range(0, f.Vertices.Length).Max(k => System.Numerics.Vector3.Distance(mesh.Vertices[f.Vertices[k]], mesh.Vertices[f.Vertices[(k + 1) % f.Vertices.Length]])) > 0.004f));
+        Assert.All(faces, f => Assert.Equal("green", f.Gradient));
+    }
+
     [Fact]
     public void TwoNamedPlanesInOneIslandAreToldByNameHoweverFlat()
     {

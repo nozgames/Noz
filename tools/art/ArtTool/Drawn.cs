@@ -52,6 +52,23 @@ public sealed class Drawn
 
     public Vector2 Of(Vector3 p) => new(Vector3.Dot(p, _right), Vector3.Dot(p, _up));
 
+    // The place seen there, as deep as that one.
+    public Vector3 At(Vector2 p, Vector3 near) => near + _right * (p.X - Of(near).X) + _up * (p.Y - Of(near).Y);
+
+    // How far off it a place lies as it is seen.
+    public float Far(Vector3 place) => Far(Points, Of(place));
+
+    public static float Far(IReadOnlyList<Vector2> line, Vector2 p)
+    {
+        var far = float.MaxValue;
+        for (var i = 0; i + 1 < line.Count; i++)
+        {
+            var along = line[i + 1] - line[i];
+            far = MathF.Min(far, Vector2.Distance(p, line[i] + along * Math.Clamp(Vector2.Dot(p - line[i], along) / MathF.Max(along.LengthSquared(), 1e-12f), 0f, 1f)));
+        }
+        return far;
+    }
+
     // A place along it: whole numbers are its own places.
     public Vector2 Along(float s)
     {
