@@ -38,18 +38,18 @@ public static class MeshReady
     public static readonly ReadyPart[] Parts =
     [
         new("needs", Ready.Mesh, "what the game needs of it (art.cfg [needs])", w => [.. Body(w), "art.cfg#needs", .. w.Subject.Model.Files.Where(f => f.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase))], Needed),
-        new("broken", Ready.Mesh, "holes, turned and doubled faces, flicker, what lies under a cloth and comes through: at rest, in the moments of its clips that show most, and in test poses", Moved, Broken),
-        new("faces", Ready.Mesh, "the same of the meshes that belong to it (art.cfg [needs] meshes), as it wears them", w => [.. Body(w), "art.cfg#needs", "art.cfg#camera", .. Needs.Meshes(w.Studio.Game, w.Subject.Name).Select(m => w.Studio.Game.Mesh(m))], Faces),
-        new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows),
-        new("creases", Ready.Mesh, "whether the crease drawn at an elbow or a knee lies where it folds", Body, Creased),
+        new("broken", Ready.Mesh, "holes, turned and doubled faces, flicker, what lies under a cloth and comes through: at rest, in the moments of its clips that show most, and in test poses", Moved, Broken, Rule: 2),
+        new("faces", Ready.Mesh, "the same of the meshes that belong to it (art.cfg [needs] meshes), as it wears them", w => [.. Body(w), "art.cfg#needs", "art.cfg#camera", .. Needs.Meshes(w.Studio.Game, w.Subject.Name).Select(m => w.Studio.Game.Mesh(m))], Faces, Rule: 2),
+        new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows, Rule: 2),
+        new("creases", Ready.Mesh, "whether the crease drawn at an elbow or a knee lies where it folds", w => [.. Body(w), "art.cfg#skeleton"], Creased),
         new("patches", Ready.Mesh, "faces that lie among another plane than the one whose name they have", w => [w.Subject.Model.File], Patched),
-        new("skeleton", Ready.Mesh, "whether its skeleton has test poses, and limits for its joints", w => [.. Body(w), "art.cfg#skeleton"], Known),
+        new("skeleton", Ready.Mesh, "whether its skeleton has test poses, and limits for its joints", w => [.. Body(w), "art.cfg#skeleton"], Known, Rule: 2),
         new("clips", Ready.Mesh, "whether each clip it plays is ready: `ready zebra:*` judges them", ClipRecords, Played, Rule: 2, Anew: true),
-        new("light", Ready.Mesh, "planes that are not one even tone at rest", w => [.. Body(w), "art.cfg#camera"], Uneven),
+        new("light", Ready.Mesh, "planes that are not one even tone at rest", w => [.. Body(w), "art.cfg#camera"], Uneven, Rule: 2),
         new("smears", Ready.Mesh, "light that runs over a plane in its clips", Moved, Smeared),
         new("unlike", Ready.Mesh, "what is unlike the approved ones of its kind", w => [.. Body(w), "art.cfg#approved", .. Near(w).Select(n => w.Studio.Game.Mesh(n))], Unlike),
-        new("look", Ready.Mesh, "what no number tells", w => [.. Body(w), "art.cfg#approved", "art.cfg#dress", "art.cfg#sheet", "art.cfg#moments", "art.cfg#needs"], Looks),
-        new("quads", Ready.Mesh, "triangles that could be quads, and then islands with more rows than their form or a joint needs", w => [w.Subject.Model.File], Quads),
+        new("look", Ready.Mesh, "what no number tells", w => [.. Body(w), "art.cfg#approved", "art.cfg#dress", "art.cfg#sheet", "art.cfg#moments", "art.cfg#needs", "art.cfg#skeleton"], Looks),
+        new("quads", Ready.Mesh, "triangles that could be quads, and then islands with more rows than their form or a joint needs", w => [w.Subject.Model.File], Quads, Rule: 2),
     ];
 
     private static IEnumerable<ReadyRow> Needed(ReadyWork work) =>
@@ -72,8 +72,8 @@ public static class MeshReady
             found = Check.New(older, older.Whole.Drawn == 0 ? [] : Faults.Find(older, [.. poses.Where(p => p.Clip == TestPoses.Called ? older.Rigged && TestPoses.Of(studio.Game, older) != null : older.Listed(p.Clip) != null)], Cameras.For(older, cameras)).Concat(older.Whole.Drawn == 0 ? [] : Under.In(studio.Game, older, Cameras.For(older, cameras), null, model)).ToList(), model, found);
         }
         if (!model.Rigged && Worn.By(studio, model, null, args.From, Near(work)) is { } worn) Faults.Cover(found, model, worn, Cameras.For(worn.Body, cameras));
-        var rows = Rows(model, found, "broken", scan, Loose.Of(studio, model, sights));
-        return rows.Count > 0 ? rows : [new ReadyRow { Id = "broken", State = ReadyState.Passed, Says = $"at rest, and in each of its clips{(model.Rigged ? $", {scan.Moments.Count} moments" : "")}" }];
+        var rows = Rows(model, found, "broken", scan, model.Rigged && Skeleton.Of(studio.Game, model).Stiff ? [] : Loose.Of(studio, model, sights));
+        return rows.Exists(r => r.State != ReadyState.Passed) ? rows : [new ReadyRow { Id = "broken", State = ReadyState.Passed, Says = $"at rest, and in each of its clips{(model.Rigged ? $", {scan.Moments.Count} moments" : "")}" }, .. rows];
     }
 
     private static IEnumerable<ReadyRow> Faces(ReadyWork work)
@@ -91,7 +91,7 @@ public static class MeshReady
             if (worn != null) Faults.Cover(found, face, worn, Cameras.For(worn.Body, cameras));
             rows.AddRange(Rows(face, found, "faces." + name));
         }
-        return rows.Count > 0 || names.Length == 0 ? rows : [new ReadyRow { Id = "faces", State = ReadyState.Passed, Says = string.Join(", ", names) }];
+        return rows.Exists(r => r.State != ReadyState.Passed) || names.Length == 0 ? rows : [new ReadyRow { Id = "faces", State = ReadyState.Passed, Says = string.Join(", ", names) }, .. rows];
     }
 
     // Each that one sees; the gaps of a few pixels, as any hem, collar and sole has them, in one row to look at, with how many and how large
@@ -112,6 +112,8 @@ public static class MeshReady
                 Id = id + ".gaps", State = ReadyState.Look, Past = 1f, Size = MathF.Sqrt(small.Sum(f => f.Share)) * 1080f, Unit = " px together", Picture = $"check {model.Name} picture=true",
                 Says = $"{small.Length} place{(small.Length > 1 ? "s" : "")} where one sees inside or a lining, less than {Faults.Plainly:0} px each: a hem, a collar, a sole, or a face that is missing? The largest: {string.Join("; ", small.Take(3).Select(f => FormattableString.Invariant($"{f.Pixels:0} px{(f.Clip.Length > 0 ? $" in {f.Clip} frame {f.Frame:0}" : "")} near:{f.At.X:0.###},{f.At.Y:0.###},{f.At.Z:0.###},0.05")))}",
             });
+        if (found.Count(f => f.Note == Faults.Hardly) is > 0 and var left)
+            rows.Add(new ReadyRow { Id = id + ".hardly", State = ReadyState.Passed, Says = $"{left} place{(left > 1 ? "s" : "")} hardly seen, left out: check {model.Name} all=true" });
         return rows;
     }
 
@@ -135,7 +137,7 @@ public static class MeshReady
     private static IEnumerable<ReadyRow> Creased(ReadyWork work)
     {
         var name = work.Subject.Model.Name;
-        var found = Crease.Of(work.Subject.Model);
+        List<Crease> found = work.Subject.Model.Rigged && Skeleton.Of(work.Studio.Game, work.Subject.Model).Stiff ? [] : [.. Crease.Of(work.Subject.Model)];
         // Alike on both sides: one row, and one step for both.
         bool Too(Crease c, Crease o) => o.Drawn == c.Drawn && BoneSides.Side(o.Joint) == -BoneSides.Side(c.Joint) && BoneSides.Sideless(o.Joint) == BoneSides.Sideless(c.Joint) && MathF.Abs(o.Off - c.Off) < 0.01f;
         foreach (var c in found.Where(c => BoneSides.Side(c.Joint) >= 0 || !found.Exists(o => Too(c, o))))
@@ -176,7 +178,7 @@ public static class MeshReady
             yield return new ReadyRow { Id = "light." + l.Kind.ToString().ToLowerInvariant(), Says = says, At = l.At, Past = l.Pixels / Faults.Plainly, Size = l.Pixels, Unit = " px", Try = $"edit {(l.Mesh.Length > 0 ? l.Mesh : model.Name)} do=\"{l.Step}\"", Picture = $"look {model.Name} leaks=true" };
         if (told.Length > Leading + 1)
             yield return new ReadyRow { Id = "light.more", State = ReadyState.Look, Past = 1f, Size = told.Length - Leading, Unit = " planes", Says = $"{told.Length - Leading} more planes not in one tone, less seen: does any of it catch the eye?", Picture = $"look {model.Name} leaks=true" };
-        if (told.Length == 0) yield return new ReadyRow { Id = "light", State = ReadyState.Passed, Says = rows.Any ? "each plane in one tone" : "round shading, not lit by its planes" };
+        if (told.Length == 0) yield return new ReadyRow { Id = "light", State = ReadyState.Passed, Says = rows.Any ? "each plane in one tone" : MeshNormals.ForceFlat && !model.Source.OwnShading ? "every face is shaded flat by itself: no light runs over an edge" : "round shading, not lit by its planes" };
     }
 
     // What comes from the weights and no step mends: one row, to be looked at. A part of its own, so that it can go.
@@ -206,12 +208,15 @@ public static class MeshReady
         var model = work.Subject.Model;
         if (!model.Rigged || model.Skeleton.Vertices.Length == 0) yield break;
         var its = Skeleton.Of(work.Studio.Game, model);
+        if (its.Stiff) { yield return new ReadyRow { Id = "skeleton", State = ReadyState.Passed, Says = "stiff parts on bones" }; yield break; }
+        // Which it is only the game knows: a figure of blocks hangs so too.
+        var stiff = !its.Person && Skeleton.Parted(model.Skeleton) ? $". Each corner hangs on one bone alone: if its bones carry stiff parts, art.cfg [skeleton {model.Name}*] stiff = on" : "";
         if (TestPoses.Of(work.Studio.Game, model) == null)
-            yield return new ReadyRow { Id = "skeleton.poses", Past = 5f, Says = "no test poses for this skeleton: nobody knows how it bends but in its clips", Try = $"poses {model.Name} draft=<file.anim>" };
+            yield return new ReadyRow { Id = "skeleton.poses", Past = 5f, Says = "no test poses for this skeleton: nobody knows how it bends but in its clips" + stiff, Try = $"poses {model.Name} draft=<file.anim>" };
         if (its.Person) yield break;
         var skinned = TestPoses.Skinned(model.Skeleton);
         string[] none = [.. model.Skeleton.JointNames.Where((n, j) => skinned[j] && model.Skeleton.Parents[j] >= 0 && !n.Contains('/') && its.LimitOf(j) == null)];
-        if (none.Length > 0) yield return new ReadyRow { Id = "skeleton.limits", State = ReadyState.Look, Past = 1f, Says = $"not judged how far its joints go: no limits for {Look.Few(none, 6)} (art.cfg [skeleton ...] limits, or its ragdoll)", Picture = $"look {model.Name} clip={TestPoses.Called}" };
+        if (none.Length > 0) yield return new ReadyRow { Id = "skeleton.limits", State = ReadyState.Look, Past = 1f, Says = $"not judged how far its joints go: no limits for {Look.Few(none, 6)} (art.cfg [skeleton ...] limits, or its ragdoll){stiff}", Picture = $"look {model.Name} clip={TestPoses.Called}" };
     }
 
     private static IEnumerable<string> ClipRecords(ReadyWork work) =>
@@ -269,7 +274,7 @@ public static class MeshReady
         }
         if (game.Art.GetGroups().Any(g => g.StartsWith("sheet", StringComparison.OrdinalIgnoreCase))) yield return Row("sheet", "beside its drawing: what is unlike, and is it better so?", $"look {name} sheet=<its drawing>");
         if (!model.Rigged) yield break;
-        if (model.Listed(TestPoses.Called) != null || TestPoses.Of(game, model) != null) yield return Row("bent", "bent into the test poses: does each joint fold as a body's does?", $"look {name} clip={TestPoses.Called}");
+        if (!Skeleton.Of(game, model).Stiff && (model.Listed(TestPoses.Called) != null || TestPoses.Of(game, model) != null)) yield return Row("bent", "bent into the test poses: does each joint fold as a body's does?", $"look {name} clip={TestPoses.Called}");
         string[] own = [.. model.Played.Where(c => model.Listed(c) is { Own: true } || c.Contains(name, StringComparison.OrdinalIgnoreCase)).DefaultIfEmpty(model.Played.FirstOrDefault() ?? "").Where(c => c.Length > 0)];
         if (own.Length > 0) yield return Row("clips", $"in motion, its own clips above all: {Look.Few(own, 6)}", $"look {name} clip={own[0]} film=true");
         string[] swings = [.. model.Skeleton.JointNames.Where(n => !n.Contains('/') && n.Contains("swing", StringComparison.OrdinalIgnoreCase)).Select(MeshWhole.LastOf)];

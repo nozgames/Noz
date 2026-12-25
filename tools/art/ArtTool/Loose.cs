@@ -44,6 +44,8 @@ public sealed record Loose(int[] Vertices, HashSet<int> Faces, Vector3 At, float
             catch (Exception e) when (e is ArtException or InvalidDataException or IOException or KdlException) { }     // `rig` says so
         if (TestPoses.Of(studio.Game, model) is { } test) takes.Add((TestPoses.Called, test));
 
+        if (takes.Count == 0) return [];                // nothing moves it
+
         var gaps = new (float Gap, float Frame)[takes.Count][];
         Parallel.For(0, takes.Count, Skin.Quarter, t =>
         {

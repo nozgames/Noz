@@ -256,6 +256,57 @@ public sealed class ReadyTests : IDisposable
         Has("light (each plane in one tone)", Ready("roof").Text);
     }
 
+    // Bones without a clip or a test pose, one bone for all, none, no vertex; and parts on bones, with a clip and without.
+    [Fact]
+    public void Every_part_of_the_list_can_ask_any_kind_of_mesh()
+    {
+        static string Bare(string mesh) => System.Text.RegularExpressions.Regex.Replace(mesh, "clips \\{[^}]*\\}\n", "");
+        _game.Write("assets/bent.mesh", Bare(RigTests.Tubes(clips: "").Replace("Hips", "Base")));
+        _game.Write("assets/plate.mesh", Bare(TestGame.Rigged()).Replace("w Head 1", "w Hips 1"));
+        _game.Write("assets/turret.mesh", Bare(TestGame.Rigged()));
+        _game.Write("assets/cart.mesh", TestGame.Cart());
+        _game.Write("assets/bed.mesh", TestGame.Box());
+        _game.Write("assets/wheel.mesh", TestGame.Box());
+        _game.Write("assets/nod.anim", "version 1\nanim fps=30 end=30\nbone Head {\n    r 0 0 0 0; r 30 40 0 0\n}\n");
+        _game.Write("assets/mast.mesh", TestGame.Rigged());
+        foreach (var name in new[] { "bent", "plate", "turret", "mast", "cart", "box" })
+        {
+            var said = Ready(name).Text;
+            Assert.DoesNotContain("NOT LOOKED AT", said);
+            Assert.DoesNotContain("no elements", said);
+        }
+        // Whoever has every corner on one bone is told how to say that its parts are stiff; then nothing is asked of how it bends.
+        var turret = Ready("turret").Text;
+        Has("skeleton.poses: no test poses for this skeleton", turret);
+        Has("art.cfg [skeleton turret*] stiff = on", turret);
+        Assert.DoesNotContain("stiff = on", Ready("bent").Text);
+        _game.Write("art.cfg", "[skeleton turret, plate, mast]\nstiff = on\n");
+        foreach (var name in new[] { "turret", "plate", "mast" })
+        {
+            var said = Ready(name).Text;
+            Has("rig (stiff parts on bones", said);
+            foreach (var row in new[] { "skeleton.", "rig.", "creases.", "look.bent", "NOT LOOKED AT" }) Assert.DoesNotContain(row, said.Replace("art.cfg [skeleton]", ""));
+        }
+        Assert.DoesNotContain("bones.limits", _game.Call("ready", "mast:nod").Text);
+        _game.Write("art.cfg", "[skeleton turret]\nstiff = perhaps\n");
+        Has("neither on nor off", _game.Call("ready", "turret").Text);
+    }
+
+    // Two metres of a box, and a cube of 2 cm beside it that is open on one side.
+    [Fact]
+    public void What_is_hardly_seen_is_left_out_and_said_to_be()
+    {
+        var box = TestGame.Box();
+        var cube = string.Concat(new[] { 0.01f, -0.01f }.SelectMany(z => new[] { (0.7f, 1f), (0.72f, 1f), (0.72f, 1.02f), (0.7f, 1.02f) }.Select(p => FormattableString.Invariant($"    v {p.Item1} {p.Item2} {z}\n"))));
+        var sides = string.Concat(TestGame.Sides.Skip(1).Select(s => $"    f {string.Join(' ', s.Select(v => v + 8))} gradient=green\n"));
+        _game.Write("assets/speck.mesh", box.Replace("}\nfaces part=body {\n", cube + "}\nfaces part=body {\n" + sides));
+        var said = Ready("speck").Text;
+        Has("1 place hardly seen, left out: check speck all=true", said);
+        Assert.DoesNotContain("broken.hole", said);
+        Has("hardly seen", _game.Call("check", "speck", "all=true").Text);
+        Assert.DoesNotContain("hardly seen", Ready("box").Text);
+    }
+
     [Fact]
     public void Faces_that_lie_among_another_plane_are_a_row_until_they_are_named_by_it()
     {

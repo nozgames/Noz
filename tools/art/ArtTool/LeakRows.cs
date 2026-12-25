@@ -43,7 +43,6 @@ public sealed class LeakRows
     private readonly MeshBacks.Sight[] _sights;
     private readonly bool[] _lit;                       // islands lit as one: only those are held to it
     private readonly string[] _names;                   // each island's
-    private IslandMap? _map;
 
     public LeakRows(Model model, IReadOnlyList<MeshBacks.Sight> sights)
     {

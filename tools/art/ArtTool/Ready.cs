@@ -324,6 +324,9 @@ public static partial class Ready
             var busy = Open.Concat(Look).Select(r => r.Part).ToHashSet();
             var passed = Record.Parts.Keys.Where(p => !busy.Contains(p)).Select(p => p + (Record.Rows.Find(r => r.Part == p && r.Row.State == ReadyState.Passed).Row is { Says.Length: > 0 } row ? $" ({row.Says})" : "")).ToArray();
             if (passed.Length > 0) text.Append($"PASSED: {string.Join(", ", passed)}\n");
+            // What a part says besides the rows that keep it open, and besides its first.
+            string[] besides = [.. Record.Rows.Where(r => r.Row is { State: ReadyState.Passed, Says.Length: > 0 }).GroupBy(r => r.Part).SelectMany(g => busy.Contains(g.Key) ? g : g.Skip(1)).Select(r => r.Row.Says)];
+            if (besides.Length > 0) text.Append($"besides: {string.Join("; ", besides)}\n");
             var slow = Took.Where(t => t.Seconds >= 0.1).OrderByDescending(t => t.Seconds).ToArray();
             if (slow.Length > 0) text.Append($"took: {string.Join(", ", slow.Select(t => FormattableString.Invariant($"{t.Part} {t.Seconds:0.0} s")))}\n");
             if (Open.Count > 0) text.Append($"A row goes by its mend, or by a reason: ready {name} accept=<row> why=\"...\" by=<whose word>\n");

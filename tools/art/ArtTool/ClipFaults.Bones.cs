@@ -85,7 +85,7 @@ public static partial class ClipFaults
             var turns = Enumerable.Range(0, motion.Count).Select(f => Quaternion.Normalize(Quaternion.Conjugate(mesh.RestPose[j].Rotation) * motion.Poses[f][j].Rotation)).ToArray();
             if (its.LimitOf(own) is not { } limit)
             {
-                if (turns.Any(t => Between(t, Quaternion.Identity) > Bends)) unknown.Add(names[own]);
+                if (!its.Stiff && turns.Any(t => Between(t, Quaternion.Identity) > Bends)) unknown.Add(names[own]);
                 continue;
             }
             known++;

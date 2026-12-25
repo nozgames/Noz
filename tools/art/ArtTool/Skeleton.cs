@@ -11,6 +11,7 @@
 //      hips = root                                 what carries the whole of him; left out: guessed
 //      head = head
 //      limits = cannon.L -10..60, tail_0 25        a hinge from..to about the axis it bends in, or how far a ball goes from rest
+//      stiff = on                                  its bones carry stiff parts, a turret or plates: no skin bends, and nothing is asked of any
 //
 //  Limits the game leaves out are those of its ragdoll's joints. Where neither says one, nobody knows, and whoever measures says so.
 //
@@ -29,11 +30,12 @@ public sealed record JointLimit(Vector3 Axis, float Min, float Max, float Swing,
 public sealed class Skeleton
 {
     public const string Section = "skeleton ";
-    private static readonly string[] Keys = ["poses", "feet", "hips", "head", "limits"];
+    private static readonly string[] Keys = ["poses", "feet", "hips", "head", "limits", "stiff"];
 
     public readonly bool Person;                        // the names the tool knows
     public readonly int Hips = -1, Chest = -1, Head = -1;       // joints of the model's skeleton, -1: none
     public readonly (int Joint, int Side)[] Feet;       // side 1 left, -1 right, 0 neither
+    public readonly bool Stiff;                         // parts on bones, no skin that bends
     public readonly string Poses = "";                  // the file of its test poses, "": none is named
     public readonly string Said;                        // where it comes from, for whoever reads a row
     public readonly string Named = "";                  // the section it is in, "": none
@@ -65,6 +67,7 @@ public sealed class Skeleton
 
         var guessed = new List<string>();
         Poses = Told("poses");
+        Stiff = Told("stiff") switch { "" or "off" => false, "on" => true, var other => throw new ArtException($"art.cfg [{Named}] stiff: `{other}` is neither on nor off") };
         Head = Told("head") is { Length: > 0 } head ? Bone("head", head) : J("head");
         Chest = J("spine2", "spine1", "chest", "spine");
         Hips = Told("hips") is { Length: > 0 } hips ? Bone("hips", hips) : J("hips", "pelvis");
@@ -96,6 +99,13 @@ public sealed class Skeleton
             _limits[joint] = (float.IsNaN(hinge) ? new JointLimit(Vector3.Zero, 0f, 0f, from, from) : new JointLimit(HingeOf(mesh, joint), from, hinge, 0f, 0f), "art.cfg");
         }
         Said = (Person ? "a person's bones by their names" : Named.Length > 0 ? $"art.cfg [{Named}]" : "nobody says what it is (art.cfg [skeleton ...])") + (guessed.Count > 0 && !Person ? $"; guessed: {string.Join(", ", guessed)}" : "");
+    }
+
+    // Whether every corner hangs on one bone alone, as those of stiff parts do.
+    public static bool Parted(SkinnedMesh mesh)
+    {
+        foreach (ref readonly var v in mesh.Vertices.AsSpan()) if (MathF.Max(MathF.Max(v.Weights.X, v.Weights.Y), MathF.Max(v.Weights.Z, v.Weights.W)) < 0.999f) return false;
+        return mesh.Vertices.Length > 0;
     }
 
     public static int[] Children(SkinnedMesh mesh, bool[] own, int joint) => [.. Enumerable.Range(0, own.Length).Where(j => own[j] && mesh.Parents[j] == joint)];

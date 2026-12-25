@@ -197,6 +197,9 @@ public static class Rig
     {
         var (studio, model, args) = (work.Studio, work.Subject.Model, work.Args.Only("since", Cameras.Param.Name));
         if (!model.Rigged || model.Skeleton.Vertices.Length == 0) return [new ReadyRow { Id = "rig", State = ReadyState.Passed, Says = "it has no bones of its own that move a skin" }];
+        if (Skeleton.Of(studio.Game, model).Stiff) return [new ReadyRow { Id = "rig", State = ReadyState.Passed, Says = "stiff parts on bones, no skin bends (art.cfg [skeleton] stiff)" }];
+        // That there is nothing to bend it by is the row skeleton.poses.
+        if (!model.Played.Any() && TestPoses.Of(studio.Game, model) == null) return [new ReadyRow { Id = "rig", State = ReadyState.Passed, Says = "nothing bends it: no clips and no test poses" }];
         var (breaks, rows) = (Of(studio, model, [], args), new List<ReadyRow>());
         if (breaks.Failed.Count > 0) rows.Add(new ReadyRow { Id = "rig.clips", Past = 100f, Says = $"{breaks.Failed.Count} of its clips could not be played: {string.Join("; ", breaks.Failed.Take(3))}" });
         var found = breaks.Found.Where(f => Shows(breaks, f)).ToList();

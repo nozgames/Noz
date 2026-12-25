@@ -45,7 +45,7 @@ public static class ClipReady
         public List<ClipFault> Through => Once(nameof(Through), () => ClipThrough.Of(model, [Motion])[Motion]);
         public List<Dull>? Dulls => Once(nameof(Dulls), () => ClipFaults.Dulls(studio.Game, Motion));
         public List<Misfit> Fits => Once(nameof(Fits), () => ClipFits.Of(studio, Motion, args));
-        public string[] Skin => Once(nameof(Skin), () => Rig.In(studio, model, Motion.Take, args));
+        public string[] Skin => Once(nameof(Skin), () => Skeleton.Of(studio.Game, model).Stiff ? [] : Rig.In(studio, model, Motion.Take, args));
         public List<Leak> Light => Once(nameof(Light), () => new LeakRows(model, Cameras.For(model, Cameras.Of(studio.Game, args))).InMotion(Motion).Where(l => l.Degrees >= RunsDegrees && l.Pixels >= RunsPixels).ToList());
     }
 
@@ -90,7 +90,7 @@ public static class ClipReady
     public static readonly ReadyPart[] Parts =
     [
         new("bones", Ready.Clip, "every joint in every frame and between two: how far it can go, jumps, trembling, limbs wrung thin", Files, Bones),
-        new("through", Ready.Clip, "limbs through him, his clothes and what he holds", Files, Through),
+        new("through", Ready.Clip, "limbs through him, his clothes and what he holds", Files, Through, Rule: 2),
         new("ground", Ready.Clip, "feet that slide, sink or stand on air", Files, Ground),
         new("weight", Ready.Clip, "whether he weighs anything: balance, falls, a push before a leap and a give after it, hips under a thrown arm (advice)", Weighed, Weight),
         new("life", Ready.Clip, "still, all at once, both arms alike, no wind-up, dead stops (advice)", Files, Life, Once: true),
@@ -98,7 +98,7 @@ public static class ClipReady
         new("skin", Ready.Clip, "where the skin breaks in it", w => [.. Files(w), "art.cfg#camera"], Skin, Once: true),
         new("light", Ready.Clip, "planes meant to be one even tone whose light runs in it (island_normals; advice)", w => [.. Files(w), "art.cfg#camera"], Light, Once: true),
         new("others", Ready.Clip, "others who play it and weigh otherwise (art.cfg [mass]); what each makes of it is asked there: ready *:<clip>", w => [.. Files(w), "art.cfg#mass", "art.cfg#plays"], OnOthers, Rule: 2, Once: true),
-        new("take", Ready.Clip, "what the clip leaves to the game's code: a take of the game (art.cfg [motion] take = moment:chase)", Files, Take),
+        new("take", Ready.Clip, "what the clip leaves to the game's code: a take of the game (art.cfg [motion] take = moment:chase)", Files, Take, Rule: 2),
         new("look", Ready.Clip, "eyes: does one read it as small as the game shows it, does it tell what he does, does it feel heavy", Files, Looks, Once: true),
     ];
 

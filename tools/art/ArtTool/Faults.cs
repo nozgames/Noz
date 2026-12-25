@@ -218,7 +218,8 @@ public static class Faults
     public const string Through = "an inner layer comes through", Fold = "a fold through itself";
     private const float Inside = 0.25f;                 // how far round a place its surface goes: less is outside of it
     private const float OneTone = 0.06f, Gap = 24f;     // Gap: pixels on a screen 1080 high
-    private const string FromBelow = "from below only", Hardly = "hardly seen";
+    private const string FromBelow = "from below only";
+    public const string Hardly = "hardly seen";
 
     internal static MeshBacks MeshOf(Model model, List<Surface> surfaces)
     {

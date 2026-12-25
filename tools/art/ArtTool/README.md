@@ -147,6 +147,7 @@ feet = game                 the game puts the feet on the ground itself: of a cl
 poses = assets/horse_poses.anim         its test poses: a clip whose markers name them, a pose every 3 frames; `poses horse draft=<file>` writes the first
 feet = hoof.L, hoof.R       what it stands on, `hips` what carries it, `head`: left out they are guessed, and it is said so
 limits = cannon.L -10..60, tail_0 25    how far a joint goes from rest, degrees: a hinge from..to, or a ball. Else its ragdoll's joints; else not known
+stiff = on                  its bones carry stiff parts, a turret or plates: nothing is asked of how a skin bends, `ready` leaves out those rows
 
 [ready]                     what has to be ready before the game's tests pass (`ready kept=true`, by files alone; it ends with 1 when one is
 meshes = zebra, lion*       not): without a line, nothing
