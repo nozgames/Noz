@@ -179,7 +179,7 @@ public static class Edit
         if (own.FaceCount == 0 && own.Parent != null)
             throw new ArtException($"{name} has no surface of its own, it is that of {Path.GetFileNameWithoutExtension(own.Parent)}{(own.IsKit ? " and its items " + string.Join(", ", own.ItemPaths.Select(Path.GetFileNameWithoutExtension)) : "")}: edit there");
 
-        var work = new Steps(own, studio.Game.Palette(before.Source.Palette), before.Source.Bones, other => Reference(studio, other, args.From), other => studio.Model(other, args.From).Source);
+        var work = new Steps(own, studio.Game.Palette(before.Source.Palette), before.Source.Bones, other => Reference(studio, other, args.From), other => studio.Model(other, args.From).Source, file => Read(studio, path, file, args.From));
         way?.Add(draft.Now);
         for (var i = 0; i < steps.Length; i++)
             try
@@ -203,6 +203,10 @@ public static class Edit
         if (work.Last.Count > 0) text.Append($"last is {Check.Listed(work.Last)}\n");
         return Told(studio, args, text, before, made, draft, shown, steps.Length == 1 ? work.Thinned : null);
     }
+
+    // From where the call was made, from the game's folder, or beside the mesh.
+    private static string Read(Studio studio, string mesh, string file, string from) =>
+        new[] { from, studio.Game.Root, Path.GetDirectoryName(mesh)! }.Select(f => Path.GetFullPath(Path.Combine(f, file))).FirstOrDefault(File.Exists) is { } there ? File.ReadAllText(there) : throw new ArtException($"there is no {file} in {from}");
 
     private static MeshConvert.AutoRig.Rigged Reference(Studio studio, string name, string from)
     {

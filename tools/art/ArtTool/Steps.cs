@@ -17,8 +17,8 @@ using NoZ.Editor.Graphics3D;
 namespace NoZ.Art;
 
 // bones: the skeleton it stands on where that is not its own (a variant's parent's). read: another mesh by its
-// name, for its weights. other: the same with all it has.
-public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<MeshBone>? bones = null, Func<string, Rigged>? read = null, Func<string, MeshFile>? other = null)
+// name, for its weights. other: the same with all it has. file: the text of a file the maker wrote.
+public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<MeshBone>? bones = null, Func<string, Rigged>? read = null, Func<string, MeshFile>? other = null, Func<string, string>? file = null)
 {
     public MeshFile Mesh = mesh;
     public readonly List<string> Said = [];
@@ -133,6 +133,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         if (all.Length == 0) throw new ArtException("a step without words");
         words.Verb = all[0].ToLowerInvariant();
         if (!Verbs.TryGetValue(words.Verb, out var verb)) throw new ArtException($"no step `{all[0]}`: {string.Join(", ", All.Select(v => v.Name))}");
+        if (words.Verb is "corners" or "planes") all = [.. all.SelectMany((w, i) => i > 0 && FormFile.Is(w) ? FormFile.Words(file?.Invoke(w) ?? throw new ArtException($"no file `{w}` here"), words.Verb, w) : [w])];
         foreach (var word in all[1..])
         {
             var equals = word.IndexOf('=');

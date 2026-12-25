@@ -222,6 +222,15 @@ sixty corners and sixty planes as well as six. `both=on` makes the other side: g
 
 - `corners new` makes them, `corners` alone also moves: a short name that you took before (`jaw`) would pull that corner away, so say `new` whenever you
   mean new ones. A name that is there is then told with its place, and nothing is done.
+- more than thirty or so go into a file, `head.form`: a Windows command line ends at 8,000 letters. `edit zebra do="corners head.form" do="planes head.form"`;
+  each takes what is under its own heading, options too, and the file is changed and played again:
+
+      corners new on=Head both=on              # without `new` once they are there
+      crown=0,1.92,0.02  brow=0.05,1.80,0.10
+      nose=0,1.74,0.14   jaw=0.06,1.65,?
+      planes both=on part=head
+      forehead=crown,brow,nose:skin/0.7
+
 - `on=Head` is the bone they hang on; without it each is weighted as the surface nearest to it. One number of a new corner may be `?`: it is laid on its plane.
 - a plane is its corners in order round it, either way round: it is turned to face outward. Then `:gradient/tone`. The same name twice in one `planes` is
   one plane of two polygons (a cheek round an eye): the colour once is enough, and between them is no sharp edge.
@@ -355,7 +364,7 @@ at twice it. More yellow after than before: `undo=1`. A smoothing takes one plac
 - `mirror <faces> [across=x] [replace=on]` takes away what is there
 - `plane <faces> to=name [gradient=] [tone=0.6|+0.1|mean]`; without `to=` closes their planes' borders again; `by=island [to=name] [tone=mean]`; `like=<mesh> [within=0.001] [tone=keep]`
 - `add <corner> <corner> <corner>.. [gradient=] [tone=] [part=] [turn=keep]` as told and not as its neighbours face, `[diagonal=1-3|2-4]`
-- `corners [new] [on=Bone] name=x,y,z ..`, with `new` a name that is there is refused; `planes [part=] [gradient=]` for all that name none, `name=corner,corner,corner:gradient/tone ..`
+- `corners [new] [on=Bone] name=x,y,z ..`, with `new` a name that is there is refused; or `corners head.form` and `planes head.form`, out of a file; `planes [part=] [gradient=]` for all that name none, `name=corner,corner,corner:gradient/tone ..`
 - `tube along=x,y,z:x,y,z|LeftArm,LeftForeArm rows=0.1x0.08,0.09,0 to=name gradient= [sides=6] [tone=] [ends=open|closed|start|end] [on=Bone] [turn=degrees] [part=]`
 - `cloth <faces> off=0.015 to=name [edge=0.008] [gradient=] [tone=] [lining=dark/0.2] [part=]`
 - `thicken <faces> by=0.01` a back so far behind it, `by=-0.01` grows forward; `[gradient=] [tone=]` the back's

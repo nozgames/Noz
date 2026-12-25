@@ -128,6 +128,22 @@ public sealed class FormTests(TestGame game) : IClassFixture<TestGame>
     }
 
     [Fact]
+    public void A_form_out_of_a_file_is_the_one_of_the_command_line()
+    {
+        var (name, other) = (New(), New());
+        var before = Done(name, Corners, Planes).Mesh;
+        game.Write("block.form", "# a block\n" + Corners.Replace(" both=on", " new both=on").Replace(" chin=0,1,0.1", "   # its top\n  chin=0, 1, 0.1\n") + "\n\n" + Planes.Replace(" side", "\nside") + "\n");
+        Assert.Equal(before.Write(), Done(other, "corners block.form", "planes block.form").Mesh.Write());
+        Assert.Contains("corner top is there already", Edit(other, "corners block.form").Text);
+        // Beside words of the line; without headings all of it.
+        game.Write("bare.form", "one=0,0,0");
+        Assert.Contains("2 new", Done(New(), "corners bare.form more=0,0,1").Said);
+        game.Write("only.form", "corners\none=0,0,0");
+        Assert.Contains("no line `planes`", Edit(other, "planes only.form").Text);
+        Assert.Contains("there is no nowhere.form", Edit(other, "corners nowhere.form").Text);
+    }
+
+    [Fact]
     public void A_corner_is_moved_by_its_name_alone_or_with_its_twin()
     {
         var name = New();
