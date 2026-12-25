@@ -15,6 +15,7 @@ public sealed class ReadySharedTests : IDisposable
 {
     private readonly TestGame _game = new();
     private const string Touch = "[motion *:*]\ntouch = hand_r RightUpLeg 0s..2s\n\n";
+    private const string Own = "[ready clip *:sways]\naim = look: he sways as he should | look {mesh}\nsize = run: echo {mesh} fits\n\n[ready clip ben:*]\nbig = look: he fills the door\n";
     private static readonly string[] Bodies = ["ann", "ben", "cy", "thin"];
 
     public void Dispose() => _game.Dispose();
@@ -112,12 +113,22 @@ public sealed class ReadySharedTests : IDisposable
     }
 
     [Fact]
-    public void The_games_own_looks_and_what_he_weighs_are_asked_there_too()
+    public void Who_weighs_otherwise_is_one_look_for_all_until_the_game_does_it()
     {
-        _game.Write("art.cfg", Touch + "[mass]\nben = 2\n\n[ready clip *:sways]\naim = look: he sways as he should | look {mesh}\nsize = run: echo {mesh} fits\n\n[ready clip ben:*]\nbig = look: he fills the door\n");
-        var owner = Ready("troupe:sways").Text;
-        Has("game.aim", owner);
-        Assert.Equal(1, Times("others.mass: the same motion on bodies that weigh otherwise (troupe 1): ben 2", owner));
+        _game.Write("art.cfg", Touch + "[mass]\nben = 2\n");
+        Assert.Equal(1, Times("others.mass: the same motion on bodies that weigh otherwise (troupe 1): ben 2", Ready("troupe:sways").Text));
+        Not("mass", Ready("ben:sways").Text);
+        _game.Write("art.cfg", Touch + "[mass]\nben = 2\n\n[motion troupe:*]\nmass = game\n");
+        var games = Ready("troupe:sways").Text;
+        Not("others.mass", games);
+        Has("others (the game itself gives it the weight of ben 2: art.cfg [motion troupe:*] mass = game)", games);
+    }
+
+    [Fact]
+    public void The_games_own_looks_are_asked_there_too()
+    {
+        _game.Write("art.cfg", Touch + Own);
+        Has("game.aim", Ready("troupe:sways").Text);
         var ben = Ready("ben:sways").Text;
         Not("game.aim", ben);
         Has("game.size (ben fits)", ben);

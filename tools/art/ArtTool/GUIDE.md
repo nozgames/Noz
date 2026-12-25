@@ -623,7 +623,8 @@ A draft is asked as it stands, before `save`.
   this body makes of it (joints, limbs through him, feet, balance, fit) and tells what is so here and not there: no looks but for what a measure says is clearly otherwise.
   Where its skin breaks or light runs `ready zebra` tells, each place once for all clips. `ready *:cheer` asks them all: on whom does it
   break? Mend it for that one by a clip of its own, `clip zebra:cheer from=cheer do=".."`. The row `clips` of `ready zebra` goes by the same: its own clips, and the shared
-  ones with something open on it. Whoever weighs otherwise (art.cfg `[mass]`) is one look for them all, `others.mass`, there too
+  ones with something open on it. Whoever weighs otherwise (art.cfg `[mass]`) is one look for them all, `others.mass`, there too; where the
+  game's code makes it heavier itself, `[motion okapi:*] mass = game` answers it for good
 - what no file says of a new clip, art.cfg does, `[motion zebra:cheer]`. Always: `from = idle`, `to = idle`, what plays before and after. Where the game's code says so: `length = 1.2`,
   `speed = 3.2`. Where he touches something: `touch = hand_r Head 0.6s..1.2s`; what the code puts in his hand: `holds = ball 0.22`, bone and width. `apart = 12` where the game plays
   what lies before and after that frame apart. `take = moment:cheer` when the game can film it. Its moments, as `contact` and `release`, are markers in the clip

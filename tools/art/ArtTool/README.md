@@ -139,6 +139,8 @@ to = idle
 touch = hand_r Head 0.6s..1.2s     where a hand or a foot has to be, all that time or at one moment (0.6s), on every body that plays it; several with `;`
 holds = ball 0.22           what the game's code puts in his hand: the bone it hangs on and how wide it is, in metres; is it in his body?
 take = moment:chase         a take of the game in which he plays it, or a file: what is wrong in it is told as well
+mass = game                 the game itself makes a clip heavier or lighter on whom [mass] says so (`[motion okapi:*]`, the mesh whose clips they are): `ready` doesn't ask
+                            for a look at them beside each other
 feet = game                 the game puts the feet on the ground itself: of a clip alone they are not known, in a take they are judged
 
 [skeleton horse*]           a skeleton that is no person's, once for all meshes that have it (by name, or the parent they stand on; the last that fits)

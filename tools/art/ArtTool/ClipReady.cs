@@ -346,6 +346,11 @@ public static class ClipReady
         if (unlike.Length > 0 && !motion.Calm && !motion.Still)
         {
             var name = unlike[0].Split(' ')[0];
+            if (ClipFaults.MassIsTheGames(game, motion, out var section))
+            {
+                yield return new ReadyRow { Id = "others.mass", State = ReadyState.Passed, Says = $"the game itself gives it the weight of {string.Join(", ", unlike)}: art.cfg [{section}] mass = game" };
+                yield break;
+            }
             yield return new ReadyRow { Id = "others.mass", State = ReadyState.Look, Says = FormattableString.Invariant($"the same motion on bodies that weigh otherwise ({me} {mass:0.##}): {string.Join(", ", unlike)} (art.cfg [mass]). A heavy one sinks deeper and takes longer over it"), Past = 1f, Size = unlike.Length, Unit = " bodies", Try = $"clip {name}:{clip} from={clip} do=weight", Picture = $"look {me} {name} clip={clip} film=true" };
         }
         else yield return new ReadyRow { Id = "others", State = ReadyState.Passed, Says = all.Length == 0 ? "nobody else plays it" : $"what each who plays it makes of it is asked there: ready *:{clip}" };

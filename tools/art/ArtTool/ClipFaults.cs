@@ -45,11 +45,15 @@ public static partial class ClipFaults
     //      arms = game         the game shares an arm's turn about its length between its joints: a clip alone does not show how
     //      apart = 12, contact the game plays what is before and after these frames or markers apart and blends: no jump there is a pop
     //      feet = game         the game puts the feet on the ground, or moves him, by its own code: a clip alone does not show it
-    public static string? Said(Game game, Motion motion, string key)
+    public static string? Said(Game game, Motion motion, string key) => Said(game, motion, key, out _);
+
+    // section: where it stands.
+    public static string? Said(Game game, Motion motion, string key, out string section)
     {
         var name = NameOf(motion);
         var own = game.Art.GetGroups().Where(g => g.StartsWith("motion ", StringComparison.OrdinalIgnoreCase) && game.Art.HasKey(g, key))
             .FirstOrDefault(g => g[7..].Trim() is var of && System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(of.Contains(':') ? of : of + ":*", name)) ?? "motion";
+        section = own;
         return game.Art.HasKey(own, key) ? game.Art.GetString(own, key, "") : null;
     }
 
@@ -57,6 +61,7 @@ public static partial class ClipFaults
 
     public static bool FeetAreTheGames(Game game, Motion motion) => Games(game, motion, "feet");
     public static bool ArmsAreTheGames(Game game, Motion motion) => Games(game, motion, "arms");
+    public static bool MassIsTheGames(Game game, Motion motion, out string section) => Said(game, motion, "mass", out section)?.Equals("game", StringComparison.OrdinalIgnoreCase) == true;
     private static bool Games(Game game, Motion motion, string key) => !motion.Taken && Said(game, motion, key)?.Equals("game", StringComparison.OrdinalIgnoreCase) == true;
 
     private static float Limit(Game game, Motion motion, string key, float otherwise) =>
