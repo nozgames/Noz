@@ -24,6 +24,8 @@ public sealed partial class ClipWork
     // How long he is off the ground: the last frame before, the first after; -1 where the clip has none.
     private readonly record struct Air(int Off, int Land);
 
+    private readonly List<Air> _jumps = [];     // those a step before this one was told of
+
     private float Mass(string? said) => said == null ? BodyMiddle.MassOf(_studio.Game, _model.Name)
         : Text.Number(said, out var mass) && mass is >= BodyMiddle.Least and <= BodyMiddle.Most ? mass : throw new ArtException(FormattableString.Invariant($"mass={said}: {BodyMiddle.Least} to {BodyMiddle.Most}, 1 is as heavy as people move, 2 twice that"));
 
@@ -47,6 +49,7 @@ public sealed partial class ClipWork
         var said = Said.Count;
 
         var airs = Airs(low, off, land);
+        if (off != null || land != null) _jumps.AddRange(airs);
         var metre = 1f / body.Metres(1f);
         if (_loop == true && airs.Count > 0) { Said.Add("a loop: what is in the air in it stays as it is"); airs.Clear(); }
         if (off == null && land == null && _loop != true)
@@ -58,7 +61,7 @@ public sealed partial class ClipWork
             {
                 var from = f;
                 while (f <= End && heels[f] > 0.01f) f++;
-                if (f - from < 0.12f * Fps || heels[from..f].Max() < 0.05f || airs.Exists(a => a.Off < f && (a.Land < 0 || a.Land > from))) continue;
+                if (f - from < 0.12f * Fps || heels[from..f].Max() < 0.05f || airs.Concat(_jumps).Any(a => a.Off < f && (a.Land < 0 || a.Land > from))) continue;
                 Said.Add(FormattableString.Invariant($"from frame {Math.Max(from - 1, 0)} to {Math.Min(f, End)} he is up on his toes and hardly off the ground: left as it is; if that is a jump, `weight off={Math.Max(from - 1, 0)} land={Math.Min(f, End)}` before this one"));
             }
         }
@@ -177,7 +180,11 @@ public sealed partial class ClipWork
 
     // The hips' height at each frame, as it was.
     private float[] Heights(JointPose[][] frames) => [.. frames.Select(p => Places(p)[_hips].Y)];
-    private float Leg(JointPose[] pose, PoseBody.Limb leg) => Models(pose) is var at ? Vector3.Distance(at[leg.Root].Translation, at[leg.Mid].Translation) + Vector3.Distance(at[leg.Mid].Translation, at[leg.End].Translation) : 0f;
+    private float Leg(JointPose[] pose, PoseBody.Limb leg)
+    {
+        var at = Models(pose);
+        return Vector3.Distance(at[leg.Root].Translation, at[leg.Mid].Translation) + Vector3.Distance(at[leg.Mid].Translation, at[leg.End].Translation);
+    }
 
     private void PushOff(PoseBody body, PoseBody.Limb[] legs, JointPose[][] before, float[][] stood, Air air, float rise, float mass, float by)
     {

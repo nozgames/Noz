@@ -151,10 +151,11 @@ public static class ClipCall
         if (args.Text("words") is { Length: > 0 } words)
         {
             if (few) throw new ArtException("words: one clip at a time");
-            var file = Path.GetFullPath(Path.Combine(args.From, words.EndsWith(".pose", StringComparison.OrdinalIgnoreCase) ? words : words + ".pose"));
+            if (!words.EndsWith(".pose", StringComparison.OrdinalIgnoreCase)) words += ".pose";
+            var file = Path.GetFullPath(Path.Combine(args.From, words));
             if (File.Exists(file)) throw new ArtException($"{file} is there already: another name, or take it away first");
             var (_, its) = Make(studio, model, name, source, fit, steps, args.From, TextOf(draft), FileText(draft), out _)[0];
-            var (lines, about) = its.Words(fps => Rest(studio, model, fps), Path.GetFileName(file));
+            var (lines, about) = its.Words(fps => Rest(studio, model, fps), words);
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             File.WriteAllText(file, lines);
             return new Answer { Text = text.Append($"{file}: {about}").ToString() };
@@ -361,13 +362,15 @@ public static class ClipCall
         var shown = after.Take(3).Select(a => (a.Name, a.Motion, a.Back, Picks: Stage.Frames(a.Motion, args) ?? a.Motion.Choose(6))).ToArray();
         // What was there before at the same moments of it; of a clip cut into several, as a whole.
         var picks = several ? before.Choose(6) : before.Trace([.. shown[0].Picks.Select(p => p with { Time = Math.Clamp(shown[0].Back(p.Time), 0f, before.Course.Length) })]);
+        // From rest there is one still picture before it, and that says nothing beside a motion.
+        var had = before.Course.Length > 0f;
         var stage = new Stage
         {
-            Lanes = [Stage.LaneOf(before, "before", picks), .. shown.Select(s => Stage.LaneOf(s.Motion, several ? s.Name : "after", s.Picks))],
-            Views = Look.ViewsOf(args), Clay = args.Flag("clay"), Height = Stage.HeightOf(args, 760), Below = Timeline.HighOf([before.Course, .. shown.Select(s => s.Motion.Course)], words),
+            Lanes = [.. had ? new[] { Stage.LaneOf(before, "before", picks) } : [], .. shown.Select(s => Stage.LaneOf(s.Motion, several ? s.Name : "after", s.Picks))],
+            Views = Look.ViewsOf(args), Clay = args.Flag("clay"), Height = Stage.HeightOf(args, 760), Below = Timeline.HighOf([.. had ? new[] { before.Course } : [], .. shown.Select(s => s.Motion.Course)], words),
         };
         studio.Sheet(answer, stage.Rows(), $"{model.Name}_{after[0].Name}_clip", args,
-            width => Timeline.Draw([("before", before.Course, Look.Times(picks)), .. shown.Select(s => (several ? s.Name : "after", s.Motion.Course, Look.Times(s.Picks)))], width, words));
+            width => Timeline.Draw([.. had ? new[] { ("before", before.Course, Look.Times(picks)) } : [], .. shown.Select(s => (several ? s.Name : "after", s.Motion.Course, Look.Times(s.Picks)))], width, words));
         if (after.Length > shown.Length) answer.Text += $"\nnot in the picture: {string.Join(", ", after.Skip(shown.Length).Select(a => a.Name))} (look {model.Name} clip=...)";
         return answer;
     }

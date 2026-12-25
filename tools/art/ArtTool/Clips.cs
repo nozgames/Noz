@@ -103,7 +103,7 @@ public static class Clips
     }
 
     // One `clip` has made that the mesh doesn't list yet: its draft, else its file.
-    private static MeshClipRef? Drafted(Studio studio, Model model, string name)
+    public static MeshClipRef? Drafted(Studio studio, Model model, string name)
     {
         string path;
         try { path = ClipCall.FileOf(model, name); }

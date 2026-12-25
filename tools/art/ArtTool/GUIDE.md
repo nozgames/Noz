@@ -268,26 +268,32 @@ writes it and lists a new one in the mesh, `undo=1` takes a call back.
     clip zebra:guard from=idle do="pose at 0.5s | hand_r to chest -0.1 -0.2 0.25, palm left, fingers ahead | hand_l on staff | chest lean ahead 8 | at 1.5s hold | at 2s off"        a hold, both hands on what the right one has
     clip zebra:throw do="pose at lock over 0.15s | chest turn right 20, lean back 10 | hand_r by 0 0.05 -0.1 | at release off"        one moment mended
     clip zebra:sulk from=rest do="pose at 0.4s | hands on Hips out, fingers down ahead | hips by 0.05 -0.03 0, lean left 4 | head tip down 15 | at 2s hold"        a clip of its own
+    clip zebra:shrug from=rest do="pose at 0.15s hold | at 0.5s over 0.35s | shoulders up 28 | hands to Hips 0.42 0.3 0.18, palm up, fingers out ahead, open | elbows down back | head lean right 18, tip up 5 | at 1.2s | shoulders up 24 | head lean right 20 | at 1.75s off; uneven; settle"        elbows bent, both hands open
 
 - `|` is a new line; a longer one goes into a file: `do="pose zebra/wave.pose"`. `at` takes `0.4s`, a frame (`12`) or a marker the clip has (its answer lists
   them); `hold` is the moment before again; `at 12 off`: from frame 12 on it is the clip again, and on its way there from the moment before. So one moment mended
   up to a release that has to stay: `at release off`. A part says only what changes, the rest of it stays as the moment before had it. `hand_r off`: that one alone
 - three numbers are metres to his left, up, ahead: his right hand is at a minus. `to Head`, `to chest`, to any joint, socket, the other hand: from that joint's middle
-  to the wrist, so a palm at the brow is `Head -0.15 0.05 0.15` and not at its height; `by`: from where the clip has it, turned with the chest if that is posed;
+  to the wrist, so a palm at the brow is `Head -0.15 0.05 0.15` and not at its height, and further out where he wears a hood or a helmet (`-0.24 0.08 0.2`);
+  `by`: from where the clip has it, turned with the chest if that is posed, and with from=rest that is where the mesh was modelled, arms mostly out: take `to` there;
   `on Hips out`: the palm on the body's surface that way. `feet to ground`: flat on it where they are; `to ground 0.2 0 0.1`: the ankle from under the hips, 0 up is standing
 - on what is held: `hand_l on staff` finds a place beside the other hand. `on staff 0.2 up`: 0.2 m along it from the hand that holds it, towards its end that is up; `palm up`
-  or `palm down` then says from which side: up is from below. How the thing itself lies is up to the hand that holds it: turn that by its `palm` and `fingers`, look, then lay the other
+  or `palm down` then says from which side: up is from below. How the thing itself lies is up to the hand that holds it, it runs across the palm out at the thumb: `palm down,
+  fingers ahead` has it across in front of him, `palm left, fingers ahead` (the right hand) upright. A few degrees off: `fingers ahead 25 right`. Then lay the other
+- a hand goes straight to its place. Where the thing itself, a head or a hat is in that way, give it a moment beside it first: `at 0.35s | hand_l to chest 0.2 0.1 0.24, palm down | at 0.7s | hand_l on staff`.
+  `check` does not look whether a hand goes through what the other one holds: look at the frames on the way (`shots=`)
 - `palm`, `fingers`, `elbow` belong to a hand, `knee` to a foot, each with a direction: left right up down ahead back, out and in for what there are two of; two of them
   are half way between; `down 40 ahead`: from down 40 degrees towards ahead. `open` is his hand as at rest, `fist 0.15` nearly flat, `fist`, `grip`, `point`, `thumb`.
   `hands`, `feet`, `arms`, `elbows`: both, the first number outward
 - `hips`, `chest`, `head`, a foot or a joint's name: `turn left 15`, `lean ahead 5`, `tip up 10` (chin, toes), degrees on top of the clip; `head = turn left 15` from rest,
-  `foot_l = tip up 0` level. Enough to be seen: a chest 10 to 20, a head 10, `shoulders up 8`, 20 for a shrug. `arm_l points down 40 ahead`
+  `foot_l = tip up 0` level. Enough to be seen: a chest 10 to 20, a head 10, `shoulders up 8`, 28 for a shrug. `arm_l points down 40 ahead`
 - it comes in over 0.2 s, a hand from the hip to the head better over 0.4 s (`at 0.6s over 0.4s`, or `over 0.4s` first for all), the joints one after the other; `follow 0` first: all at once
 - it lays keys the user sees and moves in the editor's timeline, on top of the clip. Run again its own give way, what the user changed stays and is
   named (`anew` at the end: lay it all again). `pose second: at ..` keeps two apart, `pose off` takes it away
-- *short of its place*: bring the chest or the place nearer. How big he is: `look zebra`, its height, and `hand_r by` before `to` when you don't know the distances
+- *short of its place*: bring the chest or the place nearer; a centimetre or two nobody sees, but the elbow is locked straight then. How big he is: `look zebra`, its height
 - a clip there is, as such words, to read, change and play again: `clip zebra:cheer words=cheer.pose`, then `clip zebra:cheer2 from=rest do="pose cheer.pose"`; with
-  from=rest the clip is as long as its last moment
+  from=rest the clip is as long as its last moment. To hold one longer, put as much onto every later `at`. A stretch of many moments a little higher: leave the text and lay
+  a second one over it, `pose higher: at 0.4s | hand_r by 0 0.05 0 | at 0.8s hold | at 0.9s off`. Beside the old clip: `compare zebra clip=cheer2 with=cheer`
 
 **Dull though nothing is broken.** Typed poses, everything arriving at once, stopping dead. Two or three of these, in this order; look after each at every second
 frame of what changed (`frame=10,12,14,16`), for the sheet shows only a few moments:
@@ -299,7 +305,7 @@ frame of what changed (`frame=10,12,14,16`), for the sheet shows only a few mome
 `soften <moment>` quicker or slower round it (`length=free`: the whole may change); `push` the poses further out, `by=0.8` held back; `uneven` one arm later
 than the other; `breathe [12..40]` where he stands still. Chains: hips, spine, neck, arm_l, arm_r, leg_l, leg_r, none is the whole body. `by=` is how much: frames for
 `follow` (1) and `uneven` (2), a share of the way for `windup` and `settle` (0.15) and `sharpen` (0.4); a motion that is quick already takes half of it. Feet that stand and
-two hands on one thing stay. He freezes between two moves: a small beat there, `pose at 0.57s | hands by 0 -0.1 0 | head tip up 6 | at 0.72s off`. `hinge` rolls thighs and
+two hands on one thing stay. He freezes between two moves: a small beat there, `pose at 0.57s | hands by 0 -0.12 0.04 | chest lean ahead 10 | head tip up 8 | at 0.72s off`. `settle` without a moment takes one arrival, the fastest that has room after it: name others, `settle 0.4s`. `hinge` rolls thighs and
 upper arms so that knees and elbows bend the way they are made to, no joint moves: `clip zebra:* do=hinge` for all of them.
 
 **No weight.** `clip zebra:jump do=weight`: the hips sink before he is off, feet, knees, hips, chest and head take the landing up one after the
@@ -307,8 +313,9 @@ other, deeper the higher the fall; in the air his middle goes along one arc and 
 over the other one, and his hips go against big arms. The clip stays as long, the jump as high, off and down when it was, each jump by itself; the answer names the frames of each,
 and how many more a body would need where there are too few. A clip the game lifts, or one that begins on the ground as he lands: `weight off=6 land=contact fall=1.2`
 (metres). How heavy he is stands in art.cfg `[mass]`, `ogre* = 2.2`, or `mass=2.2`: deeper and slower, below 1 light and springy; `follow`, `settle` and `windup` take their
-measure from it too. A big heavy man out of anybody's hop: `do="push by=0.75; weight mass=2.2"`, for `push` below 1 is what makes the arms and the jump smaller. Then
-the steps for a dull clip, `pose` last.
+measure from it too. A big heavy man out of anybody's hop: `do="push by=0.75; weight mass=2.2"`, for `push` below 1 is what makes the arms and the jump smaller, and `weight` leaves that as
+high as `push` made it. It names what it took for a hop: one so low that he might be on his toes needs its own `weight off=7 land=15` first. Arms still over his head, or two
+hops with no time between them: `pose` last, `hands by 0 -0.3 0` in the air, `hips by 0 -0.07 0` between, then `plant`. Then the steps for a dull clip, `pose` after them.
 
 ## Reading a motion sheet
 

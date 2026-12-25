@@ -147,7 +147,7 @@ public static class Compare
     // Another clip on this mesh, the same clip on another mesh, or both as they were at a revision.
     private static (Motion Then, string Name, Difference? Mesh) Then(Studio studio, Model after, string clip, string with, Args args)
     {
-        if (after.Listed(with) != null || Clips.IsFile(with) || with.Contains(':')) return (Motion.Of(studio, after, with, args), with, null);
+        if (after.Listed(with) != null || Clips.IsFile(with) || with.Contains(':') || Clips.Drafted(studio, after, with) != null) return (Motion.Of(studio, after, with, args), with, null);
         if (with.Contains(".mesh", StringComparison.OrdinalIgnoreCase) || with.Contains('@') || studio.Game.Source(with, ".mesh") != null) return (Motion.Of(studio, studio.Model(with, args.From), clip, args), $"{with}'s", null);
         // A file by its path is a version of itself.
         if (!Clips.IsFile(clip))

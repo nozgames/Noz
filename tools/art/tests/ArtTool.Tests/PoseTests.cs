@@ -283,6 +283,32 @@ public sealed class PoseTests : IDisposable
     }
 
     [Fact]
+    public void Feet_stand_while_the_hips_come_down_and_go_up_again()
+    {
+        Clip("doll:sway", "pose at 0.4s over 0.2s | hips by 0.04 -0.12 0 | at 0.7s off");
+        var (was, now) = (Take("sway", "@file"), Take("sway"));
+        Assert.True(Of(now, 12, "Hips").Y < Of(was, 12, "Hips").Y - 0.1f);
+        for (var f = 0; f <= 30; f++)
+            foreach (var foot in new[] { "LeftFoot", "RightFoot" }) Near(Of(was, f, foot), Of(now, f, foot), 0.016f);
+    }
+
+    [Fact]
+    public void A_draft_is_compared_and_checked_beside_the_others_and_its_text_is_named_as_it_is_found()
+    {
+        Clip("doll:low", "pose at 0.4s | hips by 0 -0.1 0 | at 0.7s off", "from=sway");
+        var beside = _game.Call("compare", "doll", "clip=sway", "with=low", "words=true");
+        Assert.False(beside.Failed, beside.Text);
+        Assert.Contains("against low", beside.Text);
+        var check = _game.Call("check", "doll:sway,low", "picture=false").Text;
+        Assert.DoesNotContain("calls of their own", check);
+        Assert.Contains("doll:low", check);
+        Directory.CreateDirectory(Path.Combine(_game.Root, "texts"));
+        var words = _game.Call("clip", "doll:swing", "words=texts/swing.pose").Text;
+        Assert.Contains("pose texts/swing.pose", words);
+        Clip("doll:again", "pose texts/swing.pose", "from=rest");
+    }
+
+    [Fact]
     public void What_does_not_go_is_said_with_what_does()
     {
         Assert.Contains("ahead", Fails("pose at 0.3s | hand_r to Head 0.1 0 0, palm forwards"));
@@ -293,6 +319,6 @@ public sealed class PoseTests : IDisposable
         Assert.Contains("a moment comes first", Fails("pose hand_r to Head 0.1 0 0"));
         Assert.Contains("no pose", Fails("pose off"));
         var far = Clip("doll:sway", "pose at 0.3s | hand_r to Head 0 0.8 0");
-        Assert.True(far.Contains("cm short of its place", StringComparison.Ordinal), far);
+        Assert.True(far.Contains("cm short of its place", StringComparison.Ordinal) && far.Contains("the arm is 50 cm long", StringComparison.Ordinal), far);
     }
 }

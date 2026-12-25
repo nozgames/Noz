@@ -186,9 +186,10 @@ public sealed partial class ClipWork
             while (next <= End && speed[next] < 0.35f * speed[stroke.Fast]) next++;
             return (next > End && _loop == true ? next + 0.2f * Fps : next) - stroke.Still;
         }
-        var (off, fast, rest) = Stroke(speed, where, after: true, s => Room(s) >= 0.4f * whole);
+        var least = MathF.Round(0.4f * whole);
+        var (off, fast, rest) = Stroke(speed, where, after: true, s => Room(s) >= least);
         var room = Room((off, fast, rest));
-        if (room < 0.4f * whole) throw new ArtException(FormattableString.Invariant($"settle: it comes to rest at frame {rest} and goes on, or ends, {room:0} frames later: it needs {0.4f * whole:0} at least (cut less off its end, `length` with more after it, or another moment)"));
+        if (room < least) throw new ArtException(FormattableString.Invariant($"settle: {(where == null ? "it" : $"the move at {where}")} comes to rest at frame {rest} and goes on, or ends, {room:0} frames later: it needs {least:0} at least (cut less off its end, `length` with more after it, or another moment)"));
         var pace = MathF.Min(room / whole, 1f);
         var first = joints.Min(body.Order);
         var ways = joints.Select(j => (Joint: j, Way: WayOf(j, off, rest), Late: (body.Order(j) - first) * Fps / 30f * pace)).ToArray();

@@ -61,7 +61,7 @@ public sealed partial record Ask(View View, string Clip, float Frame, string Clo
                 if (name.Length == 0) continue;
             }
             try { view = View.Parse(name.TrimStart('@').Replace('/', ',')); }
-            catch (ArtException e) { throw new ArtException($"shots: `{word}` is no clip:frame, and {e.Message}"); }
+            catch (ArtException e) { throw new ArtException($"shots: `{word}` is no clip:frame, and {e.Message}. A shot is `cheer:30 front close=head`"); }
         }
         return new Ask(view, clip, frame, close);
     }

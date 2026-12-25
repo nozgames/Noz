@@ -194,7 +194,7 @@ public sealed partial class ClipWork
             foreach (var (limb, goal) in body.Placed(keys[i].Goals))
             {
                 var off = Vector3.Distance(played[limb.End].Translation, body.Wanted(played, models, limb, goal.Place!));
-                if (off > PoseLoose * _height) words.Add(FormattableString.Invariant($"{limb.Name} is {body.Metres(off) * 100f:0} cm short of its place at {keys[i].Moment}: {(kept.Count > 0 ? "a key changed by hand, or " : "")}out of its reach"));
+                if (off > PoseLoose * _height) words.Add(FormattableString.Invariant($"{limb.Name} is {body.Metres(off) * 100f:0} cm short of its place at {keys[i].Moment}: {(kept.Count > 0 ? "a key changed by hand, or " : "")}out of its reach, the {(limb.Leg ? "leg" : "arm")} is {body.Metres(Leg(_played[keys[i].Frame], limb)) * 100f:0} cm long and the place {body.Metres(Vector3.Distance(played[limb.Root].Translation, body.Wanted(played, models, limb, goal.Place!))) * 100f:0} from its {(limb.Leg ? "hip" : "shoulder")}"));
             }
             foreach (var strain in body.Strained(poses[i]))
                 if (keys[i].Goals.Keys.Any(k => strain.Contains(k, StringComparison.Ordinal))) words.Add($"at {keys[i].Moment} {strain}");
@@ -211,8 +211,11 @@ public sealed partial class ClipWork
         foreach (var limb in body.Limbs)
         {
             var (done, lost, most) = (new HashSet<int>(), new List<int>(), 0f);
-            var its = stretches.SelectMany(s => body.Placed(s.Goals).Where(p => p.Limb == limb && body.Placed(s.Next).Any(n => n.Limb == limb && ReferenceEquals(n.Goal.Place, p.Goal.Place)))
-                .Select(p => (s.From, s.To, p.Goal))).ToArray();
+            var its = stretches.Select(s => (s.From, s.To, Goal: Both(On(s.Goals), On(s.Next), s.Goals, s.Next))).Where(s => s.Goal != null).Select(s => (s.From, s.To, Goal: s.Goal!)).ToArray();
+            PoseGoal? On(Dictionary<string, PoseGoal> goals) => body.Placed(goals).FirstOrDefault(p => p.Limb == limb).Goal;
+            // The same place at both ends; or a foot that only stands while the hips come in or go out: it stands on the way as well.
+            PoseGoal? Both(PoseGoal? a, PoseGoal? b, Dictionary<string, PoseGoal> from, Dictionary<string, PoseGoal> to) => a != null && b != null ? ReferenceEquals(a.Place, b.Place) ? a : null
+                : ReferenceEquals(a ?? b, PoseBody.Stands) && !(a == null ? from : to).ContainsKey(limb.Name) ? a ?? b : null;
             while (true)
             {
                 var worst = (Frame: -1, Off: PoseLoose * _height, Goal: (PoseGoal?)null);
@@ -238,7 +241,7 @@ public sealed partial class ClipWork
                 foreach (var joint in new[] { limb.Root, limb.Mid, limb.End }) lay(joint, worst.Frame, pose);
                 if (!held.Contains(limb.Name)) held.Add(limb.Name);
             }
-            if (lost.Count > 0) words.Add(FormattableString.Invariant($"{limb.Name} is off its place by up to {body.Metres(most) * 100f:0} cm between the frames {lost.Min()} and {lost.Max()}: out of its reach there (bring the chest, the shoulder or the place nearer)"));
+            if (lost.Count > 0) words.Add(FormattableString.Invariant($"{limb.Name} is off its place by up to {body.Metres(most) * 100f:0} cm between the frames {lost.Min()} and {lost.Max()}: out of its reach there ({(limb.Leg ? "the hips lower, or its place nearer" : "bring the chest, the shoulder or the place nearer")})"));
         }
         return held;
     }
