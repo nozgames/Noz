@@ -263,6 +263,15 @@ public sealed class MeshEdit
         (face.Gradient, face.Tone, face.Tones) = (gradient, tone, null);
     }
 
+    // The colour another face has, corner by corner.
+    public void SetFaceLook(int f, MeshFace of)
+    {
+        if (of.CornerTones is not { } tones) { SetFaceColour(f, of.Gradient, of.Tone); return; }
+        var face = _faces[f];
+        face.Changed |= face.Gradient != of.Gradient || face.Tones == null || !face.Tones.AsSpan().SequenceEqual(tones);
+        (face.Gradient, face.Tones) = (of.Gradient, [.. tones]);
+    }
+
     public float[] CornerTones(int f)
     {
         var face = _faces[f];

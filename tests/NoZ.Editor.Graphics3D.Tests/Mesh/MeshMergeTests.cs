@@ -312,6 +312,23 @@ public class MeshMergeTests : IDisposable
         Assert.Contains(Parse(result.Text!).Vertices, v => MathF.Abs(v.Y - 0.9f) < 0.001f);
     }
 
+    // Two triangles that another face still has where this one has their quad: what is done to the quad is done to them.
+    [Fact]
+    public void WhatIsDoneToAQuadIsCarriedToItsTriangles()
+    {
+        var (triangles, quads) = (Triangles(4), Quads(Triangles(4), false));
+        var painted = Parse(Paint(quads, 3, "wood", "0.5"));
+        var edit = new MeshEdit(painted, new MeshSelection(MeshTopology.Build(painted)));
+        edit.SetFacePlane(3, "brow");
+        var result = MeshMerge.Carry(quads, triangles, edit.Commit().Mesh.Write(), File0);
+        Assert.True(result.Merged, result.Why);
+        Assert.Empty(result.Clashes);
+        var its = Parse(result.Text!).Faces.Where(f => f.Gradient == "wood").ToArray();
+        Assert.Equal(2, its.Length);
+        Assert.All(its, f => Assert.Equal((3, "brow", 0.5f), (f.Vertices.Length, f.Plane, f.CornerTone(0))));
+        Assert.Equal(2, Parse(result.Text!).Faces.Count(f => f.Plane == "brow"));
+    }
+
     // The point that one names is one the other's rows need no more; another had its name before.
     [Fact]
     public void AJoinGivesWayToANameAndNamesStayWithTheirPoints()

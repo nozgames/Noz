@@ -265,10 +265,21 @@ public static partial class MeshMerge
         GiveWay(b, m, t, carried != null, clashes);
         RefuseTwoCuts(b, m, t);
 
-        var faces = new List<Face>();
+        var (faces, pieces) = (new List<Face>(), new HashSet<string>(StringComparer.Ordinal));
         foreach (var mine in m.Faces)
         {
-            if (!b.ByKey.TryGetValue(mine.Key, out var old)) { faces.Add(mine); continue; }
+            if (!b.ByKey.TryGetValue(mine.Key, out var old))
+            {
+                // Carried: two triangles here where the base has their quad take what was done to the quad.
+                var whole = carried == null ? null : b.Faces.Find(f => mine.Corners.Length < f.Corners.Length && !m.ByKey.ContainsKey(f.Key) && Array.TrueForAll(mine.Corners, f.Corners.Contains));
+                if (whole != null && t.ByKey.TryGetValue(whole.Key, out var done))
+                {
+                    pieces.Add(whole.Key);
+                    faces.Add(Piece(whole, mine, done));
+                }
+                else faces.Add(mine);
+                continue;
+            }
             if (t.ByKey.TryGetValue(mine.Key, out var other)) { faces.Add(Look(old, mine, other, clashes)); continue; }
             if (carried == null && !mine.SameLook(old)) throw new Refusal($"theirs took away or cut a face that mine painted ({Where(m, mine)})");
         }
@@ -277,7 +288,7 @@ public static partial class MeshMerge
         {
             if (m.ByKey.ContainsKey(other.Key)) continue;
             if (!b.ByKey.TryGetValue(other.Key, out var old)) faces.Add(CutFrom(b, cut, t, other) is { } whole ? Look(whole, m.ByKey[whole.Key], other, clashes) : other);
-            else if (!other.SameLook(old)) clashes.Add($"a face mine took away was painted by theirs ({Where(t, other)})");
+            else if (!other.SameLook(old) && !pieces.Contains(other.Key)) clashes.Add($"a face mine took away was painted by theirs ({Where(t, other)})");
         }
 
         var used = new HashSet<int>(faces.SelectMany(f => f.Corners));
@@ -406,6 +417,18 @@ public static partial class MeshMerge
         var at = Middle(t, piece);
         return cut.Where(f => f.SameLook(piece) || f.Corners.Count(piece.Corners.Contains) >= 2)
             .OrderByDescending(f => f.SameLook(piece)).ThenByDescending(f => f.Plane == piece.Plane).ThenByDescending(f => f.Corners.Count(piece.Corners.Contains)).ThenBy(f => Vector3.Distance(Middle(b, f), at)).FirstOrDefault();
+    }
+
+    // A piece of a face, with what was changed on the whole one where the piece looked like it.
+    private static Face Piece(Face old, Face mine, Face done)
+    {
+        string[] tones = [.. mine.Corners.Select((id, k) => (Was: old.Tone(Array.IndexOf(old.Corners, id)), Its: mine.Tone(k), Now: done.Tone(Array.IndexOf(done.Corners, id)))).Select(c => c.Its == c.Was ? c.Now : c.Its)];
+        return mine with
+        {
+            Group = mine.Group == old.Group ? done.Group : mine.Group, Gradient = mine.Gradient == old.Gradient ? done.Gradient : mine.Gradient,
+            Smooth = mine.Smooth == old.Smooth ? done.Smooth : mine.Smooth, Plane = mine.Plane == old.Plane ? done.Plane : mine.Plane,
+            Tones = tones.Distinct().Count() == 1 ? tones[0] : string.Join(' ', tones),
+        };
     }
 
     // The look of three, on the corners theirs has: a face cut by theirs takes the paint mine gave the whole one.
