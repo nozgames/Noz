@@ -311,6 +311,27 @@ public sealed class CheckTests(TestGame game) : IClassFixture<TestGame>
     }
 
     [Fact]
+    public void One_that_git_has_not_yet_is_held_against_the_mesh_it_began_as()
+    {
+        game.Write("assets/first.mesh", Open());
+        game.Write("assets/second.mesh", Open());
+        Assert.StartsWith("second: nothing broken that first doesn't have", Text("second", "since=first"));
+        game.Write("assets/second.mesh", Open().Replace("f 3 2 6 7", "f 7 6 2 3"));
+        Assert.Contains("against each other", Text("second", "since=first"));
+        Assert.Contains("second was not there at HEAD: since=<the mesh", game.Call("check", "second", "since=HEAD").Text);
+    }
+
+    // `Head` of a mesh that is one: as on a body.
+    [Fact]
+    public void A_head_without_bones_is_looked_at_by_the_name_it_has_on_a_body()
+    {
+        var box = game.Studio.Model("box", game.Root);
+        Assert.Equal(box.Source.FaceCount, new Choice(box.Whole, "Head").Count);
+        Assert.Throws<ArtException>(() => new Choice(box.Source, "Head"));
+        Assert.Throws<ArtException>(() => new Choice(box.Whole, "Hips"));
+    }
+
+    [Fact]
     public void It_is_held_against_the_approved_ones_with_both_numbers()
     {
         game.Write("assets/tall.mesh", TestGame.Box(height: 4f));
@@ -397,7 +418,7 @@ public sealed class CheckTests(TestGame game) : IClassFixture<TestGame>
         game.Write("assets/state/wheel.mesh", Open());
         game.Write("assets/state/state.mesh", TestGame.Cart().Replace("bed.mesh", "box.mesh"));
         Assert.StartsWith("state: broken", Text("state", "without=far"));
-        Assert.StartsWith("state: nothing broken that the whole mesh doesn't have", Text("state", "without=far", "since=whole"));
+        Assert.StartsWith("state: nothing broken that the whole mesh doesn't have (", Text("state", "without=far", "since=whole"));
     }
 
     [Fact]

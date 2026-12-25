@@ -22,7 +22,7 @@ public static class Check
             State.Without, State.With, Worn.Param, Studio.Parent,
             Cameras.Param,
             new("beside", ParamKind.List, "the approved ones to hold it against, by name or kind (default: its kind's in art.cfg [approved])"),
-            new("since", ParamKind.Text, "only what a git revision (HEAD) didn't have yet: the faults of your own change. `whole`: only what this state (without=, with=) has and the whole mesh hasn't"),
+            new("since", ParamKind.Text, "only what a git revision (HEAD) didn't have yet: the faults of your own change. Another mesh, since=zebra: only what that one hasn't, for one that began as it. `whole`: only what this state (without=, with=) has and the whole mesh hasn't"),
             new("clip", ParamKind.List, "look at it in these clips, five moments each"),
             new("through", ParamKind.Flag, "clips: look for limbs inside others also in more than sixteen at once, or not at all (false); about a second a clip"),
             new("poses", ParamKind.Number, "how many moments of its clips to look at, those that show most (default 8, of several meshes 0)"),
@@ -65,17 +65,20 @@ public static class Check
                 found = Faults.Find(model, poses, sights);
             }
             catch (ArtException e) when (several) { text.Append($"{name}: NOT LOOKED AT: {e.Message}\n"); missed++; continue; }
-            var (before, whole) = (0, args.Text("since") == "whole");
+            // Of a state the whole, of one that git doesn't have yet the mesh it began as.
+            var other = args.Text("since") is { Length: > 0 } than ? (than == "whole" ? "the whole mesh" : studio.Game.Source(than, MeshFile.Extension) != null ? than : null) : null;
+            var before = 0;
             if (args.Text("since") is { Length: > 0 } since)
             {
-                var older = since == "whole" ? studio.Model(name, args.From, args) : State.Of(studio, studio.At(model.File, since), args, since);
+                var older = since == "whole" ? studio.Model(name, args.From, args) : other != null ? State.Of(studio, studio.Model(other, args.From), args) : State.Of(studio, Then(studio, model, since), args, since);
                 var old = older.Whole.Drawn == 0 ? [] : Faults.Find(older, [.. poses.Where(p => older.Clips.Contains(p.Clip, StringComparer.OrdinalIgnoreCase))], Cameras.For(older, cameras));
                 var were = found.Count;
                 found = New(older, old, model, found);
                 before = were - found.Count;
             }
             var near = Approved.For(studio, model.File, args.List("beside"));
-            if (!model.Rigged && (args.Has(Worn.Param.Name) || found.Exists(f => f.Fault && f.What == Faults.Hole)) && Worn.By(studio, model, args.Text(Worn.Param.Name), args.From, near) is { } worn)
+            var wears = Worn.Param.Name;
+            if (!model.Rigged && (args.Has(wears) || found.Exists(f => f.Fault && f.What == Faults.Hole)) && Worn.By(studio, model, args.Text(wears), args.From, near) is { } worn)
                 Faults.Cover(found, model, worn, Cameras.For(worn.Body, cameras));
             if (studio.Form(name, args.From) is { } form) found.Add(new Finding { What = form, Fault = false });
 
@@ -90,7 +93,7 @@ public static class Check
             var idle = several || args.Has("since") ? 0 : Wires.Idle(model.Source);
             var unlike = args.Has("since") ? [] : Approved.Unlike(Measures.Of(model), [.. near.Select(n => Measures.Of(studio.Model(n, args.From)))]);
             if (shown.Count == 0 && unlike.Count == 0 && lacks.Count == 0 && several) { good.Add(name); still |= poses.Count == 0 && model.Clips.Any(); continue; }
-            text.Append($"{name}: {(faults == 0 ? "nothing broken" : faults == 1 ? "broken in 1 place" : $"broken in {faults} places")}{(before > 0 ? $" {(whole ? "that the whole mesh doesn't have" : "that wasn't before")} ({before} {(whole ? "the whole has too" : "there already")})" : "")}{(model.Found.Length > 0 ? $" (from the game's folders: {Look.Few(model.Found, 6)})" : "")}");
+            text.Append($"{name}: {(faults == 0 ? "nothing broken" : faults == 1 ? "broken in 1 place" : $"broken in {faults} places")}{(before > 0 ? $" {(other != null ? $"that {other} doesn't have" : "that wasn't before")} ({before} {(other != null ? "it has too" : "there already")})" : "")}{(model.Found.Length > 0 ? $" (from the game's folders: {Look.Few(model.Found, 6)})" : "")}");
             if (where.Length > 0 && !several) text.Append($", {where}");
             if (cameras.Length > 0 && !several) text.Append($", as the game's camera sees it ({string.Join(", ", cameras.Select(c => c.Name.Length > 0 ? c.Name : "the one named"))}; px on a screen 1080 high)");
             text.Append('\n');
@@ -111,6 +114,12 @@ public static class Check
         var answer = new Answer { Text = text.ToString().TrimEnd(), Failed = missed == names.Length, Code = missed > 0 ? 2 : broken > 0 ? 1 : 0 };
         if (args.Flag("picture") && pictured.Count > 0) studio.Sheet(answer, Rows(pictured, args), (several ? "several" : pictured[0].Model.Name) + "_check", args);
         return answer;
+    }
+
+    private static Model Then(Studio studio, Model model, string since)
+    {
+        try { return studio.At(model.File, since); }
+        catch (ArtException e) when (e.Message.StartsWith("git has no ", StringComparison.Ordinal)) { throw new ArtException($"{model.Name} was not there at {since}: since=<the mesh it began as> tells what that one hasn't"); }
     }
 
     private static List<(string Clip, float Frame)> PosesOf(Model model, Args args, bool several, IReadOnlyList<NoZ.Editor.Graphics3D.MeshBacks.Sight> sights, out int looked)

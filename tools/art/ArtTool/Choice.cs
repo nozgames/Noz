@@ -133,6 +133,8 @@ public sealed class Choice
             if (fits == null && kind is "" or "plane" && faces.Any(f => MeshWhole.Fits(f.Plane, value))) fits = f => MeshWhole.Fits(faces[f].Plane, value);
             // `plane:sleeve` of a tube, whose sides are sleeve_front and so on.
             if (fits == null && kind is "" or "plane" && faces.Any(f => f.Plane.StartsWith(value + "_", StringComparison.OrdinalIgnoreCase))) fits = f => faces[f].Plane.StartsWith(value + "_", StringComparison.OrdinalIgnoreCase);
+            // A mesh without bones that is the head: looked at as on the body that wears it.
+            if (fits == null && whole != null && mesh.Bones.Count == 0 && kind is "" or "bone" && value.Equals("Head", StringComparison.OrdinalIgnoreCase)) fits = _ => true;
             if (fits == null) throw new ArtException($"nothing called `{(term.Contains(',') ? value : term)}`: {Near(value, [.. parts, .. held.Select(p => p.Name), .. mesh.Bones.Select(b => MeshWhole.LastOf(b.Name)), .. faces.Select(f => f.Gradient), .. faces.Select(f => f.Plane)])}{Names(mesh, parts, [.. held.Select(p => p.Name)], faces)}");
             return fits;
         }
