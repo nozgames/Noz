@@ -255,6 +255,7 @@ public static class Edit
         // Weights alone are not to be seen at rest.
         var wanted = !args.Has("picture") || args.Flag("picture");
         var posed = difference.Weighted > 0 && after.Rigged && before.Rigged ? Weights.Changed(before, after, args, text) : null;
+        if (difference.Weighted > 0 && after.Rigged && before.Rigged) text.Append(Rig.Caved(studio, before, after));
         if (!wanted || difference.Shape || args.Has("view") || args.Has("close")) posed = null;
 
         if (args.Flag("save")) text.Append(SaveOne(studio, draft));

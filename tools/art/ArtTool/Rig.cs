@@ -8,6 +8,8 @@
 //  Its clips are what counts; the test poses of its skeleton (TestPoses) are gone through as well, so that one with three calm
 //  clips, or none yet, is held to the same: what only they show is said to be so, with how far its clips go that way.
 //
+//  Whether a joint keeps its form is measured by itself (Holds): the skin's numbers get the better the more the weights are smoothed.
+//
 //  Three verdicts, as in check: worse than on the approved ones; as they do it, which is no fault of the rig but may
 //  be the clip's, so it is always named (`check` judges the clip); and not known, where none are named. A clip that could not be played is said to be not looked at.
 //
@@ -22,7 +24,7 @@ namespace NoZ.Art;
 public static class Rig
 {
     public static readonly Call Call = new("rig",
-        "Where a rigged mesh breaks in the poses its clips really play: every clip is measured, the worst poses are looked at, and the test poses every body is bent into besides (elbows, knees, arms up, trunk turned ...: `poses`). Pinched joints, skin wrung about a bone, faces stretched or squashed too far, and faces that stretch or turn unlike those round them. The largest on the screen first, at most ten lines, each with clip, frame, joint, place, the same place on the approved ones (what they do as well is no fault), what is wrong in the weights there, and the step of `edit` to try. With a sheet: the furthest poses, then each place whole and close, in colours (yellow at the limit, red at twice it) and as it is. `since=HEAD` tells only what your own change broke; `view=weights bone=LeftArm` shows one bone's weights as colours. The numbers don't see everything: look at the furthest poses too.",
+        "Where a rigged mesh breaks in the poses its clips really play: every clip is measured, the worst poses are looked at, and the test poses every body is bent into besides (elbows, knees, arms up, trunk turned ...: `poses`). Joints that cave in, whatever the skin's numbers say; pinched joints, skin wrung about a bone, faces stretched or squashed too far, and faces that stretch or turn unlike those round them. The largest on the screen first, at most ten lines, each with clip, frame, joint, place, the same place on the approved ones (what they do as well is no fault), what is wrong in the weights there, and the step of `edit` to try. With a sheet: the furthest poses, then each place whole and close, in colours (yellow at the limit, red at twice it) and as it is. `since=HEAD` tells only what your own change broke; `view=weights bone=LeftArm` shows one bone's weights as colours. The numbers don't see everything: look at the furthest poses too.",
         [
             new("mesh", ParamKind.List, "the rigged mesh, by name or file; name@revision as git has it; several, `zebra_*`: one list, words only; `zebra:run_*`: in those clips", Main: true, Needed: true),
             new("clip", ParamKind.List, "only in these of its clips (default: all it plays, art.cfg [plays]), named as in `look`: also a file, or takes of the running game, moment:chase, moment:hit_*@films/a; `*` for any part of a name"),
@@ -136,9 +138,14 @@ public static class Rig
         foreach (var f in breaks.Found.Where(f => !args.Has("since") && !told.Exists(t => t.Break == f || t.Also.Contains(f))))
             told.Find(t => f.In == t.Break.In && f.Faces.Count(t.Break.Faces.Contains) * 2 >= f.Faces.Length).Also?.Add(f);
 
+        // Whether each joint keeps its thickness: another question, and no answer to the first says anything of it.
+        var (tested, them) = (TestPoses.Of(studio.Game, model) != null, args.Has("clip") ? [] : Holds.Beside(studio, model, args.List("beside")));
+        var caved = args.Has("clip") ? [] : Holds.Of(studio.Game, model, them);
+        if (args.Text("since") is { Length: > 0 } then) caved = Holds.New(caved, Holds.Of(studio.Game, studio.At(model.File, then), them));
+        (Holds.Hold Hold, bool Twin)[] pairs = [.. Holds.Paired(model, caved)];
         var where = FormattableString.Invariant($"{(breaks.Clips == 0 && breaks.Failed.Count == 0 ? "it has no clips, so by the test poses alone" : $"{breaks.Frames:n0} frames of {breaks.Clips} clip{(breaks.Clips == 1 ? "" : "s")}{(breaks.Tested ? " and the test poses" : "")} measured")}, {breaks.Looked} poses looked at");
         var places = told.Count == 1 ? "1 place" : $"{told.Count} places";
-        text.Insert(0, $"{model.Name}: " + (told.Count == 0 ? "nothing past the limits" : $"past the limits in {places}")
+        text.Insert(0, $"{model.Name}: " + (caved.Count > 0 ? $"{caved.Count} joint{(caved.Count > 1 ? "s cave" : " caves")} in; " : "") + (told.Count == 0 ? "nothing past the limits" : $"past the limits in {places}")
             + (args.Has("since") ? $" that wasn't at {args.Text("since")}{(before > 0 ? $" ({before} there already)" : "")}" : "")
             + (alike > 0 ? $"{(told.Count == 0 ? " but" : ";")} {alike} more that {string.Join(", ", beside.Select(b => b.Name))} have too{(beside.Count > 1 ? " (half of them or more)" : "")}, no fault of the rig" : told.Count > 0 && beside.Count > 0 && !args.Has("since") ? $" and worse there than {string.Join(", ", beside.Select(b => b.Name))}" : "")
             + $"; {where}{(small > 0 ? $"; {small} places left out that are specks or show no streaks (all=true)" : "")}; {sum}\n");
@@ -152,6 +159,9 @@ public static class Rig
         if (uneven.Length > 0) text.Append($"the weights of {blame.Vertices(uneven)} are not 1 in sum; the importer evens them out\n");
         if (blame.Aside() is not { } aside) text.Append("not known: whether a joint lies where the limb bends: left and right are not alike at rest\n");
         else foreach (var (bone, twin, off) in aside.Take(4)) text.Append(FormattableString.Invariant($"to look at: {bone} lies {off * 100f:0.#} cm from the place opposite {twin}: one of the two is not where the limb bends\n"));
+        foreach (var (hold, twin) in pairs) if (Holds.Describe(studio.Game, model, hold, them, twin) is var its) text.Append($"broken: {its.Says}{(twin ? "; the other side too" : "")}. To try: {its.Step}\n");
+        if (!args.Has("clip") && !args.Has("since") && caved.Count == 0)
+            text.Append(tested ? "each joint keeps its thickness in the test poses. That is measured by itself: few and small places above are no proof of it\n" : "not known: whether each joint keeps its thickness: its skeleton has no test poses (`poses`). Few and small places are no proof of it\n");
         for (var i = 0; i < Math.Min(Told, told.Count); i++) text.Append($"{i + 1}. {Line(studio, breaks, blame, told[i].Break, told[i].Also, beside)}\n");
         if (told.Count > Told) text.Append($"and {told.Count - Told} more, smaller\n");
         if (excused.Count > 0)
@@ -198,6 +208,14 @@ public static class Rig
             foreach (var loose in Loose.Of(studio, model, Cameras.For(model, Cameras.Of(studio.Game, args)))) rows.Add(new ReadyRow { Id = "rig.loose", Past = 45f, Size = loose.Gap * 100f, Unit = " cm", At = loose.At, Says = loose.Says, Try = loose.Step(model.Name), Picture = FormattableString.Invariant($"look {model.Name} clip={loose.Clip} frame={loose.Frame:0} close=near:{loose.At.X:0.###},{loose.At.Y:0.###},{loose.At.Z:0.###},{MathF.Max(loose.Reach, 0.05f):0.###}") });
             foreach (var (why, step) in blame.Strays()) rows.Add(new ReadyRow { Id = "rig.stray", Past = 40f, Says = why, Try = step });
             foreach (var (bone, twin, off) in blame.Aside() ?? []) rows.Add(new ReadyRow { Id = "rig.twin." + MeshWhole.LastOf(bone), State = ReadyState.Look, Past = 1f, Size = off * 100f, Unit = " cm", Says = FormattableString.Invariant($"{bone} lies {off * 100f:0.#} cm from the place opposite {twin}: does each lie where its limb bends?"), Picture = $"look {model.Name} bend={bone}:60" });
+        }
+        var them = Holds.Beside(studio, model, []);
+        var caved = Holds.Of(studio.Game, model, them);
+        if (args.Text("since") is { Length: > 0 } then) caved = Holds.New(caved, Holds.Of(studio.Game, studio.At(model.File, then), them));
+        foreach (var (hold, twin) in Holds.Paired(model, caved))
+        {
+            var (says, step, at) = Holds.Describe(studio.Game, model, hold, them, twin);
+            rows.Add(new ReadyRow { Id = "rig.thin." + MeshWhole.LastOf(model.Skeleton.JointNames[hold.Joint]), Past = 40f * hold.Gone, Size = (1f - hold.Keeps) * 100f, Unit = " % gone", At = at, Says = says + (twin ? "; the other side too" : ""), Try = step, Picture = $"look {model.Name} clip={TestPoses.Called} frame={hold.Frame}" });
         }
         foreach (var (f, also) in Placed(found))
         {
@@ -275,6 +293,18 @@ public static class Rig
         foreach (var f in fresh.Take(3)) text.Append($"rig, newly past the limits there: {Short(f.Break)}\n");
         if (fresh.Count > 3) text.Append($"and {fresh.Count - 3} more: rig {after.Name} since=file\n");
         return fresh.Count > 0 ? text.ToString() : text.Append($"rig: nothing newly past the limits there in {breaks.Clips} clips\n").ToString();
+    }
+
+    // The joints that cave in by an edit's weights, in lines: what the skin alone shows gets the better by it.
+    public static string Caved(Studio studio, Model before, Model after)
+    {
+        var them = Holds.Beside(studio, after, []);
+        var (now, was) = (Holds.Of(studio.Game, after, them), Holds.Of(studio.Game, before, them));
+        var caved = Holds.Paired(after, Holds.New(now, was)).ToArray();
+        string[] mended = [.. was.Select(h => before.Skeleton.JointNames[h.Joint]).Except(now.Select(h => after.Skeleton.JointNames[h.Joint])).Select(MeshWhole.LastOf)];
+        if (mended.Length > 0 && caved.Length == 0) return $"{string.Join(", ", mended)} no longer cave{(mended.Length == 1 ? "s" : "")} in. A little more skin past a limit is what a joint that holds costs: look at it bent\n";
+        if (caved.Length == 0) return Holds.Fell(studio.Game, before, after) is { Length: > 0 } fell ? $"! {fell}\n" : "";
+        return string.Concat(caved.Take(3).Select(c => $"! {Holds.Describe(studio.Game, after, c.Hold, [], c.Twin).Says}{(c.Twin ? "; the other side too" : "")}\n")) + (caved.Length > 3 ? $"and {caved.Length - 3} more joints: rig {after.Name}\n" : "");
     }
 
     private static Breaks Of(Studio studio, Model model, string[] clips, Args args)

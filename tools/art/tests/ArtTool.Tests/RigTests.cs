@@ -143,6 +143,40 @@ public sealed class RigTests : IClassFixture<TestGame>
         foreach (var name in new[] { "many_a", "many_a:wring", "many_b:bend" }) Assert.Contains(name, mixed);
     }
 
+    // An elbow whose weights go over from bone to bone along the whole arm: its skin is stretched nowhere and it falls in on itself. No
+    // approved one is asked, and the step it names mends it.
+    [Fact]
+    public void A_joint_whose_weights_were_smoothed_far_too_much_caves_in_however_calm_its_skin_is()
+    {
+        Has("each joint keeps its thickness in the test poses", Rig("tube"));
+        static (string, float)[]? Soft(Vector3 p, (string Bone, float Weight)[] sound) =>
+            MathF.Abs(p.X) < 0.15f || sound.Any(w => w.Bone.Contains("Leg", StringComparison.Ordinal) || w.Bone.Contains("Foot", StringComparison.Ordinal)) ? null
+            : p.X > 0f ? [("LeftArm", Math.Clamp((p.Y - 0.75f) / 0.75f, 0f, 1f)), ("LeftForeArm", Math.Clamp((1.5f - p.Y) / 0.75f, 0f, 1f))] : null;
+        _game.Write("assets/soft.mesh", Tubes(Soft));
+        var text = Rig("soft");
+        Has("soft: 1 joint caves in; ", text);
+        var line = text.Split('\n').First(l => l.Contains("caves in: ", StringComparison.Ordinal));
+        Has("broken: LeftForeArm caves in: turned ", line);
+        Has(" in `elbows bent 140` (clip=poses frame=6) it keeps ", line);
+        Assert.DoesNotContain("each joint keeps", text);
+        Assert.DoesNotContain("LeftForeArm stretched", text);
+        var ready = _game.Call("ready", "soft").Text;
+        Has("rig.thin.LeftForeArm: LeftForeArm caves in", ready);
+        Assert.DoesNotContain("rig.thin", _game.Call("ready", "tube").Text);
+
+        // The edit that does it says so by itself, though the skin gets the calmer.
+        _game.Write("assets/smoothed.mesh", Tubes());
+        string[] often = [.. Enumerable.Repeat("do=weights points x>0.15 smooth=50", 8)];
+        Assert.Matches("! LeftForeArm keeps [0-9]+ % of its thickness in `elbows bent 140`, before it was [0-9]+ %", _game.Call("edit", ["smoothed", "picture=false", .. often]).Text);
+
+        var step = Regex.Match(line, "To try: edit soft do=\"(.+)\"$").Groups[1].Value;
+        Has("fade=LeftArm,LeftForeArm", step);
+        var edited = _game.Call("edit", "soft", "picture=false", "do=" + step);
+        Assert.False(edited.Failed, edited.Text);
+        Has("LeftForeArm no longer caves in", edited.Text);
+        Assert.DoesNotContain("LeftForeArm caves in", Rig("soft"));
+    }
+
     [Fact]
     public void A_wrung_joint_is_pinched()
     {

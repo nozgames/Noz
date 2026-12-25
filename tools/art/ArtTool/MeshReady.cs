@@ -141,7 +141,7 @@ public static class MeshReady
             yield return new ReadyRow
             {
                 Id = "creases." + c.Joint, State = c.Drawn ? ReadyState.Open : ReadyState.Look, Past = c.Drawn ? 2f : 0.5f, Size = MathF.Abs(c.Off) * 100f, Unit = " cm", At = c.At, Says = c.Says + (found.Exists(o => Too(c, o)) ? "; the other side alike" : "") + (c.Drawn ? "" : ": is it meant to be the fold, or an edge of its own?"),
-                Try = c.Drawn ? FormattableString.Invariant($"edit {name} do=\"move vertices:{string.Join(',', c.Points)} by={c.Way.X:0.###},{c.Way.Y:0.###},{c.Way.Z:0.###} soft={c.Wide * 0.5f:0.##}{(found.Exists(o => Too(c, o)) ? " both=on" : "")}\"") : "", Picture = $"look {name} bend={c.Joint}:90 close={c.Joint}",
+                Try = !c.Drawn ? "" : c.Between.Length > 0 ? $"edit {name} do=\"border {c.Between} to={c.Joint}{(found.Exists(o => Too(c, o)) ? " both=on" : "")}\"" : FormattableString.Invariant($"edit {name} do=\"move vertices:{string.Join(',', c.Points)} by={c.Way.X:0.###},{c.Way.Y:0.###},{c.Way.Z:0.###} soft={c.Wide * 0.5f:0.##}{(found.Exists(o => Too(c, o)) ? " both=on" : "")}\""), Picture = $"look {name} bend={c.Joint}:90 close={c.Joint}",
             };
         if (found.Count == 0) yield return new ReadyRow { Id = "creases", State = ReadyState.Passed };
     }

@@ -79,6 +79,9 @@ editor at any time: nothing of theirs is lost.
   with how far the clips go that way. So one without clips is judged too
   The first line ends with all of it in one number, before your change and beside the approved ones: `rig zebra clip=run,jump,throw since=file` after a step for
   weights, `undo=1` when it has grown. It knows nothing of a crack between two layers nor of a cloth pulled off its limb, which much smoothing makes: look at that frame as well
+- does each joint keep its form: the same `rig`, line *caves in*: how much of its thickness a joint keeps in the test poses, against its own rest and, where
+  approved ones are named, against theirs. **A low number of places and cm2 is no proof of good weights**: smoothed far too much they stretch the skin nowhere, and a
+  shoulder falls in as soon as the arm goes up. Smooth a few times at a place, never a whole body often; an `edit` that takes a tenth of a joint's thickness says so
 - what is the same for every game: the rules, the poses of a person's skeleton and the list of `ready`. What a game gives: its clips, `[plays]`, `[needs]`, `[mass]`,
   `[motion]`, `[moments]`, rows of its own, and for a skeleton that is no person's its test poses, feet and limits, once (`poses horse` says what is missing and
   drafts them, art.cfg `[skeleton horse*]`). What is kept a mesh: the reasons and looks in its `.ready`

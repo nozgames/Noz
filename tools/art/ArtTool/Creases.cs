@@ -12,8 +12,8 @@ using NoZ.Editor.Graphics3D;
 namespace NoZ.Art;
 
 // Off, Wide: m along the limb, above the fold with plus; the limb there. Drawn: between two planes of one colour, a
-// crease and nothing else; else a border that may be meant to be there, a sleeve's.
-public sealed record Crease(string Joint, float Off, float Wide, bool Drawn, int[] Faces, int[] Points, Vector3 At, float Reach, Vector3 Way)
+// crease and nothing else; else a border that may be meant to be there, a sleeve's. Between: those two planes as `border` takes them, where they are two.
+public sealed record Crease(string Joint, float Off, float Wide, bool Drawn, int[] Faces, int[] Points, Vector3 At, float Reach, Vector3 Way, string Between = "")
 {
     private const float Lies = 0.25f, Near = 0.75f, Far = 1.4f;     // shares of the limb's width: so far off is off; farther is no crease of this joint
     private const float Darker = 0.06f, Side = 0.3f, Steppy = 0.35f;
@@ -86,13 +86,18 @@ public sealed record Crease(string Joint, float Off, float Wide, bool Drawn, int
                 if (Vector3.Dot(at - head, closes) > 0f && MathF.Abs(High(at) - fold) < Far * wide) steps.Add(Of(High(at), true, row, at, wide * 0.5f));
             }
             if (steps.Count > 0 && steps.MinBy(c => MathF.Abs(c.Off))! is var step && MathF.Abs(step.Off) > Lies * wide) { found.Add(step); continue; }
-            if (drawn.Count > 0 && drawn.MinBy(c => MathF.Abs(c.Off)) is var near && MathF.Abs(near.Off) > Lies * wide) found.Add(drawn.Where(c => c.Drawn).MinBy(c => MathF.Abs(c.Off)) ?? near);
+            if (drawn.Count > 0 && drawn.MinBy(c => MathF.Abs(c.Off)) is { } near && MathF.Abs(near.Off) > Lies * wide) found.Add(drawn.Where(c => c.Drawn).MinBy(c => MathF.Abs(c.Off)) ?? near);
 
+            string Two(List<(int A, int B, int F, int G)> row)
+            {
+                var pairs = row.Select(e => (A: faces[e.F].Plane, B: faces[e.G].Plane)).Select(p => string.CompareOrdinal(p.A, p.B) < 0 ? p : (A: p.B, B: p.A)).Distinct().ToArray();
+                return pairs.Length == 1 && pairs[0].A.Length > 0 && pairs[0].B.Length > 0 && pairs[0].A != pairs[0].B ? $"{pairs[0].A}/{pairs[0].B}" : "";
+            }
             void Add(float high, bool dark, List<(int A, int B, int F, int G)> row, Vector3 at, float reach)
             {
                 if (MathF.Abs(high - fold) < Near * wide) drawn.Add(Of(high, dark, row, at, reach));
             }
-            Crease Of(float high, bool dark, List<(int A, int B, int F, int G)> row, Vector3 at, float reach) => new(skin.Names[joint], high - fold, wide, dark, [.. row.SelectMany(e => new[] { e.F, e.G }).Distinct().Order()], [.. row.SelectMany(e => new[] { e.A, e.B }).Distinct().Order()], at, reach, along * (fold - high));
+            Crease Of(float high, bool dark, List<(int A, int B, int F, int G)> row, Vector3 at, float reach) => new(skin.Names[joint], high - fold, wide, dark, [.. row.SelectMany(e => new[] { e.F, e.G }).Distinct().Order()], [.. row.SelectMany(e => new[] { e.A, e.B }).Distinct().Order()], at, reach, along * (fold - high), Two(row));
         }
         return found;
     }
