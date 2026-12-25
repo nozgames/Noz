@@ -45,7 +45,7 @@ public static class Guide
     private static string Listed()
     {
         static string Lines(IEnumerable<Part> parts) => string.Join('\n', parts.Select(p => $"  guide {p.Name,-10} {p.About}"));
-        return $"{Begin}\n\nRead the page of your work, whole, before the first call:\n\n{Lines(Pages)}\n\nNone of these: {Parts[0].About}\n\n{Parts[0].Text}\n\nThe long text, a part at a time, when a page is not enough:\n\n{Lines(Parts[1..])}\n\n`guide thicken`, any step or word: what is said of it. `help look`: a call's entries.";
+        return $"{Begin}\n\nRead the page of your work, whole, before the first call:\n\n{Lines(Pages)}\n\nNone of these: {Parts[0].About}\n\n{Parts[0].Text}\n\nThe long text, a part at a time, when a page is not enough:\n\n{Lines(Parts[1..])}\n\n`guide thicken`, any step or word: what is said of it. Each call is written with its fields; at a shell it is `art.cmd look mesh=zebra`, `art.cmd help look` its entries.";
     }
 
     // Every paragraph and every line of a list that has the word, as far as there is room; the steps' own line first.

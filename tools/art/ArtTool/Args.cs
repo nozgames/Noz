@@ -120,7 +120,7 @@ public sealed class Args(JsonObject values, string from)
             var one = new JsonObject
             {
                 ["type"] = param.Kind switch { ParamKind.Number => "number", ParamKind.Flag => "boolean", ParamKind.List => "array", _ => "string" },
-                ["description"] = param.About,
+                ["description"] = Fields.In(param.About),
             };
             if (param.Kind == ParamKind.List) one["items"] = new JsonObject { ["type"] = "string" };
             properties[param.Name] = one;

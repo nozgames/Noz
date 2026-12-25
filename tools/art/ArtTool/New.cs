@@ -24,9 +24,20 @@ public static class New
             new("only", ParamKind.List, "nothing but these"),
             new("hold", ParamKind.List, "what it holds in the stead of what `from` does, by the prop's name: hold=face:okapi_calm (that mesh first)"),
             new("in", ParamKind.Text, "the folder, when it is not that of `from`"),
+            new("replace", ParamKind.Flag, "begins it once more over one of that name, as long as that is in no commit: with then=[\"edit mesh=okapi do=okapi.steps\"] a whole try from its start"),
             new("picture", ParamKind.Flag, "false: words only"),
+            Then.Param,
             new("out", ParamKind.Text, "the .png to write"),
         ], Run);
+
+    // One that is there already is only begun anew where nobody else can have it yet, and when that is asked for.
+    private static void Free(Game game, Args args, string there)
+    {
+        var said = $"there is a {Path.GetFileNameWithoutExtension(there)} already: {game.Short(there)}";
+        if (!args.Flag("replace")) throw new ArtException($"{said}. `edit` changes it; replace=on begins it once more");
+        if (Studio.Git(Path.GetDirectoryName(there)!, "log", "-1", "--all", "--format=%h", "--", Path.GetFileName(there)) is not (0, var log, _) || log.Trim().Length > 0)
+            throw new ArtException($"{said}, and it is committed: replace= is for one that is in no commit yet; `edit` changes it");
+    }
 
     private static Answer Run(Studio studio, Args args)
     {
@@ -35,7 +46,7 @@ public static class New
         foreach (var name in names)
         {
             if (name.Length == 0 || name.IndexOfAny([.. Path.GetInvalidFileNameChars(), ' ', '.', '@', ':', '*']) >= 0) throw new ArtException($"`{name}` is no name for a mesh: letters, digits and _");
-            if (game.Source(name, MeshFile.Extension) is { } there) throw new ArtException($"there is a {name} already: {game.Short(there)}. `edit` changes it");
+            if (game.Source(name, MeshFile.Extension) is { } there) Free(game, args, there);
         }
         var (without, only) = (args.List("without"), args.List("only"));
         if (without.Length > 0 && only.Length > 0) throw new ArtException("without= or only=, not both");
@@ -114,11 +125,12 @@ public static class New
         }
         // `from` may lie outside of the game's folders, where no name finds the new one: from here on by its file.
         string[] paths = [.. names.Select(n => Path.Combine(folder, n + MeshFile.Extension))];
-        foreach (var there in paths.Where(File.Exists)) throw new ArtException($"there is a {Path.GetFileNameWithoutExtension(there)} already: {game.Short(there)}. `edit` changes it");
+        foreach (var there in paths.Where(File.Exists)) Free(game, args, there);
         foreach (var path in paths)
         {
             // What it names relative to its folder (its parent, clips, props) goes with it only there.
             if (mesh != null && !MeshFile.SamePath(folder, Path.GetDirectoryName(mesh.File)!)) throw new ArtException($"in= is for an empty one: {Path.GetFileName(mesh.File)} names its parent and clips from its own folder");
+            if (File.Exists(path)) studio.Drafts.Of(path).Drop();
             File.WriteAllText(path, made);
             // How it is imported comes along, but not its place on the editor's table.
             if (meta.Length > 0) File.WriteAllText(path + ".meta", string.Join('\n', meta.ReplaceLineEndings("\n").Split('\n').Where(l => !l.StartsWith("position", StringComparison.Ordinal))));

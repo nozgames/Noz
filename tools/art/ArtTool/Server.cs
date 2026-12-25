@@ -51,6 +51,8 @@ public static class Server
             SixLabors.ImageSharp.Configuration.Default.MaxDegreeOfParallelism = 2;       // it shares out by itself
             Log.ConsoleOutput = false;
             Log.Path = Path.Combine(work, "log.txt");
+            // The last one's words stay: how it ended is asked for when the next one runs already.
+            if (File.Exists(Log.Path)) File.Move(Log.Path, Path.Combine(work, "log-before.txt"), overwrite: true);
             var (todo, waiting) = (new BlockingCollection<object>(), new List<Job>());
             using var studio = new Studio(new Game(root));
             _ = Task.Run(() => Listen(root, studio.Game, first, todo));
@@ -102,7 +104,7 @@ public static class Server
                     }) { IsBackground = true }.Start();
                     continue;
                 }
-                if ((string)job.Request["call"]! == "stop") { job.Done.TrySetResult(Front.Write(new Answer())); Thread.Sleep(50); return; }
+                if ((string)job.Request["call"]! == "stop") { job.Done.TrySetResult(Front.Write(new Answer())); Log.Info("ended: `stop`"); Thread.Sleep(50); return; }
                 Do(studio, job);
                 last = DateTime.UtcNow;
                 continue;
@@ -119,8 +121,9 @@ public static class Server
             if (running > 0 || DateTime.UtcNow - looked < TimeSpan.FromSeconds(1)) continue;
             looked = DateTime.UtcNow;
             // Its game is gone, or its build is, or is another one: nobody can call it any more.
-            if (Game.FindRoot(studio.Game.Root) != studio.Game.Root || File.GetLastWriteTimeUtc(build) != built) return;
+            if (Game.FindRoot(studio.Game.Root) != studio.Game.Root || File.GetLastWriteTimeUtc(build) != built) { Log.Info("ended: its game or its build is gone, or is another one"); return; }
         }
+        Log.Info("ended: idle");
     }
 
     private static readonly Stalled Stalled = new();

@@ -18,7 +18,7 @@ namespace NoZ.Art;
 
 public static class LeakSight
 {
-    public static readonly Param Param = new("leaks", ParamKind.Flag, "only how even each plane is lit, in plain light without colours: a grey an island, orange where a face looks elsewhere than it is lit, magenta where the light runs inside a plane, yellow a sharp edge that stops half way; the words name them with the step that mends each. With clip, shots, close and each as well");
+    public static readonly Param Param = new("leaks", ParamKind.Flag, "only how even each plane is lit, in plain light without colours: a grey an island, orange where a face looks elsewhere than it is lit, magenta where the light runs inside a plane, yellow a sharp edge that stops half way; the words name the planes, `check` has the step for each. With clip, shots, close and each as well");
 
     public const string Words = "plain, no paint and no shadow: orange looks elsewhere than it is lit, magenta the light runs inside a plane, yellow a sharp edge that stops";
 

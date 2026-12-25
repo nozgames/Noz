@@ -89,7 +89,22 @@ public sealed partial class Filmed : Shown
         }
     }
 
-    private static JsonNode Facts(Reel reel) => JsonNode.Parse(File.ReadAllText(Path.Combine(reel.Folder, "facts.json"))) ?? throw new ArtException($"{reel.Folder}: facts.json is empty");
+    public static IEnumerable<string> Loose(string folder) => !Directory.Exists(folder) ? [] : Directory.EnumerateFiles(folder, "*-*.anim").Order(StringComparer.Ordinal);
+
+    private static JsonObject OfLoose(string folder)
+    {
+        var moments = new JsonObject();
+        foreach (var file in Loose(folder))
+        {
+            var name = Path.GetFileNameWithoutExtension(file);
+            var dash = name.LastIndexOf('-');
+            if (moments[name[..dash]] is not JsonObject one) moments[name[..dash]] = one = new JsonObject { ["takes"] = new JsonArray(), ["motion"] = true };
+            one["takes"]!.AsArray().Add((JsonNode)new JsonObject { ["mesh"] = name[(dash + 1)..], ["file"] = Path.GetFileName(file) });
+        }
+        return new JsonObject { ["moments"] = moments, ["notes"] = new JsonArray() };
+    }
+
+    private static JsonNode Facts(Reel reel) => !File.Exists(Path.Combine(reel.Folder, "facts.json")) ? OfLoose(reel.Folder) : JsonNode.Parse(File.ReadAllText(Path.Combine(reel.Folder, "facts.json"))) ?? throw new ArtException($"{reel.Folder}: facts.json is empty");
     public static FilmTake[] TakesOf(Reel reel, string moment) => [.. (Facts(reel)["moments"]![moment]!["takes"]?.AsArray() ?? []).Select(t => new FilmTake((string)t!["mesh"]!, Path.Combine(reel.Folder, (string)t["file"]!), (string?)t["note"] ?? ""))];
     public static IEnumerable<string> Names(Reel reel) => Facts(reel)["moments"]?.AsObject().Select(m => m.Key) ?? [];
 

@@ -32,7 +32,7 @@ public static class MeshReady
     {
         ["check"] = "broken, faces, needs, light, smears, unlike, clips, creases, patches, borders", ["clips"] = "- finds clips", ["rig"] = "rig", ["poses"] = "skeleton", ["look"] = "look", ["edit"] = "quads", ["ready"] = "clips",
         ["compare"] = "- what somebody changed is theirs to know: `compare` before `save`", ["stands"] = "- needs the game running: a row of the game's own (art.cfg [ready mesh])",
-        ["unused"] = "- about the game's files, not one mesh", ["guide"] = "- words", ["brief"] = "- words", ["new"] = "- makes one", ["clip"] = "- makes clips", ["save"] = "- files", ["import"] = "- files",
+        ["unused"] = "- about the game's files, not one mesh", ["guide"] = "- words", ["brief"] = "- words", ["config"] = "- what the game says of itself", ["list"] = "- names", ["new"] = "- makes one", ["clip"] = "- makes clips", ["save"] = "- files", ["import"] = "- files",
     };
 
     public static readonly ReadyPart[] Parts =

@@ -84,9 +84,9 @@ public sealed class Stage
 
     public static Moment MomentOf(Model model, string? named, Args args)
     {
-        var close = named is { Length: > 0 } ? new Choice(model.Whole, named) : null;
+        var close = named is { Length: > 0 } ? Spot.Faces(model.Whole, named) : null;
         var surfaces = model.Pose(props: !args.Has("props") || args.Flag("props"));
-        var points = close == null ? PointsOf(surfaces) : PointsOf(surfaces, close);
+        var points = close != null ? PointsOf(surfaces, close) : named is { Length: > 0 } ? Spot.Corners(named) : PointsOf(surfaces);
         if (close != null && args.Flag("alone")) surfaces = Only(surfaces, close);
         return new Moment("", surfaces, points);
     }

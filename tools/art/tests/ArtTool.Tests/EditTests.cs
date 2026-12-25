@@ -519,7 +519,13 @@ public sealed class BriefTests(TestGame game) : IClassFixture<TestGame>
         {
             var cut = Brief(what).Text;
             Assert.StartsWith("CUT OFF", cut);
-            Assert.Contains("to 400 are not (The far end)", cut);
+            Assert.Contains("..400` (The far end)", cut);
+            // Who has only these calls reads on by the call that stands there.
+            var calls = 0;
+            for (; System.Text.RegularExpressions.Regex.Match(cut, "brief read=(long.md:[0-9]+[.][.]400)") is { Success: true } rest; calls++)
+                cut = Calls.Run(studio, "brief", Args.FromWords(Calls.Find("brief"), [$"read={rest.Groups[1].Value}"]), game.Root).Text;
+            Assert.InRange(calls, 1, 3);
+            Assert.EndsWith("line 400", cut);
         }
     }
 }

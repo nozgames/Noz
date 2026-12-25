@@ -13,8 +13,8 @@ public static class Calls
 {
     public static readonly Call[] All =
     [
-        Guide.Call, Brief.Call, Look.Call, Check.Call, Compare.Call, Search.Call, Rig.Call, Poses.Call, New.Call, Edit.Call, ClipCall.Call, Edit.SaveCall, Edit.ImportCall,
-        Stands.Call, Unused.Call, Ready.Call,
+        Guide.Call, Things.Call, Brief.Call, Look.Call, Check.Call, Compare.Call, Search.Call, Rig.Call, Poses.Call, New.Call, Edit.Call, ClipCall.Call, Edit.SaveCall, Edit.ImportCall,
+        Stands.Call, Unused.Call, Ready.Call, Config.Call,
     ];
 
     public static string Read(string name)
@@ -33,8 +33,10 @@ public static class Calls
             studio.Fresh();
             var args = new Args(values, from);
             Art.Check.Full = args.Flag("full");
+            var then = Then.Of(args);                   // a misspelt one is refused before anything is changed
             var answer = call.Run(studio, args);
             foreach (var hint in Outside(studio, call, args)) answer.Text = $"{answer.Text.TrimEnd()}\n{hint}";
+            if (!answer.Failed) Then.Run(studio, then, answer, from);
             return answer;
         }
         catch (ArtException e) { return new Answer { Text = e.Message, Failed = true, Code = CodeOf(name) }; }
@@ -60,7 +62,7 @@ public static class Calls
     }
 
     // Those that change nothing of the game's.
-    public static bool Reads(string name) => name == Guide.Call.Name || name == Look.Call.Name || name == Check.Call.Name || name == Rig.Call.Name || name == Compare.Call.Name;
+    public static bool Reads(string name) => name == Guide.Call.Name || name == Things.Call.Name || name == Look.Call.Name || name == Check.Call.Name || name == Rig.Call.Name || name == Compare.Call.Name;
 
     // Done in a moment on a mesh that is known: it has a place whatever else is worked out, and passes those that wait for one.
     public static bool Light(string name) => name == Brief.Call.Name || name == Poses.Call.Name || name == Look.Call.Name || name == Guide.Call.Name;

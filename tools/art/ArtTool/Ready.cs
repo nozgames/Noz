@@ -76,6 +76,7 @@ public static partial class Ready
             new("keep", ParamKind.Flag, "writes the file beside the mesh or the clip that a game's tests go by, also where nothing was accepted or seen: at the end of a job, and commit it"),
             new("list", ParamKind.Flag, "the list as the last run left it, nothing asked anew"),
             new("kept", ParamKind.Flag, "for a game's tests: whether all that art.cfg [ready] names, or what is named here, is ready by its kept files alone. No engine; exit code 1 when one is not"),
+            new("rows", ParamKind.List, "to be told only the rows whose name has one of these words: shoulder, LeftArm, quads; the rest is asked too, and counted"),
             new("since", ParamKind.Text, "only what a git revision (HEAD) didn't have yet, as `check` and `rig` take it; nothing of it is kept"),
             new("full", ParamKind.Flag, "lists of faces whole, however long, to be pasted into a step"),
             new("again", ParamKind.Flag, "ask everything anew, also what hasn't changed"),
@@ -107,7 +108,7 @@ public static partial class Ready
             return Said(studio, subjects[0], args);
         }
         var unread = ClipFaults.Unread(studio.Game, subjects.SelectMany(s => s.Clip != null ? [s.Name] : s.Model.Played.Select(c => $"{s.Name}:{c}")));
-        if (subjects.Length == 1) return new Answer { Text = Of(studio, subjects[0], args) is var one ? $"{one.Text()}\n{unread}".TrimEnd() : "", Code = one.IsReady ? 0 : 1 };
+        if (subjects.Length == 1) return new Answer { Text = Of(studio, subjects[0], args) is var one ? $"{one.Text(args.List("rows"))}\n{unread}".TrimEnd() : "", Code = one.IsReady ? 0 : 1 };
 
         var all = new List<Report>();
         var (text, missed) = (new StringBuilder(), 0);
@@ -382,7 +383,8 @@ public static partial class Ready
         public string Line() => $"{name}: {(IsReady ? "ready" : "NOT READY")}{(Counts() is { Length: > 0 } counts ? ": " + counts : "")}{(Note.Length > 0 ? $"; {Note}" : "")}"
             + (IsReady ? "" : $": {string.Join(", ", Numbered.Take(6).Select(r => r.Row.Id))}{(Open.Count + Look.Count > 6 ? " ..." : "")}".TrimEnd(' ', ':'));
 
-        public string Text()
+        // only: words of the rows to tell; none: all of them.
+        public string Text(params string[] only)
         {
             var text = new StringBuilder($"{name}: {(IsReady ? "READY" : "NOT READY")}{(Counts() is { Length: > 0 } counts ? ": " + counts : "")}; {Record.Parts.Count} parts");
             if (Took.Count > 0) text.Append(FormattableString.Invariant($", {Took.Count(t => t.Seconds == null)} of them as kept, {Took.Sum(t => t.Seconds ?? 0):0.0} s"));
@@ -392,6 +394,11 @@ public static partial class Ready
             var n = 0;
             Rows("OPEN", Open);
             Rows("TO LOOK AT", Look);
+            if (only.Length > 0)
+            {
+                var (told, all) = (Open.Concat(Look).Count(r => Wanted(r.Row)), Open.Count + Look.Count);
+                return text.Append(told == 0 ? $"nothing open and nothing to look at of {string.Join(", ", only)}; {all} other rows" : $"{all - told} other rows").Append(" (without `rows` all are told)").ToString();
+            }
             foreach (var some in Look.Where(l => l.Row.Shots.Length > 0).GroupBy(l => l.Part).Where(g => g.Count() > 1))
                 text.Append($"   {string.Join(", ", some.Select(l => l.Row.Id))} by one picture: look {name.Split(':')[0]} shots=\"{string.Join("; ", some.Select(l => l.Row.Shots))}\"; then ready {name} seen={string.Join(',', some.Select(l => l.Row.Id))} saw=\"...\" picture=<file> by=<who looked>\n");
             Told("ACCEPTED, for whoever judges it", Accepted);
@@ -409,11 +416,14 @@ public static partial class Ready
             if (IsReady && !Beside && Took.Count > 0) text.Append($"For the game's tests: ready {name} keep=on, and commit the file it writes\n");
             return text.ToString().TrimEnd();
 
+            bool Wanted(ReadyRow row) => only.Length == 0 || only.Any(o => row.Id.Contains(o, StringComparison.OrdinalIgnoreCase));
+
             void Rows(string title, List<(string Part, ReadyRow Row)> rows)
             {
-                if (rows.Count > 0) text.Append(title).Append('\n');
+                if (rows.Any(r => Wanted(r.Row))) text.Append(title).Append('\n');
                 foreach (var (part, row) in rows)
                 {
+                    if (!Wanted(row)) { n++; continue; }
                     Holding(Record, part, row, out var why);
                     text.Append($"{++n}. {row.Id}: {row.Says}{(why.Length > 0 ? $" ({why})" : "")}\n");
                     if (row.Try.Length > 0) text.Append($"   to try: {row.Try}\n");

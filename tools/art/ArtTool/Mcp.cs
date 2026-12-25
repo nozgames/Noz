@@ -15,6 +15,16 @@ public static class Mcp
 {
     private const string Version = "2025-06-18";
 
+    // What a session is told before its first call: how to work, so that nothing has to be read for it.
+    public const string Instructions = """
+        This game's meshes, clips and effects, made and checked by these calls alone, as the game draws them. No shell, script, editor, import or running game is needed, and no file has to be opened: pictures come with the answers.
+        Begin with the page of the work, `guide what=character` (one from nothing), `guide what=clean` (mend one that is there) or `guide what=clip` (a motion): all its calls in their order. Then `brief` of the mesh or its kind: the game's rules and the approved ones.
+        See: `look`: shots="front; front34 close=Head; poses:15 left close=near:0.2,1.4,0,0.1" puts all you want to see on one picture; several meshes, or zebra@HEAD, beside each other; sheet= a drawing. `compare` before and after. `list` what there is, and what is not saved or committed yet; `list what=colours` the palette.
+        Change: `new`, `edit`, `clip`: many steps in one call, all or none, as a draft that every call shows; undo=1 takes one back; then=["check mesh=zebra since=file","look mesh=zebra shots=card"] does the rest in the same call. A step's words: `guide what=<step>`.
+        Judge: `check` what is broken, `rig` how it bends, `ready` all of it in one list, each with the step that mends it. since=file: only what your draft did, since=HEAD all since the commit. Trust the picture above a number.
+        Keep: `save`, and `import` once at the end. `config` writes the game's art.cfg.
+        """;
+
     public static int Run(string root, string from)
     {
         using var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
@@ -109,17 +119,19 @@ public static class Mcp
                     ["protocolVersion"] = (string?)values?["protocolVersion"] ?? Version,
                     ["capabilities"] = new JsonObject { ["tools"] = new JsonObject() },
                     ["serverInfo"] = new JsonObject { ["name"] = "art", ["version"] = "1" },
-                    ["instructions"] = "Look at, check, compare and edit this game's .mesh files as the game draws them, without an import or an editor. Begin a work with the page of its kind, `guide character`, `guide clean` or `guide clip`, then `brief`; `guide` alone lists all.",
+                    ["instructions"] = Instructions,
                 };
             case "ping": return [];
             case "tools/list":
-                return new JsonObject { ["tools"] = new JsonArray([.. Calls.All.Select(c => (JsonNode)new JsonObject { ["name"] = c.Name, ["description"] = c.About, ["inputSchema"] = Args.SchemaOf(c), ["annotations"] = new JsonObject { ["readOnlyHint"] = Calls.Reads(c.Name) } })]) };
+                return new JsonObject { ["tools"] = new JsonArray([.. Calls.All.Select(c => (JsonNode)new JsonObject { ["name"] = c.Name, ["description"] = Fields.In(c.About), ["inputSchema"] = Args.SchemaOf(c), ["annotations"] = new JsonObject { ["readOnlyHint"] = Calls.Reads(c.Name) } })]) };
             case "tools/call":
             {
                 Answer answer;
                 try { answer = Front.Read(Front.Ask(root, Front.Request((string)values!["name"]!, values["arguments"]?.DeepClone().AsObject() ?? [], from), start: true, Meanwhile(values["_meta"]?["progressToken"], output))!); }
                 catch (ArtException e) { answer = new Answer { Text = e.Message, Failed = true }; }
-                var content = new JsonArray { new JsonObject { ["type"] = "text", ["text"] = string.Join("\n", answer.Pictures.Prepend(answer.Text)) } };
+                var content = new JsonArray { new JsonObject { ["type"] = "text", ["text"] = string.Join("\n", answer.Pictures.Prepend(Fields.In(answer.Text))) } };
+                // Where tools/mcp starts this, it ends itself for the newer one (Launched).
+                if (!Launched && Upkeep.Outdated()) content.Add(new JsonObject { ["type"] = "text", ["text"] = "note: the art tool's source has changed since this session's server began, and it goes on as it was: reconnect it (/mcp, art), or start it through tools/mcp, which does so by itself" });
                 foreach (var picture in answer.Pictures)
                     content.Add(new JsonObject { ["type"] = "image", ["mimeType"] = "image/png", ["data"] = Convert.ToBase64String(File.ReadAllBytes(picture)) });
                 return new JsonObject { ["content"] = content, ["isError"] = answer.Failed };

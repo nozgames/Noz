@@ -226,6 +226,19 @@ public sealed class MomentTests : IDisposable
         Assert.DoesNotContain("foot stands", text);
     }
 
+    // Takes in a folder without facts.json, as a round that was ended early leaves them: found by their names.
+    [WindowsFact]
+    public void Takes_that_lie_in_a_folder_alone_are_read_by_their_names()
+    {
+        Take("t 0 0 -0.06 0; t 30 0 -0.06 1");
+        var alone = Directory.CreateDirectory(Path.Combine(_game.Root, "alone")).FullName;
+        foreach (var moment in new[] { "chase", "chase_on" }) File.Copy(Path.Combine(_game.Root, "film/chase-walker.anim"), Path.Combine(alone, $"{moment}-walker.anim"));
+        Assert.StartsWith("walker:moment:chase@alone: nothing broken", _game.Call("check", "walker:moment:chase@alone", "through=false").Text);
+        var both = _game.Call("check", "walker:moment:chase*@alone", "through=false").Text;
+        Assert.Contains("chase_on", both + _game.Call("check", "walker:moment:chase*@alone", "through=false", "all=true").Text);
+        Assert.Contains("<moment>-<mesh>.anim", _game.Call("check", "walker:moment:chase@assets", "through=false").Text);
+    }
+
     // A game that is told whom to film: walker goes as fast as his feet do, runner slides. Whom it was started for is in runs.txt.
     private void Told()
     {

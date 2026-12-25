@@ -27,6 +27,7 @@ public static class Edit
             new("full", ParamKind.Flag, "lists of faces whole, however long, to be pasted into a step"),
             new("save", ParamKind.Flag, "write it to its file at once"),
             new("picture", ParamKind.Flag, "false: words only"),
+            Then.Param,
             Wires.Param,
             new("view", ParamKind.List, "of the picture, as in look"),
             new("close", ParamKind.Text, "of the picture, as in look"),

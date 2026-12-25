@@ -128,6 +128,20 @@ public sealed partial class LeakRows
         return text.ToString();
     }
 
+    // Beside a picture of them: which, and no more. `check` has the angles and the steps.
+    public string Named(bool all)
+    {
+        const int Most = 8;
+        if (Told.Count == 0) return "every plane is one even tone";
+        string Some(IEnumerable<Leak> leaks)
+        {
+            string[] names = [.. leaks.Select(PlaneOf).Distinct()];
+            return string.Join(", ", names.Take(all ? names.Length : Most)) + (all || names.Length <= Most ? "" : $" and {names.Length - Most} more (all=true)");
+        }
+        var (rest, runs) = (Told.Where(l => l.Kind != LeakKind.Runs).ToArray(), Told.Where(l => l.Kind == LeakKind.Runs).ToArray());
+        return $"{Verdict()}{(rest.Length > 0 ? $"\n{(_model.Rigged ? "at rest: " : "")}{Some(rest)}" : "")}{(runs.Length > 0 ? $"\nin its clips, the worst first: {Some(runs)}" : "")}\n`check` has the step for each";
+    }
+
     public bool Any => _lit.Any(l => l);
 
     // clips: which are looked through for light that runs; null: all it plays.

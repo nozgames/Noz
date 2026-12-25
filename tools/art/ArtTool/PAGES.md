@@ -36,7 +36,7 @@ you wished for. A step's words: `guide tube`, any step by its name.
 9. Quads, when form and weights are done: `edit okapi do="quads all"`, each face too. It is what whoever edits by hand selects rows in. Where fewer rows are wanted, in an island with far more than
    its form needs: `edit okapi do="thin plane:vest_back"`, island by island, or the whole body by `thin all keep=joints`. `look okapi edges=true` shows both, and `check` and `rig` once more.
 10. Look, all of it: `look okapi zebra`, `look okapi shots=card`, `look okapi leaks=true` (each plane one tone?), `look okapi each=face`, and in poses, all in one call:
-   `look okapi shots="front; below; run:6 left34; jump:8 front"`. Poses judge a mesh: start no game for it. `guide show` before anybody else sees it.
+   `look okapi shots="front; below; poses:6 left34; poses:15 front"`. Poses judge a mesh: start no game for it. `guide show` before anybody else sees it.
 11. `save okapi`, once `import`, then `ready okapi`: every check in one list.
 
 ## clean: a mesh that is there: planes, borders, joints, holes
@@ -73,7 +73,7 @@ A step's words: `guide plane`, any step by its name.
 4. After each call read what it says it took and what is *newly broken*. `edit zebra undo=1` when it is worse; to try without writing: `look zebra set=island_normals=1`.
 5. After every change of weights `rig zebra clip=run,jump since=file`, better or worse in one number; worse: `undo=1` and another reach or `smooth=`. Of a joint with layers
    on it name one, `weights points part:coat near:0.2,1.4,0,0.14 smooth=20`, then `weights lining like=coat`. No number tells of a crack between two layers or of a
-   cloth that left its limb: `look zebra clip=run frame=12 close=LeftArm`, a place of it `shots="run:12 back close=near:0.2,1.4,0,0.1"`. At the end `rig zebra since=HEAD`.
+   cloth that left its limb: `look zebra clip=poses frame=15 close=LeftArm`, a place of it `shots="poses:15 back close=near:0.2,1.4,0,0.1"`. At the end `rig zebra since=HEAD`.
 6. `check zebra since=HEAD`, `compare zebra`: nothing is other than what you meant. `compare zebra clip=run` for weights. Then `check zebra:*` once more.
 7. Quads, when the rest is done: `edit zebra do="quads all"`, each face too. It is what whoever edits by hand selects rows in. Where fewer rows are wanted, in an island with far more than its form
    needs: `edit zebra do="thin plane:shin"`, island by island, or the whole body by `thin all keep=joints`. `look zebra edges=true` shows both; then 6 once more.

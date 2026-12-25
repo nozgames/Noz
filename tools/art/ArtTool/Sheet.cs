@@ -109,7 +109,7 @@ public static class Sheet
 
     private static int High(IReadOnlyList<Cell> row) => row.Max(c => c.Shot.Height + (c.Above ? Band : 0));
 
-    private static void Label(Image<Rgba32> sheet, int x, int y, int width, string text)
+    public static void Label(Image<Rgba32> sheet, int x, int y, int width, string text)
     {
         if (text.Length == 0) return;
         var scale = Letters.Width(text, LabelScale) + 8 <= width ? LabelScale : 1;

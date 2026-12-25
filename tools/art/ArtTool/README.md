@@ -305,4 +305,14 @@ none of this is named in the answer.
   `CodeNames.cs` reads the C# for it: the strings, and the names put together with holes in them.
 - `Guide.cs` the call `guide`. PAGES.md: a kind of work on one page, its calls in their order and a step for each want, 6,000 letters at most; a step or an entry
   that is not there fails a test. GUIDE.md: the rest, `## name: what it is about` a part, 8,000 at most. What is said in one is not said again in the other.
+- `Things.cs` (`list`: which meshes there are, their drafts, what is not imported or committed), `Config.cs` (`config`: art.cfg read and written by a call, comments
+  kept), `Then.cs` (`then=` of `edit`, `new` and `clip`: more calls in the same answer), `PictureFile.cs` (`look` of a picture made before, or a drawing), `Spot.cs` (a
+  place asked for by name or by where it is, also where no face is): what an agent with nothing but these calls needs. `PaletteSheet.cs`
+  (`list colours`: the palette as a picture) as well.
+- `Fields.cs`: words go out as MCP calls with their fields, `look mesh=zebra clip=run`. In the sources, the pages and a step's hint write the short form,
+  `look zebra clip=run`: `Fields.In` puts the field's name in where the words leave the program, and a test holds that no answer is without. The shell's form is
+  in this README and at the end of `help`.
+- `Shell.cs`: an agent that types `art.cmd` in its shell, in a game whose `.mcp.json` has this server, is told in the answer's first line that the MCP call is faster and brings its
+  pictures. An agent's session is known by `CLAUDECODE`, `AI_AGENT` or `CODEX_*` in the environment, a typed call by the shell right above `art.cmd` having `art.cmd` in its own
+  command line; so a person's shell and a script's run are told nothing.
 - `Brief.cs`, `Look.cs`, `Check.cs`, `Compare.cs`, `Edit.cs` (with save and import) the calls; `Calls.cs` lists them; a new one is an entry there, for the command line, MCP and the help at once.

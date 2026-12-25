@@ -39,6 +39,7 @@ public static class ClipCall
             new("save", ParamKind.Flag, "write it to its file at once, and list it in the mesh"),
             new("words", ParamKind.Text, "writes what he does into this file as poses in words (after the steps, if there are any): words=cheer.pose; the clip stays. To read it, change it and play it again with do=\"pose cheer.pose\""),
             new("picture", ParamKind.Flag, "false: words only"),
+            Then.Param,
             .. Stage.Params.Where(p => p.Name is "view" or "close" or "frame" or "size" or "light" or "clay" or "out"),
         ], Run);
 

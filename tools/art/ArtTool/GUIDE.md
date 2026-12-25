@@ -7,10 +7,15 @@ editor at any time: nothing of theirs is lost.
 ## Job: the way of a job
 
 1. `brief zebra`, or `brief animals` for something new: the rules, the approved neighbours, their sizes and colours. Before anything else.
+   What it had to cut off it names with the call that reads on, `brief read=docs/art.md:151..320`.
 2. `edit zebra do=...`: several steps in one call; it answers with what changed, what that broke, and a picture before and after.
 3. `look zebra lion giraffe`: beside its approved neighbours, at one scale. Then close, from below and in a clip.
 4. `check zebra since=HEAD`: what you broke. Then `save zebra`, several `save zebra_*`.
 5. `import` once, when all of the work is done: only then the game has it.
+
+`list` says which meshes there are, and what is not saved, imported or committed yet. What the game says once and for all stands in its art.cfg:
+`config` shows and writes it. `edit`, `new` and `clip` take `then=`: a look and a check in the same answer. A picture once more, or a part of it:
+`look 0066 close=200,100,400,300`, by its number or its file.
 
 `brief`, `look`, `poses`, `check`, `rig` and `compare` may be sent several at a time: they are worked out side by side, and the first three wait for none of the others. Each shows what every call sent before it did.
 
@@ -18,6 +23,8 @@ editor at any time: nothing of theirs is lost.
 
 - what does it look like: `look zebra`: four sides and, with bones, the face
 - one place of it: `look zebra close=Head`, `close=jacket`, `close=near:0,1.7,0.1,0.1`
+- in motion: `poses:15` is a frame of the test poses, which every mesh with bones has. `run`, `jump` stand for clips yours has: `list zebra`
+- what colours there are: `list colours`, or `list colours:*leather*`
 - several places at once, each close by itself: `look zebra shots="front; right; front34 close=Head; left close=near:0.2,0.4,0,0.1"`; moments
   of several clips the same way, `clip=run:4@left,throw:14@left`, or in `shots` with a place: `run:4,9 left close=LeftHand`, a take of the game out of
   a film's folder `moment:chase@films/a:30 front close=LeftHand`,
@@ -36,7 +43,7 @@ editor at any time: nothing of theirs is lost.
 - has it the concept's colours: add `colours=true`: which gradient and tone each named plane has on the sheet, the painter's light taken out, each with
   the `edit` for it. A proposal: a plane with a shadow painted into it comes out too dark
 - how a bone's share falls: `look zebra weights=LeftArm close=LeftArm`: grey none, blue a little, green half, red all, the key in the picture; `weights=LeftArm,LeftShoulder,Spine2` each a colour of its own; at rest, `clip=`, `bend=` or `shots=`
-- does a new part swing well: `look zebra bend=LeftEar:30`: at rest, then the bone's end 30 degrees ahead, back, to its left and to its right;
+- does a new part swing well: `look zebra bend=LeftEar:30` (`look zebra zebra@HEAD bend=` beside the one before): at rest, then the bone's end 30 degrees ahead, back, left and right;
   `bend=LeftEar:30:back` one way, `bend=LeftUpLeg:40:ahead,LeftLeg:60:back` a pose, `close=LeftEar` its root
 - the faces it can make, or whatever else takes a prop's place: `look zebra each=face`, `each=face:zebra_*`, `each=hand:sword,axe`: all on one sheet,
   from ahead and from three quarters, and below as small as from afar. Faces are told from each other by brows and mouth there, or not at all
@@ -49,7 +56,7 @@ editor at any time: nothing of theirs is lost.
 - what is there: `look zebra what=0.2,1.1,0`: the face at that spot, its number, corners, colour and weights, and what the place is called
   (`left ear, lower back`: say it so to the user). The numbers round it, on the picture and as a list, for steps that join or add:
   `look zebra close=near:0.2,1.1,0,0.06 numbers=true`, from where most is seen; yellow is a face, blue an open edge, whose vertices are listed in order.
-  Look before an `add`, a `weld` or a `join`, not after it. Most steps renumber: look again then
+  Vertices that are in no face are blue, where `close=near:` names their place. Look before an `add`, a `weld` or a `join`, not after it. Most steps renumber: look again then
 - its named planes, each in a colour with its name: add `planes=true`
 - whether each plane is one even tone: add `leaks=true` (*Planes*)
 - its faces' edges, the triangles tinted, with the number of quads and the longest rows: add `edges=true`
@@ -462,7 +469,7 @@ from the rest, a painted mark perhaps.
 **One even tone each.** With `island_normals` an island, the faces between sharp edges, gets one light. It is wrong where that is no one plane, and hard
 to see under paint and shadow. `look zebra leaks=true` leaves both away: a grey an island, **orange** where a face looks elsewhere than it is lit (two
 planes in one, or one bent too far), **magenta** where the light changes inside an island, a **yellow** line where a sharp edge stops half way. Also in
-motion: `shots="run:12 front34"`, `clip=run`, `each=face`. `check zebra` has the same as rows, the largest on the screen first, each with the step that parts it,
+motion: `shots="poses:15 front34"`, `clip=run`, `each=face`. `check zebra` has the same as rows, the largest on the screen first, each with the step that parts it,
 tried before it is told: copy it, then look again. `check since=HEAD` begins with the planes that are newly off their light and tells every island that became one or fell apart, however flat. A weld, a join or
 a bridge marks the new edge itself where planes meet that look different ways, and says so.
 
@@ -656,6 +663,7 @@ It goes through every clip by itself, where `check zebra` looks at the eight pos
   (the branch the mesh was changed on); two names in one checkout it can't tell apart. Have it looked at by somebody who didn't make it
 - many rows of one kind: `ready zebra mend=light` (or `quads`, one row by its name, `light.bent:3`, several with commas) does the steps they name as one draft, `edit zebra undo=1` takes all of it
   back. It says what was open before and after and what got worse; a step that doesn't mend its row is put back and the row named. Look at it: `compare zebra`
+- of a job on one place: `ready zebra rows=shoulder,LeftArm`: only the rows with such a word in their names, the others counted
 - a plain `ready` changes nothing in the sources; what it worked out stays in the tool's own folder, and the next run is quick. `zebra.ready` beside the mesh (a clip's:
   `run.zebra.ready`) is written by `accept=`, `seen=` and, at the end of a job, `ready zebra keep=on`: a line a thing, commit it with the mesh. Where it is there, a plain run
   writes it only when a file it goes by has changed or a row is open, seen or accepted that was not, or the reverse: not for a step of the tool alone, by which `kept=true` stays as it was. Two branches' files merge line by line

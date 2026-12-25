@@ -16,7 +16,7 @@ public sealed class GuideTests
     public void A_page_is_read_whole_and_no_part_is_cut_off_by_a_shell()
     {
         foreach (var page in Guide.Pages) Assert.InRange(Guide.Of(page.Name).Length, 1000, 6000);
-        foreach (var part in Guide.Parts) Assert.InRange(Guide.Of(part.Name).Length, 100, Guide.Most);
+        foreach (var part in Guide.Parts) Assert.InRange(Fields.In(Guide.Of(part.Name)).Length, 100, Guide.Most);   // as it is read
         Assert.InRange(Guide.Of("").Length, 1000, 5000);
         Assert.Empty(Guide.Pages.Concat(Guide.Parts).GroupBy(p => p.Name).Where(g => g.Count() > 1).Select(g => g.Key));
         foreach (var part in Guide.Pages.Concat(Guide.Parts).Where(p => p.Name != "job")) Assert.Contains($"  guide {part.Name} ", Guide.Of(null));

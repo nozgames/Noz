@@ -746,7 +746,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     {
         if (palette == null || palette.Contains(gradient)) return;
         var near = palette.Slots.Keys.Where(k => k.Contains(gradient, StringComparison.OrdinalIgnoreCase) || k.Split('_')[0].Equals(gradient.Split('_')[0], StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).ToArray();
-        throw new ArtException($"`{words.Text}`: palette {Mesh.Palette} has no gradient `{gradient}`; {(near.Length > 0 ? "near it: " : "it has ")}{Look.Few(near.Length > 0 ? near : [.. palette.Slots.Keys.Order(StringComparer.Ordinal)], 30)}");
+        throw new ArtException($"`{words.Text}`: palette {Mesh.Palette} has no gradient `{gradient}`; {(near.Length > 0 ? "near it: " : "it has ")}{Look.Few(near.Length > 0 ? near : [.. palette.Slots.Keys.Order(StringComparer.Ordinal)], 30)}; `list colours` shows them all");
     }
 
     private void Shade(Words words)

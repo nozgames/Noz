@@ -30,8 +30,8 @@ public static class Front
             var from = Directory.GetCurrentDirectory();
             var command = args.Length > 0 ? args[0] : "help";
             if (args is ["serve", var game, var home]) return Server.Run(game, home);
-            if (command == "guide") { Console.WriteLine(Guide.Of(new Args(Args.FromWords(Guide.Call, args.Skip(1)), from).Text("what"))); return 0; }
-            if (command is "help" or "--help" or "-h" or "/?") { Console.WriteLine(Help(args.Length > 1 ? args[1] : null)); return 0; }
+            if (command == "guide") { Console.WriteLine(Fields.In(Guide.Of(new Args(Args.FromWords(Guide.Call, args.Skip(1)), from).Text("what")))); return 0; }
+            if (command is "help" or "--help" or "-h" or "/?") { Console.WriteLine(Fields.In(Help(args.Length > 1 ? args[1] : null))); return 0; }
             var root = Game.FindRoot(from) ?? throw new ArtException("no game here: neither art.cfg nor editor.cfg in this folder or above it");
             switch (command)
             {
@@ -47,9 +47,11 @@ public static class Front
                 (kept.Code == 0 ? Console.Out : Console.Error).WriteLine(kept.Text);
                 return kept.Code;
             }
+            var asked = Stopwatch.StartNew();
             var answer = Read(Ask(root, Request(command, Args.FromWords(Calls.Find(command), args.Skip(1)), from), start: true, Console.Error.WriteLine)!);
             var writer = answer.Failed ? Console.Error : Console.Out;
-            if (answer.Text.Length > 0) writer.WriteLine(answer.Text);
+            if (Shell.Note(root, asked.Elapsed) is { Length: > 0 } note) writer.WriteLine(note);
+            if (answer.Text.Length > 0) writer.WriteLine(Fields.In(answer.Text));
             foreach (var picture in answer.Pictures) writer.WriteLine(picture);
             return answer.Code != 0 ? answer.Code : answer.Failed ? 1 : 0;
         }
@@ -96,6 +98,7 @@ public static class Front
     {
         var bytes = Utf8.GetBytes(request.ToJsonString() + "\n");
         var clock = Stopwatch.StartNew();
+        var lost = false;
         for (; clock.Elapsed < TimeSpan.FromSeconds(60); Thread.Sleep(50))
         {
             using var pipe = Connect(root, start, out var started);
@@ -114,7 +117,14 @@ public static class Front
                 }
             }
             catch (IOException) { }
-            if (begun) throw new ArtException("the running program ended before it answered; .noz/art/log.txt says why");
+            if (begun)
+            {
+                // What only reads is asked again, once: a call that ends the program would end the next one too.
+                if (lost || !Calls.Reads((string)request["call"]!)) throw new ArtException($"the running program ended before it answered{(lost ? ", twice" : "; whether the change was made, `look` shows")}: it was ended from outside, or .noz/art/log-before.txt says why");
+                lost = true;
+                clock.Restart();
+                continue;
+            }
             // It was ending (`stop`, or idle for long) and never took this up: the next one will.
             if (!start) return null;
             if (started != null && started.WaitForExit(500) && started.ExitCode != 0) throw new ArtException($"the program does not start: {LastError(root)}");

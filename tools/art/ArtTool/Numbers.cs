@@ -19,7 +19,7 @@ public sealed class Numbers
     public static readonly Param Param = new("numbers", ParamKind.Text, "true, `vertices` or `faces`: the numbers of what is `close` or in `mark`, on the picture (faces yellow, open edges blue) and as a list, with the open edges' vertices in order");
     public static readonly Param What = new("what", ParamKind.Text, "x,y,z (more with `;`): which face lies there, its number, corners, colour and weights, and what the place is called; the picture goes close to it");
 
-    private const int MostVertices = 80, MostFaces = 60, MostRims = 8;
+    private const int MostVertices = 200, MostFaces = 200, MostRims = 8;
     private static readonly Rgba32 Dark = new(20, 20, 24), Light = new(255, 255, 255), Yellow = new(255, 222, 90), Open = new(0, 225, 255), Line = new(30, 30, 36);
 
     private readonly bool _vertices, _faces;
@@ -28,9 +28,11 @@ public sealed class Numbers
     private readonly HashSet<int> _corners;             // the chosen faces' vertices
     private readonly List<Rim> _rims;                   // those that come near
     private readonly HashSet<(int, int)> _open = [];
+    private readonly int[] _loose;                      // vertices in no face, at the places that are named
     private readonly MeshFile _mesh;
 
-    public Numbers(Model model, string which, bool[] chosen)
+    // spots: the places that were named, where vertices may lie that are in no face.
+    public Numbers(Model model, string which, bool[] chosen, (Vector3 At, float Reach)[] spots)
     {
         (_vertices, _faces) = which.ToLowerInvariant() switch
         {
@@ -40,7 +42,9 @@ public sealed class Numbers
         _mesh = model.Whole.Holder;
         _all = [.. _mesh.Faces];
         _chosen = chosen[..Math.Min(chosen.Length, model.Whole.Own)];
-        if (!_chosen.Contains(true)) throw new ArtException("numbers: what is named is of a prop, whose numbers are its own file's: look at that mesh");
+        var used = new HashSet<int>(_all.SelectMany(f => f.Vertices));
+        _loose = _vertices ? [.. Enumerable.Range(0, _mesh.Vertices.Count).Where(v => !used.Contains(v) && spots.Any(s => Vector3.Distance(s.At, _mesh.Vertices[v]) <= s.Reach))] : [];
+        if (!_chosen.Contains(true) && _loose.Length == 0) throw new ArtException(chosen.Contains(true) ? "numbers: what is named is of a prop, whose numbers are its own file's: look at that mesh" : "numbers: no face and no vertex lies there");
         _corners = [.. Enumerable.Range(0, _chosen.Length).Where(f => _chosen[f]).SelectMany(f => _all[f].Vertices)];
         var box = Box.Empty;
         foreach (var v in _corners) box = box.With(_mesh.Vertices[v]);
@@ -69,6 +73,7 @@ public sealed class Numbers
             return (View: view, Its: its);
         }, most: 4);
         var first = seen.MaxBy(s => s.Its.Count);
+        if (first.Its.Count == 0) return [View.Named[0]];
         var second = seen.MaxBy(s => s.Its.Except(first.Its).Count());
         return second.Its.Except(first.Its).Count() * 4 > first.Its.Count ? [first.View, second.View] : [first.View];
     }
@@ -82,12 +87,13 @@ public sealed class Numbers
         foreach (var rim in _rims.OrderBy(r => r.Vertices.Length).Take(MostRims))
             text.Append($"open edge, {(rim.Closed ? "goes round" : "ends")}, {Steps.Of(rim.Vertices.Length, "vertices")} in order: {rim.Listed()} ({Where.Of(_mesh, rim.Vertices)}{Seam(rim)})\n");
         if (_rims.Count > MostRims) text.Append($"and {_rims.Count - MostRims} longer ones\n");
-        if (_vertices)
+        if (_loose.Length > 0) text.Append($"in no face, blue: {string.Join("  ", _loose.Take(MostVertices).Select(v => FormattableString.Invariant($"{v} {_mesh.Vertices[v].X:0.####},{_mesh.Vertices[v].Y:0.####},{_mesh.Vertices[v].Z:0.####}")))}{(_loose.Length > MostVertices ? $" and {_loose.Length - MostVertices} more" : "")}\n");
+        if (_vertices && _corners.Count > 0)
         {
             text.Append($"vertices: {string.Join("  ", _corners.Order().Take(MostVertices).Select(v => FormattableString.Invariant($"{v}{(_mesh.NameOf(v) is { Length: > 0 } name ? $" {name}" : "")} {_mesh.Vertices[v].X:0.####},{_mesh.Vertices[v].Y:0.####},{_mesh.Vertices[v].Z:0.####}")))}");
             text.Append(_corners.Count > MostVertices ? $" and {_corners.Count - MostVertices} more: name less\n" : "\n");
         }
-        if (_faces)
+        if (_faces && _chosen.Contains(true))
         {
             var faces = Enumerable.Range(0, _chosen.Length).Where(f => _chosen[f]).ToArray();
             text.Append($"faces: {string.Join("  ", faces.Take(MostFaces).Select(f => FormattableString.Invariant($"{f} ({string.Join(' ', _all[f].Vertices)}, {_all[f].Gradient} {_all[f].CornerTone(0):0.##})")))}");
@@ -161,6 +167,13 @@ public sealed class Numbers
             var rim = _rims.SelectMany(r => r.Vertices).ToHashSet();
             foreach (var v in dots.OrderBy(v => rim.Contains(v) ? 0 : 1).ThenBy(v => v)) tags.Put(_mesh.NameOf(v) is { Length: > 0 } name ? name : $"{v}", new Vector2(on[v].X, on[v].Y), Dark, rim.Contains(v) ? Open : Light, 3 * scale);
             foreach (var p in points) Letters.Fill(image, (int)p.X - scale, (int)p.Y - scale, 2 * scale + 1, 2 * scale + 1, Light);
+            // Under the skin or in the air: seen through whatever is before them.
+            foreach (var (v, p) in _loose.Select(v => (v, depths.On(_mesh.Vertices[v]))))
+            {
+                if (!In(p)) continue;
+                Letters.Fill(image, (int)p.X - 2 * scale, (int)p.Y - 2 * scale, 4 * scale + 1, 4 * scale + 1, Open);
+                tags.Put($"{v}", new Vector2(p.X, p.Y), Dark, Open, 4 * scale);
+            }
         }
         if (_faces)
         {

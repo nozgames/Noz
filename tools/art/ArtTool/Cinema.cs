@@ -46,7 +46,8 @@ public sealed record Reel(string Folder, string Key, DateTime Filmed, DateTime B
     public static Reel? Read(string folder)
     {
         var facts = new FileInfo(Path.Combine(folder, "facts.json"));
-        if (!facts.Exists) return null;
+        // Takes alone, `<moment>-<mesh>.anim`: a round that was ended early, or a folder somebody put together.
+        if (!facts.Exists) return NoZ.Art.Filmed.Loose(folder).FirstOrDefault() is { } one ? new Reel(folder, folder, System.IO.File.GetLastWriteTimeUtc(one), default, "") : null;
         var path = Path.Combine(folder, File);
         if (!System.IO.File.Exists(path)) return new Reel(folder, folder, facts.LastWriteTimeUtc, default, "");
         var o = JsonNode.Parse(System.IO.File.ReadAllText(path))!;
@@ -156,7 +157,7 @@ public sealed class Cinema(Game game)
 
     private static Reel At(string folder, string from, string mesh)
     {
-        var reel = Reel.Read(Path.GetFullPath(Path.Combine(from, folder))) ?? throw new ArtException($"{folder} has no film: a folder with a facts.json as `--moments <folder>` writes it, or `{Before}`");
+        var reel = Reel.Read(Path.GetFullPath(Path.Combine(from, folder))) ?? throw new ArtException($"{folder} has no film: a folder as `--moments <folder>` writes it, with a facts.json or with takes, <moment>-<mesh>.anim, or `{Before}`");
         return mesh.Length == 0 || reel.Mesh.Length == 0 || Same(reel.Mesh, mesh) ? reel : throw new ArtException($"the film in {folder} is of `{reel.Mesh}`, not of `{mesh}`");
     }
 

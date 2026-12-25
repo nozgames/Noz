@@ -27,16 +27,18 @@ public static class Brief
             new("what", ParamKind.Text, "a kind (characters), a mesh or an effect by name, a group of effects as the game's guide has it, or `effects`", Main: true),
             new("beside", ParamKind.List, "other approved ones than its kind's, by name"),
             new("size", ParamKind.Number, "a cell's height in pixels"),
+            new("read", ParamKind.Text, "what an answer said is cut off, as it is written there: `docs/art.md:151..320`, or a section, `docs/art.md#Rules`"),
             .. Setting.Params,
             new("light", ParamKind.Text, "a level whose light the picture is in, as in `look`"),
             new("out", ParamKind.Text, "the .png to write"),
         ], Run);
 
-    private const int MostLines = 150, MostShown = 5;
+    private const int MostLines = 150, MostShown = 12, MostRead = 300;
 
     private static Answer Run(Studio studio, Args args)
     {
         var game = studio.Game;
+        if (args.Text("read") is { } read) return new Answer { Text = Rest(game, read) };
         var kinds = Approved.Kinds(game);
         var what = args.Text("what") ?? "";
         if (what.Length > 0 && !kinds.ContainsKey(what) && EffectBrief.Means(studio, what, args.From)) return EffectBrief.Run(studio, what, args);
@@ -90,7 +92,7 @@ public static class Brief
         var stage = new Stage
         {
             Lanes = [.. shown.Select(m => Stage.LaneOf(m, m == own ? m.Name + " now" : m.Name, new Args([], args.From), null))],
-            Views = Stage.ViewsOf(args, shown.Length > 1 ? ["front34"] : ["front34", "back34"]), Apart = true, Height = Stage.HeightOf(args, 620),
+            Views = Stage.ViewsOf(args, shown.Length > 1 ? ["front34"] : ["front34", "back34"]), Apart = true, Height = Stage.HeightOf(args, shown.Length > 6 ? 480 : 620),
         };
         studio.Sheet(answer, stage.Rows(), $"brief_{(own?.Name ?? kind ?? "approved")}", args);
         return answer;
@@ -123,7 +125,30 @@ public static class Brief
 
     // Told first: who reads on takes what stands there for the whole.
     public static string CutOff(List<string> cut) =>
-        cut.Count == 0 ? "" : $"CUT OFF, read the rest yourself: {string.Join("; ", cut)}. (art.cfg [brief] can name the sections that matter: `file.md#Heading`)\n\n";
+        cut.Count == 0 ? "" : $"CUT OFF, read the rest: {string.Join("; ", cut)}. (art.cfg [brief] can name the sections that matter: `file.md#Heading`)\n\n";
+
+    // For who has no other way to a file than these calls: lines, a section or the whole of one of the game's texts.
+    private static string Rest(Game game, string where)
+    {
+        var text = new StringBuilder();
+        var lines = System.Text.RegularExpressions.Regex.Match(where, @"^(.+):(\d+)\.\.(\d+)$");
+        var name = (lines.Success ? lines.Groups[1].Value : where.Split('#')[0]).Trim();
+        var path = Path.GetFullPath(Path.Combine(game.Root, name));
+        if (!path.StartsWith(Path.GetFullPath(game.Root), StringComparison.OrdinalIgnoreCase) || Path.GetExtension(path) is not (".md" or ".txt")) throw new ArtException($"read={where}: a text (.md, .txt) in the game's folder, as [brief] in art.cfg names them");
+        if (!File.Exists(path)) throw new ArtException($"read={where}: {name} is not there");
+        if (!lines.Success)
+        {
+            var cut = new List<string>();
+            Section(game, where, text, MostRead, cut);
+            return text.ToString().TrimEnd();
+        }
+        var all = File.ReadAllLines(path);
+        var (from, to) = (Math.Max(int.Parse(lines.Groups[2].Value), 1), Math.Min(int.Parse(lines.Groups[3].Value), all.Length));
+        var last = Math.Min(to, from + MostRead - 1);
+        for (var i = from; i <= last; i++) text.Append(all[i - 1]).Append('\n');
+        if (last < to) text.Append($"... the rest: `brief read={name}:{last + 1}..{to}`");
+        return text.ToString().TrimEnd();
+    }
 
     private static bool HasHeading(Game game, string where)
     {
@@ -157,9 +182,9 @@ public static class Brief
         for (var i = from; i < from + shown; i++) text.Append(lines[i]).Append('\n');
         if (shown < to - from)
         {
-            text.Append($"... the rest is in {name}, from line {from + shown + 1}\n");
+            text.Append($"... the rest: `brief read={name}:{from + shown + 1}..{to}`\n");
             var unseen = lines[(from + shown)..to].Where(l => l.StartsWith('#')).Select(l => l.TrimStart('#').Trim()).ToArray();
-            cut.Add($"{where}, {shown} of its {to - from} lines are here, lines {from + shown + 1} to {to} are not{(unseen.Length > 0 ? $" ({Look.Few(unseen, 8)})" : "")}");
+            cut.Add($"{where}, {shown} of its {to - from} lines are here, the rest by `brief read={name}:{from + shown + 1}..{to}`{(unseen.Length > 0 ? $" ({Look.Few(unseen, 8)})" : "")}");
         }
         text.Append('\n');
         return shown;

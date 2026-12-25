@@ -158,6 +158,47 @@ public sealed class HostTests : IDisposable
         Assert.False(Beside("look", "pop") || Beside("look", "moment:goal") || Beside("check", "box", "clip=moment:goal") || Beside("edit", "box", "do=quads") || Beside("save") || Beside("import") || Beside("poses", "box", "draft=a.anim") || Beside("brief", "pop") || Beside("brief", "effects"));
     }
 
+    // Ended from outside in the middle of a call: what only reads is asked again, a change is told, for it may be made.
+    [Fact]
+    public void A_look_whose_program_was_ended_is_asked_again_and_an_edit_is_not()
+    {
+        var root = Directory.CreateTempSubdirectory("noz_art_lost").FullName;
+        var pipes = new List<IDisposable>();
+        try
+        {
+            string Asked(string call, int lost)
+            {
+                // Both are there from the start, so that the second is found the moment the first is gone.
+                var taken = 0;
+                for (var i = 0; i < 2; i++)
+                {
+                    var pipe = new System.IO.Pipes.NamedPipeServerStream(Front.PipeName(root), System.IO.Pipes.PipeDirection.InOut, 4, System.IO.Pipes.PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.CurrentUserOnly);
+                    pipes.Add(pipe);
+                    _ = Task.Factory.StartNew(() =>
+                    {
+                        try { pipe.WaitForConnection(); }
+                        catch (Exception e) when (e is IOException or ObjectDisposedException) { return; }
+                        using var reader = new StreamReader(pipe, leaveOpen: true);
+                        reader.ReadLine();
+                        var answered = Interlocked.Increment(ref taken) > lost;
+                        pipe.Write(Encoding.UTF8.GetBytes("begun\n" + (answered ? Front.Write(new Answer { Text = "here" }).ToJsonString() + "\n" : "")));
+                        pipe.WaitForPipeDrain();
+                        pipe.Dispose();
+                    }, TaskCreationOptions.LongRunning);
+                }
+                try { return Front.Read(Front.Ask(root, Front.Request(call, [], root), start: false)!).Text; }
+                catch (ArtException e) { return e.Message; }
+            }
+            Assert.Equal("here", Asked("look", lost: 1));
+            Assert.Contains("whether the change was made", Asked("edit", lost: 1));
+        }
+        finally
+        {
+            pipes.ForEach(p => p.Dispose());
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     // `stop` has answered while the program is still ending.
     [PictureFact, Trait("Binds", "loopback")]
     public void A_call_right_after_stop_is_done_by_another_one()

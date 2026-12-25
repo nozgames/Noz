@@ -23,6 +23,9 @@ started, and passes everything through.
 
 `*.cmd text eol=crlf` has to be in the game's `.gitattributes`.
 
+A test of the game's `.mcp.json` makes a call before it compares the list of tools: the first list may be another worktree's, or hold only
+`wait_for_tools`. `design`'s own server has been tried through it in a game and works, like `art` and `drive`.
+
 ## What it does
 
 - **It answers at once**: `initialize` and the lists, as the server said them the last time it ran on this PC
