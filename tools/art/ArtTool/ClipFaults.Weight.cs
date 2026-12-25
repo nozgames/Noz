@@ -51,8 +51,10 @@ public static partial class ClipFaults
             var due = 2f * MathF.Sqrt(2f * air.Rise * height / Falls);
             var times = air.Pull / Falls;
             var said = FormattableString.Invariant($"he jumps {Percent(air.Rise * height):0} % of his height and is down after {long_:0.00} s, where it takes {due:0.00}: {(times > 1f ? $"pulled down {times:0.0} times as hard as things fall" : "he floats")}");
-            found.Add(times > 1f ? new Dull("fall", said, "recorded ones up to 1.9 times", times, 2.2f, false, Time(air.From), Time(air.To), "")
-                : new Dull("fall", said, "recorded ones 0.7 times or more", times, 0.3f, true, Time(air.From), Time(air.To), ""));
+            // The time in the air as long as it takes, the rest as long as it was.
+            var slower = FormattableString.Invariant($"marker up={Call(air.From)}; marker down={Call(air.To)}; length up={Time(air.From):0.00#}s down={Time(air.From) + due:0.00#}s");
+            found.Add(times > 1f ? new Dull("fall", said, "recorded ones up to 1.9 times", times, 2.2f, false, Time(air.From), Time(air.To), slower)
+                : new Dull("fall", said, "recorded ones 0.7 times or more", times, 0.3f, true, Time(air.From), Time(air.To), slower));
             found.Add(new Dull("arc", FormattableString.Invariant($"in the air his middle leaves the one arc a thrown body keeps to, by {Percent(air.Aside):0} % of his height at frame {Call(air.Worst)}"), "recorded ones 2 %, 5 at most", air.Aside / height, 0.07f, false, Time(air.From), Time(air.To), "weight"));
             if (BesideMiddle(motion, at, air.From, air.To) is { } beside)
                 found.Add(new Dull("about", FormattableString.Invariant($"in the air he turns about a place {Percent(beside):0} % of his height beside his middle"), "a recorded one 1 %", beside / height, 0.1f, false, Time(air.From), Time(air.To), "weight"));

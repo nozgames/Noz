@@ -78,6 +78,12 @@ public sealed class WeightlessTests : IClassFixture<TestGame>
         var text = _game.Call("check", ["hopper:snatched", "through=false"]);
         Assert.Contains("where it takes 0.6", text.Text);
         Assert.Contains("times as hard as things fall", text.Text);
+        // The step it names mends it.
+        var step = All("snatched").First(d => d.Kind == "fall").Mend;
+        Assert.StartsWith("marker up=", step);
+        var mended = _game.Call("clip", "hopper:snatched_mended", "from=snatched", "do=" + step, "picture=false");
+        Assert.False(mended.Failed, mended.Text);
+        Assert.DoesNotContain("fall", Told("snatched_mended"));
     }
 
     [Fact]
