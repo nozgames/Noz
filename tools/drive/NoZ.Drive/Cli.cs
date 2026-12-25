@@ -13,6 +13,12 @@ namespace NoZ.Drive;
 // The stdio MCP server: the same tools as the shell's (Cli below).
 public static class Server
 {
+    // Started by tools/mcp (NOZ_MCP), which starts another one when this ends, and gives it what this did not answer: with this
+    // exit code nothing of that was begun.
+    static readonly bool Launched = Environment.GetEnvironmentVariable("NOZ_MCP") != null;
+    const int Again = 75;
+    static int _calls;
+
     public static async Task ServeAsync()
     {
         Driver.ParentPid = Environment.ProcessId;
@@ -26,15 +32,21 @@ public static class Server
                 ListToolsHandler = (_, _) => ValueTask.FromResult(new ListToolsResult { Tools = ToolList() }),
                 CallToolHandler = async (request, ct) =>
                 {
-                    var p = request.Params!;
-                    var args = new JsonObject();
-                    if (p.Arguments != null)
-                        foreach (var (key, value) in p.Arguments)
-                            args[key] = JsonNode.Parse(value.GetRawText());
-                    var result = await Driver.CallAsync(p.Name, args, ct);
-                    // A server started before the tools were changed serves the old ones: say so.
-                    if (BuildNote.Check() is { } note) result.Texts.Add(note);
-                    return ToMcp(result);
+                    // Out of date, nothing under way, and no game or editor that would end with it.
+                    if (Interlocked.Increment(ref _calls) == 1 && Launched && BuildNote.Outdated() && !Instances.All().Any(r => r.ParentPid == Environment.ProcessId && r.IsAlive())) Environment.Exit(Again);
+                    try
+                    {
+                        var p = request.Params!;
+                        var args = new JsonObject();
+                        if (p.Arguments != null)
+                            foreach (var (key, value) in p.Arguments)
+                                args[key] = JsonNode.Parse(value.GetRawText());
+                        var result = await Driver.CallAsync(p.Name, args, ct);
+                        // A server started before the tools were changed serves the old ones: say so.
+                        if (BuildNote.Check() is { } note) result.Texts.Add(note);
+                        return ToMcp(result);
+                    }
+                    finally { Interlocked.Decrement(ref _calls); }
                 },
             },
         };
@@ -87,6 +99,17 @@ public static class BuildNote
             return current.Length > 0 && current != Path.GetFileName(Own) && File.Exists(Path.Combine(run, current, Driver.Game.Program + ".dll")) ? current : null;
         }
         catch { return null; }
+    }
+
+    // Whether a newer copy is there, or a source was written since this program began (what was older then is in it, or does not
+    // build). drive.cmd leaves the two variables.
+    public static bool Outdated()
+    {
+        if (Newer() != null) return true;
+        if (Environment.GetEnvironmentVariable("DRIVE_HERE") is not { Length: > 0 } here || Environment.GetEnvironmentVariable("DRIVE_PROJECT") is not { Length: > 0 } project) return false;
+        var began = System.Diagnostics.Process.GetCurrentProcess().StartTime;
+        return new[] { Path.GetDirectoryName(Path.Combine(here, project))!, Path.Combine(here, "src", "noz", "tools", "drive", "NoZ.Drive") }
+            .Where(Directory.Exists).SelectMany(f => Directory.EnumerateFiles(f, "*.cs*", SearchOption.AllDirectories)).Any(f => File.GetLastWriteTime(f) > began);
     }
 
     // A note for the answer, once per newer build and again every 10 minutes.

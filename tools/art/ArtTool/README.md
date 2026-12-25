@@ -10,9 +10,9 @@ src\noz\tools\art\art.cmd help look             a call's entries
 src\noz\tools\art\art.cmd mcp                   the same calls for an MCP client; its pictures come with the answer
 ```
 
-In a game's `.mcp.json`: `"art": { "command": "cmd", "args": ["/c", "src\\noz\\tools\\art\\art.cmd", "mcp"] }`. The client is answered before
-the tool is built, but where the engine is not checked out yet (a worktree just made) nothing can start: run `art.cmd` once when it is there, then
-connect again (`/mcp`).
+In a game's `.mcp.json` it is started through [`tools/mcp`](../../mcp/README.md), which answers the client before the engine is checked out and the
+tool is built, and starts it again when it has built itself anew:
+`"art": { "command": "cmd", "args": ["/d", "/c", ".\\eng\\mcp.cmd", "art", "src\\noz\\tools\\art\\art.cmd", "mcp"] }`.
 
 `art.cmd` builds the tool the first time (about 20 s) and again whenever its source or the engine's is newer (`Upkeep.cs`), into
 `<engine>/.noz/art/app/<n>`. The first call starts a program that stays (`Server.cs`): one for each game folder and build, with a window

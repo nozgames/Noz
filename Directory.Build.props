@@ -6,8 +6,15 @@
   </PropertyGroup>
   <Import Project="$(NoZHost)" Condition="Exists('$(NoZHost)')" />
 
+  <!-- A tool that agents start at any time (tools/art/art.cmd) builds beside whatever else is building the same projects, a new
+       worktree's setup above all: with NOZ_BUILD=<name> in the environment all of it goes to .noz/<name>/build/<project>/. -->
+  <PropertyGroup Condition="'$(NOZ_BUILD)' != ''">
+    <BaseOutputPath>$(MSBuildThisFileDirectory).noz\$(NOZ_BUILD)\build\$(MSBuildProjectName)\bin\</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory).noz\$(NOZ_BUILD)\build\$(MSBuildProjectName)\obj\</BaseIntermediateOutputPath>
+  </PropertyGroup>
+
   <!-- On its own, the engine builds into artifacts/<project>/. -->
-  <PropertyGroup Condition="!Exists('$(NoZHost)')">
+  <PropertyGroup Condition="!Exists('$(NoZHost)') and '$(NOZ_BUILD)' == ''">
     <BaseOutputPath>$(MSBuildThisFileDirectory)artifacts\$(MSBuildProjectName)\bin\</BaseOutputPath>
     <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)artifacts\$(MSBuildProjectName)\obj\</BaseIntermediateOutputPath>
     <DefaultItemExcludes>$(DefaultItemExcludes);bin\**;obj\**</DefaultItemExcludes>

@@ -23,7 +23,7 @@ public static class Upkeep
         var project = Path.Combine(engine.FullName, "tools", "art", "ArtTool", "ArtTool.csproj");
         if (!File.Exists(project) || Newest(project) <= Built(here.FullName)) return null;
 
-        if (args is ["mcp", ..])
+        if (args is ["mcp", ..] && !Mcp.Launched)
             using (var output = Console.OpenStandardOutput()) Mcp.Greet(Console.OpenStandardInput(), output);
         var next = Build(app.FullName, project);
         if (next == null || Path.GetFullPath(next).Equals(Path.GetFullPath(here.FullName), StringComparison.OrdinalIgnoreCase)) return null;
@@ -35,6 +35,20 @@ public static class Upkeep
         process.WaitForExit();
         return process.ExitCode;
     }
+
+    // Whether a source was written since this program began: what was older then is either in it or does not build.
+    // Looked at every few seconds at most, for it goes through all files.
+    public static bool Outdated()
+    {
+        if (Environment.TickCount64 - _looked < 3000) return false;
+        _looked = Environment.TickCount64;
+        var here = new DirectoryInfo(Away.Home);
+        if (here.Parent is not { Name: "app", Parent: { Name: "art", Parent: { Name: ".noz", Parent: { } engine } } }) return false;
+        var project = Path.Combine(engine.FullName, "tools", "art", "ArtTool", "ArtTool.csproj");
+        return File.Exists(project) && Newest(project) > Began;
+    }
+    private static long _looked = long.MinValue / 2;
+    private static readonly DateTime Began = Process.GetCurrentProcess().StartTime.ToUniversalTime();
 
     private static DateTime Built(string folder) => File.GetLastWriteTimeUtc(Path.Combine(folder, "built.txt"));
 
@@ -77,6 +91,7 @@ public static class Upkeep
             File.WriteAllText(Path.Combine(next, "built.txt"), "built from the source as it was when this was written");
             var start = new ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardOutput = true, WorkingDirectory = Path.GetDirectoryName(project)! };
             foreach (var arg in new[] { "build", project, "-c", "Release", "-v", "q", "-nologo", "-m:" + Math.Max(Environment.ProcessorCount / 2, 1), "-o", next }) start.ArgumentList.Add(arg);
+            start.Environment["NOZ_BUILD"] = "art";
             start.RedirectStandardInput = true;         // which is the client's
             using var build = Process.Start(start)!;
             build.StandardInput.Close();

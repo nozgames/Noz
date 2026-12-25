@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="tests/FakeServer/FakeServer.csproj" />
+  <Project Path="tests/NoZ.Mcp.Tests/NoZ.Mcp.Tests.csproj" />
+</Solution>

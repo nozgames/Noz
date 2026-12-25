@@ -11,7 +11,7 @@ For the game's own main agent, in one change. TOOL is this folder (`tools/design
    - **Its address:** a `PortBase` that no other game on the PC has.
    - **Its look:** `tools/DesignSite/web/game.css` (and `game.js`), only for what its own tables need. Take the colours and sizes from the variables at the top of `site.css`.
 4. **`design.cmd`** at the root: a copy of `TOOL/docs/new-game/design.cmd`.
-5. **`.mcp.json`:** `"design": { "type": "stdio", "command": "cmd", "args": ["/d", "/c", ".\\design.cmd", "mcp"] }`.
+5. **`.mcp.json`:** `"design": { "type": "stdio", "command": "cmd", "args": ["/d", "/c", ".\\eng\\mcp.cmd", "design", ".\\design.cmd", "mcp"] }`, with the engine's `tools/mcp/mcp.cmd` and `mcp.cs` copied into the game's `eng/`: a session in a worktree just made has the tools too.
 6. **`.gitattributes`:** `*.dll` of `tools/DesignSite/engine` as binary; `design/**/*.json text eol=lf`. **`.gitignore`:** `artifacts/`, if it isn't there.
 7. **`design.cmd check`** says what is wrong, the game's own checks (`Game.Check`) with it: one command, exit code 1 when there is anything. Look at the pages: `design.cmd shot <address> out.png`.
 8. **The guides:** one line in the game's AGENTS.md: use the tools of `design`. They say themselves how.

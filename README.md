@@ -35,6 +35,8 @@ winget install Microsoft.DotNet.SDK.11
   - `tools/art` models, rigs, clips, worn items, icons and pictures for a game, and checks of them
     ([README](tools/art/README.md))
   - `tools/design` a design site for a game and its agents' tools ([README](tools/design/README.md))
+  - `tools/mcp` is what a game's `.mcp.json` starts for each of its servers, so that a session in a worktree just made has
+    the tools ([README](tools/mcp/README.md))
   - `tools/drive` drives a running game and the editor for agents: an MCP server and a shell command, for a small
     program of the game's own ([README](tools/drive/README.md))
   - `tools/eng` a game's start scripts for Windows (`game`, `editor`, `import`) and what builds only when it must,

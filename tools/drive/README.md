@@ -34,7 +34,8 @@ Its `.csproj`: an `Exe` with `InvariantGlobalization`, a reference to `src/noz/t
 <Import Project="..\..\src\noz\tools\drive\NoZ.Drive\NoZ.Drive.targets" />
 ```
 
-And `drive.cmd` in the game's root, which `.mcp.json` starts as `cmd /d /c .\drive.cmd mcp`:
+And `drive.cmd` in the game's root, which `.mcp.json` starts through [`tools/mcp`](../mcp/README.md), `cmd /d /c .\eng\mcp.cmd game .\drive.cmd mcp`,
+so that a session in a worktree just made has its tools too:
 
 ```bat
 @echo off
@@ -62,7 +63,8 @@ the tools that need it answer with an error.
 `run.cmd` builds the program at each call (Release, about a second when nothing changed) and runs a copy of what was built,
 `artifacts/temp/<program>/run/<stamp>`: a build never overwrites what a running server holds, and the engine's own output is never
 held. A build that fails is told and the last good copy runs. Old copies go when nobody runs them. A server that finds a newer copy
-says so in its next answer, with the tools it lacks: reconnect.
+says so in its next answer, with the tools it lacks: reconnect. Started through `tools/mcp` it ends itself instead, unless a game or an editor
+runs that would end with it, and the next one, built anew, gets the call.
 
 ## From a shell
 

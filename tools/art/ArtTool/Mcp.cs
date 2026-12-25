@@ -19,17 +19,23 @@ public static class Mcp
     {
         using var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
         using var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
-        Serve(input, output, root, from);
-        return 0;
+        return Serve(input, output, root, from, Launched ? Upkeep.Outdated : null) ? 0 : Again;
     }
 
-    public static void Serve(TextReader input, TextWriter output, string root, string from)
+    // Started by tools/mcp, which answers the client itself and starts this again when it ends. With this exit code it has
+    // begun nothing of what it did not answer, and its next one gets that.
+    public static readonly bool Launched = Environment.GetEnvironmentVariable("NOZ_MCP") != null;
+    private const int Again = 75;
+
+    // False: it is out of date and has stopped before a call.
+    public static bool Serve(TextReader input, TextWriter output, string root, string from, Func<bool>? outdated = null)
     {
         // Calls that only read go on side by side, as many as the client sends; another one waits for all before it, and
         // holds up all after it.
         var (game, beside) = ((Game?)null, new List<Task>());
         while (input.ReadLine() is { } line)
         {
+            if (outdated?.Invoke() == true) { Task.WaitAll([.. beside]); return false; }
             if (Reading(line) is { } call && Calls.Beside(game ??= new Game(root), (string)call["name"]!, call["arguments"]?.AsObject() ?? [], from))
             {
                 beside.RemoveAll(t => t.IsCompleted);
@@ -41,6 +47,7 @@ public static class Mcp
             Serve(line, output, root, from);
         }
         Task.WaitAll([.. beside]);
+        return true;
     }
 
     // What a line calls, when that may only read; what is wrong with it is told where it is answered.
