@@ -178,6 +178,13 @@ public static class SheetTones
         return Colours.Lab(new Rgba32(c.R, c.G, c.B));
     }
 
+    // The palette's nearest to a colour, in words.
+    public static string Said(MeshPalette palette, Vector3 lab, HashSet<string> used)
+    {
+        var (gradient, tone, off) = Nearest(palette, lab, used, "");
+        return FormattableString.Invariant($"{gradient} {tone:0.##}{(off > 6f ? $" ({off:0} off)" : "")}");
+    }
+
     // One the mesh has already before a new one, its own before all.
     private static (string Gradient, float Tone, float Off) Nearest(MeshPalette palette, Vector3 lab, HashSet<string> used, string own, string? only = null)
     {

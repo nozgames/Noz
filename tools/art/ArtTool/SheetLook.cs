@@ -15,16 +15,16 @@ public static class SheetLook
 {
     public static readonly Param[] Params =
     [
-        new("sheet", ParamKind.Text, "a concept sheet's picture (front, side, back; or a head): the mesh over it, both outlines, and what is unlike in cm, the largest first; `close=Head` for one part, larger. Where its views lie: art.cfg [sheet]"),
+        new("sheet", ParamKind.Text, "a concept sheet's picture (front, side, back; or a head): the mesh over it, both outlines, and what is unlike in cm, the largest first; `close=Head` for one part, larger. Without a mesh the sheet alone under a grid in metres, its corners and colours as numbers, to begin from; `close=1.45..1.85` a band of heights. Where its views lie: art.cfg [sheet]"),
         new("least", ParamKind.Number, "with `sheet`: differences from so many millimetres on are told (default 4, close 2)"),
-        SheetTones.Param,
+        SheetTones.Param, .. SheetTrace.Params,
     ];
 
     private const int Told = 12, Numbered = 9;
     private static readonly Rgba32 Ours = new(0, 225, 255), Theirs = new(255, 0, 200), Dark = new(20, 20, 24), Light = new(255, 255, 255);
 
     // All but the picture: what a test asks for.
-    public sealed record Judged(SheetPicture Sheet, SheetFit Fit, Standing Standing, SheetUnlike Unlike, Choice? Close, string Text);
+    public sealed record Judged(SheetPicture Sheet, SheetFit Fit, Standing Standing, SheetUnlike Unlike, Func<int, bool>? Part, string Text);
 
     public static Judged Judge(Studio studio, Model model, Args args, string name)
     {
@@ -35,8 +35,14 @@ public static class SheetLook
         var close = args.Text("close") is { Length: > 0 } named ? new Choice(model.Whole, named) : null;
         Func<int, bool>? part = close == null ? null : f => f < close.Faces.Length && close.Faces[f];
         var fit = new SheetFit(sheet, studio.Game.Art, standing, each, part);
-        var least = args.Number("least") is { } mm ? MathF.Max(mm, 0.5f) / 1000f : close == null ? 0.004f : 0.002f;
-        var rects = close == null ? null : fit.Views.Select(v => RectOf(standing, v, part!)).ToArray();
+        if (fit.Cut > float.MinValue)
+        {
+            var above = standing.Faces.Select(f => f.Vertices.All(v => standing.FromFile(model.Whole.Mesh.Vertices[v]).Y > fit.Cut)).ToArray();
+            var named_ = part;
+            part = f => above[f] && (named_ == null || named_(f));
+        }
+        var least = args.Number("least") is { } mm ? MathF.Max(mm, 0.5f) / 1000f : part == null ? 0.004f : 0.002f;
+        var rects = part == null ? null : fit.Views.Select(v => RectOf(standing, v, part!)).ToArray();
         var unlike = new SheetUnlike(sheet, fit, standing, each, least, part, rects);
 
         var text = new List<string> { Look.Describe(model, name, false) };
@@ -54,10 +60,10 @@ public static class SheetLook
         if (unlike.All.Count > Told) text.Add($"and {unlike.All.Count - Told} smaller ones");
         if (args.Flag("colours") && !fit.Lost) text.AddRange(SheetTones.Of(studio, sheet, fit, standing, part));
         text.Add("not compared: folds, light and shadow, borders between two tones that are nearly one, what a view hides (an arm before the side), " + (fit.Views.All(v => v.Name is "front" or "back") ? "how deep anything is (no side view), " : "") + (args.Flag("colours") ? "" : "and the colours themselves (`colours=true`)"));
-        return new Judged(sheet, fit, standing, unlike, close, string.Join("\n", text));
+        return new Judged(sheet, fit, standing, unlike, part, string.Join("\n", text));
     }
 
-    private static string FileOf(Studio studio, string which, string from)
+    public static string FileOf(Studio studio, string which, string from)
     {
         foreach (var folder in new[] { from, studio.Game.Root })
             if (Path.GetFullPath(Path.Combine(folder, which)) is var path && File.Exists(path)) return path;
@@ -89,7 +95,7 @@ public static class SheetLook
         var (sheet, fit, standing) = (judged.Sheet, judged.Fit, judged.Standing);
 
         // One scale for all views.
-        Func<int, bool>? part = judged.Close is { } close ? f => f < close.Faces.Length && close.Faces[f] : null;
+        var part = judged.Part;
         var rects = fit.Views.Select(v =>
         {
             var rect = RectOf(standing, v, part);

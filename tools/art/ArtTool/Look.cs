@@ -13,14 +13,14 @@ public static class Look
     public static readonly Call Call = new("look",
         "A picture of a mesh as the game draws it, from its .mesh as it is now (saved or not, no import). One mesh: whole from four sides, a character's face close as well; with `clip` how it moves: chosen moments from ahead and from the side, when each foot stands and slides, speeds, and its stance in numbers. Several meshes: a line-up at one scale. An effect: seven moments of its course as the game's camera sees it, close and at the game's distances, on its ground, beside its owner, and in numbers how large it is, how long it stands and when it is gone. `moment:goal`: the same of a moment of the game itself, whatever draws its effects: the game is started hidden and films it. Answers with the picture's path and each mesh's size.",
         [
-            new("mesh", ParamKind.List, "one or more meshes, or one or more effects (.vfx3d), by name or file, or moments of the game (moment:goal, moment:hit_*, moment:goal@before the film of the build before); name@HEAD~3 is it as git has it there", Main: true, Needed: true),
+            new("mesh", ParamKind.List, "one or more meshes, or one or more effects (.vfx3d), by name or file, or moments of the game (moment:goal, moment:hit_*, moment:goal@before the film of the build before); name@HEAD~3 is it as git has it there", Main: true),
             .. Stage.Params, Ask.Param, .. Setting.Params, Cinema.Build,
             new("neighbour", ParamKind.Text, "an approved one of its kind to see it beside, in the picture and in the numbers: with `clip` a clip, named as there; of an effect another effect"),
             new("alone", ParamKind.Flag, "with `close`: draw nothing else"),
             new("mark", ParamKind.Text, "faces to paint magenta, named as in `close`"),
             new("together", ParamKind.Flag, "several meshes at one place, as the game draws a thing of parts, not side by side"),
             new("props", ParamKind.Flag, "false: without what it holds or wears as a prop"),
-            Flipbook.Param, Planes.Param, Islands.Param, new("all", ParamKind.Flag, "with `planes` or `islands`: every one in the words, however small"), Numbers.Param, Numbers.What, .. SheetLook.Params, Bend.Param,
+            Flipbook.Param, Planes.Param, Islands.Param, new("all", ParamKind.Flag, "with `planes` or `islands`: every one in the words, however small"), Numbers.Param, Numbers.What, .. SheetLook.Params, Bend.Param, Swap.Param,
             State.Without, State.With, Studio.Parent, Studio.Set,
         ], Run);
 
@@ -46,6 +46,7 @@ public static class Look
     public static Answer Run(Studio studio, Args args)
     {
         var names = args.List("mesh");
+        if (names.Length == 0) return args.Has("sheet") ? SheetTrace.Run(studio, args) : throw new ArtException("look: at which mesh, effect or moment? By name or file; without one only a concept sheet, `sheet=concept.png`");
         if (names.Any(n => studio.Game.IsEffect(n, args.From)))
             return names.All(n => studio.Game.IsEffect(n, args.From)) ? EffectSheet.Look(studio, names, args) : throw new ArtException("effects and meshes don't go on one sheet; a mesh beside an effect is its `owner`");
         var models = names.Select(n => studio.Model(n, args.From, args)).ToArray();
@@ -53,8 +54,9 @@ public static class Look
         if (models.Length > 1 && args.Flag("together")) models = [models[0].In([], [.. models[1..].Select(m => (m, (string[]?)null))])];
         models = [.. models.Select(m => State.Of(studio, m, args))];
         if (args.Flag("planes")) models = [.. models.Select(m => m.InPlanes())];
+        if (args.Has("sheet") && (args.Has("tall") || args.Has("palette") || args.Has("whole"))) throw new ArtException("`tall`, `whole` and `palette` are for a sheet without a mesh");
         if (args.Has("sheet")) return SheetLook.Run(studio, models, names, args);
-        foreach (var its in new[] { "least", "colours" }) if (args.Has(its)) throw new ArtException($"`{its}` belongs to `sheet`");
+        foreach (var its in new[] { "least", "colours", "tall", "palette", "whole" }) if (args.Has(its)) throw new ArtException($"`{its}` belongs to `sheet`");
         var several = models.Length > 1;
         var spots = args.Lines("what").Select(w => Steps.Three(w) ?? throw new ArtException($"what: `{w}` is no place, x,y,z")).ToArray();
         var wanted = args.Has("numbers") && args.Text("numbers") is not ("false" or "off" or "0" or "no") ? args.Text("numbers")! : "";
@@ -83,6 +85,7 @@ public static class Look
         string Told() => string.Join("\n", each.Zip(names, (m, n) => Describe(m, n, !several) + (args.Flag("planes") ? "\n" + Planes.Describe(m.Body, args.Flag("all")) : "") + (args.Flag("islands") ? "\n" + Islands.Describe(m.Body, args.Flag("all")) : ""))) + string.Concat(spots.Select(s => "\n" + Numbers.At(models[0], s))) + (numbers != null ? "\n" + numbers.Describe() : "");
         bool[]? Marks(Model m) => args.Text("mark") is { Length: > 0 } mark && numbers == null ? new Choice(m.Whole, mark).Faces : null;
         if (args.Flag("film") && args.List("clip").Length == 0) throw new ArtException("`film` needs a `clip`");
+        if (args.Has("each")) return several ? throw new ArtException("`each` is for one mesh at a time") : Swap.Run(studio, models[0], args);
         if (args.Text("bend") is { Length: > 0 } bend)
         {
             foreach (var other in new[] { "clip", "neighbour", "frame" }) if (args.Has(other)) throw new ArtException($"`{other}` does not go with `bend`: it is the mesh at rest with a bone turned");

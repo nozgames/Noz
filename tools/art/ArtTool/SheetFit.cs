@@ -36,6 +36,7 @@ public sealed class SheetFit
 
     public readonly List<SheetView> Views = [];
     public readonly List<string> Words = [];            // where the views lie, and what of that is a guess
+    public float Cut = float.MinValue;                 // a sheet of a head ends here, metres up: below it there is nothing to compare
     public bool Guessed, Lost;                          // Lost: a guess the outlines say nothing for
 
     // Points of all a sheet's outlines, found by place.
@@ -129,6 +130,14 @@ public sealed class SheetFit
             var figure = its.MinBy(f => MathF.Abs(f.X + f.Width * 0.5f - at.Middle));
             var view = ViewOf(sheet, at.Name, figure, standing, palettes, at.Px, sheet.Outlines(figure));
             (view.Px, view.Middle, view.Floor) = (at.Px, at.Middle, at.Floor);
+            if (view.ToMetres(new Vector2(0, figure.Y + figure.Height)).Y is var cut && cut > standing.Box.Min.Y + standing.Box.Size.Y * 0.08f)
+            {
+                Cut = MathF.Max(Cut, cut);
+                view.Ours = Above(view.Ours, cut + 0.01f);
+                view.Slits = Above(view.Slits, cut + 0.01f);
+                // The line it is cut off by is no outline.
+                view.Theirs = [.. view.Theirs.Select(l => Kept(l, i => l.N[i].Y < 0.7f || l.P[i].Y < figure.Y + figure.Height - 0.012f * at.Px)).Where(l => l.P.Length > 8)];
+            }
             var fit = Settle(view, view.Ours, at.Px, at.Middle, at.Floor);
             made.Add((view, fit.Off < Poor ? (fit.Px, fit.Middle, fit.Floor) : null));
             Views.Add(view);
@@ -136,20 +145,24 @@ public sealed class SheetFit
         if (Views.Count == 0) throw new ArtException(string.Join("; ", Words));
         Words.Insert(0, FormattableString.Invariant($"the views lie as art.cfg [{layout.Section}] says: {string.Join(", ", Views.Select(v => $"{v.Name} at column {v.Middle:0}"))}, {Views[0].Px:0.#} pixels a metre, floor at row {Views[0].Floor:0}"));
 
+        if (Cut > float.MinValue) Words.Add(FormattableString.Invariant($"the sheet ends {Cut:0.00} m up: the mesh is compared above that alone"));
+
         // What most views agree on is the mesh's own size; what one has alone is the sheet's.
         var sizes = made.Where(m => m.Best != null).Select(m => (m.View, Size: m.Best!.Value.Px / m.View.Px)).ToArray();
         if (sizes.Length == 0) { Words.Add("the outlines are too unlike to see whether a view is drawn larger or beside its place"); Measure(); return; }
+        // A head alone has too little outline to tell its size from its form: as large as it is written, unlike it is the mesh's.
+        if (Cut > float.MinValue) sizes = [];
         var common = Common(sizes);
         if (MathF.Abs(common - 1f) >= SizeOff)
             Words.Add(FormattableString.Invariant($"all of the mesh is about {MathF.Abs(common - 1f) * 100:0.0} % too {(common > 1f ? "small" : "large")} for the sheet ({MathF.Abs(common - 1f) * standing.Box.Size.Y * 100:0.0} cm of its height): that is among the differences below. Is it the sheet that is larger: pixels = {Views[0].Px * common:0.#}"));
         foreach (var (view, best) in made)
         {
             if (best is not { } its) continue;
-            var (own, was) = (its.Px / view.Px / common, (view.Px, view.Middle, view.Floor));
+            var (own, was) = (Cut > float.MinValue ? 1f : its.Px / view.Px / common, (view.Px, view.Middle, view.Floor));
             var larger = MathF.Abs(own - 1f) >= SizeOff;
             var px = larger ? view.Px * own : view.Px;
             // Held at its size, where does it lie best?
-            var fit = Settle(view, view.Ours, px, its.Middle, its.Floor, held: true);
+            var fit = Settle(view, view.Ours, px, Cut > float.MinValue ? view.Middle : its.Middle, Cut > float.MinValue ? view.Floor : its.Floor, held: true);
             var (aside, up) = ((fit.Middle - view.Middle) / px, (view.Floor - fit.Floor) / px);
             var beside = MathF.Abs(aside) >= ShiftOff;
             var higher = MathF.Abs(up) >= ShiftOff;
@@ -216,6 +229,13 @@ public sealed class SheetFit
             Views.Add(view);
         }
         common = Common([.. Views.Select(v => (v, v.Px))]);
+        // Of a part one view alone shows too little to know its size and floor: what most of them say is tried on all.
+        if (top.Length > 0 && Views.Count > 2)
+        {
+            var ground = Views.Select(v => v.Floor).Order().ToArray()[Views.Count / 2];
+            foreach (var view in Views)
+                if (Settle(view, view.Ours, common, view.Middle, ground, held: true) is var fit && fit.Off < MathF.Max(view.Off * 1.5f, 0.005f)) (view.Px, view.Middle, view.Floor, view.Off) = fit;
+        }
         var apart = Views.Count > 1 && Views.Any(v => MathF.Abs(v.Px / common - 1f) >= SizeOff);
         foreach (var view in Views)
         {
@@ -225,7 +245,7 @@ public sealed class SheetFit
         var floor = Views[0].Floor;
         var lines = string.Join("\n", Views.Select(v => FormattableString.Invariant($"  {v.Name} = {v.Middle:0.#}") + (MathF.Abs(v.Px / common - 1f) >= SizeOff || MathF.Abs(v.Floor - floor) > 0.003f * common ? FormattableString.Invariant($", {v.Px:0.#}, {v.Floor:0.#}") : "")));
         Lost = Views.All(v => v.Off >= Poor);
-        var by = Lost ? "by feet and crown alone, the outlines are too unlike for more" : top.Length > 0 ? "a sheet of a part: laid where that part's outline fits best" : "by feet and crown, then where most of the outline agrees";
+        var by = Lost ? "by feet and crown alone, the outlines are too unlike for more" : top.Length > 0 ? "a sheet of a part: laid where that part's outline fits best (`look sheet=<it> whole=<the sheet of the whole figure>`, without a mesh, knows it better)" : "by feet and crown, then where most of the outline agrees";
         Words.Insert(0, FormattableString.Invariant($"where the views lie is A GUESS, {by}. If the picture says it is right, write it into art.cfg, else correct it there:\n  [sheet]\n  size = {sheet.Wide}x{sheet.High}\n  pixels = {common:0.#}\n  floor = {floor:0.#}\n{lines}"));
         if (apart && Views.Count == 2) Words.Add("with two views nobody can tell which of the two is drawn at the wrong size: the first is taken as right");
         foreach (var f in Enumerable.Range(0, sheet.Figures.Count).Where(f => kept.All(k => k.Figure != f)))
@@ -245,6 +265,9 @@ public sealed class SheetFit
         }
         return some;
     }
+
+    private static Loop Kept(Loop loop, Func<int, bool> keep) => Enumerable.Range(0, loop.P.Length).Where(keep).ToArray() is var its && its.Length == loop.P.Length ? loop : new Loop([.. its.Select(i => loop.P[i])], [.. its.Select(i => loop.N[i])]);
+    private static List<Loop> Above(List<Loop> loops, float y) => [.. loops.Select(l => Kept(l, i => l.P[i].Y > y)).Where(l => l.P.Length > 8)];
 
     private static Box BoxOf(List<Loop> loops)
     {

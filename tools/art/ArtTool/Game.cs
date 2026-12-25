@@ -207,6 +207,8 @@ public sealed class Game
         (Environment3D.GridAcross, Environment3D.GridUp) = (Config.GridAcross, Config.GridUp);
     }
 
+    public string[] PaletteNames() => [.. ByName(MeshPaletteDocument.Extension).Keys.Order(StringComparer.Ordinal)];
+
     public MeshPalette? Palette(string name)
     {
         lock (_palettes)

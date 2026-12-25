@@ -10,6 +10,7 @@ using System.Text;
 using NoZ.Art;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
+using SixLabors.ImageSharp.Processing;
 using Xunit;
 
 namespace ArtTool.Tests;
@@ -150,6 +151,74 @@ public sealed class SheetTests(TestGame game) : IClassFixture<TestGame>
         judged = Judge("eared", Doll(), bald);
         Assert.StartsWith("head", judged.Unlike.All[0].Place);
         Assert.InRange(judged.Unlike.All[0].Size, 0.035f, 0.055f);
+    }
+
+    // A sheet of the head alone, larger, cut off below: laid where that head is on the whole figure.
+    [Fact]
+    public void A_head_is_laid_on_the_whole_figure()
+    {
+        game.Write("art.cfg", "[sheet figure]\nsize = 1000x640\npixels = 300\nfloor = 600\nfront = 200\nleft = 500\nback = 800\n");
+        Paint(Path.Combine(game.Root, "figure.png"), Doll());
+        // The shoulders of a bust, and 2.5 times the size.
+        using (var figure = Image.Load<Rgba32>(Path.Combine(game.Root, "figure.png")))
+        using (var bust = new Image<Rgba32>(2080, 400, new Rgba32(226, 226, 232)))
+        {
+            foreach (var (from, to) in new[] { (65, 10), (365, 700), (665, 1390) })
+                bust.Mutate(b => b.DrawImage(figure.Clone(f => f.Crop(new Rectangle(from, 50, 270, 130)).Resize(675, 325)), new Point(to, 30), 1f));
+            bust.SaveAsPng(Path.Combine(game.Root, "bust.png"));
+        }
+        var text = SheetTrace.Run(game.Studio, new Args(Args.FromWords(global::NoZ.Art.Look.Call, ["sheet=bust.png", "whole=figure.png"]), game.Root)).Text;
+        float Of(string name) => float.Parse(text.Split('\n').First(l => l.StartsWith($"  {name} = ")).Split('=')[1].Split(',')[0], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Contains("[sheet bust]", text);
+        Assert.InRange(Of("pixels"), 745f, 755f);
+        Assert.InRange(Of("floor"), 1398f, 1412f);          // 30 + (600 - 50) * 2.5
+        Assert.InRange(Of("front"), 345f, 350f);
+        Assert.InRange(Of("left"), 1035f, 1040f);
+        Assert.InRange(Of("back"), 1725f, 1730f);
+
+        // With the lines it gave the whole doll is held against it, as far down as it goes.
+        game.Write("art.cfg", "[sheet bust]\nsize = 2080x400\npixels = 750\nfloor = 1405\nfront = 347.5\nleft = 1037.5\nback = 1727.5\n");
+        SheetLook.Judged Held(string name, List<Block> doll)
+        {
+            game.Write($"assets/{name}.mesh", Mesh(doll));
+            return SheetLook.Judge(game.Studio, game.Studio.Model(name, game.Root), new Args(Args.FromWords(global::NoZ.Art.Look.Call, [name, "sheet=bust.png"]), game.Root), name);
+        }
+        var held = Held("held", Doll());
+        Assert.Contains("the sheet ends 1.4", held.Text);
+        Assert.True(held.Unlike.All.All(u => u.Size < 0.004f), held.Text);
+        held = Held("heldear", With(Ear, b => b with { Min = b.Min - new Vector3(0, 0.02f, 0), Max = b.Max - new Vector3(0, 0.02f, 0) }));
+        Assert.Contains("sits 2.0 cm too low", held.Unlike.All[0].What);
+    }
+
+    // Before there is a mesh: the sheet by itself, its corners in the mesh's own metres.
+    [Fact]
+    public void Without_a_mesh_the_sheet_is_read_off()
+    {
+        game.Write("art.cfg", Placed);
+        Paint(Path.Combine(game.Root, "bare.png"), Doll());
+        string Look(params string[] more) => SheetTrace.Run(game.Studio, new Args(Args.FromWords(global::NoZ.Art.Look.Call, ["sheet=bare.png", .. more]), game.Root)).Text;
+        var text = Look("close=1.5..1.8");
+        Assert.Contains("art.cfg [sheet]", text);
+        foreach (var corner in new[] { (0.12f, 1.8f), (0.12f, 1.7f), (0.17f, 1.7f), (0.17f, 1.64f), (0.12f, 1.64f) }) Near(text, "front, the outline", corner);
+        foreach (var corner in new[] { (0.14f, 1.8f), (0.18f, 1.64f), (0.18f, 1.6f), (-0.12f, 1.8f) }) Near(text, "left, the outline", corner);
+        foreach (var corner in new[] { (0.03f, 1.72f), (0.09f, 1.735f) }) Near(text, "front patch, red", corner);
+        Assert.Contains("no parts yet", Assert.Throws<ArtException>(() => Look("close=Head")).Message);
+
+        game.Write("art.cfg", "");
+        Assert.Contains("tall=", Assert.Throws<ArtException>(() => Look()).Message);
+        text = Look("tall=1.8");
+        Assert.Contains("A GUESS", text);
+        Assert.Contains("pixels = 300", text);
+        Assert.Contains("floor = 600", text);
+        Assert.Contains("front = 200", text);
+
+        // Two pixels: one is 3 mm.
+        static void Near(string text, string line, (float X, float Y) at)
+        {
+            var its = text.Split('\n').First(l => l.Contains(line));
+            var points = its[(its.IndexOf(": ", StringComparison.Ordinal) + 2)..].Split("  ").Select(p => p.Split(',').Select(n => float.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray());
+            Assert.True(points.Any(p => Vector2.Distance(new(p[0], p[1]), new(at.X, at.Y)) < 0.007f), $"{at} is not in {its}");
+        }
     }
 
     [Fact]

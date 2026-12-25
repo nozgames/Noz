@@ -56,6 +56,16 @@ public sealed class Studio(Game game) : IDisposable
         return revision == null ? Made(path, Drafts.Of(path).Unsaved, parent: parent) : At(path, revision);
     }
 
+    // The mesh with another in a prop's place, for this call's picture: no draft, no file.
+    public Model Holding(Model model, MeshPropBinding prop, string file)
+    {
+        var now = Drafts.Of(model.File).Unsaved;
+        var own = MeshFile.Parse(now ?? File.ReadAllText(model.File), model.File);
+        if (own.Props.Find(p => p.Name == prop.Name) is not { } its) throw new ArtException($"`{prop.Name}` is held in {Path.GetFileName(prop.DeclaredIn)}, not in {Path.GetFileName(model.File)} itself: look at that one");
+        its.Path = file;
+        return Made(model.File, own.Write());
+    }
+
     // The mesh's text with a setting changed, for this call's picture: no draft, no file.
     private string With(string path, string setting, string? parent)
     {

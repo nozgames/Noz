@@ -19,6 +19,9 @@ editor at any time: nothing of theirs is lost.
 - several places at once, each close by itself: `look zebra shots="front; right; front34 close=Head; left close=near:0.2,0.4,0,0.1"`; moments
   of several clips the same way, `clip=run:4@left,throw:14@left`, or in `shots` with a place: `run:4 left close=LeftHand`. One sheet and one
   call: ask for all you want to see. In `compare` the version before stands above it
+- a new one from a drawing, before there is a mesh: `look sheet=concept.png`: the sheet's front, side and back under a grid in the mesh's own metres,
+  its outlines as corners and its patches of colour with their corners and the palette's nearest gradient and tone, in numbers to write down.
+  `close=1.45..1.85` a band of heights, `close=near:0.04,1.7,0.1,0.06` a place: brows, eyes and mouth. See *From a drawing*
 - is it like its concept: `look zebra sheet=concept.png`: the mesh over the sheet's own front, side and back at one scale, blue its outline,
   magenta the sheet's, and a list, the largest first: *left thigh, outer side, 0.61 m up: 2.3 cm too thin*, the first three with the
   `edit` that would put them right. `close=Head` for one part, larger, from 2 mm on: brows, eyes, mouth and the borders of colours too. Put the
@@ -28,6 +31,8 @@ editor at any time: nothing of theirs is lost.
   the `edit` for it. A proposal: a plane with a shadow painted into it comes out too dark
 - does a new part swing well: `look zebra bend=LeftEar:30`: at rest, then the bone's end 30 degrees ahead, back, to its left and to its right;
   `bend=LeftEar:30:back` one way, `bend=LeftUpLeg:40:ahead,LeftLeg:60:back` a pose, `close=LeftEar` its root
+- the faces it can make, or whatever else takes a prop's place: `look zebra each=face`, `each=face:zebra_*`, `each=hand:sword,axe`: all on one sheet,
+  from ahead and from three quarters, and below as small as from afar. Faces are told from each other by brows and mouth there, or not at all
 - does it move well: `look zebra clip=run neighbour=lion:run`: always from ahead and from the side, beside an approved clip of its kind
 - one frame of it: `look zebra clip=run frame=12 close=LeftHand`; two clips: `clip=walk,run`
 - how it is timed: `look zebra clip=run,lion:run film=true`, `compare zebra clip=cheer with=HEAD film=true`: a sheet with a dot on the paths of hands,
@@ -130,6 +135,20 @@ the moments it names itself and ends; a game someone plays is not touched. The a
 - its times and places are the game's (`Moment.Pictures`, `Views`); `seen=own` or `frame=200` choose among them. No such moment yet: the
   game has to name it, `docs/Vfx3D.md`, "Moments"
 - `check` judges the files a moment plays and how strong all of it is; what code draws it names as not known: look at that yourself
+
+## From a drawing
+
+A head, or all of a character, from its concept sheet. The sheet leads: every look tells what is still unlike and where.
+
+1. `look sheet=concept.png`. Does `art.cfg` not say how large it is: `tall=1.85`; of a sheet of a head `look sheet=head.png whole=concept.png`, which lays the
+   head where it is on the whole figure, or without one `tall=1.45..1.85`. Write the `[sheet]` it gives into `art.cfg` when the grid lies right (the soles
+   on 0, the magenta line through the middle of the face; from the side through ankles and neck).
+2. `look sheet=head.png` (or `close=1.45..1.85` of the whole), then `close=near:...` for the eyes and the mouth. Take the corners from the text: x and y from the front,
+   z from the side at the same height. A painter's shading makes patches smaller than the planes you want: fewer, larger faces.
+3. Make the form, large pieces first (*Making faces*, *Planes*); one half, the other by `mirror`.
+4. `look zebra sheet=concept.png close=Head`: put the first of the list right, look again. When the outlines lie well, the brows, eyes, mouth and borders
+   come to the top of it by themselves. Then `colours=true`. Views of one sheet are seldom quite alike: the front leads in x and y, the side in z.
+5. `look zebra close=Head shots="front34; right; back34; below"`: a sheet shows three sides, the rest is yours. Then without the sheet beside approved ones.
 
 ## Naming faces
 

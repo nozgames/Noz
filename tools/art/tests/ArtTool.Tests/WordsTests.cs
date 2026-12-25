@@ -51,7 +51,7 @@ public sealed class WordsTests
         Assert.Equal("x>0.1", new Args(args, "").Text("close"));
         Assert.Throws<ArtException>(() => Args.FromWords(call, ["a", "colour=1"]));
         Assert.Throws<ArtException>(() => Args.Check(call, new JsonObject { ["mesh"] = "a", ["colour"] = 1 }));
-        Assert.Throws<ArtException>(() => Args.Check(call, []));
+        Assert.Throws<ArtException>(() => Args.Check(Calls.Find("compare"), []));
     }
 
     [Fact]
