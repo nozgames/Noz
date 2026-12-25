@@ -115,6 +115,8 @@ public static class Rig
         var (torn, uneven) = blame.Facts();
         if (torn.Length > 0) text.Append($"broken: {blame.Vertices(torn)} lie on others and have not the same weights: the surface tears there\n");
         if (uneven.Length > 0) text.Append($"the weights of {blame.Vertices(uneven)} are not 1 in sum; the importer evens them out\n");
+        if (blame.Aside() is not { } aside) text.Append("not known: whether a joint lies where the limb bends: left and right are not alike at rest\n");
+        else foreach (var (bone, twin, off) in aside.Take(4)) text.Append(FormattableString.Invariant($"to look at: {bone} lies {off * 100f:0.#} cm from the place opposite {twin}: one of the two is not where the limb bends\n"));
         for (var i = 0; i < Math.Min(Told, told.Count); i++) text.Append($"{i + 1}. {Line(breaks, blame, told[i].Break, told[i].Also, beside)}\n");
         if (told.Count > Told) text.Append($"and {told.Count - Told} more, smaller\n");
         if (told.Count > 0 && beside.Count == 0) text.Append("not known: whether the approved ones do the same, none are named for its kind (beside=, or art.cfg [approved]). Bends that every character has are among these: look at the pictures\n");

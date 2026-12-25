@@ -204,6 +204,14 @@ public sealed class RigTests : IClassFixture<TestGame>
     }
 
     [Fact]
+    public void A_joint_that_is_not_opposite_its_twin_is_told()
+    {
+        Assert.DoesNotContain("opposite", Rig("tube", "clip=bend"));
+        _game.Write("assets/knee.mesh", Tubes().Replace("bone LeftLeg parent=LeftUpLeg { head 0.1 0.5 0;", "bone LeftLeg parent=LeftUpLeg { head 0.1 0.6 0;", StringComparison.Ordinal));
+        Has("LeftLeg lies 10 cm from the place opposite RightLeg", Rig("knee", "clip=bend"));
+    }
+
+    [Fact]
     public void What_an_approved_one_does_as_well_is_no_fault()
     {
         _game.Write("assets/twin.mesh", Tubes());

@@ -162,7 +162,7 @@ none of this is named in the answer.
   pictures, `Sheet.cs` puts them together. `Shots.cs`: pictures asked for one by one, on one sheet. `Choice.cs` names faces by words. `Difference.cs` says what changed.
 - `Cameras.cs` where the game sees its things from, and the state a mesh is in (`without`, `with`).
 - `Faults.cs` what is broken in a mesh, `Approved.cs` what is unlike the approved ones.
-- `ClipFaults.cs` what is broken in a clip (feet, seam, pops, jerks, joints bent backward) and the numbers it is held to the approved ones by;
+- `ClipFaults.cs` what is broken in a clip (feet, seam, pops, shakes (`ClipFaults.Shake.cs`), jerks, joints bent backward) and the numbers it is held to the approved ones by;
   `ClipThrough.cs` a limb in another, by MeshConvert's scan; `ClipVerdict.cs` which clips are its kind, and the answer of `check zebra:run`.
 - `Rig.cs` the call `rig`: where a rig breaks in motion, beside the approved ones. `Strain.cs` what a pose does to each triangle, against rest
   and against those round it; `Breaks.cs` which poses are looked at, and what one sees of it; `Blame.cs` why, from the weights;

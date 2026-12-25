@@ -8,6 +8,7 @@
 //      sink, air   it goes into the ground; in a walk or a run it stands over it
 //      seam        a loop whose end is not its start
 //      pop         a joint that jumps in one frame, for good or there and back
+//      shake       a joint that goes to and fro in every frame
 //      jerk        a take that goes over the ground now fast, now slow, from frame to frame
 //      fold        a knee bent the wrong way, an elbow far past what any turn of the arm explains
 //      through     a limb inside another or in what he wears, where one sees it (ClipThrough)
@@ -64,6 +65,7 @@ public static partial class ClipFaults
         if (motion.Seam is { } seam) found.Add(new ClipFault("seam", $"the loop does not close: {seam}", motion.Course.Length, motion.Course.Length, "", 2f));
         Jerks(motion, found);
         Pops(motion, found);
+        Shakes(motion, found);
         Hinges(motion, found);
         return [.. found.OrderByDescending(f => f.Weight)];
     }
@@ -276,6 +278,12 @@ public static partial class ClipFaults
             var (arm, hand) = (motion.Joint(side + "arm"), motion.Joint(side + "hand"));
             var range = Range(f => Vector3.Transform(Vector3.Normalize(motion.At[f][hand] - motion.At[f][arm]), Quaternion.Conjugate(motion.Turned(f, chest))));
             figures.Add(new Figure($"{side} arm moves", range, " deg", 15f, $"the {side} arm moves more", $"the {side} arm moves less"));
+            if (motion.Joint(side + "forearm") is >= 0 and var fore)
+                figures.Add(new Figure($"{side} palm turns", frames.Max(f => MathF.Abs(Rolled(motion, f, arm, fore, fore, hand) + Rolled(motion, f, fore, hand, fore, hand))), " deg", 25f, $"the {side} palm is turned further against the elbow", $"the {side} palm is turned less against the elbow"));
+            // Straight from the wrist to the tip of a finger: all of its length.
+            int[] finger = [hand, .. Enumerable.Range(1, 4).Select(i => motion.Joint($"{side}handmiddle{i}") is >= 0 and var m ? m : motion.Joint($"{side}handindex{i}")).Where(j => j >= 0)];
+            if (finger.Length > 2 && finger.Zip(finger.Skip(1)).Sum(b => Vector3.Distance(motion.Rest[b.First], motion.Rest[b.Second])) is > 0f and var length)
+                figures.Add(new Figure($"{side} hand open", frames.Average(f => Vector3.Distance(motion.At[f][hand], motion.At[f][finger[^1]])) / length * 100f, " %", 8f, $"the {side} hand is held further open", $"the {side} hand is closed more"));
         }
         if (!Gait(motion)) return figures;
         var thigh = new[] { "left", "right" }.Max(s => Range(f => Vector3.Normalize(motion.At[f][motion.Joint(s + "leg")] - motion.At[f][motion.Joint(s + "upleg")])));
@@ -284,6 +292,15 @@ public static partial class ClipFaults
         var heights = motion.At.Select(at => at[motion.Hips].Y).ToArray();
         figures.Add(new Figure("hips up and down", (heights.Max() - heights.Min()) * 100f, " cm", 0.02f * motion.Height * 100f, "the hips go further up and down", "the hips go up and down less: less weight comes onto the feet", true));
         return figures;
+    }
+
+    // Degrees a joint is turned about the length of a bone, against what carries it.
+    private static float Rolled(Motion motion, int frame, int parent, int joint, int from, int to)
+    {
+        var along = Vector3.Normalize(motion.Rest[to] - motion.Rest[from]);
+        var turn = Quaternion.Conjugate(motion.Turned(frame, parent)) * motion.Turned(frame, joint);
+        var angle = 2f * MathF.Atan2(Vector3.Dot(new Vector3(turn.X, turn.Y, turn.Z), along), turn.W) * (180f / MathF.PI);
+        return angle > 180f ? angle - 360f : angle < -180f ? angle + 360f : angle;
     }
 
     private const string Strides = "a stride";

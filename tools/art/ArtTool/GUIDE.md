@@ -46,7 +46,7 @@ editor at any time: nothing of theirs is lost.
   clip=moment:chase`, `compare zebra clip=moment:chase` (with the film of the build before). The game films the moment, and how he was drawn
   in it is a clip like any other. No such moment yet: the game has to name it, `docs/Vfx3D.md`, "Takes"
 - does its rig hold in motion: `rig zebra`: every clip measured, the worst poses looked at: pinched joints, wrung skin, faces that stretch too
-  far or unlike those round them, the largest first, with what is wrong in the weights and the step to try; what the approved ones do as
+  far or unlike those round them, a joint that isn't opposite its twin, the largest first, with what is wrong in the weights and the step to try; what the approved ones do as
   well is no fault. Only your own doing `since=HEAD`, only one clip `clip=run`, one bone's weights in colours `view=weights bone=LeftArm`
 - a state of it, as the game shows it: `check cart without=deck with=worn:torn_deck`, the same in `look`: a joint or prop hidden, another
   mesh's in its stead. Look at every state a player sees: what a plate covers is open only without it.

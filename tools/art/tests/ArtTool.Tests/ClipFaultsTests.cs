@@ -44,7 +44,7 @@ public sealed class ClipFaultsTests : IClassFixture<TestGame>
     {
         _game = game;
         if (File.Exists(Path.Combine(game.Root, "assets/walker.mesh"))) return;
-        string[] names = ["walk", "walk_skid", "walk_sunk", "walk_air", "walk_open", "walk_knee", "walk_stiff", "walk_stoop", "nod", "glitch", "cut", "blow", "dance"];
+        string[] names = ["walk", "walk_skid", "walk_sunk", "walk_air", "walk_open", "walk_knee", "walk_stiff", "walk_stoop", "nod", "glitch", "cut", "blow", "dance", "walk_palm", "shake"];
         game.Write("assets/walker.mesh", MotionTests.Figure(string.Concat(names.Select(n => $"    clip {n} \"walker/{n}.anim\"\n"))));
         void Clip(string name, string text) => game.Write($"assets/walker/{name}.anim", text);
         Clip("walk", Walk());
@@ -54,8 +54,10 @@ public sealed class ClipFaultsTests : IClassFixture<TestGame>
         Clip("walk_open", Walk(more: ("LeftArm", "r 0 0 0 0; r 30 60 0 0")));
         Clip("walk_knee", Walk(more: ("LeftLeg", "r 0 0 0 0; r 18 0 0 0; r 22 -40 0 0; r 26 0 0 0")));
         Clip("walk_stiff", Walk(chest: 0f));
-        Clip("walk_stoop", Walk(more: ("Spine1", "r 0 30 0 0")));
         const string nod = "r 0 0 0 0; r 15 15 0 0; r 30 0 0 0";
+        Clip("walk_palm", Walk(more: ("RightForeArm", "r 0 0 130 0")));
+        Clip("shake", MotionTests.Clip("fps=30 end=30", ("Head", nod), ("RightArm", string.Join("; ", Enumerable.Range(0, 31).Select(f => $"r {f} {(f % 2 == 0 ? 10 : -10)} 0 0")))));
+        Clip("walk_stoop", Walk(more: ("Spine1", "r 0 30 0 0")));
         Clip("nod", MotionTests.Clip("fps=30 end=30", ("Head", nod)));
         Clip("glitch", MotionTests.Clip("fps=30 end=30", ("Head", nod), ("RightArm", "r 0 0 0 0; r 11 0 0 0; r 12 -70 0 0; r 13 0 0 0")));
         Clip("cut", MotionTests.Clip("fps=30 end=30", ("Head", nod), ("RightArm", "r 0 0 0 0; r 11 0 0 0; r 12 -70 0 0; r 30 -70 0 0")));
@@ -104,6 +106,7 @@ public sealed class ClipFaultsTests : IClassFixture<TestGame>
     [InlineData("walk_knee", "the left knee is bent 40 degrees the wrong way", "frames ")]
     [InlineData("glitch", "RightArm turns 70 degrees in one frame and back", "frames 11 to 12")]
     [InlineData("cut", "RightArm turns 70 degrees in one frame,", "frames 11 to 12")]
+    [InlineData("shake", "RightArm shakes, 20 degrees to and fro in every frame", "frames 0 to 30")]
     public void A_fault_of_each_kind_is_found_with_its_frames(string clip, string fault, string when)
     {
         var text = Check("walker:" + clip);
@@ -136,6 +139,7 @@ public sealed class ClipFaultsTests : IClassFixture<TestGame>
     [Theory]
     [InlineData("walk_stiff", "the chest turns less against the hips: 0 deg, they 40 deg")]
     [InlineData("walk_stoop", "leans further forward: ")]
+    [InlineData("walk_palm", "the right palm is turned further against the elbow: 130 deg, they 0 deg")]
     public void What_the_approved_ones_do_otherwise_is_told_with_both_numbers(string clip, string expected)
     {
         var text = With("[approved]\nwalks = walker:walk", () => Check("walker:" + clip));

@@ -145,6 +145,17 @@ public sealed class Blame
     // them out, so nothing is seen of it; it says that a hand or a script left them so).
     public (int[] Torn, int[] Uneven) Facts() => ([.. Enumerable.Range(0, _at.Count).Where(Torn)], [.. Enumerable.Range(0, _at.Count).Where(Uneven)]);
 
+    // Joints that aren't opposite their twin on the other side, in a rig that is even otherwise: one of the two lies
+    // wrong. Even: most pairs are; null: it isn't, or has too few.
+    public List<(string Bone, string Twin, float Off)>? Aside()
+    {
+        var pairs = new List<(string Bone, string Twin, float Off)>();
+        foreach (var bone in Used.Where(b => b.Contains("Left", StringComparison.Ordinal) && _bones.ContainsKey(b)).Order(StringComparer.Ordinal))
+            if (bone.Replace("Left", "Right", StringComparison.Ordinal) is var twin && _bones.TryGetValue(twin, out var other))
+                pairs.Add((bone, twin, Vector3.Distance(_bones[bone].Head, other.Head with { X = -other.Head.X })));
+        return pairs.Count < 4 || pairs.Select(p => p.Off).Order().ElementAt(pairs.Count * 2 / 3) > 0.01f * _height ? null : [.. pairs.Where(p => p.Off > 0.025f * _height).OrderByDescending(p => p.Off)];
+    }
+
     private bool Torn(int place) => _at[place].Count > 1 && _at[place].Exists(v => Unlike(_weights[place], Even(_mesh.WeightsOf(v))) > Apart);
     private bool Uneven(int place) => _near[place].Count > 0 && MathF.Abs(Sum(place) - 1f) > 0.02f;
     private float Sum(int place) => _at[place].Select(v => (_mesh.WeightsOf(v) ?? []).Sum(w => w.Weight)).MaxBy(s => MathF.Abs(s - 1f));
