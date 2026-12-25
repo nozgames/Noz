@@ -22,9 +22,9 @@ public static class SsaoDiag
         Diag.AddCommand("ssao",
             "Screen-space ambient occlusion from what moves (Ssao3D): state (on|off), enabled, setting (the player's), available, " +
             "drawn (last frame computed it: there was an occluder), draws (opaque draws drawn again into its depth), occluders (of them), " +
-            "dropped, frames, half (its targets are half the scene's size), size (its targets), renderSize, msaa, characters (an occluder's own body gets it too), debug, radius, strength, bias, thickness, maxDark, samples, " +
+            "dropped, frames, half (its targets are half the scene's size), everywhere (every pixel worked out, to compare; else only round the occluders), share (of the picture worked out in the last frame), size (its targets), renderSize, msaa, characters (an occluder's own body gets it too), debug, radius, strength, bias, thickness, maxDark, samples, " +
             "nearFadeStart, nearFadeEnd, fadeStart, fadeEnd. As a command line, unsaved: ssao [0|1|off|on] | radius|strength|bias|thickness|maxdark|samples <v> | fade <start> <end> | " +
-            "nearfade <start> <end> | half 0|1 | characters 0|1 | debug 0|1|depth | reset.",
+            "nearfade <start> <end> | half 0|1 | everywhere 0|1 | characters 0|1 | debug 0|1|depth | reset.",
             Query);
     }
 
@@ -40,6 +40,8 @@ public static class SsaoDiag
         ["dropped"] = Ssao3D.Dropped,
         ["frames"] = Ssao3D.Draws,
         ["half"] = Ssao3D.HalfSize,
+        ["everywhere"] = Ssao3D.Everywhere,
+        ["share"] = Math.Round(Ssao3D.LastShare, 3),
         ["size"] = new JsonArray(Ssao3D.Size.X, Ssao3D.Size.Y),
         ["renderSize"] = new JsonArray(Graphics.RenderSize.X, Graphics.RenderSize.Y),
         ["msaa"] = Graphics.SceneSampleCount,
@@ -63,7 +65,7 @@ public static class SsaoDiag
         var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (parts.Length == 0 || parts[0] != "ssao")
             return false;
-        const string usage = "usage: ssao [0|1|off|on] | ssao radius|strength|bias|thickness|maxdark|samples <v> | ssao fade <start> <end> | ssao nearfade <start> <end> | ssao half 0|1 | ssao characters 0|1 | ssao debug 0|1|depth | ssao reset  (unsaved)";
+        const string usage = "usage: ssao [0|1|off|on] | ssao radius|strength|bias|thickness|maxdark|samples <v> | ssao fade <start> <end> | ssao nearfade <start> <end> | ssao half 0|1 | ssao everywhere 0|1 | ssao characters 0|1 | ssao debug 0|1|depth | ssao reset  (unsaved)";
         if (parts.Length == 1) _set(!Ssao3D.Enabled);
         else if (parts.Length == 2 && parts[1] is "0" or "off") _set(false);
         else if (parts.Length == 2 && parts[1] is "1" or "on") _set(true);
@@ -77,10 +79,11 @@ public static class SsaoDiag
             Ssao3D.DebugDepth = true;
             Ssao3D.Debug = false;
         }
-        else if (parts.Length == 3 && parts[1] is "debug" or "characters" or "half" && parts[2] is "0" or "1")
+        else if (parts.Length == 3 && parts[1] is "debug" or "characters" or "half" or "everywhere" && parts[2] is "0" or "1")
         {
             if (parts[1] == "debug") { Ssao3D.Debug = parts[2] == "1"; Ssao3D.DebugDepth = false; }
             else if (parts[1] == "half") Ssao3D.HalfSize = parts[2] == "1";
+            else if (parts[1] == "everywhere") Ssao3D.Everywhere = parts[2] == "1";
             else Ssao3D.OccludersReceive = parts[2] == "1";
         }
         else if (parts.Length == 4 && parts[1] is "fade" or "nearfade" && TryFloat(parts[2], out var start) && TryFloat(parts[3], out var end))
@@ -109,7 +112,7 @@ public static class SsaoDiag
         reply = string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"ssao {(Ssao3D.Enabled ? "on" : "off")}: radius {Ssao3D.Radius:0.###} m, strength {Ssao3D.Strength:0.###}, bias {Ssao3D.Bias:0.###}, thickness {Ssao3D.Thickness:0.###} m, " +
             $"maxdark {Ssao3D.MaxDarkening:0.###}, samples {Ssao3D.Samples}, nearfade {Ssao3D.NearFadeStart:0.##}..{Ssao3D.NearFadeEnd:0.##} m, fade {Ssao3D.FadeStart:0.#}..{Ssao3D.FadeEnd:0.#} m, " +
-            $"half {(Ssao3D.HalfSize ? 1 : 0)}, characters {(Ssao3D.OccludersReceive ? 1 : 0)}, debug {(Ssao3D.DebugDepth ? "depth" : Ssao3D.Debug ? "1" : "0")} (client-local, not saved)");
+            $"half {(Ssao3D.HalfSize ? 1 : 0)}, everywhere {(Ssao3D.Everywhere ? 1 : 0)}, characters {(Ssao3D.OccludersReceive ? 1 : 0)}, debug {(Ssao3D.DebugDepth ? "depth" : Ssao3D.Debug ? "1" : "0")} (client-local, not saved)");
         return true;
     }
 

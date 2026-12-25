@@ -14,17 +14,20 @@
 //  (Shapes3D.BindSsao), and Render, after the last of them, records the passes that fill it:
 //
 //      depth     Shapes3D's opaque draws between Begin and Render, depth only, at half the scene's size (HalfSize):
-//                every one into one target (what each pixel shows), those made while Occluding
-//                into a second (the occluders alone)
+//                those made while Occluding into one target, all others into a second. What a pixel shows is
+//                the nearer of the two
 //      ssao3d    each pixel's occlusion by the occluders within Radius in front of its surface
-//                (normals from the first depth, samples from the second: the level's own corners
+//                (normals from what it shows, samples from the occluders alone: the level's own corners
 //                count for nothing); a pixel that is itself an occluder's gets none unless
 //                OccludersReceive; faded in from NearFadeStart..NearFadeEnd metres from the eye
 //                (no dark wedge on a wall at the lens) and out from FadeStart..FadeEnd
 //      blur      ssao_blur3d twice (across, then down): a box four texels wide, weighed by depth,
 //                leaving out the occluders' own pixels
 //
-//  Without an occluder drawn this frame it only clears the texture to white (one cheap pass).
+//  Only the tiles of the picture (TileSize) that an occluder's box, grown by the radius, reaches are worked out,
+//  and in them only what lies as far away as that box: all else is open anyway. Everywhere: every pixel, to compare.
+//
+//  Without an occluder drawn this frame it only clears the texture (one cheap pass).
 //
 //  Frame use (a perspective projection; one view a frame):
 //      Ssao3D.SetSize(Graphics.RenderSize);      // every frame, before Environment3D.Update (env_ssao_on)
@@ -101,9 +104,17 @@ public static class Ssao3D
         FadeEnd = DefaultFadeEnd;
         OccludersReceive = false;
         HalfSize = true;
+        Everywhere = false;
         Debug = false;
         DebugDepth = false;
     }
+
+    // Nothing is left out: every pixel worked out, also where no occluder can reach it, the occluders drawn into
+    // both depths and every blur's taps weighed (comparisons: the picture is the same).
+    public static bool Everywhere { get; set; }
+    public const int TileSize = 32;                 // texels of its targets
+    private const float Farthest = 1e6f;
+    private const int TileMargin = 6;               // texels the blur and the lit shaders look past a pixel, and some
 
     private struct Item
     {
@@ -112,6 +123,7 @@ public static class Ssao3D
         public int IndexCount;
         public int PaletteRow;      // Shapes3D's joint palette row, -1 = a static mesh
         public bool Occluder;
+        public ClipBox Box;         // an occluder's
         public Matrix4x4 Model;
     }
 
@@ -130,7 +142,7 @@ public static class Ssao3D
     [StructLayout(LayoutKind.Sequential)]
     private struct BlurParams
     {
-        public Vector4 Depth;       // xy: as AoParams.Projection.zw; zw: unused
+        public Vector4 Depth;       // xy: as AoParams.Projection.zw; z: 1 = also where nothing is taken (Everywhere)
         public Vector4 Step;        // xy: the direction in texels; zw: the target's size
     }
 
@@ -143,10 +155,15 @@ public static class Ssao3D
     }
 
     private static Shader? _aoShader, _blurShader, _debugShader;
-    private static int _aoDepthSlot = -1, _aoOccSlot = -1, _blurAoSlot = -1, _blurDepthSlot = -1;
+    private static int _aoDepthSlot = -1, _aoOccSlot = -1, _blurAoSlot = -1, _blurDepthSlot = -1, _blurOccSlot = -1;
     private static int _debugAoSlot = -1, _debugDepthSlot = -1, _debugOccSlot = -1;
-    private static RenderTexture? _depth, _occ, _ao, _blur;
+    private static RenderTexture? _depth, _occ, _ao, _blur;     // _depth: what does not occlude
     private static RenderMesh _mesh;
+    private static RenderMesh _tileMesh;                        // the tiles to work out, in rows' runs, as quads
+    private static MeshVertex3D[] _tileVertices = [];
+    private static (float Near, float Far)[] _tiles = [];       // the distances an occluder can reach there; Near over Far: none
+    private static Vector2Int _tileCount;
+    private static int _quads;
     private static Item[] _items = [];
     private static int _count;
     private static int _occluders;
@@ -173,6 +190,7 @@ public static class Ssao3D
     public static bool LastDrawn { get; private set; }
     public static int Dropped { get; private set; }
     public static int Draws { get; private set; }       // frames it computed, since start
+    public static float LastShare { get; private set; } // the share of the picture the last Render worked out
     public static Vector2Int Size => _depth != null ? new Vector2Int(_depth.Width, _depth.Height) : default;
 
     // After the graphics driver is up: the loaded shaders (not owned).
@@ -184,10 +202,11 @@ public static class Ssao3D
         _aoOccSlot = Shapes3D.FindTextureSlot(ao, "occ_depth");
         _blurAoSlot = Shapes3D.FindTextureSlot(blur, "ao_source");
         _blurDepthSlot = Shapes3D.FindTextureSlot(blur, "ao_depth");
+        _blurOccSlot = Shapes3D.FindTextureSlot(blur, "occ_depth");
         _debugAoSlot = Shapes3D.FindTextureSlot(debug, "ao_texture");
         _debugDepthSlot = Shapes3D.FindTextureSlot(debug, "ao_depth");
         _debugOccSlot = Shapes3D.FindTextureSlot(debug, "occ_depth");
-        if (_aoDepthSlot < 0 || _aoOccSlot < 0 || _blurAoSlot < 0 || _blurDepthSlot < 0 || _debugAoSlot < 0 || _debugDepthSlot < 0 || _debugOccSlot < 0)
+        if (_aoDepthSlot < 0 || _aoOccSlot < 0 || _blurAoSlot < 0 || _blurDepthSlot < 0 || _blurOccSlot < 0 || _debugAoSlot < 0 || _debugDepthSlot < 0 || _debugOccSlot < 0)
         {
             Log.Error("Ssao3D: a shader lacks its texture (import again); no SSAO.");
             return;
@@ -224,6 +243,8 @@ public static class Ssao3D
 
     private static void DisposeTargets()
     {
+        if (_tileMesh.Handle != nuint.Zero) Graphics.DestroyMesh(_tileMesh);
+        _tileMesh = default;
         _depth?.Dispose();
         _occ?.Dispose();
         _ao?.Dispose();
@@ -252,6 +273,7 @@ public static class Ssao3D
         _ao = RenderTexture.Create(width, height, 1, format, "Ssao3D");
         _blur = RenderTexture.Create(width, height, 1, format, "Ssao3D blur");
         _sceneSize = size;
+        MakeTiles(width, height);
         return true;
     }
 
@@ -263,12 +285,13 @@ public static class Ssao3D
         LastDraws = 0;
         LastOccluders = 0;
         LastDrawn = false;
+        LastShare = 0f;
         Occluding = false;
         Recording = Active;
     }
 
     // Shapes3D, while Recording: one opaque draw.
-    internal static void Add(in RenderMesh mesh, int firstIndex, int indexCount, in Matrix4x4 model, int paletteRow)
+    internal static void Add(in RenderMesh mesh, int firstIndex, int indexCount, in Matrix4x4 model, int paletteRow, in ClipBox box)
     {
         if (!Recording || indexCount <= 0 || mesh.Handle == nuint.Zero) return;
         if (_count >= MaxDraws)
@@ -276,7 +299,7 @@ public static class Ssao3D
             Dropped++;
             return;
         }
-        _items[_count++] = new Item { Mesh = mesh, FirstIndex = firstIndex, IndexCount = indexCount, PaletteRow = paletteRow, Occluder = Occluding, Model = model };
+        _items[_count++] = new Item { Mesh = mesh, FirstIndex = firstIndex, IndexCount = indexCount, PaletteRow = paletteRow, Occluder = Occluding, Box = box, Model = model };
         if (Occluding) _occluders++;
     }
 
@@ -288,12 +311,12 @@ public static class Ssao3D
     {
         var occluding = Occluding;
         Occluding = false;
-        Add(mesh, 0, indexCount, model, -1);
+        Add(mesh, 0, indexCount, model, -1, ClipBox.Anywhere);
         Occluding = occluding;
     }
 
     // Stops recording without computing (a frame that ends early, the title's level view): the
-    // texture the draws so far bound is cleared to white, so they read no occlusion.
+    // texture the draws so far bound is cleared, so they read no occlusion.
     public static void Clear()
     {
         var recording = Recording;
@@ -305,9 +328,12 @@ public static class Ssao3D
             ClearTarget();
     }
 
+    // Nothing taken, no occluder's own pixel, no depth.
+    private static Color Open => new(1f, 0f, 0f, 1f);
+
     private static void ClearTarget()
     {
-        Graphics.BeginPass(_ao!, Color.White);
+        Graphics.BeginPass(_ao!, Open);
         Graphics.EndPass();
     }
 
@@ -325,7 +351,7 @@ public static class Ssao3D
         _occluders = 0;
         if (!recording || _depth == null || _occ == null || _ao == null || _blur == null || !IsInitialized || Graphics.IsRenderTexturePassActive)
             return false;
-        if (occluders == 0 || count == 0 || projection.M34 == 0f)
+        if (occluders == 0 || count == 0 || projection.M34 == 0f || !MarkTiles(count, projection))
         {
             ClearTarget();
             return false;
@@ -334,14 +360,13 @@ public static class Ssao3D
         _depthTerms = new Vector2(projection.M43, -projection.M33);      // z = x / d + y (HiddenOutline3D.DepthTerms)
         var size = new Vector2(_depth.Width, _depth.Height);
 
-        // Every recorded draw's depth, then the occluders' alone.
-        DepthPass(_depth, viewProjection, count, occludersOnly: false);
-        DepthPass(_occ, viewProjection, count, occludersOnly: true);
+        DepthPass(_depth, viewProjection, count, occluders: false);
+        DepthPass(_occ, viewProjection, count, occluders: true);
         LastDraws = count;
         LastOccluders = occluders;
 
         // The occlusion.
-        Graphics.BeginPass(_ao, Color.White);
+        Graphics.BeginPass(_ao, Open);
         Graphics.GpuMark(_gpuSection);
         using (Graphics.PushState())
         {
@@ -362,7 +387,7 @@ public static class Ssao3D
                 Fade = new Vector4(NearFadeStart, nearEnd, FadeStart, farEnd),
                 Mode = new Vector4(OccludersReceive ? 1f : 0f, 0f, 0f, 0f),
             });
-            FullScreen(0);
+            DrawTiles();
         }
         Graphics.EndPass();
 
@@ -374,7 +399,92 @@ public static class Ssao3D
         return true;
     }
 
-    private static void DepthPass(RenderTexture target, in Matrix4x4 viewProjection, int count, bool occludersOnly)
+    private static void MakeTiles(int width, int height)
+    {
+        _tileCount = new Vector2Int((width + TileSize - 1) / TileSize, (height + TileSize - 1) / TileSize);
+        var count = _tileCount.X * _tileCount.Y;
+        _tiles = new (float, float)[count];
+        _tileVertices = new MeshVertex3D[count * 4];
+        var indices = new uint[count * 6];
+        for (var i = 0; i < count; i++)
+            for (var k = 0; k < 6; k++)
+                indices[i * 6 + k] = (uint)(i * 4 + (k < 3 ? k : k == 3 ? 0 : k - 2));
+        _tileMesh = Graphics.CreateMesh<MeshVertex3D>(count * 4, count * 6, BufferUsage.Dynamic, "Ssao3D tiles", MeshIndexFormat.UInt32);
+        Graphics.UpdateMesh(_tileMesh, _tileVertices, indices);
+    }
+
+    // The tiles an occluder's reach touches, each with the distances from the eye it does so at. False: none.
+    private static bool MarkTiles(int count, in Matrix4x4 projection)
+    {
+        var size = new Vector2(_depth!.Width, _depth.Height);
+        Array.Fill(_tiles, Everywhere ? (0f, Farthest) : (float.PositiveInfinity, float.NegativeInfinity));
+        for (var i = 0; i < count && !Everywhere; i++)
+            if (_items[i].Occluder)
+                Mark(_items[i].Box, projection, size, _tiles, _tileCount);
+
+        _quads = 0;
+        var worked = 0;
+        for (var y = 0; y < _tileCount.Y; y++)
+            for (var x = 0; x < _tileCount.X;)
+            {
+                var first = x;
+                var tile = _tiles[y * _tileCount.X + x];
+                while (x < _tileCount.X && _tiles[y * _tileCount.X + x] == tile) x++;
+                if (tile.Near > tile.Far) continue;
+                worked += x - first;
+                var (x0, x1) = (first * TileSize / size.X * 2f - 1f, x * TileSize / size.X * 2f - 1f);
+                var (y0, y1) = (1f - y * TileSize / size.Y * 2f, 1f - (y + 1) * TileSize / size.Y * 2f);
+                var range = new Vector2(tile.Near, tile.Far);
+                var v = _tileVertices.AsSpan(_quads++ * 4, 4);
+                v[3] = new(new Vector3(x0, y0, 0f), Vector3.UnitZ, default, range, Vector4.One);
+                v[2] = new(new Vector3(x1, y0, 0f), Vector3.UnitZ, default, range, Vector4.One);
+                v[1] = new(new Vector3(x1, y1, 0f), Vector3.UnitZ, default, range, Vector4.One);
+                v[0] = new(new Vector3(x0, y1, 0f), Vector3.UnitZ, default, range, Vector4.One);
+            }
+        LastShare = worked / (float)_tiles.Length;
+        if (_quads == 0) return false;
+        Graphics.UpdateMeshVertices<MeshVertex3D>(_tileMesh, 0, _tileVertices.AsSpan(0, _quads * 4));
+        return true;
+    }
+
+    internal static void Mark(in ClipBox box, in Matrix4x4 projection, Vector2 size, Span<(float Near, float Far)> tiles, Vector2Int count)
+    {
+        var reach = MathF.Max(Radius, 0.01f);
+        var across = reach * (MathF.Abs(projection.M11) + MathF.Abs(projection.M31));
+        var up = reach * (MathF.Abs(projection.M22) + MathF.Abs(projection.M32));
+        // It counts nowhere nearer than the near fade nor past the far one.
+        var near = MathF.Max(box.Min.Z - reach, MathF.Max(NearFadeStart, 0.01f));
+        var far = MathF.Min(box.Max.Z + reach, MathF.Max(FadeEnd, FadeStart + 0.01f));
+        if (!(near < far)) return;
+        var (left, right) = Span(box.Min.X - across, box.Max.X + across, near, far, size.X, count.X);
+        var (top, bottom) = Span(-box.Max.Y - up, -box.Min.Y + up, near, far, size.Y, count.Y);
+        // An occluder's own pixels nearer or further than that still say so to their neighbours' blur.
+        var range = (Near: MathF.Max((box.Min.Z - reach) * 0.99f, 0f), Far: MathF.Min((box.Max.Z + reach) * 1.01f, Farthest));
+        for (var y = top; y <= bottom; y++)
+            for (var x = left; x <= right; x++)
+            {
+                ref var tile = ref tiles[y * count.X + x];
+                tile = (MathF.Min(tile.Near, range.Near), MathF.Max(tile.Far, range.Far));
+            }
+    }
+
+    // The tiles from min to max of clip space between two distances: the last under the first when it is off the screen.
+    private static (int First, int Last) Span(float min, float max, float near, float far, float texels, int tiles)
+    {
+        var from = (MathF.Min(min / near, min / far) * 0.5f + 0.5f) * texels - TileMargin;
+        var to = (MathF.Max(max / near, max / far) * 0.5f + 0.5f) * texels + TileMargin;
+        if (!(from < texels && to >= 0f)) return (0, -1);
+        return ((int)(MathF.Max(from, 0f) / TileSize), Math.Min((int)(MathF.Min(to, texels) / TileSize), tiles - 1));
+    }
+
+    private static void DrawTiles()
+    {
+        Graphics.SetViewProjection(Matrix4x4.Identity);
+        Graphics.SetMesh(_tileMesh);
+        Graphics.DrawElements(_quads * 6, 0, 0);
+    }
+
+    private static void DepthPass(RenderTexture target, in Matrix4x4 viewProjection, int count, bool occluders)
     {
         Graphics.BeginPass(target, Color.Transparent);
         Graphics.GpuMark(_gpuSection);
@@ -382,7 +492,7 @@ public static class Ssao3D
         for (var i = 0; i < count; i++)
         {
             ref readonly var item = ref _items[i];
-            if (occludersOnly && !item.Occluder) continue;
+            if (item.Occluder != occluders && (occluders || !Everywhere)) continue;
             Shapes3D.DrawShadowCaster(new ShadowCaster
             {
                 Mesh = item.Mesh, FirstIndex = item.FirstIndex, IndexCount = item.IndexCount, Model = item.Model, PaletteRow = item.PaletteRow,
@@ -393,7 +503,7 @@ public static class Ssao3D
 
     private static void Blur(RenderTexture from, RenderTexture to, Vector2 direction)
     {
-        Graphics.BeginPass(to, Color.White);
+        Graphics.BeginPass(to, Open);
         Graphics.GpuMark(_gpuSection);
         using (Graphics.PushState())
         {
@@ -404,12 +514,14 @@ public static class Ssao3D
             Graphics.SetTextureFilter(TextureFilter.Point, _blurAoSlot);
             Graphics.SetTexture(_depth!.Handle, _blurDepthSlot);
             Graphics.SetTextureFilter(TextureFilter.Point, _blurDepthSlot);
+            Graphics.SetTexture(_occ!.Handle, _blurOccSlot);
+            Graphics.SetTextureFilter(TextureFilter.Point, _blurOccSlot);
             Graphics.SetDrawParameters(new BlurParams
             {
-                Depth = new Vector4(_depthTerms.X, _depthTerms.Y, 0f, 0f),
+                Depth = new Vector4(_depthTerms.X, _depthTerms.Y, Everywhere ? 1f : 0f, 0f),
                 Step = new Vector4(direction.X, direction.Y, to.Width, to.Height),
             });
-            FullScreen(0);
+            DrawTiles();
         }
         Graphics.EndPass();
     }

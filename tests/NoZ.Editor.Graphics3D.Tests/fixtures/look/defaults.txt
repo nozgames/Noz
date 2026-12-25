@@ -127,6 +127,7 @@ Ssao3D.Bias = 0.15
 Ssao3D.Debug = False
 Ssao3D.DebugDepth = False
 Ssao3D.Enabled = False
+Ssao3D.Everywhere = False
 Ssao3D.FadeEnd = 40
 Ssao3D.FadeStart = 25
 Ssao3D.HalfSize = True

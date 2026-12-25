@@ -21,17 +21,20 @@ struct Globals
 struct VertexInput
 {
     float3 position [[attribute(0)]];
+    float2 uv0 [[attribute(3)]];
 };
 
 struct VertexOutput
 {
     float4 position [[position]];
+    float2 range [[flat]];          // metres from the eye: what lies outside it no occluder reaches
 };
 
 vertex VertexOutput vs_main(VertexInput input [[stage_in]])
 {
     VertexOutput output;
     output.position = float4(input.position.xy, 0.0, 1.0);
+    output.range = input.uv0;
     return output;
 }
 
@@ -50,6 +53,14 @@ static float4 depth_point(constant Globals& G, depth2d<float> depth, int2 pixel)
     int2 size = int2(G.ao_options.zw);
     pixel = clamp(pixel, int2(0, 0), size - 1);
     return point_at(G, depth.read(uint2(pixel)), pixel, size);
+}
+
+// What a pixel shows: the nearer of what occludes and all else.
+static float4 surface_point(constant Globals& G, depth2d<float> ao_depth, depth2d<float> occ_depth, int2 pixel)
+{
+    int2 size = int2(G.ao_options.zw);
+    pixel = clamp(pixel, int2(0, 0), size - 1);
+    return point_at(G, max(ao_depth.read(uint2(pixel)), occ_depth.read(uint2(pixel))), pixel, size);
 }
 
 static float bayer4(uint2 p)
@@ -74,11 +85,13 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
 {
     constant Globals& G = globals;
     int2 pixel = int2(input.position.xy);
-    float4 c = depth_point(G, ao_depth, pixel);
+    float4 c = surface_point(G, ao_depth, occ_depth, pixel);
     if (c.w < 0.5)
         return float4(1.0, 0.0, 0.0, 1.0);
     float3 center = c.xyz;
     float d = -center.z;
+    if (d < input.range.x || d > input.range.y)
+        return float4(1.0, 0.0, 0.0, 1.0);
 
     // The pixel shows an occluder (its own depth is the occluders' here): none unless asked.
     float4 own = depth_point(G, occ_depth, pixel);
@@ -89,8 +102,8 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
     if (fade <= 0.0)
         return float4(1.0, 0.0, 0.0, 1.0);
 
-    float3 dx = nearer(center, depth_point(G, ao_depth, pixel - int2(1, 0)).xyz, depth_point(G, ao_depth, pixel + int2(1, 0)).xyz);
-    float3 dy = nearer(center, depth_point(G, ao_depth, pixel - int2(0, 1)).xyz, depth_point(G, ao_depth, pixel + int2(0, 1)).xyz);
+    float3 dx = nearer(center, surface_point(G, ao_depth, occ_depth, pixel - int2(1, 0)).xyz, surface_point(G, ao_depth, occ_depth, pixel + int2(1, 0)).xyz);
+    float3 dy = nearer(center, surface_point(G, ao_depth, occ_depth, pixel - int2(0, 1)).xyz, surface_point(G, ao_depth, occ_depth, pixel + int2(0, 1)).xyz);
     float3 normal = normalize(cross(dx, dy));
     if (dot(normal, -center) < 0.0)
         normal = -normal;

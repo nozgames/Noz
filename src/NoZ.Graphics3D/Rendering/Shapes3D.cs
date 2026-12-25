@@ -952,7 +952,7 @@ public static unsafe class Shapes3D
             Mesh(mesh, null, model);
             return;
         }
-        if (!DrawMesh(mesh.RenderMesh, mesh.Indices.Length, model, Middle(mesh, model)))
+        if (!DrawMesh(mesh.RenderMesh, mesh.Indices.Length, model, Middle(mesh, model), boundsMin: mesh.BoundsMin, boundsMax: mesh.BoundsMax))
             return;
         RecordCaster(mesh.RenderMesh, 0, mesh.Indices.Length, model, -1, mesh.BoundsMin, mesh.BoundsMax, 1f);
         RecordHidden(mesh.RenderMesh, 0, mesh.Indices.Length, model, mesh.BoundsMin, mesh.BoundsMax);
@@ -1041,7 +1041,7 @@ public static unsafe class Shapes3D
         p.ProbeYp = new Vector4(LevelGloss.LampLight, 0f);
     }
 
-    private static bool DrawMesh(in RenderMesh mesh, int indexCount, in Matrix4x4 model, in Vector3 middle, int firstIndex = 0, Level3D? level = null)
+    private static bool DrawMesh(in RenderMesh mesh, int indexCount, in Matrix4x4 model, in Vector3 middle, int firstIndex = 0, Level3D? level = null, Vector3 boundsMin = default, Vector3 boundsMax = default)
     {
         if (!Drawing || _shader == null || mesh.Handle == nuint.Zero || indexCount == 0)
             return false;
@@ -1090,13 +1090,13 @@ public static unsafe class Shapes3D
                 for (var i = 0; NextInView(level.DrawRuns, ref i, out var first, out var count);)
                 {
                     Graphics.DrawElements(count, first);
-                    if (Ssao3D.Recording) Ssao3D.Add(mesh, first, count, model, -1);
+                    if (Ssao3D.Recording) Ssao3D.Add(mesh, first, count, model, -1, ClipBox.Anywhere);
                     LastLevelTriangles += count / 3;
                 }
             }
         }
         if (Glow3D.Recording) Glow3D.Add(mesh, firstIndex, indexCount, model);
-        if (Ssao3D.Recording && level == null) Ssao3D.Add(mesh, firstIndex, indexCount, model, -1);
+        if (Ssao3D.Recording && level == null) Ssao3D.Add(mesh, firstIndex, indexCount, model, -1, Ssao3D.Occluding && boundsMin != boundsMax ? ClipBox.Of(boundsMin, boundsMax, model * _viewProjection) : ClipBox.Anywhere);
         if (Ids3D.Recording) Ids3D.Add(mesh, firstIndex, indexCount, model, -1);
         if (SunShafts3D.Recording) SunShafts3D.Add(mesh, firstIndex, indexCount, model, -1);
         return true;
@@ -1121,7 +1121,7 @@ public static unsafe class Shapes3D
         indexCount = Math.Clamp(indexCount, 0, mesh.Indices.Length - firstIndex);
         if (texture == null || _texturedShader == null)
         {
-            if (DrawMesh(mesh.RenderMesh, indexCount, model, Middle(mesh, model), firstIndex))
+            if (DrawMesh(mesh.RenderMesh, indexCount, model, Middle(mesh, model), firstIndex, null, mesh.BoundsMin, mesh.BoundsMax))
             {
                 RecordCaster(mesh.RenderMesh, firstIndex, indexCount, model, -1, mesh.BoundsMin, mesh.BoundsMax, 1f);
                 RecordHidden(mesh.RenderMesh, firstIndex, indexCount, model, mesh.BoundsMin, mesh.BoundsMax);
@@ -1162,7 +1162,7 @@ public static unsafe class Shapes3D
             Graphics.SetMesh(mesh.RenderMesh);
             Graphics.DrawElements(indexCount, firstIndex);
             if (Glow3D.Recording) Glow3D.Add(mesh.RenderMesh, firstIndex, indexCount, model, ((ITexture)texture).Handle, texture.Filter, shift: shift, glow: glow);
-            if (Ssao3D.Recording) Ssao3D.Add(mesh.RenderMesh, firstIndex, indexCount, model, -1);
+            if (Ssao3D.Recording) Ssao3D.Add(mesh.RenderMesh, firstIndex, indexCount, model, -1, Ssao3D.Occluding && mesh.BoundsMin != mesh.BoundsMax ? ClipBox.Of(mesh.BoundsMin, mesh.BoundsMax, model * _viewProjection) : ClipBox.Anywhere);
             if (Ids3D.Recording) Ids3D.Add(mesh.RenderMesh, firstIndex, indexCount, model, -1);
             if (SunShafts3D.Recording) SunShafts3D.Add(mesh.RenderMesh, firstIndex, indexCount, model, -1);
             RecordHidden(mesh.RenderMesh, firstIndex, indexCount, model, mesh.BoundsMin, mesh.BoundsMax);
@@ -1245,7 +1245,7 @@ public static unsafe class Shapes3D
             Graphics.SetMesh(mesh.RenderMesh);
             Graphics.DrawElements(indexCount);
             if (Glow3D.Recording) Glow3D.AddSkinned(mesh.RenderMesh, indexCount, model, row);
-            if (Ssao3D.Recording) Ssao3D.Add(mesh.RenderMesh, 0, indexCount, model, row);
+            if (Ssao3D.Recording) Ssao3D.Add(mesh.RenderMesh, 0, indexCount, model, row, Ssao3D.Occluding ? ClipBox.Of(mesh, skin, model * _viewProjection) : ClipBox.Anywhere);
             if (Ids3D.Recording) Ids3D.Add(mesh.RenderMesh, 0, indexCount, model, row);
             if (SunShafts3D.Recording) SunShafts3D.Add(mesh.RenderMesh, 0, indexCount, model, row);
             if (HiddenOutline3D.Recording)
@@ -1320,7 +1320,7 @@ public static unsafe class Shapes3D
         if (HiddenOutline3D.Recording && _blend == BlendMode.None && !_strips)
             RecordHiddenShapes(_batchFirstIndex, count);
         if (Ssao3D.Recording && _blend == BlendMode.None && !_strips)
-            Ssao3D.Add(_mesh, _batchFirstIndex, count, Matrix4x4.Identity, -1);
+            Ssao3D.Add(_mesh, _batchFirstIndex, count, Matrix4x4.Identity, -1, Ssao3D.Occluding ? BoxOfShapes(_batchFirstIndex, count) : ClipBox.Anywhere);
         if (Ids3D.Recording && _blend == BlendMode.None && !_strips)
             Ids3D.Add(_mesh, _batchFirstIndex, count, Matrix4x4.Identity, -1);
         if (SunShafts3D.Recording && _blend == BlendMode.None && !_strips)
@@ -1329,6 +1329,19 @@ public static unsafe class Shapes3D
             Glow3D.Add(_mesh, _batchFirstIndex, count, Matrix4x4.Identity, adds: _blend == BlendMode.Additive);
 
         _batchFirstIndex = _indexCount;
+    }
+
+    private static ClipBox BoxOfShapes(int firstIndex, int count)
+    {
+        var min = new Vector3(float.MaxValue);
+        var max = new Vector3(float.MinValue);
+        for (var i = firstIndex; i < firstIndex + count; i++)
+        {
+            var p = _vertices[_indices[i]].Position;
+            min = Vector3.Min(min, p);
+            max = Vector3.Max(max, p);
+        }
+        return ClipBox.Of(min, max, _viewProjection);
     }
 
     // The middle of shapes about to be flushed (the mean of up to 64 of their corners).

@@ -4,12 +4,14 @@
 //  Ssao3D's occlusion (Ssao3D.cs): how much of each pixel's open half-space within a radius is
 //  taken by an occluder, a thing that moves (a character, a corpse, a keg) and is not in the
 //  level's own baked occlusion. Two depths of the frame's opaque draws, drawn again at half the scene's
-//  size (Ssao3D.HalfSize; or at its own): ao_depth every one (the surface each pixel shows, its position and normal), occ_depth
-//  the occluders alone. The samples read occ_depth only, so the level never occludes itself: a
+//  size (Ssao3D.HalfSize; or at its own): occ_depth the occluders, ao_depth all else. The nearer of the two is the
+//  surface a pixel shows (its position and normal). The samples read occ_depth only, so the level never occludes itself: a
 //  wall's corner or a step's edge stays as the level has it, and only the floor and the walls
 //  round a foot, a body or a keg's base darken.
 //
-//  Normals come from ao_depth (the nearer side of each pixel, so a silhouette doesn't bend them);
+//  Drawn only over the tiles an occluder reaches, with the distances it does so at (Ssao3D.MarkTiles).
+//
+//  Normals come from the surface (the nearer side of each pixel, so a silhouette doesn't bend them);
 //  eight directions turned per pixel (a 4x4 Bayer pattern, which the blur after it takes out),
 //  each the highest rise along it; a sample farther than the radius counts for nothing. A pixel
 //  that is itself an occluder's (its depth the same in both) gets none unless ao_mode.x (the
@@ -49,12 +51,14 @@ struct VertexInput
 struct VertexOutput
 {
     float4 position : SV_Position;
+    nointerpolation float2 range : TEXCOORD0;       // metres from the eye: what lies outside it no occluder reaches
 };
 
 VertexOutput vs_main(VertexInput input)
 {
     VertexOutput output;
     output.position = float4(input.position.xy, 0.0, 1.0);
+    output.range = input.uv0;
     return output;
 }
 
@@ -72,7 +76,7 @@ float4 surface_at(int2 pixel)
 {
     int2 size = int2(ao_options.zw);
     pixel = clamp(pixel, int2(0, 0), size - 1);
-    return point_at(ao_depth().Load(int3(pixel, 0)), pixel, size);
+    return point_at(max(ao_depth().Load(int3(pixel, 0)), occ_depth().Load(int3(pixel, 0))), pixel, size);
 }
 
 float4 occluder_at(int2 pixel)
@@ -106,6 +110,8 @@ float4 fs_main(VertexOutput input) : SV_Target
         return float4(1.0, 0.0, 0.0, 1.0);
     float3 center = c.xyz;
     float d = -center.z;
+    if (d < input.range.x || d > input.range.y)
+        return float4(1.0, 0.0, 0.0, 1.0);
 
     // The pixel shows an occluder (its own depth is the occluders' here): none unless asked.
     float4 own = occluder_at(pixel);

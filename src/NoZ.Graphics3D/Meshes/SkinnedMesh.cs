@@ -154,6 +154,11 @@ public sealed partial class SkinnedMesh : Asset
     // own props' bones come after its parent's joints and no vertex names them, so a kit with a
     // prop draws with the palette its body was posed into (Shapes3D.SkinnedMesh).
     public int SkinJointCount { get; private set; }
+    // Per joint of the surface (SkinJointCount) the box round the vertices that follow it, at rest: posed, the
+    // surface lies in the box round all of these, each carried by its joint. Extents under 0: none follows it.
+    internal (Vector3 Center, Vector3 Extents)[] JointBoxes { get; private set; } = [];
+    // Every vertex' weights sum to 1; otherwise a posed one may lie nearer to the model's origin.
+    internal bool WholeWeights { get; private set; }
     public RenderMesh RenderMesh => _renderMesh;
 
     public SkinnedMesh() : base(Type)
@@ -368,6 +373,7 @@ public sealed partial class SkinnedMesh : Asset
         foreach (ref readonly var v in vertices.AsSpan())
             skinJoints = Math.Max(skinJoints, Math.Max(Math.Max(v.Joint0, v.Joint1), Math.Max(v.Joint2, v.Joint3)) + 1);
         SkinJointCount = skinJoints;
+        (JointBoxes, WholeWeights) = MakeJointBoxes(vertices, skinJoints);
         Indices = indices;
         Clips = clips;
         Ragdoll = ragdoll;
@@ -375,6 +381,33 @@ public sealed partial class SkinnedMesh : Asset
         Props = props;
         Cameras = cameras;
         Effects = effects;
+    }
+
+    internal static ((Vector3 Center, Vector3 Extents)[] Boxes, bool Whole) MakeJointBoxes(ReadOnlySpan<SkinnedVertex3D> vertices, int joints)
+    {
+        var min = new Vector3[joints];
+        var max = new Vector3[joints];
+        Array.Fill(min, new Vector3(float.MaxValue));
+        Array.Fill(max, new Vector3(float.MinValue));
+        var whole = true;
+        foreach (ref readonly var v in vertices)
+        {
+            var sum = 0f;
+            for (var i = 0; i < 4; i++)
+            {
+                var weight = v.Weights[i];
+                sum += weight;
+                if (weight <= 0f) continue;
+                var joint = v.GetJoint(i);
+                min[joint] = Vector3.Min(min[joint], v.Position);
+                max[joint] = Vector3.Max(max[joint], v.Position);
+            }
+            whole &= MathF.Abs(sum - 1f) < 0.002f;
+        }
+        var boxes = new (Vector3, Vector3)[joints];
+        for (var j = 0; j < joints; j++)
+            boxes[j] = min[j].X > max[j].X ? (default, new Vector3(-1f)) : ((min[j] + max[j]) * 0.5f, (max[j] - min[j]) * 0.5f);
+        return (boxes, whole);
     }
 
     // Puts the triangles that follow nothing but these joints first and says how many indices they are, to draw that

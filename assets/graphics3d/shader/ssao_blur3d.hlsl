@@ -14,13 +14,14 @@
 NOZ_UNIFORM(globals, 0)
 NOZ_TEXTURE2D(ao_source, 1)
 NOZ_TEXTURE_DEPTH(ao_depth, 2)
+NOZ_TEXTURE_DEPTH(occ_depth, 3)
 
 cbuffer globals : register(b0)
 {
     float4x4 projection;
     float time;
     float3 globals_pad;
-    float4 blur_depth;      // byte 80: xy: z_w = x / (z - y); zw: unused (radius, P11)
+    float4 blur_depth;      // byte 80: xy: z_w = x / (z - y); z: 1 = every pixel weighs its taps (Ssao3D.Everywhere)
     float4 blur_step;       // xy: the direction (texels), zw: the size
 };
 
@@ -47,10 +48,16 @@ VertexOutput vs_main(VertexInput input)
     return output;
 }
 
-float distance_at(int2 pixel)
+// What the pixel shows: the nearer of what occludes and all else.
+float depth_at(int2 pixel)
 {
     pixel = clamp(pixel, int2(0, 0), int2(blur_step.zw) - 1);
-    float z = ao_depth().Load(int3(pixel, 0));
+    return max(ao_depth().Load(int3(pixel, 0)), occ_depth().Load(int3(pixel, 0)));
+}
+
+float distance_at(int2 pixel)
+{
+    float z = depth_at(pixel);
     if (z <= 0.000001)
         return -1.0;
     return blur_depth.x / max(z - blur_depth.y, 1.0e-7);
@@ -60,7 +67,7 @@ float4 fs_main(VertexOutput input) : SV_Target
 {
     int2 pixel = int2(input.position.xy);
     float2 center = ao_source().Load(int3(pixel, 0)).rg;
-    float z = ao_depth().Load(int3(pixel, 0));
+    float z = depth_at(pixel);
     if (center.y > 0.5)
         return float4(1.0, 1.0, z, 1.0);
     float d = distance_at(pixel);
@@ -68,6 +75,10 @@ float4 fs_main(VertexOutput input) : SV_Target
         return float4(1.0, 0.0, 0.0, 1.0);
 
     int2 dir = int2(blur_step.xy);
+    // Nothing taken here nor near by: open, whatever the taps would weigh.
+    if (blur_depth.z < 0.5 && min(center.x, min(min(ao_source().Load(int3(clamp(pixel - dir, int2(0, 0), int2(blur_step.zw) - 1), 0)).r, ao_source().Load(int3(clamp(pixel + dir, int2(0, 0), int2(blur_step.zw) - 1), 0)).r), min(ao_source().Load(int3(clamp(pixel - dir * 2, int2(0, 0), int2(blur_step.zw) - 1), 0)).r, ao_source().Load(int3(clamp(pixel + dir * 2, int2(0, 0), int2(blur_step.zw) - 1), 0)).r))) >= 1.0)
+        return float4(1.0, 0.0, z, 1.0);
+
     // The slope along the direction, a texel at a time, from the nearer side.
     float back = distance_at(pixel - dir);
     float ahead = distance_at(pixel + dir);
