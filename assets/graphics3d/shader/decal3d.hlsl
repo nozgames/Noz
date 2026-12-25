@@ -41,8 +41,10 @@ NOZ_TEXTURE2D(light_data, 7)
 NOZ_TEXTURE_DEPTH(shadow_map, 8)
 NOZ_SAMPLER(shadow_sampler, 9)
 NOZ_TEXTURE_DEPTH(shadow_base, 11)
+NOZ_TEXTURE2D(shadow_blocks, 12)
 
 #define LIGHTING3D_SHADOWS
+#define LIGHTING3D_SHADOW_BLOCKS
 
 #include "../../engine/shader/lighting3d.hlsli"
 

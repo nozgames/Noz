@@ -7,6 +7,7 @@
 //  space (MeshVertex3D). Vector shapes, lighting, fog, grade and soft particles as there.
 
 #define LIGHTING3D_SHADOWS
+#define LIGHTING3D_SHADOW_BLOCKS
 #include "../../engine/shader/lighting3d.metali"
 
 struct Globals
@@ -158,7 +159,8 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
                         texture2d<float> light_data [[texture(7)]],
                         depth2d<float> shadow_map [[texture(8)]],
                         sampler shadow_sampler [[sampler(9)]],
-                        depth2d<float> shadow_base [[texture(11)]])
+                        depth2d<float> shadow_base [[texture(11)]],
+                        texture2d<float> shadow_blocks [[texture(12)]])
 {
     constant Globals& G = globals;
     constant Environment& E = environment;
@@ -191,7 +193,7 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
         {
             // A level with baked light: what the probes say of this place, and the sun only where it comes.
             float3 shade = baked_cube(n, G.vfx_probe_xp, G.vfx_probe_xn, G.vfx_probe_yp, G.vfx_probe_yn, G.vfx_probe_zp, G.vfx_probe_zn);
-            lit = env_surface_ao(E, rgb, n, env_sun_shadow(E, shadow_map, shadow_base, shadow_sampler, input.world, n), float2(1.0, 1.0), 0.0, shade);
+            lit = env_surface_ao(E, rgb, n, env_sun_shadow(E, shadow_map, shadow_base, shadow_blocks, shadow_sampler, input.world, n), float2(1.0, 1.0), 0.0, shade);
             lamps = G.vfx_probe_lamps;
         }
         else if (env_active(E))

@@ -17,7 +17,7 @@ namespace NoZ.Art;
 
 public sealed class Host : IApplication, IDisposable
 {
-    private static readonly string[] Shaders = ["text", "ui", "lit3d", "lit3d_textured", "lit3d_skinned", "vfx3d", Glow3D.ShaderName, Glow3D.BlurShaderName];
+    private static readonly string[] Shaders = ["text", "ui", "lit3d", "lit3d_textured", "lit3d_skinned", "vfx3d", Shadows3D.BlocksShaderName, Glow3D.ShaderName, Glow3D.BlurShaderName];
 
     private readonly Game _game;
     private readonly Dictionary<string, (Texture Texture, DateTime Time)> _textures = new(StringComparer.Ordinal);
@@ -53,9 +53,10 @@ public sealed class Host : IApplication, IDisposable
 
     void IApplication.LoadAssets()
     {
-        // The engine's own text and UI ask the registry for theirs.
+        // The engine's own text, UI and shadows ask the registry for theirs.
         Asset.Load(AssetType.Shader, "text", libraryPath: _game.Work);
         Asset.Load(AssetType.Shader, "ui", libraryPath: _game.Work);
+        Asset.Load(AssetType.Shader, Shadows3D.BlocksShaderName, libraryPath: _game.Work);
         Shapes3D.Init(Shader("lit3d"), Shader("lit3d_textured"), skinnedShader: Shader("lit3d_skinned"));
         Vfx = Shader("vfx3d");
         Glow3D.Init(Shader(Glow3D.ShaderName), Shader(Glow3D.BlurShaderName));

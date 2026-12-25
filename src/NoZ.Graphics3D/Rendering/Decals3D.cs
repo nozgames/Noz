@@ -124,7 +124,7 @@ public static unsafe class Decals3D
     private static RenderMesh _cube;
     private static int _depthSlot = -1;
     private static int _lightSlot = -1;
-    private static int _shadowSlot = -1, _baseShadowSlot = -1;
+    private static Shapes3D.ShadowSlots _shadowSlots = Shapes3D.ShadowSlots.None;
 
     // Decals drawn by the last Draw, and how many Begin refused since (the pool was full).
     public static int LastDrawn { get; private set; }
@@ -149,8 +149,7 @@ public static unsafe class Decals3D
         _depthCopy = Graphics.Driver.PassDepthCopyTexture != nuint.Zero;
         _depthSlot = Shapes3D.FindTextureSlot(shader, "scene_depth");
         _lightSlot = Shapes3D.FindTextureSlot(shader, "light_data");
-        _shadowSlot = Shapes3D.FindTextureSlot(shader, "shadow_map");
-        _baseShadowSlot = Shapes3D.FindTextureSlot(shader, "shadow_base");
+        _shadowSlots = new Shapes3D.ShadowSlots(shader);
 
         // The unit cube [-1, 1]^3, four vertices per face with the face's outward normal (the
         // vertex stage drops the faces turned to the camera).
@@ -336,7 +335,7 @@ public static unsafe class Decals3D
                 Graphics.SetTexture(lights != nuint.Zero ? lights : ((ITexture)Graphics.WhiteTexture).Handle, _lightSlot);
                 Graphics.SetTextureFilter(TextureFilter.Point, _lightSlot);
             }
-            Shapes3D.BindShadows(_shadowSlot, _baseShadowSlot);
+            Shapes3D.BindShadows(_shadowSlots);
             Graphics.SetViewProjection(viewProjection);
             Graphics.SetMesh(_cube);
             for (var i = 0; i < count; i++)

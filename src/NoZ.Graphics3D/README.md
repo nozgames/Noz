@@ -494,9 +494,20 @@ server.
   blend over their overlap and shadows fade out near the distance. Only the sun term is
   shadowed (ambient and point lights are not). Environment fields `ShadowStrength` (0 = no
   pass, no lookups), `ShadowDistance`, `ShadowSoftness`, `ShadowBias`, `ShadowNormalBias`.
-  Toggles `Enabled`, `Debug` (drops the ambient). 512 casters a frame. Level files store the
+  Toggles `Enabled`, `Debug` (drops the ambient), `Blocks` (below). 512 casters a frame. Level files store the
   fields since `Level3D` version 3 (older ones get the defaults) and the shadow chunks since
   version 4 (older ones cast everything as one chunk).
+
+  **The way round the filter** (`Shadows3D.Blocks.cs`, shader `shadow_blocks3d`). Nearly every lit pixel is
+  wholly lit or wholly in shadow, and the filter only knew after its 16 gathers. A texture of an eighth of the
+  map's size (RGBA32F) holds for each block of texels a plane its depths lie along and how far from it they are at
+  most; one read against the receiver's plane then says lit, dark or "filter". A plane and not the least and the
+  greatest depth, because open ground is a slope seen from the sun. The test only answers where the filter would
+  answer the same, so no pixel changes (`LightTests` compares). Two small passes make it. The fixed map's part is made when the map is; each
+  frame it is copied, and what lies near something that moves narrowed by that. The cascades' are made every frame.
+  A shader of the game's own takes part with `#define LIGHTING3D_SHADOW_BLOCKS` beside `LIGHTING3D_SHADOWS` and
+  `NOZ_TEXTURE2D(shadow_blocks, ...)`, in the `.metal` twin the texture after `shadow_base` in the call of
+  `env_sun_shadow`; `Shapes3D.BindScene` binds it. Without them it filters every pixel, as before.
 
   **Quality** (`Shadows3D.Quality`, a `ShadowQuality`: the player's setting; taken at the next
   `Prepare`, which remakes the map when its size changes, so a change allocates once):

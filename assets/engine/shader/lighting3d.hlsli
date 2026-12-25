@@ -20,6 +20,10 @@
 //      NOZ_TEXTURE_DEPTH(shadow_map, 8)
 //      NOZ_SAMPLER(shadow_sampler, 9)
 //      #define LIGHTING3D_SHADOWS
+//  and, to know from one read where all is lit or all is dark (Shadows3D.Blocks.cs; without it
+//  the same picture, slower),
+//      #define LIGHTING3D_SHADOW_BLOCKS
+//      NOZ_TEXTURE2D(shadow_blocks, <a free one>)
 //  and multiplies the sun term by env_sun_shadow(world_position, n) (in uniform control flow:
 //  it takes screen derivatives); Shapes3D
 //  binds the shadow map to shadow_map's slot. Only the sun is shadowed: ambient (the level's
@@ -78,7 +82,7 @@ cbuffer environment : register(b2)
     float4 env_cloud_color;     // rgb: sunlit clouds; w: coverage
     float4 env_cloud_shade;     // rgb: shaded clouds; w: scale
     float4x4 env_shadow_matrix[4];  // world -> each cascade's light clip (Shadows3D)
-    float4 env_shadow;          // x: strength (0 = no shadows), y: distance (view depth, m), z: cascade blend band, w: cascade resolution
+    float4 env_shadow;          // x: strength (0 = no shadows), y: distance (view depth, m), z: cascade blend band, w: 1 = shadow_blocks is this frame's
     float4 env_shadow_splits;   // far view depth of cascades 0..3
     float4 env_shadow_cascade[4];   // x: texel (m), y: depth range (m), z: normal offset (m), w: depth bias (depth units)
     float4 env_shadow_filter;   // x: smallest penumbra (m), y: largest (m), z: penumbra per meter of blocker distance, w: 1 / atlas width
@@ -321,6 +325,26 @@ float shadow_cascade(uint c, float3 world_position, float3 n, float ndl, float3 
     float2 off = base - tc;                     // offset of cell 0's center from the pixel (texels)
     float2 origin = tile.xy + base + 1.0;
     float2 atlas = float2(env_shadow_filter.w, tile.w);
+
+#ifdef LIGHTING3D_SHADOW_BLOCKS
+    // Wholly lit or wholly in shadow, told by what the map holds round this block (Shadows3D.Blocks.cs): a plane its
+    // depths lie near, and how far from it at most. That plane against the receiver's: the difference is a plane too, so
+    // its least and its greatest over the block are at corners. The filter below would say the same; this leaves its
+    // gathers. The margin is for rounding: a tenth of a millimetre and less.
+    int2 first_texel = int2(tile.xy + base);
+    int2 block = first_texel >> 3;
+    if (env_shadow.w > 0.5 && all(first_texel >= 0) && all(block < (int2(round(1.0 / atlas)) >> 3)))
+    {
+        float4 held = shadow_blocks().Load(int3(block, 0));
+        float2 rise = (slope - held.xy) * 7.0;
+        float first = z0 + dot(slope, off) - dot(held.xy, float2(first_texel - block * 8));     // at the block's first texel
+        if (first + max(rise.x, 0.0) + max(rise.y, 0.0) < held.z - 1.0e-6)
+            return 1.0;
+        if (first + min(rise.x, 0.0) + min(rise.y, 0.0) > held.w + 1.0e-6)
+            return 0.0;
+    }
+#endif
+
     Texture2D<float> map = shadow_map();
     Texture2D<float> base_map = shadow_base();
     SamplerState point_sampler = shadow_sampler();

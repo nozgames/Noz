@@ -23,7 +23,7 @@ public static unsafe partial class Graphics
     private const int MaxStateStack = 16;
     private const int MaxVertices = 65536;
     private const int MaxIndices = 196608;
-    private const int MaxTextures = 8;
+    private const int MaxTextures = 10;
     private const int IndexShift = 0;   // bits 0-15 (16 bits)
     private const int OrderShift = 16;  // bits 16-31 (16 bits)
     private const int GroupShift = 32;  // bits 32-47 (16 bits)

@@ -106,3 +106,8 @@ public sealed class PictureFactAttribute : FactAttribute
 {
     public PictureFactAttribute() { if (!TestGame.HasGpu) Skip = "pictures need a GPU"; }
 }
+
+public sealed class PictureTheoryAttribute : TheoryAttribute
+{
+    public PictureTheoryAttribute() { if (!TestGame.HasGpu) Skip = "pictures need a GPU"; }
+}

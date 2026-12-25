@@ -4,6 +4,7 @@
 //  The light a mesh is seen in: a level's own, at a spot of it, with what stands there.
 //
 
+using NoZ;
 using NoZ.Art;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
@@ -14,7 +15,7 @@ namespace ArtTool.Tests;
 public sealed class LightTests(TestGame game) : IClassFixture<TestGame>
 {
     // The sun from +X, half high; a wall of boxes on that side of `behind`, a lamp by `lamp`.
-    private static string Yard(float sun = 1f, float ambient = 0.2f) => FormattableString.Invariant($$"""
+    internal static string Yard(float sun = 1f, float ambient = 0.2f, float wall = 6f) => FormattableString.Invariant($$"""
         version 1
         environment {
             sun_direction -1 -1 0
@@ -26,7 +27,7 @@ public sealed class LightTests(TestGame game) : IClassFixture<TestGame>
             shadows 1
         }
         group things {
-            mesh wall asset=box { position 23 0 0; scale 1 6 12 }
+            mesh wall asset=box { position 23 0 0; scale 1 {{wall}} 12 }
             light glow { position 40 1 3; color 1 1 1; radius 8; intensity 3 }
         }
         group markers {
@@ -68,6 +69,56 @@ public sealed class LightTests(TestGame game) : IClassFixture<TestGame>
         // Over the camera's shoulder, whatever the view: both sides alike but for their colour.
         Assert.Contains("not the game's light", game.Call("look", "box", "light=plain").Text);
         Assert.Contains("no marker `nowhere`", game.Call("look", "box", "light=yard@nowhere").Text);
+    }
+
+    // A floor with posts, a rail and a slope over it, to lie half in the wall's shadow and throw its own.
+    internal static string Posts()
+    {
+        var (vertices, faces, count) = (new System.Text.StringBuilder(), new System.Text.StringBuilder(), 0);
+        void Block(float x0, float x1, float y0, float y1, float z0, float z1, float lift = 0f)
+        {
+            foreach (var z in new[] { z1, z0 })
+                foreach (var (x, y) in new[] { (x0, y0), (x1, y0 + lift), (x1, y1 + lift), (x0, y1) }) vertices.Append(FormattableString.Invariant($"    v {x} {y} {z}\n"));
+            foreach (var side in new int[][] { [0, 1, 2, 3], [7, 6, 5, 4], [4, 5, 1, 0], [3, 2, 6, 7], [1, 5, 6, 2], [4, 0, 3, 7] })
+                faces.Append($"    f {string.Join(' ', side.Select(v => v + count))} gradient=green\n");
+            count += 8;
+        }
+        Block(-6, 6, -0.2f, 0, -6, 6);
+        for (var i = 0; i < 12; i++) Block(-5 + i * 0.9f, -4.98f + i * 0.92f, 0, 0.3f + i * 0.2f, -4 + i * 0.6f, -3.9f + i * 0.6f);
+        Block(-5, 5, 1.2f, 1.23f, 2, 2.02f);
+        Block(-3, 1, 0.1f, 0.2f, -5, -2, 1.5f);
+        return $"version 1\npalette paint\nvertices {{\n{vertices}}}\nfaces part=body {{\n{faces}}}\n";
+    }
+
+    // Shadows3D.Blocks only leaves work out: with it and without, every pixel is the same, in the fixed map
+    // with something that moves over it and in the cascades.
+    [PictureTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_way_round_the_shadow_filter_changes_no_pixel(bool fixedMap)
+    {
+        game.Write("assets/posts.mesh", Posts());
+        game.Write("assets/shade.level", Yard());
+        try
+        {
+            Shadows3D.StaticEnabled = fixedMap;
+            foreach (var spot in new[] { "spawn_open", "behind", "17,0,4" })
+                foreach (var view in new[] { "top", "front", "front34" })
+                {
+                    Shadows3D.Blocks = true;
+                    using var with = game.Picture("look", "posts", "size=700", $"view={view}", $"light=shade@{spot}");
+                    Assert.True(Shadows3D.BlocksActive);
+                    Assert.Equal(fixedMap, Shadows3D.StaticActive);
+                    Shadows3D.Blocks = false;
+                    using var without = game.Picture("look", "posts", "size=700", $"view={view}", $"light=shade@{spot}");
+                    Assert.False(Shadows3D.BlocksActive);
+                    var different = 0;
+                    for (var y = 0; y < with.Height; y++)
+                        for (var x = 0; x < with.Width; x++) if (with[x, y] != without[x, y]) different++;
+                    Assert.True(different == 0, $"{spot}, {view}: {different} pixels differ");
+                }
+        }
+        finally { Shadows3D.Blocks = Shadows3D.StaticEnabled = true; }
     }
 
     [PictureFact]

@@ -6,6 +6,7 @@
 //  (Graphics.CopyPassDepth). Reading depth outside the texture gives 0 here, as HLSL's Load.
 
 #define LIGHTING3D_SHADOWS
+#define LIGHTING3D_SHADOW_BLOCKS
 #include "../../engine/shader/lighting3d.metali"
 
 #define DECAL_MAX_LAYERS 6
@@ -457,10 +458,10 @@ static float3 decal_finish(constant Environment& E, float3 rgb, float fog, float
 // Paint on the surface (blood, a scorch, a bullet hole) is as dark as the surface is: its light over
 // that of an open sunlit floor, which the colours are picked on.
 static float3 painted_light(constant Globals& G, constant Environment& E, texture2d<float> light_data,
-                            depth2d<float> shadow_map, depth2d<float> shadow_base, sampler shadow_sampler, float3 p, float3 n)
+                            depth2d<float> shadow_map, depth2d<float> shadow_base, texture2d<float> shadow_blocks, sampler shadow_sampler, float3 p, float3 n)
 {
     float3 light = G.decal_light.rgb + E.env_sun_color.rgb * saturate(dot(n, -E.env_sun_direction.xyz))
-        * env_sun_shadow(E, shadow_map, shadow_base, shadow_sampler, p, n);
+        * env_sun_shadow(E, shadow_map, shadow_base, shadow_blocks, shadow_sampler, p, n);
     if (E.env_clusters.w > 0.5)
         light += point_lights(E, light_data, p, n, G.decal_lamps);
     float3 open = E.env_ambient_up.rgb + E.env_sun_color.rgb * saturate(-E.env_sun_direction.y);
@@ -474,7 +475,8 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
                         texture2d<float> light_data [[texture(7)]],
                         depth2d<float> shadow_map [[texture(8)]],
                         sampler shadow_sampler [[sampler(9)]],
-                        depth2d<float> shadow_base [[texture(11)]])
+                        depth2d<float> shadow_base [[texture(11)]],
+                        texture2d<float> shadow_blocks [[texture(12)]])
 {
     constant Globals& G = globals;
     constant Environment& E = environment;
@@ -534,7 +536,7 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
 
     float3 paint = float3(1.0, 1.0, 1.0);
     if (G.decal_light.w > 0.5)
-        paint = painted_light(G, E, light_data, shadow_map, shadow_base, shadow_sampler, p, ay);
+        paint = painted_light(G, E, light_data, shadow_map, shadow_base, shadow_blocks, shadow_sampler, p, ay);
 
     int count = min((int)G.decal_shape.w, DECAL_MAX_LAYERS);
     float2 fdx = to_decal(G, dxp);

@@ -9,6 +9,7 @@
 #define LIGHTING3D_SSAO
 #define LIGHTING3D_SHAFTS_SHARE 0.35
 #define LIGHTING3D_SHADOWS
+#define LIGHTING3D_SHADOW_BLOCKS
 #define LIGHTING3D_CAPSULES
 #include "../../engine/shader/lighting3d.metali"
 #include "../../engine/shader/cloth3d.hlsli"
@@ -89,6 +90,7 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
                         depth2d<float> shadow_map [[texture(8)]],
                         sampler shadow_sampler [[sampler(9)]],
                         depth2d<float> shadow_base [[texture(11)]],
+                        texture2d<float> shadow_blocks [[texture(15)]],
                         constant Capsules& capsules [[buffer(3)]],
                         texture2d<float> sun_shafts [[texture(12)]],
                         sampler sun_shafts_sampler [[sampler(13)]],
@@ -148,7 +150,7 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
     float3 sun = light_rgb;
     if (env_active(environment))
     {
-        sun_shadow = env_sun_shadow(environment, shadow_map, shadow_base, shadow_sampler, input.world_position, n);
+        sun_shadow = env_sun_shadow(environment, shadow_map, shadow_base, shadow_blocks, shadow_sampler, input.world_position, n);
         to_sun = -environment.env_sun_direction.xyz;
         sun = environment.env_sun_color.rgb * sun_shadow;
         lit += env_surface_shade_ao(environment, base.rgb, n, sun_shadow, occ, globals.light_color.w,

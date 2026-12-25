@@ -11,7 +11,7 @@ public unsafe partial class MetalGraphicsDriver
 {
     private const int MaxTextures = 1024;
     private const int MaxRenderTextures = 128;
-    private const int MaxTextureSlots = 8;
+    private const int MaxTextureSlots = 10;
 
     private struct MeshInfo
     {

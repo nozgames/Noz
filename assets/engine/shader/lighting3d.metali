@@ -42,7 +42,7 @@ struct Environment
     float4 env_cloud_color;     // rgb: sunlit clouds; w: coverage
     float4 env_cloud_shade;     // rgb: shaded clouds; w: scale
     float4x4 env_shadow_matrix[4];  // world -> each cascade's light clip (Shadows3D)
-    float4 env_shadow;          // x: strength (0 = no shadows), y: distance (view depth, m), z: cascade blend band, w: cascade resolution
+    float4 env_shadow;          // x: strength (0 = no shadows), y: distance (view depth, m), z: cascade blend band, w: 1 = shadow_blocks is this frame's
     float4 env_shadow_splits;   // far view depth of cascades 0..3
     float4 env_shadow_cascade[4];   // x: texel (m), y: depth range (m), z: normal offset (m), w: depth bias (depth units)
     float4 env_shadow_filter;   // x: smallest penumbra (m), y: largest (m), z: penumbra per meter of blocker distance, w: 1 / atlas width
@@ -205,6 +205,13 @@ static float3 env_surface_shade_ao(constant Environment& E, float3 base, float3 
 
 #define SHADOW_CASCADES 4u
 
+// With LIGHTING3D_SHADOW_BLOCKS env_sun_shadow takes shadow_blocks after shadow_base.
+#ifdef LIGHTING3D_SHADOW_BLOCKS
+#define SHADOW_BLOCKS(blocks) blocks,
+#else
+#define SHADOW_BLOCKS(blocks)
+#endif
+
 // Integral of a unit tent over [-1, t] (t clamped to -1 .. 1).
 static float shadow_tent_cdf(float t)
 {
@@ -214,7 +221,7 @@ static float shadow_tent_cdf(float t)
 
 // 1 lit .. 0 in shadow, from cascade c, or tile c of the fixed map. dpdx, dpdy: screen derivatives
 // of the world position.
-static float shadow_cascade(constant Environment& E, depth2d<float> map, depth2d<float> base_map, sampler point_sampler,
+static float shadow_cascade(constant Environment& E, depth2d<float> map, depth2d<float> base_map, SHADOW_BLOCKS(texture2d<float> blocks) sampler point_sampler,
                             uint c, float3 world_position, float3 n, float ndl, float3 dpdx, float3 dpdy)
 {
     float4 cascade = E.env_shadow_cascade[c];     // texel (m), depth range (m), normal offset (m), depth bias
@@ -246,6 +253,25 @@ static float shadow_cascade(constant Environment& E, depth2d<float> map, depth2d
     float2 off = base - tc;                     // offset of cell 0's center from the pixel (texels)
     float2 origin = tile.xy + base + 1.0;
     float2 atlas = float2(E.env_shadow_filter.w, tile.w);
+
+#ifdef LIGHTING3D_SHADOW_BLOCKS
+    // Wholly lit or wholly in shadow, told by what the map holds round this block (Shadows3D.Blocks.cs): a plane its
+    // depths lie near, and how far from it at most. That plane against the receiver's: the difference is a plane too, so
+    // its least and its greatest over the block are at corners. The filter below would say the same; this leaves its
+    // gathers. The margin is for rounding: a tenth of a millimetre and less.
+    int2 first_texel = int2(tile.xy + base);
+    int2 block = first_texel >> 3;
+    if (E.env_shadow.w > 0.5 && all(first_texel >= 0) && all(block < (int2(round(1.0 / atlas)) >> 3)))
+    {
+        float4 held = blocks.read(uint2(block));
+        float2 rise = (slope - held.xy) * 7.0;
+        float first = z0 + dot(slope, off) - dot(held.xy, float2(first_texel - block * 8));     // at the block's first texel
+        if (first + max(rise.x, 0.0) + max(rise.y, 0.0) < held.z - 1.0e-6)
+            return 1.0;
+        if (first + min(rise.x, 0.0) + min(rise.y, 0.0) > held.w + 1.0e-6)
+            return 0.0;
+    }
+#endif
 
     float zx[8];
     float zy[8];
@@ -346,7 +372,7 @@ static float shadow_cascade(constant Environment& E, depth2d<float> map, depth2d
 
 // How much of the sun reaches a surface: 1 .. 0 (the environment's strength applied). Call it
 // in uniform control flow (it takes screen derivatives).
-static float env_sun_shadow(constant Environment& E, depth2d<float> shadow_map, depth2d<float> shadow_base, sampler shadow_sampler,
+static float env_sun_shadow(constant Environment& E, depth2d<float> shadow_map, depth2d<float> shadow_base, SHADOW_BLOCKS(texture2d<float> shadow_blocks) sampler shadow_sampler,
                             float3 world_position, float3 n)
 {
     float3 dpdx = dfdx(world_position);
@@ -411,9 +437,9 @@ static float env_sun_shadow(constant Environment& E, depth2d<float> shadow_map, 
         }
         there = 1.0 - saturate((d - distance * 0.85) / (distance * 0.15));
     }
-    float s = shadow_cascade(E, shadow_map, shadow_base, shadow_sampler, first, world_position, n, ndl, dpdx, dpdy);
+    float s = shadow_cascade(E, shadow_map, shadow_base, SHADOW_BLOCKS(shadow_blocks) shadow_sampler, first, world_position, n, ndl, dpdx, dpdy);
     if (t > 0.0)
-        s = mix(s, shadow_cascade(E, shadow_map, shadow_base, shadow_sampler, second, world_position, n, ndl, dpdx, dpdy), t);
+        s = mix(s, shadow_cascade(E, shadow_map, shadow_base, SHADOW_BLOCKS(shadow_blocks) shadow_sampler, second, world_position, n, ndl, dpdx, dpdy), t);
     s = mix(1.0, s, there);
     return mix(1.0, s, E.env_shadow.x);
 }

@@ -27,11 +27,13 @@ NOZ_TEXTURE2D(light_data, 7)
 NOZ_TEXTURE_DEPTH(shadow_map, 8)
 NOZ_SAMPLER(shadow_sampler, 9)
 NOZ_TEXTURE_DEPTH(shadow_base, 11)
+NOZ_TEXTURE2D(shadow_blocks, 15)
 NOZ_TEXTURE2D(sun_shafts, 12)
 NOZ_SAMPLER(sun_shafts_sampler, 13)
 NOZ_TEXTURE2D(ssao_texture, 14)
 
 #define LIGHTING3D_SHADOWS
+#define LIGHTING3D_SHADOW_BLOCKS
 #define LIGHTING3D_SSAO
 #define LIGHTING3D_SHAFTS
 #define LIGHTING3D_SHAFTS_SHARE 0.35

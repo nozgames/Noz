@@ -300,6 +300,7 @@ public static unsafe partial class Shadows3D
     // static scene's two atlases.
     private static void MakeMap(ShadowQuality quality, bool isStatic)
     {
+        DisposeBlocks();
         _map?.Dispose();
         _map = null;
         _staticMap?.Dispose();
@@ -329,6 +330,7 @@ public static unsafe partial class Shadows3D
         _map = null;
         _staticMap?.Dispose();
         _staticMap = null;
+        ShutdownBlocks();
         ClearStaticScene();
         InvalidateStatic();
         if (_casters != null) NativeMemory.Free(_casters);
@@ -369,6 +371,7 @@ public static unsafe partial class Shadows3D
         }
         _active = wanted && _map != null;
         _staticActive &= _active;
+        PrepareBlocks();
         if (!_active)
             return;
 
@@ -448,7 +451,7 @@ public static unsafe partial class Shadows3D
         c.ShadowMatrix1 = _cascades[1].ViewProjection;
         c.ShadowMatrix2 = _cascades[2].ViewProjection;
         c.ShadowMatrix3 = _cascades[3].ViewProjection;
-        c.Shadow = new Vector4(_strength, _distance, BlendBand, _resolution);
+        c.Shadow = new Vector4(_strength, _distance, BlendBand, BlocksActive ? 1f : 0f);
         c.ShadowSplits = new Vector4(_cascades[0].SplitFar, _cascades[1].SplitFar, _cascades[2].SplitFar, _cascades[3].SplitFar);
         if (_cascadeCount < ShadowCascades.Count && !_staticActive)
         {
@@ -512,6 +515,7 @@ public static unsafe partial class Shadows3D
         for (var i = 0; i < _cascadeCount; i++)
             RenderCascade(i, _cascades[i]);
         Graphics.EndPass();
+        RenderBlocks();
         SunShafts3D.Render();
         if (_staticActive)
             Environment3D.UpdateShadowConstants();      // where the live map holds anything is known now

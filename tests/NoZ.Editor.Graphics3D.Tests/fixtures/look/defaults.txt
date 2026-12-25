@@ -98,6 +98,7 @@ Materials3D.PowerBroad = 10
 Materials3D.PowerTight = 48
 Materials3D.Rows = 128
 Materials3D.Shine = 0
+Shadows3D.Blocks = True
 Shadows3D.CullToReceivers = True
 Shadows3D.Debug = False
 Shadows3D.Enabled = True

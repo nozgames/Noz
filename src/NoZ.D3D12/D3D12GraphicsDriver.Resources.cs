@@ -13,6 +13,7 @@ public unsafe partial class D3D12GraphicsDriver
     private const int SrvHeapSize = 8192;
     private const int SamplerHeapSize = 4;
     private const int MaxTextures = 1024;
+    private const int MaxTextureSlots = 10;      // Graphics.MaxTextures
     private const int MaxRenderTextures = 128;
     private const int RtvHeapSize = BackBufferCount + MaxRenderTextures;
     // A render texture's depth at its slot; a multisampled one's resolved depth at
@@ -850,9 +851,9 @@ public unsafe partial class D3D12GraphicsDriver
 
     public void BindTexture(nuint handle, int slot, TextureFilter filter)
     {
-        if (slot < 0 || slot >= 8)
+        if (slot < 0 || slot >= MaxTextureSlots)
         {
-            Log.Error($"Texture slot {slot} out of range (0-7)!");
+            Log.Error($"Texture slot {slot} out of range (0-{MaxTextureSlots - 1})!");
             return;
         }
 

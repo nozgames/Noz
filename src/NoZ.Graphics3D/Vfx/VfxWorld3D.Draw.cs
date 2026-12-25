@@ -340,7 +340,7 @@ public sealed partial class VfxWorld3D
         }
     }
 
-    private int _shadowSlot = -1, _baseShadowSlot = -1;
+    private Shapes3D.ShadowSlots _shadowSlots = Shapes3D.ShadowSlots.None;
     private int _drawnRuns;     // the last Draw's, in _runOrder
 
     // The last Draw's shining particles again, into the open pass (Glow3D), their alpha times
@@ -387,10 +387,9 @@ public sealed partial class VfxWorld3D
             _lightShader = shader;
             _lightSlot = Shapes3D.FindTextureSlot(shader, "light_data");
             _depthSlot = Shapes3D.FindTextureSlot(shader, "scene_depth");
-            _shadowSlot = Shapes3D.FindTextureSlot(shader, "shadow_map");
-            _baseShadowSlot = Shapes3D.FindTextureSlot(shader, "shadow_base");
+            _shadowSlots = new Shapes3D.ShadowSlots(shader);
         }
-        Shapes3D.BindShadows(_shadowSlot, _baseShadowSlot);     // lit particles in a level with baked light
+        Shapes3D.BindShadows(_shadowSlots);     // lit particles in a level with baked light
         if (_lightSlot < 0) return;
         var texture = Lights3D.Texture;
         Graphics.SetTexture(texture != nuint.Zero ? texture : ((ITexture)Graphics.WhiteTexture).Handle, _lightSlot);

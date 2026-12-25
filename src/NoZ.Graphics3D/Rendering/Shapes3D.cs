@@ -135,18 +135,9 @@ public static unsafe class Shapes3D
     private static int _skinnedLightSlot = -1;
     private static int _texturedDissolveLightSlot = -1;
     private static int _skinnedDissolveLightSlot = -1;
-    // Texture slots of each shader's shadow_map and shadow_base (lighting3d.hlsli, Shadows3D),
-    // -1 without one.
-    private static int _shaderShadowSlot = -1;
-    private static int _shaderBaseShadowSlot = -1;
-    private static int _texturedShadowSlot = -1;
-    private static int _texturedBaseShadowSlot = -1;
-    private static int _skinnedShadowSlot = -1;
-    private static int _skinnedBaseShadowSlot = -1;
-    private static int _texturedDissolveShadowSlot = -1;
-    private static int _texturedDissolveBaseShadowSlot = -1;
-    private static int _skinnedDissolveShadowSlot = -1;
-    private static int _skinnedDissolveBaseShadowSlot = -1;
+    // Where each shader takes the sun's shadows.
+    private static ShadowSlots _shaderShadows = ShadowSlots.None, _texturedShadows = ShadowSlots.None, _skinnedShadows = ShadowSlots.None;
+    private static ShadowSlots _texturedDissolveShadows = ShadowSlots.None, _skinnedDissolveShadows = ShadowSlots.None;
     private static int _shaderShaftsSlot = -1;
     private static int _texturedShaftsSlot = -1;
     private static int _skinnedShaftsSlot = -1;
@@ -276,23 +267,39 @@ public static unsafe class Shapes3D
         Graphics.SetTextureFilter(TextureFilter.Point, slot);
     }
 
-    // The sun shadow map (Shadows3D) at the shader's shadow_map slot and the static scene's at its
-    // shadow_base slot; white when there is none this frame (the shaders then skip the lookup).
-    internal static void BindShadows(int slot, int staticSlot)
+    // The texture slots of a shader's shadow_map, shadow_base and shadow_blocks (lighting3d.hlsli, Shadows3D),
+    // -1 without one.
+    internal readonly struct ShadowSlots(Shader? shader)
     {
-        var white = ((ITexture)Graphics.WhiteTexture).Handle;
-        if (slot >= 0)
+        internal readonly int Map = shader != null ? FindTextureSlot(shader, "shadow_map") : -1;
+        internal readonly int Base = shader != null ? FindTextureSlot(shader, "shadow_base") : -1;
+        internal readonly int Blocks = shader != null ? FindTextureSlot(shader, "shadow_blocks") : -1;
+        internal static ShadowSlots None => new(null);
+    }
+
+    // The sun's shadow map at the shader's shadow_map slot, the static scene's at its shadow_base and what
+    // they hold round each block at its shadow_blocks; white when there is none this frame (the shaders then
+    // skip the lookup).
+    internal static void BindShadows(in ShadowSlots slots)
+    {
+        Bind(slots.Map, Shadows3D.Active ? Shadows3D.Texture : nuint.Zero);
+        Bind(slots.Base, Shadows3D.Active ? Shadows3D.BaseTexture : nuint.Zero);
+        Bind(slots.Blocks, Shadows3D.BlocksTexture);
+
+        static void Bind(int slot, nuint texture)
         {
-            var texture = Shadows3D.Active ? Shadows3D.Texture : nuint.Zero;
-            Graphics.SetTexture(texture != nuint.Zero ? texture : white, slot);
+            if (slot < 0) return;
+            Graphics.SetTexture(texture != nuint.Zero ? texture : ((ITexture)Graphics.WhiteTexture).Handle, slot);
             Graphics.SetTextureFilter(TextureFilter.Point, slot);
         }
-        if (staticSlot >= 0)
-        {
-            var texture = Shadows3D.Active ? Shadows3D.BaseTexture : nuint.Zero;
-            Graphics.SetTexture(texture != nuint.Zero ? texture : white, staticSlot);
-            Graphics.SetTextureFilter(TextureFilter.Point, staticSlot);
-        }
+    }
+
+    // White for a pass that draws those maps itself.
+    private static void UnbindShadows(in ShadowSlots slots, nuint white)
+    {
+        if (slots.Map >= 0) Graphics.SetTexture(white, slots.Map);
+        if (slots.Base >= 0) Graphics.SetTexture(white, slots.Base);
+        if (slots.Blocks >= 0) Graphics.SetTexture(white, slots.Blocks);
     }
 
     // The sun in the air (SunShafts3D) at the shader's sun_shafts slot; white when there is none.
@@ -321,7 +328,7 @@ public static unsafe class Shapes3D
     {
         Flush();
         BindLights(slots.Lights);
-        BindShadows(slots.Shadows, slots.BaseShadows);
+        BindShadows(slots.Shadows);
         BindShafts(slots.Shafts);
         BindSsao(slots.Ssao);
         Graphics.SetViewProjection(_viewProjection);
@@ -331,8 +338,7 @@ public static unsafe class Shapes3D
     public readonly struct SceneSlots(Shader shader)
     {
         internal readonly int Lights = FindTextureSlot(shader, "light_data");
-        internal readonly int Shadows = FindTextureSlot(shader, "shadow_map");
-        internal readonly int BaseShadows = FindTextureSlot(shader, "shadow_base");
+        internal readonly ShadowSlots Shadows = new(shader);
         internal readonly int Shafts = FindTextureSlot(shader, "sun_shafts");
         internal readonly int Ssao = FindTextureSlot(shader, "ssao_texture");
     }
@@ -404,8 +410,7 @@ public static unsafe class Shapes3D
                 Graphics.SetTexture(_palette, PaletteSlot);
                 Graphics.SetTextureFilter(TextureFilter.Point, PaletteSlot);
                 if (_skinnedLightSlot >= 0) Graphics.SetTexture(white, _skinnedLightSlot);
-                if (_skinnedShadowSlot >= 0) Graphics.SetTexture(white, _skinnedShadowSlot);
-                if (_skinnedBaseShadowSlot >= 0) Graphics.SetTexture(white, _skinnedBaseShadowSlot);
+                UnbindShadows(_skinnedShadows, white);
                 if (_skinnedShaftsSlot >= 0) Graphics.SetTexture(white, _skinnedShaftsSlot);
                 if (_skinnedSsaoSlot >= 0) Graphics.SetTexture(white, _skinnedSsaoSlot);
                 var p = new SkinnedLit3DParams { Skin = new Vector4(caster.PaletteRow, 0, 0, 0) };
@@ -416,8 +421,7 @@ public static unsafe class Shapes3D
             else
             {
                 if (_shaderLightSlot >= 0) Graphics.SetTexture(white, _shaderLightSlot);
-                if (_shaderShadowSlot >= 0) Graphics.SetTexture(white, _shaderShadowSlot);
-                if (_shaderBaseShadowSlot >= 0) Graphics.SetTexture(white, _shaderBaseShadowSlot);
+                UnbindShadows(_shaderShadows, white);
                 if (_shaderShaftsSlot >= 0) Graphics.SetTexture(white, _shaderShaftsSlot);
                 if (_shaderSsaoSlot >= 0) Graphics.SetTexture(white, _shaderSsaoSlot);
                 BindBaked(null);
@@ -476,20 +480,15 @@ public static unsafe class Shapes3D
         _shaderLightSlot = FindTextureSlot(_shader, "light_data");
         _texturedLightSlot = texturedShader != null ? FindTextureSlot(texturedShader, "light_data") : -1;
         _skinnedLightSlot = skinnedShader != null ? FindTextureSlot(skinnedShader, "light_data") : -1;
-        _shaderShadowSlot = FindTextureSlot(_shader, "shadow_map");
-        _shaderBaseShadowSlot = FindTextureSlot(_shader, "shadow_base");
+        _shaderShadows = new ShadowSlots(_shader);
         _shaderBakedLightSlot = FindTextureSlot(_shader, "baked_light");
         _shaderBakedLampsSlot = FindTextureSlot(_shader, "baked_lamps");
-        _texturedShadowSlot = texturedShader != null ? FindTextureSlot(texturedShader, "shadow_map") : -1;
-        _texturedBaseShadowSlot = texturedShader != null ? FindTextureSlot(texturedShader, "shadow_base") : -1;
-        _skinnedShadowSlot = skinnedShader != null ? FindTextureSlot(skinnedShader, "shadow_map") : -1;
-        _skinnedBaseShadowSlot = skinnedShader != null ? FindTextureSlot(skinnedShader, "shadow_base") : -1;
+        _texturedShadows = new ShadowSlots(texturedShader);
+        _skinnedShadows = new ShadowSlots(skinnedShader);
         _texturedDissolveLightSlot = texturedDissolveShader != null ? FindTextureSlot(texturedDissolveShader, "light_data") : -1;
         _skinnedDissolveLightSlot = skinnedDissolveShader != null ? FindTextureSlot(skinnedDissolveShader, "light_data") : -1;
-        _texturedDissolveShadowSlot = texturedDissolveShader != null ? FindTextureSlot(texturedDissolveShader, "shadow_map") : -1;
-        _texturedDissolveBaseShadowSlot = texturedDissolveShader != null ? FindTextureSlot(texturedDissolveShader, "shadow_base") : -1;
-        _skinnedDissolveShadowSlot = skinnedDissolveShader != null ? FindTextureSlot(skinnedDissolveShader, "shadow_map") : -1;
-        _skinnedDissolveBaseShadowSlot = skinnedDissolveShader != null ? FindTextureSlot(skinnedDissolveShader, "shadow_base") : -1;
+        _texturedDissolveShadows = new ShadowSlots(texturedDissolveShader);
+        _skinnedDissolveShadows = new ShadowSlots(skinnedDissolveShader);
         _shaderShaftsSlot = FindTextureSlot(_shader, "sun_shafts");
         _texturedShaftsSlot = texturedShader != null ? FindTextureSlot(texturedShader, "sun_shafts") : -1;
         _skinnedShaftsSlot = skinnedShader != null ? FindTextureSlot(skinnedShader, "sun_shafts") : -1;
@@ -1022,7 +1021,7 @@ public static unsafe class Shapes3D
             Graphics.SetShader(_shader);
             Graphics.SetBlendMode(BlendMode.None);
             BindLights(_shaderLightSlot);
-            BindShadows(_shaderShadowSlot, _shaderBaseShadowSlot);
+            BindShadows(_shaderShadows);
             BindShafts(_shaderShaftsSlot);
             BindSsao(_shaderSsaoSlot);
             var p = _params;
@@ -1101,8 +1100,7 @@ public static unsafe class Shapes3D
             Graphics.SetTexture(texture);
             Graphics.SetTextureFilter(texture.Filter);
             BindLights(dissolve ? _texturedDissolveLightSlot : _texturedLightSlot);
-            BindShadows(dissolve ? _texturedDissolveShadowSlot : _texturedShadowSlot,
-                dissolve ? _texturedDissolveBaseShadowSlot : _texturedBaseShadowSlot);
+            BindShadows(dissolve ? _texturedDissolveShadows : _texturedShadows);
             BindShafts(dissolve ? _texturedDissolveShaftsSlot : _texturedShaftsSlot);
             BindSsao(dissolve ? _texturedDissolveSsaoSlot : _texturedSsaoSlot);
             var p = new TexturedLit3DParams { Lit = _params, Shine = mesh.Shines ? _shine : default };
@@ -1186,8 +1184,7 @@ public static unsafe class Shapes3D
             Graphics.SetTexture(_palette, PaletteSlot);
             Graphics.SetTextureFilter(TextureFilter.Point, PaletteSlot);
             BindLights(dissolve ? _skinnedDissolveLightSlot : _skinnedLightSlot);
-            BindShadows(dissolve ? _skinnedDissolveShadowSlot : _skinnedShadowSlot,
-                dissolve ? _skinnedDissolveBaseShadowSlot : _skinnedBaseShadowSlot);
+            BindShadows(dissolve ? _skinnedDissolveShadows : _skinnedShadows);
             BindShafts(dissolve ? _skinnedDissolveShaftsSlot : _skinnedShaftsSlot);
             BindSsao(dissolve ? _skinnedDissolveSsaoSlot : _skinnedSsaoSlot);
             var p = new SkinnedLit3DParams { Lit = _params, Skin = new Vector4(row, 0, 0, 0), Shine = mesh.Shines ? _shine : default };
@@ -1259,7 +1256,7 @@ public static unsafe class Shapes3D
             Graphics.SetBlendMode(_blend);
             if (_strips) Graphics.SetDepthMode(DepthMode.ReadOnly);
             BindLights(_shaderLightSlot);
-            BindShadows(_shaderShadowSlot, _shaderBaseShadowSlot);
+            BindShadows(_shaderShadows);
             BindShafts(_shaderShaftsSlot);
             BindSsao(_shaderSsaoSlot);
             BindBaked(null);

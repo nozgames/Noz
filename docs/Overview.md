@@ -59,7 +59,7 @@ Sort-based batched rendering. Key files: `Graphics.cs`, `Graphics.State.cs`, `Gr
 - **State management**: Single authority (driver `CachedState`), no redundant diffing. Driver resets state on every pass boundary.
 - **Vertex types**: `MeshVertex` (standard), `UIVertex` (UI-specific format)
 - **Bone texture**: 128 width x 1024 rows, 64 bones x 2 texels per bone (3x2 affine transform)
-- **Limits**: 65536 vertices, 196608 indices, 8 texture slots, 64 render texture passes a frame
+- **Limits**: 65536 vertices, 196608 indices, 10 texture slots, 64 render texture passes a frame
 - **Blend modes**: None, Alpha, Additive, Multiply, Premultiplied, Max, MaxAddAlpha
 - **Default draw order**: containers=0, images=1 (`ImageStyle`), labels=2 (`LabelStyle`) — groups same-shader draws
 - Viewport clamping uses current RT dimensions, not always surface size

@@ -6,6 +6,7 @@
 #define LIGHTING3D_SHAFTS
 #define LIGHTING3D_SSAO
 #define LIGHTING3D_SHADOWS
+#define LIGHTING3D_SHADOW_BLOCKS
 #define LIGHTING3D_CAPSULES
 #include "lighting3d.metali"
 #include "cloth3d.hlsli"
@@ -120,6 +121,7 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
                         depth2d<float> shadow_map [[texture(8)]],
                         sampler shadow_sampler [[sampler(9)]],
                         depth2d<float> shadow_base [[texture(11)]],
+                        texture2d<float> shadow_blocks [[texture(4)]],
                         constant Capsules& capsules [[buffer(3)]],
                         texture2d<float> baked_light [[texture(12)]],
                         sampler baked_sampler [[sampler(13)]],
@@ -155,7 +157,7 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
     base *= mix(float3(1.0), globals.tint.rgb, upper);
     float3 lit = base * (amb * occ.x + globals.light_color.rgb * ndl * occ.y + env_low_light(environment, n.xz) * upper);
     if (env_active(environment))
-        lit += env_surface_ao(environment, base, n, env_sun_shadow(environment, shadow_map, shadow_base, shadow_sampler, input.world_position, n), occ, globals.light_color.w, shade);
+        lit += env_surface_ao(environment, base, n, env_sun_shadow(environment, shadow_map, shadow_base, shadow_blocks, shadow_sampler, input.world_position, n), occ, globals.light_color.w, shade);
     if (environment.env_clusters.w > 0.5)
         lit += base * point_lights(environment, light_data, input.world_position, n, lamps, globals.light_color.w) * occ.y;
     lit = env_rim_light(environment, lit, base, n, input.world_position, globals.light_color.w, shade);

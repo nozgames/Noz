@@ -49,8 +49,8 @@ public unsafe partial class MetalGraphicsDriver
         public TextureFilter TextureFilter;
         public nuint BoundMesh;
         public nuint BoundInstanceStream;
-        public fixed ulong BoundTextures[8];
-        public fixed byte TextureFilters[8];
+        public fixed ulong BoundTextures[MaxTextureSlots];
+        public fixed byte TextureFilters[MaxTextureSlots];
         public bool PipelineDirty;
         public bool BindingsDirty;
         public bool GlobalsDirty;
