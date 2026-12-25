@@ -86,7 +86,7 @@ public sealed class Game
 
     // ---- finding files ----
 
-    private IEnumerable<string> Files(string extension)
+    public IEnumerable<string> Files(string extension)
     {
         foreach (var source in Sources)
             foreach (var file in Directory.EnumerateFiles(source, "*" + extension, SearchOption.AllDirectories))

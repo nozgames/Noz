@@ -68,6 +68,8 @@ public static partial class Ready
             new("saw", ParamKind.Text, "what is to be seen there, in a sentence"),
             new("picture", ParamKind.Text, "with seen: the picture's file that was looked at"),
             new("by", ParamKind.Text, "with accept, seen: whose word it is"),
+            new("back", ParamKind.Text, "one row, by its name, whose acceptance or look is taken back: it is open again"),
+            new("accepted", ParamKind.Text, "`light`: every accepted or seen row of all meshes, or of those named, that speaks of a plane off its light, the worst first, with whose word it is, whether the maker's, why, near pictures (picture=false: none), and the call that takes it back"),
             new("keep", ParamKind.Flag, "writes the file beside the mesh or the clip that a game's tests go by, also where nothing was accepted or seen: at the end of a job, and commit it"),
             new("list", ParamKind.Flag, "the list as the last run left it, nothing asked anew"),
             new("kept", ParamKind.Flag, "for a game's tests: whether all that art.cfg [ready] names, or what is named here, is ready by its kept files alone. No engine; exit code 1 when one is not"),
@@ -78,6 +80,7 @@ public static partial class Ready
     private static Answer Run(Studio studio, Args args)
     {
         if (args.Flag("kept")) return Kept(studio.Game, args.List("mesh"), studio.Drafts);
+        if (args.Has("accepted")) return Accepted(studio, args.List("mesh"), args);
         if (args.List("mesh") is not { Length: > 0 } names) throw new ArtException("ready needs a mesh or a clip: `ready zebra`, `ready zebra:run`");
         var subjects = names.SelectMany(n => Subjects(studio, n, args)).DistinctBy(s => s.Record).ToArray();
         if (args.Flag("keep") && (args.Has("since") || args.Flag("list"))) throw new ArtException("keep=on keeps what a whole run found: without since= and list=");
@@ -86,6 +89,12 @@ public static partial class Ready
             if (subjects.Length != 1 || subjects[0].Kind != Mesh) throw new ArtException("mend= is for one mesh; a clip's rows name their steps, each to be looked at");
             foreach (var other in new[] { "accept", "seen", "since", "list", "keep" }) if (args.Has(other)) throw new ArtException($"mend= goes without {other}=");
             return Mend(studio, subjects[0], args);
+        }
+        if (args.Has("back"))
+        {
+            if (subjects.Length != 1) throw new ArtException("back= is for one row of one mesh or clip");
+            foreach (var also in new[] { "accept", "seen", "since", "list", "keep" }) if (args.Has(also)) throw new ArtException($"back= goes without {also}=");
+            return Back(studio, subjects[0], args);
         }
         if (args.Has("accept") || args.Has("seen"))
         {

@@ -259,6 +259,16 @@ public sealed class LeakTests : IDisposable
         game.Write("assets/hut.mesh", Roof(2f));
         Assert.False(Ready("hut", "accept=" + Open("hut"), "by=Ada", Why).Failed);
         Assert.DoesNotContain("NEW since", Ready("hut").Text);
+
+        // What was let stand, for somebody else to go through.
+        var list = game.Call("ready", "accepted=light", "picture=false").Text;
+        Assert.StartsWith("2 rows of planes off their light accepted, on 2 meshes, 1 by their maker; the worst first", list);
+        Assert.Matches("roof " + row + ": up to [0-9]+ degrees, [0-9.]+ px\\. .*\n +\"The ridge is worn[^\n]*accepted by Eve on [0-9-]+\n +to take it back: ready roof back=" + row, list);
+        Assert.Matches("by Ada on [0-9-]+, ITS MAKER\n +to take it back: ready hut back=", list);
+        Assert.StartsWith("1 row of planes", game.Call("ready", "ro*", "accepted=light", "picture=false").Text);
+        Assert.Contains("what Eve said of it is taken back. roof: NOT READY", game.Call("ready", "roof", "back=" + row).Text);
+        Assert.StartsWith("1 row of planes", game.Call("ready", "accepted=light", "picture=false").Text);
+        Assert.Contains("nobody said anything of", game.Call("ready", "roof", "back=" + row).Text);
     }
 
     [Fact]

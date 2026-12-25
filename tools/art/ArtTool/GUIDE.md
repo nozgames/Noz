@@ -673,7 +673,9 @@ isn't, has no file (with the call that writes it: `ready zebra keep=on`), or has
 - What the test of the project's mesh files refuses (a bent face: `split`) nobody can accept. A plane off its light (`light...`, `smears`) that is new or worse than in the last commit
   is accepted by somebody who didn't make it, never by its maker. Any other row by anybody, with a reason.
 - The last commit is, on a branch, the one the branch began at: committing your own work makes it no older. A mesh that commit doesn't have is held against nothing:
-  there its maker may accept what the test lets pass.
+  there its maker may accept what the test lets pass, and it stands in the list below.
+- What was let stand: `ready accepted=light`, over all or `ready zebra_* accepted=light`: every accepted or seen row of a plane off its light, the worst first, whose word it is and whether its
+  maker's, why, near pictures. For somebody who didn't make them; beside each is the call that takes it back, `ready zebra back=light.bent`: the row is open again.
 
 ## Show: before you show it to the user
 
