@@ -307,6 +307,36 @@ public sealed class ShapeTests(TestGame game) : IClassFixture<TestGame>
     }
 
     [Fact]
+    public void What_the_game_needs_of_a_mesh_and_it_lacks_is_said()
+    {
+        var name = Limb();
+        var cfg = game.Write("art.cfg", $"""
+            [needs {name}*]
+            bones = LeftArm, Swing_*
+            parts = skin, hat
+            gradients = red*
+            meshes = {"{name}"}_glad
+            triangles = 10..20
+
+            [needs {name}_glad]
+            bones = LeftArm
+
+            """);
+        try
+        {
+            var answer = game.Call("check", name);
+            Assert.Contains("(art.cfg [needs]): part hat; bone Swing_*; gradient red*; mesh " + name + "_glad; triangles 2 is not 10..20", answer.Text);
+            Assert.NotEqual(0, answer.Code);
+            game.Call("new", $"{name}_glad", $"from={name}", "picture=0");
+            Assert.DoesNotContain("[needs]", game.Call("check", $"{name}_glad").Text);
+            Assert.DoesNotContain("_glad", game.Call("check", name).Text);
+            game.Write("art.cfg", $"[needs {name}]\nhats = 1\n");
+            Assert.Contains("`hats` is none of parts, bones", game.Call("check", name).Text);
+        }
+        finally { System.IO.File.Delete(cfg); }
+    }
+
+    [Fact]
     public void One_face_without_a_twin_doesnt_stop_a_step_for_both_sides()
     {
         var name = Empty();

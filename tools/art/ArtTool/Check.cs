@@ -77,18 +77,21 @@ public static class Check
             if (studio.Form(name, args.From) is { } form) found.Add(new Finding { What = form, Fault = false });
 
             var faults = found.Count(f => f.Fault);
-            if (faults > 0) broken++;
+            // What the game asks of it is not what somebody broke.
+            var lacks = args.Has("since") ? [] : Needs.Lacks(studio, model);
+            if (faults > 0 || lacks.Count > 0) broken++;
             var shown = found.Where(f => f.Fault || all).ToList();
             var told = all ? shown.Count : several ? ToldOfMany : Told;
             var aside = found.Count - shown.Count;
             var where = poses.Count > 0 ? $"at rest and in {(over > 0 ? "the worst " : "")}{poses.Count}{(over > 0 ? $" of {over}" : "")} poses of {poses.Select(p => p.Clip).Distinct().Count()} clips" : model.Clips.Any() ? "at rest only" : "";
             var near = Approved.For(studio, model.File, args.List("beside"));
             var unlike = args.Has("since") ? [] : Approved.Unlike(Measures.Of(model), [.. near.Select(n => Measures.Of(studio.Model(n, args.From)))]);
-            if (shown.Count == 0 && unlike.Count == 0 && several) { good.Add(name); still |= poses.Count == 0 && model.Clips.Any(); continue; }
+            if (shown.Count == 0 && unlike.Count == 0 && lacks.Count == 0 && several) { good.Add(name); still |= poses.Count == 0 && model.Clips.Any(); continue; }
             text.Append($"{name}: {(faults == 0 ? "nothing broken" : faults == 1 ? "broken in 1 place" : $"broken in {faults} places")}{(before > 0 ? $" {(whole ? "that the whole mesh doesn't have" : "that wasn't before")} ({before} {(whole ? "the whole has too" : "there already")})" : "")}{(model.Found.Length > 0 ? $" (from the game's folders: {Look.Few(model.Found, 6)})" : "")}");
             if (where.Length > 0 && !several) text.Append($", {where}");
             if (cameras.Length > 0 && !several) text.Append($", as the game's camera sees it ({string.Join(", ", cameras.Select(c => c.Name.Length > 0 ? c.Name : "the one named"))}; px on a screen 1080 high)");
             text.Append('\n');
+            if (lacks.Count > 0) text.Append($"the game needs of it what it has not (art.cfg [needs]): {string.Join("; ", lacks)}\n");
             for (var i = 0; i < Math.Min(told, shown.Count); i++)
             {
                 text.Append($"{i + 1}. {Describe(model, shown[i])}\n");

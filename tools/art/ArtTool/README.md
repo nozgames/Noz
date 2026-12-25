@@ -69,6 +69,12 @@ seconds = 240               it is ended when it takes longer
 match = pitch 64 distance 40 fov 34         shows is no fault to `check`, what is largest there comes first. Degrees down,
 follow = pitch 5..25 distance 7 fov 50      metres, degrees from top to bottom; `yaw -60..60`: from ahead only. `noz mesh holes` goes by them too
 
+[needs zebra*]              what the game looks for in a mesh of such a name (several with commas; the last section that fits): `check` says what
+parts = body                it lacks. Lists, with * in them: parts, bones, sockets, props, clips, gradients (colours the game replaces), planes,
+bones = Swing_*             corners; meshes: files there have to be, {name} is its own
+meshes = {name}_calm, {name}_joy
+triangles = 4000..24000     and height, in metres. A section without a line counts as none: one that is let off gets a line it fulfils
+
 [brief]                     what `brief` tells before a work begins: sections of the game's own texts,
 all = docs/art.md#Rules     commas between; a heading may have some in it. 150 lines in all, more is said to be cut off
 vfx = docs/effects.md#Words
@@ -187,7 +193,7 @@ none of this is named in the answer.
 - `Numbers.cs` numbers of vertices and faces on a picture and what lies at a spot, `Rims.cs` open edges in their order, `Where.cs` a place in words, `Depths.cs` where
   a place is on a picture and what hides it.
 - `Cameras.cs` where the game sees its things from, and the state a mesh is in (`without`, `with`).
-- `Faults.cs` what is broken in a mesh, `Approved.cs` what is unlike the approved ones.
+- `Faults.cs` what is broken in a mesh, `Needs.cs` what the game needs and it lacks, `Approved.cs` what is unlike the approved ones.
 - `Flipbook.cs` `film=true` of look and compare: the page that plays clips (`Flipbook.html`) and the sheet with the spacing on their paths.
 - `Plays.cs` which mesh plays which clip (`[plays]` above).
 - `ClipWords.cs` a clip written out as poses in words (`words=`).
