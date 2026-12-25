@@ -61,7 +61,7 @@ public sealed class Skin
         Rest = [.. first.Select(i => vertices[i].Position)];
         Corners = [.. mesh.Indices.Select(i => weld[i])];
         Count = Corners.Length / 3;
-        Height = MathF.Max(Rest.Max(p => p.Y) - Rest.Min(p => p.Y), 1e-3f);
+        Height = Rest.Length == 0 ? 1e-3f : MathF.Max(Rest.Max(p => p.Y) - Rest.Min(p => p.Y), 1e-3f);        // one of bones and props alone has no skin
 
         Canonical = [.. mesh.JointNames.Select(ClipNames.Canonical)];
         Names = [.. mesh.JointNames.Select(n => n[(n.LastIndexOf(':') + 1)..])];

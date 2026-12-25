@@ -46,6 +46,7 @@ public static class Rig
     {
         var model = studio.Model(args.Text("mesh")!, args.From, args);
         if (!model.Rigged) throw new ArtException($"`{model.Name}` has no bones, so nothing to break");
+        if (model.Skeleton.Vertices.Length == 0) throw new ArtException($"`{model.Name}` has bones and no skin of its own, so nothing to break");
         if (args.Text("view") is { Length: > 0 } view)
             return view.Equals("weights", StringComparison.OrdinalIgnoreCase) ? Weights.Shown(studio, model, args) : throw new ArtException($"rig has no view `{view}`, only weights");
         if (args.Has("bone") || args.Has("frame")) throw new ArtException("bone= and frame= are for view=weights; clip= takes whole clips");
@@ -152,6 +153,7 @@ public static class Rig
     // Where the skin breaks in this clip, the largest first, pinches aside: whether it is the clip's or the rig's nobody knows by it alone.
     public static string[] In(Studio studio, Model model, Take take, Args args)
     {
+        if (model.Skeleton.Vertices.Length == 0) return [];
         var breaks = new Breaks(model, [take.Reference.Name], Cameras.For(model, Cameras.Of(studio.Game, args)), null, _ => take);
         return [.. Placed(breaks.Found.Where(f => f.What != Breaks.Pinched && Shows(breaks, f))).Select(p => Short(p.Break))];
     }

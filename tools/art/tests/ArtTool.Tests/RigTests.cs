@@ -157,6 +157,16 @@ public sealed class RigTests : IClassFixture<TestGame>
     }
 
     [Fact]
+    public void One_of_bones_without_a_skin_is_checked_in_its_clip_and_said_to_have_none()
+    {
+        _game.Write("assets/bones.mesh", "version 1\nparent \"tube.mesh\"\n");
+        var text = _game.Call("check", "bones:bend").Text;
+        Has("bones:bend: nothing broken", text);
+        Has("not known: whether a limb is wrung thin", text);
+        Has("has bones and no skin of its own", _game.Call("rig", "bones").Text);
+    }
+
+    [Fact]
     public void Skin_that_turns_too_fast_along_its_bone_is_wrung()
     {
         _game.Write("assets/rope.mesh", Tubes((p, _) => p.X > 0.15f && p.Y > 1f && Math.Clamp((1.22f - p.Y) / 0.04f, 0f, 1f) is var share ? [("LeftArm", 1f - share), ("LeftForeArm", share)] : null, clips: Clips + "    clip turn \"tube/turn.anim\"\n", high: 0.0125f));
