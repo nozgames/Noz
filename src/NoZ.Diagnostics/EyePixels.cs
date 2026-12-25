@@ -4,7 +4,8 @@
 //  A picture as the eye tells its colours apart, for checks of what is seen in one (StandOut.cs): a plane of
 //  numbers for each of lightness and the two hue axes, blurs of it, and how far a pixel is from a mask.
 //  The colours are OKLab times 100 with its two hue axes doubled (the "OK2" difference of CSS Color 4):
-//  plain OKLab counts a strong colour on a grey wall for less than the eye does.
+//  plain OKLab counts a strong colour on a grey wall for less than the eye does. A game whose limits were set on
+//  another weight gives its own (`colour`: 1 is plain OKLab).
 //
 
 using System.Numerics;
@@ -49,9 +50,11 @@ public sealed class Planes(int width, int height, int channels)
 
 public static class EyePixels
 {
+    public const float Colour = 2f;         // what the hue axes weigh against lightness
+
     private static readonly float[] Linear = [.. Enumerable.Range(0, 256).Select(i => i / 255.0).Select(c => (float)(c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4)))];
 
-    public static (float L, float A, float B) Lab(byte red, byte green, byte blue, Sight sight = Sight.Everybody)
+    public static (float L, float A, float B) Lab(byte red, byte green, byte blue, Sight sight = Sight.Everybody, float colour = Colour)
     {
         float r = Linear[red], g = Linear[green], b = Linear[blue];
         // Machado, Oliveira and Fernandes 2009, the whole of the blindness.
@@ -63,13 +66,13 @@ public static class EyePixels
         var m = MathF.Cbrt(r * 0.2119034982f + g * 0.6806995451f + b * 0.1073969566f);
         var s = MathF.Cbrt(r * 0.0883024619f + g * 0.2817188376f + b * 0.6299787005f);
         return (100f * (l * 0.2104542553f + m * 0.7936177850f + s * -0.0040720468f),
-            200f * (l * 1.9779984951f + m * -2.4285922050f + s * 0.4505937099f),
-            200f * (l * 0.0259040371f + m * 0.7827717662f + s * -0.8086757660f));
+            100f * colour * (l * 1.9779984951f + m * -2.4285922050f + s * 0.4505937099f),
+            100f * colour * (l * 0.0259040371f + m * 0.7827717662f + s * -0.8086757660f));
     }
 
     // The colours of a part of a picture. `like`, of `its`: another picture's same part, whose colours are taken
     // where the two are alike.
-    public static Planes Lab(CapturedFrame picture, RectInt part, Sight sight = Sight.Everybody, CapturedFrame? its = null, Planes? like = null)
+    public static Planes Lab(CapturedFrame picture, RectInt part, Sight sight = Sight.Everybody, CapturedFrame? its = null, Planes? like = null, float colour = Colour)
     {
         var o = new Planes(part.Width, part.Height, 3);
         var n = o.Pixels;
@@ -81,7 +84,7 @@ public static class EyePixels
                 var i = y * o.Width + x;
                 var at = ((y + part.Y) * picture.Width + x + part.X) * 4;
                 if (like != null && its != null && its.Pixels[at] == p[at] && its.Pixels[at + 1] == p[at + 1] && its.Pixels[at + 2] == p[at + 2]) continue;
-                (o.V[i], o.V[n + i], o.V[2 * n + i]) = Lab(p[at], p[at + 1], p[at + 2], sight);
+                (o.V[i], o.V[n + i], o.V[2 * n + i]) = Lab(p[at], p[at + 1], p[at + 2], sight, colour);
             }
         return o;
     }

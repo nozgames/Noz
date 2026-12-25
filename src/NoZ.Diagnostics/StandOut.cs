@@ -13,6 +13,8 @@
 //    detail  fine differences of lightness within it: boards, seams, facets. High on a thing nobody has to find
 //            is clutter.
 //
+//  Without the picture without it only the last two can be told, and its size; the others are NaN.
+//
 //  Which numbers are good enough is the game's to say.
 //
 
@@ -36,6 +38,7 @@ public sealed class StandOutThing
     public bool[]? Ground;              // what counts as the ground besides what is right behind it; without: everything round it
     public bool[]? Others;              // things that are neither: no ground, and no outline against them
     public float Fill = 0.32f;          // the share of its height squared that it fills: a standing figure's; 0.785 a ball's
+    public float Colour = EyePixels.Colour;     // what colour weighs against lightness; 1 is plain OKLab
 }
 
 public static class StandOut
@@ -60,10 +63,10 @@ public static class StandOut
         return o;
     }
 
-    public static StandOutNumbers Measure(CapturedFrame with, CapturedFrame bare, StandOutThing thing)
+    public static StandOutNumbers Measure(CapturedFrame with, CapturedFrame? bare, StandOutThing thing)
     {
-        int w = bare.Width, h = bare.Height;
-        if ((with.Width, with.Height) != (w, h) || thing.Pixels.Length != w * h) throw new ArgumentException("the pictures and the thing's pixels are not of one size");
+        int w = with.Width, h = with.Height;
+        if (bare != null && (bare.Width, bare.Height) != (w, h) || thing.Pixels.Length != w * h) throw new ArgumentException("the pictures and the thing's pixels are not of one size");
         var seen = thing.Pixels;
         var whole = thing.Whole ?? seen;
         int count = 0, all = 0, x0 = w, y0 = h, x1 = -1, y1 = -1;
@@ -85,11 +88,19 @@ public static class StandOut
 
         var room = Widened(Window(box, w, h), (int)(48 * scale), w, h);
         var (body, ground, others) = (Cut(seen, w, room)!, Cut(thing.Ground, w, room), Cut(thing.Others, w, room));
+        if (bare == null)
+        {
+            var lab = EyePixels.Lab(with, room, colour: thing.Colour);
+            var (pulls, sum) = (Pull(lab, scale).Colour, 0.0);
+            for (var i = 0; i < body.Length; i++) if (body[i]) sum += pulls[i];
+            const float no = float.NaN;
+            return o with { Stand = no, StandGrey = no, StandRedGreen = no, Lost = no, LostGrey = no, LostRedGreen = no, Loud = no, Pull = (float)(sum / count), Detail = Detail(lab, body, scale) };
+        }
         var (near, plain) = (EyePixels.Distance(body, room.Width, room.Height), Flat(body, room, scale));
         foreach (var sight in (Sight[])[Sight.Everybody, Sight.NoRed, Sight.NoGreen])
         {
-            var empty = EyePixels.Lab(bare, room, sight);
-            var own = EyePixels.Lab(with, room, sight, bare, empty);
+            var empty = EyePixels.Lab(bare, room, sight, colour: thing.Colour);
+            var own = EyePixels.Lab(with, room, sight, bare, empty, thing.Colour);
             var (stand, grey, loud, pull) = Glance(own, empty, plain, near, body, ground, others, (float)(Behind * size), scale);
             var (lost, lostGrey) = Outline(own, empty, body, others, size);
             o = sight switch
@@ -103,16 +114,16 @@ public static class StandOut
     }
 
     // A thing's pull and detail alone, for which no picture without it is needed: what must not be louder than others.
-    public static (float Pull, float Detail) Draws(CapturedFrame with, bool[] pixels)
+    // Loud: the pull that `part` of its pixels stay under: a thin or patchy thing shouts in some places, and its mean hides it.
+    public static (float Pull, float Detail, float Loud) Draws(CapturedFrame with, bool[] pixels, float colour = EyePixels.Colour, float part = 0.75f)
     {
-        var lab = EyePixels.Lab(with, new RectInt(0, 0, with.Width, with.Height));
+        var lab = EyePixels.Lab(with, new RectInt(0, 0, with.Width, with.Height), colour: colour);
         var scale = with.Height / 1080.0;
         var pull = Pull(lab, scale).Colour;
-        var sum = 0.0;
-        var count = 0;
-        for (var i = 0; i < pixels.Length; i++)
-            if (pixels[i]) (sum, count) = (sum + pull[i], count + 1);
-        return count == 0 ? default : ((float)(sum / count), Detail(lab, pixels, scale));
+        var its = pull.Where((_, i) => pixels[i]).ToArray();
+        if (its.Length == 0) return default;
+        Array.Sort(its);
+        return (its.Average(), Detail(lab, pixels, scale), its[(int)(Math.Clamp(part, 0f, 1f) * (its.Length - 1))]);
     }
 
     // What is taken in at once: 800 by 450 of a picture 1080 high round it, more round a big one, never past the picture.

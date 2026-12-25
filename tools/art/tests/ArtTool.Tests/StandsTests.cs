@@ -94,11 +94,74 @@ public class StandsTests
         var bare = Wall(Grey, (x, y) => x is > 420 and < 470 && y is > 150 and < 200 ? (250, 220, 20) : null);
         var (figure, crate) = (Figure(200, 40), Enumerable.Range(0, W * H).Select(i => i % W is > 420 and < 470 && i / W is > 150 and < 200).ToArray());
         var quiet = Painted(bare, figure, (140, 125, 120));
-        Assert.StartsWith("no limit", Stands.Tell(quiet, bare, [("runner", figure)], [], 0.32f, null, null, null).Text);
-        var (text, failed) = Stands.Tell(quiet, bare, [("runner", figure)], [("crates", crate)], 0.32f, 0.8f, 25f, 1.5f);
+        Assert.StartsWith("no limit", Stands.Tell(quiet, bare, [("runner", figure)], new()).Text);
+        var (text, failed) = Stands.Tell(quiet, bare, [("runner", figure)], new() { Against = [("crates", crate)], Least = 0.8f, Lost = 25f, Ahead = 1.5f });
         Assert.True(failed);
         Assert.Contains("times the pull of crates", text);
         Assert.Contains("that is louder", text);
-        Assert.False(Stands.Tell(Painted(bare, figure, Red), bare, [("runner", figure)], [], 0.32f, 0.8f, 25f, null).Failed);
+        Assert.False(Stands.Tell(Painted(bare, figure, Red), bare, [("runner", figure)], new() { Least = 0.8f, Lost = 25f }).Failed);
+    }
+
+    // The picture without the things is for how it stands off its ground, not for what draws the eye.
+    [Fact]
+    public void WithoutTheBarePictureThePullIsTheSame()
+    {
+        var (bare, figure) = (Wall(Grey), Figure(300, 40));
+        var with = Painted(bare, figure, Red);
+        var thing = new StandOutThing { Pixels = figure };
+        var (full, half) = (StandOut.Measure(with, bare, thing), StandOut.Measure(with, null, thing));
+        Assert.Equal((full.Pull, full.Detail, full.Size), (half.Pull, half.Detail, half.Size));
+        Assert.True(float.IsNaN(half.Stand) && float.IsNaN(half.Lost));
+        // Its limits judge nothing then, and the answer says so.
+        var (text, failed) = Stands.Tell(with, null, [("runner", figure)], new() { Least = 99f });
+        Assert.False(failed);
+        Assert.StartsWith("no limit", text);
+        Assert.Contains("stand and lost: not judged", text);
+        Assert.DoesNotContain("NaN", text);
+    }
+
+    [Fact]
+    public void AThingSeenByLessThanHalfIsLeftOut()
+    {
+        var (bare, clear, hidden) = (Wall(Grey), Figure(150, 40), Figure(400, 40));
+        var seen = hidden.Select((v, i) => v && i / W < 170).ToArray();
+        var with = Painted(Painted(bare, clear, Red), seen, (128, 125, 126));
+        (string, bool[])[] things = [("clear", clear), ("hidden", seen)];
+        var crate = Enumerable.Range(0, W * H).Select(i => i % W is > 500 and < 540 && i / W is > 250 and < 290).ToArray();
+        with = Painted(with, crate, (150, 140, 120));
+        var ask = new Stands.Ask { Against = [("crates", crate)], Ahead = 1.2f };
+        Assert.True(Stands.Tell(with, null, things, ask).Failed);
+        ask.Whole = [clear, hidden];
+        var (text, failed) = Stands.Tell(with, null, things, ask);
+        Assert.False(failed, text);
+        Assert.Contains("less than half", text);
+    }
+
+    // A frame round the hall: most of it dull, a stretch of it glaring.
+    [Fact]
+    public void ALoudPartIsNotHiddenByTheMean()
+    {
+        bool Rim(int i) => i / W is > 300 and < 306;
+        var with = Wall(Grey, (x, y) => Rim(y * W + x) ? x % 200 < 70 ? ((byte)250, (byte)220, (byte)20) : ((byte)122, (byte)122, (byte)125) : null);
+        var figure = Figure(300, 40);
+        with = Painted(with, figure, Red);
+        var rim = Enumerable.Range(0, W * H).Select(Rim).ToArray();
+        var (pull, _, loud) = StandOut.Draws(with, rim);
+        Assert.True(loud > 1.5f * pull, $"{loud} {pull}");
+        Assert.Equal(StandOut.Draws(with, rim, part: 1f).Loud, StandOut.Pull(EyePixels.Lab(with, new RectInt(0, 0, W, H)), H / 1080.0).Colour.Where((_, i) => rim[i]).Max());
+        var its = StandOut.Measure(with, null, new StandOutThing { Pixels = figure }).Pull;
+        var ahead = its / ((pull + loud) / 2);
+        Assert.False(Stands.Tell(with, null, [("runner", figure)], new() { Against = [("rim", rim)], Ahead = ahead }).Failed);
+        Assert.True(Stands.Tell(with, null, [("runner", figure)], new() { Loudest = [("rim", rim)], Ahead = ahead }).Failed);
+    }
+
+    [Fact]
+    public void ColourWeighsWhatTheGameSays()
+    {
+        var (plain, twice) = (EyePixels.Lab(204, 56, 49, colour: 1f), EyePixels.Lab(204, 56, 49));
+        Assert.Equal((plain.L, 2 * plain.A, 2 * plain.B), twice);
+        var (bare, figure) = (Wall(Grey), Figure(300, 40));
+        float Pull(float colour) => StandOut.Measure(Painted(bare, figure, (127, 127, 60)), null, new StandOutThing { Pixels = figure, Colour = colour }).Pull;
+        Assert.True(Pull(2f) > 1.6f * Pull(1f));
     }
 }

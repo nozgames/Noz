@@ -85,6 +85,15 @@ slide = 3                   how far a standing foot may slide, cm
 sink = 2.5                  how far it may go into the ground
 air = 3                     how far over the ground it may stand
 feet = game                 the game puts the feet on the ground itself: of a clip alone they are not known, in a take they are judged
+
+[stands]                    what `stands` holds a thing to; a call can say otherwise. Without a limit it tells numbers only
+least = 0.8                 stands off its ground by, at least
+lost = 25                   percent of its outline that may be lost
+ahead = 1.5                 its pull against the strongest rival's, at least
+colour = 2                  what colour weighs against lightness (2: the default; 1: plain OKLab). Limits are for one weight: with
+                            another they have to be found again
+part = 75                   the loudest part of a rival under `loudest=`: what this percent of its pixels stay under (the default)
+fill = 0.32                 the share of its height squared that a thing fills (the default: a standing figure)
 ```
 
 A line that begins with # is a comment, in any `.cfg`.
