@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>film</title>
+<style>
+body { margin: 0; padding: 12px; background: #2b2d31; color: #e8e8e8; font: 14px system-ui, sans-serif }
+#cells { display: grid; grid-template-columns: repeat(/*columns*/, max-content); gap: 6px }
+figure { margin: 0 } figcaption { padding: 2px 0; min-height: 1.3em }
+canvas { display: block }
+#bar { position: sticky; bottom: 0; background: #2b2d31; padding: 10px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
+button { background: #43464d; color: inherit; border: 0; border-radius: 4px; padding: 6px 12px; font: inherit; cursor: pointer }
+button[aria-pressed=true] { background: #2a78ff; color: #fff }
+input[type=range] { flex: 1; min-width: 200px }
+.ink { display: inline-block; width: 10px; height: 10px; border-radius: 5px; margin: 0 4px 0 8px }
+</style></head><body>
+<div id="cells"></div>
+<div id="bar">
+<button id="play">Pause</button><button id="back">&#9664; frame</button><button id="on">frame &#9654;</button>
+<span id="speeds"></span><input id="time" type="range" min="0" value="0" aria-label="time"><span id="now"></span>
+<label><input id="paths" type="checkbox" checked> paths</label><span id="inks"></span>
+</div>
+<script>
+const film = /*data*/null;
+const $ = id => document.getElementById(id);
+const count = Math.max(...film.clips.map(c => c.frames.length));
+let at = 0, playing = true, speed = 0, slow = false, last = 0;      // speed 0: full, then a quarter, in turn
+$('time').max = count - 1;
+const cells = film.cells.map(cell => {
+    const figure = document.createElement('figure'), name = document.createElement('figcaption'), canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [cell.wide, film.height];
+    figure.append(name, canvas); $('cells').append(figure);
+    return { ...cell, name, pen: canvas.getContext('2d'), images: cell.frames.map(f => { const i = new Image(); i.onload = draw; i.src = 'data:image/jpeg;base64,' + f; return i; }) };
+});
+film.names.forEach((n, i) => { const dot = document.createElement('span'); dot.className = 'ink'; dot.style.background = film.inks[i]; $('inks').append(dot, n); });
+[[0, 'full, then 1/4'], [1, '1'], [.5, '1/2'], [.25, '1/4'], [.125, '1/8']].forEach(([s, text]) => {
+    const b = document.createElement('button'); b.textContent = text; b.setAttribute('aria-pressed', s === speed);
+    b.onclick = () => { speed = s; slow = false; for (const o of $('speeds').children) o.setAttribute('aria-pressed', o === b); };
+    $('speeds').append(b, ' ');
+});
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+// A clip shorter than the longest goes round again when it is a loop, and stands at its end when not.
+const frameOf = clip => clip.loop ? Math.floor(at) % Math.max(clip.frames.length - 1, 1) : Math.min(Math.floor(at), clip.frames.length - 1);
+function draw() {
+    for (const cell of cells) {
+        const clip = film.clips[cell.clip], f = frameOf(clip), shift = clip.shifts[f], pen = cell.pen;
+        if (cell.images[f].complete) pen.drawImage(cell.images[f], 0, 0);
+        cell.name.textContent = `${clip.name}, ${cell.view}, frame ${clip.frames[f]}`;
+        if (!$('paths').checked) continue;
+        const place = p => {
+            const d = p.map((v, i) => v - cell.target[i] - shift[i]), k = cell.scale / (cell.distance - dot(d, cell.eye));
+            return [cell.wide / 2 + dot(d, cell.right) * k, film.height / 2 - dot(d, cell.up) * k];
+        };
+        clip.paths.forEach((path, k) => {
+            if (!path.length) return;
+            pen.strokeStyle = pen.fillStyle = film.inks[k];
+            const points = path.slice(Math.max(f - 45, 0), f + 1).map(place);
+            pen.beginPath(); points.forEach(([x, y], i) => i ? pen.lineTo(x, y) : pen.moveTo(x, y)); pen.stroke();
+            points.forEach(([x, y], i) => { pen.beginPath(); pen.arc(x, y, i === points.length - 1 ? 5 : 2, 0, 7); pen.fill(); });
+        });
+    }
+    $('time').value = Math.floor(at);
+    $('now').textContent = `${(at * film.every).toFixed(2)} s` + (playing ? ` at ${speed || (slow ? 0.25 : 1)}` : '');
+}
+function tick(now) {
+    if (playing && last) {
+        at += (now - last) / 1000 / film.every * (speed || (slow ? .25 : 1));
+        if (at >= count) { at = 0; slow = !slow; }
+        draw();
+    }
+    last = now; requestAnimationFrame(tick);
+}
+function play(on) { playing = on; $('play').textContent = on ? 'Pause' : 'Play'; draw(); }
+function step(by) { play(false); at = (Math.floor(at) + by + count) % count; draw(); }
+$('play').onclick = () => play(!playing); $('back').onclick = () => step(-1); $('on').onclick = () => step(1);
+$('time').oninput = e => { play(false); at = +e.target.value; draw(); }; $('paths').onchange = draw;
+addEventListener('keydown', e => {
+    if (e.key === ' ') { e.preventDefault(); play(!playing); } else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); } else if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+});
+draw(); requestAnimationFrame(tick);
+</script></body></html>

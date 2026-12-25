@@ -20,7 +20,7 @@ public static class Look
             new("mark", ParamKind.Text, "faces to paint magenta, named as in `close`"),
             new("together", ParamKind.Flag, "several meshes at one place, as the game draws a thing of parts, not side by side"),
             new("props", ParamKind.Flag, "false: without what it holds or wears as a prop"),
-            Planes.Param, Islands.Param, new("all", ParamKind.Flag, "with `planes` or `islands`: every one in the words, however small"), Numbers.Param, Numbers.What,
+            Flipbook.Param, Planes.Param, Islands.Param, new("all", ParamKind.Flag, "with `planes` or `islands`: every one in the words, however small"), Numbers.Param, Numbers.What,
             State.Without, State.With, Studio.Parent, Studio.Set,
         ], Run);
 
@@ -80,6 +80,7 @@ public static class Look
         }
         string Told() => string.Join("\n", each.Zip(names, (m, n) => Describe(m, n, !several) + (args.Flag("planes") ? "\n" + Planes.Describe(m.Body, args.Flag("all")) : "") + (args.Flag("islands") ? "\n" + Islands.Describe(m.Body, args.Flag("all")) : ""))) + string.Concat(spots.Select(s => "\n" + Numbers.At(models[0], s))) + (numbers != null ? "\n" + numbers.Describe() : "");
         bool[]? Marks(Model m) => args.Text("mark") is { Length: > 0 } mark && numbers == null ? new Choice(m.Whole, mark).Faces : null;
+        if (args.Flag("film") && args.List("clip").Length == 0) throw new ArtException("`film` needs a `clip`");
         if (args.List("clip").Length > 0) return Moving(studio, args, names, models);
         if (args.Has("neighbour")) throw new ArtException("`neighbour` needs a `clip`");
         var lanes = models.Select((m, i) => Stage.LaneOf(m, several ? names[i] : "", args, Marks(m))).ToArray();
@@ -112,6 +113,14 @@ public static class Look
         if (pairs.Length > 4) throw new ArtException($"{pairs.Length} motions on one sheet are too small to see: four at most");
         var several = pairs.Length > 1;
         var motions = pairs.Select(p => Motion.Of(studio, p.Model, p.Clip, args)).ToArray();
+        if (args.Flag("film"))
+        {
+            var film = new Answer { Text = string.Join("\n", motions.Select((m, i) => $"{pairs[i].Mesh} {pairs[i].Clip}: {Describe(m)}")) };
+            string[] called = [.. pairs.Select(p => models.Length == 1 ? p.Clip : $"{p.Mesh} {p.Clip}")];
+            if (args.Text("neighbour") is { Length: > 0 } other) (motions, called) = ([.. motions, Beside(studio, models[0], other, args)], [.. called, other]);
+            Flipbook.Make(studio, film, motions, called, string.Join("_", models.Take(2).Select(m => m.Name)), args);
+            return film;
+        }
         var picks = motions.Select(m => Stage.Frames(m, args) is { } asked ? asked : m.Choose(several ? 6 : 8)).ToArray();
         var lanes = motions.Select((m, i) => Stage.LaneOf(m, !several ? "" : models.Length == 1 ? pairs[i].Clip : clips.Length == 1 ? pairs[i].Mesh : $"{pairs[i].Mesh} {pairs[i].Clip}", picks[i]) with { Marked = args.Text("mark") is { Length: > 0 } mark ? new Choice(m.Model.Whole, mark).Faces : null }).ToArray();
         var beside = args.Text("neighbour") is { Length: > 0 } named ? Beside(studio, models[0], named, args) : null;

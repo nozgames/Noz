@@ -41,6 +41,7 @@ public static partial class ClipFaults
 
     // What art.cfg [motion] says of a clip, and for some alone [motion zebra], [motion zebra:run*]:
     //      slide, sink, air    centimetres
+    //      dull = still, beat  so far lifeless is meant (ClipFaults.Dull.cs)
     //      feet = game         the game puts the feet on the ground, or moves him, by its own code: a clip alone does not show it
     private static string? Said(Game game, Motion motion, string key)
     {

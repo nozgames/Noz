@@ -21,6 +21,10 @@ editor at any time: nothing of theirs is lost.
   call: ask for all you want to see. In `compare` the version before stands above it
 - does it move well: `look zebra clip=run neighbour=lion:run`: always from ahead and from the side, beside an approved clip of its kind
 - one frame of it: `look zebra clip=run frame=12 close=LeftHand`; two clips: `clip=walk,run`
+- how it is timed: `look zebra clip=run,lion:run film=true`, `compare zebra clip=cheer with=HEAD film=true`: a sheet with a dot on the paths of hands,
+  hips and head for every thirtieth of a second, wide apart is fast, close together slow: a move that starts and ends softly has its dots
+  closing up at both ends, one that stops dead has not; and a page for a person that plays both side by side, at full speed and slow, in any browser.
+  A long one shows its fastest second and a half, `frame=20,65` another stretch. `clip=moment:flip` films a take of the game
 - which clip is there for a motion: `clips catch high on=zebra`: of this PC's clip library and the game's own the best dozen on one sheet, each
   with its measures. Measures can be asked for: `clips run loop speed>4`, `clips turn>70`, `clips getting up`. The user says which is right:
   show the sheet, and look at one whole before you take it
@@ -51,6 +55,11 @@ editor at any time: nothing of theirs is lost.
   kind (`beside=lion:run` names others): stoop, stance, arms, chest, stride. Only what is new `since=HEAD`. `picture=true` shows the worst
   where it is seen. A hand that goes in by less than half isn't told: look for it. What it could not know stands there as *not known*: look at that yourself. Of more than 16 at once no limb is looked at
   for being in another, unless `through=true`
+- is it lifeless: the same `check zebra:cheer` says so as *dull, as advice*, never as broken: a body quite still, joints that go from pose to
+  pose and rest between or all arrive in one frame, moves equally long, both arms alike, a fastest move without a wind-up or that stops dead, a turn
+  as even as a clock. Each with its frames, its number beside that of recorded people, and the step of `clip` that mends it. A robot may be
+  meant so: art.cfg `[motion robot:*] dull = still, stops` says it for good. Told by none is not lively yet: look at it. What the game's code turns or moves is not in the clip:
+  film it, `check zebra:moment:flip`
 - does he move well in the game itself, where he turns, blends and has the game's speed: `check zebra:moment:chase`, `look zebra
   clip=moment:chase`, `compare zebra clip=moment:chase` (with the film of the build before). The game films the moment, and how he was drawn
   in it is a clip like any other. No such moment yet: the game has to name it, `docs/Vfx3D.md`, "Takes"

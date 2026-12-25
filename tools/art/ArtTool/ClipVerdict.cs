@@ -7,7 +7,8 @@
 //  Its kind is the line of art.cfg [approved] it is in, else the one with a clip called alike (walk, walk_hurt),
 //  else beside=. It is held against its own accepted version first (`zebra:run@1a2b3c4`), then against that
 //  mesh's others, then against everybody's. What was broken already when it was accepted, or is so in half of
-//  the approved ones, is no fault, and is told. A clip that could not be looked at is never passed over.
+//  the approved ones, is no fault, and is told. A clip that could not be looked at is never passed over. What makes
+//  it look lifeless (ClipFaults.Dull.cs) is advice: it changes neither the verdict nor the exit code.
 //
 
 using System.Text;
@@ -48,7 +49,7 @@ public static partial class ClipFaults
         // Many clips take long: said, not passed over.
         var through = args.Has("through") ? args.Flag("through") : clips.Count <= Scanned;
 
-        var (text, good, missed) = (new StringBuilder(), new List<(string Name, string Why)>(), 0);
+        var (text, good, dull, missed) = (new StringBuilder(), new List<(string Name, string Why)>(), new List<string>(), 0);
         var broken = false;
         var pictured = new List<(string Mesh, string Clip, Verdict Verdict)>();
         foreach (var group in clips.GroupBy(c => c.Mesh))
@@ -63,6 +64,7 @@ public static partial class ClipFaults
             {
                 var name = $"{group.Key}:{clip}";
                 var verdict = new Verdict(studio, motion, args, scan?[motion], unseen);
+                if (several && verdict.Dull is { Count: > 0 } its) dull.Add($"{name} ({string.Join(", ", its.Select(d => d.Kind))})");
                 if (verdict.Good && several) { good.Add((name, verdict.Why)); continue; }
                 text.Append(verdict.Text(name, several ? ToldOfMany : args.Flag("all") ? 100 : Told, several));
                 pictured.Add((group.Key, clip, verdict));
@@ -73,6 +75,7 @@ public static partial class ClipFaults
             if (unseen.Length > 0 && motions.Count > 0) text.Append($"not known{(several ? $" of {group.Key}" : "")}: whether a limb goes through another, {unseen}\n");
         }
         foreach (var alike in good.GroupBy(g => g.Why)) text.Append($"nothing broken, {alike.Key}: {Look.Few([.. alike.Select(g => g.Name)], 60)}\n");
+        if (dull.Count > 0) text.Append($"dull, as advice (one alone says where, how much and what mends it): {Look.Few([.. dull], 60)}\n");
         Plays.Once(text, left);
         var answer = new Answer { Text = text.ToString().TrimEnd(), Failed = missed == clips.Count, Code = missed > 0 ? 2 : broken ? 1 : 0 };
         if (args.Flag("picture") && pictured.Count > 0)
@@ -123,6 +126,9 @@ public static partial class ClipFaults
         private string _knownFrom = "";
         public readonly string? Neighbour;
         private bool FeetSeen { get; }
+        public readonly List<Dull> Dull = [];
+        private readonly List<Dull> _theirs = [], _meant = [];   // ... which approved ones do as well; which art.cfg says is meant
+        private readonly string _lively = "";               // the measures of dullness that told nothing
         public string Why => Held + (FeetSeen ? "" : "; the feet not judged") + (_known.Count > 0 ? "; it has faults that are known, told when it is checked alone" : "");
         private string Held => _since ? "that wasn't before" : _approved ? "and approved" : _names.Length > 0 ? "and like the approved ones of its kind" : "but not known whether it is like the approved ones: none of its kind to hold it against";
         public bool Broken => _found.Count > 0;
@@ -138,6 +144,7 @@ public static partial class ClipFaults
                 _since = true;
                 var was = Motion.Of(studio, motion.Model, $"{motion.Take.Reference.Name}@{since}", args);
                 Know([was], 1, through != null, $"at {since}");
+                Dull = [.. (Dulls(motion) ?? []).Where(d => d.Told && !d.As(Dulls(was) ?? []))];
                 return;
             }
             var name = AssetOf(motion);
@@ -176,6 +183,17 @@ public static partial class ClipFaults
             if (rings.All.Count == 0) _unknown.Add("whether a limb is wrung thin: he is made of loose pieces, with no skin round a joint");
             else if (rings.Unseen is { Length: > 0 } bare) _unknown.Add($"whether it is wrung thin at {string.Join(", ", bare)}: no ring of skin there");
             if (motion.Stance == null) _unknown.Add("how he holds himself: its bones are no person's");
+            if (Dulls(motion) is not { } dulls) _unknown.Add("whether he moves lifelessly: its bones are no person's");
+            else
+            {
+                // The approved ones may be meant so, or be as dull: said, not silent.
+                var theirs = them.SelectMany(t => Dulls(t) ?? []).ToArray();
+                var meant = Meant(studio.Game, motion);
+                _meant = [.. dulls.Where(d => d.Told && meant.Contains(d.Kind))];
+                _theirs = [.. dulls.Where(d => d.Told && !_approved && d.As(theirs)).Except(_meant)];
+                Dull = [.. dulls.Where(d => d.Told).Except(_theirs).Except(_meant)];
+                _lively = string.Join(", ", dulls.Where(d => !d.Told).Select(d => $"{d.Kind} {d.Figure}"));
+            }
             if (motion.Taken) _unknown.Add(motion.Uneven ? "whether a foot sinks or hangs over the ground: it isn't level where he goes" : "how high the ground is under him: it is taken to be level from where he stood first");
             if (Unstood(motion) is var (off, on)) _unknown.Add($"whether his feet slide from frame {motion.Course.Call(off)} to {motion.Course.Call(on)}: he goes, and none is on the ground long enough to measure");
             if (FeetAreTheGames(studio.Game, motion)) _unknown.Add("whether the feet slide or sink: the game puts them on the ground itself (art.cfg [motion] feet); a take of the game shows it");
@@ -211,6 +229,16 @@ public static partial class ClipFaults
             if (_unlike.Count > 0) text.Append($"unlike {Look.Few(_names, 6)}: {string.Join("; ", _unlike.Take(several ? 3 : 8))}\n");
             else if (_names.Length > 0 && !_approved) text.Append($"like {Look.Few(_names, 6)}\n");
             if (!_since && _known.Count > 0 && !several) text.Append($"no fault here, {_knownFrom}: {string.Join("; ", _known.Take(6).Select(k => $"{k.What}, {When(k)}"))}{(_known.Count > 6 ? $" and {_known.Count - 6} more" : "")}\n");
+            if (!several && Dull.Count > 0)
+            {
+                text.Append($"dull, as advice, nothing of it is broken{(_approved ? " and it is approved as it is" : "")}:\n");
+                foreach (var d in Dull)
+                    text.Append($"- {(d.From == d.To ? $"frame {_motion.Course.Call(d.From)}" : $"frames {_motion.Course.Call(d.From)} to {_motion.Course.Call(d.To)}")}: {d.What}; {d.People}{(d.Mend is { Length: > 0 } mend ? $"; mended by `{mend}`" : "")}\n");
+                if (_motion.Taken) text.Append("  a turn or a move that the game's code adds is mended there, no step of `clip` reaches it\n");
+            }
+            if (!several && _theirs.Count > 0) text.Append($"dull as approved ones of its kind are: {string.Join("; ", _theirs.Select(d => $"{d.What}, {d.People}"))}\n");
+            if (!several && _meant.Count > 0) text.Append($"meant so (art.cfg [motion] dull): {string.Join("; ", _meant.Select(d => d.What))}\n");
+            if (!several && _lively.Length > 0) text.Append($"not dull by: {_lively}\n");
             if (!several) foreach (var what in _unknown) text.Append(what.StartsWith("NOT", StringComparison.Ordinal) ? $"{what}\n" : $"not known: {what}\n");
             return text.ToString();
         }

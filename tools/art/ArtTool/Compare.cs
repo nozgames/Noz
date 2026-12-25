@@ -17,7 +17,7 @@ public static class Compare
             new("mesh", ParamKind.Text, "the mesh or the effect as it is now, by name or file (or `name@revision`)", Main: true, Needed: true),
             new("with", ParamKind.Text, "a git revision (HEAD, HEAD~3, a hash), `file` (as on disk, under unsaved edits), or another mesh's name or file; with `clip` also another clip, named as there. Default HEAD. Of a moment: `before` (the default), a folder with a film, another moment, an effect's file"),
             .. Stage.Params, Ask.Param, .. Setting.Params, Cinema.Build,
-            new("words", ParamKind.Flag, "no picture"), Studio.Parent, Studio.Set,
+            Flipbook.Param, new("words", ParamKind.Flag, "no picture"), Studio.Parent, Studio.Set,
         ], Run);
 
     public static Answer Run(Studio studio, Args args)
@@ -118,6 +118,11 @@ public static class Compare
         if (then.Note.Length > 0) answer.Text += $"\n({with}: {then.Note})";
         if (lines.Count == 0 || args.Flag("words")) return answer;
 
+        if (args.Flag("film"))
+        {
+            Flipbook.Make(studio, answer, [then, now], args.Has("with") ? [with, clip] : ["before", "after"], $"{after.Name}_compare", args);
+            return answer;
+        }
         var picks = Stage.Frames(now, args) ?? now.Choose(6);
         // Nothing moves in the later one: the earlier one says when to look.
         if (picks.Length == 1 && !args.Has("frame") && !then.Still) picks = [.. then.Choose(6).Select(p => p with { Time = Moments.InStep(then.Course, now.Course, p.Time) })];

@@ -57,6 +57,17 @@ public readonly record struct Viewpoint(Vector3 Target, float Yaw, float Pitch, 
         up = Vector3.Cross(toEye, right);
     }
 
+    // Where a point is in a picture of this size; null: behind the camera.
+    public Vector2? On(Vector3 point, int width, int height)
+    {
+        Axes(out var right, out var up);
+        var at = point - Target;
+        var depth = Distance - Vector3.Dot(at, ToEye);
+        if (depth < 0.01f) return null;
+        var scale = height * 0.5f / MathF.Tan(FieldOfView * 0.5f) / depth;
+        return new Vector2(width * 0.5f + Vector3.Dot(at, right) * scale, height * 0.5f - Vector3.Dot(at, up) * scale);
+    }
+
     // How wide a picture from here has to be for all the points, over its height.
     public float AspectOf(IReadOnlyList<Vector3> points)
     {
@@ -458,16 +469,10 @@ public sealed class Photographer(Host host, Game game)
 
     private static void Trace(Shot shot, Path3D path)
     {
-        shot.From.Axes(out var right, out var up);
-        var toEye = shot.From.ToEye;
-        var scale = shot.Height * 0.5f / MathF.Tan(Viewpoint.FieldOfView * 0.5f);
         Vector2? before = null;
         foreach (var p in path.Points)
         {
-            var at = p - shot.From.Target;
-            var depth = shot.From.Distance - Vector3.Dot(at, toEye);
-            if (depth < 0.01f) { before = null; continue; }
-            var here = new Vector2(shot.Width * 0.5f + Vector3.Dot(at, right) * scale / depth, shot.Height * 0.5f - Vector3.Dot(at, up) * scale / depth);
+            if (shot.From.On(p, shot.Width, shot.Height) is not { } here) { before = null; continue; }
             if (before is { } from) Timeline.Stroke(shot.Image!, from.X, from.Y, here.X, here.Y, path.Ink, 1);
             Letters.Fill(shot.Image!, (int)here.X - 1, (int)here.Y - 1, 3, 3, path.Ink);
             before = here;

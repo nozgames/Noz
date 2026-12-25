@@ -397,6 +397,8 @@ public sealed class Motion : ISource
         return picks;
     }
 
+    // How far a camera goes along with him by then.
+    public Vector3 Followed(float time) => Travels ? Along(time) : default;
     private Vector3 Along(float time) => Flat(Place(time, Hips) - At[0][Hips]);
 
     private Vector3 Place(float time, int joint)
@@ -411,7 +413,7 @@ public sealed class Motion : ISource
         var surfaces = Model.Pose(Take, time, Props);
         var points = Close == null ? Stage.PointsOf(surfaces) : Stage.PointsOf(surfaces, Close);
         if (Close != null && Alone) surfaces = Stage.Only(surfaces, Close);
-        var shift = Travels ? Along(time) : default;
+        var shift = Followed(time);
         if (Close == null) surfaces.Add(Floor(shift, Belt * time));
         return new Moment(label, surfaces, points) { Shift = shift, Paths = Close == null && _traced.Contains(time) ? Paths() : [] };
     }

@@ -17,6 +17,7 @@
     <InternalsVisibleTo Include="ArtTool.Tests" />
     <EmbeddedResource Include="GUIDE.md" LogicalName="GUIDE.md" />
     <EmbeddedResource Include="EFFECTS.md" LogicalName="EFFECTS.md" />
+    <EmbeddedResource Include="Flipbook.html" LogicalName="Flipbook.html" />
   </ItemGroup>
 
   <ItemGroup>
