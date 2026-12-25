@@ -25,7 +25,9 @@
 //                        The joined face is the active face's (if it is in the region) else the
 //                        largest one's: its gradient, smooth flag, group and place in the file;
 //                        the corners keep the tones they had when any face had per-corner tones,
-//                        else the face's tone. Refused (nothing changes) when a region would have
+//                        else the face's tone. It begins at the corner from which it is drawn
+//                        nearest to the old surface (MeshDrawn: a bent quad keeps its diagonal);
+//                        what moves all the same is told. Refused (nothing changes) when a region would have
 //                        a hole, touch itself at a corner, close a solid, wind its faces both
 //                        ways, cross an edge with a third face, or a face would keep under 3
 //                        corners.
@@ -210,6 +212,7 @@ public static class MeshOps
         var neighbours = new HashSet<int>();
         var count = 0;
         var joined = new List<int>();
+        var from = new Dictionary<int, HashSet<int>>();
         foreach (var v in selection.SelectedVertices())
         {
             if (!m.IsVertexLive(v)) continue;
@@ -224,18 +227,18 @@ public static class MeshOps
             if (neighbours.Count == 2)
             {
                 // Between two edges: it leaves its faces.
-                if (!LeaveFaces(m, v)) throw new Refusal($"dissolve: vertex {v} is a corner of a triangle; dissolving it would leave a face with 2 corners");
+                if (!LeaveFaces(m, v, from)) throw new Refusal($"dissolve: vertex {v} is a corner of a triangle; dissolving it would leave a face with 2 corners");
                 m.RemoveVertex(v);
                 continue;
             }
-            var face = JoinRegion(m, faces, active, dropVertex: v, what: $"the faces around vertex {v}");
+            var face = JoinRegion(m, faces, active, dropVertex: v, what: $"the faces around vertex {v}", from);
             joined.Add(face);
             m.RemoveVertex(v);
         }
         if (count == 0) throw new Refusal("dissolve: no vertices selected");
         foreach (var f in joined)
             if (m.IsFaceLive(f)) m.SelectFace(f);
-        return $"dissolved {count} vertices";
+        return $"dissolved {count} vertices{Settled(m, mesh, from)}";
     });
 
     public static MeshOpResult DissolveEdges(MeshFile mesh, MeshSelection selection) => Run(mesh, selection, m =>
@@ -301,7 +304,8 @@ public static class MeshOps
             if (list != null && list.Count >= 2) regions.Add(list);
         if (regions.Count == 0)
             throw new Refusal(reason != null ? $"dissolve: {reason}" : "dissolve: no selected edge is between two faces");
-        var joinedFaces = JoinRegions(m, regions, active);
+        var from = new Dictionary<int, HashSet<int>>();
+        var joinedFaces = JoinRegions(m, regions, active, from);
         // Blender's Dissolve Vertices: the dissolved edges' ends left between two edges leave
         // their faces (not the ends of an edge that stays).
         var neighbours = new HashSet<int>();
@@ -314,11 +318,11 @@ public static class MeshOps
                 continue;
             }
             m.Neighbours(v, neighbours);
-            if (neighbours.Count == 2 && LeaveFaces(m, v)) m.RemoveVertex(v);
+            if (neighbours.Count == 2 && LeaveFaces(m, v, from)) m.RemoveVertex(v);
         }
         foreach (var f in joinedFaces)
             if (m.IsFaceLive(f)) m.SelectFace(f);
-        return $"dissolved {dissolved} edges into {joinedFaces.Count} faces" + (kept > 0 ? $"; kept {kept} ({reason})" : "");
+        return $"dissolved {dissolved} edges into {joinedFaces.Count} faces" + (kept > 0 ? $"; kept {kept} ({reason})" : "") + Settled(m, mesh, from);
     });
 
     // Why faces (of the topology) joined into one would not make a valid face: an unselected
@@ -390,16 +394,21 @@ public static class MeshOps
                     if (g != f && selection.IsFaceSelected(g)) regions.Union(f, g);
         }
         if (selected == 0) throw new Refusal("dissolve: no faces selected");
-        var joined = JoinRegions(m, regions, t.FaceCount, active, onlySelected: selection);
+        var from = new Dictionary<int, HashSet<int>>();
+        var joined = JoinRegions(m, regions, t.FaceCount, active, from, onlySelected: selection);
         if (joined.Count == 0) throw new Refusal("dissolve: select two or more faces that share an edge");
         foreach (var f in joined)
             if (m.IsFaceLive(f)) m.SelectFace(f);
         if (active >= 0 && joined.Contains(active)) m.SetActiveFace(active);
-        return $"dissolved {selected} faces into {joined.Count}";
+        return $"dissolved {selected} faces into {joined.Count}{Settled(m, mesh, from)}";
     });
 
+    // The joined faces drawn as near to the old ones as they can be, and what is off all the same, in words.
+    private static string Settled(MeshEdit m, MeshFile old, Dictionary<int, HashSet<int>> from) =>
+        MeshDrawn.Settle(m, old, from) is (> 0 and var faces, var furthest) ? FormattableString.Invariant($"; the surface of {faces} of them moves, by up to {furthest * 1000f:0.0#} mm") : "";
+
     // Every region (union-find sets) of 2 or more faces joined; the joined faces.
-    private static List<int> JoinRegions(MeshEdit m, UnionFind regions, int faceCount, int active, MeshSelection? onlySelected = null)
+    private static List<int> JoinRegions(MeshEdit m, UnionFind regions, int faceCount, int active, Dictionary<int, HashSet<int>> from, MeshSelection? onlySelected = null)
     {
         var sets = new Dictionary<int, List<int>>();
         for (var f = 0; f < faceCount; f++)
@@ -410,29 +419,30 @@ public static class MeshOps
             if (!sets.TryGetValue(root, out var list)) sets[root] = list = [];
             list.Add(f);
         }
-        return JoinRegions(m, sets.Values, active);
+        return JoinRegions(m, sets.Values, active, from);
     }
 
-    private static List<int> JoinRegions(MeshEdit m, IEnumerable<List<int>> regions, int active)
+    private static List<int> JoinRegions(MeshEdit m, IEnumerable<List<int>> regions, int active, Dictionary<int, HashSet<int>> from)
     {
         var joined = new List<int>();
         foreach (var region in regions)
             if (region.Count >= 2)
             {
                 region.Sort();
-                joined.Add(JoinRegion(m, region, active, dropVertex: -1, what: $"faces {string.Join(',', region.Take(8))}{(region.Count > 8 ? ",.." : "")}"));
+                joined.Add(JoinRegion(m, region, active, dropVertex: -1, what: $"faces {string.Join(',', region.Take(8))}{(region.Count > 8 ? ",.." : "")}", from));
             }
         return joined;
     }
 
     // A vertex taken out of every face it is in (between two edges); false (nothing changed)
     // when a face would keep under 3 corners.
-    private static bool LeaveFaces(MeshEdit m, int v)
+    private static bool LeaveFaces(MeshEdit m, int v, Dictionary<int, HashSet<int>> from)
     {
         foreach (var f in m.VertexFaces(v))
             if (m.FaceVertices(f).Length <= 3) return false;
         foreach (var f in new List<int>(m.VertexFaces(v)))
         {
+            from.TryAdd(f, [f]);
             var corners = m.FaceVertices(f);
             var at = Array.IndexOf(corners, v);
             var tones = m.CornerTones(f);
@@ -452,7 +462,7 @@ public static class MeshOps
     // Faces joined into one along their outline (BM_faces_join's rules): the face that stays
     // (the active one if among them, else the largest) takes the outline; the others go, and so
     // do vertices no face has any more. dropVertex: a vertex the outline leaves out too.
-    private static int JoinRegion(MeshEdit m, List<int> region, int active, int dropVertex, string what)
+    private static int JoinRegion(MeshEdit m, List<int> region, int active, int dropVertex, string what, Dictionary<int, HashSet<int>> from)
     {
         var inRegion = new HashSet<int>(region);
         var next = new Dictionary<int, (int To, int Face, int Corner)>();
@@ -524,6 +534,11 @@ public static class MeshOps
         for (var i = 0; i < tones.Length; i++)
             tones[i] = anyCornerTones ? m.CornerTone(sources[i].Face, sources[i].Corner) : m.FaceTone(keep);
 
+        var of = new HashSet<int>();
+        foreach (var f in region)
+            if (from.Remove(f, out var its)) of.UnionWith(its);
+            else of.Add(f);
+        from[keep] = of;
         var touched = new SortedSet<int>();
         foreach (var f in region)
         {

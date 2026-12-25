@@ -369,6 +369,35 @@ public class MeshOpsTests(ITestOutputHelper output)
         Refused(MeshOps.Dissolve(mesh, selection), mesh, before, selection, snapshot, "between two faces");
     }
 
+    // Two triangles bent over the edge 0-2, a lining 2 mm under them: over the other diagonal the quad would sink
+    // through it. Whichever corners the two begin at, and however they are named.
+    [Fact]
+    public void ABentQuadKeepsItsDiagonalOverALining()
+    {
+        int[][] ones = [[0, 1, 2], [1, 2, 0], [2, 0, 1]], twos = [[0, 2, 3], [2, 3, 0], [3, 0, 2]];
+        foreach (var one in ones)
+            foreach (var two in twos)
+                foreach (var flipped in (bool[])[false, true])
+                {
+                    var (a, b) = flipped ? (two, one) : (one, two);
+                    var mesh = MeshFile.Parse("version 1\npalette palette\nvertices {\n    v 0 0.02 0\n    v 0 0 0.1\n    v 0.1 0.02 0.1\n    v 0.1 0 0\n    v 0 0.018 0\n    v 0 -0.002 0.1\n    v 0.1 0.018 0.1\n    v 0.1 -0.002 0\n    v -0.1 0.02 0\n    v 0.2 0.02 0.1\n}\n"
+                        + $"faces {{\n    f {string.Join(' ', a)} gradient=stone tone=0.5\n    f {string.Join(' ', b)} gradient=stone tone=0.5\n    f 4 5 6 gradient=wood tone=0.5\n    f 4 6 7 gradient=wood tone=0.5\n    f 1 0 8 gradient=wood tone=0.5\n    f 3 2 9 gradient=wood tone=0.5\n}}\n", "test.mesh");
+                    foreach (var selection in (MeshSelection[])[SelectEdges(mesh, (0, 2)), Select(mesh, MeshElementKind.Face, 0, 1)])
+                    {
+                        var result = Valid(MeshOps.Dissolve(mesh, selection));
+                        var quad = Assert.Single(result.Mesh!.Faces, f => f.Gradient == "stone").Vertices;
+                        Assert.Contains(quad[0], (int[])[0, 2]);
+                        // Over the lining's middle as before: 2 mm.
+                        var middle = (result.Mesh.Vertices[quad[0]] + result.Mesh.Vertices[quad[2]]) / 2f;
+                        Assert.Equal(0.02f, middle.Y, 1e-6f);
+                        Assert.DoesNotContain("moves", result.Message);
+                    }
+                }
+        // A bump that goes can't stay where it was, and that is said.
+        var bump = MeshFile.Parse("version 1\npalette palette\nvertices {\n    v 0 0 0\n    v 0 0 0.1\n    v 0.1 0 0.1\n    v 0.1 0 0\n    v 0.05 0.01 0.05\n}\nfaces {\n    f 0 1 4 gradient=stone\n    f 1 2 4 gradient=stone\n    f 2 3 4 gradient=stone\n    f 3 0 4 gradient=stone\n}\n", "test.mesh");
+        Assert.Contains("the surface of 1 of them moves, by up to 10.0 mm", Valid(MeshOps.Dissolve(bump, Select(bump, MeshElementKind.Vertex, 4))).Message);
+    }
+
     // ---- dissolve faces ----
 
     [Fact]
