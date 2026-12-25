@@ -220,7 +220,10 @@ public sealed class Vfx3DMergeTests : IDisposable
 
     private void Theirs(params (string, string)[] edits)
     {
+        // Of another time than the file read before: written within one tick of the clock, and as long, it is taken for that one.
+        var later = File.GetLastWriteTimeUtc(_document.Path).AddSeconds(1);
         File.WriteAllText(_document.Path, Edit(edits));
+        File.SetLastWriteTimeUtc(_document.Path, later);
         Changed();
     }
 
