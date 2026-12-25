@@ -17,8 +17,11 @@ tool is built, and starts it again when it has built itself anew:
 `art.cmd` builds the tool the first time (about 20 s) and again whenever its source or the engine's is newer (`Upkeep.cs`), into
 `<engine>/.noz/art/app/<n>`. The first call starts a program that stays (`Server.cs`): one for each game folder and build, with a window
 that is never shown, ended by `art stop`, by half an hour without a call and when its game's folder is gone. It runs from a copy of the
-build in the user's local app data (`Away.cs`) and keeps no file of the game open, so a worktree can be removed while it runs. A character of 20,000 faces then takes about 0.3 s a sheet, 1 to
-2 s when its file has changed. Calls that only read run side by side in it, three at a time on no more than eight cores (loops go through `Parallel`, which here is the kernel's `Share`: a few threads help all calls, nobody waits for one to come free), and their pictures are drawn one after
+build in the user's local app data (`Away.cs`) and keeps no file of the game open, so a worktree can be removed while it runs. A character of 20,000 faces then takes about 0.3 s a sheet.
+What was worked out stays: of a mesh as it is (`KeptOf`), and of a part of one or a clip by all that goes into it (`Kept`), so that a call with nothing changed is
+answered at once, and one after an edit does again what the edit reached. The program holds about 1.5 GB at most, what was not asked for the longest goes first, and
+ten minutes without a call let all of it go (`Room.cs`). Calls that only read run side by side in it, three at a time on no more than eight cores (loops go through `Parallel`, which here is the
+kernel's `Share`: a few threads help all calls, nobody waits for one to come free) and as many light ones (`Calls.Light`) beside them, and their pictures are drawn one after
 the other on the thread that has the engine (`Studio.Take`); every other call, and one with an effect or a film, runs alone (`Calls.Beside`). Before a call it looks whether the shaders or `editor.cfg` have changed (`Studio.Fresh`): the engine is then started anew. What it writes is in `<game>/.noz/art`: compiled shaders and palettes, `pictures/`, what `ready` worked out, `log.txt`.
 
 ## What a game says
@@ -231,6 +234,8 @@ none of this is named in the answer.
 ## The code
 
 - What is kept of a file (art.cfg, palettes, meshes, clips, levels) goes by what is in it, never by its time alone: `FileMark` (`../MeshConvert/FileMark.cs`).
+- What is kept of work: `Kept.cs`, by a key (`KeyOf`, `TakeKey.cs`) that has all that goes into it; whoever adds something to the work adds it to the key. `KeptTests` makes a row of edits and holds
+  every answer against one of a program that has kept nothing. `Spent.cs` counts what a call was made of; it stands behind the call in `log.txt`. `../speed.cmd` times all calls.
 - `Game.cs` the project: names to files (`Settle`: those of a draft outside its folders), palettes, light. `Host.cs` the engine without an editor. `Together.cs` many of a kind at once, told in their order. `Unforeseen.cs` what goes wrong in the tool itself, told in its place without taking the rest of an answer along. `Model.cs` a `.mesh` made in memory
   into what the game draws, posed, with all it holds: `Whole` (the engine's `MeshWhole`) numbers the faces of a mesh and of its
   props through, and every call names, checks, compares and measures by it. The same at a git revision, its props as they were, is the engine's `MeshPast`.

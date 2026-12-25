@@ -19,13 +19,11 @@ public sealed record Loose(int[] Vertices, HashSet<int> Faces, Vector3 At, float
     private const float OnEach = 0.001f, Opens = 0.0025f, Together = 0.12f;       // m; of the mesh's height; m
     private const int Stride = 3, Tried = 4;            // frames; clips in which one looks whether it is seen
 
-    private static readonly ConditionalWeakTable<Model, Loose[]> Known = [];
-
     public string Says => FormattableString.Invariant($"{Vertices.Length} points lie on others and are not welded: they part by {Gap * 100f:0.#} cm in {Clip} frame {Frame:0}; near:{At.X:0.###},{At.Y:0.###},{At.Z:0.###},{Reach:0.###}");
     public string Step(string mesh) => FormattableString.Invariant($"edit {mesh} do=\"weld vertices:{string.Join(',', Vertices)} within=0.001 weights=mean\"");
 
     // The largest gap first.
-    public static Loose[] Of(Studio studio, Model model, IReadOnlyList<MeshBacks.Sight> sights) => Known.GetValue(model, m => Find(studio, m, sights));
+    public static Loose[] Of(Studio studio, Model model, IReadOnlyList<MeshBacks.Sight> sights) => KeptOf.Get(model, "loose " + KeptOf.Sights(sights), () => Find(studio, model, sights));
 
     private static Loose[] Find(Studio studio, Model model, IReadOnlyList<MeshBacks.Sight> sights)
     {
@@ -33,6 +31,7 @@ public sealed record Loose(int[] Vertices, HashSet<int> Faces, Vector3 At, float
         if (!model.Rigged || mesh.Vertices.Count == 0) return [];
         var pairs = Pairs(mesh);
         if (pairs.Count == 0) return [];
+        using var spent = Spent.On(Spent.Loose);
 
         var joints = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var j = 0; j < model.Skeleton.JointNames.Length; j++) joints.TryAdd(model.Skeleton.JointNames[j], j);

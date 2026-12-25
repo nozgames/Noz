@@ -12,7 +12,7 @@ editor at any time: nothing of theirs is lost.
 4. `check zebra since=HEAD`: what you broke. Then `save zebra`, several `save zebra_*`.
 5. `import` once, when all of the work is done: only then the game has it.
 
-`look`, `check`, `rig` and `compare` may be sent several at a time: they are worked out side by side. Each shows what every call sent before it did.
+`brief`, `look`, `poses`, `check`, `rig` and `compare` may be sent several at a time: they are worked out side by side, and the first three wait for none of the others. Each shows what every call sent before it did.
 
 ## Look: which picture answers which question
 

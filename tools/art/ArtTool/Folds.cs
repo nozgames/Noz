@@ -24,7 +24,7 @@ public sealed record Fold(string Joint, float Off, float Past, Vector3 At, strin
     {
         var found = new List<Fold>();
         if (!model.Rigged || model.Skeleton.Vertices.Length == 0) return found;
-        var (mesh, skeleton, skin) = (model.Source, model.Skeleton, new Skin(model.Skeleton));
+        var (mesh, skeleton, skin) = (model.Source, model.Skeleton, Skin.Of(model.Skeleton));
         var height = MathF.Max(mesh.Vertices.Max(p => p.Y) - mesh.Vertices.Min(p => p.Y), 1e-3f);
         foreach (var (name, above, end, _) in Crease.Hinges)
         {

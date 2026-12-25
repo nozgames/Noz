@@ -27,7 +27,7 @@ public static class Weights
         var its = mesh.Vertices.Select(v => { var sum = 0f; for (var k = 0; k < 4; k++) if (v.GetJoint(k) == bone) sum += v.Weights[k]; return sum; }).ToArray();
         var text = new StringBuilder();
         // By places: the drawn mesh has a vertex more than once.
-        var skin = new Skin(mesh);
+        var skin = Skin.Of(mesh);
         var on = Enumerable.Range(0, skin.Rest.Length).Where(p => its[skin.First[p]] > 0.005f).ToArray();
         text.Append($"{model.Name}: {names[bone]} moves {on.Length} of {skin.Rest.Length} places, {on.Count(p => its[skin.First[p]] > 0.99f)} of them alone");
         var others = new Dictionary<int, int>();
@@ -55,7 +55,7 @@ public static class Weights
     // What another weighting does to it. null: it can't be shown in a pose, and why is said.
     public static List<List<Cell>>? Changed(Model before, Model after, Args args, StringBuilder text)
     {
-        var (old, now) = (new Skin(before.Skeleton), new Skin(after.Skeleton));
+        var (old, now) = (Skin.Of(before.Skeleton), Skin.Of(after.Skeleton));
         if (!old.Corners.SequenceEqual(now.Corners)) { text.Append("the shape changed as well: `rig` shows it in poses\n"); return null; }
         var (most, at, failed) = (0f, default(Played), 0);
         (Take Was, Take Now)? shown = null;

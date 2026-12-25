@@ -28,7 +28,7 @@ public sealed record Drag(int Joint, string Way, float Moves, float Area, Vector
     {
         if (!model.Rigged || model.Skeleton.Vertices.Length == 0 || Skeleton.Of(game, model) is { Person: false } or { Stiff: true }) return [];
         if (Known.TryGetValue(model, out var known)) return known;
-        var (skin, found) = (new Skin(model.Skeleton), new List<Drag>());
+        var (skin, found) = (Skin.Of(model.Skeleton), new List<Drag>());
         foreach (var (name, next, side) in Limbs)
         {
             var (j, n) = (Array.IndexOf(skin.Canonical, name), Array.IndexOf(skin.Canonical, next));
@@ -99,7 +99,7 @@ public sealed record Drag(int Joint, string Way, float Moves, float Area, Vector
         var says = FormattableString.Invariant($"{name} draws the trunk along: turned 90 degrees {(d.Way == "ahead" ? "ahead" : "aside")} it moves {d.Area * 1e4f:0} cm2 of the trunk away from its joint, by {d.Moves * 100f:0.#} cm")
             + $". That skin hangs on {bones} and should hang on the trunk alone; {place}";
         // Off the limb, which leaves a hard border at the armhole; that is smoothed, and only where some give is right.
-        var (both, joint) = (twin ? " both=on" : "", new Skin(model.Skeleton).Heads[d.Joint]);
+        var (both, joint) = (twin ? " both=on" : "", Skin.Of(model.Skeleton).Heads[d.Joint]);
         var step = $"edit {model.Name} do=\"weights points {place} not:bone:{name} without={bones}{both}\" " + FormattableString.Invariant($"do=\"weights points near:{joint.X:0.###},{joint.Y:0.###},{joint.Z:0.###},{Far * d.Height:0.##} smooth=6{both}\"");
         return (says, step, $"look {model.Name} bend={name}:90:{d.Way} clay=true", d.At);
     }

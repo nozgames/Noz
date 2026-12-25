@@ -31,7 +31,7 @@ public sealed record Shoulder(int Joint, int Collar, float Carries, Vector3 At, 
     {
         if (!model.Rigged || model.Skeleton.Vertices.Length == 0 || Skeleton.Of(game, model) is { Person: false } or { Stiff: true }) return [];
         if (Known.TryGetValue(model, out var known)) return known;
-        var (skin, found) = (new Skin(model.Skeleton), new List<Shoulder>());
+        var (skin, found) = (Skin.Of(model.Skeleton), new List<Shoulder>());
         foreach (var side in new[] { "left", "right" })
         {
             var (arm, collar) = (Array.IndexOf(skin.Canonical, side + "arm"), Array.IndexOf(skin.Canonical, side + "shoulder"));

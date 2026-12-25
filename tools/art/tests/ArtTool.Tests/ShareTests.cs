@@ -64,6 +64,19 @@ public sealed class ShareTests
         Assert.InRange(most, 1, Helpers + Askers);
     }
 
+    [Theory, InlineData(0), InlineData(5)]
+    public void A_helper_knows_who_asked(int helpers)
+    {
+        var who = new AsyncLocal<int>();
+        Shared(helpers, 4, asker =>
+        {
+            who.Value = asker + 1;
+            var others = 0;
+            Share.For(0, 200, _ => { if (who.Value != asker + 1) Interlocked.Increment(ref others); Thread.SpinWait(2000); });
+            Assert.Equal(0, others);
+        });
+    }
+
     [Fact]
     public void No_more_at_once_than_asked_for_and_what_goes_wrong_is_told()
     {

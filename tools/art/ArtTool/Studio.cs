@@ -76,16 +76,22 @@ public sealed class Studio(Game game) : IDisposable
     {
         if (OnThread) { work(); return; }
         var done = new TaskCompletionSource();
-        Post!(() =>
+        var queued = Spent.On(Spent.Queued);
+        Post!(Spent.Carried(() =>
         {
+            queued.Dispose();
             try { Current(); work(); done.SetResult(); }
             catch (Exception e) { done.SetException(e); }
-        });
+        }));
         using (Doing.For("the engine's thread, which draws and does one thing after the other")) done.Task.GetAwaiter().GetResult();
     }
 
     // These shots' pictures.
-    public void Take(IReadOnlyList<Shot> shots, string? light) => Drawn(() => new Photographer(Host, Game).Take(shots, light));
+    public void Take(IReadOnlyList<Shot> shots, string? light)
+    {
+        using var spent = Spent.On(Spent.Drawn);
+        Drawn(() => new Photographer(Host, Game).Take(shots, light));
+    }
 
     // ---- meshes ----
 
@@ -160,10 +166,14 @@ public sealed class Studio(Game game) : IDisposable
     // The mesh as it was at a git revision, with all it is made from (MeshPast) and its clips.
     public Model At(string path, string revision)
     {
+        using var spent = Spent.On(Spent.Older);
         path = Own(path).Path;
         if (revision == "file") return Made(path, File.ReadAllText(path), revision);
         var hash = HashOf(path, revision);
-        return Made(Then(() => _past.Mesh(path, hash)), null, hash, clip => Then(() => _past.Other(clip, path, hash)));
+        var model = Made(Then(() => _past.Mesh(path, hash)), null, hash, clip => Then(() => _past.Other(clip, path, hash)));
+        // All its clips at once: git by itself for each takes longer than all that is asked of them.
+        lock (_past) _past.Others(model.Source.AllClipFiles(), path, hash);
+        return model;
 
         string Then(Func<string> file)
         {
@@ -204,6 +214,8 @@ public sealed class Studio(Game game) : IDisposable
 
     public Model Made(string path, string? text, string revision = "", Func<string, string>? then = null, string? parent = null)
     {
+        // By what is in it, wherever that stands: a draft that was saved is the same mesh, and all that is known of it stays.
+        if (text == null && revision.Length == 0 && File.Exists(path)) text = File.ReadAllText(path);
         var key = path + "|" + (text == null ? "" : Hash(text)) + "|" + revision + "|" + parent;
         NoZ.Art.Model.Front = Game.Front;
         lock (_making[(uint)key.GetHashCode() % _making.Length]) return Made(key, path, text, revision, then, parent);
@@ -215,7 +227,7 @@ public sealed class Studio(Game game) : IDisposable
         lock (_models) known = _models.Find(m => m.Key == key);
         if (known.Model != null)
         {
-            var same = known.Stamp == Stamp(known.Model) && known.Model.Turns?.Said == Turns.SaidIn(Game.Art);
+            var same = known.Stamp == Stamp(known.Model, text != null) && known.Model.Turns?.Said == Turns.SaidIn(Game.Art);
             lock (_models)
             {
                 _models.RemoveAll(m => m.Key == key);
@@ -227,7 +239,7 @@ public sealed class Studio(Game game) : IDisposable
         if (revision.Length == 0) then ??= Drafts.Now;
         Game.Use();
         var model = Read(path, text, then, parent, revision.Length == 0);
-        var stamp = Stamp(model);
+        var stamp = Stamp(model, text != null);
         lock (_models)
         {
             _models.Add((key, stamp, model));
@@ -236,6 +248,11 @@ public sealed class Studio(Game game) : IDisposable
         return model;
     }
 
+    public int Models { get { lock (_models) return _models.Count; } }
+
+    // All but the meshes that were asked for last, with all that is known of them.
+    public void Forget(int left) { lock (_models) if (_models.Count > left) _models.RemoveRange(0, _models.Count - left); }
+
     // drafts: what it holds and stands on is shown as it is meant to be, too.
     private Model Read(string path, string? text, Func<string, string>? at, string? parent, bool drafts)
     {
@@ -243,14 +260,16 @@ public sealed class Studio(Game game) : IDisposable
         catch (Exception e) when (e is KdlException or InvalidDataException) { throw new ArtException(e.Message); }
     }
 
-    private string Stamp(Model model)
+    // told: its own text is in its key, so neither its file nor its draft, which is another one after each edit, says anything of it.
+    private string Stamp(Model model, bool told)
     {
         var stamp = new StringBuilder();
         // What was once never changes.
         if (!_past.Has(model.File)) 
         {
-            foreach (var file in model.Files) stamp.Append(MeshConvert.FileMark.Of(file)).Append(' ');
-            stamp.Append(Drafts.Stamp(model.Files)).Append(' ');
+            string[] files = [.. told ? model.Files.Where(f => !f.Equals(model.File, StringComparison.OrdinalIgnoreCase)) : model.Files];
+            foreach (var file in files) stamp.Append(MeshConvert.FileMark.Of(file)).Append(' ');
+            stamp.Append(Drafts.Stamp(files)).Append(' ');
         }
         if (Game.Source(model.Source.Palette, MeshPaletteDocument.Extension) is { } palette) stamp.Append(MeshConvert.FileMark.Of(palette));
         return stamp.ToString();
@@ -349,6 +368,7 @@ public sealed class Studio(Game game) : IDisposable
                 path = Path.Combine(folder.FullName, $"{++_picture:0000}_{name}.png");
             }
         }
+        using var spent = Spent.On(Spent.Packed);
         image.SaveAsPng(path, new PngEncoder { CompressionLevel = PngCompressionLevel.BestSpeed });     // a third of the time, a little larger
         return path;
     }

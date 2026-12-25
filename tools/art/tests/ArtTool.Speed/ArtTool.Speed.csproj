@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- How long every call of the art tool takes that an agent makes while it models (tools/art/speed.cmd): Program.cs. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>art-speed</AssemblyName>
+    <RootNamespace>ArtTool.Speed</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\ArtTool\ArtTool.csproj" />
+  </ItemGroup>
+
+</Project>

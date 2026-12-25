@@ -81,4 +81,26 @@ public class BoneSidesTests
             Assert.True(Vector3.Distance(at[j], mirrored[j].Translation) < 1e-5f, names[j]);
         }
     }
+
+    // A tool bakes a clip at a time and shares the mesh between them.
+    [Fact]
+    public void TheSameMeshPlaysAnotherClip_AndKeepsItsOwn()
+    {
+        string[] names = ["Hips", "Cap_L"];
+        JointPose[] rest = [new(Vector3.UnitY, Quaternion.Identity, Vector3.One), new(Vector3.UnitX, Quaternion.Identity, Vector3.One)];
+        using var stream = new MemoryStream();
+        SkinnedMesh.Write(stream, [], [], names, [-1, 0], [Matrix4x4.Identity, Matrix4x4.Identity], rest, Matrix4x4.Identity, [new AnimationClip3D("still", 30, 1, 2, 0f, rest)], -Vector3.One, Vector3.One, null);
+        stream.Position = 0;
+        var mesh = SkinnedMesh.Read(stream, "body");
+        var lift = new AnimationClip3D("lift", 30, 1, 2, 0f, rest);
+        var playing = mesh.Playing(lift);
+        Assert.Same(lift, Assert.Single(playing.Clips));
+        Assert.Equal("still", Assert.Single(mesh.Clips).Name);
+        Assert.Same(mesh.JointNames, playing.JointNames);
+        Assert.Equal((mesh.BoundsMin, mesh.BoundsMax, mesh.SkinJointCount), (playing.BoundsMin, playing.BoundsMax, playing.SkinJointCount));
+        // Every array and value of it but the clips: one that is added to the class later is shared as well.
+        foreach (var its in typeof(SkinnedMesh).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly).Where(p => p.CanRead && p.GetIndexParameters().Length == 0 && p.Name != nameof(SkinnedMesh.Clips) && (p.PropertyType.IsArray || p.PropertyType.IsValueType)))
+            Assert.Equal(its.GetValue(mesh), its.GetValue(playing));
+        Assert.Throws<ArgumentException>(() => mesh.Playing(new AnimationClip3D("of another", 30, 1, 1, 0f, [rest[0]])));
+    }
 }

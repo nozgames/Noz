@@ -15,6 +15,7 @@
 //
 
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using MeshConvert.AutoRig;
 
 namespace NoZ.Art;
@@ -47,8 +48,14 @@ public sealed class Skin
     private static readonly HashSet<string> Person = ["hips", "spine", "spine1", "spine2", "neck", "head", "leftshoulder", "leftarm", "leftforearm", "lefthand", "rightshoulder", "rightarm", "rightforearm", "righthand",
         "leftupleg", "leftleg", "leftfoot", "rightupleg", "rightleg", "rightfoot"];
 
-    public Skin(SkinnedMesh mesh)
+    private static readonly ConditionalWeakTable<SkinnedMesh, Lazy<Skin>> Known = [];
+
+    // Once for each mesh, whoever asks: nothing in it changes.
+    public static Skin Of(SkinnedMesh mesh) => Known.GetValue(mesh, m => new(() => new Skin(m))).Value;
+
+    private Skin(SkinnedMesh mesh)
     {
+        using var spent = Spent.On(Spent.Skin);
         Mesh = mesh;
         var vertices = mesh.Vertices;
         var (places, first, weld) = (new Dictionary<(int, int, int), int>(), new List<int>(), new int[vertices.Length]);

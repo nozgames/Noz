@@ -56,7 +56,7 @@ public static partial class Ready
                     if (!mesh.Equals(subject.Name, StringComparison.OrdinalIgnoreCase)) { left.Add((row, $"it is {mesh}'s: ready {mesh} mend={part}")); continue; }
                     if (tried.Exists(t => OverMiddle(t.Step, step))) continue;       // done with its twin's
                     var counted = Counts(draft.Now);
-                    try { Edit.Call.Run(studio, new Args(new System.Text.Json.Nodes.JsonObject { ["mesh"] = path, ["do"] = step, ["picture"] = "false" }, args.From)); }
+                    try { Edit.Quiet(studio, path, step, args.From); }
                     catch (ArtException e) { left.Add((row, $"its step can't be done: {One(e.Message)}")); continue; }
                     tried.Add((part, row, step));
                     gone |= Counts(draft.Now) != counted;           // the numbers the others are told by

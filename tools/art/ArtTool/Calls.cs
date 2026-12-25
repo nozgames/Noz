@@ -5,6 +5,7 @@
 //
 
 using System.Text.Json.Nodes;
+using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
 
@@ -28,6 +29,7 @@ public static class Calls
         {
             var call = Find(name);
             Args.Check(call, values);
+            Game.Begin();
             studio.Fresh();
             var args = new Args(values, from);
             Art.Check.Full = args.Flag("full");
@@ -60,14 +62,20 @@ public static class Calls
     // Those that change nothing of the game's.
     public static bool Reads(string name) => name == Guide.Call.Name || name == Look.Call.Name || name == Check.Call.Name || name == Rig.Call.Name || name == Compare.Call.Name;
 
+    // Done in a moment on a mesh that is known: it has a place whatever else is worked out, and passes those that wait for one.
+    public static bool Light(string name) => name == Brief.Call.Name || name == Poses.Call.Name || name == Look.Call.Name || name == Guide.Call.Name;
+
     // Whether others may run at the same time: it only reads, and has pictures of meshes at most. Effects and films of
     // the game play on the engine's own thread.
     public static bool Beside(Game game, string name, JsonObject values, string from)
     {
-        if (!Reads(name)) return false;
+        if (!Reads(name) && name != Brief.Call.Name && name != Poses.Call.Name) return false;
         try
         {
             var args = new Args(values, from);
+            // One that writes the first draft of a file; one of effects or of a kind nobody knows.
+            if (name == Poses.Call.Name && args.Has("draft")) return false;
+            if (name == Brief.Call.Name && (args.Text("what") is not { Length: > 0 } what || !Approved.Kinds(game).ContainsKey(what) && game.Source(what, MeshFile.Extension) == null)) return false;
             var said = Find(name).Params.SelectMany(p => args.List(p.Name)).ToArray();
             return !said.Any(s => s.Contains(Filmed.Prefix, StringComparison.Ordinal)) && !args.List(Find(name).Params.First(p => p.Main).Name).Any(m => game.IsEffect(m, from));
         }

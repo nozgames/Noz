@@ -103,8 +103,9 @@ public sealed class Host : IApplication, IDisposable
         _failed = null;
         try
         {
-            if (!Application.RunFrame()) throw new InvalidOperationException("the engine has stopped");
-            Graphics.FinishReadbacks();
+            using (Spent.On(Spent.Frame))
+                if (!Application.RunFrame()) throw new InvalidOperationException("the engine has stopped");
+            using (Spent.On(Spent.Back)) Graphics.FinishReadbacks();
         }
         finally { _draw = null; }
         if (_failed != null) throw new InvalidOperationException(_failed.Message, _failed);

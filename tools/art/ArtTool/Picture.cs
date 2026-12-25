@@ -241,7 +241,9 @@ public sealed class Photographer(Host host, Game game)
         }
     }
 
-    private static void Finish(IReadOnlyList<Shot> some, Task<byte[]>[] reads) =>
+    private static void Finish(IReadOnlyList<Shot> some, Task<byte[]>[] reads)
+    {
+        using var spent = Spent.On(Spent.Smooth);
         Parallel.For(0, some.Count, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i =>
         {
             if (some[i].Raw) { some[i].Pixels = reads[i].Result; return; }
@@ -254,6 +256,7 @@ public sealed class Photographer(Host host, Game game)
             Planes.Name(some[i]);
             Numbers.Write(some[i]);
         });
+    }
 
     // Where a mesh's camera is, and what it sees through.
     private static (Matrix4x4 View, Matrix4x4 Projection, Vector3 Eye) Through(Shot shot)

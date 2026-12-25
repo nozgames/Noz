@@ -150,6 +150,7 @@ public sealed class Model
     // drafts: a mesh file's text as it is meant to be, null: as the file is; for what it holds and stands on.
     public Model(Game game, string file, string? text = null, Func<string, string>? at = null, string? parent = null, Func<string, string?>? drafts = null)
     {
+        using var spent = Spent.On(Spent.Read);
         (File, _game, Turns) = (file, game, Turns.Of(game.Art));
         _at = at;
         Name = Path.GetFileNameWithoutExtension(file);
@@ -267,6 +268,9 @@ public sealed class Model
         return _leaks != null ? LeakSight.Show(_leaks, surfaces) : _shares != null ? _shares.Show(surfaces) : surfaces;
     }
 
+    // Shown as it is made: nothing hidden, put on or laid over it.
+    public bool Plain => _dress == null && _others.Count == 0;
+
     private List<Surface> InState(List<Surface> surfaces)
     {
         if (_colours != null && surfaces.Count > 0 && surfaces[0].Faces is { } its) surfaces = Rig.Coloured(surfaces, i => its[i / 3] is >= 0 and var f && f < _colours.Length ? _colours[f] : Vector4.One);
@@ -286,6 +290,7 @@ public sealed class Model
     // The asset the game loads, with these clips. rate: another than the game's import has.
     private SkinnedMesh Bake(List<MeshClipRef> clips, List<int>? faces, float rate = 0f, List<int>? corners = null)
     {
+        using var spent = Spent.On(clips.Count > 0 ? Spent.Clip : Spent.Drawable);
         var source = Source.Copy();
         source.Clips = clips;
         var imported = _options.Apply(RigImporter.Import(source, _palette, Name, MathF.Max(_options.AnimationRate, rate), faces != null ? Diagnostics : [], corners != null ? (made, sources) => { corners.AddRange(sources); _made = (made, sources); } : null, faces, corners != null ? null : _made));
@@ -337,10 +342,41 @@ public sealed class Model
     {
         try
         {
-            var anim = Source.LoadClip(reference);
-            return new Take(Bake([reference], null, anim.Travels ? anim.Fps : 0f), anim, reference, anim.Travels ? null : Turns);     // a take is each frame as it was drawn
+            var (clip, anim) = Sampled(reference);
+            return new Take(clip != null ? _rest!.Playing(clip) : Bake([reference], null, anim.Travels ? anim.Fps : 0f), anim, reference, anim.Travels ? null : Turns);     // a take is each frame as it was drawn
         }
         catch (Exception e) when (e is KdlException or IOException or InvalidDataException) { throw new ArtException($"clip `{reference.Name}`: {e.Message}"); }
+    }
+
+    // The clip on these bones, once for all meshes that have them: no face or weight goes into it. Null, with a prop's own clip beside it or a
+    // height the import gives the mesh, which change with more than the bones: baked with the mesh.
+    private (AnimationClip3D? Clip, AnimFile File) Sampled(MeshClipRef reference)
+    {
+        if (Source.PropBindings.Any(p => p.Clip != null) || _options.Height > 0f) return (null, Source.LoadClip(reference));
+        var bones = LazyInitializer.EnsureInitialized(ref _bones, () => BonesOf(Source));
+        var key = new KeyOf().Add(bones.Key).Add(reference.Name).Add(_options.AnimationRate);
+        foreach (var file in Source.ClipFiles(reference)) key.Add(file).Add(MeshConvert.FileMark.Of(file));
+        var kept = NoZ.Art.Kept.Get("clip", key.Done, () =>
+        {
+            using var spent = Spent.On(Spent.Clip);
+            var anim = Source.LoadClip(reference);
+            return new Baking(RigImporter.BakeClip(bones.Rig, anim, reference.Name, MathF.Max(_options.AnimationRate, anim.Travels ? anim.Fps : 0f), []), anim);
+        }, b => b.Clip.Samples.Length * 40L * 2);
+        return (kept.Clip, kept.File);
+    }
+
+    private sealed record Baking(AnimationClip3D Clip, AnimFile File);
+    private sealed record Bones(NoZ.Editor.Graphics3D.Rig Rig, UInt128 Key);
+    private Bones? _bones;
+
+    // Its rig without the skin, and a key of all of it.
+    private static Bones BonesOf(MeshFile mesh)
+    {
+        var bare = mesh.Copy();
+        (bare.Vertices, bare.Weights) = ([], []);
+        var rig = RigImporter.BuildRig(bare, []);
+        var key = new KeyOf().Add(string.Join('\n', rig.BoneNames)).Add(rig.Parents).Add(rig.Deform).Add(rig.Lengths).Add(rig.RestModel).Add(rig.RestPose).Add(rig.InverseBind);
+        return new(rig, key.Done);
     }
 
     // The same clip with its files as they were at this mesh's revision, by absolute
@@ -433,6 +469,7 @@ public sealed class Model
 
     private List<Surface> Skinned(SkinnedMesh mesh, JointPose[] pose, bool props)
     {
+        using var spent = Spent.On(Spent.Pose);
         var world = new Matrix4x4[pose.Length];
         var skin = new Matrix4x4[pose.Length];
         mesh.ComputeSkin(pose, world, skin);

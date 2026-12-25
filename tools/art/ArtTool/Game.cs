@@ -51,18 +51,22 @@ public sealed class Game
 
     private string _configMark = "";
 
-    // art.cfg as it is now, empty without one: the program stays while it is being written.
-    public PropertySet Art
+    // One look at the settings for a whole call, which asks for them thousands of times and never writes them.
+    private sealed class OneCall { public PropertySet? Art; }
+    private static readonly AsyncLocal<OneCall?> _call = new();
+    public static void Begin() => _call.Value = new OneCall();
+
+    // art.cfg as it is now, or was when this call first asked; empty without one: the program stays while it is being written.
+    public PropertySet Art => _call.Value is { } call ? call.Art ??= Read() : Read();
+
+    private PropertySet Read()
     {
-        get
+        var file = Path.Combine(Root, "art.cfg");
+        var mark = MeshConvert.FileMark.Now(file);
+        lock (_palettes)
         {
-            var file = Path.Combine(Root, "art.cfg");
-            var mark = MeshConvert.FileMark.Now(file);
-            lock (_palettes)
-            {
-                if (_art == null || mark != _artMark) (_art, _artMark) = (PropertySet.LoadFile(file) ?? new PropertySet(), mark);
-                return _art;
-            }
+            if (_art == null || mark != _artMark) (_art, _artMark) = (PropertySet.LoadFile(file) ?? new PropertySet(), mark);
+            return _art;
         }
     }
 

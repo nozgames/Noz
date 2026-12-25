@@ -10,6 +10,8 @@
   <ItemGroup>
     <!-- Clips made by code, as another tool writes them. -->
     <Compile Include="..\MeshConvert.Tests\TestGlb.cs" />
+    <!-- A person as heavy as wished, with clips. -->
+    <Compile Include="..\ArtTool.Speed\SpeedBody.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />

@@ -46,7 +46,7 @@ public sealed record Corner(int Joint, int Above, float Turns, float Straight, f
         if (its.Stiff) return [];
         // The limits are art.cfg's, which may change: a person's are the tool's.
         if (its.Person && Known.TryGetValue(model, out var known)) return known;
-        var (mesh, skin, found) = (model.Skeleton, new Skin(model.Skeleton), new List<Corner>());
+        var (mesh, skin, found) = (model.Skeleton, Skin.Of(model.Skeleton), new List<Corner>());
         for (var j = 0; j < mesh.JointCount; j++)
         {
             if (mesh.Parents[j] < 0 || skin.Told[j] != j) continue;
@@ -225,7 +225,7 @@ public sealed record Corner(int Joint, int Above, float Turns, float Straight, f
 
     public static (string Says, string Step, string Picture, Vector3 At) Describe(Game game, Model model, Corner c, bool twin)
     {
-        var (names, at) = (model.Skeleton.JointNames, new Skin(model.Skeleton).Heads[c.Joint]);
+        var (names, at) = (model.Skeleton.JointNames, Skin.Of(model.Skeleton).Heads[c.Joint]);
         var (name, above) = (MeshWhole.LastOf(names[c.Joint]), MeshWhole.LastOf(names[c.Above]));
         var says = FormattableString.Invariant($"{name} bends like a hose: at {c.Bent:0} degrees there is no corner, its outer side turns only {c.Turns:0} degrees at its sharpest place")
             + (c.Theirs > 0f ? FormattableString.Invariant($", {c.Theirs:0} on the approved ones") : "")

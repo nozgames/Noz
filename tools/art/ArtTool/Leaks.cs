@@ -14,6 +14,7 @@
 //
 
 using System.Numerics;
+using System.Runtime.InteropServices;
 using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
@@ -68,12 +69,13 @@ public sealed class Leaks
         public float Bent => Angle(Looks, Way);         // degrees between where it looks and how it is lit
     }
 
-    public List<Lit> In(IEnumerable<Surface> surfaces)
+    // of: nothing but these islands; null: every one.
+    public List<Lit> In(IEnumerable<Surface> surfaces, bool[]? of = null)
     {
         var lit = new List<Lit>();
         foreach (var t in Surface.Triangles(surfaces))
         {
-            if ((uint)t.Face >= (uint)Of.Length || Of[t.Face] < 0) continue;
+            if ((uint)t.Face >= (uint)Of.Length || Of[t.Face] < 0 || of != null && !of[Of[t.Face]]) continue;
             var across = Vector3.Cross(t.B.Position - t.A.Position, t.C.Position - t.A.Position);
             var area = across.Length();
             if (area < 1e-12f) continue;
@@ -87,9 +89,18 @@ public sealed class Leaks
     {
         const int Tried = 48;
         var main = new Vector3[Count];
-        foreach (var its in lit.GroupBy(t => t.Island))
+        var each = new List<(Vector3 Way, float Area)>?[Count];
+        foreach (var t in lit)
         {
-            var all = its.SelectMany(t => new[] { (Way: t.LitA, t.Area), (Way: t.LitB, t.Area), (Way: t.LitC, t.Area) }).ToArray();
+            var its = each[t.Island] ??= [];
+            its.Add((t.LitA, t.Area));
+            its.Add((t.LitB, t.Area));
+            its.Add((t.LitC, t.Area));
+        }
+        for (var island = 0; island < Count; island++)
+        {
+            if (each[island] is not { } its) continue;
+            var all = CollectionsMarshal.AsSpan(its);
             var (best, most) = (all[0].Way, -1f);
             var step = Math.Max(1, all.Length / Tried);
             for (var i = 0; i < all.Length; i += step)
@@ -99,7 +110,7 @@ public sealed class Leaks
                     if (Vector3.Dot(way, all[i].Way) > Same) (sum, share) = (sum + way * area, share + area);
                 if (share > most * 1.001f) (best, most) = (Vector3.Normalize(sum), share);
             }
-            main[its.Key] = best;
+            main[island] = best;
         }
         return main;
     }

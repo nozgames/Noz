@@ -52,7 +52,7 @@ public static class Reach
     // The mean of the skin that lies there; null: none does.
     private static Cell?[,] Table(Model model, string bone)
     {
-        var skin = new Skin(model.Skeleton);
+        var skin = Skin.Of(model.Skeleton);
         var arm = Array.FindIndex(skin.Names, n => MeshWhole.LastOf(n).Equals(bone, StringComparison.OrdinalIgnoreCase));
         var side = arm < 0 ? "" : skin.Canonical[arm] switch { "leftarm" => "left", "rightarm" => "right", _ => "" };
         var collar = Array.IndexOf(skin.Canonical, side + "shoulder");

@@ -98,10 +98,18 @@ public static class Share
     {
         private int _next = from;
         private List<Exception>? _wrong;
+        private readonly ExecutionContext? _asker = ExecutionContext.Capture();
         public int Inside;                              // under Gate: the helpers at it
 
         public bool Wants => Inside < most - 1 && Volatile.Read(ref _next) < to;
         public IReadOnlyList<Exception> Wrong => _wrong ?? [];
+
+        // What is known of who asked (an AsyncLocal) is known to a helper too, as on the system's threads.
+        public void Help(int threads)
+        {
+            if (_asker == null) Work(threads);
+            else ExecutionContext.Run(_asker, _ => Work(threads), null);
+        }
 
         // Until none is left to begin: few at a time towards the end, so that nobody is long behind the others.
         public void Work(int threads)
@@ -158,7 +166,7 @@ public static class Share
                 while ((loop = (int)number! < _helpers ? Loops.Where(l => l.Wants).MinBy(l => l.Inside) : null) == null) Monitor.Wait(Gate);
                 loop.Inside++;
             }
-            loop.Work(_helpers + 1);
+            loop.Help(_helpers + 1);
             lock (Gate) if (--loop.Inside == 0) Monitor.PulseAll(Gate);
         }
     }

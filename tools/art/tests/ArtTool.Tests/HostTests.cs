@@ -154,8 +154,8 @@ public sealed class HostTests : IDisposable
     {
         _game.Write("assets/pop.vfx3d", "version 1\n");
         bool Beside(string name, params string[] words) => Calls.Beside(_game.Studio.Game, name, Args.FromWords(Calls.Find(name), words), _game.Root);
-        Assert.True(Beside("look", "box") && Beside("check", "box,box@HEAD") && Beside("rig", "box") && Beside("compare", "box") && Beside("look", "not_there"));
-        Assert.False(Beside("look", "pop") || Beside("look", "moment:goal") || Beside("check", "box", "clip=moment:goal") || Beside("edit", "box", "do=quads") || Beside("save") || Beside("import"));
+        Assert.True(Beside("look", "box") && Beside("check", "box,box@HEAD") && Beside("rig", "box") && Beside("compare", "box") && Beside("look", "not_there") && Beside("brief", "box") && Beside("poses", "box"));
+        Assert.False(Beside("look", "pop") || Beside("look", "moment:goal") || Beside("check", "box", "clip=moment:goal") || Beside("edit", "box", "do=quads") || Beside("save") || Beside("import") || Beside("poses", "box", "draft=a.anim") || Beside("brief", "pop") || Beside("brief", "effects"));
     }
 
     // `stop` has answered while the program is still ending.

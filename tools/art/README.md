@@ -7,6 +7,8 @@ needs only to have the engine at `src/noz`.
   import, checked, compared with what it was, and changed
 - [`MeshConvert`](MeshConvert/README.md) models made elsewhere (GLB, FBX) to `.mesh`, rigs, clips, worn items, icons, pictures
 - `tests/ArtTool.Tests`, `tests/MeshConvert.Tests` their tests, on models and clips made by code
+- `speed.cmd` (`tests/ArtTool.Speed`): how long every call takes that an agent makes while it models, on a person of 20,000 triangles with twenty clips, beside the
+  table that was kept last; about a minute. Run it before and after a change to what a call works out, on a PC as busy as the first time; `--keep` writes the table anew
 
 ```
 dotnet build tools/art/Art.slnx

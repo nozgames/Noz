@@ -34,7 +34,7 @@ public sealed class Rings
     private readonly Skin _skin;
     private readonly int[] _places;                     // that rings go by
 
-    public static Rings Of(Model model) => Known.GetValue(model, m => new Rings(new Skin(m.Skeleton)));
+    public static Rings Of(Model model) => Known.GetValue(model, m => new Rings(Skin.Of(m.Skeleton)));
 
     public Rings(Skin skin)
     {

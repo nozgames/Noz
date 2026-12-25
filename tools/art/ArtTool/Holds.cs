@@ -43,13 +43,14 @@ public static class Holds
         if (!model.Rigged || model.Skeleton.Vertices.Length == 0 || TestPoses.Of(game, model) is not { } take) return [];
         var key = take.Reference.Path + MeshConvert.FileMark.Of(take.Reference.Path);
         if (Kept.TryGetValue(model, out var known) && known.Key == key) return known.All;
-        var all = Measure(model.Skeleton, new Skin(model.Skeleton), take);
+        var all = Measure(model.Skeleton, Skin.Of(model.Skeleton), take);
         Kept.AddOrUpdate(model, new Known(key, all));
         return all;
     }
 
     private static List<Hold> Measure(SkinnedMesh mesh, Skin skin, Take take)
     {
+        using var spent = Spent.On(Spent.Holds);
         // What lies round each joint, and how much each place counts: what is far from the joint has more to lose.
         var round = new List<(int Joint, (int Place, float Counts)[] Places)>();
         for (var j = 0; j < mesh.JointCount; j++)
@@ -176,7 +177,7 @@ public static class Holds
     // In words, with the step to try. twin: the other side does the same, so one step is for both.
     public static (string Says, string Step, Vector3 At) Describe(Game game, Model model, Hold h, Model[] them, bool twin)
     {
-        var (mesh, skin) = (model.Skeleton, new Skin(model.Skeleton));
+        var (mesh, skin) = (model.Skeleton, Skin.Of(model.Skeleton));
         var approved = Like(skin, h.Joint, them);
         var (name, before, at, reach) = (skin.Names[h.Joint], skin.Told[mesh.Parents[h.Joint]], skin.Heads[h.Joint], approved.Length > 0 ? ReachMost * skin.Height : ReachOf(skin, h.Joint));
         var says = FormattableString.Invariant($"{name} caves in: turned {h.Degrees:0} degrees in `{TestPoses.Name(game, model, h.Frame)}` (clip=poses frame={h.Frame}) it keeps {h.Keeps * 100f:0} % of its thickness")

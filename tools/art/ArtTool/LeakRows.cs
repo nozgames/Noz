@@ -32,9 +32,11 @@ public sealed class Leak
     public string Mesh = "";                            // the file to do it on
     public bool Worse;                                  // it was so before, and less
     public bool Seam;                                   // none was found but a border down the middle of the body
+
+    public Leak Copy() => (Leak)MemberwiseClone();
 }
 
-public sealed class LeakRows
+public sealed partial class LeakRows
 {
     public const float BentMost = 45f, RunsMost = 15f;  // degrees a face may look off its light; the light may run inside a plane
     private const float Least = 12f, StopsLeast = 15f;  // px: smaller nobody sees; degrees the form turns under a line that stops
@@ -133,9 +135,15 @@ public sealed class LeakRows
     {
         var found = new List<Leak>();
         if (!Any) return found;
-        AtRest(found);
-        InMotion(found, [.. (clips ?? [.. _model.Played]).Select(_model.Take)]);
-        return [.. found.OrderByDescending(l => l.Rank)];
+        Take[] takes = _model.Rigged ? [.. (clips ?? [.. _model.Played]).Select(_model.Take)] : [];
+        // Whoever asks marks what it is told: each has its own.
+        return [.. KeptOf.Get(_model, $"light {string.Join(',', takes.Select(t => $"{t.Reference.Name}={TakeKey.Of(t)}"))} {KeptOf.Sights(_sights)}", () =>
+        {
+            using var spent = Spent.On(Spent.Light);
+            AtRest(found);
+            InMotion(found, takes);
+            return found.OrderByDescending(l => l.Rank).ToList();
+        }).Select(l => l.Copy())];
     }
 
     // Of one motion, whatever it is of (a draft, an older version, a take): only the light that runs in it.
@@ -156,7 +164,7 @@ public sealed class LeakRows
     {
         var surfaces = _model.Pose();
         var lit = _leaks.In(surfaces);
-        var seen = See(surfaces);
+        var seen = See(surfaces, Enumerable.Range(0, _leaks.Count).Where(i => _lit[i]).SelectMany(i => _leaks.Islands[i]));
         var by = lit.GroupBy(t => t.Island).ToDictionary(g => g.Key, g => g.ToArray());
         foreach (var (island, its) in by)
         {
@@ -206,18 +214,20 @@ public sealed class LeakRows
 
     private float Turn(List<int> sides) => IslandMap.Angle(Choice.Area(_leaks.Mesh, _leaks.Faces[sides[0]]), Choice.Area(_leaks.Mesh, _leaks.Faces[sides[1]]));
 
-    // How large faces are together in the picture that shows most of them, and from where.
-    private Func<int[], (float Pixels, Vector3 From)> See(List<Surface> surfaces)
+    // How large faces are together in the picture that shows most of them, and from where. of: which of them are asked for.
+    private Func<int[], (float Pixels, Vector3 From)> See(List<Surface> surfaces, IEnumerable<int> of)
     {
-        var backs = Faults.MeshOf(_model, surfaces);
+        using var spent = Spent.On(Spent.LightSeen);
+        var asked = new bool[_leaks.Of.Length + 1];
+        foreach (var f in of) asked[f] = true;
+        var fronts = Faults.MeshOf(_model, surfaces).Fronts([.. _sights.Select(s => s.From)], asked, Skin.Quarter.MaxDegreeOfParallelism);
         var shares = new float[_sights.Length][];
-        Parallel.For(0, _sights.Length, Skin.Quarter, v =>
+        for (var v = 0; v < shares.Length; v++)
         {
-            shares[v] = new float[_leaks.Of.Length + 1];
-            if (backs.Draw(_sights[v].From, 0) is not { } picture) return;
-            var one = picture.Pixel * _sights[v].Scale;
-            for (var i = 0; i < picture.Face.Length; i++) if (picture.Face[i] >= 0 && !picture.Back[i]) shares[v][picture.Face[i]] += one * one;
-        });
+            shares[v] = new float[asked.Length];
+            var one = fronts[v].Pixel * _sights[v].Scale;
+            for (var f = 0; f < fronts[v].Fronts.Length; f++) for (var n = fronts[v].Fronts[f]; n > 0; n--) shares[v][f] += one * one;
+        }
         return faces =>
         {
             var (best, most) = (Vector3.UnitZ, 0f);
@@ -241,11 +251,12 @@ public sealed class LeakRows
             for (var i = 0; i < n; i++) moments.Add((clips[c], MathF.Round(last * (n == 1 ? 0.25f + 0.5f * (c * 0.618f % 1f) : i / (n - 1f)))));
         }
         moments = [.. moments.Distinct()];
-        var off = new float[moments.Count][];
-        Parallel.For(0, moments.Count, Skin.Quarter, m => off[m] = Runs(_model.Pose(moments[m].Clip, moments[m].Frame / moments[m].Clip.Fps), out _));
+        bool[] asked = [.. _lit];
+        foreach (var leak in found) asked[leak.Island] = false;
+        var off = Runs(moments, asked);
         for (var i = 0; i < _leaks.Count; i++)
         {
-            if (!_lit[i] || found.Exists(f => f.Island == i)) continue;
+            if (!asked[i]) continue;
             var worst = Enumerable.Range(0, moments.Count).MaxBy(m => off[m][i]);
             if (off[worst][i] <= 0f) continue;
             var often = off.Count(o => o[i] > off[worst][i] * 0.3f) / (float)off.Length;
@@ -256,12 +267,13 @@ public sealed class LeakRows
         {
             var take = clips.First(c => c.Reference.Name == pose.Key.Clip);
             var surfaces = _model.Pose(take, pose.Key.Frame / take.Fps);
-            Runs(surfaces, out var where);
-            var seen = See(surfaces);
+            Runs(surfaces, null, out var where);
+            var by = where.ToLookup(w => w.Of.Island);
+            foreach (var leak in pose) leak.Faces = [.. by[leak.Island].Select(w => w.Of.Face).Distinct()];
+            var seen = See(surfaces, pose.SelectMany(l => l.Faces));
             foreach (var leak in pose)
             {
-                var its = where.Where(w => w.Of.Island == leak.Island).ToArray();
-                leak.Faces = [.. its.Select(w => w.Of.Face).Distinct()];
+                var its = by[leak.Island].ToArray();
                 (leak.Pixels, leak.From) = seen(leak.Faces);
                 leak.Degrees = its.Max(w => w.Degrees);
                 leak.Area = its.Sum(w => w.Of.Area);
@@ -273,9 +285,10 @@ public sealed class LeakRows
     }
 
     // Of each island, how much of it is lit otherwise than most of it: m2, less of what is off by less than a right angle.
-    private float[] Runs(List<Surface> surfaces, out List<(Leaks.Lit Of, float Degrees)> where)
+    // of: nothing but these; null: every one.
+    private float[] Runs(List<Surface> surfaces, bool[]? of, out List<(Leaks.Lit Of, float Degrees)> where)
     {
-        var lit = _leaks.In(surfaces);
+        var lit = _leaks.In(surfaces, of);
         var main = _leaks.Main(lit);
         var off = new float[_leaks.Count];
         where = [];

@@ -21,7 +21,7 @@ using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
 
-public static class Under
+public static partial class Under
 {
     public const string What = "what lies under comes through";
     private const float Close = 0.022f;                 // of the height, 4 cm on a person: what lies so near over it covers it, and what came through stands so far out
@@ -94,6 +94,13 @@ public static class Under
     public static List<Finding> Of(Model model, IReadOnlyList<(string Name, Take Take)> takes, IReadOnlyList<MeshBacks.Sight> sights, bool rest = false)
     {
         if (!model.Rigged || model.Skeleton.Vertices.Length == 0 || takes.Count == 0 && !rest) return [];
+        var key = $"under {rest} {string.Join(',', takes.Select(t => $"{t.Name}={TakeKey.Of(t.Take)}"))} {KeptOf.Sights(sights)}";
+        return [.. KeptOf.Get(model, key, () => Looked(model, takes, sights, rest)).Select(f => f.Copy())];
+    }
+
+    private static List<Finding> Looked(Model model, IReadOnlyList<(string Name, Take Take)> takes, IReadOnlyList<MeshBacks.Sight> sights, bool rest)
+    {
+        using var spent = Spent.On(Spent.Under);
         var its = Known.GetValue(model, Read);
         if (its.Covered.Length == 0) return [];
         var (skin, covered) = (its.Skin, its.Covered);
@@ -140,7 +147,6 @@ public static class Under
             int[] cloth = [.. one.Select(i => covered[i].By).DistinctBy(b => its.Layer[b]).SelectMany(b => its.Piece[b] == its.Piece[one.Key] ? its.Of[its.Layer[b]] : its.Parts[its.Piece[b]]).Distinct().Where(t => Vector3.Distance(middle, Middle(t)) < reach + Round(t))];
             lock (near) near[one.Key] = cloth;
         });
-        int[] places = [.. near.SelectMany(n => n.Value.Append(n.Key)).Distinct().SelectMany(t => new[] { skin.Corners[t * 3], skin.Corners[t * 3 + 1], skin.Corners[t * 3 + 2] }).Distinct()];
         // Each cloth's triangle once a frame, however many it covers.
         int[] cloths = [.. near.Values.SelectMany(n => n).Distinct()];
         var already = new List<int>();
@@ -148,24 +154,7 @@ public static class Under
         foreach (var (t, spots) in under) Standing(its, lies, lying, t, spots, near[t], [], already);
         foreach (var i in already) over[i] = true;
         under = [.. under.Select(u => (u.Triangle, Array.FindAll(u.Spots, i => !over[i]))).Where(u => u.Item2.Length > 0)];
-        var each = new List<(int Take, float Frame, int[] Which)>[takes.Count];
-        Parallel.For(0, takes.Count, Skin.Quarter, c =>
-        {
-            var (take, all) = (takes[c].Take, each[c] = []);
-            var (local, offsets, world, joints, at) = (new JointPose[take.Mesh.JointCount], new JointPose[take.Mesh.JointCount], new Matrix4x4[take.Mesh.JointCount], new Matrix4x4[take.Mesh.JointCount], new Vector3[skin.Rest.Length]);
-            var (which, behind, bounds) = (new List<int>(), new List<int>(), new Bounds(skin, at, []));
-            for (var f = 0; f < take.Clip.FrameCount; f += takes[c].Name == TestPoses.Called ? TestPoses.Step : Stride)
-            {
-                var time = f / take.Clip.SampleRate;
-                take.Sample(time, local, offsets);
-                take.Mesh.ComputeSkin(local, world, joints);
-                foreach (var p in places) at[p] = skin.Placed(joints, p);
-                which.Clear();
-                bounds.Take(skin, at, cloths);
-                foreach (var (t, spots) in under) Standing(its, at, bounds, t, spots, near[t], behind, which);
-                if (which.Count > 0) all.Add((c, MathF.Round(time * take.Fps, 2), [.. which]));
-            }
-        });
+        var each = Standing(its, takes, under, near);
         var frames = each.SelectMany(e => e).ToArray();
         if (frames.Length == 0) return Sorted();
 
@@ -225,7 +214,8 @@ public static class Under
             return lie > Third * all;
         }
 
-        List<Finding> Sorted() => [.. found.OrderByDescending(f => f.Share).ThenByDescending(f => f.Area)];
+        // Two sides that are alike always in one order, whichever was looked at first.
+        List<Finding> Sorted() => [.. found.OrderByDescending(f => f.Share).ThenByDescending(f => f.Area).ThenBy(f => f.Faces.Length > 0 ? f.Faces.Min() : -1).ThenBy(f => f.Clip, StringComparer.Ordinal).ThenBy(f => f.Frame)];
     }
 
     // What one sees of these in a pose, from where it is most. left: these are not of it, and end a slit's claim. layer: what counts as one cloth.
@@ -239,10 +229,15 @@ public static class Under
         var size = Math.Clamp((int)(reach * 2f / (0.0006f * skin.Size)), 60, Size);
         var picture = Breaks.Flat(surfaces);
         var (seen, share, eye, worth) = (default(Shown), 0f, Vector3.Zero, 0f);
+        var (scratch, pixel, starts) = (new MeshBacks.Scratch(), reach * 2f / size, new bool[skin.Count]);
+        foreach (var i in those) starts[covered[i].Triangle] = true;
+        Vector3[] ways = [.. those.Select(i => covered[i].Triangle).Distinct().Select(t => Normal(skin, at, t))];
         foreach (var (e, scale) in from)
         {
-            if (picture.Draw(e, size, middle, reach) is not { } p) continue;
-            foreach (var shown in Shows(its, p, at, those, left, covering, layer, kind))
+            // From behind all of them none is seen. By a whole pixel: less may be the raster's rounding.
+            if (Array.TrueForAll(ways, w => Vector3.Dot(w, e) < -pixel * pixel)) continue;
+            if (picture.Draw(e, size, middle, reach, scratch) is not { } p) continue;
+            foreach (var shown in Shows(its, p, at, those, starts, left, covering, layer, kind))
             {
                 var much = scale > 0f ? shown.Area * scale * scale : shown.Area;
                 if (much > worth && Counts(shown, scale > 0f ? MathF.Sqrt(much) * 1080f : 0f)) (seen, share, eye, worth) = (shown, scale > 0f ? much : 0f, e, much);
@@ -290,20 +285,32 @@ public static class Under
     private readonly record struct Shown(float Area, float Cloth, float Long, int[] Spots, float Stand, int[] Rim);
 
     // What a picture shows of what lay hidden, each patch by itself, where some of it stands out.
-    private static List<Shown> Shows(Layers its, MeshBacks.Picture p, Vector3[] at, HashSet<int> those, bool[] left, HashSet<int> covering, int[] layer, Kind kind)
+    private static List<Shown> Shows(Layers its, MeshBacks.Picture p, Vector3[] at, HashSet<int> those, bool[] starts, bool[] left, HashSet<int> covering, int[] layer, Kind kind)
     {
+        bool Starts(int i) => p.Face[i] >= 0 && p.Face[i] < starts.Length && starts[p.Face[i]] && !p.Back[i];
+        var (start, count) = (0, p.Width * p.Height);
+        while (start < count && !Starts(start)) start++;
+        if (start == count) return [];
         // Its spots are a centimetre wide: at rest the cloth begins that far from them.
         var (whole, wide) = (kind == Kind.Slit, kind == Kind.Rest ? (int)MathF.Ceiling(Fine * its.Skin.Size / p.Pixel) : 0);
         // Another colour of the same cloth is cloth too, a band at its hem.
         var (pieces, own) = (those.Select(i => its.Piece[its.Covered[i].By]).ToHashSet(), those.Select(i => its.Piece[its.Covered[i].Triangle]).ToHashSet());
         bool IsCloth(int t) => covering.Contains(layer[t]) || pieces.Contains(its.Piece[t]) && !own.Contains(its.Piece[t]);
         var skins = those.Select(i => its.Layer[its.Covered[i].Triangle]).ToHashSet();
-        var (patches, spots, stack) = (new List<Shown>(), new int[p.Width * p.Height], new Stack<int>());
-        for (var i = 0; i < spots.Length; i++)
-            spots[i] = p.Face[i] < 0 || p.Face[i] >= its.Skin.Count || p.Back[i] ? None : whole ? skins.Contains(its.Layer[p.Face[i]]) ? its.At(at, p.Face[i], p.Place(i % p.Width, i / p.Width, p.Depth[i])) is >= 0 and var o ? left[o] ? Worn : o : Skinned : None : p.Face[i] >= 0 && !p.Back[i] && its.At(at, p.Face[i], p.Place(i % p.Width, i / p.Width, p.Depth[i])) is >= 0 and var s && !left[s] && !covering.Contains(layer[p.Face[i]]) ? s : None;
-        for (var first = 0; first < spots.Length; first++)
+        var (patches, spots, stack) = (new List<Shown>(), new int[count], new Stack<int>());
+        // A pixel is asked for when a patch comes to it.
+        Array.Fill(spots, Unasked);
+        int Of(int i)
         {
-            if (spots[first] < 0 || !those.Contains(spots[first])) continue;
+            if (spots[i] != Unasked) return spots[i];
+            var t = p.Face[i];
+            if (t < 0 || t >= its.Skin.Count || p.Back[i] || (whole ? !skins.Contains(its.Layer[t]) : covering.Contains(layer[t]))) return spots[i] = None;
+            var s = its.At(at, t, p.Place(i % p.Width, i / p.Width, p.Depth[i]));
+            return spots[i] = whole ? s < 0 ? Skinned : left[s] ? Worn : s : s < 0 || left[s] ? None : s;
+        }
+        for (var first = start; first < count; first++)
+        {
+            if (!Starts(first) || Of(first) < 0 || !those.Contains(spots[first])) continue;
             var (patch, stand, cloth, all, stood, worn) = (new List<Vector2>(), new HashSet<int>(), new List<int>(), 0, 0, 0);
             stack.Push(first);
             Take(first);
@@ -315,7 +322,7 @@ public static class Under
                 {
                     var n = v * p.Width + u;
                     if (u < 0 || v < 0 || u >= p.Width || v >= p.Height) { all++; continue; }
-                    if (spots[n] is >= 0 or Skinned or Worn) { stack.Push(n); Take(n); continue; }
+                    if (Of(n) is >= 0 or Skinned or Worn) { stack.Push(n); Take(n); continue; }
                     if (spots[n] == Taken) continue;
                     all++;
                     for (var k = 0; k < wide && p.Face[n] >= 0 && p.Face[n] < its.Skin.Count && skins.Contains(its.Layer[p.Face[n]]) && u + (u - x) * k is >= 0 and var q && q < p.Width && v + (v - y) * k is >= 0 and var w && w < p.Height; k++) n = w * p.Width + q;
@@ -340,7 +347,7 @@ public static class Under
         return patches;
     }
 
-    private const int None = -1, Taken = -2, Skinned = -3, Worn = -4;     // of a pixel: nothing of it, counted already, of its layer without a spot, over the cloth at rest too
+    private const int None = -1, Taken = -2, Skinned = -3, Worn = -4, Unasked = -5;     // of a pixel: nothing of it, counted already, of its layer without a spot, over the cloth at rest too
 
     // Of some triangles in a pose, by their number: the box each is in, and the way it looks.
     private sealed class Bounds
@@ -406,7 +413,7 @@ public static class Under
     // What lies over what at rest: another layer, of another colour (else nobody sees it).
     private static Layers Read(Model model)
     {
-        var skin = new Skin(model.Skeleton);
+        var skin = Skin.Of(model.Skeleton);
         var piece = Enumerable.Range(0, skin.Rest.Length).ToArray();
         int Root(int p) { while (piece[p] != p) p = piece[p] = piece[piece[p]]; return p; }
         for (var t = 0; t < skin.Count; t++) for (var e = 1; e < 3; e++) piece[Root(skin.Corners[t * 3 + e])] = Root(skin.Corners[t * 3]);

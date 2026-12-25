@@ -60,6 +60,10 @@ public static class Edit
         return answer;
     }
 
+    // One step on a mesh, and not a word of what it changed.
+    public static void Quiet(Studio studio, string mesh, string step, string from) =>
+        One(studio, mesh, new Args(new System.Text.Json.Nodes.JsonObject { ["mesh"] = mesh, ["do"] = step }, from), quiet: true);
+
     // A step a line; what follows a # is for the reader.
     private static string[] LinesOf(string text, string file)
     {
@@ -169,7 +173,8 @@ public static class Edit
 
     // shown: where what is to be seen of it goes when it is one of several; null: a picture of its own.
     // way: how the mesh was before the steps and after each.
-    private static Answer One(Studio studio, string which, Args args, List<(Model, Model, Difference)>? shown = null, List<string>? way = null)
+    // quiet: whoever asks looks for himself at what came of it.
+    private static Answer One(Studio studio, string which, Args args, List<(Model, Model, Difference)>? shown = null, List<string>? way = null, bool quiet = false)
     {
         var (path, revision) = studio.Split(which, args.From);
         if (revision != null) throw new ArtException("edit changes the mesh as it is now: leave @ away. `compare` shows what a revision had");
@@ -239,6 +244,7 @@ public static class Edit
         text.Append($"{name}: {string.Join("; ", work.Said)}\n");
         foreach (var doubt in work.Doubts) text.Append($"! {doubt}\n");
         if (work.Last.Count > 0) text.Append($"last is {Check.Listed(work.Last)}\n");
+        if (quiet) return new Answer { Text = text.ToString().TrimEnd() };
         return Told(studio, args, text, before, made, draft, shown, steps.Length == 1 ? work.Thinned : null);
     }
 

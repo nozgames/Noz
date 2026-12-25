@@ -26,7 +26,7 @@ public sealed record Crease(string Joint, float Off, float Wide, bool Drawn, int
         var found = new List<Crease>();
         if (!model.Rigged || model.Skeleton.Vertices.Length == 0) return found;
         var (mesh, skeleton) = (model.Source, model.Skeleton);
-        var skin = new Skin(skeleton);
+        var skin = Skin.Of(skeleton);
         var faces = mesh.Faces.ToArray();
         foreach (var (name, above, end, way) in Hinges)
         {

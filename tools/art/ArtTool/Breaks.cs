@@ -72,7 +72,7 @@ public sealed class Breaks
     {
         Model = model;
         model.Bake(only.Length > 0 ? only : model.Played);
-        (Skin, _rings) = (new Skin(model.Skeleton), Rings.Of(model));
+        (Skin, _rings) = (Skin.Of(model.Skeleton), Rings.Of(model));
         _streaks = new Streaks(Skin, model);
         foreach (var clip in only.Length > 0 ? only : [.. model.Played])
             try { _takes[clip] = take?.Invoke(clip) ?? model.Take(clip); }
@@ -111,6 +111,7 @@ public sealed class Breaks
     // The worst few of each joint. Of test poses the poses alone, not the way from one to the next.
     private List<Played> Worst(KeyValuePair<string, Take>[] takes, int few)
     {
+        using var spent = Spent.On(Spent.Frames);
         var count = Skin.Names.Length;
         var each = new (float Sum, float Frame)[takes.Length][];
         var joints = new Vector3[takes.Length][][];
@@ -224,12 +225,15 @@ public sealed class Breaks
 
     private void See(List<Played> poses, IReadOnlyList<MeshBacks.Sight> sights)
     {
+        using var spent = Spent.On(Spent.Seen);
         var count = Skin.Count;
         // Many cameras are much alike: enough of them, spread.
         var from = sights.Count == 0 ? [.. Eyes.Select(e => new MeshBacks.Sight(e, 0f))] : sights.Where((_, i) => i % Math.Max(1, sights.Count / 24) == 0).ToArray();
-        var all = new List<Break>();
-        Parallel.ForEach(poses, Skin.Quarter, pose =>
+        // In the poses' order, whichever is done first: of two that are alike the same one is always told.
+        var each = new List<Break>[poses.Count];
+        Parallel.For(0, poses.Count, Skin.Quarter, n =>
         {
+            var (pose, breaks) = (poses[n], each[n] = []);
             var take = _takes[pose.Clip];
             var posed = Skin.At(take, pose.Frame, out var at, out var skin);
             var surfaces = Model.Pose(take, pose.Frame / take.Fps);
@@ -269,7 +273,7 @@ public sealed class Breaks
                         var visible = shown[best] ??= [.. pictures[best]!.Face.Where((t, i) => t >= 0 && !pictures[best]!.Back[i])];
                         (found.Lines, found.Folds) = (_streaks.Across(lines, place, visible, area), _streaks.Across(folds, place, visible, area));
                     }
-                    lock (all) all.Add(found);
+                    breaks.Add(found);
                 }
             }
             var ids = Enumerable.Range(0, count);
@@ -281,7 +285,7 @@ public sealed class Breaks
         });
 
         // The same place in other poses, and what is more than half of a larger one's faces, is one: told where one sees it, if anywhere.
-        foreach (var kind in all.OrderByDescending(b => b.Seen).ThenByDescending(b => b.Area).GroupBy(b => (b.What, b.Test)))
+        foreach (var kind in each.SelectMany(e => e).OrderByDescending(b => b.Seen).ThenByDescending(b => b.Area).GroupBy(b => (b.What, b.Test)))
         {
             var kept = new List<(Break Break, HashSet<int> Faces)>();
             foreach (var b in kind)

@@ -180,6 +180,7 @@ public static class Faults
     {
         scan = new([], []);
         if (count <= 0 || clips.Length == 0) return [];
+        using var spent = Spent.On(Spent.Moments);
         model.Bake(clips);
         var each = Math.Max(1, scanned / clips.Length);
         var moments = new List<(string Clip, float Frame)>();
@@ -257,6 +258,7 @@ public static class Faults
 
     private static List<Finding> Backs(Model model, List<Surface> surfaces, string clip, float frame, float worth, IReadOnlyList<MeshBacks.Sight> sights, out bool[] shown)
     {
+        using var spent = Spent.On(Spent.Holes);
         var count = model.Whole.Mesh.FaceCount;
         var found = new List<Finding>();
         var backs = MeshOf(model, surfaces);
@@ -337,6 +339,7 @@ public static class Faults
 
     private static List<Finding> Flicker(Model model, List<Surface> surfaces, IReadOnlyList<MeshBacks.Sight> sights)
     {
+        using var spent = Spent.On(Spent.Flicker);
         var sources = model.Whole.Mesh.Faces.ToArray();
         var flats = new List<Flat>();
         foreach (var t in Surface.Triangles(surfaces))

@@ -13,7 +13,7 @@ using System.Text;
 
 namespace NoZ.Editor.Graphics3D;
 
-public sealed class MeshPast(string folder)
+public sealed partial class MeshPast(string folder)
 {
     private const int KeptTrees = 24;
 

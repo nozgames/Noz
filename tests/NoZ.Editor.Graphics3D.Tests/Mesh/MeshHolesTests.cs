@@ -435,6 +435,40 @@ public class MeshHolesTests
         void Git(params string[] arguments) => Assert.Equal(0, MeshPast.Git(folder.File(""), arguments).Code);
     }
 
+    // All the clips of a revision at once are what each is by itself; one that is not there is left out, and told of when it is asked for.
+    [Fact]
+    public void ManyFilesOfARevisionAreWhatEachIsByItself()
+    {
+        using var folder = new TempFolder();
+        Directory.CreateDirectory(folder.File("clips"));
+        // Larger than a pipe holds, with letters of more than a byte, with a mark at its front, empty, with a space in its name.
+        (string Name, string Text)[] files = [("clips/a.anim", string.Concat(Enumerable.Range(0, 40000).Select(i => $"r {i} é\n"))), ("clips/b b.anim", "\uFEFFversion 1\r\n"), ("clips/c.anim", ""), ("clips/d.anim", "last")];
+        foreach (var (name, text) in files) File.WriteAllText(folder.File(name), text);
+        File.WriteAllText(folder.File("a.mesh"), "version 1\n");
+        Git("init", "-q"); Git("config", "core.autocrlf", "false"); Git("add", "."); Git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "clips");
+        foreach (var (name, _) in files) File.WriteAllText(folder.File(name), "another now");
+
+        var (mesh, places) = (folder.File("a.mesh"), new List<string[]>());
+        foreach (var many in new[] { true, false })
+        {
+            var past = new MeshPast(folder.File(many ? "many" : "each"));
+            var hash = MeshPast.HashOf(mesh, "HEAD");
+            var then = Path.GetDirectoryName(past.Mesh(mesh, hash))!;
+            string[] its = [.. files.Select(f => Path.GetFullPath(Path.Combine(then, f.Name)))];
+            var none = Path.Combine(then, "clips", "none.anim");
+            if (many) past.Others([none, .. its], mesh, hash);
+            Assert.Equal(many, File.Exists(its[0]));
+            foreach (var path in its) past.Other(path, mesh, hash);
+            Assert.Throws<InvalidDataException>(() => past.Other(none, mesh, hash));
+            places.Add([.. its.Select(File.ReadAllText)]);
+        }
+        Assert.Equal(places[1], places[0]);
+        Assert.Equal(files[0].Text, places[0][0]);
+        Assert.Equal("last", places[0][3]);
+
+        void Git(params string[] arguments) => Assert.Equal(0, MeshPast.Git(folder.File(""), arguments).Code);
+    }
+
     private sealed class TempFolder : IDisposable
     {
         private readonly string _path = Directory.CreateTempSubdirectory("mesh_holes_").FullName;
@@ -445,5 +479,68 @@ public class MeshHolesTests
             foreach (var file in Directory.EnumerateFiles(_path, "*", SearchOption.AllDirectories)) System.IO.File.SetAttributes(file, FileAttributes.Normal);
             Directory.Delete(_path, recursive: true);
         }
+    }
+
+    // The numbers of a few faces from a picture of nothing but where they are are those from the whole picture, whatever stands before them.
+    [Fact]
+    public void WhatIsAskedOfAFewFacesIsWhatTheWholePictureShows()
+    {
+        var random = new Random(5);
+        var (at, corners) = (new List<Vector3>(), new List<int>());
+        for (var t = 0; t < 400; t++)
+        {
+            var middle = new Vector3(random.NextSingle(), random.NextSingle() * 2f, random.NextSingle());
+            for (var e = 0; e < 3; e++)
+            {
+                corners.Add(at.Count);
+                at.Add(middle + 0.15f * new Vector3(random.NextSingle() - 0.5f, random.NextSingle() - 0.5f, random.NextSingle() - 0.5f));
+            }
+        }
+        var backs = new MeshBacks([.. at], [.. corners], [.. Enumerable.Range(0, 400).Select(t => t / 2)]);
+        var asked = new bool[200];
+        foreach (var f in new[] { 3, 4, 90 }) asked[f] = true;
+        var some = backs.Fronts(MeshBacks.Views, asked, 4);
+        var seen = 0;
+        for (var v = 0; v < some.Length; v++)
+        {
+            var whole = backs.Draw(MeshBacks.Views[v], 0)!;
+            var fronts = whole.Fronts(200);
+            Assert.Equal(whole.Pixel, some[v].Pixel);
+            Assert.Equal(asked.Select((a, f) => a ? fronts[f] : 0), some[v].Fronts);
+            seen += some[v].Fronts.Sum();
+        }
+        Assert.True(seen > 1000, "none of them was seen");
+        Assert.All(backs.Fronts(MeshBacks.Views, new bool[200], 4), s => Assert.Equal(0, s.Fronts.Sum()));
+    }
+
+    // A close picture leaves out bunches of triangles that lie beside it: with the triangles in an order in which every bunch
+    // goes over the whole mesh none is left out, and the picture is the same.
+    [Fact]
+    public void AClosePictureLeavesOutNothingThatIsInIt()
+    {
+        var random = new Random(11);
+        var (at, order) = (new List<Vector3>(), new List<int>());
+        Vector3 Any(float size) => new Vector3(random.NextSingle() - 0.5f, random.NextSingle() - 0.5f, random.NextSingle() - 0.5f) * size;
+        for (var cell = 0; cell < 100; cell++)
+        {
+            var middle = Any(2f);
+            for (var t = 0; t < 16; t++) { var here = middle + Any(0.2f); at.AddRange([here, here + Any(0.1f), here + Any(0.1f)]); }
+        }
+        for (var t = 0; t < 1600; t++) order.Add(t % 16 * 100 + t / 16);
+        var near = new MeshBacks([.. at], [.. Enumerable.Range(0, 4800)], [.. Enumerable.Range(0, 1600)]);
+        var far = new MeshBacks([.. at], [.. order.SelectMany(t => new[] { t * 3, t * 3 + 1, t * 3 + 2 })], [.. order]);
+        var (into, seen) = (new MeshBacks.Scratch(), 0);
+        foreach (var eye in MeshBacks.Views)
+        {
+            var place = at[random.Next(at.Count)];
+            var (a, b) = (near.Draw(eye, 200, place, 0.15f, into)!, far.Draw(eye, 200, place, 0.15f)!);
+            var count = b.Width * b.Height;
+            Assert.Equal((b.Width, b.Height, b.Pixel, b.Left, b.Bottom), (a.Width, a.Height, a.Pixel, a.Left, a.Bottom));
+            Assert.True(a.Face.AsSpan(0, count).SequenceEqual(b.Face.AsSpan(0, count)));
+            Assert.True(a.Back.AsSpan(0, count).SequenceEqual(b.Back.AsSpan(0, count)));
+            Assert.True(a.Depth.AsSpan(0, count).SequenceEqual(b.Depth.AsSpan(0, count)));
+            seen += b.Face.AsSpan(0, count).Count(-1);
+        }
+        Assert.InRange(seen, 1, 200 * 200 * MeshBacks.Views.Length - 1);
     }
 }

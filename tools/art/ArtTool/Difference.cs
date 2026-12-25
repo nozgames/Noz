@@ -81,6 +81,7 @@ public sealed class Difference
 
     public Difference(MeshFile before, MeshFile after)
     {
+        using var spent = Spent.On(Spent.Difference);
         var (oldFaces, newFaces) = (Drawn(before), Drawn(after));
         Changed = new bool[newFaces.Length];
 

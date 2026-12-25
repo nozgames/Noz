@@ -23,10 +23,15 @@ public static class Server
 {
     private static readonly TimeSpan Idle = TimeSpan.FromMinutes(30);
 
-    // One agent's calls leave the PC to the others: so many at once, and this many threads that help all of them (Share).
+    // One agent's calls leave the PC to the others: so many at once, and as many light ones, and this many threads that help all of them (Share).
     private const int Most = 3, Helpers = 5;
 
-    private sealed record Job(JsonNode Request, bool Beside, TaskCompletionSource Begun, TaskCompletionSource<JsonObject?> Done, Doing Doing);
+    private sealed record Job(JsonNode Request, bool Beside, TaskCompletionSource Begun, TaskCompletionSource<JsonObject?> Done, Doing Doing)
+    {
+        private static int _last;
+        public readonly int Number = Interlocked.Increment(ref _last);
+        public readonly bool Light = Beside && Calls.Light((string)Request["call"]!);
+    }
 
     // home: where its build lies.
     public static int Run(string root, string home)
@@ -46,7 +51,7 @@ public static class Server
             SixLabors.ImageSharp.Configuration.Default.MaxDegreeOfParallelism = 2;       // it shares out by itself
             Log.ConsoleOutput = false;
             Log.Path = Path.Combine(work, "log.txt");
-            var (todo, waiting) = (new BlockingCollection<object>(), new Queue<Job>());
+            var (todo, waiting) = (new BlockingCollection<object>(), new List<Job>());
             using var studio = new Studio(new Game(root));
             _ = Task.Run(() => Listen(root, studio.Game, first, todo));
             // What the last ones asked for is on its way before it ends.
@@ -71,26 +76,29 @@ public static class Server
 
     // todo: the jobs that came in, and what the calls beside each other have for this thread (pictures, and that one is done).
     // waiting: the jobs taken from it that have not begun.
-    private static void Work(Studio studio, BlockingCollection<object> todo, Queue<Job> waiting)
+    private static void Work(Studio studio, BlockingCollection<object> todo, List<Job> waiting)
     {
         var (last, looked) = (DateTime.UtcNow, DateTime.UtcNow);
         var build = Path.Combine(Away.Home, "art.dll");
         var built = File.GetLastWriteTimeUtc(build);
-        var running = 0;
+        var (running, light, room) = (0, 0, new Room(studio));      // light: of those that run
         studio.Post = todo.Add;
         while (running > 0 || waiting.Count > 0 || DateTime.UtcNow - last < Idle)
         {
-            if (!_ends && waiting.TryPeek(out var job) && (job.Beside ? running < Most : running == 0))
+            // The first, or a light one that has only those before it that change nothing.
+            var next = _ends ? -1 : waiting.FindIndex(j => !j.Beside || (j.Light ? light : running - light) < Most);
+            if (next >= 0 && (waiting[next] is { Beside: true } || next == 0 && running == 0))
             {
-                waiting.Dequeue();
+                var job = waiting[next];
+                waiting.RemoveAt(next);
                 job.Begun.SetResult();
                 if (job.Beside)
                 {
-                    running++;
+                    (running, light) = (running + 1, light + (job.Light ? 1 : 0));
                     new Thread(() =>
                     {
                         try { Do(studio, job); }
-                        finally { todo.Add(() => { running--; last = DateTime.UtcNow; }); }
+                        finally { todo.Add(() => { (running, light) = (running - 1, light - (job.Light ? 1 : 0)); last = DateTime.UtcNow; }); }
                     }) { IsBackground = true }.Start();
                     continue;
                 }
@@ -102,11 +110,12 @@ public static class Server
             // The hidden window takes its messages meanwhile: one that doesn't holds up whoever tells every window something.
             if (todo.TryTake(out var one, 100))
             {
-                if (one is Job came) waiting.Enqueue(came);
+                if (one is Job came) waiting.Add(came);
                 else ((Action)one)();
                 continue;
             }
             studio.Idle();
+            if (running == 0) room.Between(last);
             if (running > 0 || DateTime.UtcNow - looked < TimeSpan.FromSeconds(1)) continue;
             looked = DateTime.UtcNow;
             // Its game is gone, or its build is, or is another one: nobody can call it any more.
@@ -127,11 +136,14 @@ public static class Server
 
     private static void Answered(Studio studio, Job job)
     {
-        var begun = DateTime.UtcNow;
+        var (begun, busy, spent) = (DateTime.UtcNow, Process.GetCurrentProcess().TotalProcessorTime, Spent.Begin());
         var (call, args) = ((string)job.Request["call"]!, job.Request["args"]!.AsObject());
         var said = args.ToJsonString();
         var answer = Calls.Run(studio, call, args, (string)job.Request["from"]!);
         Log.Info(FormattableString.Invariant($"{call} {said}: {(DateTime.UtcNow - begun).TotalMilliseconds:0} ms{(answer.Failed ? ", " + answer.Text : "")}"));
+        // What a table of speed is made of (Spent.cs). The processor's is the program's, with all that ran beside it.
+        var now = Process.GetCurrentProcess();
+        Log.Info(FormattableString.Invariant($"spent {job.Number}: {call}; waited {(begun - job.Doing.Asked).TotalSeconds:0.00} s, took {(DateTime.UtcNow - begun).TotalSeconds:0.00} s, processor {(now.TotalProcessorTime - busy).TotalSeconds:0.0} s, memory {now.PrivateMemorySize64 >> 20} MB; {spent}"));
         answer.Text += Stalled.Others(job.Doing, DateTime.UtcNow);
         job.Done.TrySetResult(Front.Write(answer));
     }
