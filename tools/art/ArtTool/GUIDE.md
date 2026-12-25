@@ -233,7 +233,7 @@ An edit takes also what is hidden inside: read what each step says it took, and 
     edit zebra do="bone Lock.L on=Head at=0.08,1.84,-0.1 to=0.09,1.6,-0.17 both=on" do="weights plane:lock x>0 fade=Head,Lock.L over=0.1 both=on"     a lock that swings
     edit zebra do="weights lining like=coat"                                  as the coat is weighted there; to=Head, to=Head:0.7,LeftEar:0.3
     edit zebra do="join bone:LeftEar to bone:Head skin* both=on"              a piece that only sticks in or on another, made one with it
-    edit zebra do="fill near:0.1,0.4,0.2,0.05"                                closes the hole these faces border
+    edit zebra do="fill near:0.1,0.4,0.2,0.05"                                closes the hole these faces border, in their colour
 
 **A line drawn in a view.** `box:` and `x>` leave a jagged border where a plane should end on a slant. Draw it: places from one end to the other,
 taken from `look ... numbers=true` or `what=`, and from where you look. `cut` puts edges along it, with its bends inside the faces; ended where it began
@@ -451,15 +451,15 @@ moved most; `undo` takes it back.
 
 **Every step of an edit**, with all it takes. In brackets what may be left out; `both=on` does the other side as well, on all but `mirror`, `weld` and `set`.
 
-- `move <what> by=x,y,z`, `by=0.01` (outward), `to=x,y,z`; `[soft=0.08]` takes what lies so near along with it, less with the way
+- `move <what> by=x,y,z`, `by=0.01` (outward), `to=x,y,z`; `[soft=0.08]` takes what lies so near and hangs together with it along, less with the way; `[in=all|<faces>]` also what lies over or under it (`+` between words)
 - `rotate <what> by=x,y,z` in degrees, `[about=x,y,z]` the place it goes round, else its own middle; `[back=on]` with the same `by=` and `about=` undoes it
-- `scale <what> by=1.1` or `by=x,y,z`, `[about=x,y,z]`, `[soft=0.15]` takes what lies so near along with it, less with the way
+- `scale <what> by=1.1` or `by=x,y,z`, `[about=x,y,z]`, `[soft=0.15] [in=]` as in `move`
 - `extrude <faces> by=0.02` outward or `by=x,y,z`
 - `colour <faces> [gradient=name] [tone=0..1]`; `tone=+0.1` lighter, `tone=mean` each plane in its own mean tone, `tone=match` with `gradient=` as bright as it was; `[except=eyes,bone:Jaw]`; `sheet=concept.png` each plane as that sheet has it
 - `delete <faces>`, `flip <faces>`, `shade <faces> smooth=on|off|angle`, `sharp <faces>` (their rim), `soften <faces>`, both also `edges=3-4-5,8-9` (these edges, by their vertices' numbers), `part <faces> to=name`
 - `cut <faces> across=x at=0.1`, or `line=x,y,z:x,y,z:x,y,z [view=front|40/10]`; `[through=on]` also what is turned away, `[snap=0.001]` a corner so near the line is taken for on it
 - `straight <faces> corners=x,y,z:x,y,z [view=]`
-- `fill <faces>`; a hole nobody sees whose edge would draw a line on another surface stays open and is told, `[buried=on]` closes it too
+- `fill <faces> [to=name] [gradient=] [tone=0.6|+0.1]`, without them as what lies round it; a hole nobody sees whose edge would draw a line on another surface stays open and is told, `[buried=on]` closes it too
 - `weld <what> [within=0.0005] [weights=mean|first|<a part or gradient>]`
 - `join <faces of a piece> to <faces> [within=] [moves=first|to|both] [weights=mean|first|to] [seam=sharp|soft]`
 - `bridge <faces> to <faces> [name=] [gradient=] [tone=]`

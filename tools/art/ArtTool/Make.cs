@@ -136,17 +136,28 @@ public sealed partial class Steps
     private void Fill(Words words)
     {
         var faces = Faces(words);
+        var gradient = words["gradient"];
+        if (gradient != null) CheckGradient(words, gradient);
+        var (told, add) = Tone(words);
         var all = Mesh.Faces.ToArray();
         var edit = Begin();
         var (made, holes) = (new List<int>(), 0);
         var (left, on, outline) = (0, new HashSet<int>(), false);
         MeshRayTree? tree = null;
-        foreach (var rim in Rim.Of(Mesh))
+        var rims = Rim.Of(Mesh);
+        // Open edges that lie on each other are a seam nobody welded: no hole, and what closed one would lie double or be nothing.
+        var place = Blame.Weld(Mesh, []);
+        static IEnumerable<(int A, int B)> Edges(Rim rim) => Enumerable.Range(0, rim.Faces.Length).Select(i => (rim.Vertices[i], rim.Vertices[(i + 1) % rim.Vertices.Length]));
+        var lie = rims.SelectMany(Edges).GroupBy(e => MeshTopology.Key(place[e.A], place[e.B])).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
+        var loose = new HashSet<int>();
+        var planes = new List<(string Name, int Face)>();
+        foreach (var rim in rims)
         {
             if (!rim.Closed || !rim.Faces.Any(f => faces[f])) continue;
             // Its open edges a -> b are b -> a of what closes it.
             int[] loop = [.. rim.Vertices.Reverse()];
             if (loop.Length < 3) continue;
+            if (Edges(rim).Where(e => lie.Contains(MeshTopology.Key(place[e.A], place[e.B]))).SelectMany(e => new[] { e.A, e.B }).ToArray() is { Length: > 0 } seam) { loose.UnionWith(seam); continue; }
             var points = loop.Select(edit.Position).ToArray();
             var normal = Normal(edit, loop);
             var middle = points.Aggregate(Vector3.Zero, (a, b) => a + b) / points.Length;
@@ -169,15 +180,23 @@ public sealed partial class Steps
             }
             holes++;
 
-            // In one plane with a neighbour it is a piece of that; else of its colour, but not of its named plane.
-            var of = rim.Faces.OrderByDescending(f => normal != Vector3.Zero && Vector3.Dot(Choice.Normal(Mesh, all[f]), normal) > 0.999f).ThenByDescending(f => faces[f]).First();
-            var goesOn = normal != Vector3.Zero && Vector3.Dot(Choice.Normal(Mesh, all[of]), normal) > 0.999f;
-            var tone = MeshFile.RoundTone(edit.CornerTones(of).Average());
+            // In one plane with a neighbour it is a piece of that; else of the colour most of its edge has.
+            var length = Edges(rim).Select(e => Vector3.Distance(Mesh.Vertices[e.A], Mesh.Vertices[e.B])).ToArray();
+            string Most(Func<int, string> what) => Enumerable.Range(0, length.Length).GroupBy(i => what(rim.Faces[i])).MaxBy(g => g.Sum(i => length[i]))!.Key;
+            var colour = Most(f => all[f].Gradient);
+            bool Goes(int f) => normal != Vector3.Zero && Vector3.Dot(Choice.Normal(Mesh, all[f]), normal) > 0.999f;
+            var of = rim.Faces.OrderByDescending(Goes).ThenByDescending(f => all[f].Gradient == colour).ThenByDescending(f => faces[f]).First();
+            var goesOn = Goes(of);
+            var tone = MeshFile.RoundTone(goesOn ? edit.CornerTones(of).Average() : MeshPlanes.Mean(Mesh, rim.Faces.Distinct().Where(f => all[f].Gradient == colour).Select(f => all[f])));
             float ToneOf(int v) => goesOn && Array.IndexOf(all[of].Vertices, v) is >= 0 and var k ? all[of].CornerTone(k) : tone;
+            // And of the plane most of its edge has, where it hardly bends away from it.
+            var plane = Most(f => all[f].Plane);
+            var round = rim.Faces.Distinct().Where(f => all[f].Plane == plane).Aggregate(Vector3.Zero, (n, f) => n + Choice.Area(Mesh, all[f]));
             void Make(params int[] corners)
             {
                 var f = edit.AddFace(of, corners, [.. corners.Select(ToneOf)]);
                 if (!goesOn) edit.SetFacePlane(f, "");
+                if (!goesOn && plane.Length > 0 && Vector3.Dot(Vector3.Normalize(round), Normal(edit, corners)) > 0.8f) planes.Add((plane, f));
                 made.Add(f);
             }
             if (flat) { Make(loop); continue; }
@@ -186,7 +205,17 @@ public sealed partial class Steps
             for (var i = 0; i < loop.Length; i++) Make(loop[i], loop[(i + 1) % loop.Length], centre);
         }
         var where = left == 0 ? "" : $"{Of(left, "holes")} left open: nobody sees {(left == 1 ? "it" : "them")}, and an edge lies in the plane of faces:{string.Join(',', on.Order().Take(8))}, where it would show as a line (buried=on closes {(left == 1 ? "it" : "them")} all the same)";
-        if (made.Count == 0) throw new ArtException($"`{words.Text}`: {(left > 0 ? where : outline ? "that is the outline of a sheet, no hole; `thicken` gives it a back and walls" : "these faces border no hole that has a closed rim")}");
+        var weld = loose.Count == 0 ? "" : $"no hole {Where.Of(Mesh, loose)}: {Of(loose.Count, "vertices")} at its edge lie on others and are not welded. First `weld points {Near(loose)}`, then `fill` what is still open";
+        if (made.Count == 0) throw new ArtException($"`{words.Text}`: {(loose.Count > 0 ? weld : left > 0 ? where : outline ? "that is the outline of a sheet, no hole; `thicken` gives it a back and walls" : "these faces border no hole that has a closed rim")}");
+        if (loose.Count > 0) Doubts.Add(weld);
+        if (words["to"] is { Length: > 0 } to) MeshPlanes.Assign(edit, made, to);
+        else foreach (var its in planes.GroupBy(p => p.Name)) MeshPlanes.Assign(edit, its.Select(p => p.Face), its.Key);
+        if (gradient != null || told != null)
+            foreach (var f in made)
+            {
+                var tones = edit.CornerTones(f).Average();
+                edit.SetFaceColour(f, gradient ?? edit.FaceGradient(f), MeshFile.RoundTone(Math.Clamp(told is { } t ? add ? tones + t : t : tones, 0f, 1f)));
+            }
         Commit(edit, made, $"{Of(made.Count, "faces")} made to close {(holes == 1 ? "a hole" : $"{holes} holes")}{(left > 0 ? "; " + where : "")}");
     }
 

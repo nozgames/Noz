@@ -172,6 +172,66 @@ public sealed class MakeTests(TestGame game) : IClassFixture<TestGame>
         Assert.True(Normal(mesh, made).Y > 0.99f);
     }
 
+    // An open box out of two halves that only lie on each other: their seam is no hole, and the answer has the step before.
+    [Fact]
+    public void A_seam_nobody_welded_is_not_filled()
+    {
+        var name = New("0 0 0; 0.1 0 0; 0.1 0 0.1; 0 0 0.1; 0 0.1 0; 0.1 0.1 0; 0.1 0.1 0.1; 0 0.1 0.1; 0 0 0; 0.1 0 0; 0.1 0 0.1; 0 0.1 0; 0.1 0.1 0.1",
+            "0 1 2 3; 3 2 6 7; 0 3 7 4; 9 8 11 5; 10 9 5 12");
+        var refused = Edit(name, "fill all");
+        Assert.True(refused.Failed);
+        Assert.Contains("are not welded", refused.Text);
+        var weld = System.Text.RegularExpressions.Regex.Match(refused.Text, "`(weld points near:[^`]*)`").Groups[1].Value;
+        var (mesh, _) = Done(name, weld, "fill all");
+        Assert.Equal((8, 6), (mesh.Vertices.Count, mesh.FaceCount));
+        Assert.Empty(Rim.Of(mesh));
+    }
+
+    [Fact]
+    public void What_closes_a_hole_is_no_odd_patch()
+    {
+        // A box without its lid, two of its walls red and one of those the longest; and a low hill without its top.
+        string Box() => New("0 0 0; 0.3 0 0; 0.3 0 0.1; 0 0 0.1; 0 0.1 0; 0.3 0.1 0; 0.3 0.1 0.1; 0 0.1 0.1",
+            "0 1 2 3; 3 2 6 7 gradient=red tone=0.4; 1 0 4 5 gradient=red tone=0.6; 0 3 7 4; 2 1 5 6");
+        const string Hill = "0 0 0; 0.3 0 0; 0.3 0 -0.3; 0 0 -0.3; 0.1 0.03 -0.1; 0.2 0.03 -0.1; 0.2 0.03 -0.2; 0.1 0.03 -0.2", Slopes = "0 1 5 4 tone=0.8; 1 2 6 5 tone=0.8; 2 3 7 6 tone=0.8; 3 0 4 7 tone=0.8";
+        MeshFace Lid(MeshFile mesh) => mesh.Faces.Single(f => f.Vertices.Min(v => mesh.Vertices[v].Y) > 0.02f);
+        var (mesh, _) = Done(Box(), "plane all by=island", "fill all");
+        Assert.Equal(("red", 0.5f, ""), (Lid(mesh).Gradient, MathF.Round(Lid(mesh).CornerTone(0), 2), Lid(mesh).Plane));
+        (mesh, _) = Done(New(Hill, Slopes), "plane all to=top", "fill all");
+        Assert.Equal(("top", 0.8f), (Lid(mesh).Plane, MathF.Round(Lid(mesh).CornerTone(0), 2)));
+        (mesh, _) = Done(New(Hill, Slopes), "plane all to=top", "fill all to=lid gradient=red tone=-0.2");
+        Assert.Equal(("lid", "red", 0.6f), (Lid(mesh).Plane, Lid(mesh).Gradient, MathF.Round(Lid(mesh).CornerTone(0), 2)));
+        Assert.All(mesh.Faces.Where(f => f.Plane == "top"), f => Assert.Equal(("green", 0.8f), (f.Gradient, MathF.Round(f.CornerTone(0), 2))));
+        Assert.Contains("no gradient `rde`", Edit(New(Hill, Slopes), "fill all gradient=rde").Text);
+    }
+
+    // A strip folded back under itself, and a third layer that is a piece of its own.
+    [Fact]
+    public void What_goes_along_softly_hangs_together_with_what_is_moved()
+    {
+        string Layers() => New("0 0 0; 0.05 0 0; 0.1 0 0; 0.5 0 0; 0 0 -0.1; 0.05 0 -0.1; 0.1 0 -0.1; 0.5 0 -0.1; 0 -0.02 0; 0.05 -0.02 0; 0 -0.02 -0.1; 0.05 -0.02 -0.1; 0 -0.04 0; 0.05 -0.04 0; 0.05 -0.04 -0.1; 0 -0.04 -0.1",
+            "0 1 5 4; 1 2 6 5; 2 3 7 6; 3 9 11 7; 9 8 10 11; 12 13 14 15 gradient=red");
+        int[] Moved(MeshFile mesh) => [.. Enumerable.Range(0, mesh.Vertices.Count).Where(v => mesh.Vertices[v].Y is var y && MathF.Abs(y) > 1e-4f && MathF.Abs(y + 0.02f) > 1e-4f && MathF.Abs(y + 0.04f) > 1e-4f)];
+        var (mesh, said) = Done(Layers(), "move points y>-0.01 x<0.01 by=0,0.03,0 soft=0.08");
+        Assert.Equal([0, 1, 4, 5], Moved(mesh));
+        Assert.Contains("8 vertices of what does not hang together with it there stay", said);
+        (mesh, _) = Done(Layers(), "move points y>-0.01 x<0.01 by=0,0.03,0 soft=0.08 in=all");
+        Assert.Equal([0, 1, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15], Moved(mesh));
+        (mesh, _) = Done(Layers(), "move points y>-0.01 x<0.01 by=0,0.03,0 soft=0.08 in=red");
+        Assert.Equal([0, 4, 12, 13, 14, 15], Moved(mesh));
+        Assert.Contains("goes along with soft=", Edit(Layers(), "move points x<0.01 by=0,0.03,0 in=red").Text);
+    }
+
+    [Fact]
+    public void What_has_no_twin_is_told_with_its_place()
+    {
+        var name = New("0.1 0 0; 0.2 0 0; 0.2 0 -0.1; 0.1 0 -0.1; -0.1 0 0; -0.2 0 0; -0.2 0 -0.1; -0.1 0 -0.1; 0.15 0 0.05", "0 1 2 3; 7 6 5 4; 0 8 1");
+        var (_, said) = Done(name, "move points x>0 by=0,0.02,0 both=on");
+        Assert.Contains("1 vertex without a twin on the other side, done on this one alone: vertices:8, near:0.15,0,0.05", said);
+        var refused = Edit(name, "move points z>0.01 by=0,0.02,0 both=on").Text;
+        Assert.True(refused.Contains("near:0.15,0.02,0.05", StringComparison.Ordinal), refused);
+    }
+
     // `add` takes no number from anybody: the next one may name vertices as well.
     [Fact]
     public void Vertices_keep_their_numbers_until_one_goes()

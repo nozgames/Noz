@@ -62,12 +62,12 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
 
     private static readonly Dictionary<string, Verb> Verbs = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["move"] = new("<what> by=x,y,z | by=n (outward) | to=x,y,z [soft=radius]",
-            ["by", "to", "soft", "both"], (s, w) => s.Move(w)),
+        ["move"] = new("<what> by=x,y,z | by=n (outward) | to=x,y,z [soft=radius [in=<faces>]]",
+            ["by", "to", "soft", "in", "both"], (s, w) => s.Move(w)),
         ["rotate"] = new("<what> by=x,y,z (degrees) [about=x,y,z] [back=on]",
             ["by", "about", "back", "both"], (s, w) => s.Rotate(w)),
-        ["scale"] = new("<what> by=n|x,y,z [about=x,y,z] [soft=radius]",
-            ["by", "about", "soft", "both"], (s, w) => s.Scale(w)),
+        ["scale"] = new("<what> by=n|x,y,z [about=x,y,z] [soft=radius [in=<faces>]]",
+            ["by", "about", "soft", "in", "both"], (s, w) => s.Scale(w)),
         ["extrude"] = new("<faces> by=n|x,y,z",
             ["by", "both"], (s, w) => s.Extrude(w)),
         ["colour"] = new("<faces> gradient=name tone=0..1|+0.1 (lighter)|mean|match [except=<faces>] | sheet=concept.png",
@@ -87,8 +87,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             ["across", "at", "line", "view", "through", "snap", "both"], (s, w) => { if (w["line"] != null) s.CutLine(w); else s.Cut(w); }),
         ["straight"] = new("<faces> corners=x,y,z:x,y,z [view=]: their border laid straight between these places",
             ["corners", "view", "both"], (s, w) => s.Straight(w)),
-        ["fill"] = new("<faces>: closes the hole they border",
-            ["buried", "both"], (s, w) => s.Fill(w)),
+        ["fill"] = new("<faces> [to=name] [gradient=] [tone=]: closes the hole they border, in their colour",
+            ["buried", "to", "gradient", "tone", "both"], (s, w) => s.Fill(w)),
         ["weld"] = new("<what> [within=0.0005]: vertices at one place become one",
             ["within", "weights"], (s, w) => s.Weld(w)),
         ["join"] = new("<faces of a piece> to <faces>: its open edge onto theirs, an ear to a head",
@@ -269,10 +269,13 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         if (without > 0 && alike) return Alike(faces);
         if (without > 0 && covered) return Covered(words, faces, result);
         // A few that only one side has are done there and named; are they most, the other side is another thing.
-        if (without > 0 && !Over(faces, MeshMiddle.Of(Mesh.Vertices)))
+        if (without > 0)
         {
             int[] alone = [.. Enumerable.Range(0, all.Length).Where(f => faces[f] && !twinned[f])];
-            if (alone.Length * 2 > faces.Count(f => f)) throw new ArtException($"`{words.Text}`: {without} of {faces.Count(f => f)} faces have no twin on the other side, so not both. Name the other side's faces too: `look` with what=x,y,z says which lie there");
+            var most = alone.Length * 2 > faces.Count(f => f);
+            // What was named on both sides, and is another thing on each (a tilted cap).
+            if (most && Over(faces, MeshMiddle.Of(Mesh.Vertices))) return result;
+            if (most) throw new ArtException($"`{words.Text}`: {without} of {faces.Count(f => f)} faces have no twin on the other side, so not both. Name the other side's faces too: `look` with what=x,y,z says which lie there");
             _besides = $"; {Of(alone.Length, "faces")} without a twin on the other side, done on this one alone: {Check.Listed(alone, 12)}";
         }
         return result;
@@ -490,10 +493,51 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     }
 
     // A few vertices that only one side has are done there and told; are they most, the other side is another thing.
-    private void Alone(Words words, int without, int count)
+    private void Alone(Words words, IReadOnlyCollection<int> without, int count)
     {
-        if (without * 2 > count) throw new ArtException($"`{words.Text}`: {without} of {Of(count, "vertices")} have no twin on the other side, so not both");
-        if (without > 0) _besides += $"; {Of(without, "vertices")} without a twin on the other side, done on this one alone";
+        if (without.Count == 0) return;
+        var where = $"{Near(without)}, {Where.Of(Mesh, without)}";
+        if (without.Count * 2 > count) throw new ArtException($"`{words.Text}`: {without.Count} of {Of(count, "vertices")} have no twin on the other side, so not both ({where})");
+        _besides += $"; {Of(without.Count, "vertices")} without a twin on the other side, done on this one alone: vertices:{Look.Few([.. without.Order().Select(v => $"{v}")], 12)}, {where}";
+    }
+
+    // The ball round these vertices, as a step takes it.
+    private string Near(IReadOnlyCollection<int> vertices)
+    {
+        var middle = vertices.Aggregate(Box.Empty, (box, v) => box.With(Mesh.Vertices[v])).Middle;
+        return FormattableString.Invariant($"near:{middle.X:0.###},{middle.Y:0.###},{middle.Z:0.###},{vertices.Max(v => Vector3.Distance(Mesh.Vertices[v], middle)) + 0.002f:0.###}");
+    }
+
+    // What lies nearer than soft= to what is moved and goes along: beside faces that hang together with it inside that reach. A
+    // layer over or under it stays, unless in= names it.
+    private bool[] Along(Words words, bool[] chosen, float[] nearest, float reach, bool row)
+    {
+        if (words["in"] is { } named) return Used(Only(words, named));
+        // Beside a row round a limb all its layers go along, by what they hang on.
+        if (row) return [.. nearest.Select(_ => true)];
+        var at = new List<List<int>>();
+        var place = Blame.Weld(Mesh, at);
+        var beside = new List<int[]>[at.Count];
+        foreach (var face in Mesh.Faces)
+        {
+            if (!MeshFile.IsFaceUsable(face, chosen.Length)) continue;
+            foreach (var v in face.Vertices) (beside[place[v]] ??= []).Add(face.Vertices);
+        }
+        var goes = (bool[])chosen.Clone();
+        var open = new Queue<int>(Enumerable.Range(0, chosen.Length).Where(v => chosen[v]));
+        while (open.TryDequeue(out var v))
+            foreach (var face in beside[place[v]] ?? [])
+                foreach (var next in face)
+                    foreach (var one in at[place[next]])
+                        if (!goes[one] && nearest[one] < reach) { goes[one] = true; open.Enqueue(one); }
+        int[] stay = [.. Enumerable.Range(0, goes.Length).Where(v => !goes[v] && nearest[v] < reach && beside[place[v]] != null)];
+        if (stay.Length > 0)
+        {
+            var its = stay.ToHashSet();
+            var names = Mesh.Groups.SelectMany(g => g.Faces.Where(f => f.Vertices.Any(its.Contains)).Select(f => g.Part is { Length: > 0 } part ? part : f.Gradient)).GroupBy(n => n).OrderByDescending(g => g.Count()).Select(g => g.Key).ToArray();
+            _besides += $"; {Of(stay.Length, "vertices")} of what does not hang together with it there stay{(stay.Length == 1 ? "s" : "")} ({Look.Few(names, 4)}): in=all takes them along, in=<faces> only those named";
+        }
+        return goes;
     }
 
     private void Place(Words words, bool[] faces, int[] vertices, Func<int, Vector3, Vector3> to, string done)
@@ -504,35 +548,44 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         var count = vertices.Length;
         foreach (var v in vertices) positions[v] = to(v, Mesh.Vertices[v]);
 
+        if (words["in"] != null && words["soft"] == null) throw new ArtException($"`{words.Text}`: in= says what goes along with soft=, which is not there");
         if (words.Number("soft") is { } reach && reach > 0)
+        {
+            var nearest = new float[positions.Length];
             for (var v = 0; v < positions.Length; v++)
             {
                 if (chosen[v]) continue;
                 // Beside a row round a limb: along the limb, and its skin alone, not the hand that hangs near it.
                 var row = _rows.Count > 0 ? RowOf(v) : null;
-                var nearest = float.MaxValue;
-                if (row != null) nearest = row.Held[v] > 0f ? row.Along(Mesh.Vertices[v]) : float.MaxValue;
+                nearest[v] = float.MaxValue;
+                if (row != null) nearest[v] = row.Held[v] > 0f ? row.Along(Mesh.Vertices[v]) : float.MaxValue;
                 else
                 {
-                    foreach (var c in vertices) nearest = MathF.Min(nearest, Vector3.DistanceSquared(Mesh.Vertices[v], Mesh.Vertices[c]));
-                    nearest = MathF.Sqrt(nearest);
+                    foreach (var c in vertices) nearest[v] = MathF.Min(nearest[v], Vector3.DistanceSquared(Mesh.Vertices[v], Mesh.Vertices[c]));
+                    nearest[v] = MathF.Sqrt(nearest[v]);
                 }
-                var share = 1f - nearest / reach;
-                if (share <= 0f) continue;
+            }
+            var goes = Along(words, chosen, nearest, reach, _rows.Count > 0);
+            for (var v = 0; v < positions.Length; v++)
+            {
+                var share = 1f - nearest[v] / reach;
+                if (chosen[v] || share <= 0f || !goes[v]) continue;
+                var row = _rows.Count > 0 ? RowOf(v) : null;
                 positions[v] = Vector3.Lerp(Mesh.Vertices[v], to(v, Mesh.Vertices[v]), share * share * (3f - 2f * share) * (row != null ? MathF.Min(row.Held[v], 1f) : 1f));
                 count++;
             }
+        }
 
         if (words.On("both"))
         {
             var twins = Twins();
             var middle = MeshMiddle.Of(Mesh.Vertices);
             var moved = (Vector3[])positions.Clone();
-            var without = 0;
+            var without = new List<int>();
             for (var v = 0; v < moved.Length; v++)
             {
                 if (moved[v] == Mesh.Vertices[v]) continue;
-                if (twins[v] < 0) { without++; continue; }
+                if (twins[v] < 0) { without.Add(v); continue; }
                 // One on the middle plane stays on it; one that is moved itself keeps its own.
                 if (twins[v] == v) positions[v] = moved[v] with { X = Mesh.Vertices[v].X };
                 else if (moved[twins[v]] == Mesh.Vertices[twins[v]])
@@ -1075,8 +1128,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         if (words.On("both"))
         {
             if (mirror) throw new ArtException($"`{words.Text}`: mirror takes from the other side, so not both");
-            var without = taken.Count(p => twins[at[p][0]] < 0);
-            Alone(words, without, taken.Count());
+            Alone(words, [.. taken.Where(p => twins[at[p][0]] < 0).Select(p => at[p][0])], taken.Length);
             foreach (var p in taken)
                 if (twins[at[p][0]] >= 0 && changed.TryGetValue(p, out var its)) changed.TryAdd(place[twins[at[p][0]]], Turned(its));
         }
