@@ -44,7 +44,8 @@ public sealed class Finding
     public float Frame;
     public string Note = "";
     public bool Firm;                                   // the test of a project's mesh files refuses it (MeshFileCheck): nobody's to accept
-    public int[] By = [];                               // what it comes through (Under)
+    public int[] By = [];                               // what it comes through (Under), ...
+    public float Long, Wide;                            // ... and how large the slit is it shows in, m
     public float Share;                                 // of the picture of the camera that shows it best, whose height is 1
     public bool Hidden;                                 // no camera of the game shows it
 

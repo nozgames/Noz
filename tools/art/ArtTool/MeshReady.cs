@@ -38,8 +38,8 @@ public static class MeshReady
     public static readonly ReadyPart[] Parts =
     [
         new("needs", Ready.Mesh, "what the game needs of it (art.cfg [needs])", w => [.. Body(w), "art.cfg#needs", .. w.Subject.Model.Files.Where(f => f.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase))], Needed),
-        new("broken", Ready.Mesh, "holes, turned and doubled faces, flicker, what lies under a cloth and comes through: at rest, in the moments of its clips that show most, and in test poses", Moved, Broken, Rule: 3),
-        new("faces", Ready.Mesh, "the same of the meshes that belong to it (art.cfg [needs] meshes), as it wears them", w => [.. Body(w), "art.cfg#needs", "art.cfg#camera", .. Needs.Meshes(w.Studio.Game, w.Subject.Name).Select(m => w.Studio.Game.Mesh(m))], Faces, Rule: 3),
+        new("broken", Ready.Mesh, "holes, turned and doubled faces, flicker, what lies under a cloth and comes through: at rest, in the moments of its clips that show most, and in test poses", Moved, Broken, Rule: 4),
+        new("faces", Ready.Mesh, "the same of the meshes that belong to it (art.cfg [needs] meshes), as it wears them", w => [.. Body(w), "art.cfg#needs", "art.cfg#camera", .. Needs.Meshes(w.Studio.Game, w.Subject.Name).Select(m => w.Studio.Game.Mesh(m))], Faces, Rule: 4),
         new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows, Rule: 6),
         new("creases", Ready.Mesh, "whether the crease drawn at an elbow or a knee lies where it folds", w => [.. Body(w), "art.cfg#skeleton"], Creased),
         new("patches", Ready.Mesh, "faces that lie among another plane than the one whose name they have", w => [w.Subject.Model.File], Patched),
@@ -129,7 +129,7 @@ public static class MeshReady
         var cause = f.Clip.Length > 0 ? loose.FirstOrDefault(l => l.Faces.Overlaps(f.Faces)) : null;
         return new()
         {
-            Id = $"{id}." + Regex.Replace(Regex.Replace(f.What.ToLowerInvariant(), "^an? |[0-9]+ ?", ""), "[^a-z]+", "_").Trim('_'), Firm = all.Exists(o => o.Firm), Try = cause?.Step(model.Name) ?? (f.What == Faults.BentFace ? $"edit {model.Name} do=\"split {Check.Listed([.. all.SelectMany(o => o.Faces).Distinct().Order()], 400)}\"" : null) ?? (f.By.Length > 0 ? $"edit {model.Name} do=\"weights {Check.Listed(f.Faces, 400)} like={Check.Listed(f.By, 400)}\"" : ""), Says = (cause != null ? $"{cause.Says}. What one sees of it: " : "") + Check.Describe(model, f) + (more > 0 ? $"; and {more} more beside it" : ""), At = f.Faces.Length > 0 ? f.At : null, Past = 1f + f.Pixels / 6f + (f.Pixels > 0f ? 0f : MathF.Sqrt(f.Area) * 20f),
+            Id = $"{id}." + Regex.Replace(Regex.Replace(f.What.ToLowerInvariant(), "^an? |[0-9]+ ?", ""), "[^a-z]+", "_").Trim('_'), Firm = all.Exists(o => o.Firm), Try = cause?.Step(model.Name) ?? (f.What == Faults.BentFace ? $"edit {model.Name} do=\"split {Check.Listed([.. all.SelectMany(o => o.Faces).Distinct().Order()], 400)}\"" : null) ?? Under.Step(model, f), Says = (cause != null ? $"{cause.Says}. What one sees of it: " : "") + Check.Describe(model, f) + (more > 0 ? $"; and {more} more beside it" : ""), At = f.Faces.Length > 0 ? f.At : null, Past = 1f + f.Pixels / 6f + (f.Pixels > 0f ? 0f : MathF.Sqrt(f.Area) * 20f),
             Size = f.Share > 0f ? f.Pixels : MathF.Sqrt(f.Area) * 100f, Unit = f.Share > 0f ? " px" : " cm", Picture = $"check {model.Name}{(f.Clip.Length > 0 && f.Clip != TestPoses.Called ? $" clip={f.Clip}" : "")} picture=true",
         };
     }

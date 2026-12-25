@@ -322,6 +322,175 @@ public sealed class RigTests : IClassFixture<TestGame>
         Has("like=faces:", _game.Call("ready", "late").Text);
     }
 
+    // An arm of eight planes as long as the limb, that goes on out of its sleeve: a point on one of its edges lifts, and the edge comes through as a
+    // slit in the middle of the cloth. The middle of each plane stays inside, and most of each plane is seen at rest, below the hem.
+    [Theory]
+    [InlineData(0.45f, true)]
+    [InlineData(0.1f, false)]
+    public void An_edge_that_comes_through_a_sleeve_as_a_slit_is_found(float lifts, bool comes)
+    {
+        const int Round = 8;
+        var text = new StringBuilder("version 1\npalette paint\nbones {\n");
+        foreach (var (name, parent, head) in MotionTests.Bones) text.Append(FormattableString.Invariant($"    bone {name}{(parent == null ? "" : " parent=" + parent)} {{ head {head.X} {head.Y} {head.Z}; length 0.1 }}\n"));
+        text.Append("}\nclips {\n    clip reach \"tube/reach.anim\"\n}\nvertices {\n");
+        var (faces, count) = (new StringBuilder("}\nfaces part=figure {\n"), 0);
+        void Tube(string gradient, float turn, params (float Y, float Radius)[] rows)
+        {
+            var first = count;
+            foreach (var (y, radius) in rows)
+                for (var side = 0; side < Round; side++, count++)
+                {
+                    var (sin, cos) = MathF.SinCos((side + turn) * MathF.Tau / Round);
+                    text.Append(FormattableString.Invariant($"    v {0.2f + radius * cos:0.#####} {y} {radius * sin:0.#####} {{ {(gradient == "green" && y == 1.24f && side == 0 ? $"w LeftArm {1f - lifts:0.##}; w LeftForeArm {lifts:0.##}" : "w LeftArm 1")} }}\n"));
+                }
+            for (var row = 0; row + 1 < rows.Length; row++)
+                for (var side = 0; side < Round; side++)
+                    faces.Append($"    f {first + row * Round + side} {first + row * Round + (side + 1) % Round} {first + (row + 1) * Round + (side + 1) % Round} {first + (row + 1) * Round + side} gradient={gradient}\n");
+        }
+        Tube("green", 0f, (1.36f, 0.05f), (1.24f, 0.05f), (1f, 0.05f));
+        Tube("red", 0.5f, (1.38f, 0.0585f), (1.1f, 0.0585f));
+        // So high as a person is.
+        text.Append("    v -0.1 0 0 { w Hips 1 }\n    v 0 0 0 { w Hips 1 }\n    v 0 1.8 0 { w Hips 1 }\n    v -0.1 1.8 0 { w Hips 1 }\n");
+        faces.Append($"    f {count} {count + 1} {count + 2} {count + 3} gradient=red\n");
+        _game.Write("assets/tube/reach.anim", MotionTests.Clip("fps=30 end=40", ("LeftForeArm", "r 0 0 0 0; r 10 0 0 0; r 20 0 0 -30; r 30 0 0 0; r 40 0 0 0")));
+        _game.Write("assets/slit.mesh", text.Append(faces).Append("}\n").ToString());
+        foreach (var words in new[] { new[] { "slit" }, ["slit", "clip=reach"] })
+        {
+            var said = _game.Call("check", [.. words, "picture=false"]).Text;
+            if (!comes) { Assert.DoesNotContain(Under.What, said); continue; }
+            var row = said.Split('\n').First(l => l.Contains(Under.What, StringComparison.Ordinal));
+            Assert.Matches("in reach frame (1[89]|2[0-2])", row);
+            // As wide as the edge stands out over the cloth on both its sides.
+            var size = Regex.Match(row, "([0-9.]+) by ([0-9.]+) cm");
+            Assert.InRange(float.Parse(size.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), 7f, 14f);
+            Assert.InRange(float.Parse(size.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture), 0.2f, 1.2f);
+            Has("to try: edit slit do=\"weights faces:", said);
+        }
+        if (comes) Has(" cm, in reach frame ", _game.Call("ready", "slit").Text);
+    }
+
+    // Skin that lies bare just below a sleeve's hem: lifted, the arm draws the sleeve down over it, and it comes through as a slit above the band at the hem. A flat arm doesn't.
+    [Theory]
+    [InlineData(0.063f, true)]
+    [InlineData(0.05f, false)]
+    public void Bare_skin_that_comes_through_the_sleeve_that_slides_over_it_is_found(float bulge, bool comes)
+    {
+        const int Round = 8;
+        var text = new StringBuilder("version 1\npalette paint\nbones {\n");
+        foreach (var (name, parent, head) in MotionTests.Bones) text.Append(FormattableString.Invariant($"    bone {name}{(parent == null ? "" : " parent=" + parent)} {{ head {head.X} {head.Y} {head.Z}; length 0.1 }}\n"));
+        text.Append("}\nclips {\n    clip slide \"tube/slide.anim\"\n}\nvertices {\n");
+        var (faces, count) = (new StringBuilder("}\nfaces part=figure {\n"), 0);
+        void Tube(string joint, float turn, string[] paint, params (float Y, float Radius, float Side)[] rows)
+        {
+            var first = count;
+            foreach (var (y, radius, one) in rows)
+                for (var side = 0; side < Round; side++, count++)
+                {
+                    var ((sin, cos), r) = (MathF.SinCos((side + turn) * MathF.Tau / Round), side == 0 ? one : radius);
+                    text.Append(FormattableString.Invariant($"    v {0.2f + r * cos:0.#####} {y} {r * sin:0.#####} {{ w {joint} 1 }}\n"));
+                }
+            for (var row = 0; row + 1 < rows.Length; row++)
+                for (var side = 0; side < Round; side++)
+                    faces.Append($"    f {first + row * Round + side} {first + row * Round + (side + 1) % Round} {first + (row + 1) * Round + (side + 1) % Round} {first + (row + 1) * Round + side} {paint[row]}\n");
+        }
+        const string Skin = "gradient=green";
+        Tube("LeftArm", 0f, [Skin, Skin, Skin, Skin], (1.36f, 0.05f, 0.05f), (1.1f, 0.05f, 0.05f), (1.06f, 0.05f, bulge), (1.02f, 0.05f, 0.05f), (0.9f, 0.05f, 0.05f));
+        Tube("LeftHand", 0f, ["gradient=red tone=0.9", "gradient=red tone=0.4"], (1.38f, 0.0585f, 0.0585f), (1.13f, 0.0585f, 0.0585f), (1.1f, 0.0585f, 0.0585f));
+        // So high as a person is.
+        text.Append("    v -0.1 0 0 { w Hips 1 }\n    v 0 0 0 { w Hips 1 }\n    v 0 1.8 0 { w Hips 1 }\n    v -0.1 1.8 0 { w Hips 1 }\n");
+        faces.Append($"    f {count} {count + 1} {count + 2} {count + 3} gradient=red\n");
+        _game.Write("assets/tube/slide.anim", MotionTests.Clip("fps=30 end=40", ("LeftHand", "t 0 0 0 0; t 10 0 0 0; t 20 0 -0.09 0; t 30 0 0 0; t 40 0 0 0")));
+        _game.Write("assets/bare.mesh", text.Append(faces).Append("}\n").ToString());
+        var said = _game.Call("check", "bare", "clip=slide", "all=true", "picture=false").Text;
+        if (!comes) { Assert.DoesNotContain(Under.What, said); return; }
+        var row = said.Split('\n').First(l => l.Contains(Under.What, StringComparison.Ordinal));
+        Assert.Matches("in slide frame (1[6-9]|2[0-4])", row);
+        Has("(joint LeftArm, figure, green)", row);
+        Has("to try: edit bare do=\"weights faces:", said);
+    }
+
+    // At rest: a chest through a pocket's corner, of one piece in one colour with it, and a small one in another colour. A pocket whose rim is sunk into
+    // the chest all round is sewn on, one that lies on it whole is one too.
+    [Theory]
+    [InlineData("green", 0.05f, 0f, true)]
+    [InlineData("red", 0.03f, 0f, true)]
+    [InlineData("red", 0f, 0.004f, false)]
+    [InlineData("green", 0f, 0.004f, false)]
+    [InlineData("red", 0f, 0f, false)]
+    public void What_lies_through_a_cloth_at_rest_is_found(string gradient, float corner, float rim, bool comes)
+    {
+        var text = new StringBuilder("version 1\npalette paint\nbones {\n    bone Hips { head 0 1 0; length 0.1 }\n}\nvertices {\n");
+        var (faces, count) = (new StringBuilder("}\nfaces part=figure {\n"), 0);
+        void Sheet(string colour, string plane, float half, float step, Func<float, float, float> depth)
+        {
+            var (first, n) = (count, (int)MathF.Round(half * 2f / step));
+            for (var j = 0; j <= n; j++)
+                for (var i = 0; i <= n; i++, count++) text.Append(FormattableString.Invariant($"    v {i * step - half:0.####} {1.2f + j * step - half:0.####} {depth(i * step, j * step):0.#####} {{ w Hips 1 }}\n"));
+            for (var j = 0; j < n; j++)
+                for (var i = 0; i < n; i++)
+                    faces.Append($"    f {first + j * (n + 1) + i} {first + j * (n + 1) + i + 1} {first + (j + 1) * (n + 1) + i + 1} gradient={colour} plane={plane}\n    f {first + j * (n + 1) + i} {first + (j + 1) * (n + 1) + i + 1} {first + (j + 1) * (n + 1) + i} gradient={colour} plane={plane}\n");
+        }
+        Sheet("green", "chest", 0.15f, 0.03f, (_, _) => 0.1f);
+        const float Half = 0.06f, Step = 0.004f;
+        Sheet(gradient, "pocket", Half, Step, (x, y) =>
+        {
+            var edge = MathF.Min(MathF.Min(x, y), MathF.Min(Half * 2f - x, Half * 2f - y));
+            return 0.1f + (x + y < corner ? -0.005f : edge < rim * 0.5f ? -0.002f : 0.004f);
+        });
+        // So high as a person is.
+        text.Append("    v -0.1 0 0 { w Hips 1 }\n    v 0 0 0 { w Hips 1 }\n    v 0 1.8 0 { w Hips 1 }\n    v -0.1 1.8 0 { w Hips 1 }\n");
+        faces.Append($"    f {count} {count + 1} {count + 2} {count + 3} gradient=red\n");
+        // A file for each: the step below leaves a draft.
+        var chest = FormattableString.Invariant($"chest_{gradient}_{corner * 100f:0}_{rim * 1000f:0}");
+        _game.Write($"assets/{chest}.mesh", text.Append(faces).Append("}\n").ToString());
+        var said = _game.Call("check", chest, "picture=false").Text;
+        if (!comes) { Assert.DoesNotContain(Under.What, said); return; }
+        Has($"to try: edit {chest} do=\"tuck points faces:", said);
+        var row = said.Split('\n').First(l => l.Contains(Under.What, StringComparison.Ordinal));
+        Assert.DoesNotContain("frame", row);
+        Has("(joint Hips, figure, green)", row);
+        // Its step puts it back.
+        var step = Regex.Match(said, "do=\"(tuck points faces:[^\"]+)\"").Groups[1].Value;
+        Assert.False(_game.Call("edit", chest, "do=" + step).Failed);
+        Assert.DoesNotContain(Under.What, _game.Call("check", chest, "picture=false").Text);
+    }
+
+    // The bare arm bulges over the sleeve's hem at rest. The hem that comes out over it in motion is as it should be: the sleeve is worn over the arm.
+    [Fact]
+    public void A_hem_that_comes_out_from_under_the_arm_it_lies_on_is_no_fault()
+    {
+        _game.Write("assets/tube/lift.anim", MotionTests.Clip("fps=30 end=40", ("LeftHand", "t 0 0 0 0; t 10 0 0 0; t 20 0 0.05 0; t 30 0 0 0; t 40 0 0 0")));
+        _game.Write("assets/hem.mesh", Sleeved("lift", [("LeftArm", 0f, "gradient=green", [(1.36f, 0.05f), (1.17f, 0.05f), (1.12f, 0.066f), (1.04f, 0.066f), (1f, 0.05f), (0.9f, 0.05f)]), ("LeftHand", 0f, "gradient=red", [(1.38f, 0.0585f), (1.2f, 0.0585f), (1.14f, 0.0585f), (1.12f, 0.0585f), (1.1f, 0.0585f)])]));
+        // The arm that is through it at rest is one; the hem in motion none.
+        Assert.DoesNotContain(_game.Call("check", "hem", "clip=lift", "all=true", "picture=false").Text.Split('\n'), l => l.Contains(Under.What, StringComparison.Ordinal) && l.Contains(" frame ", StringComparison.Ordinal));
+    }
+
+    // Tubes of eight sides round the left arm, each on one bone, in a mesh as high as a person that plays one clip.
+    private static string Sleeved(string clip, (string Bone, float Turn, string Paint, (float Y, float Radius)[] Rows)[] tubes)
+    {
+        const int Round = 8;
+        var text = new StringBuilder("version 1\npalette paint\nbones {\n");
+        foreach (var (name, parent, head) in MotionTests.Bones) text.Append(FormattableString.Invariant($"    bone {name}{(parent == null ? "" : " parent=" + parent)} {{ head {head.X} {head.Y} {head.Z}; length 0.1 }}\n"));
+        text.Append($"}}\nclips {{\n    clip {clip} \"tube/{clip}.anim\"\n}}\nvertices {{\n");
+        var (faces, count) = (new StringBuilder("}\nfaces part=figure {\n"), 0);
+        foreach (var (bone, turn, paint, rows) in tubes)
+        {
+            var first = count;
+            foreach (var (y, radius) in rows)
+                for (var side = 0; side < Round; side++, count++)
+                {
+                    var (sin, cos) = MathF.SinCos((side + turn) * MathF.Tau / Round);
+                    text.Append(FormattableString.Invariant($"    v {0.2f + radius * cos:0.#####} {y} {radius * sin:0.#####} {{ w {bone} 1 }}\n"));
+                }
+            for (var row = 0; row + 1 < rows.Length; row++)
+                for (var side = 0; side < Round; side++)
+                    faces.Append($"    f {first + row * Round + side} {first + row * Round + (side + 1) % Round} {first + (row + 1) * Round + (side + 1) % Round} {first + (row + 1) * Round + side} {paint}\n");
+        }
+        text.Append("    v -0.1 0 0 { w Hips 1 }\n    v 0 0 0 { w Hips 1 }\n    v 0 1.8 0 { w Hips 1 }\n    v -0.1 1.8 0 { w Hips 1 }\n");
+        faces.Append($"    f {count} {count + 1} {count + 2} {count + 3} gradient=red\n");
+        return text.Append(faces).Append("}\n").ToString();
+    }
+
     [Fact]
     public void A_wrung_joint_is_pinched()
     {

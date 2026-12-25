@@ -89,6 +89,7 @@ public sealed class Model
     private readonly Game _game;
     private readonly MeshImportOptions _options;
     private readonly MeshPalette? _palette;
+    public MeshPalette? Palette => _palette;
     private readonly ImportedMesh? _still;
     private readonly SkinnedMesh? _rest;
     private readonly int[] _faces;

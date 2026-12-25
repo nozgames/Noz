@@ -63,8 +63,9 @@ editor at any time: nothing of theirs is lost.
   their corners, a millimetre is the same; what is left over is told with bone, colour, tone and place
 - is anything broken: `check zebra`, with pictures `picture=true`, only your own doing `since=HEAD`, all of a kind `check horse_*`;
   of its clips it looks at the eight poses that show most, chosen from all of them (`poses=20` for more, `clip=run` for one of them alone; every clip by itself is what `ready` does).
-  *what lies under comes through*: skin or a shirt that stands out through what is worn over it, looked for in every other frame of every clip; the lower one gets
-  the weights of what covers it (`weights <faces> like=<the cloth's>`), or goes further in (`tuck`).
+  *what lies under comes through*, with how long and wide the slit is: skin or a shirt that stands out through what is worn over it, a strap or a pocket too, looked for in every other
+  frame of every clip, a thin slit from close by, and at rest (there also of one piece and one colour with it: its light breaks there). Its step stands below it: the lower one gets the weights of what
+  covers it (`weights <faces> like=<the cloth's>`), at rest it goes further in (`tuck points <faces> behind <the cloth's>`). A hem that comes out from under an arm bulging over it is no fault.
   *an inner layer comes through*: a lining or what lies under a cloth stands out in that pose; move it in or give both the same `weights`.
   A joint that folds into itself in its own colour is not told: `rig` judges it;
   The first line is the verdict on all below it: *nothing broken* stands only where nothing follows that one sees, else it names what does (*4 planes are not one even tone at rest*).

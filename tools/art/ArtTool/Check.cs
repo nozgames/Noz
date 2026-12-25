@@ -84,7 +84,7 @@ public static class Check
             var poses = PosesOf(model, args, several, sights, out over);
             if (over > 0) left.Append(Plays.Note(studio.Game, model));
             var found = Faults.Find(model, poses, sights);
-            if (poses.Count > 0) found = Sorted([.. found, .. Under.In(studio.Game, model, sights, args.List("clip"))]);
+            found = Sorted([.. found, .. Under.In(studio.Game, model, sights, args.List("clip"), still: poses.Count == 0)]);
             // Of a state the whole, of one that git doesn't have yet the mesh it began as.
             var other = args.Text("since") is { Length: > 0 } than ? (than == "whole" ? "the whole mesh" : studio.Game.Source(than, MeshFile.Extension) != null ? than : null) : null;
             var before = 0;
@@ -95,7 +95,7 @@ public static class Check
                 var older = since == "whole" ? studio.Model(name, args.From, args) : other != null ? State.Of(studio, studio.Model(other, args.From), args) : State.Of(studio, Then(studio, model, since), args, since);
                 (uneven, changed) = LeakRows.Since(older, model, uneven, Cameras.For(older, cameras), args, several, since == "whole");
                 var old = older.Whole.Drawn == 0 ? [] : Faults.Find(older, [.. poses.Where(p => older.Clips.Contains(p.Clip, StringComparer.OrdinalIgnoreCase))], Cameras.For(older, cameras));
-                if (poses.Count > 0 && older.Whole.Drawn > 0) old.AddRange(Under.In(studio.Game, older, Cameras.For(older, cameras), args.List("clip"), model));
+                if (older.Whole.Drawn > 0) old.AddRange(Under.In(studio.Game, older, Cameras.For(older, cameras), args.List("clip"), model, still: poses.Count == 0));
                 var were = found.Count;
                 found = New(older, old, model, found);
                 before = were - found.Count;
@@ -134,6 +134,7 @@ public static class Check
             {
                 text.Append($"{i + 1}. {Describe(model, shown[i])}\n");
                 if (shown[i].What == Faults.BentFace) text.Append($"   to try: edit {model.Name} do=\"split {Listed(shown[i].Faces, 400)}\"; the test of the project's mesh files refuses it\n");
+                if (Under.Step(model, shown[i]) is { Length: > 0 } step) text.Append($"   to try: {step}\n");
                 if (shown[i].Faces.Length > 0) pictured.Add((model, shown[i], several ? $"{model.Name} {i + 1}" : $"{i + 1}"));
             }
             if (model.Rigged && found.Exists(f => f.Fault && f.What == Faults.Hole && f.Clip.Length > 0) && new Blame(model.Name, model.Source) is var blame && blame.Facts().Torn is { Length: > 0 } torn)
@@ -212,6 +213,7 @@ public static class Check
         var text = new StringBuilder(f.What);
         if (f.Area > 0) text.Append(FormattableString.Invariant($", {f.Area * 1e4f:0.#} cm2"));
         if (f.Share > 0) text.Append(FormattableString.Invariant($", {f.Pixels:0} px"));
+        if (f.Long > 0) text.Append(FormattableString.Invariant($", {f.Long * 100f:0.#} by {f.Wide * 100f:0.#} cm"));
         if (f.Note.Length > 0 && !f.Note.StartsWith("also", StringComparison.Ordinal)) text.Append($", {f.Note}");
         if (f.Clip.Length > 0) text.Append(FormattableString.Invariant($", in {f.Clip} frame {f.Frame:0}"));
         if (f.Note.StartsWith("also", StringComparison.Ordinal)) text.Append($", {f.Note}");
