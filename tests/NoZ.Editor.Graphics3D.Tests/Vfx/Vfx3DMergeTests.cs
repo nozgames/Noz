@@ -218,12 +218,18 @@ public sealed class Vfx3DMergeTests : IDisposable
         Directory.Delete(_folder, recursive: true);
     }
 
+    // Another program's write, of another time than the file read before: within one tick of the clock, and as long,
+    // it is taken for that one.
+    private void Write(string text)
+    {
+        var later = File.GetLastWriteTimeUtc(_document.Path).AddSeconds(1);
+        File.WriteAllText(_document.Path, text);
+        File.SetLastWriteTimeUtc(_document.Path, later);
+    }
+
     private void Theirs(params (string, string)[] edits)
     {
-        // Of another time than the file read before: written within one tick of the clock, and as long, it is taken for that one.
-        var later = File.GetLastWriteTimeUtc(_document.Path).AddSeconds(1);
-        File.WriteAllText(_document.Path, Edit(edits));
-        File.SetLastWriteTimeUtc(_document.Path, later);
+        Write(Edit(edits));
         Changed();
     }
 
@@ -266,7 +272,7 @@ public sealed class Vfx3DMergeTests : IDisposable
     public void ASaveTakesInWhatNoReloadBrought()
     {
         _document.Edit(Edit(("angle 25", "angle 40"), ("startSize 0.1", "startSize 0.2")));
-        File.WriteAllText(_document.Path, Edit(("duration 2", "duration 4"), ("startSize 0.1", "startSize 0.3")));
+        Write(Edit(("duration 2", "duration 4"), ("startSize 0.1", "startSize 0.3")));
         Save();
         Assert.Equal(Edit(("angle 25", "angle 40"), ("startSize 0.1", "startSize 0.2"), ("duration 2", "duration 4")), File.ReadAllText(_document.Path));
         Assert.Empty(Kept);

@@ -220,9 +220,18 @@ public sealed class LevelMergeTests : IDisposable
         _document.MarkChanged();
     }
 
+    // Another program's write, of another time than the file read before: within one tick of the clock, and as long,
+    // it is taken for that one.
+    private void Write(string text)
+    {
+        var later = File.GetLastWriteTimeUtc(_document.Path).AddSeconds(1);
+        File.WriteAllText(_document.Path, text);
+        File.SetLastWriteTimeUtc(_document.Path, later);
+    }
+
     private void Theirs(params (string, string)[] edits)
     {
-        File.WriteAllText(_document.Path, Edit(edits));
+        Write(Edit(edits));
         Project.NotifyFilePulled(_document.Path);
         Project.UpdateExports();
     }
@@ -278,7 +287,7 @@ public sealed class LevelMergeTests : IDisposable
     public void ASaveTakesInWhatNoReloadBrought()
     {
         Move("barrel_1", new Vector3(4, 0, -3));
-        File.WriteAllText(_document.Path, Edit(Its, ("position 3 0 -3", "position 8 0 -3")));
+        Write(Edit(Its, ("position 3 0 -3", "position 8 0 -3")));
         Save();
         Assert.Equal(Edit(Mine, Its), File.ReadAllText(_document.Path));
         Assert.Empty(Kept);
@@ -289,7 +298,7 @@ public sealed class LevelMergeTests : IDisposable
     public void ABrokenFileIsKeptBesideASave()
     {
         Move("barrel_1", new Vector3(4, 0, -3));
-        File.WriteAllText(_document.Path, "version 1\ngroup {");
+        Write("version 1\ngroup {");
         Project.NotifyFilePulled(_document.Path);
         Project.UpdateExports();
         Assert.Equal(Edit(Mine), Shown);
@@ -305,11 +314,11 @@ public sealed class LevelMergeTests : IDisposable
     {
         Move("barrel_1", new Vector3(4, 0, -3));
         Save();
-        File.WriteAllText(_document.Path, "version 1\ngroup {");
+        Write("version 1\ngroup {");
         _document.Reload();
         Assert.NotNull(_document.SourceError);
         Assert.False(_document.CanSave);
-        File.WriteAllText(_document.Path, Edit(Mine, Its));
+        Write(Edit(Mine, Its));
         _document.Reload();
         Assert.Null(_document.SourceError);
         Assert.Equal(Edit(Mine, Its), Shown);
