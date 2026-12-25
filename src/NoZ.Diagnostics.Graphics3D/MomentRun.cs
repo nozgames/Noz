@@ -41,6 +41,7 @@ internal sealed class MomentRun
         public float PeakAt, Gone;
         public bool Loops, Cued;
         public long Dropped;
+        public MomentTake? Take;
 
         public List<(float At, MomentNumbers Numbers)> Of(string view)
         {
@@ -86,6 +87,7 @@ internal sealed class MomentRun
         if (m.Views.Count == 0) throw new InvalidDataException($"{m.Name} is seen from nowhere: it has no view");
         foreach (var v in m.Views)
             if (!Plain(v.Name) || m.Views.Count(w => w.Name == v.Name) > 1) throw new InvalidDataException($"{m.Name}: the view '{v.Name}' names files: once each, letters, digits, _ and - only");
+        if (m.Motion && m.Owner == null) throw new InvalidDataException($"{m.Name} is there for its motion, and says no Owner whose it is");
         if (m.Play == null && m.During == null && m.Parts.Count == 0) throw new InvalidDataException($"{m.Name} plays nothing");
         if (m.Parts.Any(p => p.Effect == null)) throw new InvalidDataException($"{m.Name}: a part has no effect");
     }
@@ -131,11 +133,14 @@ internal sealed class MomentRun
         foreach (var world in _stage.Worlds()) world?.Reset(Seed);
         _stage.Reset?.Invoke(Seed);
         m.SetUp?.Invoke();
+        using var take = result.Take = m.Owner == null ? null : new MomentTake(m);
         for (var i = Steps(m.Settle); i > 0; i--)
         {
             m.Views[0].Look();
+            if (i == 1) take?.Watch(0);
             yield return Go();
         }
+        take?.Rest();
         // What plays by now is the scene's.
         _scene.Clear();
         _counted.Clear();
@@ -163,7 +168,7 @@ internal sealed class MomentRun
                 var over = alone && parts.Started && n > 0 && _playing == 0;
                 if (over) next = pictures.Length;       // what is still to come would be empty
                 var due = next < pictures.Length && n - start >= Steps(pictures[next]);
-                var measured = !_fast && !over && time <= m.Seconds && (time <= Close || (n - start) % Sparse == 0);
+                var measured = !_fast && !m.Motion && !over && time <= m.Seconds && (time <= Close || (n - start) % Sparse == 0);
                 if (due || measured)
                     foreach (var step in Take(m, result, due ? pictures[next] : time, due)) yield return step;
                 while (next < pictures.Length && n - start >= Steps(pictures[next])) next++;
@@ -177,10 +182,13 @@ internal sealed class MomentRun
             m.Views[0].Look();
             parts.Advance(n * MomentFilm.Step);
             m.During?.Invoke(n * MomentFilm.Step);
+            take?.Watch(n + 1);
             yield return Go();
+            take?.Rest();
             if (start < 0 && m.Cue!()) start = n + 1;
             Count(result, start < 0 ? 0f : (n + 1 - start) * MomentFilm.Step);
         }
+        take?.Write(_folder, m.Cue == null ? -1 : start, Notes);
         foreach (var world in _stage.Worlds()) result.Dropped += world != null ? world.DroppedParticles + world.DroppedPlays : 0;
     }
 
@@ -272,8 +280,8 @@ internal sealed class MomentRun
         {
             var before = r.Before.GetValueOrDefault(view.Name);
             if (before > Restless) Notes.Add($"{r.Moment.Name}, {view.Name}: {before * 100f:0.00}% of the picture changes before anything plays: the game doesn't stand still, or the scene has effects of its own");
-            if (r.Of(view.Name) is { Count: > 0 } taken && taken.All(t => t.Numbers.Seen <= MomentPictures.Speck)) Notes.Add($"{r.Moment.Name}, {view.Name}: nothing of it is seen");
-            if (r.Moment.Owner != null && r.Of(view.Name).All(t => t.Numbers.Owner <= 0f)) Notes.Add($"{r.Moment.Name}, {view.Name}: its owner is not in the picture");
+            if (!r.Moment.Motion && r.Of(view.Name) is { Count: > 0 } taken && taken.All(t => t.Numbers.Seen <= MomentPictures.Speck)) Notes.Add($"{r.Moment.Name}, {view.Name}: nothing of it is seen");
+            if (r.Moment.Owner != null && !r.Moment.Motion && r.Of(view.Name).All(t => t.Numbers.Owner <= 0f)) Notes.Add($"{r.Moment.Name}, {view.Name}: its owner is not in the picture");
         }
         foreach (var note in Notes.Where(n => n.StartsWith(r.Moment.Name + ":", StringComparison.Ordinal) || n.StartsWith(r.Moment.Name + ",", StringComparison.Ordinal))) Log.Warning($"moments: {note}");
     }

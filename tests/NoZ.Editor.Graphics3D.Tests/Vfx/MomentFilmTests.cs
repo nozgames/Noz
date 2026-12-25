@@ -6,6 +6,7 @@
 //
 
 using System.Numerics;
+using System.Reflection;
 using System.Text.Json.Nodes;
 using NoZ.Diagnostics;
 using Xunit;
@@ -80,12 +81,139 @@ public sealed class MomentFilmTests : IDisposable
         while (run.Next(out var step))
         {
             stage.Step(step);
+            Drawn(step);
             if (step == 0f) Thread.Yield();         // pictures are measured on other threads
             else Assert.True(++steps < 5000, "it never ends");
         }
         Assert.False(VfxWorld3D.Undrawn);
         Assert.Equal(Shapes3D.Nobody, Shapes3D.Painted);
         return run;
+    }
+
+    // ---- takes ----
+
+    private Action<int>? _draws;        // the game's draw after so many steps
+    private int _at;
+
+    private void Drawn(float step)
+    {
+        if (_draws == null) return;
+        if (step > 0f) _at++;
+        var active = typeof(Shapes3D).GetField("_active", BindingFlags.NonPublic | BindingFlags.Static)!;
+        active.SetValue(null, true);
+        try { _draws(_at); }
+        finally { active.SetValue(null, false); }
+    }
+
+    // Hips, a knee and a foot whose rests are turned, brought in turned and at half its size as an import does it.
+    private static SkinnedMesh Leg(string name)
+    {
+        static Quaternion Turn(float x, float y) => Quaternion.CreateFromYawPitchRoll(y, x, 0f);
+        JointPose[] rest = [new(new Vector3(0f, 0.9f, 0f), Turn(0.3f, 0.2f), Vector3.One), new(new Vector3(0.1f, -0.4f, 0f), Turn(-0.5f, 0f), Vector3.One), new(new Vector3(0f, -0.4f, 0.1f), Turn(0f, 1f), Vector3.One)];
+        int[] parents = [-1, 0, 1];
+        var world = new Matrix4x4[3];
+        SkinnedMesh.ComputeWorld(parents, Matrix4x4.Identity, rest, world);
+        var bind = world.Select(w => { Matrix4x4.Invert(w, out var b); return b; }).ToArray();
+        using var stream = new MemoryStream();
+        SkinnedMesh.Write(stream, [], [], ["hips", "knee", "foot"], parents, bind, rest, Matrix4x4.CreateRotationY(1.2f) * Matrix4x4.CreateScale(0.5f) * Matrix4x4.CreateTranslation(0f, 0.1f, 0f), [],
+            new Vector3(-0.3f, 0f, -0.2f), new Vector3(0.3f, 0.9f, 0.2f), null);
+        stream.Position = 0;
+        return SkinnedMesh.Read(stream, name);
+    }
+
+    // At a step: the hips sway, the knee goes round further than half a turn, he walks a bow.
+    private static (Matrix4x4 Place, Matrix4x4[] Skin, Vector3[] At) Walk(SkinnedMesh mesh, int step)
+    {
+        var pose = (JointPose[])mesh.RestPose.Clone();
+        pose[0].Translation.Y += 0.05f * MathF.Sin(step * 0.3f);
+        pose[0].Rotation *= Quaternion.CreateFromYawPitchRoll(0.4f * MathF.Sin(step * 0.2f), 0.1f, 0.2f);
+        pose[1].Rotation *= Quaternion.CreateFromAxisAngle(Vector3.Normalize(new Vector3(1f, 0.3f, 0f)), step * 0.15f);
+        var (world, skin) = (new Matrix4x4[3], new Matrix4x4[3]);
+        mesh.ComputeSkin(pose, world, skin);
+        var place = Matrix4x4.CreateRotationY(0.7f + step * 0.03f) * Matrix4x4.CreateTranslation(5f + step * 0.02f, 2f, -3f);
+        return (place, skin, [.. world.Select(w => (w * place).Translation)]);
+    }
+
+    // Where its joints are at a frame of the clip, when it is played as any clip.
+    private static Vector3[] Played(SkinnedMesh mesh, AnimFile clip, float frame)
+    {
+        var pose = (JointPose[])mesh.RestPose.Clone();
+        for (var j = 0; j < pose.Length; j++)
+            if (clip.FindBone(mesh.JointNames[j]) is { } bone)
+            {
+                var (rotation, translation, scale) = AnimFile.Sample(bone, frame);
+                ref var rest = ref mesh.RestPose[j];
+                pose[j] = new JointPose(rest.Translation + Vector3.Transform(translation * rest.Scale, rest.Rotation), Quaternion.Normalize(rest.Rotation * rotation), rest.Scale * scale);
+            }
+        var world = new Matrix4x4[pose.Length];
+        mesh.ComputeWorld(pose, world);
+        return [.. world.Select(w => w.Translation)];
+    }
+
+    [Fact]
+    public void WhatTheOwnerDidBecomesAClip_ThatPlaysAsItWasDrawn()
+    {
+        var (leg, gun) = (Leg("people/leg"), Leg("gun"));
+        var drawn = new Dictionary<int, Vector3[]>();
+        var from = 0;
+        _draws = step =>
+        {
+            var (place, skin, at) = Walk(leg, step);
+            drawn[step] = at;
+            Shapes3D.SkinnedMesh(leg, null, place, skin);                       // nobody's
+            using (Shapes3D.Owner(Owner))
+            {
+                Shapes3D.SkinnedMesh(leg, null, place, skin);
+                Shapes3D.SkinnedMesh(leg, null, place, skin);                   // once more, for a shadow
+                foreach (var hand in new[] { 0f, 1f })
+                    if (step < 60) Shapes3D.SkinnedMesh(gun, null, Matrix4x4.CreateTranslation(hand, 0f, 0f) * place, skin);
+            }
+            using (Shapes3D.Owner(Owner + 1)) Shapes3D.SkinnedMesh(leg, null, Matrix4x4.Identity, skin);
+        };
+        var run = Film(Stage(new Moment("walk") { Play = () => from = _at, Owner = () => Owner, Motion = true, Views = Near, Seconds = 0.8f, Pictures = [0.2f], Cue = () => _at >= from + 6 }));
+
+        Assert.Empty(run.Notes);
+        var takes = Facts()["moments"]!["walk"]!["takes"]!.AsArray();
+        Assert.Equal(["walk-leg.anim", "walk-gun.anim", "walk-gun-2.anim"], takes.Select(t => (string)t!["file"]!));
+        Assert.Equal(("people/leg", 0f, ""), ((string)takes[0]!["mesh"]!, (float)takes[0]!["from"]!, (string)takes[0]!["note"]!));
+        Assert.Contains("it was drawn from 0.00 to", (string)takes[1]!["note"]!);
+
+        var clip = AnimFile.Load(Path.Combine(_folder, "walk-leg.anim"));
+        Assert.Empty(clip.Diagnostics);
+        Assert.Equal((60f, true, false), (clip.Fps, clip.Travels, clip.Loop));
+        Assert.Equal(("cue", 6f), (clip.Markers[0].Name, clip.Markers[0].Frame));
+        Assert.Null(clip.FindBone("foot"));         // it never left its rest
+        Assert.InRange(clip.EndFrame, 48f, 60f);
+        // From where he stood and looked when it began.
+        Assert.True(Matrix4x4.Invert(Walk(leg, from).Place, out var back));
+        for (var f = 0; f <= (int)clip.EndFrame; f++)
+        {
+            var played = Played(leg, clip, f);
+            for (var j = 0; j < 3; j++) Assert.True(Vector3.Distance(played[j], Vector3.Transform(drawn[from + f][j], back)) < 1e-3f, $"frame {f}, joint {j}");
+        }
+    }
+
+    // The arms in one's own view: against the eye, wherever that goes.
+    [Fact]
+    public void ATakeAgainstTheEyeHoldsWhatMovesAgainstIt()
+    {
+        var arms = Leg("arms");
+        var eye = Matrix4x4.Identity;
+        _draws = step =>
+        {
+            var (place, skin, _) = Walk(arms, 0);
+            eye = Matrix4x4.CreateFromYawPitchRoll(step * 0.05f, 0.3f, 0f) * Matrix4x4.CreateTranslation(step, 0f, 0f);
+            using (Shapes3D.Owner(Owner)) Shapes3D.SkinnedMesh(arms, null, place * eye, skin);
+        };
+        Film(Stage(new Moment("aim") { Play = () => { }, Owner = () => Owner, Carrier = () => eye, Motion = true, Views = Near, Seconds = 0.2f }));
+        var clip = AnimFile.Load(Path.Combine(_folder, "aim-arms.anim"));
+        Assert.False(clip.Travels);
+        var (first, last) = (Played(arms, clip, 0f), Played(arms, clip, clip.EndFrame));
+        for (var j = 0; j < 3; j++) Assert.InRange(Vector3.Distance(first[j], last[j]), 0f, 2e-3f);
+
+        _draws = null;
+        Assert.Contains("aim: its owner was not drawn from near", Assert.Single(Film(Stage(new Moment("aim") { Play = () => { }, Owner = () => Owner, Motion = true, Views = Near, Seconds = 0.2f })).Notes));
+        Assert.Throws<InvalidDataException>(() => Film(Stage(new Moment("whose") { Play = () => { }, Motion = true, Views = Near })));
     }
 
     private JsonNode Facts() => JsonNode.Parse(File.ReadAllText(Path.Combine(_folder, "facts.json")))!;

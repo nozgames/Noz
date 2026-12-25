@@ -21,7 +21,7 @@ public static class Rig
         "Where a rigged mesh breaks in the poses its clips really play: every clip is measured, the worst poses are looked at. Pinched joints, skin wrung about a bone, faces stretched or squashed too far, and faces that stretch or turn unlike those round them. The largest on the screen first, at most ten lines, each with clip, frame, joint, place, the same place on the approved ones (what they do as well is no fault), what is wrong in the weights there, and the step of `edit` to try. With a sheet: the furthest poses, then each place whole and close, in colours (yellow at the limit, red at twice it) and as it is. `since=HEAD` tells only what your own change broke; `view=weights bone=LeftArm` shows one bone's weights as colours. The numbers don't see everything: look at the furthest poses too.",
         [
             new("mesh", ParamKind.Text, "the rigged mesh, by name or file; name@revision as git has it", Main: true, Needed: true),
-            new("clip", ParamKind.List, "only in these of its clips (default: all of them)"),
+            new("clip", ParamKind.List, "only in these of its clips (default: all of them), named as in `look`: also a file, or a take of the running game, moment:chase"),
             new("since", ParamKind.Text, "only what a git revision (HEAD) didn't have yet, or `file`: what your draft broke; both in today's clips"),
             new("beside", ParamKind.List, "the approved ones to hold it against, by name or kind (default: its kind's in art.cfg [approved])"),
             Cameras.Param,
@@ -32,7 +32,7 @@ public static class Rig
             new("picture", ParamKind.Flag, "false: words only"),
             new("light", ParamKind.Text, "a level whose light the picture is in, as in `look`"),
             new("size", ParamKind.Number, "a cell's height in pixels"),
-            new("out", ParamKind.Text, "the .png to write"), Studio.Parent,
+            new("out", ParamKind.Text, "the .png to write"), Studio.Parent, Cinema.Build,
         ], Run);
 
     private const int Told = 10, Beside = 3;
@@ -49,7 +49,7 @@ public static class Rig
         if (args.Text("view") is { Length: > 0 } view)
             return view.Equals("weights", StringComparison.OrdinalIgnoreCase) ? Weights.Shown(studio, model, args) : throw new ArtException($"rig has no view `{view}`, only weights");
         if (args.Has("bone") || args.Has("frame")) throw new ArtException("bone= and frame= are for view=weights; clip= takes whole clips");
-        foreach (var clip in args.List("clip")) if (model.Listed(clip) == null) model.Take(clip);        // says which there are
+        foreach (var clip in args.List("clip")) Clips.Find(studio, model, clip, args.From, out _, args);        // says which there are
 
         var breaks = Of(studio, model, args.List("clip"), args);
         var text = new StringBuilder();
@@ -73,7 +73,7 @@ public static class Rig
             if (!older.Rigged) throw new ArtException($"{model.Name} had no bones at {since}, so there is nothing to hold it against: leave since= away");
             // In the same poses, so that nothing is new only because nobody looked; both in today's clips: what a clip's change does is for `compare`.
             var clips = args.List("clip") is { Length: > 0 } only ? only : [.. model.Clips];
-            var old = new Breaks(older, clips, Cameras.For(older, Cameras.Of(studio.Game, args)), found.Select(f => f.In), c => older.Take(model.Read(model.Listed(c)!)));
+            var old = new Breaks(older, clips, Cameras.For(older, Cameras.Of(studio.Game, args)), found.Select(f => f.In), c => model.Listed(c) is { } listed ? older.Take(model.Read(listed)) : Clips.Find(studio, older, c, args.From, out _, args));
             Missed(text, old, $" at {since}");
             var count = found.Count;
             found.RemoveAll(f => old.Found.Exists(o => o.What == f.What && Vector3.Distance(o.Rest, f.Rest) < 0.08f * breaks.Skin.Height && AsBad(o, f, 1.1f) && f.Area <= o.Area * 1.3f));
@@ -127,8 +127,8 @@ public static class Rig
     private static Breaks Of(Studio studio, Model model, string[] clips, Args args)
     {
         var known = Known.GetOrCreateValue(model);
-        var key = string.Join("|", args.List(Cameras.Param.Name)) + "||" + string.Join("|", clips) + "||" + string.Join("|", studio.Game.Art.GetKeys("camera").Select(k => studio.Game.Art.GetString("camera", k, "")));
-        return known.TryGetValue(key, out var its) ? its : known[key] = new Breaks(model, clips, Cameras.For(model, Cameras.Of(studio.Game, args)));
+        var key = string.Join("|", args.List(Cameras.Param.Name)) + "||" + string.Join("|", clips.Select(c => model.Listed(c) != null ? c : Clips.Find(studio, model, c, args.From, out _, args).Reference.Path is var path ? $"{path} {File.GetLastWriteTimeUtc(path).Ticks}" : "")) + "||" + string.Join("|", studio.Game.Art.GetKeys("camera").Select(k => studio.Game.Art.GetString("camera", k, "")));
+        return known.TryGetValue(key, out var its) ? its : known[key] = new Breaks(model, clips, Cameras.For(model, Cameras.Of(studio.Game, args)), null, c => Clips.Find(studio, model, c, args.From, out _, args));
     }
 
     private static void Missed(StringBuilder text, Breaks breaks, string when = "")
@@ -194,17 +194,20 @@ public static class Rig
         var rows = new List<List<Cell>>();
         if (far.Length > 0) rows.Add([.. far.SelectMany(p =>
         {
-            var surfaces = breaks.Model.Pose(p.Clip, p.Frame);
+            var surfaces = Posed(breaks, p);
             return new[] { -35f, 145f }.Select(yaw => new Cell(FormattableString.Invariant($"{p.Clip} {p.Frame:0}"), new Shot { Surfaces = surfaces, From = Whole(surfaces, new View("", yaw + breaks.Model.Yaw, 10f)), Width = height, Height = height }));
         })]);
         rows.AddRange(told.Select((f, i) => (Break: f, Number: i + 1)).Chunk(2).Select(pair => pair.SelectMany(p =>
         {
-            var (f, surfaces) = (p.Break, breaks.Model.Pose(p.Break.In.Clip, p.Break.In.Frame));
+            var (f, surfaces) = (p.Break, Posed(breaks, p.Break.In));
             var values = Breaks.Heat(breaks.Skin, breaks.Skin.At(breaks.TakeOf(f.In), f.In.Frame, out _), f.What);
             return Cells(surfaces, [.. values.Select(Heat)], f.From, f.At, MathF.Max(MathF.Sqrt(f.Area) * 2f, 0.07f * breaks.Skin.Height), height, FormattableString.Invariant($"{p.Number} {f.In.Clip} {f.In.Frame:0}"), $"{p.Number} close", $"{p.Number} as it is");
         }).ToList()));
         return rows;
     }
+
+    // By its take: a file or a moment is no clip of the mesh.
+    private static List<Surface> Posed(Breaks breaks, Played at) => breaks.Model.Pose(breaks.TakeOf(at), at.Frame / breaks.TakeOf(at).Fps);
 
     public static Viewpoint Whole(List<Surface> surfaces, View view)
     {

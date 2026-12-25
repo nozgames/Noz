@@ -103,7 +103,7 @@ public static class Compare
     private static Answer Moving(Studio studio, string name, Model after, string clip, Args args)
     {
         var now = Motion.Of(studio, after, clip, args);
-        var with = args.Text("with") is { Length: > 0 } given ? given : "HEAD";
+        var with = args.Text("with") is { Length: > 0 } given ? given : Filmed.Means(clip) ? $"{clip}@{Cinema.Before}" : "HEAD";
         var (then, against, mesh) = Then(studio, after, clip, with, args);
         var lines = MotionWords.Changes(then, now);
         if (mesh is { Any: true }) lines.AddRange(mesh.Lines.Select(l => "the mesh: " + l));

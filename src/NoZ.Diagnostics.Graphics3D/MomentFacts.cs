@@ -58,6 +58,19 @@ internal static class MomentFacts
             json.WriteEndObject();
         }
         json.WriteEndObject();
+        if (r.Moment.Motion) json.WriteBoolean("motion", true);
+        json.WriteStartArray("takes");
+        foreach (var take in r.Take?.Written ?? [])
+        {
+            json.WriteStartObject();
+            json.WriteString("mesh", take.Mesh);
+            json.WriteString("file", take.File);
+            json.Number("from", take.From);
+            json.Number("seconds", take.Seconds);
+            json.WriteString("note", take.Note);
+            json.WriteEndObject();
+        }
+        json.WriteEndArray();
         json.WriteStartObject("views");
         foreach (var view in r.Moment.Views) View(json, r, view.Name);
         json.WriteEndObject();

@@ -159,12 +159,12 @@ public sealed class Model
         }).Where(s => s.Indices.Length > 0)];
     }
 
-    // The asset the game loads, with these clips.
-    private SkinnedMesh Bake(List<MeshClipRef> clips, List<int>? faces)
+    // The asset the game loads, with these clips. rate: another than the game's import has.
+    private SkinnedMesh Bake(List<MeshClipRef> clips, List<int>? faces, float rate = 0f)
     {
         var source = Source.Copy();
         source.Clips = clips;
-        var imported = _options.Apply(RigImporter.Import(source, _palette, Name, _options.AnimationRate, faces != null ? Diagnostics : [], null, faces));
+        var imported = _options.Apply(RigImporter.Import(source, _palette, Name, MathF.Max(_options.AnimationRate, rate), faces != null ? Diagnostics : [], null, faces));
         using var stream = new MemoryStream();
         SkinnedMesh.Write(stream, imported.Vertices, imported.Indices, imported.JointNames, imported.Parents,
             imported.InverseBindMatrices, imported.RestPose, imported.RootTransform, imported.Clips,
@@ -195,7 +195,7 @@ public sealed class Model
         try
         {
             var anim = Source.LoadClip(reference);
-            return new Take(Bake([reference], null), anim, reference);
+            return new Take(Bake([reference], null, anim.Travels ? anim.Fps : 0f), anim, reference);     // a take is each frame as it was drawn
         }
         catch (Exception e) when (e is KdlException or IOException or InvalidDataException) { throw new ArtException($"clip `{reference.Name}`: {e.Message}"); }
     }

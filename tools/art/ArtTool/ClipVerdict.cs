@@ -34,7 +34,7 @@ public static partial class ClipFaults
         foreach (var name in names)
         {
             var (mesh, clip) = Parse(name) ?? throw new ArtException($"`{name}` is no clip as `zebra:run`; meshes and clips are checked in calls of their own");
-            if (!clip.Contains('*')) { clips.Add((mesh, clip)); continue; }
+            if (!clip.Contains('*') || Filmed.Means(clip)) { clips.Add((mesh, clip)); continue; }
             var model = studio.Model(mesh, args.From, args);
             var fit = model.Clips.Where(c => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(clip, c)).ToArray();
             clips.AddRange(fit.Length > 0 ? fit.Select(c => (mesh, c)) : throw new ArtException($"`{model.Name}` has no clip `{clip}`; it has {(model.Clips.Any() ? Look.Few([.. model.Clips], 60) : "none")}"));
@@ -127,7 +127,8 @@ public static partial class ClipFaults
                 return;
             }
             var name = AssetOf(motion);
-            var (kind, entries) = KindOf(studio.Game, name, args.List("beside"));
+            // A take goes from one motion into another: like none of them, unless one says which.
+            var (kind, entries) = motion.Taken && !args.Has("beside") ? (null, []) : KindOf(studio.Game, name, args.List("beside"));
             var own = entries.FirstOrDefault(e => Approved.Fits(e, name));
             var revision = own == null ? "" : Approved.Split(own).Revision;
             _approved = own != null && revision.Length == 0;
@@ -155,9 +156,11 @@ public static partial class ClipFaults
                 _names = [];
                 _unknown.Add($"whether it is like {Look.Few([.. them.Select(t => t.Name)], 6)}: there is no number both have");
             }
-            else if (failed.Count == 0) _unknown.Add($"whether it is like the approved ones, {(kind != null ? $"of `{kind}` there is no other" : "no clip of its kind is among them")} (beside=lion:run, or a line in art.cfg [approved])");
+            else if (failed.Count == 0) _unknown.Add(motion.Taken ? "whether he holds himself as in the approved clips: a take goes through several (beside=zebra:run)" : $"whether it is like the approved ones, {(kind != null ? $"of `{kind}` there is no other" : "no clip of its kind is among them")} (beside=lion:run, or a line in art.cfg [approved])");
             Neighbour = _names.FirstOrDefault();
             if (motion.Stance == null) _unknown.Add("how he holds himself: its bones are no person's");
+            if (motion.Taken) _unknown.Add(motion.Uneven ? "whether a foot sinks or hangs over the ground: it isn't level where he goes" : "how high the ground is under him: it is taken to be level from where he stood first");
+            if (Unstood(motion) is var (off, on)) _unknown.Add($"whether his feet slide from frame {motion.Course.Call(off)} to {motion.Course.Call(on)}: he goes, and none is on the ground long enough to measure");
             if (FeetAreTheGames(studio.Game, motion)) _unknown.Add("whether the feet slide or sink: the game puts them on the ground itself (art.cfg [motion] feet); a take of the game shows it");
             else if (motion.Feet.Length == 0) _unknown.Add("whether the feet slide: it has none that are called so");
             else if (motion.Guessed) _unknown.Add(FormattableString.Invariant($"whether the game moves him as fast as his feet go, {motion.Belt.Length():0.0#} m/s: the clip has no root_speed"));
@@ -203,7 +206,7 @@ public static partial class ClipFaults
             {
                 var side = fault.What.Contains("left", StringComparison.OrdinalIgnoreCase) ? "left" : "right";
                 // What comes in time is seen before and after.
-                var times = fault.Kind is "slide" or "pop" ? new[] { fault.From, fault.To } : fault.Kind == "seam" ? [0f, fault.To] : [(fault.From + fault.To) * 0.5f];
+                var times = fault.Kind is "slide" or "pop" or "jerk" ? new[] { fault.From, fault.To } : fault.Kind == "seam" ? [0f, fault.To] : [(fault.From + fault.To) * 0.5f];
                 foreach (var view in times.Length > 1 ? [side] : new[] { "front", side, "back" })
                     foreach (var time in times)
                         shots.Add(FormattableString.Invariant($"{clip}:{time * _motion.Course.Rate:0.#} {view}"));
@@ -224,6 +227,7 @@ public static partial class ClipFaults
     private static string AssetOf(Motion motion)
     {
         var (model, clip) = (motion.Model, motion.Take.Reference);
+        if (Filmed.Means(clip.Name)) return $"{model.Name}:{clip.Name}";
         return model.Listed(clip.Name) is { } listed && model.Read(listed) is var own && own.Path == clip.Path && own.Base?.Path == clip.Base?.Path
             ? $"{model.Name}:{clip.Name}" : $"{model.Name}:{Path.GetFileName(clip.Path)}";
     }

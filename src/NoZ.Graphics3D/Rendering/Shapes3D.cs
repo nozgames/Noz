@@ -670,7 +670,7 @@ public static unsafe class Shapes3D
     //
     //      using (Shapes3D.Effect()) DrawSparks();       // left out with the particles (VfxWorld3D.Undrawn)
     //      using (Shapes3D.Aid()) DrawRingBeneath();     // inside an effect: a mark that helps to see, and is none
-    //      using (Shapes3D.Owner(number)) DrawBody();    // painted flat while Painted is that number
+    //      using (Shapes3D.Owner(number)) DrawBody();    // painted flat while Painted is that number, told to Posed while Watched is
     //
     // They nest, they cost a few tests a scope and none a draw, and in a build without NOZ_DIAGNOSTICS they are nothing.
     // Open them between Begin and End.
@@ -680,43 +680,48 @@ public static unsafe class Shapes3D
     public static readonly Color PaintColor = new(1f, 0f, 1f);
     private static Vector4 Paint => new(PaintColor.R, PaintColor.G, PaintColor.B, 1f);      // as a Flash
 
+    public delegate void OnPosed(SkinnedMesh mesh, in Matrix4x4 model, ReadOnlySpan<Matrix4x4> skin);
+    public static int Watched = Nobody;     // whose skinned meshes are told to Posed as they are drawn, seen or not
+    public static OnPosed? Posed;
+
     // What code draws as an effect: a picture without effects leaves it out, its shadow and its light round it too.
     // What only helps to see and stays as long as something is true isn't one: draw it outside, or as an Aid.
-    public static MarkScope Effect() => Mark(effect: true, _painting);
-    public static MarkScope Aid() => Mark(effect: false, _painting);
+    public static MarkScope Effect() => Mark(effect: true, _painting, _watching);
+    public static MarkScope Aid() => Mark(effect: false, _painting, _watching);
 
     // The body, vehicle or thing with this number, any the game likes from 0 on.
-    public static MarkScope Owner(int number) => Mark(effect: false, painted: Painted != Nobody && number == Painted, keep: true);
+    public static MarkScope Owner(int number) => Mark(effect: false, painted: Painted != Nobody && number == Painted, watched: Watched != Nobody && number == Watched, keep: true);
 
 #if NOZ_DIAGNOSTICS
     private static bool _leftOut;       // in an effect, and this picture has none
-    private static bool _painting;
+    private static bool _painting, _watching;
     private static bool Drawing => _active && !_leftOut;
 
-    private static MarkScope Mark(bool effect, bool painted, bool keep = false)
+    private static MarkScope Mark(bool effect, bool painted, bool watched, bool keep = false)
     {
-        var scope = new MarkScope(_leftOut, _painting);
-        SetMark(keep ? _leftOut : effect && VfxWorld3D.Undrawn, painted);
+        var scope = new MarkScope(_leftOut, _painting, _watching);
+        SetMark(keep ? _leftOut : effect && VfxWorld3D.Undrawn, painted, watched);
         return scope;
     }
 
-    private static void SetMark(bool leftOut, bool painting)
+    private static void SetMark(bool leftOut, bool painting, bool watching)
     {
         // Shapes drawn in one go share the level's light at their middle: with the effect left out, the rest must keep its own.
         if (_active && BakedLight3D.Active) Flush();
-        (_leftOut, _painting) = (leftOut, painting);
+        (_leftOut, _painting, _watching) = (leftOut, painting, watching);
     }
 
     public readonly struct MarkScope : IDisposable
     {
-        private readonly bool _leftOutBefore, _paintingBefore;
-        internal MarkScope(bool leftOut, bool painting) => (_leftOutBefore, _paintingBefore) = (leftOut, painting);
-        public void Dispose() => SetMark(_leftOutBefore, _paintingBefore);
+        private readonly bool _leftOutBefore, _paintingBefore, _watchingBefore;
+        internal MarkScope(bool leftOut, bool painting, bool watching) => (_leftOutBefore, _paintingBefore, _watchingBefore) = (leftOut, painting, watching);
+        public void Dispose() => SetMark(_leftOutBefore, _paintingBefore, _watchingBefore);
     }
 #else
     private static bool _painting => false;
+    private static bool _watching => false;
     private static bool Drawing => _active;
-    private static MarkScope Mark(bool effect, bool painted, bool keep = false) => default;
+    private static MarkScope Mark(bool effect, bool painted, bool watched, bool keep = false) => default;
 
     public readonly struct MarkScope : IDisposable
     {
@@ -1131,6 +1136,7 @@ public static unsafe class Shapes3D
     public static void SkinnedMesh(SkinnedMesh mesh, Texture? texture, in Matrix4x4 model, ReadOnlySpan<Matrix4x4> skin, Color tint = default, float shift = 0f, int indexCount = -1)
     {
         LastPaletteRow = -1;
+        if (_watching && _active) Posed?.Invoke(mesh, model, skin);
         indexCount = indexCount < 0 ? mesh.Indices.Length : Math.Min(indexCount, mesh.Indices.Length);
         if (!Drawing || _skinnedShader == null || mesh.RenderMesh.Handle == nuint.Zero || indexCount == 0)
             return;

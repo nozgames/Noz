@@ -81,6 +81,18 @@ public sealed class Cinema(Game game)
         return found;
     }
 
+    // How a moment's owner moved in a film, a clip each mesh he is drawn with (docs/Vfx3D.md, "Takes").
+    public (Reel Reel, FilmTake[] Takes) Takes(string name, Args args)
+    {
+        if (name.Contains('*')) throw new ArtException($"`{name}`: one moment's take at a time");
+        var (moment, which) = Split(name);
+        var reel = which.Length == 0 ? Film([moment], args) : which == Before ? Earlier(moment) : At(which, args.From);
+        if (!Filmed.Names(reel).Contains(moment)) throw new ArtException($"no moment `{moment}` in the film {game.Short(reel.Folder)}; there is {string.Join(", ", Filmed.Names(reel))}");
+        var takes = Filmed.TakesOf(reel, moment);
+        if (takes.Length == 0) throw new ArtException($"the film of `{moment}` has no take: the moment names no Owner, or he is drawn with no skinned mesh inside `Shapes3D.Owner(number)` from its first view (docs/Vfx3D.md, \"Takes\")");
+        return (reel, takes);
+    }
+
     public static (string Moment, string Which) Split(string name)
     {
         var at = name.IndexOf('@');

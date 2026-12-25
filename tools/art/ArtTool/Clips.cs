@@ -9,6 +9,7 @@
 //      drafts/run.anim     a file: from the folder of the call, or the game's
 //      jump.fbx  jump.glb  another tool's, of any humanoid skeleton
 //      run/sprint.fbx      of this PC's library (Library), by its place there
+//      moment:chase        a take: how he moved in a moment of the running game (Cinema), also moment:chase@before
 //
 //  A clip of a skeleton that rests the same is played as it is, as the game would. Any other goes
 //  through MeshConvert's rule for that (ClipPose), as its `clip` writes it.
@@ -29,9 +30,10 @@ public static class Clips
     public static bool IsFile(string clip) => clip.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase) || Foreign.Any(f => clip.EndsWith(f, StringComparison.OrdinalIgnoreCase));
 
     // note: how it came onto this mesh, when that is not plain.
-    public static Take Find(Studio studio, Model model, string clip, string from, out string note)
+    public static Take Find(Studio studio, Model model, string clip, string from, out string note, Args? args = null)
     {
         note = "";
+        if (Filmed.Means(clip)) return OfMoment(studio, model, clip, args ?? new Args([], from), out note);
         if (!model.Rigged) throw new ArtException($"`{model.Name}` has no bones, so no clip `{clip}`");
         if (model.Listed(clip) != null) return model.Take(clip);
         if (IsFile(clip)) return OfFile(studio, model, Full(studio, clip, from), out note);
@@ -75,6 +77,18 @@ public static class Clips
         catch (ArtException) { return null; }
         path = studio.Drafts.Now(path);
         return File.Exists(path) ? new MeshClipRef { Name = name, Path = path } : null;
+    }
+
+    private static Take OfMoment(Studio studio, Model model, string clip, Args args, out string note)
+    {
+        var (reel, takes) = studio.Cinema.Takes(clip, args);
+        static string Short(string mesh) => mesh[(mesh.LastIndexOf('/') + 1)..];
+        var played = takes.FirstOrDefault(t => Short(t.Mesh).Equals(model.Name, StringComparison.OrdinalIgnoreCase)) ?? takes[0];
+        var reference = new MeshClipRef { Name = clip, Path = played.File };
+        var brought = "";
+        var take = Short(played.Mesh).Equals(model.Name, StringComparison.OrdinalIgnoreCase) ? model.Take(reference) : Onto(studio, model, studio.Model(Short(played.Mesh), args.From), reference, out brought);
+        note = string.Join("; ", new[] { reel.Words, Short(played.Mesh).Equals(model.Name, StringComparison.OrdinalIgnoreCase) ? "" : $"it is {Short(played.Mesh)}'s motion", brought, played.Note }.Where(n => n.Length > 0));
+        return take;
     }
 
     private static string Full(Studio studio, string file, string from)
@@ -143,6 +157,12 @@ public static class Clips
                 var run = ClipPose.Import(new ClipImportOptions { Source = path, Mesh = mesh, SourceMesh = sourceMesh, Align = "all", Fps = path.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase) ? 0 : 30, Write = false });
                 Directory.CreateDirectory(Path.GetDirectoryName(kept)!);
                 RigMath.WriteClip(kept, run.Name, run.Run.Bones, MeshConvert.Rig.Clips.Bases(run.Run.Bones, run.Run.Frames), run.Fps, run.RootSpeed, run.Loop, lossless: true, markers: run.Markers);
+                if (path.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase) && Load(path).Travels)
+                {
+                    var take = Load(kept);
+                    take.Travels = true;
+                    File.WriteAllText(kept, take.Write());
+                }
             }
             catch (Exception e) when (e is ArgumentException or InvalidDataException or KdlException or IOException) { throw new ArtException($"{Path.GetFileName(path)}: {e.Message}"); }
         return model.Take(new MeshClipRef { Name = Path.GetFileNameWithoutExtension(path), Path = kept });

@@ -83,7 +83,7 @@ runs = zebra:run, lion:run@1a2b3c4, horse:trot*         clips as well, for `clip
 slide = 3                   how far a standing foot may slide, cm
 sink = 2.5                  how far it may go into the ground
 air = 3                     how far over the ground it may stand
-feet = game                 the game puts the feet on the ground itself: of a clip alone they are not known
+feet = game                 the game puts the feet on the ground itself: of a clip alone they are not known, in a take they are judged
 ```
 
 A line that begins with # is a comment, in any `.cfg`.
@@ -155,14 +155,14 @@ none of this is named in the answer.
   it is, measured by the engine's `MomentPictures` like the film of a running game, and two held against each other. `EffectSheet.cs`
   its `look` and `compare`. `Style.cs` reads the guide, `EffectCheck.cs` holds an effect to it, `EffectBrief.cs` tells it with `EFFECTS.md`, what holds in every game. `GameView` in `Picture.cs` is the game's camera: a part of its picture, with the level's sun and glow.
 - `Shown.cs` what both an effect and a moment of the game are to the sheets and to `check`. `Filmed.cs` a moment, read from its film (facts.json and
-  pictures); `Cinema.cs` makes the films, under `.noz/art/moments`, the last 24 kept, and reuses one as long as nothing of the game is newer.
+  pictures), and its takes, which are clips for every other call (`Clips.cs`: `moment:chase`); `Cinema.cs` makes the films, under `.noz/art/moments`, the last 24 kept, and reuses one as long as nothing of the game is newer.
   `Outside.cs` starts the game's own programs.
 - `Place.cs` a spot in a level, with all of the light the game has there.
 - `Stage.cs` every sheet is lanes (meshes or versions) at some moments (rest, a clip's frames) from some views. `Picture.cs` takes the
   pictures, `Sheet.cs` puts them together. `Shots.cs`: pictures asked for one by one, on one sheet. `Choice.cs` names faces by words. `Difference.cs` says what changed.
 - `Cameras.cs` where the game sees its things from, and the state a mesh is in (`without`, `with`).
 - `Faults.cs` what is broken in a mesh, `Approved.cs` what is unlike the approved ones.
-- `ClipFaults.cs` what is broken in a clip (feet, seam, pops, joints bent backward) and the numbers it is held to the approved ones by;
+- `ClipFaults.cs` what is broken in a clip (feet, seam, pops, jerks, joints bent backward) and the numbers it is held to the approved ones by;
   `ClipThrough.cs` a limb in another, by MeshConvert's scan; `ClipVerdict.cs` which clips are its kind, and the answer of `check zebra:run`.
 - `Rig.cs` the call `rig`: where a rig breaks in motion, beside the approved ones. `Strain.cs` what a pose does to each triangle, against rest
   and against those round it; `Breaks.cs` which poses are looked at, and what one sees of it; `Blame.cs` why, from the weights;

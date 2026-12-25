@@ -52,7 +52,7 @@ public sealed class Stage
     [
         new("view", ParamKind.List, "front34, front, right, left, back, back34, top, below (aslant from under), bottom, or yaw/pitch in degrees as 40/10"),
         new("close", ParamKind.Text, "close on a part, a prop (face), a bone (Head) or a gradient by name, or near:x,y,z,r | box:x,y,z,x,y,z | x>0.1 | facing:up | faces:12,30-41; several words: all must hold"),
-        new("clip", ParamKind.Text, "how it moves in this clip: one of its own by name, `lion:run` of another mesh, or a file (.anim, .fbx, .glb), put onto this one if need be; any of them with @revision"),
+        new("clip", ParamKind.Text, "how it moves in this clip: one of its own by name, `lion:run` of another mesh, a file (.anim, .fbx, .glb), put onto this one if need be, or moment:chase, as the running game played it there; any of them with @revision"),
         new("frame", ParamKind.List, "these frames of the clip (the .anim's own), or milliseconds of the effect, in place of the moments chosen from it"),
         new("clay", ParamKind.Flag, "without colours: the form and its shading alone"),
         new("light", ParamKind.Text, "a level of the game in whose light it stands, `harbour`, or `harbour@spawn_3`, `harbour@4,0,-7` at that spot (default: art.cfg [look] level and spot); `plain`: none, the sun over the camera's shoulder"),

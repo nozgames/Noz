@@ -1,7 +1,7 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
-//  What a game offers the film of its effects (MomentFilm.cs): a list of moments by name, and its
+//  What a game offers the film of its effects and of how its characters move (MomentFilm.cs): a list of moments by name, and its
 //  own frame in steps. docs/Vfx3D.md "Moments" has the form with an example.
 //
 
@@ -32,7 +32,9 @@ public sealed class Moment(string name)
     public Action<float>? During { get; init; }     // before each step, with the seconds since Play, 0 first: what goes on
     public IReadOnlyList<MomentPart> Parts { get; init; } = [];     // or effects alone
     public IReadOnlyList<MomentView> Views { get; init; } = [];
-    public Func<int>? Owner { get; init; }          // whom it belongs to: the number its draws have (Shapes3D.Owner)
+    public Func<int>? Owner { get; init; }          // whom it belongs to: the number its draws have (Shapes3D.Owner); his motion is kept as a take
+    public Func<Matrix4x4>? Carrier { get; init; }  // the take is told against this: the eye, for the arms in one's own view. null: the world
+    public bool Motion { get; init; }               // it is there for how its owner moves: nothing is measured of effects
     public float Settle { get; init; } = 0.3f;      // seconds between SetUp and Play
     public float Seconds { get; init; } = 1.5f;     // how long it is watched; what still lives then is followed on
     public float[] Pictures { get; init; } = [0.0167f, 0.05f, 0.1f, 0.2f, 0.4f, 0.8f];      // the times to keep, in seconds

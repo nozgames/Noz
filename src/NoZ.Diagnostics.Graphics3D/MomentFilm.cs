@@ -11,7 +11,7 @@
 //      <moment>-<view>-<ms>.png, ...-<ms>-bare.png, ...-<ms>-owner.png, and <moment>-<view>-before.png
 //  Between them it is measured the same way and not kept: each step of the first quarter second, then each fourth, up
 //  to the moment's Seconds. --moments-fast measures the pictures alone. facts.json has the numbers (MomentPictures.cs), the particles of each moment, and what each
-//  effect of the game is made of. The game quits by itself, with exit code 1 when it could not film.
+//  effect of the game is made of. How the owner moved is written as clips (MomentTake.cs). The game quits by itself, with exit code 1 when it could not film.
 //
 //  Tooling, so it allocates.
 //

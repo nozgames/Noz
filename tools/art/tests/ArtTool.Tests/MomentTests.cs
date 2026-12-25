@@ -6,6 +6,7 @@
 //
 
 using System.Runtime.InteropServices;
+using System.Text.Json.Nodes;
 using NoZ.Art;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
@@ -159,6 +160,85 @@ public sealed class MomentTests : IDisposable
         Assert.Contains("plays spark (2 times), lost", text);
         Assert.Contains("spark: colours the palette doesn't have: e #123456", text);
         Assert.Contains("lost, which it plays: its file is not in the game's sources", text);
+    }
+
+    // The walker of ClipFaultsTests as the game would have played him: over the ground at a pace of its own.
+    private void Take(string hips, bool motion = true)
+    {
+        _game.Write("assets/walker.mesh", MotionTests.Figure("    clip walk \"walker/walk.anim\"\n"));
+        _game.Write("assets/walker/walk.anim", ClipFaultsTests.Walk());
+        _game.Write("film/chase-walker.anim", ClipFaultsTests.Walk("loop=#false travels=#true", more: ("Hips", hips)));
+        var path = Path.Combine(_game.Root, "film/facts.json");
+        var facts = JsonNode.Parse(File.ReadAllText(path))!;
+        var chase = facts["moments"]!["pop"]!.DeepClone();
+        (chase["motion"], chase["takes"]) = (motion, new JsonArray(new JsonObject { ["mesh"] = "people/walker", ["file"] = "chase-walker.anim", ["from"] = 0, ["seconds"] = 1, ["note"] = "" }));
+        facts["moments"]!["chase"] = chase;
+        File.WriteAllText(path, facts.ToJsonString());
+        foreach (var picture in Directory.GetFiles(Path.Combine(_game.Root, "film"), "pop-*.png")) File.Copy(picture, picture.Replace("pop-", "chase-", StringComparison.Ordinal), true);
+        File.SetLastWriteTimeUtc(_game.Write("src/pop.cs", $"// {hips}"), DateTime.UtcNow.AddSeconds(5));
+    }
+
+    // His clip is sound; what the game does with it isn't.
+    [WindowsFact]
+    public void A_take_shows_the_slide_that_no_clip_has()
+    {
+        Take("t 0 0 -0.06 0; t 30 0 -0.06 1");
+        Assert.StartsWith("walker:walk: nothing broken", _game.Call("check", "walker:walk", "through=false").Text);
+        var text = _game.Call("check", "walker:moment:chase", "through=false").Text;
+        Assert.StartsWith("walker:moment:chase: nothing broken", text);
+        Assert.Contains("not known: how high the ground is under him", text);
+        Assert.Equal(1, Runs());
+        Assert.Contains("--moments-of chase", File.ReadAllText(Path.Combine(_game.Root, "runs.txt")));
+
+        // Faster than his feet go, though the clip is another's to plant.
+        File.AppendAllText(Path.Combine(_game.Root, "art.cfg"), "\n[motion]\nfeet = game\n");
+        Take("t 0 0 -0.06 0; t 30 0 -0.06 1.3");
+        var answer = _game.Call("check", "walker:moment:chase", "through=false");
+        Assert.Equal(1, answer.Code);
+        Assert.Contains("foot slides 1", answer.Text);
+        Assert.Contains("filmed just now from the build of", answer.Text);
+        Assert.Contains("foot slides", _game.Call("compare", "walker", "clip=moment:chase", "words=true").Text);
+        Assert.Contains("a foot slides 1", _game.Call("look", "walker", "clip=moment:chase", "neighbour=walk").Text);
+        Assert.Contains("1 clip", _game.Call("rig", "walker", "clip=moment:chase", "picture=false").Text);
+
+        // Drawn at the server's ticks: none in one frame, two in the next.
+        Take("t 0 0 -0.06 0; " + string.Join("; ", Enumerable.Range(1, 30).Select(f => FormattableString.Invariant($"t {f} 0 -0.06 {(f + 1) / 2 * 2 / 30f:0.###}"))));
+        text = _game.Call("check", "walker:moment:chase", "through=false").Text;
+        Assert.Contains("he goes over the ground in jerks, 0 to 7 cm a frame", text);
+        // ... and so on one with other bones.
+        _game.Write("assets/giant.mesh", MotionTests.Figure("", 1.4f));
+        text = _game.Call("check", "giant:moment:chase", "through=false").Text;
+        Assert.Contains("another skeleton", text);
+        Assert.Contains("he goes over the ground in jerks", text);
+
+        // In a leap: nothing slid, and nothing was measured.
+        Take("t 0 0 0 0; t 30 0 1 1.3");
+        Assert.Contains("not known: whether his feet slide from frame 0 to 30", _game.Call("check", "walker:moment:chase", "through=false").Text);
+
+        // Up a step: where the ground is, his feet say.
+        Take("t 0 0 -0.06 0; t 13 0 -0.06 0.433; t 17 0 0.24 0.567; t 30 0 0.24 1");
+        text = _game.Call("check", "walker:moment:chase", "through=false").Text;
+        Assert.Contains("it isn't level where he goes", text);
+        Assert.DoesNotContain("foot stands", text);
+    }
+
+    [PictureFact]
+    public void A_take_has_the_pictures_a_clip_has()
+    {
+        Take("t 0 0 -0.06 0; t 30 0 -0.06 1.3");
+        Assert.Single(_game.Call("rig", "walker", "clip=moment:chase").Pictures);
+        Assert.Single(_game.Call("check", "walker:moment:chase", "through=false", "picture=true").Pictures);
+    }
+
+    [WindowsFact]
+    public void A_moment_for_motion_says_which_call_shows_it()
+    {
+        Take("t 0 0 -0.06 0; t 30 0 -0.06 1");
+        Assert.Contains("`check walker:moment:chase`", _game.Call("look", "moment:chase").Text);
+        Take("t 0 0 -0.06 0; t 30 0 -0.06 1.1", motion: false);
+        Assert.Contains("how he moved in it is a take", _game.Call("check", "moment:chase").Text);
+        Assert.Contains("has no take", _game.Call("check", "walker:moment:pop").Text);
+        Assert.Contains("one moment's take at a time", _game.Call("check", "walker:moment:*").Text);
     }
 
     [WindowsFact]

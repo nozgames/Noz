@@ -17,7 +17,7 @@ winget install Microsoft.DotNet.SDK.11
 
 - `src/` - a folder for each project, named as it is:
   - `NoZ.Engine` the core and 2D, `NoZ.Graphics3D` the 3D engine, `NoZ.Diagnostics` the agents' channel
-    into a running game (`NoZ.Diagnostics.Graphics3D`: the film of its effects and `ssao`; `NoZ.Diagnostics.Steam`:
+    into a running game (`NoZ.Diagnostics.Graphics3D`: the film of its effects and of how its characters move, and `ssao`; `NoZ.Diagnostics.Steam`:
     how it stands with Steam), `NoZ.NetGame` commands and snapshots of a Quake-style network game, for the
     games that ask for it, `NoZ.Generators` the source generators
   - `NoZ.Windows`, `NoZ.MacOS`, `NoZ.D3D12`, `NoZ.Metal`, `NoZ.Steam`, `NoZ.Cli` the platforms and drivers

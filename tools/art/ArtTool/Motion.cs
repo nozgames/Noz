@@ -6,7 +6,8 @@
 //
 //      feet    when each stands (its sole on the ground and not rising) and how far it slides there,
 //              less what the game moves the ground by (root_speed; none given and the feet of a loop go
-//              steadily: their own speed, and a turn they go round by)
+//              steadily: their own speed, and a turn they go round by). In a take (AnimFile.Travels) he goes over
+//              the ground himself: whatever moves there while it stands, slides
 //      speeds  hips over the ground, hands against the hips
 //      stance  Stance.cs
 //
@@ -22,7 +23,8 @@ namespace NoZ.Art;
 
 public sealed class Motion : ISource
 {
-    private const float Touch = 0.012f, Lift = 0.12f, Patch = 0.25f, Shortest = 0.08f;      // on the ground: of the height, of it a second, of the flat sole, seconds
+    private const float Touch = 0.012f, Lift = 0.12f, Patch = 0.25f;      // on the ground: of the height, of it a second, of the flat sole
+    private float Shortest => Taken ? 0.045f : 0.08f;   // seconds of a stand: a take has every frame, and one who runs fast stands four of them
     public const float SlideFault = 0.03f;              // metres in one stand: seen as a slide
     private static readonly Rgba32 LeftInk = new(0x5A, 0xB4, 0xFF), RightInk = new(0xFF, 0xA0, 0x3C), BodyInk = new(0xF4, 0xF4, 0xF4), HeadInk = new(0xF0, 0xE0, 0x50), OtherInk = new(0x80, 0xE0, 0xA0);
 
@@ -52,6 +54,8 @@ public sealed class Motion : ISource
     public readonly Vector3[] Rest;                     // [joint]
     public readonly Vector3 Belt;                       // the ground under a clip played in place, metres a second
     public readonly bool Guessed;                       // ... taken from the feet: the clip names no speed
+    public readonly bool Uneven;                        // a take on ground that isn't level: where it is, its feet say
+    public bool Taken => Take.File.Travels;
     public readonly bool Still, Calm, Travels;         // nothing moves; hardly anything does (a breath); it goes somewhere
     public readonly Foot[] Feet;
     public readonly Stance? Stance;
@@ -101,14 +105,14 @@ public sealed class Motion : ISource
         var travel = At.Max(at => Flat(at[hips] - At[0][hips]).Length());
         Travels = travel > 0.6f * Height;
 
-        (Belt, Guessed) = Stood(mesh, travel);
+        (Belt, Guessed, Uneven) = Stood(mesh, travel);
         Stance = Stance.Of(this, Rest);
         Chart(hips);
     }
 
     public static Motion Of(Studio studio, Model model, string clip, Args args, string? name = null)
     {
-        var take = Clips.Find(studio, model, clip, args.From, out var note);
+        var take = Clips.Find(studio, model, clip, args.From, out var note, args);
         return new Motion(model, take, name ?? clip)
         {
             Note = note, Props = !args.Has("props") || args.Flag("props"), Alone = args.Flag("alone"),
@@ -181,7 +185,7 @@ public sealed class Motion : ISource
 
     private readonly record struct Pace(bool On, Vector3 A, Vector3 B);
 
-    private (Vector3 Belt, bool Guessed) Stood(SkinnedMesh mesh, float travel)
+    private (Vector3 Belt, bool Guessed, bool Uneven) Stood(SkinnedMesh mesh, float travel)
     {
         var paces = new Pace[Feet.Length][];
         var soles = new Vector3[Feet.Length][][];
@@ -201,6 +205,11 @@ public sealed class Motion : ISource
             soles[i] = places;
             Feet[i].Low = [.. places.Select(at => at.Min(p => p.Y) - Ground)];
             Feet[i].Middle = [.. places.Select(at => at.Aggregate(Vector3.Zero, (a, b) => a + b) / at.Length)];
+        }
+        var level = Level(out var uneven);
+        for (var i = 0; i < Feet.Length; i++)
+        {
+            var (sole, places) = (Feet[i].Sole, soles[i]);
             var need = Math.Max(3, (int)MathF.Ceiling(Patch * sole.Count(v => mesh.Vertices[v].Position.Y - Ground <= Touch * Height)));
             paces[i] = new Pace[Math.Max(Count - 1, 0)];
             for (var f = 0; f + 1 < Count; f++)
@@ -209,7 +218,7 @@ public sealed class Motion : ISource
                 for (var k = 0; k < sole.Length; k++)
                 {
                     var (p, q) = (places[f][k], places[f + 1][k]);
-                    if (!Touches(p, q)) continue;
+                    if (!Touches(f, p, q)) continue;
                     (a, b, on) = (a + Flat(p), b + Flat(q), on + 1);
                 }
                 if (on >= need) paces[i][f] = new Pace(true, a / on, b / on);
@@ -221,9 +230,9 @@ public sealed class Motion : ISource
         foreach (var pace in paces.SelectMany(p => p)) if (pace.On) (sum, count) = (sum + pace.B - pace.A, count + 1);
         var speed = MathF.Abs(Take.Clip.RootSpeed);
         var steady = count == 0 ? Vector3.Zero : sum / (count * Step);
-        var guessed = speed < 0.02f * Height && Take.Clip.Loop && travel < 0.3f * Height && steady.Length() > 0.25f * Height;
-        var belt = guessed ? steady : speed > 0.02f * Height && steady.Length() > 1e-4f ? Vector3.Normalize(steady) * speed : Vector3.Zero;
-        var turn = Round(paces, belt);
+        var guessed = !Taken && speed < 0.02f * Height && Take.Clip.Loop && travel < 0.3f * Height && steady.Length() > 0.25f * Height;
+        var belt = Taken ? Vector3.Zero : guessed ? steady : speed > 0.02f * Height && steady.Length() > 1e-4f ? Vector3.Normalize(steady) * speed : Vector3.Zero;
+        var turn = Taken ? Matrix4x4.Identity : Round(paces, belt);
         for (var i = 0; i < Feet.Length; i++)
             for (var f = 0; f < paces[i].Length; f++)
             {
@@ -234,15 +243,35 @@ public sealed class Motion : ISource
                     // By the place of the sole that moves least: a foot that turns on its ball or rolls over its toes stands.
                     var least = paces[i][f].B - Vector3.Transform(paces[i][f].A, turn) - belt * Step;
                     for (var k = 0; k < soles[i][f].Length; k++)
-                        if (Touches(soles[i][f][k], soles[i][f + 1][k]) && Flat(soles[i][f + 1][k]) - Vector3.Transform(Flat(soles[i][f][k]), turn) - belt * Step is var way && way.LengthSquared() < least.LengthSquared()) least = way;
+                        if (Touches(f, soles[i][f][k], soles[i][f + 1][k]) && Flat(soles[i][f + 1][k]) - Vector3.Transform(Flat(soles[i][f][k]), turn) - belt * Step is var way && way.LengthSquared() < least.LengthSquared()) least = way;
                     net += least;
                     slid = MathF.Max(slid, net.Length());
                 }
                 if ((f - from) * Step >= Shortest) Feet[i].Stands.Add(new Stand(from * Step, f * Step, slid));
             }
-        return (belt, guessed);
+        return (belt, guessed, uneven);
 
-        bool Touches(Vector3 p, Vector3 q) => p.Y - Ground <= Touch * Height && q.Y - Ground <= Touch * Height && MathF.Abs(q.Y - p.Y) <= Lift * Height * Step;
+        bool Touches(int f, Vector3 p, Vector3 q) => p.Y - level[f] <= Touch * Height && q.Y - level[f + 1] <= Touch * Height && MathF.Abs(q.Y - p.Y) <= Lift * Height * Step;
+    }
+
+    // How high the ground is at each frame. A take knows only where he stood first: when a foot stands still well above or
+    // below that, the ground is as high as the lowest foot, wherever that isn't rising or falling.
+    private float[] Level(out bool uneven)
+    {
+        var level = new float[Count];
+        Array.Fill(level, Ground);
+        uneven = false;
+        if (!Taken || Feet.Length == 0 || Count < 3) return level;
+        var low = Enumerable.Range(0, Count).Select(f => Feet.Min(o => o.Low[f])).ToArray();
+        bool Steady(int f) => MathF.Abs(low[f + 1] - low[f]) <= 0.5f * Lift * Height * Step;
+        foreach (var foot in Feet)
+            for (var (f, run) = (0, 0); f + 1 < Count; f++)
+            {
+                run = Steady(f) && foot.Low[f] <= low[f] && MathF.Abs(low[f]) > 0.03f * Height && Flat(foot.Middle[f + 1] - foot.Middle[f]).Length() < 0.1f * Height * Step ? run + 1 : 0;
+                uneven |= run * Step >= 0.15f;
+            }
+        if (uneven) for (var f = 0; f < Count; f++) level[f] = Steady(Math.Min(f, Count - 2)) || f > 0 && Steady(f - 1) ? Ground + low[f] : float.NegativeInfinity;
+        return level;
     }
 
     // A clip the game turns him in: its standing feet go round his middle, by the same angle each frame.

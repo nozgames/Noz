@@ -24,7 +24,7 @@ NoZ/
 │   │   └── Vfx/                     # the 2D particle system
 │   ├── NoZ.Graphics3D/              # meshes, animation, levels, light, shadows, post-processing, 3D effects
 │   ├── NoZ.NetGame/                 # commands and snapshots of a Quake-style game; the engine never references it
-│   ├── NoZ.Diagnostics/, NoZ.Diagnostics.Graphics3D/   # the channel into a running game; the film of its effects
+│   ├── NoZ.Diagnostics/, NoZ.Diagnostics.Graphics3D/   # the channel into a running game; the film of its effects and characters
 │   ├── NoZ.Windows/, NoZ.MacOS/, NoZ.Apple/, NoZ.D3D12/, NoZ.Metal/, NoZ.Steam/, NoZ.Cli/   # platforms and drivers
 │   ├── NoZ.Generators/              # C# source generators
 │   ├── NoZ.Editor.Import/           # source formats, documents, the import (no editor)

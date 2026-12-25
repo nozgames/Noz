@@ -626,6 +626,38 @@ a number worthless: a cue that never came, an owner that isn't in the picture, p
 the game's: the engine has no limits. The art tool (`tools/art`) starts the film itself, lays it out and compares two: `look moment:landing`;
 a view called `own`, or `12m` with its distance in metres, is held to the guide's limits from there.
 
+### Takes
+
+A clip can be sound and slide in the game: the blends, the turning, the speed, a controller and springs are not in it. So a moment
+keeps how its `Owner` moved, as he was drawn: each skinned mesh inside `Shapes3D.Owner(number)` is written beside the
+pictures as an ordinary clip on its own bones, a key a step, `<moment>-<mesh>.anim`, and named in `facts.json` under `takes`, with what
+it lacks as its `note`. The game does nothing for it but name the Owner, and draw him from the moment's first view.
+
+```csharp
+new Moment("ways")          // he runs, turns to the side and back, and stops
+{
+    Motion = true, Seconds = 4f,
+    SetUp = () => Game.Place(player: 3, Vector3.Zero),
+    During = seconds => Game.Hold(player: 3, seconds < 1f ? Key.Ahead : seconds < 2f ? Key.Right : seconds < 3f ? Key.Back : Key.None),
+    Owner = () => 3, Views = [new("12m", () => Game.LookFrom(new Vector3(12f, 1.7f, 0f)))],
+},
+new Moment("reload") { Motion = true, Play = Game.Reload, Owner = () => Game.MyArms, Carrier = () => Game.Eye, Views = [new("own", Game.OwnEyes)] },
+```
+
+- `Motion`: the moment is there for how he moves. Nothing is measured of effects, so a long one is quick to film.
+- He goes over the ground in the clip as he did in the game (`travels=#true`), from where he stood just before `Play`; the marker `cue` is
+  the step the moment's times count from.
+- `Carrier`: the take is told against this instead of the world, and doesn't travel: the eye, for arms in one's own view with their kick
+  and aim; a lift.
+- Two things drawn with the same mesh, a gun in each hand, have a take each (`-2`). A mesh that is changed on the way (a distance's) has a
+  take for each stretch.
+- *He goes over the ground in jerks*, says `check`: a server that ticks on its own clock had no tick in one step of the film and two in the
+  next. The step's milliseconds have to begin where the server's do, a tick a step; else neither his feet nor the pictures are the game's.
+- What isn't in it: what a clip has no word for, a joint pulled longer in one direction (the note says how far off it is), and what is
+  drawn without a skinned mesh.
+
+The art tool takes one wherever it takes a clip: `check zebra:moment:ways`, `look zebra clip=moment:ways`, `compare`, `rig`.
+
 ## The editor
 
 Open a `.vfx3d` in the NoZ editor (double-click it, or New > Vfx3D). It works like Unity's

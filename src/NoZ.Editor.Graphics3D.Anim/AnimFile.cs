@@ -31,6 +31,9 @@
 //  `direction=forward|back|left|right` is the way it travels (set by hand, never measured; left
 //  out: not said, taken as forward); WithDirection rewrites only that value.
 //
+//  `travels=#true`: the clip is not played in place, he goes over the ground in it as he did in the
+//  game (a film's take, docs/Vfx3D.md "Takes"), so a foot that moves while it stands slides.
+//
 //  `edits { bone <name> { r ...; t ... } }`, last in the file, are the additive edits a person
 //  made on top of the keys above (AnimEdits: the format, the offset maths and the curves).
 //  WithEdits rewrites only that section of a file's text: every other byte stays as it is.
@@ -73,6 +76,7 @@ public sealed class AnimFile
     public float RootSpeed;
     public string? Additive; // Editor preview base. Bake only local offsets, independent of that clip.
     public bool? Loop;                          // null: the file doesn't say (not looping)
+    public bool Travels;                        // he goes over the ground in the clip as in the game: what stands, stands still
     public AnimDirection? Direction;            // null: the file doesn't say (forward)
     public AnimEdits Edits = AnimEdits.Empty;
     public int EditsLine;                       // the `edits` node's line (0: none)
@@ -192,12 +196,13 @@ public sealed class AnimFile
         RootSpeed = node.PropFloat("root_speed", 0);
         if (!float.IsFinite(RootSpeed)) throw node.Error("root_speed must be finite");
         if (node.Prop("loop") is { } loop) Loop = loop.AsBool();
+        if (node.Prop("travels") is { } travels) Travels = travels.AsBool();
         Additive = node.Prop("additive")?.AsString();
         if (node.Prop("direction") is { } direction)
             Direction = ParseDirection(direction.AsString()) ?? throw node.Error($"direction must be forward, back, left or right, not `{direction.AsString()}`");
         foreach (var prop in node.Props)
-            if (prop.Name is not ("fps" or "end" or "root_speed" or "loop" or "additive" or "direction"))
-                Warn(node, $"anim property `{prop.Name}` is ignored (expected fps, end, root_speed, loop or direction)");
+            if (prop.Name is not ("fps" or "end" or "root_speed" or "loop" or "travels" or "additive" or "direction"))
+                Warn(node, $"anim property `{prop.Name}` is ignored (expected fps, end, root_speed, loop, travels or direction)");
     }
 
     private void ReadMarkers(KdlNode node)
@@ -309,6 +314,7 @@ public sealed class AnimFile
             End = baseClip.End,
             RootSpeed = baseClip.RootSpeed,
             Loop = baseClip.Loop,
+            Travels = baseClip.Travels,
             Direction = baseClip.Direction,
             Additive = baseClip.Additive,
             Markers = baseClip.Markers,
@@ -399,6 +405,7 @@ public sealed class AnimFile
         if (End is { } end) header.SetProp("end", Number(end));
         if (RootSpeed != 0) header.SetProp("root_speed", Number(RootSpeed));
         if (Loop is { } loop) header.SetProp("loop", KdlValue.FromBool(loop));
+        if (Travels) header.SetProp("travels", KdlValue.FromBool(true));
         if (Additive != null) header.SetProp("additive", Additive);
         if (Direction is { } way) header.SetProp("direction", DirectionName(way));
         if (Markers.Count > 0)

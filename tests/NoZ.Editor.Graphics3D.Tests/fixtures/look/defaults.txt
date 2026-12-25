@@ -117,6 +117,7 @@ Shapes3D.Painted = -1
 Shapes3D.Rim = 1
 Shapes3D.ShadeReach = 0
 Shapes3D.Shine = 0 0 0 0
+Shapes3D.Watched = -1
 Shells3D.Dropped = 0
 Shells3D.LastDrawn = 0
 Ssao3D.Bias = 0.15

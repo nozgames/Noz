@@ -8,6 +8,7 @@
 //      sink, air   it goes into the ground; in a walk or a run it stands over it
 //      seam        a loop whose end is not its start
 //      pop         a joint that jumps in one frame, for good or there and back
+//      jerk        a take that goes over the ground now fast, now slow, from frame to frame
 //      fold        a knee bent the wrong way, an elbow far past what any turn of the arm explains
 //      through     a limb inside another or in what he wears, where one sees it (ClipThrough)
 //
@@ -21,7 +22,7 @@ using System.Text;
 
 namespace NoZ.Art;
 
-// Kind: number, slide, sink, air, seam, pop or fold. What: a whole sentence. Times in seconds. Weight: how far
+// Kind: one of those. What: a whole sentence. Times in seconds. Weight: how far
 // past its limit. The same fault in two versions of a clip has the same kind and joint.
 public sealed record ClipFault(string Kind, string What, float From, float To, string Joint, float Weight = 1f);
 
@@ -47,7 +48,7 @@ public static partial class ClipFaults
 
     private static string NameOf(Motion motion) => $"{motion.Model.Name}:{motion.Take.Reference.Name}";
 
-    public static bool FeetAreTheGames(Game game, Motion motion) => Said(game, motion, "feet")?.Equals("game", StringComparison.OrdinalIgnoreCase) == true;
+    public static bool FeetAreTheGames(Game game, Motion motion) => !motion.Taken && Said(game, motion, "feet")?.Equals("game", StringComparison.OrdinalIgnoreCase) == true;
 
     private static float Limit(Game game, Motion motion, string key, float otherwise) =>
         Said(game, motion, key) is not { } text ? otherwise * MathF.Max(motion.Height / Person, 1f)
@@ -61,6 +62,7 @@ public static partial class ClipFaults
                 return [new ClipFault("number", $"{Joint(motion, lost)} is nowhere: not a number", f * motion.Step, f * motion.Step, Joint(motion, lost), 100f)];
         if (!FeetAreTheGames(game, motion)) Feet(game, motion, found);
         if (motion.Seam is { } seam) found.Add(new ClipFault("seam", $"the loop does not close: {seam}", motion.Course.Length, motion.Course.Length, "", 2f));
+        Jerks(motion, found);
         Pops(motion, found);
         Hinges(motion, found);
         return [.. found.OrderByDescending(f => f.Weight)];
@@ -80,6 +82,7 @@ public static partial class ClipFaults
         {
             if (foot.Stands.Where(s => s.Slide > slide).ToArray() is { Length: > 0 } slides && slides.MaxBy(s => s.Slide) is { } worst)
                 found.Add(new ClipFault("slide", FormattableString.Invariant($"{Of(foot)} slides {worst.Slide * 100f:0.#} cm while it stands{(slides.Length > 1 ? $", in {slides.Length} stands" : "")}"), worst.From, worst.To, foot.Name, worst.Slide / slide));
+            if (motion.Uneven) continue;
             foreach (var (from, to) in Runs(motion.Count, f => foot.Low[f] < -sink).OrderBy(r => Enumerable.Range(r.From, r.To - r.From + 1).Min(f => foot.Low[f])).Take(1))
             {
                 var deep = -Enumerable.Range(from, to - from + 1).Min(f => foot.Low[f]);
@@ -171,6 +174,46 @@ public static partial class ClipFaults
     }
 
     private static float Between(Quaternion a, Quaternion b) => 2f * MathF.Acos(MathF.Min(MathF.Abs(Quaternion.Dot(a, b)), 1f)) * (180f / MathF.PI);
+
+    // ---- how he goes in a take ----
+
+    private const int Around = 3;       // frames before and after one that say how fast he goes
+
+    private static float[] Ways(Motion motion) => [.. Enumerable.Range(0, motion.Count - 1).Select(f => Motion.Flat(motion.At[f + 1][motion.Hips] - motion.At[f][motion.Hips]).Length())];
+
+    private static float Pace(float[] ways, int frame)
+    {
+        var (from, to) = (Math.Max(frame - Around, 0), Math.Min(frame + Around, ways.Length - 1));
+        return ways.AsSpan(from, to - from + 1).ToArray().Average();
+    }
+
+    // The game's clock and what it is drawn at don't agree: a start, a stop and a blow go one way, this to and fro.
+    private static void Jerks(Motion motion, List<ClipFault> found)
+    {
+        if (!motion.Taken || motion.Count < 2 * Around + 2) return;
+        var ways = Ways(motion);
+        var off = Enumerable.Range(0, ways.Length).Select(f => Pace(ways, f) is var pace && pace > 0.5f * motion.Height * motion.Step && MathF.Abs(ways[f] - pace) > 0.4f * pace ? MathF.Sign(ways[f] - pace) : 0).ToArray();
+        bool Jerky(int f)
+        {
+            var near = off[Math.Max(f - Around, 0)..Math.Min(f + Around + 1, off.Length)];
+            return near.Contains(1) && near.Contains(-1) && near.Count(o => o != 0) >= 3;
+        }
+        foreach (var (from, to) in Runs(ways.Length, Jerky).Where(r => (r.To - r.From) * motion.Step >= 0.2f).OrderByDescending(r => r.To - r.From).Take(1))
+        {
+            var its = ways[from..(to + 1)];
+            found.Add(new ClipFault("jerk", FormattableString.Invariant($"he goes over the ground in jerks, {its.Min() * 100f:0} to {its.Max() * 100f:0} cm a frame at {its.Average() / motion.Step:0.#} m/s"), from * motion.Step, (to + 1) * motion.Step, "", 1.5f + its.Max() / its.Average()));
+        }
+    }
+
+    // The longest he goes in a take with no foot on the ground long enough to be measured; null: a third of a second at most.
+    public static (float From, float To)? Unstood(Motion motion)
+    {
+        if (!motion.Taken || motion.Feet.Length == 0 || motion.Count < 2) return null;
+        var ways = Ways(motion);
+        bool Goes(int f) => Pace(ways, f) > 0.5f * motion.Height * motion.Step && !motion.Feet.Any(o => o.Stands.Exists(s => s.From <= f * motion.Step && s.To >= f * motion.Step));
+        var run = Runs(ways.Length, Goes).OrderByDescending(r => r.To - r.From).FirstOrDefault();
+        return (run.To - run.From) * motion.Step > 0.34f ? (run.From * motion.Step, (run.To + 1) * motion.Step) : null;
+    }
 
     // ---- hinges ----
 

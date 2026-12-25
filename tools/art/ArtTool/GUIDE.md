@@ -42,6 +42,9 @@ editor at any time: nothing of theirs is lost.
   kind (`beside=lion:run` names others): stoop, stance, arms, chest, stride. Only what is new `since=HEAD`. `picture=true` shows the worst
   where it is seen. A hand that goes in by less than half isn't told: look for it. What it could not know stands there as *not known*: look at that yourself. Of more than 16 at once no limb is looked at
   for being in another, unless `through=true`
+- does he move well in the game itself, where he turns, blends and has the game's speed: `check zebra:moment:chase`, `look zebra
+  clip=moment:chase`, `compare zebra clip=moment:chase` (with the film of the build before). The game films the moment, and how he was drawn
+  in it is a clip like any other. No such moment yet: the game has to name it, `docs/Vfx3D.md`, "Takes"
 - does its rig hold in motion: `rig zebra`: every clip measured, the worst poses looked at: pinched joints, wrung skin, faces that stretch too
   far or unlike those round them, the largest first, with what is wrong in the weights and the step to try; what the approved ones do as
   well is no fault. Only your own doing `since=HEAD`, only one clip `clip=run`, one bone's weights in colours `view=weights bone=LeftArm`
@@ -154,7 +157,7 @@ where it slides; what stands also stays on the lines of the floor. The numbers a
 No number is wrong by itself. Say first how he holds himself, back, chest, head, arms, legs, from the front row and from the side row,
 without a verdict: "back rounded, head pushed ahead". Then put it beside the user's words and the neighbour. Whether that is a menace or
 an old man is a matter of taste: asked for a verdict at once, one finds a reason why it fits. A clip can be clean here and slide in the
-game: blends, turning and speed are not in it. `check` can't say whether it is good, only that nothing is broken and what is unlike.
+game: blends, turning and speed are not in it, but in a take of it (`zebra:moment:chase`). `check` can't say whether it is good, only that nothing is broken and what is unlike.
 
 ## Before you show it to the user
 
