@@ -368,7 +368,7 @@ writes it and lists a new one in the mesh, `undo=1` takes a call back.
   or `palm down` then says from which side: up is from below. How the thing itself lies is up to the hand that holds it, it runs across the palm out at the thumb: `palm down,
   fingers ahead` has it across in front of him, `palm left, fingers ahead` (the right hand) upright. A few degrees off: `fingers ahead 25 right`. Then lay the other
 - a hand goes straight to its place. Where the thing itself, a head or a hat is in that way, give it a moment beside it first: `at 0.35s | hand_l to chest 0.2 0.1 0.24, palm down | at 0.7s | hand_l on staff`.
-  `check` does not look whether a hand goes through what the other one holds: look at the frames on the way (`shots=`)
+  `check` says when a hand or its forearm goes through what the other one holds; fingers it does not look at: see the frames on the way (`shots=`)
 - `palm`, `fingers`, `elbow` belong to a hand, `knee` to a foot, each with a direction: left right up down ahead back, out and in for what there are two of; two of them
   are half way between; `down 40 ahead`: from down 40 degrees towards ahead. `open` is his hand as at rest, `fist 0.15` nearly flat, `fist`, `grip`, `point`, `thumb`.
   `hands`, `feet`, `arms`, `elbows`: both, the first number outward

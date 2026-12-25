@@ -1,5 +1,6 @@
 using System.Numerics;
 using MeshConvert.AutoRig;
+using MeshConvert.Hands;
 using MeshConvert.Rig;
 using Xunit;
 
@@ -8,7 +9,8 @@ namespace MeshConvert.Tests;
 // What goes through what (Score/ThroughScan.cs, Score/Held.cs) on the generated biped: a clip that holds
 // still finds nothing; an arm swung into the chest is the body through the body, the clip's; a
 // thigh kicked up through a worn tunic is skin through cloth; a stick held in the hand and
-// reaching under the feet is a prop under the floor, and not while the game has it thrown.
+// reaching under the feet is a prop under the floor, and not while the game has it thrown. And the other hand
+// through that stick (Score/HandThrough.cs).
 public class ThroughScanTests(ScoreFixture figure, TunicFixture tunic) : IClassFixture<ScoreFixture>, IClassFixture<TunicFixture>
 {
     private static ThroughReport Scan(string mesh, string? only = null) => ThroughScan.Run(ThroughScan.Scene.Load(mesh), only, 1);
@@ -124,5 +126,37 @@ public class ThroughScanTests(ScoreFixture figure, TunicFixture tunic) : IClassF
         Assert.Equal(away, Held.Away([("lock", 13), ("release", 18)], frame));
         Assert.Equal(frame < 7, Held.Away([("grab", 7)], frame));
         Assert.False(Held.Away([("hit", 10)], frame));
+    }
+
+    // The right hand beside the stick in the left one, `along` its own way from the wrist (metres), the stick going from
+    // `from` to `to` on its palm's side (under 0 it is behind the hand) in four frames.
+    [Theory]
+    [InlineData(0.05f, 0.15f, 0.034f, false, false)]        // it comes into the palm and lies there
+    [InlineData(0.05f, -0.15f, 0.15f, true, false)]         // through the hand from behind
+    [InlineData(0.05f, 0.15f, -0.15f, true, false)]         // ... and out behind it
+    [InlineData(0.05f, -0.15f, -0.06f, false, false)]       // beside its back
+    [InlineData(-0.12f, 0.15f, -0.15f, false, true)]        // through the forearm
+    public void AHandGoesThroughWhatTheOtherHoldsAndAGripDoesNot(float along, float from, float to, bool hand, bool arm)
+    {
+        var scene = ThroughScan.Scene.Load(WithStick(FormattableString.Invariant($"hand_through_{along}_{from}_{to}"), released: false));
+        var rig = scene.Rig;
+        var other = HandRig.Find(rig.Bones).Hands.Single(h => h.Side == "right");
+        var stick = rig.Bones[scene.Props.Single().Joint].Model.Translation - 0.7f * Vector3.UnitY;
+        Vector3 Out(Vector3 v) => new(Vector3.Dot(v, other.Along), Vector3.Dot(v, other.Radial), Vector3.Dot(v, other.Volar));
+        var frames = Enumerable.Range(0, 5).Select(f =>
+        {
+            var world = rig.Bones.Select(b => b.Model).ToArray();
+            var wrist = stick - new Vector3(along, 0, from + (to - from) * f / 4);
+            Vector3 x = Out(Vector3.UnitX), y = Out(Vector3.UnitY), z = Out(Vector3.UnitZ);
+            world[other.Bone] = new Matrix4x4(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, wrist.X, wrist.Y, wrist.Z, 1);
+            world[rig.Bones[other.Bone].ParentIndex] = Matrix4x4.CreateTranslation(wrist - 0.25f * Vector3.UnitX);
+            return world;
+        }).ToArray();
+        var found = HandThrough.Of(scene, new ClipPlayback { Rig = rig, World = frames }, "hold");
+        Assert.All(found, x => Assert.Equal(("right", "stick"), (x.Side, x.Prop)));
+        Assert.Equal(hand, found.Exists(x => !x.Arm));
+        Assert.Equal(arm, found.Exists(x => x.Arm));
+        // Between the frames as well: it is through the middle at the second one.
+        if (hand || arm) Assert.InRange(found[0].From, 1.01f, 2f);
     }
 }

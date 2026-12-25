@@ -215,7 +215,7 @@ none of this is named in the answer.
 - `ClipWeight.cs` the step `weight`; `BodyMiddle.cs` where the body's middle is, what each part weighs and where that sits (`[weight]`, `[mass]` above).
 - `ClipFaults.cs` what is broken in a clip (feet, seam, pops, shakes (`ClipFaults.Shake.cs`), limbs wrung thin (`ClipFaults.Thin.cs`), jerks, joints bent backward) and the numbers it is held to the approved ones by;
   `ClipFaults.Dull.cs` what makes it lifeless, as advice, with the numbers of recorded people it was measured against;
-  `ClipThrough.cs` a limb in another, by MeshConvert's scan; `ClipVerdict.cs` which clips are its kind, and the answer of `check zebra:run`.
+  `ClipThrough.cs` a limb in another, by MeshConvert's scan, and the other hand through what a hand holds; `ClipVerdict.cs` which clips are its kind, and the answer of `check zebra:run`.
 - `Rig.cs` the call `rig`: where a rig breaks in motion, beside the approved ones. `Strain.cs` what a pose does to each triangle, against rest
   and against those round it; `Rings.cs` how thin a limb gets at its joints, for `rig` and `check`; `Breaks.cs` which poses are looked at, and what one sees of it; `Blame.cs` why, from the weights;
   `Weights.cs` weights as colours, and an edit of them before and after in a pose.

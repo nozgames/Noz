@@ -3,7 +3,8 @@
 //
 //  A limb inside another, a hand in the clothes, what he holds through his leg: MeshConvert's scan
 //  (ThroughScan) over clips as they play on a mesh, listed by it or not. Only what one sees of it is a fault;
-//  skin that folds at a joint is none.
+//  skin that folds at a joint is none. And the other hand through what a hand holds (HandThrough): the forearm is
+//  a fault, the hand advice, since one that comes to grip a staff may do so for a moment and look well.
 //
 
 using MeshConvert;
@@ -39,9 +40,30 @@ public static class ClipThrough
                 var time = (float)(int.Parse(patch.Where[(colon + 1)..]) / clips[clip].Fps);
                 found[motions[clip]].Add(new ClipFault("through", Words(patch), time, time, $"{patch.Part} {patch.Other}", Much(patch)));
             }
+            for (var i = 0; i < clips.Count; i++) found[motions[i]].AddRange(Hands(scene, clips[i], motions[i].Take.Reference.Name));
             return found;
         }
         catch (Exception e) when (e is ArgumentException or InvalidDataException or KdlException or IOException) { throw new ArtException(e.Message); }
+    }
+
+    private static IEnumerable<ClipFault> Hands(ThroughScan.Scene scene, ScoreClip clip, string name)
+    {
+        foreach (var its in HandThrough.Of(scene, clip.Play, name).GroupBy(x => (x.Side, x.Arm, x.Prop)))
+        {
+            // In and out again within three frames is once.
+            var (from, to) = (-1f, -1f);
+            foreach (var x in its.Append(new HandThrough("", false, "", float.MaxValue, 0f)))
+            {
+                if (from >= 0f && x.From > to + 3f)
+                {
+                    yield return new ClipFault("through", $"the {its.Key.Side} {(its.Key.Arm ? "forearm" : "hand")} goes through the {its.Key.Prop} the other hand holds", (float)(from / clip.Fps), (float)(to / clip.Fps),
+                        $"{its.Key.Side} {its.Key.Prop}", Advice: !its.Key.Arm);
+                    from = -1f;
+                }
+                if (from < 0f) from = x.From;
+                to = x.To;
+            }
+        }
     }
 
     private static ClipFile FileOf(MeshClipRef clip) => clip.Base is { } under ? new ClipFile(under.Path, clip.Path) : clip.Path;

@@ -321,4 +321,17 @@ public sealed class PoseTests : IDisposable
         var far = Clip("doll:sway", "pose at 0.3s | hand_r to Head 0 0.8 0");
         Assert.True(far.Contains("cm short of its place", StringComparison.Ordinal) && far.Contains("the arm is 50 cm long", StringComparison.Ordinal), far);
     }
+
+    // One hand on the staff the other holds is a grip; the arm straight across it is through it.
+    [Fact]
+    public void An_arm_through_the_staff_the_other_hand_holds_is_told_by_check_and_a_hand_on_it_is_not()
+    {
+        string Across(string steps)
+        {
+            Clip("doll:swing", steps);
+            return _game.Call("check", "doll:swing", "through=true").Text;
+        }
+        Assert.DoesNotContain("the other hand holds", Across("pose at 0 | hand_l on staff 0.2 up"));
+        Assert.Contains("the left forearm goes through the staff the other hand holds, frames ", Across("pose at 0 | hand_l to hand_r 0.2 0.15 0 | at 0.5s | hand_l to hand_r -0.2 0.15 0 | at 1s | hand_l to hand_r 0.2 0.15 0"));
+    }
 }
