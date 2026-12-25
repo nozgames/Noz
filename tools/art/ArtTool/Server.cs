@@ -2,7 +2,8 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 //  The running program: calls come in over a named pipe and are done one after the other on the
-//  thread that has the engine.
+//  thread that has the engine. It runs from a copy (Away) and leaves no file of the game open between
+//  calls, so that the game's folder can be removed while it runs; then it ends.
 //
 
 using System.Collections.Concurrent;
@@ -18,8 +19,10 @@ public static class Server
 
     private sealed record Job(JsonNode Request, TaskCompletionSource<JsonObject> Done);
 
-    public static int Run(string root)
+    // home: where its build lies.
+    public static int Run(string root, string home)
     {
+        Away.Home = home;
         var work = Directory.CreateDirectory(Path.Combine(root, ".noz", "art")).FullName;
         var why = Path.Combine(work, "start.txt");
         NamedPipeServerStream first;
@@ -28,13 +31,14 @@ public static class Server
 
         try
         {
-            Directory.SetCurrentDirectory(root);
+            MeshConvert.Project.Fixed = MeshConvert.Project.Load(root);      // which it would look for from the working folder
             Log.ConsoleOutput = false;
             Log.Path = Path.Combine(work, "log.txt");
             var jobs = new BlockingCollection<Job>();
             _ = Task.Run(() => Listen(root, first, jobs));
             using var studio = new Studio(new Game(root));
             Work(studio, jobs);
+            if (Game.FindRoot(root) != root) Log.Path = null;
             return 0;
         }
         catch (Exception e)
@@ -47,11 +51,21 @@ public static class Server
 
     private static void Work(Studio studio, BlockingCollection<Job> jobs)
     {
-        var last = DateTime.UtcNow;
+        var (last, looked) = (DateTime.UtcNow, DateTime.UtcNow);
+        var build = Path.Combine(Away.Home, "art.dll");
+        var built = File.GetLastWriteTimeUtc(build);
         while (DateTime.UtcNow - last < Idle)
         {
             // The hidden window takes its messages meanwhile: one that doesn't holds up whoever tells every window something.
-            if (!jobs.TryTake(out var job, 100)) { studio.Idle(); continue; }
+            if (!jobs.TryTake(out var job, 100))
+            {
+                studio.Idle();
+                if (DateTime.UtcNow - looked < TimeSpan.FromSeconds(1)) continue;
+                looked = DateTime.UtcNow;
+                // Its game is gone, or its build is, or is another one: nobody can call it any more.
+                if (Game.FindRoot(studio.Game.Root) != studio.Game.Root || File.GetLastWriteTimeUtc(build) != built) return;
+                continue;
+            }
             last = DateTime.UtcNow;
             var call = (string)job.Request["call"]!;
             if (call == "stop") { job.Done.SetResult(Front.Write(new Answer())); Thread.Sleep(50); return; }

@@ -55,10 +55,10 @@ public sealed class Game
         return null;
     }
 
-    // The assets of the engine this program was built from: up from its own folder.
+    // The assets of the engine this program was built from: up from its folder (Away.Home).
     private static IEnumerable<string> EngineSources()
     {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
+        for (var dir = new DirectoryInfo(Away.Home); dir != null; dir = dir.Parent)
             foreach (var engine in new[] { dir.FullName, Path.Combine(dir.FullName, "src", "noz") })
                 if (Directory.Exists(Path.Combine(engine, "assets", "graphics3d")))
                     return [Path.Combine(engine, "assets", "engine"), Path.Combine(engine, "assets", "graphics3d")];

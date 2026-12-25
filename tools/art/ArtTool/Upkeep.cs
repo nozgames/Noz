@@ -92,7 +92,7 @@ public static class Upkeep
         }
     }
 
-    private static void Delete(string folder)
+    public static void Delete(string folder)
     {
         // The exe first: while it runs it can't go, and then nothing else of the folder does either.
         try

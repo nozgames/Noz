@@ -2,9 +2,10 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 //  The program's four faces: `art <call> ...` (asks the running one, starting it when there is
-//  none), `art serve` (the running one), `art mcp` (the same calls for an MCP client) and
+//  none), `art serve` (the running one, from a copy: Away), `art mcp` (the same calls for an MCP client) and
 //  `art stop`. One runs for each game folder and each build of the tool, so worktrees and a newer
-//  build never share one; it ends by itself after half an hour without a call.
+//  build never share one; it ends by itself after half an hour without a call, and when its game's
+//  folder is gone.
 //
 
 using System.Diagnostics;
@@ -28,12 +29,12 @@ public static class Front
             if (args is not ["stop" or "serve" or "import-now", ..] && Upkeep.Newer(args) is { } code) return code;
             var from = Directory.GetCurrentDirectory();
             var command = args.Length > 0 ? args[0] : "help";
+            if (args is ["serve", var game, var home]) return Server.Run(game, home);
             if (command == "guide") { Console.WriteLine(Calls.Guide); return 0; }
             if (command is "help" or "--help" or "-h" or "/?") { Console.WriteLine(Help(args.Length > 1 ? args[1] : null)); return 0; }
             var root = Game.FindRoot(from) ?? throw new ArtException("no game here: neither art.cfg nor editor.cfg in this folder or above it");
             switch (command)
             {
-                case "serve": return Server.Run(root);
                 case "import-now": return Edit.ImportNow(root);
                 case "mcp": return Mcp.Run(root, from);
                 case "stop": Console.WriteLine(Ask(root, Request("stop", [], from), start: false) == null ? "it was not running" : "stopped"); return 0;
@@ -65,7 +66,7 @@ public static class Front
     // ---- the pipe: a line of JSON there, a line back ----
 
     public static string PipeName(string root) =>
-        "noz-art-" + Convert.ToHexString(SHA256.HashData(Utf8.GetBytes($"{Path.GetFullPath(root).ToUpperInvariant()}|{AppContext.BaseDirectory.ToUpperInvariant()}|{typeof(Front).Module.ModuleVersionId}")))[..24];
+        "noz-art-" + Convert.ToHexString(SHA256.HashData(Utf8.GetBytes($"{Path.GetFullPath(root).ToUpperInvariant()}|{Away.Home.ToUpperInvariant()}|{typeof(Front).Module.ModuleVersionId}")))[..24];
 
     public static JsonObject Request(string call, JsonObject values, string from) => new() { ["call"] = call, ["args"] = values, ["from"] = from };
 
@@ -105,7 +106,8 @@ public static class Front
             if (started == null)
             {
                 // Through the shell, so that it holds on to none of the caller's own handles.
-                started = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "serve") { WorkingDirectory = root, UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden, CreateNoWindow = true });
+                var program = Away.Program();
+                started = Process.Start(new ProcessStartInfo(program, ["serve", root, Away.Home]) { WorkingDirectory = Path.GetDirectoryName(program)!, UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden, CreateNoWindow = true });
             }
             else if (started.HasExited)
             {
