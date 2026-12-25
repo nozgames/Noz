@@ -162,6 +162,7 @@ public sealed class Shot
     public bool[]? Marked;                              // faces drawn in the mark's colour
     public float Zoom = 1f;                             // closer without coming nearer: what is before a place stays there
     public string? Light;                               // another than the call's: `light=` of one shot
+    public float? Sun;                                  // the side of its front the sun is on, degrees as a view's
     public bool Clay;                                   // no colours: the form and its shading alone
     public Vector3[] Points = [];                       // what else has to be between the near and the far plane
     public Path3D[] Paths = [];
@@ -297,7 +298,7 @@ public sealed class Photographer(Host host, Game game)
     private Task<byte[]> Draw(Shot shot, Place place)
     {
         var (near, projection, from) = Through(shot);
-        var stand = place.Stand(shot.Front);
+        var stand = place.Stand(shot.Front, shot.Sun ?? Place.Usual);
         Matrix4x4.Invert(stand, out var back);
         var view = back * near;
         var eye = Vector3.Transform(from, stand);
@@ -358,6 +359,11 @@ public sealed class Photographer(Host host, Game game)
         // The sun over the camera's left shoulder (35 degrees aside, 40 up), whatever the view.
         const float Aside = 35f * MathF.PI / 180f, High = 40f * MathF.PI / 180f;
         light.SunDirection = -Vector3.Normalize(toEye * MathF.Cos(High) * MathF.Cos(Aside) - right * MathF.Cos(High) * MathF.Sin(Aside) + Vector3.UnitY * MathF.Sin(High));
+        if (shot.Sun is { } side)
+        {
+            var (sin, cos) = MathF.SinCos((side + shot.Front) * (MathF.PI / 180f));
+            light.SunDirection = -new Vector3(sin * MathF.Cos(High), MathF.Sin(High), cos * MathF.Cos(High));
+        }
         Environment3D.Build(light, view, projection, eye, 0f, out var constants);
         constants.Clusters.W = 0f;                      // no lamps, no shadow map: the thing alone
         constants.Ssao.X = 0f;

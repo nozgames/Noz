@@ -64,25 +64,26 @@ public class ShaderDocument : Document, IBackgroundImportDocument
         if (PremultipliedAlpha) meta.SetBool("shader", "premultiplied", true);
     }
 
-    public override DateTime SourceWriteTimeUtc =>
-        Latest(Msl.SourcePath(Path), Latest(Path, DateTime.MinValue, new HashSet<string>(StringComparer.OrdinalIgnoreCase)),
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+    public override DateTime SourceWriteTimeUtc => SourceFiles(Path).Select(File.GetLastWriteTimeUtc).DefaultIfEmpty(DateTime.MinValue).Max();
 
-    // The newest write time of an HLSL (or Metal) file and everything it includes.
-    private static DateTime Latest(string path, DateTime latest, HashSet<string> seen)
+    // All a shader is made of: its .hlsl and .metal and everything they include, as far as it is there.
+    public static IReadOnlyCollection<string> SourceFiles(string path)
+    {
+        var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        Collect(path, files);
+        Collect(Msl.SourcePath(path), files);
+        return files;
+    }
+
+    private static void Collect(string path, HashSet<string> files)
     {
         var full = System.IO.Path.GetFullPath(path);
-        if (!seen.Add(full) || !File.Exists(full))
-            return latest;
-
-        var time = File.GetLastWriteTimeUtc(full);
-        if (time > latest)
-            latest = time;
+        if (!File.Exists(full) || !files.Add(full))
+            return;
 
         var dir = System.IO.Path.GetDirectoryName(full)!;
         foreach (Match match in Regex.Matches(File.ReadAllText(full), @"^\s*#\s*include\s+""([^""]+)""", RegexOptions.Multiline))
-            latest = Latest(System.IO.Path.Combine(dir, match.Groups[1].Value), latest, seen);
-        return latest;
+            Collect(System.IO.Path.Combine(dir, match.Groups[1].Value), files);
     }
 
     // An asset with no DXIL (imported where DXC isn't, a Mac) is exported again where it is.

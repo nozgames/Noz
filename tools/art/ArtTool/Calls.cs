@@ -28,6 +28,7 @@ public static class Calls
         {
             var call = Find(name);
             Args.Check(call, values);
+            studio.Fresh();
             var args = new Args(values, from);
             var answer = call.Run(studio, args);
             foreach (var hint in Outside(studio, call, args)) answer.Text = $"{answer.Text.TrimEnd()}\n{hint}";

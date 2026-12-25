@@ -35,7 +35,8 @@ public sealed class Host : IApplication, IDisposable
         Places = new Places(game);
         game.Use();
         Graphics3DModule.RegisterAssetTypes();
-        Parallel.ForEach(Shaders, new ParallelOptions { MaxDegreeOfParallelism = 4 }, BuildShader);
+        _made = Marks(game);
+        Together.Of(Shaders.Length, i => { BuildShader(Shaders[i]); return true; });
         Graphics.PaceOccluded = false;                  // nobody sees the window: a frame need not wait for a display
         Application.Init(new ApplicationConfig
         {
@@ -156,6 +157,18 @@ public sealed class Host : IApplication, IDisposable
 
     // ---- the game's shaders and palettes ----
 
+    private readonly string _made;                      // what the shaders were made from
+
+    // Whether they would be the same made now. Another program may have written them, an import or an editor.
+    public bool IsCurrent => _made == Marks(_game);
+
+    private static string Marks(Game game)
+    {
+        var all = game.ByName(ShaderDocument.Extension);
+        return string.Join('\n', Shaders.Select(name => !all.TryGetValue(name, out var source) ? name
+            : string.Join(' ', ShaderDocument.SourceFiles(source).Append(source + ".meta").Select(f => $"{f}|{MeshConvert.FileMark.Of(f)}"))));
+    }
+
     private Shader Shader(string name) =>
         Asset.Load(AssetType.Shader, name, useRegistry: false, libraryPath: _game.Work) as Shader ?? throw new ArtException($"the shader `{name}` does not load");
 
@@ -164,12 +177,13 @@ public sealed class Host : IApplication, IDisposable
         var source = _game.Source(name, ShaderDocument.Extension) ?? throw new ArtException($"no shader `{name}` in {string.Join(", ", _game.Sources)}");
         var output = Path.Combine(_game.Work, "shader", name);
         var document = new ShaderDocument { Path = source, Name = name };
-        var time = document.SourceWriteTimeUtc;
-        var stamp = output + ".source";                 // which file, how new: another branch's shader may be older
-        var wanted = FormattableString.Invariant($"{source}|{time.Ticks}|{typeof(ShaderDocument).Module.ModuleVersionId}");
+        var stamp = output + ".source";                 // which files, and what is in them: another branch's shader may be older
+        var wanted = string.Join('\n', ShaderDocument.SourceFiles(source).Append(source + ".meta").Select(f => $"{f}|{MeshConvert.FileMark.Of(f)}").Append($"{typeof(ShaderDocument).Module.ModuleVersionId}"));
         if (File.Exists(output) && File.Exists(stamp) && File.ReadAllText(stamp) == wanted) return;
         Directory.CreateDirectory(Path.GetDirectoryName(output)!);
-        document.Export(output, Meta(source));
+        File.Delete(stamp);
+        try { document.Export(output, Meta(source)); }
+        catch (InvalidOperationException e) { throw new ArtException($"the shader {_game.Short(source)}: {e.Message}"); }
         File.WriteAllText(stamp, wanted);
     }
 

@@ -16,6 +16,7 @@ public static class Look
             new("mesh", ParamKind.List, "one or more meshes, or one or more effects (.vfx3d), by name or file, or moments of the game (moment:goal, moment:hit_*, moment:goal@before the film of the build before); name@HEAD~3 is it as git has it there", Main: true),
             .. Stage.Params,
             Ask.Param,
+            Suns.Param,
             .. Setting.Params,
             Cinema.Build,
             new("neighbour", ParamKind.Text, "an approved one of its kind to see it beside, in the picture and in the numbers: with `clip` a clip, named as there; of an effect another effect"),
@@ -107,11 +108,12 @@ public static class Look
             numbers = new Numbers(models[0], wanted, chosen);
             models = [models[0].InNumbers(numbers)];
         }
-        if (Ask.Of(args) is { Length: > 0 } asks)
+        if (Suns.Of(args, Ask.Of(args), models.Select(FaceOf).Distinct().ToArray() is [{ } head] ? head : "") is { Length: > 0 } asks)
         {
             if (args.Has("neighbour")) throw new ArtException("beside `shots` a neighbour is another mesh of the call, its clip as `lion:run:4`");
             var rows = models.Select((m, i) => Ask.Row.Of(studio, m, several ? names[i] : "", args, null, Marks(m))).ToArray();
             var told = new Answer { Text = Told() };
+            if (args.Has(Suns.Param.Name)) told.Text += "\n" + Suns.Words + (studio.Game.LevelOf(args.Text("light")) == null ? "; NO SHADOWS: no level is named to stand in (light=, or art.cfg [look] level)" : "");
             studio.Sheet(told, Ask.Rows(asks, rows, several, args, Stage.HeightOf(args, 620), studio.Game.Art.GetFloat("look", "fov", 60f)), string.Join("_", each.Take(3).Select(m => m.Name)) + "_shots", args);
             return told;
         }
@@ -248,11 +250,13 @@ public static class Look
     }
 
     // A character's face: the prop of that name, else what goes with its head.
-    private static Choice? Face(Model model)
+    private static Choice? Face(Model model) => FaceOf(model) is { } name ? new Choice(model.Whole, name) : null;
+
+    private static string? FaceOf(Model model)
     {
         if (!model.Rigged) return null;
         foreach (var name in new[] { "prop:face", "bone:Head" })
-            try { return new Choice(model.Whole, name); }
+            try { _ = new Choice(model.Whole, name); return name; }
             catch (ArtException) { }
         return null;
     }

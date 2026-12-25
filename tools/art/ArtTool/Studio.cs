@@ -39,6 +39,27 @@ public sealed class Studio(Game game) : IDisposable
     public Player Player { get; } = new();
     public Cinema Cinema { get; } = new(game);
 
+    // Before each call: what the engine and the importers were started with, and has changed since (the shaders, which it
+    // is started anew for, editor.cfg). The rest is looked at where it is used.
+    public void Fresh()
+    {
+        if (Game.Fresh())
+        {
+            lock (_models) _models.Clear();
+            Game.Use();
+        }
+        if (OnThread) Current();
+    }
+
+    private void Current()
+    {
+        if (_host == null || _host.IsCurrent) return;
+        Log.Info("The shaders have changed: the engine starts anew.");
+        var old = _host;
+        _host = null;
+        old.Dispose();
+    }
+
     // Between calls.
     public void Idle() => _host?.Idle();
 
@@ -57,7 +78,7 @@ public sealed class Studio(Game game) : IDisposable
         var done = new TaskCompletionSource();
         Post!(() =>
         {
-            try { work(); done.SetResult(); }
+            try { Current(); work(); done.SetResult(); }
             catch (Exception e) { done.SetException(e); }
         });
         done.Task.GetAwaiter().GetResult();

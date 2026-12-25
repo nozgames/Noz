@@ -56,6 +56,41 @@ public sealed class HostTests : IDisposable
         Assert.Equal(few, Held());
     }
 
+    // A shader and editor.cfg that change while it runs, by an import or by hand, are the next picture's.
+    [PictureFact]
+    public void What_changes_while_it_runs_is_in_the_next_picture()
+    {
+        var its = Path.Combine(TestGame.Engine, "assets", "graphics3d", "shader");
+        var text = System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(Path.Combine(its, "lit3d_textured.hlsl")), "(#include \")", "$1" + its.Replace('\\', '/') + "/");
+        (byte R, byte G, byte B) Middle()
+        {
+            using var image = _game.Picture("look", ["box", "view=front", "size=100"]);
+            var p = image[image.Width / 2, image.Height * 3 / 5];
+            return (p.R, p.G, p.B);
+        }
+        var before = Middle();
+        Assert.True(before.R > before.B * 2);
+        const string Ends = "return float4(rgb, 1.0);";
+        Assert.Contains(Ends, text);
+        _game.Write("assets/shader/lit3d_textured.hlsl", text.Replace(Ends, "return float4(rgb.bgr, 1.0);"));
+        File.Copy(Path.Combine(its, "lit3d_textured.hlsl.meta"), Path.Combine(_game.Root, "assets", "shader", "lit3d_textured.hlsl.meta"));
+        var after = Middle();
+        Assert.True(after.B > after.R * 2, $"{before} then {after}");
+
+        // One that does not compile is named, and the next one that does is taken.
+        _game.Write("assets/shader/lit3d_textured.hlsl", text + "nonsense\n");
+        var wrong = _game.Call("look", "box", "view=front");
+        Assert.True(wrong.Failed);
+        Assert.Contains("the shader assets/shader/lit3d_textured.hlsl: ", wrong.Text);
+        _game.Write("assets/shader/lit3d_textured.hlsl", text);
+        Assert.Equal(before, Middle());
+
+        _game.Write("more/crate.mesh", TestGame.Box());
+        Assert.True(_game.Call("look", "crate").Failed);
+        _game.Write("editor.cfg", File.ReadAllText(Path.Combine(_game.Root, "editor.cfg")) + "more\n");
+        Call("look", "crate", "view=front");
+    }
+
     // Each picture in four frames, every plane in a colour of its own: one mesh for them all.
     [PictureFact]
     public void Many_planes_in_many_pictures_have_room()

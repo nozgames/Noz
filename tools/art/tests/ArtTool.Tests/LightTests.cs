@@ -71,6 +71,27 @@ public sealed class LightTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("no marker `nowhere`", game.Call("look", "box", "light=yard@nowhere").Text);
     }
 
+    // The sun goes round it, the camera stays: from ahead the front is bright, from behind it is not.
+    [PictureFact]
+    public void The_sun_from_all_sides_on_one_sheet()
+    {
+        Assert.Contains("NO SHADOWS", game.Call("look", "box", "suns=2").Text);
+        game.Write("assets/yard.level", Yard());
+        Assert.Contains("named by the side of the mesh the sun is on", game.Call("look", "box", "suns=2", "light=yard").Text);
+        using var image = game.Picture("look", ["box", "suns=2", "size=200", "light=yard"]);
+        float At(int x) => image[x, image.Height * 3 / 5].R;
+        Assert.True(At(image.Width / 4) > At(image.Width * 3 / 4) * 1.5f, $"{At(image.Width / 4)} and {At(image.Width * 3 / 4)}");
+
+        Args Of(params string[] words) => new(new System.Text.Json.Nodes.JsonObject([.. words.Select(w => w.Split('=', 2)).Select(w => KeyValuePair.Create(w[0], (System.Text.Json.Nodes.JsonNode?)w[1]))]), game.Root);
+        string[] Labels(string head, params string[] words) => [.. Suns.Of(Of(words), Ask.Of(Of(words)), head).Select(a => a.Label)];
+        Assert.Equal(["front bone:Head sun front", "front bone:Head sun left", "front bone:Head sun back", "front bone:Head sun right", "front sun front", "front sun left", "front sun back", "front sun right"], Labels("bone:Head", "suns=4"));
+        Assert.Equal(["left plane:a sun front", "left plane:a sun 120", "left plane:a sun 240"], Labels("bone:Head", "suns=3", "view=left", "close=plane:a"));
+        Assert.Equal(["run 4 right sun front", "back sun front"], Labels("bone:Head", "suns=1", "shots=run:4 right; back"));
+        Assert.Empty(Labels("bone:Head", "size=200"));
+        foreach (var (words, why) in new[] { (new[] { "suns=0" }, "how many sides"), (["suns=4", "light=plain"], "light=plain has none"), (["suns=4", "leaks=1"], "does not go with"), (["suns=4", "clip=run"], "clip=run:4") })
+            Assert.Contains(why, game.Call("look", ["box", .. words]).Text);
+    }
+
     // A floor with posts, a rail and a slope over it, to lie half in the wall's shadow and throw its own.
     internal static string Posts()
     {

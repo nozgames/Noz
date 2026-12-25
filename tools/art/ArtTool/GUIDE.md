@@ -440,6 +440,7 @@ motion: `shots="run:12 front34"`, `clip=run`, `each=face`. `check zebra` has the
 tried before it is told: copy it, then look again. `check since=HEAD` tells every island that became one or fell apart, however flat. A weld, a join or
 a bridge marks the new edge itself where planes meet that look different ways, and says so.
 
+`look zebra suns=8` is head and body with the sun from eight sides, with its shadows (any number; with `close=`, `view=`, `shots=`): a shadow that is wrong on a face shows only from some.
 A dark patch that `leaks=true` does not show is a shadow something throws, or paint: no edge helps. Magenta only in a clip is the weights: the corners of
 one plane go with different joints. An edge does not help there either; the fade belongs on the line between two planes, or the plane whole to one joint
 (`weights <faces> to=Bone`), and `rig` says whether it still bends well. At a joint a little of it is always there.

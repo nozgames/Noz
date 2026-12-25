@@ -23,8 +23,9 @@ public sealed class Place
     public required float Sun;                          // where it stands round the spot, degrees from +Z
 
     // From the thing's own place to where it stands. Its front, and so every view of it, is turned the
-    // same way in every picture: the sun 35 degrees to the left of who looks at the front.
-    public Matrix4x4 Stand(float front) => Matrix4x4.CreateRotationY((Sun + 35f - front) * (MathF.PI / 180f)) * Matrix4x4.CreateTranslation(At);
+    // same way in every picture: the sun 35 degrees to the left of who looks at the front, or from another side of it (Suns).
+    public const float Usual = -35f;
+    public Matrix4x4 Stand(float front, float from = Usual) => Matrix4x4.CreateRotationY((Sun - from - front) * (MathF.PI / 180f)) * Matrix4x4.CreateTranslation(At);
 }
 
 public sealed class Places(Game game) : IDisposable

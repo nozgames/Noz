@@ -19,7 +19,7 @@ connect again (`/mcp`).
 that is never shown, ended by `art stop`, by half an hour without a call and when its game's folder is gone. It runs from a copy of the
 build in the user's local app data (`Away.cs`) and keeps no file of the game open, so a worktree can be removed while it runs. A character of 20,000 faces then takes about 0.3 s a sheet, 1 to
 2 s when its file has changed. Calls that only read run side by side in it, three at a time on about six cores, and their pictures are drawn one after
-the other on the thread that has the engine (`Studio.Take`); every other call, and one with an effect or a film, runs alone (`Calls.Beside`). What it writes is in `<game>/.noz/art`: compiled shaders and palettes, `pictures/`, `log.txt`.
+the other on the thread that has the engine (`Studio.Take`); every other call, and one with an effect or a film, runs alone (`Calls.Beside`). Before a call it looks whether the shaders or `editor.cfg` have changed (`Studio.Fresh`): the engine is then started anew. What it writes is in `<game>/.noz/art`: compiled shaders and palettes, `pictures/`, `log.txt`.
 
 ## What a game says
 
@@ -252,6 +252,7 @@ none of this is named in the answer.
   sheet without a mesh, under a grid, in numbers. `Bend.cs` a bone turned. `Swap.cs` all that can stand in a prop's place: a character's faces. `SheetFaces.cs` each of them against its own drawing, `SheetNames.cs` the named corners.
 - `Cameras.cs` where the game sees its things from, and the state a mesh is in (`without`, `with`).
 - `Faults.cs` what is broken in a mesh, `Needs.cs` what the game needs and it lacks, `Approved.cs` what is unlike the approved ones, `Worn.cs` which body wears a head and covers where it is open.
+- `Suns.cs` the same picture with the sun from so many sides (`look suns=8`).
 - `Leaks.cs` whether each plane is one even tone, measured on the normals the import made and the pose turned; `LeakSight.cs` draws it (`look leaks=true`),
   `LeakRows.cs` says it (`check`), each with the step of `LeakMend.cs` that parts it; `IslandChange.cs` which islands became one or fell apart (`check since=`),
   `IslandKeep.cs` the same after a step that puts faces together; `EdgeLines.cs` edges by their vertices' numbers.

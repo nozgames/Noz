@@ -16,13 +16,13 @@ using System.Text.RegularExpressions;
 namespace NoZ.Art;
 
 // One of them. Clip: empty at rest. Close: a Choice's words, empty for the whole.
-public sealed partial record Ask(View View, string Clip, float Frame, string Close, string Light = "", float Far = 0f)
+public sealed partial record Ask(View View, string Clip, float Frame, string Close, string Light = "", float Far = 0f, float? Sun = null)
 {
     public static readonly Param Param = new("shots", ParamKind.Text, "pictures one by one on one sheet, `;` between them: each a view, `clip:frame`, or both, `12m` as small as the game shows it from there, its own `light=`, and last its own `close=`: `front; front34 close=Head; run:4 left; throw:14,18 left close=LeftHand; run:4 back close=near:0.2,1.4,0,0.1`; a take is a clip too, `moment:chase:30`, out of a film's folder `moment:chase@films/a:30`. The same words as in `view`, `clip` and `close`; several meshes, or before and after, stand under each other");
 
     private const int Most = 40;
 
-    public string Label => string.Join(' ', new[] { Clip.Length > 0 ? FormattableString.Invariant($"{Clip} {Frame:0.#}") : "", Far > 0f ? FormattableString.Invariant($"{Far:0.#}m") : "", View.Name, Close, Light }.Where(t => t.Length > 0));
+    public string Label => string.Join(' ', new[] { Clip.Length > 0 ? FormattableString.Invariant($"{Clip} {Frame:0.#}") : "", Far > 0f ? FormattableString.Invariant($"{Far:0.#}m") : "", View.Name, Close, Light, Sun is { } side ? Suns.Called(side) : "" }.Where(t => t.Length > 0));
 
     [GeneratedRegex(@"^(.+):(\d+(?:\.\d+)?(?:,\d+(?:\.\d+)?)*)(?:@([^@]+))?$")]
     private static partial Regex AtFrame();
@@ -128,7 +128,7 @@ public sealed partial record Ask(View View, string Clip, float Frame, string Clo
                 return new Cell($"{row.Name} {ask.Label}".Trim(), new Shot
                 {
                     Surfaces = moment.Surfaces, Points = moment.Points, From = from, Width = Math.Clamp((int)(high * from.AspectOf(lane.Points)), 64, 2048), Height = Math.Clamp((int)high, 8, 1400),
-                    Marked = lane.Marked, Clay = args.Flag("clay"), Front = lane.Yaw, Light = ask.Light.Length > 0 ? ask.Light : null,
+                    Marked = lane.Marked, Clay = args.Flag("clay"), Front = lane.Yaw, Light = ask.Light.Length > 0 ? ask.Light : null, Sun = ask.Sun,
                 }, above: true);
             })];
             // Side by side, as many as there is room for: they are small.
@@ -186,7 +186,7 @@ public sealed partial record Ask(View View, string Clip, float Frame, string Clo
             return new Cell($"{row.Name} {asks[i].Label}".Trim(), new Shot
             {
                 Surfaces = moment.Surfaces, Points = moment.Points, From = from[i][r], Width = Math.Clamp((int)(high * aspects[i]), 32, 2048), Height = high,
-                Marked = lane.Marked, Clay = args.Flag("clay"), Front = lane.Yaw, Light = asks[i].Light.Length > 0 ? asks[i].Light : null,
+                Marked = lane.Marked, Clay = args.Flag("clay"), Front = lane.Yaw, Light = asks[i].Light.Length > 0 ? asks[i].Light : null, Sun = asks[i].Sun,
             }, above: true);
         }).ToList()))];
     }

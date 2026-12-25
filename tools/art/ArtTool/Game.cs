@@ -19,8 +19,8 @@ public sealed class ArtException(string message) : Exception(message);
 public sealed class Game
 {
     public readonly string Root;
-    public readonly EditorConfig Config;
-    public readonly string[] Sources;                   // full paths, in the order a name is looked for
+    public EditorConfig Config { get; private set; } = null!;
+    public string[] Sources { get; private set; } = [];                   // full paths, in the order a name is looked for
     public string Work => Path.Combine(Root, ".noz", "art");
 
     private readonly Dictionary<string, (MeshPalette Palette, string Mark)> _palettes = new(StringComparer.Ordinal);
@@ -28,9 +28,25 @@ public sealed class Game
     public Game(string root)
     {
         Root = Path.GetFullPath(root);
-        Config = new EditorConfig(PropertySet.LoadFile(Path.Combine(Root, "editor.cfg")) ?? new PropertySet());
-        Sources = [.. Config.SourcePaths.Select(p => Path.GetFullPath(Path.Combine(Root, p))).Concat(EngineSources()).Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase)];
+        Fresh();
     }
+
+    // Reads editor.cfg again when it is another one. True: it was.
+    public bool Fresh()
+    {
+        var file = Path.Combine(Root, "editor.cfg");
+        var mark = MeshConvert.FileMark.Now(file);
+        lock (_palettes)
+        {
+            if (mark == _configMark) return false;
+            Config = new EditorConfig(PropertySet.LoadFile(file) ?? new PropertySet());
+            Sources = [.. Config.SourcePaths.Select(p => Path.GetFullPath(Path.Combine(Root, p))).Concat(EngineSources()).Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase)];
+            _configMark = mark;
+            return true;
+        }
+    }
+
+    private string _configMark = "";
 
     // art.cfg as it is now, empty without one: the program stays while it is being written.
     public PropertySet Art
