@@ -46,8 +46,8 @@ set "GAME_ROOT=%DRIVE_HERE%"
 ```
 
 Everything that differs between games is a property of [`Game`](NoZ.Drive/Game.cs), said there, with a default: the instances beside
-`host`, the buttons of `cmd`, `game_start`'s own options, what is drawn over the picture, the test suites, the docs check's exceptions.
-Code of the game's own is called in three places: `StartArgs`, `RefuseInput` and `NoteReplay`. The game's tools are its own list of
+`host`, the buttons of `cmd`, how `frame_rate` measures the game, `game_start`'s own options, what is drawn over the picture, the test suites, the docs check's exceptions.
+Code of the game's own is called in four places: `StartArgs`, `RefuseInput`, `NoteReplay` and `FrameRate`. The game's tools are its own list of
 `ToolDef`; `using static NoZ.Drive.Driver;` gives them what the shared ones use (`Ask`, `Schema`, `Str`, `Num`, `CaptureView`,
 `RunEditorSteps`, `Pictures`). Tests of them set `Driver.Game` in a `[ModuleInitializer]`.
 
@@ -115,5 +115,6 @@ editor draws at most 60 between two calls and as before during one.
 | `level_support` | `Driver.Editor.cs` | what stands on nothing |
 | `level_shots` | `Driver.Editor.cs` | where a shot stops in the air |
 | `level_clearance` | `Driver.Editor.cs` | room between surfaces |
+| `frame_rate` | `Driver.FrameRate.cs` | how fast a game draws and what a part of its picture costs, for a game that says how (`Game.FrameRate`: what is run every time, the parts by name) |
 | `test` | `Driver.Test.cs` | a suite to its end, failures with their place; one cut off tells what it had |
 | `docs` | `Driver.Docs.cs`, `Docs.cs` | the docs' links, citations, index and generated parts; what may be stale |

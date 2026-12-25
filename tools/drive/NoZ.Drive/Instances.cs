@@ -139,7 +139,7 @@ public sealed class InstanceRecord
 
 public static class Instances
 {
-    public static string[] Names => ["host", .. Driver.Game.Joins, .. Driver.Game.Alone];
+    public static string[] Names => ["host", .. Driver.Game.Joins, .. Driver.Game.Alone, .. Driver.Game.FrameRate != null ? new[] { Driver.FrameRateHere, Driver.FrameRateThere } : []];
 
     // %TEMP%\<game>-mcp, overridable for tests.
     public static string StateDir { get => _stateDir ??= System.IO.Path.Combine(System.IO.Path.GetTempPath(), Driver.Game.Short + "-mcp"); set => _stateDir = value; }

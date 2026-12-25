@@ -57,6 +57,9 @@ public sealed class Game
     public string[] DocsSkip { get; init; } = [];
     public string Knobs { get; init; } = "";
 
+    // How `frame_rate` measures this game (Driver.FrameRate.cs). Null: there is no such tool.
+    public FrameRatePlan? FrameRate { get; init; }
+
     // The game's own tools, after the shared ones.
     public Func<IEnumerable<ToolDef>> Tools { get; init; } = () => [];
 }

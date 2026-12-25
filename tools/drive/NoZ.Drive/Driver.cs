@@ -217,6 +217,7 @@ public static partial class Driver
         .. TestDefs(),
         .. NotesDefs(),
         .. DocsDefs(),
+        .. Game.FrameRate != null ? FrameRateDefs() : [],
         .. Game.Tools(),
     ];
 

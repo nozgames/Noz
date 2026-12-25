@@ -20,7 +20,7 @@ public static class SampleGame
         Alone = ["alone"],
         StartArgs = (root, name, a) =>
         [
-            .. name == "host" ? new[] { "--host", Port(root) } : name == "alone" ? ["--host", "0"] : ["--connect", "127.0.0.1:" + Port(root)],
+            .. name == "host" ? new[] { "--host", Port(root) } : name is "alone" or Driver.FrameRateHere or Driver.FrameRateThere ? ["--host", "0"] : ["--connect", "127.0.0.1:" + Port(root)],
             .. Driver.Bool(a, "title") ? new[] { "--title" } : [],
         ],
         StartProps = """
@@ -40,6 +40,12 @@ public static class SampleGame
         Overlays = [("hideHud", "hud"), ("hideViewModel", "viewmodel")],
         NoteReplay = new("lamps", "light the lamps that were lit.", "lit lamps", "lamp clear", (_, state) =>
             [.. (state["lamps"] as JsonArray ?? []).Select(at => at!.ToString() is var s && s.Contains(';') ? throw new ToolException("A lamp needs three numbers.") : "lamp " + s)]),
+        FrameRate = new()
+        {
+            Parts = [("grass", "grass 0", "grass 1"), ("low", "preset low; shadows 0", "preset high")],
+            Says = "Runs a walk round the yard. ",
+            Clock = async run => (double)(await run.Ask("walk", []))["seconds"]!,
+        },
         Suites =
         [
             new("drive", "tests/SampleDrive.Tests/SampleDrive.Tests.csproj", 5, "these tools") { Assets = false },
