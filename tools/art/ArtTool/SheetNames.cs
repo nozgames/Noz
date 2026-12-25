@@ -44,7 +44,7 @@ public static class SheetNames
                 foreach (var view in fit.Views)
                 {
                     var at = new Vector2(Vector3.Dot(corner.At, view.Flat.Right), corner.At.Y);
-                    if (view.Flat.Near(view.Flat.ToPixel(at), 3) is >= 0 and var pixel && view.Flat.Depth[pixel] <= Vector3.Dot(corner.At, view.Flat.Eye) + Hidden) corner.Seen.Add(Shift(unlike, view, at));
+                    if (Shows(view.Flat, view.Flat.ToPixel(at), Vector3.Dot(corner.At, view.Flat.Eye) + Hidden)) corner.Seen.Add(Shift(unlike, view, at));
                 }
                 Together(corner);
                 found.Add(corner);
@@ -61,20 +61,36 @@ public static class SheetNames
         return found;
     }
 
+    // Whether nothing lies before it. At the root of an ear the head's edge takes its very pixel, the next one is the ear's.
+    private static bool Shows(Flat flat, Vector2 at, float depth)
+    {
+        for (var y = Math.Max((int)at.Y - 2, 0); y <= Math.Min((int)at.Y + 2, flat.High - 1); y++)
+            for (var x = Math.Max((int)at.X - 2, 0); x <= Math.Min((int)at.X + 2, flat.Wide - 1); x++)
+                if (flat.Face[y * flat.Wide + x] >= 0 && flat.Depth[y * flat.Wide + x] <= depth) return true;
+        return false;
+    }
+
     private static SeenCorner Shift(SheetUnlike unlike, SheetView view, Vector2 at)
     {
         float xx = 0f, xy = 0f, yy = 0f, xr = 0f, yr = 0f;
         foreach (var m in unlike.Measured)
         {
             if (m.View != view.Name || Vector2.DistanceSquared(m.P, at) is var far && far > Reach * Reach) continue;
-            var w = 1f - MathF.Sqrt(far) / Reach;
+            // Only the lines it lies on: one a centimetre behind an outline has nothing to do with it.
+            if (MathF.Abs(Vector2.Dot(m.N, at - m.P)) > MathF.Sqrt(far) * 0.35f + 0.002f) continue;
+            // Most from half way: at the corner itself the drawn line is already turning, and says neither of its two ways.
+            var away = MathF.Sqrt(far) / Reach;
+            var w = 4f * away * (1f - away);
             xx += w * m.N.X * m.N.X; xy += w * m.N.X * m.N.Y; yy += w * m.N.Y * m.N.Y; xr += w * m.N.X * m.D; yr += w * m.N.Y * m.D;
         }
         if (xx + yy < 0.5f) return new SeenCorner(view, at, null, false, false);
-        // Along a line that goes straight on nobody can say how far: nothing is taken there.
-        var least = (xx + yy) * 0.05f;
-        var det = (xx + least) * (yy + least) - xy * xy;
-        return new SeenCorner(view, at, new Vector2((yy + least) * xr - xy * yr, (xx + least) * yr - xy * xr) / det, xx > (xx + yy) * 0.12f, yy > (xx + yy) * 0.12f);
+        // The two ways across its lines, each by itself: along a line that goes straight on nobody can say how far, nothing is taken there.
+        var (half, turn) = ((xx + yy) * 0.5f, 0.5f * MathF.Atan2(2f * xy, xx - yy));
+        var spread = MathF.Sqrt((xx - yy) * (xx - yy) * 0.25f + xy * xy);
+        var (one, other) = (new Vector2(MathF.Cos(turn), MathF.Sin(turn)), new Vector2(-MathF.Sin(turn), MathF.Cos(turn)));
+        var by = one * (Vector2.Dot(one, new(xr, yr)) / (half + spread));
+        if (half - spread > (xx + yy) * 0.08f) by += other * (Vector2.Dot(other, new(xr, yr)) / (half - spread));
+        return new SeenCorner(view, at, by, xx > (xx + yy) * 0.12f, yy > (xx + yy) * 0.12f);
     }
 
     // The front before the back, and up and down from the side only when neither says it.
@@ -112,6 +128,11 @@ public static class SheetNames
             }
             var off = rows.Where(r => r.By.Length() >= least).OrderByDescending(r => r.By.Length()).ToArray();
             var lost = mesh.Where(c => !c.Known).Select(c => c.Name).ToArray();
+            if (rows.Count == 0)
+            {
+                text.Add($"named corners: no line of the sheet is near any of the {lost.Length}: {Look.Few(lost, 8)}");
+                continue;
+            }
             text.Add($"named corners{(corners.Any(c => c.Mesh != mesh.Key) ? " of " + mesh.Key : "")}: {rows.Count - off.Length} of {Steps.Of(rows.Count, "places")} lie within {SheetUnlike.Cm(least)}{(lost.Length > 0 ? $"; no line of the sheet is near {Look.Few(lost, 8)}" : "")}");
             if (off.Length == 0) continue;
             var told = off.Take(Told).ToArray();
@@ -125,7 +146,7 @@ public static class SheetNames
     // Where it has to go, as one says it.
     private static string Way(Vector3 by)
     {
-        var words = new[] { (By: by.Y, Plus: "up", Minus: "down"), (by.X, "to his left", "to his right"), (by.Z, "ahead", "back") }.OrderByDescending(w => MathF.Abs(w.By)).Where(w => MathF.Abs(w.By) >= MathF.Max(by.Length() * 0.25f, 0.0005f));
+        var words = new (float By, string Plus, string Minus)[] { (by.Y, "up", "down"), (by.X, "to his left", "to his right"), (by.Z, "ahead", "back") }.OrderByDescending(w => MathF.Abs(w.By)).Where(w => MathF.Abs(w.By) >= MathF.Max(by.Length() * 0.25f, 0.0005f));
         return string.Join(", ", words.Select(w => $"{SheetUnlike.Cm(MathF.Abs(w.By))} {(w.By > 0f ? w.Plus : w.Minus)}"));
     }
 

@@ -82,6 +82,7 @@ floor = 850                 the row the soles stand on, from the top
 front = 250                 the column of each view's middle: front, left, back, right; one the sheet has not is left out
 left = 764, 408             a view drawn larger: its own pixels a metre, and its own floor after them
 back = 1261                 without all this `look sheet=` guesses, and gives the lines to write here
+faces = calm, glad, sad     a sheet of faces, row by row from the left: how the meshes' names end; `front` and `floor` are the first one's
 
 [brief]                     what `brief` tells before a work begins: sections of the game's own texts,
 all = docs/art.md#Rules     commas between; a heading may have some in it. 150 lines in all, more is said to be cut off
@@ -206,7 +207,7 @@ none of this is named in the answer.
 - `SheetLook.cs` the picture and the answer of `look sheet=`. `SheetPicture.cs` a sheet's figures and their outlines, finer than a pixel; `Flat.cs` the mesh
   seen flat, as a sheet is drawn, with the face at every point; `SheetFit.cs` where the views lie (MeshConvert's `ConceptLayout` reads `[sheet]`) and what of
   it is the painter's; `SheetUnlike.cs` what is unlike: limbs held otherwise, pieces moved, runs of the outline, patches of colour inside it. `SheetTones.cs` which colours of the palette its planes have there. `SheetTrace.cs` a
-  sheet without a mesh, under a grid, in numbers. `Bend.cs` a bone turned. `Swap.cs` all that can stand in a prop's place: a character's faces.
+  sheet without a mesh, under a grid, in numbers. `Bend.cs` a bone turned. `Swap.cs` all that can stand in a prop's place: a character's faces. `SheetFaces.cs` each of them against its own drawing, `SheetNames.cs` the named corners.
 - `Cameras.cs` where the game sees its things from, and the state a mesh is in (`without`, `with`).
 - `Faults.cs` what is broken in a mesh, `Needs.cs` what the game needs and it lacks, `Approved.cs` what is unlike the approved ones, `Worn.cs` which body wears a head and covers where it is open.
 - `Flipbook.cs` `film=true` of look and compare: the page that plays clips (`Flipbook.html`) and the sheet with the spacing on their paths.

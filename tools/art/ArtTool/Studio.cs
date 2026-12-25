@@ -234,7 +234,7 @@ public sealed class Studio(Game game) : IDisposable
     public string Sheet(IReadOnlyList<IReadOnlyList<Cell>> rows, string name, Args args, Func<int, Image<Rgba32>>? under = null)
     {
         // A film's pictures are there: the engine isn't started for them.
-        if (rows.Any(r => r.Any(c => c.Shot.Image == null))) new Photographer(Host, Game).Take([.. rows.SelectMany(r => r).Select(c => c.Shot)], args.Text("light"));
+        if (rows.Any(r => r.Any(c => c.Shot.Image == null))) foreach (var lit in rows.SelectMany(r => r).Select(c => c.Shot).GroupBy(s => s.Light)) new Photographer(Host, Game).Take([.. lit], lit.Key ?? args.Text("light"));
         using var sheet = Art.Sheet.Compose(rows, under);
         return Save(sheet, name, args);
     }

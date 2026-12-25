@@ -69,9 +69,11 @@ public static class Look
         if (models.Length > 1 && args.Flag("together")) models = [models[0].In([], [.. models[1..].Select(m => (m, (string[]?)null))])];
         models = [.. models.Select(m => State.Of(studio, m, args))];
         if (args.Flag("planes")) models = [.. models.Select(m => m.InPlanes())];
+        if (args.Has("sheet") && (args.Has("each") || models.Length > 1)) return args.Has("each") ? models.Length > 1 ? throw new ArtException("`each` is for one mesh at a time") : Swap.Run(studio, models[0], args) : SheetFaces.Run(studio, models, [.. models.Select(m => m.Name)], ordered: true, args);
+        if (args.Has("sheet") && SheetFaces.Is(studio, SheetPicture.Load(SheetLook.FileOf(studio, args.Text("sheet")!, args.From)), args)) return SheetFaces.Run(studio, models, [.. models.Select(m => m.Name)], ordered: false, args);
         if (args.Has("sheet") && (args.Has("tall") || args.Has("palette") || args.Has("whole"))) throw new ArtException("`tall`, `whole` and `palette` are for a sheet without a mesh");
         if (args.Has("sheet")) return SheetLook.Run(studio, models, names, args);
-        foreach (var its in new[] { "least", "colours", "tall", "palette", "whole" }) if (args.Has(its)) throw new ArtException($"`{its}` belongs to `sheet`");
+        foreach (var its in new[] { "least", "colours", "tall", "palette", "whole", "faces", "on" }) if (args.Has(its)) throw new ArtException($"`{its}` belongs to `sheet`");
         if (args.Flag("edges")) models = [.. models.Select(m => m.InEdges())];
         var several = models.Length > 1;
         var spots = args.Lines("what").Select(w => Steps.Three(w) ?? throw new ArtException($"what: `{w}` is no place, x,y,z")).ToArray();

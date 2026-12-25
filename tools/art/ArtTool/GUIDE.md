@@ -148,15 +148,29 @@ the moments it names itself and ends; a game someone plays is not touched. The a
 
 A head, or all of a character, from its concept sheet. The sheet leads: every look tells what is still unlike and where.
 
-1. `look sheet=concept.png`. Does `art.cfg` not say how large it is: `tall=1.85`; of a sheet of a head `look sheet=head.png whole=concept.png`, which lays the
-   head where it is on the whole figure, or without one `tall=1.45..1.85`. Write the `[sheet]` it gives into `art.cfg` when the grid lies right (the soles
-   on 0, the magenta line through the middle of the face; from the side through ankles and neck).
+1. `look sheet=concept.png`. Does `art.cfg` not say how large it is: `tall=1.85`; of a sheet of a head `look sheet=head.png whole=concept.png tall=1.85`, all in
+   one, which lays the head where it is on the whole figure, or without one `tall=1.45..1.85`. Write the `[sheet]` it gives into `art.cfg` when the grid lies
+   right (the soles on 0, the magenta line through the middle of the face; from the side through ankles and neck). Of a head it says as well how far its
+   chin and nose lie from those of the approved characters: is *the sheet's 0 not the game's skeleton*, take the column it gives before the first corner.
 2. `look sheet=head.png` (or `close=1.45..1.85` of the whole), then `close=near:...` for the eyes and the mouth. Take the corners from the text: x and y from the front,
    z from the side at the same height. A painter's shading makes patches smaller than the planes you want: fewer, larger faces.
-3. Make the form, large pieces first (*Making faces*, *Planes*); one half, the other by `mirror`.
-4. `look zebra sheet=concept.png close=Head`: put the first of the list right, look again. When the outlines lie well, the brows, eyes, mouth and borders
-   come to the top of it by themselves. Then `colours=true`. Views of one sheet are seldom quite alike: the front leads in x and y, the side in z.
+   What the sheet draws half turned: `view=left34` looks from the character's left, `front34` from the right.
+3. Make the form out of named corners and planes, all in one call (*A form out of corners*); what is no plane form by *Making faces*.
+4. `look zebra sheet=concept.png close=Head`, of a mesh that is only the head without `close`; `close=1.6..1.9` is a band of heights. *named corners* tells of each how far it is off, and gives one `corners ...` step that brings all of them
+   to where the sheet has them: take it, look again. Once or twice, while *outline: half of it within* gets smaller, and leave out of it what the picture says is right:
+   it is for a draft; a third time it bends ears and eyes after lines that are others'. A line that goes straight on says nothing along itself, such a corner stays where it is that way;
+   what the sheet doesn't show is yours to judge. The numbered list has what no corner names, the largest first. When the outlines lie well, brows,
+   eyes, mouth and borders come to the top by themselves. Views of one sheet are seldom quite alike: the front leads in x and y, the side in z.
+   Then the colours: `colours=true` says what the sheet has, `edit zebra do="colour all sheet=concept.png"` takes it, plane by plane; name fewer
+   faces than `all` where a mark is painted on purpose.
 5. `look zebra close=Head shots="front34; right; back34; below"`: a sheet shows three sides, the rest is yours. Then without the sheet beside approved ones.
+   Look at the rows of the drawing and of the mesh, not only at the two over each other: there the drawing shines through and flatters.
+6. The other faces, on a sheet that has all of them in rows: `look sheet=faces.png whole=head.png faces=calm,glad,sad on=okapi_calm` reads each drawing by itself: the
+   calm one in numbers, of the others what they have otherwise, each corner as x,y,z with its height taken from the calm head. Make them out of that head
+   (*One head, several faces*); shut eyes, teeth or round eyes are other planes: `delete` the old ones, then `planes`. Then `look okapi_calm okapi_glad okapi_sad sheet=faces.png whole=head.png`, the meshes in the order of
+   the drawings, or `look okapi each=face:okapi_calm,okapi_glad sheet=faces.png whole=head.png` when the body holds them. Each is held against its own drawing: first what
+   all of them have (the head's, for `also=`), then what is only one's. It gives the `[sheet faces]` for `art.cfg`, with `faces = calm, glad, sad`;
+   then `look okapi each=face sheet=faces.png` is enough.
 
 ## Naming faces
 
@@ -367,7 +381,7 @@ at twice it. More yellow after than before: `undo=1`. A smoothing takes one plac
 - `rotate <what> by=x,y,z` in degrees, `[about=x,y,z]` the place it goes round, else its own middle; `[back=on]` with the same `by=` and `about=` undoes it
 - `scale <what> by=1.1` or `by=x,y,z`, `[about=x,y,z]`, `[soft=0.15]` takes what lies so near along with it, less with the way
 - `extrude <faces> by=0.02` outward or `by=x,y,z`
-- `colour <faces> [gradient=name] [tone=0..1]`; `tone=+0.1` lighter, `tone=mean` each plane in its own mean tone, `tone=match` with `gradient=` as bright as it was; `[except=eyes,bone:Jaw]`
+- `colour <faces> [gradient=name] [tone=0..1]`; `tone=+0.1` lighter, `tone=mean` each plane in its own mean tone, `tone=match` with `gradient=` as bright as it was; `[except=eyes,bone:Jaw]`; `sheet=concept.png` each plane as that sheet has it
 - `delete <faces>`, `flip <faces>`, `shade <faces> smooth=on|off|angle`, `sharp <faces>` (their rim), `soften <faces>`, `part <faces> to=name`
 - `cut <faces> across=x at=0.1`, or `line=x,y,z:x,y,z:x,y,z [view=front|40/10]`; `[through=on]` also what is turned away, `[snap=0.001]` a corner so near the line is taken for on it
 - `straight <faces> corners=x,y,z:x,y,z [view=]`

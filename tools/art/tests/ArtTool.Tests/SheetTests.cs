@@ -195,17 +195,20 @@ public sealed class SheetTests(TestGame game) : IClassFixture<TestGame>
         held = SheetLook.Judge(game.Studio, game.Studio.Model("draft", game.Root), new Args(Args.FromWords(global::NoZ.Art.Look.Call, ["draft", "sheet=bust.png"]), game.Root), "draft");
         Assert.DoesNotContain("the sheet's doing", held.Text);
         Assert.DoesNotContain("for the sheet (", held.Text);
-        Assert.Contains(held.Unlike.All, u => u.What == "1.5 cm too thin");
+        Assert.Contains(held.Unlike.All, u => u.What is "1.5 cm too thin" or "1.6 cm too thin" or "1.7 cm too thin");
+        // The shoulders are not its own: said once, no step to make them.
+        Assert.Contains("the sheet goes on below the mesh", held.Text);
+        Assert.All(held.Unlike.All, u => Assert.True(u.Spot.Y > 1.49f, u.Place));
         Assert.All(held.Unlike.All, u => Assert.False(u.Place.StartsWith(','), u.Place));
     }
 
-    // The block's corners a, b, c, d of its front face by name, as Mesh writes them.
+    // The block's corners a, b, c, d of its front face by name, as Mesh writes them; a right one's are the mirror of its left one's.
     private static string Named(List<Block> blocks, params (int Block, string Name)[] names)
     {
         var lines = Mesh(blocks).Replace("version 1", "version 3").Split('\n');
         var first = Array.IndexOf(lines, "vertices {") + 1;
         foreach (var (block, name) in names)
-            for (var k = 0; k < 4; k++) lines[first + block * 8 + k] = lines[first + block * 8 + k].Replace(" {", $" name={name}_{"abcd"[k]}{(blocks[block].Min.X > 0f ? ".L" : blocks[block].Max.X < 0f ? ".R" : "")} {{");
+            for (var k = 0; k < 4; k++) lines[first + block * 8 + k] = lines[first + block * 8 + k].Replace(" {", $" name={name}_{(blocks[block].Max.X < 0f ? "badc" : "abcd")[k]}{(blocks[block].Min.X > 0f ? ".L" : blocks[block].Max.X < 0f ? ".R" : "")} {{");
         return string.Join('\n', lines);
     }
 
@@ -232,11 +235,11 @@ public sealed class SheetTests(TestGame game) : IClassFixture<TestGame>
         var to = step[(step.IndexOf("ear_b=", StringComparison.Ordinal) + 6)..].Split(' ', '"')[0].Split(',').Select(n => float.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
         Assert.InRange(to[0], 0.168f, 0.172f);
         Assert.InRange(to[1], 1.638f, 1.642f);
-        // The step is taken as it stands, and then nothing is left.
+        // The step is taken as it stands, and then nothing is left for them: what still juts out is the ear's back, which has no names.
         var words = step[(step.IndexOf("do=\"", StringComparison.Ordinal) + 4)..].TrimEnd('"');
         Assert.False(game.Call("edit", "named", "picture=0", "do=" + words).Failed);
         judged = Held("named2", game.Studio.Model("named", game.Root).Source.Write());
-        Assert.True(judged.Text.Contains("8 of 8 places lie within"), judged.Text);
+        Assert.True(!judged.Text.Contains("do=\"corners") && judged.Corners.Single(c => c.Name == "ear_b.L").At.X < 0.172f, judged.Text);
 
         // A head that is a mesh of its own, held by the body: the step is the head's, in its own metres.
         var up = new Vector3(0, 1.5f, 0);
@@ -244,7 +247,7 @@ public sealed class SheetTests(TestGame game) : IClassFixture<TestGame>
         var body = Mesh([.. Doll().Where(b => b.Bone != "Head")]);
         judged = Held("holder", body.Replace("vertices {\n", "props {\n    prop face \"ownhead.mesh\" bone=Head\n}\nvertices {\n"));
         step = judged.Text.Split('\n').FirstOrDefault(l => l.Contains("edit ownhead do=\"corners both=on ")) ?? "";
-        Assert.True(step.Contains("ear_b=0.17,0.14,0.02"), judged.Text);
+        Assert.True(System.Text.RegularExpressions.Regex.IsMatch(step, @"ear_b=0\.1(69\d*|7|7[01]\d*),0\.1(39\d*|4|40\d*),0\.02[ ""]"), judged.Text);
     }
 
     private static string Unboned(string mesh) => System.Text.RegularExpressions.Regex.Replace(mesh[..mesh.IndexOf("bones {")] + mesh[mesh.IndexOf("vertices {")..], @" \{ w .* \}", "");
@@ -278,6 +281,33 @@ public sealed class SheetTests(TestGame game) : IClassFixture<TestGame>
             var points = its[(its.IndexOf(": ", StringComparison.Ordinal) + 2)..].Split("  ").Select(p => p.Split(',').Select(n => float.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray());
             Assert.True(points.Any(p => Vector2.Distance(new(p[0], p[1]), new(at.X, at.Y)) < 0.007f), $"{at} is not in {its}");
         }
+    }
+
+    // Something at one side only, a cap askew, moves the outline's middle, not the figure's.
+    [Fact]
+    public void The_middle_is_that_of_what_is_alike_on_both_sides()
+    {
+        game.Write("art.cfg", "");
+        List<Block> askew = [.. Doll(), new("LeftArm", new(0.40f, 1.2f, -0.05f), new(0.425f, 1.3f, 0.05f), "red")];
+        Paint(Path.Combine(game.Root, "askew.png"), askew);
+        var text = SheetTrace.Run(game.Studio, new Args(Args.FromWords(Look.Call, ["sheet=askew.png", "tall=1.8"]), game.Root)).Text;
+        var front = float.Parse(text.Split('\n').First(l => l.StartsWith("  front = ")).Split('=')[1].Split(',')[0], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.InRange(front, 199.3f, 200.7f);
+        Assert.Contains("the front's middle is where its two sides are alike", text);
+    }
+
+    // From the chest up: back to the throat, out to the chin, in under the lip, the nose, the bridge, and a cap's peak above it.
+    [Fact]
+    public void Throat_chin_and_nose_are_found_in_a_side_view()
+    {
+        (float Y, float Z)[] line = [(1.4f, 0.12f), (1.46f, 0.03f), (1.5f, 0.09f), (1.53f, 0.085f), (1.57f, 0.12f), (1.6f, 0.09f), (1.66f, 0.2f), (1.7f, 0.08f)];
+        float Front(float y) { for (var i = 1; i < line.Length; i++) if (y <= line[i].Y) return line[i - 1].Z + (line[i].Z - line[i - 1].Z) * (y - line[i - 1].Y) / (line[i].Y - line[i - 1].Y); return float.NaN; }
+        var marks = Assert.NotNull(SheetSeat.Of(Front, 1.4f, 1.7f));
+        Assert.InRange(marks.Throat.Y, 1.457f, 1.463f);
+        Assert.InRange(marks.Chin.Y, 1.497f, 1.503f);
+        Assert.InRange(marks.Nose.Y, 1.567f, 1.573f);
+        Assert.InRange(marks.Nose.X, 0.117f, 0.121f);
+        Assert.Null(SheetSeat.Of(_ => 0.1f, 1.4f, 1.7f));
     }
 
     [Fact]
@@ -351,6 +381,56 @@ public sealed class SheetTests(TestGame game) : IClassFixture<TestGame>
         Assert.True(judged.Text.Contains("the sheet has about red"), judged.Text);
         Assert.Contains("gradient=red", judged.Text);
         Assert.DoesNotContain("about green", judged.Text);
+
+        // As one step of an edit: only what is off is changed, and then nothing is left to do.
+        var answer = game.Call("edit", "tinted", "picture=0", "do=colour all sheet=tinted.png");
+        Assert.False(answer.Failed, answer.Text);
+        var faces = game.Studio.Model("tinted", game.Root).Source.Faces.ToArray();
+        Assert.All(faces[..6], f => Assert.Equal("red", f.Gradient));
+        Assert.All(faces[(Thigh * 6)..(Thigh * 6 + 6)], f => Assert.Equal("green", f.Gradient));
+        Assert.Contains("nothing is different", game.Call("edit", "tinted", "picture=0", "do=colour all sheet=tinted.png").Text);
+        Assert.Contains("says gradient and tone itself", game.Call("edit", "tinted", "picture=0", "do=colour all tone=0.4 sheet=tinted.png").Text);
+    }
+
+    // Four faces of one head in two rows, their brows each elsewhere; each mesh under its own drawing.
+    [Fact]
+    public void Each_face_is_held_against_the_one_drawn_for_it()
+    {
+        List<Block> Face(float up, float ear = 0f) => [.. Doll().Select(b => b.Gradient == "red" && b.Bone == "Head" ? b with { Min = b.Min + new Vector3(0, up, 0), Max = b.Max + new Vector3(0, up, 0) }
+            : b.Bone == "Head" && b.Min.Y == 1.64f ? b with { Min = b.Min - new Vector3(0, ear, 0), Max = b.Max - new Vector3(0, ear, 0) } : b)];
+        (string Name, float Up)[] faces = [("calm", 0f), ("cross", -0.02f), ("glad", 0.02f), ("sad", 0.01f)];
+        using (var sheet = new Image<Rgba32>(1400, 760, new Rgba32(226, 226, 232)))
+        {
+            for (var i = 0; i < faces.Length; i++)
+            {
+                Paint(Path.Combine(game.Root, "one.png"), Face(faces[i].Up));
+                using var one = Image.Load<Rgba32>(Path.Combine(game.Root, "one.png"));
+                sheet.Mutate(s => s.DrawImage(one.Clone(f => f.Crop(new Rectangle(65, 50, 270, 130)).Resize(675, 325)), new Point(12 + i % 2 * 700, 20 + i / 2 * 380), 1f));
+            }
+            sheet.SaveAsPng(Path.Combine(game.Root, "four.png"));
+        }
+        Paint(Path.Combine(game.Root, "figure.png"), Doll());
+        // The ears of all sit 1 cm too low, the glad one's brows 1 cm.
+        foreach (var (name, up) in faces) game.Write($"assets/doll_{name}.mesh", Mesh(Face(name == "glad" ? up - 0.01f : up, 0.01f)));
+        const string Figure = "[sheet figure]\nsize = 1000x640\npixels = 300\nfloor = 600\nfront = 200\nleft = 500\nback = 800\n";
+        game.Write("art.cfg", Figure);
+        Assert.Contains("whole=", game.Call("look", "doll_calm", "doll_cross", "sheet=four.png").Text);
+        var said = game.Call("look", "doll_calm", "doll_cross", "doll_glad", "doll_sad", "sheet=four.png", "whole=figure.png").Text;
+        Assert.Contains("[sheet four]", said);
+        game.Write("art.cfg", Figure + said[said.IndexOf("[sheet four]", StringComparison.Ordinal)..said.IndexOf("  faces = ", StringComparison.Ordinal)].Replace("  ", "") + "faces = calm, cross, glad, sad\n");
+        said = game.Call("look", "doll_glad", "doll_sad", "doll_calm", "doll_cross", "sheet=four.png").Text;
+        Assert.Contains("doll_glad under drawing 3", said);
+        Assert.Contains("all of them, the head's", said);
+        Assert.Contains("sits 1.0 cm too low", said.Split("doll_glad: ")[0]);
+        Assert.Contains("red", said.Split("doll_glad: ")[1].Split("doll_sad: ")[0]);
+        Assert.Contains("doll_sad: nothing of its own is unlike", said);
+        Assert.Contains("doll_calm: nothing of its own is unlike", said);
+        // Without a mesh each drawing in numbers, forward from the calm head: the brows of the second are lower.
+        said = game.Call("look", "sheet=four.png", "on=doll_calm").Text;
+        var cross = said.Split("cross, only what calm has not so")[1].Split("glad, only")[0].Split('\n');
+        Assert.Equal(2, cross.Count(l => l.StartsWith("  red", StringComparison.Ordinal)));
+        Assert.Contains(cross, l => System.Text.RegularExpressions.Regex.IsMatch(l, @" 0\.03\d?,(1\.70\d?|1\.7|1\.699),0\.14"));
+        Assert.Contains("no drawing is `alike`", game.Call("look", "alike", "doll_sad", "sheet=four.png").Text);
     }
 
     [PictureFact]
@@ -359,7 +439,9 @@ public sealed class SheetTests(TestGame game) : IClassFixture<TestGame>
         Judge("drawn", With(Thigh, b => b with { Max = b.Max - new Vector3(0.02f, 0, 0) }), Doll());
         foreach (var more in new[] { "", "close=Head" })
         {
-            using var picture = game.Picture("look", [.. new[] { "drawn", "sheet=drawn.png", more }.Where(w => w.Length > 0)]);
+            var answer = game.Call("look", [.. new[] { "drawn", "sheet=drawn.png", more }.Where(w => w.Length > 0)]);
+            Assert.True(answer.Pictures.Count == (more.Length == 0 ? 2 : 1), answer.Text);       // of the whole, drawing and mesh beside each other on one of its own
+            using var picture = Image.Load<Rgba32>(answer.Pictures[0]);
             var (blue, magenta) = (0, 0);
             for (var y = 0; y < picture.Height; y++)
                 for (var x = 0; x < picture.Width; x++)

@@ -19,13 +19,15 @@ public static class SheetTrace
     [
         new("tall", ParamKind.Text, "with `sheet` and no mesh, where art.cfg has no [sheet]: how high the figure on it is to be, metres, `1.85`; of a sheet of a part from where to where, `1.45..1.85`"),
         new("whole", ParamKind.Text, "with `sheet` and no mesh, for a sheet of a head: the sheet of the whole figure in the same views; the head is laid where its outline lies there, which gives its size, floor and middles"),
-        new("palette", ParamKind.Text, "with `sheet` and no mesh: where its colours are looked up: a palette, or an approved mesh, whose own gradients then come first (default the game's palette, when it has one)"),
+        new("palette", ParamKind.Text, "with `sheet` and no mesh: where its colours are looked up: a palette, or an approved mesh, whose own gradients then come first (default the game's palette, of it only the gradients its approved meshes have)"),
+        new("faces", ParamKind.List, "with `sheet`, where it has a character's faces in rows: how they are called, row by row from the left, `faces=calm,cross,glad`; art.cfg [sheet] may say it. Each drawing is read by itself, as numbers in the head's metres"),
+        new("on", ParamKind.Text, "with a sheet of faces and no mesh: the calm head that is made already; each number then has its height on that face, x,y,z"),
     ];
 
     private const int Outlined = 44, Patches = 16;
     private static readonly Rgba32 Thin = new(0, 150, 160), Zero = new(255, 0, 255), Ink = new(0, 60, 200), Paper = new(235, 235, 240);
 
-    private readonly record struct At(string Name, float X0, float X1, float Middle, float Px, float Floor)
+    public readonly record struct At(string Name, float X0, float X1, float Middle, float Px, float Floor)
     {
         public Vector2 Metres(Vector2 pixel) => new((pixel.X - Middle) / Px, (Floor - pixel.Y) / Px);
         public Vector2 Pixel(Vector2 metres) => new(Middle + metres.X * Px, Floor - metres.Y * Px);
@@ -43,15 +45,26 @@ public static class SheetTrace
         foreach (var other in new[] { "clip", "neighbour", "view", "numbers", "what", "shots", "mark", "bend", "frame", "colours", "least" }) if (args.Has(other)) throw new ArtException($"`{other}` needs a mesh: without one `sheet` shows the sheet by itself");
         var sheet = SheetPicture.Load(SheetLook.FileOf(studio, args.Text("sheet")!, args.From));
         if (sheet.Figures.Count == 0) throw new ArtException("sheet: nothing but paper in it");
+        if (SheetFaces.Is(studio, sheet, args)) return SheetFaces.Numbers(studio, sheet, args);
+        if (args.Has("on")) throw new ArtException("`on` is for a sheet of faces, `faces=calm,cross,...`");
         var text = new List<string>();
         var views = args.Text("whole") is { Length: > 0 } whole ? Within(sheet, SheetPicture.Load(SheetLook.FileOf(studio, whole, args.From)), out var words, (big, said) => Views(studio, big, args.Text("tall"), said)) : Views(studio, sheet, args.Text("tall"), words = []);
         text.AddRange(words);
+        // One that has its own section was laid already.
+        var own = LayoutOf(studio, sheet) is { } its_ && its_.Section != "sheet" && !its_.Section.Contains('*');
 
         // What is shown: all of it, a band of heights, or round a place.
         var rects = new RectM[views.Length];
         var (low, high) = (float.MaxValue, float.MinValue);
         foreach (var v in views) if (FigureOf(sheet, v.Middle) is var f) (low, high) = (MathF.Min(low, v.Metres(new(0, f.Y + f.Height)).Y), MathF.Max(high, v.Metres(new(0, f.Y)).Y));
-        if (MathF.Abs(low) > high * 0.06f && !args.Has("tall") && !args.Has("whole")) text.Add(FormattableString.Invariant($"ITS FIGURES END {MathF.Abs(low):0.00} m {(low > 0f ? "above" : "below")} THE FLOOR: is it a sheet of a part, and the [sheet] in art.cfg that of whole figures? Then say `whole=<the sheet of the whole figure>` or `tall=1.45..1.85`"));
+        if (MathF.Abs(low) > high * 0.06f && !args.Has("tall") && !args.Has("whole") && !own) text.Add(FormattableString.Invariant($"ITS FIGURES END {MathF.Abs(low):0.00} m {(low > 0f ? "above" : "below")} THE FLOOR: is it a sheet of a part, and the [sheet] in art.cfg that of whole figures? Then say `whole=<the sheet of the whole figure>` or `tall=1.45..1.85`"));
+        // A head by itself, at the start: where it sits.
+        if (low > 0.3f && !args.Has("close") && views.FirstOrDefault(v => v.Name is "left" or "right") is { Name: not null } side)
+        {
+            var figure = FigureOf(sheet, side.Middle);
+            var sign = side.Name == "left" ? -1f : 1f;
+            if (SheetSeat.Said(studio, sheet, figure, side.Metres, sign, by => FormattableString.Invariant($"`{side.Name} = {side.Middle - sign * by * side.Px:0.#}`"), low, high, args.From) is { Length: > 0 } seat) text.Add(seat);
+        }
         var (close, round) = (args.Text("close") ?? "", (Vector4?)null);
         if (close.Length > 0)
         {
@@ -84,21 +97,68 @@ public static class SheetTrace
         {
             var (v, rect, (axis, sign)) = (views[i], rects[i], views[i].Across());
             row.Add(new Cell($"{v.Name}: {axis} across, y up", Drawn(sheet, v, rect, px, step, axis, sign, Edge)));
-            Describe(sheet, v, rect, axis, sign, palette, used, close.Length > 0 || high - low < 1f, i > 0 && v.Name == "back", text);
+            Describe(sheet, v, rect, axis, sign, palette, used, !args.Has("palette") && used.Count > 0, close.Length > 0 || high - low < 1f, i > 0 && v.Name == "back", text);
         }
         var answer = new Answer { Text = string.Join("\n", text) };
         answer.Pictures.Add(studio.Sheet([row], Path.GetFileNameWithoutExtension(sheet.Path) + "_grid", args));
         return answer;
     }
 
-    private static (float Low, float High)? Band(string text) => text.Split("..") is [var a, var b] && Number(a) is { } low && Number(b) is { } high && high > low ? (low, high) : null;
-    private static float? Number(string text) => float.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
+    public static (float Low, float High)? Band(string text) => text.Split("..") is [var a, var b] && Number(a) is { } low && Number(b) is { } high && high > low ? (low, high) : null;
+    public static float? Number(string text) => float.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
+
+    public static ConceptLayout? LayoutOf(Studio studio, SheetPicture sheet)
+    {
+        try { return ConceptLayout.Read(studio.Game.Art, Path.GetFileNameWithoutExtension(sheet.Path), sheet.Wide, sheet.High); }
+        catch (ArgumentException e) { throw new ArtException(e.Message); }
+    }
+
+    // The middle by what is the same on both sides, a face above all: a cap that sits askew or a bun to one side moves the
+    // middle of an outline, not this one. Null: no place is clearly better than where it is.
+    private static float? Even(SheetPicture sheet, RectInt figure, float middle, float reach)
+    {
+        const float Most = 20f;
+        var stride = Math.Max(figure.Height / 260, 1);
+        float Cost(float at)
+        {
+            var (sum, count) = (0f, 0);
+            for (var y = figure.Y; y < figure.Y + figure.Height; y += stride)
+                for (var d = 1f; d < figure.Width * 0.5f; d += stride)
+                {
+                    var (a, b) = (at - d, at + d);
+                    bool In(float x) => x >= 0f && x < sheet.Wide - 1 && sheet.Figure[y * sheet.Wide + (int)x];
+                    var (one, other) = (In(a), In(b));
+                    if (!one && !other) continue;
+                    count++;
+                    sum += one && other ? MathF.Min(((sheet.LabAt(new Vector2(a, y + 0.5f)) - sheet.LabAt(new Vector2(b, y + 0.5f))) * new Vector3(0.5f, 1f, 1f)).Length(), Most) : Most;
+                }
+            return count == 0 ? Most : sum / count;
+        }
+        var step = MathF.Max(reach / 24f, 0.5f);
+        var tries = Enumerable.Range(-24, 49).AsParallel().AsOrdered().Select(i => (At: middle + i * step, Cost: Cost(middle + i * step))).ToArray();
+        var best = tries.MinBy(t => t.Cost);
+        foreach (var fine in new[] { step * 0.5f, step * 0.25f, step * 0.125f })
+            foreach (var at in new[] { best.At - fine, best.At + fine })
+                if (Cost(at) is var c && c < best.Cost) best = (at, c);
+        return best.Cost < Cost(middle) * 0.97f && MathF.Abs(best.At - middle) < reach * 0.95f ? best.At : null;
+    }
+
+    // Front and back on the middle of what is even on them.
+    private static void Middles(SheetPicture sheet, At[] views, List<string> text)
+    {
+        for (var i = 0; i < views.Length; i++)
+        {
+            var v = views[i];
+            if (v.Name is not ("front" or "back")) continue;
+            if (Even(sheet, FigureOf(sheet, v.Middle), v.Middle, 0.02f * v.Px) is not { } at || MathF.Abs(at - v.Middle) < 0.0008f * v.Px) continue;
+            text.Add(FormattableString.Invariant($"the {v.Name}'s middle is where its two sides are alike, the face's: {MathF.Abs(at - v.Middle) / v.Px * 1000:0.0} mm beside the outline's"));
+            views[i] = v with { Middle = at };
+        }
+    }
 
     private static At[] Views(Studio studio, SheetPicture sheet, string? tall, List<string> text)
     {
-        ConceptLayout? layout;
-        try { layout = ConceptLayout.Read(studio.Game.Art, Path.GetFileNameWithoutExtension(sheet.Path), sheet.Wide, sheet.High); }
-        catch (ArgumentException e) { throw new ArtException(e.Message); }
+        var layout = LayoutOf(studio, sheet);
         if (layout != null && tall == null)
         {
             text.Add($"the views of {Path.GetFileName(sheet.Path)} lie as art.cfg [{layout.Section}] says");
@@ -107,14 +167,17 @@ public static class SheetTrace
                     text.Add($"ITS SIDE VIEW LOOKS TO THE PICTURE'S {(v.Name == "left" ? "RIGHT" : "LEFT")}: by its toes it is his {(v.Name == "left" ? "right" : "left")} side, art.cfg [{layout.Section}] says {v.Name}. For this sheet a section of its own with `{(v.Name == "left" ? "right" : "left")} = ...`");
             return [.. layout.Views.Select(v => Of(sheet, v.Name, v.Middle, v.Px, v.Floor))];
         }
-        if (tall == null) throw new ArtException($"sheet: how large is {Path.GetFileName(sheet.Path)}? Say how high the figure is to be, `tall=1.85` metres; for a sheet of a head the sheet of the whole figure, `whole=<picture>`, or from where to where it goes, `tall=1.45..1.85`. The answer gives the lines for art.cfg [sheet], after which it is known");
+        if (tall == null) throw new ArtException($"sheet: how large is {Path.GetFileName(sheet.Path)}? Say how high the figure is to be, `tall=1.85` metres; for a sheet of a head the sheet of the whole figure and that one's height in one go, `whole=<picture> tall=1.85`, or from where to where it goes, `tall=1.45..1.85`. The answer gives the lines for art.cfg [sheet], after which it is known");
         var (low, high) = Band(tall) ?? (Number(tall) is { } h and > 0f ? (0f, h) : throw new ArtException("tall: metres, `1.85`, or from where to where, `1.45..1.85`"));
         // One size for all: that of the figure in the middle by height. The columns are half of each, but in a side view nobody knows where the mesh's 0 is.
         var figures = sheet.Figures.Take(3).ToArray();
         var tallest = figures.Select(f => f.Height).Order().ToArray()[figures.Length / 2];
         var px = tallest / (high - low);
         var found = figures.Select((f, i) => Of(sheet, i == 1 && low == 0f && LooksRight(sheet, f) ? "right" : ConceptLayout.Names[i], f.X + f.Width * 0.5f, px, f.Y + f.Height + low * px)).ToArray();
+        var even = new List<string>();
+        Middles(sheet, found, even);
         text.Add(FormattableString.Invariant($"where the views of {Path.GetFileName(sheet.Path)} lie is A GUESS, each {high - low:0.##} m from its lowest to its crown. Look at the picture:{Lines(sheet, found, "[sheet]")}"));
+        text.AddRange(even);
         Left(sheet, text);
         if (figures.Any(f => MathF.Abs(f.Height / (float)tallest - 1f) > 0.02f)) text.Add("the figures are not equally high on the sheet: " + string.Join(", ", figures.Select((f, i) => FormattableString.Invariant($"{found[i].Name} {f.Height / px:0.00} m"))) + ". Drawn at unlike sizes, or cut off?");
         return found;
@@ -165,10 +228,32 @@ public static class SheetTrace
         // And one floor: a sheet's views stand in a row, crown beside crown.
         var ground = views.Select(v => v.Floor).Order().ToArray()[views.Length / 2];
         for (var i = 0; i < views.Length; i++) if (views[i].Px == common && MathF.Abs(views[i].Floor - ground) < 0.02f * common) views[i] = views[i] with { Floor = ground };
+        var even = new List<string>();
+        Middles(sheet, views, even);
         var worst = found.Max(f => f.Off);
         text.Add($"{Path.GetFileName(sheet.Path)} laid on {Path.GetFileName(whole.Path)} by its outlines, half of each nearer than {string.Join(", ", found.Select((f, i) => FormattableString.Invariant($"{views[i].Name} {f.Off * 1000:0.0} mm")))}{(worst > 0.008f ? ": NOT WELL, is it the same head in the same views? Else say `tall=1.45..1.85`" : "")};{Lines(sheet, views, $"[sheet {Path.GetFileNameWithoutExtension(sheet.Path)}]")}");
+        text.AddRange(even);
         Left(sheet, text);
         return views;
+    }
+
+    // One drawing of a head from the front, by the front of another sheet that is placed.
+    public static At FrontWithin(Studio studio, SheetPicture one, SheetPicture whole, List<string> text)
+    {
+        var front = Views(studio, whole, null, text).FirstOrDefault(v => v.Name == "front");
+        if (front.Name == null) throw new ArtException($"{Path.GetFileName(whole.Path)} has no front");
+        var its = Laid(one, whole, one.Figures[0], front, null);
+        text.Add(FormattableString.Invariant($"laid on the front of {Path.GetFileName(whole.Path)} by its outline, half of it nearer than {its.Off * 1000:0.0} mm{(its.Off > 0.008f ? ": NOT WELL, is it the same head from the front?" : "")}"));
+        At[] at = [new At("front", 0, one.Wide, (front.Middle - its.Shift.X) / its.Size, front.Px / its.Size, (front.Floor - its.Shift.Y) / its.Size)];
+        Middles(one, at, text);
+        return at[0];
+    }
+
+    // The same head drawn once more at the same size: where it lies by the first.
+    public static At Beside(SheetPicture other, SheetPicture first, At at)
+    {
+        var its = Laid(other, first, other.Figures[0], at, 1f);
+        return at with { X1 = other.Wide, Middle = at.Middle - its.Shift.X, Floor = at.Floor - its.Shift.Y };
     }
 
     // How one view's outline lies on the same view's of the whole figure: a pixel of it times Size, and Shift. Off: half of it lies
@@ -183,7 +268,9 @@ public static class SheetTrace
         var most = big.Height * 0.03f;
         float[] Far(float size, Vector2 shift) => [.. all.Select(p => near.Of(p.First * size + shift, p.Second, most) is { } its ? Vector2.Distance(p.First * size + shift, its.P) : most).Order()];
         var tries = new List<(float Size, Vector2 Shift)>();
-        for (var part = 0.12f; part < 0.75f; part *= 1.03f)
+        // Of a whole figure a head is a small part; of another sheet of a head about all.
+        var bust = (view.Floor - big.Y - big.Height) / view.Px > 0.3f;
+        for (var part = bust ? 0.5f : 0.12f; part < (bust ? 1.6f : 0.75f); part *= 1.03f)
         {
             var size = about ?? big.Height * part / small.Height;
             for (var aside = -0.5f; aside <= 0.501f; aside += about != null ? 0.01f : 0.04f) tries.Add((size, new Vector2(big.X + big.Width * (0.5f + aside), big.Y) - crown * size));
@@ -245,7 +332,7 @@ public static class SheetTrace
         return float.IsFinite(x.X + x.Y + x.Z);
     }
 
-    private static MeshPalette? PaletteOf(Studio studio, string? named, string from, out HashSet<string> used, List<string> text)
+    public static MeshPalette? PaletteOf(Studio studio, string? named, string from, out HashSet<string> used, List<string> text)
     {
         used = [];
         if (named != null)
@@ -258,14 +345,15 @@ public static class SheetTrace
         var all = studio.Game.PaletteNames();
         if (all.Length == 1)
         {
-            text.Add("colours by the whole palette; `palette=<an approved mesh>` looks among its gradients first");
+            used = SheetTones.Accepted(studio, from);
+            text.Add(used.Count == 0 ? "colours by the whole palette; `palette=<an approved mesh>` looks among its gradients first" : $"colours only from the {used.Count} gradients the approved meshes have; `palette={all[0]}` for all of it");
             return studio.Game.Palette(all[0]);
         }
         if (all.Length > 1) text.Add($"colours are not looked up: `palette=` one of {string.Join(", ", all.Take(12))}");
         return null;
     }
 
-    private static Shot Drawn(SheetPicture sheet, At view, RectM rect, float px, float step, char axis, float sign, int edge)
+    public static Shot Drawn(SheetPicture sheet, At view, RectM rect, float px, float step, char axis, float sign, int edge)
     {
         var (w, h) = (Math.Max((int)((rect.X1 - rect.X0) * px), 32), Math.Max((int)((rect.Y1 - rect.Y0) * px), 32));
         var image = new Image<Rgba32>(w + edge * 2, h + edge, Paper);
@@ -303,11 +391,11 @@ public static class SheetTrace
     }
 
     private static string Said(float v, float step) => (MathF.Round(v, 4) + 0f).ToString(step < 0.01f ? "0.000" : "0.00", System.Globalization.CultureInfo.InvariantCulture);
-    private static string Said(Vector2 p, float sign) => FormattableString.Invariant($"{MathF.Round(p.X * sign, 3) + 0f:0.###},{MathF.Round(p.Y, 3) + 0f:0.###}");
+    public static string Said(Vector2 p, float sign) => FormattableString.Invariant($"{MathF.Round(p.X * sign, 3) + 0f:0.###},{MathF.Round(p.Y, 3) + 0f:0.###}");
 
     // ---- in numbers ----
 
-    private static void Describe(SheetPicture sheet, At view, RectM rect, char axis, float sign, MeshPalette? palette, HashSet<string> used, bool close, bool back, List<string> text)
+    private static void Describe(SheetPicture sheet, At view, RectM rect, char axis, float sign, MeshPalette? palette, HashSet<string> used, bool strict, bool close, bool back, List<string> text)
     {
         var part = Part(sheet, view, rect);
         var tall = rect.Y1 - rect.Y0;
@@ -335,7 +423,7 @@ public static class SheetTrace
         var patches = Patched(sheet, view, part, half, close ? 0.00003f : 0.0004f);
         foreach (var (lab, points, area) in patches.Take(close ? Patches : Patches / 2))
         {
-            var near = palette == null ? "" : SheetTones.Said(palette, lab, used) + ", ";
+            var near = palette == null ? "" : SheetTones.Said(palette, lab, used, strict) + ", ";
             var fine = MathF.Max(tall * 0.003f, 0.6f / view.Px);
             var corners = Corners(points, fine);
             while (corners.Length > 12) corners = Corners(points, fine *= 1.3f);
@@ -345,7 +433,7 @@ public static class SheetTrace
         if (patches.Count > (close ? Patches : Patches / 2)) text.Add($"  and {patches.Count - (close ? Patches : Patches / 2)} smaller ones{(close ? "" : "; `close=1.45..1.85` for a part of it")}");
     }
 
-    private static RectInt Part(SheetPicture sheet, At view, RectM rect)
+    public static RectInt Part(SheetPicture sheet, At view, RectM rect)
     {
         var (a, b) = (view.Pixel(new(rect.X0, rect.Y1)), view.Pixel(new(rect.X1, rect.Y0)));
         int x0 = Math.Clamp((int)MathF.Max(a.X, view.X0), 0, sheet.Wide - 1), y0 = Math.Clamp((int)a.Y, 0, sheet.High - 1);
@@ -353,7 +441,7 @@ public static class SheetTrace
     }
 
     // What is left of a line when what lies nearer to it than that is taken out; its first and last stay.
-    private static Vector2[] Corners(Vector2[] line, float fine)
+    public static Vector2[] Corners(Vector2[] line, float fine)
     {
         var keep = new bool[line.Length];
         (keep[0], keep[^1]) = (true, true);
@@ -378,7 +466,7 @@ public static class SheetTrace
     }
 
     // The patches of one colour, light and shadow on it left in one as far as the colour itself says so; the largest first.
-    private static List<(Vector3 Lab, Vector2[] Points, float Area)> Patched(SheetPicture sheet, At view, RectInt part, bool half, float least)
+    public static List<(Vector3 Lab, Vector2[] Points, float Area)> Patched(SheetPicture sheet, At view, RectInt part, bool half, float least)
     {
         var (w, h) = (part.Width, part.Height);
         var of = new int[w * h];
@@ -416,7 +504,7 @@ public static class SheetTrace
             var mask = new bool[w * h];
             for (var i = 0; i < mask.Length; i++) mask[i] = of[i] == its;
             if (Loop.Of(mask, w, h, 1, 1, 8).MaxBy(l => l.P.Length) is not { } loop) continue;
-            var points = loop.P.Select(p => view.Metres(p + new Vector2(part.X, part.Y))).ToArray();
+            var points = loop.P.Select((p, k) => view.Metres(p + loop.N[k] * 0.8f + new Vector2(part.X, part.Y))).ToArray();    // the border's own pixel is half its
             if (half && points.Average(p => p.X) < -0.002f) continue;
             found.Add((sum / count, points, count * pixel));
         }

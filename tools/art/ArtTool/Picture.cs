@@ -18,7 +18,7 @@ public readonly record struct View(string Name, float Yaw, float Pitch)
 {
     public static readonly View[] Named =
     [
-        new("front34", -35f, 20f), new("front", 0f, 5f), new("right", -90f, 5f), new("back34", 145f, 20f), new("back", 180f, 5f), new("left", 90f, 5f),
+        new("front34", -35f, 20f), new("front", 0f, 5f), new("right", -90f, 5f), new("left34", 35f, 20f), new("back34", 145f, 20f), new("back", 180f, 5f), new("left", 90f, 5f),
         new("top", 0f, 89.5f), new("below", -35f, -35f), new("bottom", 0f, -89.5f),
     ];
 
@@ -161,6 +161,7 @@ public sealed class Shot
     public int Width = 512, Height = 512;
     public bool[]? Marked;                              // faces drawn in the mark's colour
     public float Zoom = 1f;                             // closer without coming nearer: what is before a place stays there
+    public string? Light;                               // another than the call's: `light=` of one shot
     public bool Clay;                                   // no colours: the form and its shading alone
     public Vector3[] Points = [];                       // what else has to be between the near and the far plane
     public Path3D[] Paths = [];

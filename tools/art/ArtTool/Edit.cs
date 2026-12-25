@@ -180,6 +180,7 @@ public static class Edit
             throw new ArtException($"{name} has no surface of its own, it is that of {Path.GetFileNameWithoutExtension(own.Parent)}{(own.IsKit ? " and its items " + string.Join(", ", own.ItemPaths.Select(Path.GetFileNameWithoutExtension)) : "")}: edit there");
 
         var work = new Steps(own, studio.Game.Palette(before.Source.Palette), before.Source.Bones, other => Reference(studio, other, args.From), other => studio.Model(other, args.From).Source, file => Read(studio, path, file, args.From));
+        work.Painted = (MeshFile mesh, string sheet, bool[] faces, out string said) => SheetTones.Painted(studio, studio.Made(path, mesh.Write()), SheetLook.FileOf(studio, sheet, args.From), faces, out said);
         way?.Add(draft.Now);
         for (var i = 0; i < steps.Length; i++)
             try

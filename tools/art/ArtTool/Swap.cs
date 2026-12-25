@@ -36,15 +36,18 @@ public static class Swap
 
         var close = args.Text("close") is { Length: > 0 } named ? named : name;
         var (left, lane) = (new List<string>(), new List<Lane>());
+        var held_ = new List<Model>();
         foreach (var f in files.ToArray())
         {
             Model its;
             try { its = studio.Holding(model, held, f); }
             catch (ArtException) when (patterns.Any(p => p.Contains('*'))) { left.Add(Path.GetFileNameWithoutExtension(f)); files.Remove(f); continue; }
+            held_.Add(its);
             var mark = args.Text("mark") is { Length: > 0 } marked ? new Choice(its.Whole, marked).Faces : null;
             lane.Add(new Lane(its.Name, its.Yaw, [Stage.MomentOf(its, close, args)], mark));
         }
         if (lane.Count == 0) throw new ArtException($"each: none of {string.Join(", ", left)} can be held as `{name}`");
+        if (args.Has("sheet")) return SheetFaces.Run(studio, [.. held_], [.. files.Select(f => Path.GetFileNameWithoutExtension(f))], ordered: patterns.All(p => !p.Contains('*')), args);
         var lanes = lane.ToArray();
         var views = Stage.ViewsOf(args, "front", "front34");
         var stage = new Stage { Lanes = lanes, Views = views };

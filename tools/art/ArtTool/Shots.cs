@@ -15,19 +15,22 @@ using System.Text.RegularExpressions;
 namespace NoZ.Art;
 
 // One of them. Clip: empty at rest. Close: a Choice's words, empty for the whole.
-public sealed partial record Ask(View View, string Clip, float Frame, string Close)
+public sealed partial record Ask(View View, string Clip, float Frame, string Close, string Light = "")
 {
-    public static readonly Param Param = new("shots", ParamKind.Text, "pictures one by one on one sheet, `;` between them: each a view, `clip:frame`, or both, and last its own `close=`: `front; front34 close=Head; run:4 left; throw:14 left close=LeftHand`. The same words as in `view`, `clip` and `close`; several meshes, or before and after, stand under each other");
+    public static readonly Param Param = new("shots", ParamKind.Text, "pictures one by one on one sheet, `;` between them: each a view, `clip:frame`, or both, its own `light=`, and last its own `close=`: `front; front34 close=Head; run:4 left; throw:14 left close=LeftHand`. The same words as in `view`, `clip` and `close`; several meshes, or before and after, stand under each other");
 
     private const int Most = 40;
 
-    public string Label => string.Join(' ', new[] { Clip.Length > 0 ? FormattableString.Invariant($"{Clip} {Frame:0.#}") : "", View.Name, Close }.Where(t => t.Length > 0));
+    public string Label => string.Join(' ', new[] { Clip.Length > 0 ? FormattableString.Invariant($"{Clip} {Frame:0.#}") : "", View.Name, Close, Light }.Where(t => t.Length > 0));
 
     [GeneratedRegex(@"^(.+):(\d+(?:\.\d+)?)(?:@([^@]+))?$")]
     private static partial Regex AtFrame();
 
     [GeneratedRegex(@"(?:^|\s)close=")]
     private static partial Regex CloseOn();
+
+    [GeneratedRegex(@"(?:^|\s)light=(\S+)")]
+    private static partial Regex LightIn();
 
     // Those a call asks for; none: it asks for a whole sheet's.
     public static Ask[] Of(Args args)
@@ -51,6 +54,8 @@ public sealed partial record Ask(View View, string Clip, float Frame, string Clo
     private static Ask One(string text, View view, string close)
     {
         var (clip, frame) = ("", 0f);
+        var light = "";
+        if (LightIn().Match(text) is { Success: true } lit) (light, text) = (lit.Groups[1].Value, text.Remove(lit.Index, lit.Length));
         if (CloseOn().Match(text) is { Success: true } on) (text, close) = (text[..on.Index], text[(on.Index + on.Length)..].Trim());
         foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
@@ -63,7 +68,7 @@ public sealed partial record Ask(View View, string Clip, float Frame, string Clo
             try { view = View.Parse(name.TrimStart('@').Replace('/', ',')); }
             catch (ArtException e) { throw new ArtException($"shots: `{word}` is no clip:frame, and {e.Message}. A shot is `cheer:30 front close=head`"); }
         }
-        return new Ask(view, clip, frame, close);
+        return new Ask(view, clip, frame, close, light);
     }
 
     // What a mesh, or a version of it, is in each of them.
@@ -131,7 +136,7 @@ public sealed partial record Ask(View View, string Clip, float Frame, string Clo
             return new Cell($"{row.Name} {asks[i].Label}".Trim(), new Shot
             {
                 Surfaces = moment.Surfaces, Points = moment.Points, From = from[i][r], Width = Math.Clamp((int)(high * aspects[i]), 32, 2048), Height = high,
-                Marked = lane.Marked, Clay = args.Flag("clay"), Front = lane.Yaw,
+                Marked = lane.Marked, Clay = args.Flag("clay"), Front = lane.Yaw, Light = asks[i].Light.Length > 0 ? asks[i].Light : null,
             }, above: true);
         }).ToList()))];
     }

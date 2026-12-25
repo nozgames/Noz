@@ -6,6 +6,7 @@
 //
 
 using System.Numerics;
+using MeshConvert.Concept;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
 
@@ -26,15 +27,28 @@ public static class SheetLook
     // All but the picture: what a test asks for.
     public sealed record Judged(SheetPicture Sheet, SheetFit Fit, Standing Standing, SheetUnlike Unlike, List<NamedCorner> Corners, Func<int, bool>? Part, string Text);
 
-    public static Judged Judge(Studio studio, Model model, Args args, string name)
+    // layout: where the views lie, when it is not for art.cfg to say.
+    public static Judged Judge(Studio studio, Model model, Args args, string name, SheetPicture? sheet = null, ConceptLayout? layout = null)
     {
-        var sheet = SheetPicture.Load(FileOf(studio, args.Text("sheet")!, args.From));
+        sheet ??= SheetPicture.Load(FileOf(studio, args.Text("sheet")!, args.From));
         var standing = new Standing(model);
         var palettes = standing.Surfaces.Select(s => s.Texture).Distinct().ToDictionary(t => t, t => new Flat.Palette(t.Length == 0 ? null : studio.Game.Palette(Path.GetFileNameWithoutExtension(t))));
         Flat.Palette[] each = [.. standing.Surfaces.Select(s => palettes[s.Texture])];
-        var close = args.Text("close") is { Length: > 0 } named ? new Choice(model.Whole, named) : null;
+        var closed = args.Text("close") ?? "";
+        // A head that is a mesh of its own has no bone of that name: it is all head.
+        if (closed.Equals("Head", StringComparison.OrdinalIgnoreCase) && !model.Rigged) closed = "";
+        var band = SheetTrace.Band(closed);
+        var close = closed.Length > 0 && band == null ? new Choice(model.Whole, closed) : null;
         Func<int, bool>? part = close == null ? null : f => f < close.Faces.Length && close.Faces[f];
-        var fit = new SheetFit(sheet, studio.Game.Art, standing, each, part);
+        float Up(int f) => standing.Faces[f].Vertices.Average(v => standing.FromFile(model.Whole.Mesh.Vertices[v]).Y);
+        if (band is { } heights)
+        {
+            var its = Enumerable.Range(0, standing.Faces.Length).Select(f => Up(f) is var y && y >= heights.Low && y <= heights.High).ToArray();
+            if (!its.Contains(true)) throw new ArtException($"close: {model.Name} has no face from {closed} m");
+            part = f => its[f];
+        }
+        var fit = new SheetFit(sheet, studio.Game.Art, standing, each, part, layout);
+        if (fit.Bust) part ??= _ => true;
         if (fit.Cut > float.MinValue)
         {
             var above = standing.Faces.Select(f => f.Vertices.All(v => standing.FromFile(model.Whole.Mesh.Vertices[v]).Y > fit.Cut)).ToArray();
@@ -43,7 +57,7 @@ public static class SheetLook
         }
         var least = args.Number("least") is { } mm ? MathF.Max(mm, 0.5f) / 1000f : part == null ? 0.004f : 0.002f;
         var rects = part == null ? null : fit.Views.Select(v => RectOf(standing, v, part!)).ToArray();
-        var unlike = new SheetUnlike(sheet, fit, standing, each, least, part, rects);
+        var unlike = new SheetUnlike(sheet, fit, standing, each, least, part, rects, band);
 
         var text = new List<string> { Look.Describe(model, name, false) };
         text.AddRange(fit.Words);
@@ -91,7 +105,6 @@ public static class SheetLook
 
     public static Answer Run(Studio studio, Model[] models, string[] names, Args args)
     {
-        if (models.Length != 1) throw new ArtException("`sheet` is for one mesh at a time");
         foreach (var other in new[] { "clip", "neighbour", "view", "numbers", "what", "shots", "mark", "bend", "frame" }) if (args.Has(other)) throw new ArtException($"`{other}` does not go with `sheet`");
         var judged = Judge(studio, models[0], args, names[0]);
         var (sheet, fit, standing) = (judged.Sheet, judged.Fit, judged.Standing);
@@ -107,7 +120,7 @@ public static class SheetLook
         }).ToArray();
         var (top, bottom) = (rects.Max(r => r.Y1), rects.Min(r => r.Y0));
         rects = [.. rects.Select(r => r with { Y0 = bottom, Y1 = top })];
-        // Close, the two are seen by themselves as well.
+        // Close, the two are seen by themselves as well; of a whole figure on a picture of its own.
         var rows = part == null ? 1 : 3;
         var px = MathF.Min((Sheet.Side - 8f * rects.Length) / rects.Sum(r => r.X1 - r.X0), (Sheet.Side - 40f) / rows / (top - bottom));
         if (args.Number("size") is { } size) px = MathF.Min(px, size / (top - bottom));
@@ -120,32 +133,77 @@ public static class SheetLook
         {
             var (view, rect) = (fit.Views[i], rects[i]);
             var under = Cut(sheet, view, rect, px, shots[i].Width, shots[i].Height);
-            if (part != null) Names(shots[i].Image!, view, judged.Corners, m => new((m.X - rect.X0) * px, (rect.Y1 - m.Y) * px));
             ours.Add(new Cell($"{view.Name}: the mesh", shots[i]));
-            theirs.Add(new Cell($"{view.Name}: the sheet", new Shot { Surfaces = [], Width = shots[i].Width, Height = shots[i].Height, Image = under }));
-            var both = Mixed(shots[i].Image!, under);
-            Vector2 At(Vector2 metres) => new((metres.X - rect.X0) * px, (rect.Y1 - metres.Y) * px);
-            foreach (var loop in view.TheirsInMetres()) Line(both, loop, At, Theirs);
-            foreach (var loop in view.Ours) Line(both, loop, At, Ours);
-            foreach (var c in judged.Corners.SelectMany(c => c.Seen).Where(c => c.View == view))
-                if (c.By is { } by && by.Length() > 0.001f && (At(c.At), At(c.At + by)) is var (from, to)) Timeline.Stroke(both, from.X, from.Y, to.X, to.Y, Moves, 2);
-            var its = judged.Unlike.All.Take(Numbered).Select((u, n) => (Unlike: u, Number: n + 1)).Where(u => u.Unlike.View == view.Name).ToArray();
-            var tags = new Tags(both, 2, [.. its.Select(u => At(u.Unlike.Spot))]);
-            foreach (var (u, number) in its) tags.Put($"{number}", At(u.Spot), Dark, Light, 8);
-            over.Add(new Cell(view.Name, new Shot { Surfaces = [], Width = both.Width, Height = both.Height, Image = both }));
+            theirs.Add(new Cell($"{view.Name}: the sheet", Of(under)));
+            over.Add(new Cell(view.Name, Of(Both(judged, view, rect, px, shots[i].Image!, under))));
         }
         var answer = new Answer { Text = judged.Text + "\nblue: the mesh's outline, magenta: the sheet's; the numbers are the list's" + (judged.Corners.Any(c => c.Known) ? "; yellow: from a named corner to where the sheet has it" : "") };
         List<List<Cell>> all = part == null ? [over] : [over, theirs, ours];
         answer.Pictures.Add(studio.Sheet(all, models[0].Name + "_sheet" + (part != null ? "_close" : ""), args));
+        if (part == null && !args.Has("out"))
+        {
+            px = MathF.Min((Sheet.Side - 16f * rects.Length) / rects.Sum(r => r.X1 - r.X0) * 0.5f, (Sheet.Side - 40f) / (top - bottom));
+            shots = [.. fit.Views.Select((v, i) => ShotOf(models[0], v, rects[i], px))];
+            new Photographer(studio.Host, studio.Game).Take(shots, args.Text("light") ?? Places.Studio);
+            answer.Pictures.Add(studio.Sheet([[.. shots.SelectMany((s, i) => new[] { new Cell($"{fit.Views[i].Name}: the sheet", Of(Cut(sheet, fit.Views[i], rects[i], px, s.Width, s.Height))), new Cell("the mesh", s) })]], models[0].Name + "_beside", args));
+        }
         return answer;
     }
 
+    private static Shot Of(Image<Rgba32> image) => new() { Surfaces = [], Width = image.Width, Height = image.Height, Image = image };
+
+    // The two over each other with both outlines, the numbers of the list and the way of each named corner.
+    private static Image<Rgba32> Both(Judged judged, SheetView view, RectM rect, float px, Image<Rgba32> mesh, Image<Rgba32> under, bool words = true)
+    {
+        var both = Mixed(mesh, under);
+        Vector2 At(Vector2 metres) => new((metres.X - rect.X0) * px, (rect.Y1 - metres.Y) * px);
+        foreach (var loop in view.TheirsInMetres()) Line(both, loop, At, Theirs);
+        foreach (var loop in view.Ours) Line(both, loop, At, Ours);
+        foreach (var c in judged.Corners.SelectMany(c => c.Seen).Where(c => c.View == view))
+            if (c.By is { } by && by.Length() > 0.001f && (At(c.At), At(c.At + by)) is var (from, to)) Timeline.Stroke(both, from.X, from.Y, to.X, to.Y, Moves, 2);
+        if (!words) return both;
+        if (judged.Part != null) Names(both, view, judged.Corners, At);
+        var its = judged.Unlike.All.Take(Numbered).Select((u, n) => (Unlike: u, Number: n + 1)).Where(u => u.Unlike.View == view.Name).ToArray();
+        var tags = new Tags(both, 2, [.. its.Select(u => At(u.Unlike.Spot))]);
+        foreach (var (u, number) in its) tags.Put($"{number}", At(u.Spot), Dark, Light, 8);
+        return both;
+    }
+
+    // Faces, each with the one drawing of it: drawn, made and both, at one scale, six in a line.
+    public static List<List<Cell>> Rows(Studio studio, Judged[] judged, string[] names, Model[] models, Args args)
+    {
+        var rects = judged.Select(j => RectOf(j.Standing, j.Fit.Views[0], j.Part)).Select(r => r.Grown(MathF.Max(r.X1 - r.X0, r.Y1 - r.Y0) * 0.08f)).ToArray();
+        var all = new RectM(rects.Min(r => r.X0), rects.Max(r => r.X1), rects.Min(r => r.Y0), rects.Max(r => r.Y1));
+        var across = Math.Min(judged.Length, 6);
+        var lines = (judged.Length + across - 1) / across;
+        var px = MathF.Min((Sheet.Side - 8f * across) / across / (all.X1 - all.X0), (Sheet.Side - 40f * lines) / (3 * lines) / (all.Y1 - all.Y0));
+        if (args.Number("size") is { } size) px = MathF.Min(px, size / (all.Y1 - all.Y0));
+        var shots = judged.Select((j, i) => ShotOf(models[i], j.Fit.Views[0], all, px)).ToArray();
+        new Photographer(studio.Host, studio.Game).Take(shots, args.Text("light") ?? Places.Studio);
+        var rows = new List<List<Cell>>();
+        for (var from = 0; from < judged.Length; from += across)
+        {
+            var (theirs, ours, over) = (new List<Cell>(), new List<Cell>(), new List<Cell>());
+            for (var i = from; i < Math.Min(from + across, judged.Length); i++)
+            {
+                var view = judged[i].Fit.Views[0];
+                var under = Cut(judged[i].Sheet, view, all, px, shots[i].Width, shots[i].Height);
+                theirs.Add(new Cell($"{names[i]}, drawn", Of(under)));
+                ours.Add(new Cell("", shots[i]));
+                over.Add(new Cell("", Of(Both(judged[i], view, all, px, shots[i].Image!, under, words: false))));
+            }
+            rows.AddRange([theirs, ours, over]);
+        }
+        return rows;
+    }
+
+    // Those furthest off: all of a head's would hide it.
     private static void Names(Image<Rgba32> image, SheetView view, List<NamedCorner> corners, Func<Vector2, Vector2> at)
     {
-        var its = corners.SelectMany(c => c.Seen.Where(s => s.View == view).Select(s => (c.Name, At: at(s.At)))).Where(c => c.At.X >= 0 && c.At.Y >= 0 && c.At.X < image.Width && c.At.Y < image.Height).ToArray();
+        var its = corners.SelectMany(c => c.Seen.Where(s => s.View == view && s.By is { } by && by.Length() > 0.002f).Select(s => (c.Name, At: at(s.At), Off: s.By!.Value.Length()))).Where(c => c.At.X >= 0 && c.At.Y >= 0 && c.At.X < image.Width && c.At.Y < image.Height).OrderByDescending(c => c.Off).Take(12).ToArray();
         var tags = new Tags(image, 1, [.. its.Select(c => c.At)]);
-        foreach (var (_, p) in its) Letters.Fill(image, (int)p.X - 1, (int)p.Y - 1, 3, 3, Moves);
-        foreach (var (name, p) in its) tags.Put(name, p, Dark, Light, 6);
+        foreach (var (_, p, _) in its) Letters.Fill(image, (int)p.X - 1, (int)p.Y - 1, 3, 3, Moves);
+        foreach (var (name, p, _) in its) tags.Put(name, p, Dark, Light, 6);
     }
 
     // From so far off that nothing is nearer than another: flat, as a sheet is drawn.

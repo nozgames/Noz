@@ -37,6 +37,7 @@ public sealed class SheetFit
     public readonly List<SheetView> Views = [];
     public readonly List<string> Words = [];            // where the views lie, and what of that is a guess
     public float Cut = float.MinValue;                 // a sheet of a head ends here, metres up: below it there is nothing to compare
+    public bool Bust;                                   // a sheet of a head: its figures end far above the floor
     public bool Guessed, Lost;                          // Lost: a guess the outlines say nothing for
 
     // Points of all a sheet's outlines, found by place.
@@ -75,11 +76,10 @@ public sealed class SheetFit
         }
     }
 
-    public SheetFit(SheetPicture sheet, PropertySet art, Standing standing, IReadOnlyList<Flat.Palette> palettes, Func<int, bool>? part)
+    public SheetFit(SheetPicture sheet, PropertySet art, Standing standing, IReadOnlyList<Flat.Palette> palettes, Func<int, bool>? part, ConceptLayout? layout = null)
     {
         if (sheet.Figures.Count == 0) throw new ArtException("sheet: nothing but paper in it");
-        ConceptLayout? layout;
-        try { layout = ConceptLayout.Read(art, Path.GetFileNameWithoutExtension(sheet.Path), sheet.Wide, sheet.High); }
+        try { layout ??= ConceptLayout.Read(art, Path.GetFileNameWithoutExtension(sheet.Path), sheet.Wide, sheet.High); }
         catch (ArgumentException e) { throw new ArtException(e.Message); }
         if (layout != null) Placed(sheet, layout, standing, palettes);
         else Guess(sheet, standing, palettes, part);
@@ -150,6 +150,7 @@ public sealed class SheetFit
 
         if (Cut > float.MinValue) Words.Add(FormattableString.Invariant($"the sheet ends {Cut:0.00} m up: the mesh is compared above that alone"));
 
+        Bust = bust;
         // What most views agree on is the mesh's own size; what one has alone is the sheet's.
         var sizes = made.Where(m => m.Best != null).Select(m => (m.View, Size: m.Best!.Value.Px / m.View.Px)).ToArray();
         if (sizes.Length == 0) { Words.Add("the outlines are too unlike to see whether a view is drawn larger or beside its place"); Measure(); return; }

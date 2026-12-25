@@ -32,6 +32,10 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         return mesh;
     }
 
+    // What each of these faces has on a concept sheet, null as it is: SheetTones.
+    public delegate (string Gradient, float Tone, bool Add)?[] OnSheet(MeshFile mesh, string sheet, bool[] faces, out string said);
+    public OnSheet? Painted;
+
     private int[] _last = [];
     public IReadOnlyList<int> Last => _last;            // what `last` would name now
     private bool _renumbered, _moved;                   // its faces' numbers are others than at first; its vertices' as well
@@ -66,8 +70,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             ["by", "about", "soft", "both"], (s, w) => s.Scale(w)),
         ["extrude"] = new("<faces> by=n|x,y,z",
             ["by", "both"], (s, w) => s.Extrude(w)),
-        ["colour"] = new("<faces> gradient=name tone=0..1|+0.1 (lighter)|mean|match [except=<faces>]",
-            ["gradient", "tone", "both", "except"], (s, w) => s.Colour(w)),
+        ["colour"] = new("<faces> gradient=name tone=0..1|+0.1 (lighter)|mean|match [except=<faces>] | sheet=concept.png",
+            ["gradient", "tone", "both", "except", "sheet"], (s, w) => s.Colour(w)),
         ["color"] = new("", ["gradient", "tone", "both", "except"], (s, w) => s.Colour(w)),
         ["delete"] = new("<faces>",
             ["both"], (s, w) => s.Delete(w)),
@@ -562,6 +566,16 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     {
         var faces = Faces(words, covered: true);
         var gradient = words["gradient"];
+        if (words["sheet"] is { } sheet)
+        {
+            if (gradient != null || words["tone"] != null || words["except"] != null) throw new ArtException($"`{words.Text}`: sheet= says gradient and tone itself");
+            var to = (Painted ?? throw new ArtException($"`{words.Text}`: no sheet can be looked at here"))(Mesh, sheet, faces, out var said);
+            var n = 0;
+            Mesh = Mesh.WithFaces([.. Mesh.Faces.Select(face => to[n++] is not { } its ? face : face.WithColour(its.Gradient, [.. Enumerable.Range(0, face.Vertices.Length).Select(k => its.Add ? face.CornerTone(k) + its.Tone : its.Tone)]))]);
+            _last = Numbers(faces);
+            Said.Add(said);
+            return;
+        }
         if (words["tone"] is "mean")
         {
             if (gradient != null) throw new ArtException($"`{words.Text}`: tone=mean keeps each colour apart, so without gradient=");

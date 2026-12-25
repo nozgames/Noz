@@ -90,6 +90,7 @@ public sealed class SheetPicture
     public readonly Vector3[] Lab;
     public readonly bool[] Figure;                      // what is no paper
     public readonly List<RectInt> Figures = [];         // from left to right
+    public readonly List<RectInt> Drawings = [];        // the same where they stand in rows: each by itself, row by row
     private readonly Func<int, int, Vector3> _paper;
 
     private static (string Path, DateTime Time, SheetPicture Picture)? _last;
@@ -105,14 +106,20 @@ public sealed class SheetPicture
         return picture;
     }
 
-    private SheetPicture(string path)
+    private static (int, int, Rgba32[]) Read(string path)
     {
-        Path = path;
         using var image = Image.Load<Rgba32>(path);
-        (Wide, High) = (image.Width, image.Height);
+        var pixels = new Rgba32[image.Width * image.Height];
+        image.CopyPixelDataTo(pixels);
+        return (image.Width, image.Height, pixels);
+    }
+
+    private SheetPicture(string path) : this(path, Read(path)) { }
+
+    private SheetPicture(string path, (int Wide, int High, Rgba32[] Pixels) image)
+    {
+        (Path, Wide, High, Pixels) = (path, image.Wide, image.High, image.Pixels);
         if (Wide < 64 || High < 64 || (long)Wide * High > 64_000_000) throw new ArtException($"sheet: a picture of {Wide} x {High} is too {(Wide < 64 || High < 64 ? "small" : "large")} to compare");
-        Pixels = new Rgba32[Wide * High];
-        image.CopyPixelDataTo(Pixels);
         // Cut out already: on a paper no figure has.
         if (Pixels.Any(p => p.A < 16)) for (var i = 0; i < Pixels.Length; i++) Pixels[i] = Over(Pixels[i]);
         Lab = new Vector3[Pixels.Length];
@@ -120,6 +127,22 @@ public sealed class SheetPicture
         _paper = Paper();
         Figure = Cut();
         Find();
+    }
+
+    // One drawing by itself with some paper round it; X, Y: where its corner was.
+    public (SheetPicture Sheet, int X, int Y) Alone(RectInt its, int margin)
+    {
+        var (x0, y0, w, h) = (its.X - margin, its.Y - margin, its.Width + 2 * margin, its.Height + 2 * margin);
+        var pixels = new Rgba32[w * h];
+        for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++)
+            {
+                var (i, j) = (x + x0, y + y0);
+                if (i >= its.X - 1 && j >= its.Y - 1 && i <= its.X + its.Width && j <= its.Y + its.Height && i >= 0 && j >= 0 && i < Wide && j < High) { pixels[y * w + x] = Pixels[j * Wide + i]; continue; }
+                var c = _paper(i, j);
+                pixels[y * w + x] = new Rgba32((byte)Math.Clamp(c.X, 0f, 255f), (byte)Math.Clamp(c.Y, 0f, 255f), (byte)Math.Clamp(c.Z, 0f, 255f));
+            }
+        return (new SheetPicture(Path, (w, h, pixels)), x0, y0);
     }
 
     private static Rgba32 Over(Rgba32 p)
@@ -235,6 +258,21 @@ public sealed class SheetPicture
         var tall = boxes.Count == 0 ? 0 : boxes.Max(b => b.Box.Height);
         var dust = Math.Max(High * High / 20000, 12);
         var apart = new List<RectInt>();
+        // Row by row from the left, as one reads; a loose piece is of the drawing nearest to it.
+        var drawings = boxes.Where(b => b.Box.Height >= tall * 0.4f).Select(b => b.Box).ToList();
+        foreach (var b in boxes.Where(b => b.Count >= dust && b.Box.Height < tall * 0.4f))
+        {
+            float Gap(RectInt f) => MathF.Max(MathF.Max(b.Box.X - f.X - f.Width, f.X - b.Box.X - b.Box.Width), MathF.Max(b.Box.Y - f.Y - f.Height, f.Y - b.Box.Y - b.Box.Height));
+            var beside = Enumerable.Range(0, drawings.Count).MinBy(i => Gap(drawings[i]));
+            if (Gap(drawings[beside]) < tall * 0.12f) drawings[beside] = Sheet.Both(drawings[beside], b.Box);
+        }
+        while (drawings.Count > 0)
+        {
+            var top = drawings.MinBy(f => f.Y + f.Height / 2);
+            var row = drawings.Where(f => MathF.Abs(f.Y + f.Height * 0.5f - top.Y - top.Height * 0.5f) < tall * 0.5f).OrderBy(f => f.X).ToArray();
+            Drawings.AddRange(row);
+            drawings.RemoveAll(row.Contains);
+        }
         foreach (var b in boxes)
             if (b.Count < dust || b.Box.Height < 5 || b.Box.Width < 5) foreach (var p in b.Its) Figure[p] = false;
         foreach (var b in boxes.Where(b => b.Count >= dust && b.Box is { Height: >= 5, Width: >= 5 }).OrderByDescending(b => b.Box.Height))

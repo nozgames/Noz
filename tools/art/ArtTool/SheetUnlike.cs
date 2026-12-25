@@ -33,6 +33,7 @@ public sealed class SheetUnlike
     public bool Compared;                               // a view of the sheet was near enough for it
     public readonly List<Unlike> All = [];
     public readonly List<string> Words = [];            // how alike it is on the whole, poses
+    public string[] Lost = [];                          // patches of the mesh the sheet has nothing like
     public readonly List<(string View, Vector2 P, Vector2 N, float D)> Measured = [];     // each place of a line, the way it faces, and how far that way the sheet has it
     private readonly Standing _standing;
     private readonly float _least;                      // metres: less is not told
@@ -52,29 +53,60 @@ public sealed class SheetUnlike
         public string Bone;
         public bool Said;                               // in a finding
         public bool End;                                // the sheet's line ends or bends away before it comes here
+        public Vector2 To;                              // the way D is measured: the sheet's line faces there
         public float D;                                 // the sheet is so far outside, below 0 inside; NaN: nothing there
     }
 
-    public SheetUnlike(SheetPicture sheet, SheetFit fit, Standing standing, IReadOnlyList<Flat.Palette> palettes, float least, Func<int, bool>? part, RectM[]? rects)
+    public SheetUnlike(SheetPicture sheet, SheetFit fit, Standing standing, IReadOnlyList<Flat.Palette> palettes, float least, Func<int, bool>? part, RectM[]? rects, (float Low, float High)? band = null)
     {
-        (_standing, _least, _part) = (standing, least, part);
+        (_standing, _least, _part, _band) = (standing, least, part, band);
+        _bust = fit.Bust;
         _bones = BonesOf(standing.Model.Whole.Mesh);
         var off = new List<float>();
+        var besides = new List<string>();
         for (var v = 0; v < fit.Views.Count; v++)
         {
             var view = fit.Views[v];
             if (fit.Lost) continue;
             if (view.Off > 0.05f) { Words.Add($"{view.Name}: the outline is nowhere near the sheet's, nothing told of it: is it this mesh's sheet, does it lie right?"); continue; }
             Compared = true;
-            Outline(view, off);
+            var from = Besides(view);
+            if (from > float.MinValue) besides.Add(FormattableString.Invariant($"{view.Name} {from:0.00}"));
+            Outline(view, off, MathF.Max(from, band?.Low ?? float.MinValue), band?.High ?? float.MaxValue);
             Inside(sheet, view, palettes, rects?[v]);
+            All.RemoveAll(u => u.View == view.Name && (u.Spot.Y < from || band is { } b && (u.Spot.Y < b.Low || u.Spot.Y > b.High)));
+            Measured.RemoveAll(m => m.View == view.Name && m.P.Y < from);
         }
         Merge();
+        if (besides.Count > 0) Words.Add($"the sheet goes on below the mesh, shoulders perhaps; not compared under these heights: {string.Join(", ", besides)} m");
         if (off.Count > 0)
         {
             off.Sort();
             Words.Insert(0, FormattableString.Invariant($"outline: half of it within {off[off.Count / 2] * 1000:0.0} mm of the sheet's, nine tenths within {off[off.Count * 9 / 10] * 1000:0.0} mm"));
         }
+    }
+
+    private readonly bool _bust;
+    private readonly (float Low, float High)? _band;
+
+    // A sheet of a head shows shoulders and a shirt the head is not made with: from what height on, downward, it is wider than
+    // the mesh and goes on below its end.
+    private float Besides(SheetView view)
+    {
+        var low = _standing.Box.Min.Y;
+        if (!_bust || view.ToMetres(new Vector2(0, view.Figure.Y + view.Figure.Height)).Y > low - 0.004f) return float.MinValue;
+        var near = new SheetFit.Near([.. view.Ours, .. view.Slits], 0.01f);
+        var from = low;
+        foreach (var loop in view.TheirsInMetres())
+        {
+            var points = loop.P.Select((p, i) => new Point { P = p, N = loop.N[i], D = near.Of(p, loop.N[i], Most, -1f) is { } its ? Vector2.Distance(p, its.P) : Most }).ToArray();
+            foreach (var (first, count) in Stretches(points, 0.008f, 0.004f, alike: true))
+            {
+                var its = Enumerable.Range(0, count).Select(k => points[(first + k) % points.Length].P.Y).ToArray();
+                if (its.Min() < low + 0.01f) from = MathF.Max(from, its.Where(y => y < low + _standing.Box.Size.Y * 0.3f).DefaultIfEmpty(low).Max());
+            }
+        }
+        return from + 0.004f;
     }
 
     public static string[] BonesOf(MeshFile mesh)
@@ -85,17 +117,18 @@ public sealed class SheetUnlike
 
     // ---- the outline ----
 
-    private void Outline(SheetView view, List<float> off)
+    private void Outline(SheetView view, List<float> off, float low, float high)
     {
         var theirs = view.TheirsInMetres();
         var near = new SheetFit.Near(theirs, 0.01f);
         var loops = view.Ours.Select(l => Points(view, l)).ToArray();
         Measure(near, loops);
-        foreach (var p in loops.SelectMany(l => l)) if (!float.IsNaN(p.D) && !p.End) Measured.Add((view.Name, p.P, p.N, p.D));
+        // Two lines that face the same way: past the sheet's corner everything is nearest to that corner, which says nothing of the line.
+        foreach (var p in loops.SelectMany(l => l)) if (!float.IsNaN(p.D) && !p.End && Vector2.Dot(p.To, p.N) > 0.9f) Measured.Add((view.Name, p.P, p.To, p.D));
         Poses(view, near, loops);
         foreach (var loop in loops)
         {
-            foreach (ref readonly var p in loop.AsSpan()) if (Told(p.Face) && loop.Length * Every >= SheetFit.LeastLoop) off.Add(float.IsNaN(p.D) ? Most : MathF.Abs(p.D));
+            foreach (ref readonly var p in loop.AsSpan()) if (Told(p.Face) && p.P.Y >= low && p.P.Y <= high && loop.Length * Every >= SheetFit.LeastLoop) off.Add(float.IsNaN(p.D) ? Most : MathF.Abs(p.D));
             if (loop.Length * Every < SheetFit.LeastLoop) continue;
             Pieces(view, near, loop);
             Runs(view, loop);
@@ -120,19 +153,20 @@ public sealed class SheetUnlike
     private static void Measure(SheetFit.Near near, Point[][] loops) { foreach (var loop in loops) Measure(near, loop, 0, loop.Length); }
 
     private static void Measure(SheetFit.Near near, Point[] loop, int from, int count) =>
-        Parallel.For(0, count, k => { ref var p = ref loop[(from + k) % loop.Length]; p.D = Distance(near, p.P + p.By, p.N, out p.End); });
+        Parallel.For(0, count, k => { ref var p = ref loop[(from + k) % loop.Length]; p.D = Distance(near, p.P + p.By, p.N, out p.End, out p.To); });
 
-    private static float Distance(SheetFit.Near near, Vector2 at, Vector2 normal) => Distance(near, at, normal, out _);
+    private static float Distance(SheetFit.Near near, Vector2 at, Vector2 normal) => Distance(near, at, normal, out _, out _);
 
-    private static float Distance(SheetFit.Near near, Vector2 at, Vector2 normal, out bool end)
+    private static float Distance(SheetFit.Near near, Vector2 at, Vector2 normal, out bool end, out Vector2 to)
     {
-        end = false;
+        (end, to) = (false, normal);
         if (near.Of(at, normal, Most) is not { } its) return float.NaN;
         var away = its.P - at;
         var d = Vector2.Dot(away, its.N);
         // Beside its end, not before it: how far that is, and not how far its line would be.
         // Its line there is only a little shorter, for what it ends at lies elsewhere: that is told of what it ends at.
         if (away.Length() < 0.03f && MathF.Abs(Vector2.Dot(away, normal)) < away.Length() * 0.4f) return Vector2.Dot(away, normal);
+        to = its.N;
         end = away.Length() > MathF.Min(MathF.Abs(d), MathF.Abs(Vector2.Dot(away, normal))) + 0.01f;
         return end ? MathF.CopySign(away.Length(), Vector2.Dot(away, normal)) : d;
     }
@@ -470,6 +504,18 @@ public sealed class SheetUnlike
             return;
         }
         if (stays) best = (default, here);
+        // One of its sides has no border there: on the sheet it runs into its neighbour, an iris into the lash. Where it ends
+        // that way, and so how far it moved, nobody can see.
+        if (best.By.Length() >= _least * 0.6f)
+        {
+            var way = Vector2.Normalize(best.By);
+            float? Side(float sign) => borders.Where(b => Vector2.Dot(b.N, way) * sign > 0.6f).ToList() is { Count: >= 3 } its ? Alike(sheet, view, its, best.By) : null;
+            if (Side(1f) is { } ahead && Side(-1f) is { } behind && (MathF.Min(ahead, behind) < 0.35f || MathF.Min(ahead, behind) < MathF.Max(ahead, behind) * 0.45f))
+            {
+                _merged.Add($"{place} ({view.Name})");
+                return;
+            }
+        }
         var found = new Unlike { Place = place, At = flat.PlaceOf(centre.Pixel), Reach = size * 0.5f, Face = face, View = view.Name, Spot = middle, Kind = "patch" };
         var what = new List<string>();
         if (best.By.Length() >= _least * 0.6f)
@@ -494,7 +540,7 @@ public sealed class SheetUnlike
         All.Add(found);
     }
 
-    private readonly List<string> _lost = [];
+    private readonly List<string> _lost = [], _merged = [];
 
     private bool IsHead(int face) => _bones[face] == "head" || _standing.Model.Whole.PropOf(face) is { } prop && prop.Name == "face";
 
@@ -649,6 +695,8 @@ public sealed class SheetUnlike
         }
         All.Clear();
         All.AddRange(kept);
+        if (_merged.Count > 0) Words.Add($"they run into their neighbours on the sheet, so nothing is told of their place: {string.Join("; ", _merged.Distinct().Take(6))}");
+        Lost = [.. _lost.Distinct()];
         if (_lost.Count > 0) Words.Add($"not found on the sheet, so not told of: {string.Join("; ", _lost.Distinct().Take(6))}{(_lost.Count > 6 ? $" and {_lost.Count - 6} more" : "")}");
 
         static bool Mirrored(string a, string b) => a.Replace("left", "x").Replace("right", "left").Replace("x", "right") == b;
