@@ -154,7 +154,7 @@ clips = zebra:*
 menu = look: he stands well in the menu | look {mesh} light=menu         somebody has to see it; after `|` the call for the picture
 hands = run: tools/hands.cmd {mesh}                                     passed when it ends with 0; its last line is what is told
 
-[ready clip *:throw*]       the same of clips
+[ready clip *:throw*]       the same of clips; one that bodies share is asked on the mesh whose clip it is, a command with {mesh} on each
 aim = look: the ball leaves where he aims | look {mesh}:{clip} film=true
 
 [stands]                    what `stands` holds a thing to; a call can say otherwise. Without a limit it tells numbers only
@@ -271,7 +271,7 @@ none of this is named in the answer.
 - `Loose.cs` points of two open edges that lie on each other and part in motion, for `ready`.
 - `Ready.cs` the call `ready`: runs what there is to ask of a mesh (`MeshReady.cs`) or a clip (`ClipReady.cs`), a `ReadyPart` each: a name, the files its answer
   depends on, and its rows. A new check is an entry there. `ReadyRecord.cs` what is kept beside the mesh, the marks of the files, and who made it as git
-  knows it; `ReadyGame.cs` the game's own rows, and the check by the kept files alone.
+  knows it; `ReadyShared.cs` what is asked where of a clip many bodies take from one parent; `ReadyGame.cs` the game's own rows, and the check by the kept files alone.
 - `Steps.cs` what an edit can do, a step an entry of `Verbs` with its one line for the call's text (the rest of its words: GUIDE.md, `guide steps`, a line there too), with `Join.cs` (two pieces made one, on the editor's `MeshEdit`), `Make.cs` (a face, what closes a hole, a sheet's thickness), `Lines.cs` (cuts and borders by a line drawn in a view, `Drawn.cs`), `Like.cs` (another mesh's planes), `Form.cs` (named corners and the planes between them; `FormFile.cs`: out of a file) and `Shapes.cs` (a tube, a cloth), both on the editor's `MeshForm`, `Swing.cs` (a bone and the weights that lead onto it), the weights of another body in `Steps.cs` itself (`Copied`, on MeshConvert's `AutoRig/WeightReach.cs`), `Astray.cs` (corners a step hung on the other side's bone; which bone that is: the engine's `BoneSides`, nowhere else), `Islands.cs` (islands of light: listed, made planes), `New.cs` the call `new`,
   `Drafts.cs` what is not saved yet, meshes and clips: under `.noz/art/drafts`, put together with what others wrote
   (`MeshMerge`) before it goes into the file.

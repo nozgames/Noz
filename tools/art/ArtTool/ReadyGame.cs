@@ -31,19 +31,23 @@ public static partial class Ready
     private const string Section = "ready";
     private static readonly TimeSpan Longest = TimeSpan.FromMinutes(10);
 
-    private static IEnumerable<ReadyPart> Game(Game game, string kind, string subject)
+    private static IEnumerable<ReadyPart> Game(Game game, string kind, string subject, string? owner)
     {
+        var first = owner == null ? null : $"{NameOf(owner)}:{subject.Split(':')[^1]}";
         foreach (var section in game.Art.GetGroups().Where(g => g.StartsWith(Section + " ", StringComparison.OrdinalIgnoreCase)).ToArray())
         {
             var words = section.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             if (words.Length < 3 || words[1] is not (Mesh or Clip)) throw new ArtException($"art.cfg [{section}]: as [ready mesh zebra*] or [ready clip *:throw*]");
             if (words[1] != kind || !words[2].Split(',', StringSplitOptions.TrimEntries).Any(p => FileSystemName.MatchesSimpleExpression(p, subject))) continue;
+            var asked = first != null && words[2].Split(',', StringSplitOptions.TrimEntries).Any(p => FileSystemName.MatchesSimpleExpression(p, first));
             foreach (var key in game.Art.GetKeys(section).ToArray())
             {
                 var line = game.Art.GetString(section, key, "");
                 var id = "game." + key.Trim().Replace(' ', '_');
                 var (look, run) = (line.StartsWith("look:", StringComparison.OrdinalIgnoreCase), line.StartsWith("run:", StringComparison.OrdinalIgnoreCase));
                 if (!look && !run) throw new ArtException($"art.cfg [{section}] {key}: `look: what to look at | the call for its picture`, or `run: a command`");
+                // On the mesh whose clip it is; a command that is given the mesh measures each.
+                if (asked && !(run && line.Contains("{mesh}", StringComparison.Ordinal))) continue;
                 var what = line[(line.IndexOf(':') + 1)..].Trim();
                 yield return new ReadyPart(id, kind, look ? Named(what.Split('|')[0].Trim(), subject) : $"the game's own `{key}`", w => [.. FilesOf(w), $"art.cfg#{section}"], w => look ? [Looked(id, Named(what, subject))] : [Ran(w.Studio.Game, id, Named(what, subject))]);
             }
@@ -73,11 +77,12 @@ public static partial class Ready
         return process.ExitCode == 0 ? new ReadyRow { Id = id, State = ReadyState.Passed, Says = last } : new ReadyRow { Id = id, Says = last.Length > 0 ? last : $"`{command}` ended with {process.ExitCode}", Past = 1f, Picture = "" };
     }
 
-    // Of a mesh all it is made from but its clips, of a clip its .anim, what lies under it, and the mesh.
+    // Of a mesh all it is made from but its clips, of a clip its .anim, what lies under it, the mesh, and the one whose clip it is.
     public static IEnumerable<string> FilesOf(ReadyWork work)
     {
         var (model, clip) = (work.Subject.Model, work.Subject.Clip);
-        foreach (var file in model.Files.Where(f => !f.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase))) yield return file;
+        IEnumerable<string> files = work.Subject.Owner is { } owner ? model.Files.Concat(work.Studio.Model(owner, work.Studio.Game.Root).Files) : model.Files;
+        foreach (var file in files.Where(f => !f.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase))) yield return file;
         if (clip != null) foreach (var file in ClipFiles(work.Studio, model, clip)) yield return file;
     }
 
@@ -111,6 +116,7 @@ public static partial class Ready
         if (names.Length == 0) return new Answer { Text = "nothing has to be ready: art.cfg has no [ready] with `meshes =` or `clips =`" };
         var (marks, text, count, bad) = (new ReadyMarks(game, drafts), new StringBuilder(), 0, 0);
         var meshes = game.ByName(MeshFile.Extension);
+        var (seen, owners) = (new HashSet<string>(StringComparer.OrdinalIgnoreCase), new List<(string Subject, string Record)>());
         foreach (var name in names)
         {
             var clip = ClipFaults.Parse(name);
@@ -119,21 +125,33 @@ public static partial class Ready
             if (its.Length == 0 && File.Exists(Path.Combine(game.Root, pattern))) { its = [Path.GetFileNameWithoutExtension(pattern)]; meshes[its[0]] = Path.GetFullPath(Path.Combine(game.Root, pattern)); }
             if (its.Length == 0) { text.Append($"{name}: there is no such mesh\n"); bad++; }
             foreach (var mesh in its)
-                if (clip == null) One(mesh, Mesh, RecordOf(meshes[mesh]));
-                else foreach (var (called, anim) in Anims(game, mesh, meshes[mesh], clip.Value.Clip)) One($"{mesh}:{called}", Clip, RecordOf(meshes[mesh], anim));
+                if (clip == null)
+                {
+                    One(mesh, Mesh, RecordOf(meshes[mesh]), null);
+                    owners.AddRange(Anims(game, mesh, meshes[mesh], "*").Where(a => a.Owner != null).Select(a => ($"{NameOf(a.Owner!)}:{a.Clip}", RecordOf(a.Owner!, a.Anim))));
+                }
+                else
+                    foreach (var (called, anim, owner) in Anims(game, mesh, meshes[mesh], clip.Value.Clip))
+                    {
+                        One($"{mesh}:{called}", Clip, RecordOf(meshes[mesh], anim), owner);
+                        if (owner != null) owners.Add(($"{NameOf(owner)}:{called}", RecordOf(owner, anim)));
+                    }
         }
+        // Whose clips they are has the looks: asked with them, each once.
+        foreach (var (subject, path) in owners) One(subject, Clip, path, null);
         var all = FormattableString.Invariant($"{count - bad} of {count} ready, by their kept files ({clock.Elapsed.TotalSeconds:0.0} s)");
         return new Answer { Text = bad == 0 ? all : $"{all}\n{text}".TrimEnd(), Code = bad > 0 ? 1 : 0 };
 
-        void One(string subject, string kind, string path)
+        void One(string subject, string kind, string path, string? owner)
         {
+            if (!seen.Add(Path.GetFullPath(path))) return;
             count++;
             var why = "";
             if (!File.Exists(path)) why = $"never run: art ready {subject}";
             else
             {
                 var record = ReadyRecord.Load(path);
-                if (Behind(record, marks, [.. Parts.Where(p => p.Kind == kind), .. Game(game, kind, subject)]) is { Length: > 0 } behind) why = $"out of date, {behind}: art ready {subject}";
+                if (Behind(record, marks, PartsOf(game, kind, subject, owner)) is { Length: > 0 } behind) why = $"out of date, {behind}: art ready {subject}";
                 else
                 {
                     var report = new Report(subject, record);
@@ -147,37 +165,26 @@ public static partial class Ready
         }
     }
 
-    // The records of the clips a mesh plays, and whether one is ready by its record alone.
-    public static IEnumerable<(string Clip, string Subject, string Record)> RecordsOf(Studio studio, Model model) =>
-        model.Played.Select(c => (c, $"{model.Name}:{c}", RecordOf(model.File, Path.GetFullPath(model.Source.ClipPath(model.Listed(c)!)))));
-
-    public static bool IsReady(Studio studio, string subject, string path)
-    {
-        var report = new Report(subject, ReadyRecord.Load(path));
-        report.Take(report.Record);
-        return report.IsReady && Behind(report.Record, new ReadyMarks(studio.Game, studio.Drafts), [.. Parts.Where(p => p.Kind == Clip), .. Game(studio.Game, Clip, subject)]).Length == 0;
-    }
-
-    private static IEnumerable<(string Clip, string Anim)> Anims(Game game, string name, string file, string pattern)
+    private static IEnumerable<(string Clip, string Anim, string? Owner)> Anims(Game game, string name, string file, string pattern)
     {
         var mesh = MeshFile.Resolve(MeshFile.Load(file));
         foreach (var clip in mesh.Clips)
-            if (FileSystemName.MatchesSimpleExpression(pattern, clip.Name) && Plays.Has(game, name, mesh, clip)) yield return (clip.Name, Path.GetFullPath(mesh.ClipPath(clip)));
+            if (FileSystemName.MatchesSimpleExpression(pattern, clip.Name) && Plays.Has(game, name, mesh, clip)) yield return (clip.Name, Path.GetFullPath(mesh.ClipPath(clip)), OwnerOf(mesh, clip));
     }
 
     // How it stands, for the last line of `save` and `check`: files alone, no run.
-    private static string Stands(Studio studio, string name, string path, bool clip)
+    private static string Stands(Studio studio, string name, string path, bool clip, string? owner = null)
     {
         var record = ReadyRecord.Load(path);
         if (record.Parts.Count == 0) return $"ready: never run: ready {name}";
         var report = new Report(name, record);
         report.Take(record);
-        var behind = Behind(record, new ReadyMarks(studio.Game, studio.Drafts), [.. Parts.Where(p => p.Kind == (clip ? Clip : Mesh)), .. Game(studio.Game, clip ? Clip : Mesh, name)]);
+        var behind = Behind(record, new ReadyMarks(studio.Game, studio.Drafts), PartsOf(studio.Game, clip ? Clip : Mesh, name, owner));
         var counts = report.Open.Count + report.Look.Count == 0 ? "nothing open" : $"{report.Open.Count} open{(report.Look.Count > 0 ? $", {report.Look.Count} to look at" : "")}";
         return behind.Length > 0 ? $"ready: {counts} at its last run, not run since ({behind}): ready {name}" : $"ready: {counts}{(report.IsReady ? "" : $": ready {name} list=true")}";
     }
 
-    public static string StandsClip(Studio studio, string mesh, string clip, string path) => Stands(studio, $"{Path.GetFileNameWithoutExtension(mesh)}:{clip}", RecordOf(mesh, path), clip: true);
+    public static string StandsClip(Studio studio, string mesh, string clip, string path) => Stands(studio, $"{Path.GetFileNameWithoutExtension(mesh)}:{clip}", RecordOf(mesh, path), clip: true, OwnerOf(studio.Model(mesh, studio.Game.Root), clip));
     public static string Stands(Studio studio, string name, string mesh) => Stands(studio, name, RecordOf(mesh), clip: false);
     public static string Stands(Studio studio, Model model) => Stands(studio, model.Name, RecordOf(model.File), clip: false);
 }

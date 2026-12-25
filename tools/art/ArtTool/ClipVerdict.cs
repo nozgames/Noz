@@ -23,7 +23,8 @@ public static partial class ClipFaults
     public static (string Mesh, string Clip)? Parse(string name)
     {
         if (Filmed.Means(name)) return null;
-        var colon = name.IndexOf(':', Math.Min(2, name.Length));
+        // One letter and a colon is a drive; `*:run` is every mesh's.
+        var colon = name.IndexOf(':', name.StartsWith('*') ? 1 : Math.Min(2, name.Length));
         return colon > 0 && colon + 1 < name.Length ? (name[..colon], name[(colon + 1)..]) : null;
     }
 

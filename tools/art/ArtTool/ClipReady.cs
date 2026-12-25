@@ -12,12 +12,13 @@
 //      fit         the loop's seam, the length, the speed and the neighbours the game gives it, markers, a hand that has to be there
 //      skin        where it breaks in this clip
 //      light       a plane lit as one that the clip pulls apart, so that its light runs: advice, of meshes with island_normals
-//      others      the same on every other body that plays it
+//      others      bodies that play it too and weigh otherwise; what each makes of it is asked there
 //      take        the running game's: what the clip leaves to its code
 //      look        what only eyes see, each with the call for its picture
 //
 //  What is measured surely is an open row, what a number only suspects is a row to look at, one for each part: a clip has a few
-//  rows and not forty. The measures are ClipFaults, ClipThrough, ClipFits and Rig; here is only how they are told.
+//  rows and not forty. On a body that takes the clip from its parent all is held against that mesh: told is what is so on this body and
+//  not there; skin and light are the mesh's own report there, over all its clips, and life, others, look are not asked again (ReadyShared.cs). The measures are ClipFaults, ClipThrough, ClipFits and Rig; here is only how they are told.
 //
 
 using System.Numerics;
@@ -32,23 +33,53 @@ public static class ClipReady
 {
     private static readonly string[] Heavy = ["fall", "arc", "about", "over", "landing", "support", "thrust", "hips", "crouch", "statue", "beside"], Feet = ["slide", "sink", "air", "jerk"];
 
-    // One run's clip, and the one it was, with what is wrong with either.
-    private sealed class Asked(ReadyWork work)
+    // A clip on a body, and what is wrong with it, each measured when it is asked for.
+    private sealed class Judged(Studio studio, Model model, string clip, Args args)
     {
-        public readonly Motion Now = Motion.Of(work.Studio, work.Subject.Model, work.Subject.Clip!, work.Args.Only("mesh"));
-        public readonly Motion? Was = Before(work);
-        private List<ClipFault>? _faults, _were;
-        public List<ClipFault> Faults => _faults ??= ClipFaults.Find(work.Studio.Game, Now);
-        public List<ClipFault> Were => _were ??= Was == null ? [] : ClipFaults.Find(work.Studio.Game, Was);
+        public readonly Motion Motion = Motion.Of(studio, model, clip, args);
+        private readonly Dictionary<string, object?> _known = [];
+        private T Once<T>(string what, Func<T> find) => (T)(_known.TryGetValue(what, out var known) ? known : _known[what] = find())!;
 
-        // One that git didn't have yet was made since.
-        private static Motion? Before(ReadyWork work)
+        public List<ClipFault> Faults => Once(nameof(Faults), () => ClipFaults.Find(studio.Game, Motion));
+        public Joints Bones => Once(nameof(Bones), () => ClipFaults.Bones(studio.Game, Motion));
+        public List<ClipFault> Through => Once(nameof(Through), () => ClipThrough.Of(model, [Motion])[Motion]);
+        public List<Dull>? Dulls => Once(nameof(Dulls), () => ClipFaults.Dulls(studio.Game, Motion));
+        public List<Misfit> Fits => Once(nameof(Fits), () => ClipFits.Of(studio, Motion, args));
+        public string[] Skin => Once(nameof(Skin), () => Rig.In(studio, model, Motion.Take, args));
+        public List<Leak> Light => Once(nameof(Light), () => new LeakRows(model, Cameras.For(model, Cameras.Of(studio.Game, args))).InMotion(Motion).Where(l => l.Degrees >= RunsDegrees && l.Pixels >= RunsPixels).ToList());
+    }
+
+    // One run's clip, the one it was (since=), and what it is held against: that one, and the clip on the mesh whose it is.
+    private sealed class Asked
+    {
+        public readonly Judged Now;
+        public readonly Judged? Was, Owner;
+        public readonly Judged[] Than;
+
+        public Asked(ReadyWork work)
         {
-            if (work.Args.Text("since") is not { Length: > 0 } since) return null;
-            try { return Motion.Of(work.Studio, work.Subject.Model, $"{work.Subject.Clip}@{since}", work.Args.Only("mesh")); }
-            catch (ArtException) { return null; }
+            var (studio, model, clip, args) = (work.Studio, work.Subject.Model, work.Subject.Clip!, work.Args.Only("mesh"));
+            Now = new Judged(studio, model, clip, args);
+            if (work.Args.Text("since") is { Length: > 0 } since)
+                try { Was = new Judged(studio, model, $"{clip}@{since}", args); }
+                catch (ArtException) { }                // git didn't have it yet: it was made since
+            if (work.Subject.Owner is { } owner) Owner = Owned(studio, owner, clip, args);
+            Than = [.. new[] { Was, Owner }.OfType<Judged>()];
         }
     }
+
+    // The owner's is asked again by each body that shares it: kept as long as its mesh, its clips and art.cfg are the same.
+    private static readonly ConditionalWeakTable<Model, Dictionary<string, Judged>> _owned = [];
+
+    private static Judged Owned(Studio studio, string owner, string clip, Args args)
+    {
+        var model = studio.Model(owner, studio.Game.Root);
+        var known = _owned.GetOrCreateValue(model);
+        var key = $"{clip} {ReadyMarks.OfFile(Path.Combine(studio.Game.Root, "art.cfg"))} {string.Join(' ', Ready.ClipFiles(studio, model, clip).Select(f => ReadyMarks.OfFile(studio.Drafts.Now(f))))}";
+        return known.TryGetValue(key, out var its) ? its : known[key] = new Judged(studio, model, clip, args);
+    }
+
+    private const float Clear = 1.25f;                  // a body differs from another, or a clip from what it was, when it is so much worse
 
     private static readonly ConditionalWeakTable<ReadyWork, Asked> _asked = [];
     private static Asked Of(ReadyWork work) => _asked.GetValue(work, w => new Asked(w));
@@ -62,13 +93,13 @@ public static class ClipReady
         new("through", Ready.Clip, "limbs through him, his clothes and what he holds", Files, Through),
         new("ground", Ready.Clip, "feet that slide, sink or stand on air", Files, Ground),
         new("weight", Ready.Clip, "whether he weighs anything: balance, falls, a push before a leap and a give after it, hips under a thrown arm (advice)", Weighed, Weight),
-        new("life", Ready.Clip, "still, all at once, both arms alike, no wind-up, dead stops (advice)", Files, Life),
+        new("life", Ready.Clip, "still, all at once, both arms alike, no wind-up, dead stops (advice)", Files, Life, Once: true),
         new("fit", Ready.Clip, "the loop's seam, markers, and what art.cfg [motion] says of it: length, speed, from, to, touch", w => [.. Files(w), .. Neighbours(w)], Fit),
-        new("skin", Ready.Clip, "where the skin breaks in it", w => [.. Files(w), "art.cfg#camera"], Skin),
-        new("light", Ready.Clip, "planes meant to be one even tone whose light runs in it (island_normals; advice)", w => [.. Files(w), "art.cfg#camera"], Light),
-        new("others", Ready.Clip, "bones, ground and touch on every other body that plays it", w => [.. Weighed(w), "art.cfg#plays", .. Others(w).Select(o => o.File)], OnOthers),
+        new("skin", Ready.Clip, "where the skin breaks in it", w => [.. Files(w), "art.cfg#camera"], Skin, Once: true),
+        new("light", Ready.Clip, "planes meant to be one even tone whose light runs in it (island_normals; advice)", w => [.. Files(w), "art.cfg#camera"], Light, Once: true),
+        new("others", Ready.Clip, "others who play it and weigh otherwise (art.cfg [mass]); what each makes of it is asked there: ready *:<clip>", w => [.. Files(w), "art.cfg#mass", "art.cfg#plays"], OnOthers, Rule: 2, Once: true),
         new("take", Ready.Clip, "what the clip leaves to the game's code: a take of the game (art.cfg [motion] take = moment:chase)", Files, Take),
-        new("look", Ready.Clip, "eyes: does one read it as small as the game shows it, does it tell what he does, does it feel heavy", Files, Looks),
+        new("look", Ready.Clip, "eyes: does one read it as small as the game shows it, does it tell what he does, does it feel heavy", Files, Looks, Once: true),
     ];
 
     // ---- what is measured ----
@@ -76,28 +107,29 @@ public static class ClipReady
     private static IEnumerable<ReadyRow> Bones(ReadyWork work)
     {
         var asked = Of(work);
-        foreach (var row in Told(work, asked.Now, New(asked.Faults, asked.Were).Where(f => f.Kind != "seam" && !Feet.Contains(f.Kind)))) yield return row;
-        var joints = ClipFaults.Bones(work.Studio.Game, asked.Now);
+        foreach (var row in Told(work, asked.Now.Motion, New(asked, j => j.Faults).Where(f => f.Kind != "seam" && !Feet.Contains(f.Kind)))) yield return row;
+        string[] unknown = [.. asked.Than.Aggregate(asked.Now.Bones.Unknown.AsEnumerable(), (left, t) => left.Except(t.Bones.Unknown))];
         var section = $"art.cfg [skeleton {work.Subject.Model.Name}*]";
-        if (joints.Unknown.Length > 0) yield return new ReadyRow { Id = "bones.limits", State = ReadyState.Look, Says = $"not judged: no limits for {string.Join(", ", joints.Unknown.Take(6))}{More(joints.Unknown.Length - 6)}. Look at each where it is folded most; once for all clips: {section} limits = {joints.Unknown[0]} -10..60", Past = 1f, Size = joints.Unknown.Length, Unit = " joints", Picture = $"look {work.Subject.Model.Name} clip={work.Subject.Clip} view=right" };
+        if (unknown.Length > 0) yield return new ReadyRow { Id = "bones.limits", State = ReadyState.Look, Says = $"not judged: no limits for {string.Join(", ", unknown.Take(6))}{More(unknown.Length - 6)}. Look at each where it is folded most; once for all clips: {section} limits = {unknown[0]} -10..60", Past = 1f, Size = unknown.Length, Unit = " joints", Picture = $"look {work.Subject.Model.Name} clip={work.Subject.Clip} view=right" };
         // One that is only a little past what is usual is what clips are made of.
-        var strained = New(joints.Strained, asked.Was == null ? [] : ClipFaults.Bones(work.Studio.Game, asked.Was).Strained).Where(f => f.Weight >= 1.15f).ToList();
+        var strained = New(asked, j => j.Bones.Strained).Where(f => f.Weight >= 1.15f).ToList();
         if (strained.Count == 0) yield break;
-        yield return Advice(work, asked.Now, "bones.strained", $"further than is usual, and no body's limit: {string.Join("; ", strained.Take(3).Select(f => $"{Plain(f.What)}, {ClipFaults.When(asked.Now, f)}"))}{More(strained.Count - 3)}", strained[0].Weight, "times what is usual", Mended(work, strained[0]), strained[0]);
+        yield return Advice(work, asked.Now.Motion, "bones.strained", $"further than is usual, and no body's limit: {string.Join("; ", strained.Take(3).Select(f => $"{Plain(f.What)}, {ClipFaults.When(asked.Now.Motion, f)}"))}{More(strained.Count - 3)}", strained[0].Weight, "times what is usual", Mended(work, strained[0]), strained[0]);
     }
 
     private static IEnumerable<ReadyRow> Ground(ReadyWork work)
     {
         var asked = Of(work);
-        foreach (var row in Told(work, asked.Now, New(asked.Faults, asked.Were).Where(f => Feet.Contains(f.Kind)))) yield return row;
-        if (Rubbed(asked.Now) is ({ } foot, var far, var from, var to) && far > 0.2f * asked.Now.Height && !(asked.Was is { } was && Rubbed(was).Far * 1.1f > far))
+        foreach (var row in Told(work, asked.Now.Motion, New(asked, j => j.Faults).Where(f => Feet.Contains(f.Kind)))) yield return row;
+        var motion = asked.Now.Motion;
+        if (Rubbed(motion) is ({ } foot, var far, var from, var to) && far > 0.2f * motion.Height && !asked.Than.Any(t => Rubbed(t.Motion).Far / t.Motion.Height * Clear > far / motion.Height))
             yield return new ReadyRow
             {
-                Id = "ground.drag", State = ReadyState.Look, Past = far / (0.2f * asked.Now.Height), Size = far * 100f, Unit = " cm",
-                Says = FormattableString.Invariant($"{ClipFaults.Of(foot)} goes {far * 100f:0} cm over the ground and never leaves it, {Frames(asked.Now, from, to)}. People do that too: is it meant, or a step that lost its lift?"),
-                Try = $"clip {work.Subject.Name} do=\"plant\"", Picture = $"look {work.Subject.Model.Name} shots=\"{work.Subject.Clip}:{asked.Now.Course.Call(from)} left; {work.Subject.Clip}:{asked.Now.Course.Call(to)} left\"",
+                Id = "ground.drag", State = ReadyState.Look, Past = far / (0.2f * motion.Height), Size = far * 100f, Unit = " cm",
+                Says = FormattableString.Invariant($"{ClipFaults.Of(foot)} goes {far * 100f:0} cm over the ground and never leaves it, {Frames(motion, from, to)}. People do that too: is it meant, or a step that lost its lift?"),
+                Try = $"clip {work.Subject.Name} do=\"plant\"", Picture = $"look {work.Subject.Model.Name} shots=\"{work.Subject.Clip}:{asked.Now.Motion.Course.Call(from)} left; {work.Subject.Clip}:{asked.Now.Motion.Course.Call(to)} left\"",
             };
-        if (asked.Now.Feet.Length == 0) yield return new ReadyRow { Id = "ground.feet", State = ReadyState.Look, Says = Unfooted(work), Past = 1f, Picture = $"look {work.Subject.Model.Name} clip={work.Subject.Clip} film=true" };
+        if (motion.Feet.Length == 0 && !asked.Than.Any(t => t.Motion.Feet.Length == 0)) yield return new ReadyRow { Id = "ground.feet", State = ReadyState.Look, Says = Unfooted(work), Past = 1f, Picture = $"look {work.Subject.Model.Name} clip={work.Subject.Clip} film=true" };
     }
 
     // The furthest a foot goes while it touches, in a clip that stays where it is.
@@ -127,11 +159,10 @@ public static class ClipReady
     private static IEnumerable<ReadyRow> Through(ReadyWork work)
     {
         var asked = Of(work);
-        var found = ClipThrough.Of(work.Subject.Model, [asked.Now])[asked.Now];
-        if (found.Count > 0 && asked.Was is { } was) found = New(found, ClipThrough.Of(work.Subject.Model, [was])[was]);
-        foreach (var row in Told(work, asked.Now, found.Where(f => !f.Advice).OrderByDescending(f => f.Weight))) yield return row;
+        var found = New(asked, j => j.Through);
+        foreach (var row in Told(work, asked.Now.Motion, found.Where(f => !f.Advice).OrderByDescending(f => f.Weight))) yield return row;
         if (found.Where(f => f.Advice).ToArray() is { Length: > 0 } crossed)
-            yield return Advice(work, asked.Now, "through.held", $"{string.Join("; ", crossed.Take(3).Select(f => $"{f.What}, {ClipFaults.When(asked.Now, f)}"))}{More(crossed.Length - 3)}", 1f + crossed.Sum(f => f.To - f.From), "", "", crossed[0]);
+            yield return Advice(work, asked.Now.Motion, "through.held", $"{string.Join("; ", crossed.Take(3).Select(f => $"{f.What}, {ClipFaults.When(asked.Now.Motion, f)}"))}{More(crossed.Length - 3)}", 1f + crossed.Sum(f => f.To - f.From), "", "", crossed[0]);
         foreach (var row in Held(work)) yield return row;
     }
 
@@ -139,24 +170,26 @@ public static class ClipReady
     private static IEnumerable<ReadyRow> Held(ReadyWork work)
     {
         var (asked, model) = (Of(work), work.Subject.Model);
-        if (ClipFaults.Said(work.Studio.Game, asked.Now, "holds") is not { Length: > 0 } said) yield break;
+        if (ClipFaults.Said(work.Studio.Game, asked.Now.Motion, "holds") is not { Length: > 0 } said) yield break;
         var words = said.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (words.Length != 2 || !Text.Number(words[1], out var wide) || !(wide > 0f)) throw new ArtException($"art.cfg [motion] holds = {said}: a bone and how wide the thing is in metres, ball 0.22");
-        var its = InHim(asked.Now, words[0], wide * 0.5f);
-        if (its.Deep < 0.25f * wide || asked.Was is { } was && InHim(was, words[0], wide * 0.5f).Deep * 1.1f > its.Deep) yield break;
+        var its = InHim(asked.Now.Motion, words[0], wide * 0.5f);
+        if (its.Deep < 0.25f * wide || asked.Than.Any(t => Holds(t.Motion, words[0]) >= 0 && InHim(t.Motion, words[0], wide * 0.5f).Deep * Clear > its.Deep)) yield break;
         yield return new ReadyRow
         {
             Id = "through.holds", State = ReadyState.Look, Past = its.Deep / (0.25f * wide), Size = its.Deep * 100f, Unit = " cm",
-            Says = FormattableString.Invariant($"what he holds at {words[0]}, {wide * 100f:0} cm wide, goes {its.Deep * 100f:0} cm into {its.Where}, frame {asked.Now.Course.Call(its.At)}"),
-            Picture = $"look {model.Name} shots=\"{work.Subject.Clip}:{asked.Now.Course.Call(its.At)} left34; {work.Subject.Clip}:{asked.Now.Course.Call(its.At)} right34\"",
+            Says = FormattableString.Invariant($"what he holds at {words[0]}, {wide * 100f:0} cm wide, goes {its.Deep * 100f:0} cm into {its.Where}, frame {asked.Now.Motion.Course.Call(its.At)}"),
+            Picture = $"look {model.Name} shots=\"{work.Subject.Clip}:{asked.Now.Motion.Course.Call(its.At)} left34; {work.Subject.Clip}:{asked.Now.Motion.Course.Call(its.At)} right34\"",
         };
     }
+
+    private static int Holds(Motion motion, string bone) => Array.FindIndex(motion.Take.Mesh.JointNames, n => MeshWhole.Fits(n, bone) || MeshWhole.Fits(MeshWhole.LastOf(n), bone));
 
     // How deep a ball about a bone is in his skin, but for the hands and the arm that holds it.
     private static (float Deep, string Where, float At) InHim(Motion motion, string bone, float radius)
     {
         var mesh = motion.Take.Mesh;
-        var on = Array.FindIndex(mesh.JointNames, n => MeshWhole.Fits(n, bone) || MeshWhole.Fits(MeshWhole.LastOf(n), bone));
+        var on = Holds(motion, bone);
         if (on < 0) throw new ArtException($"art.cfg [motion] holds: `{motion.Model.Name}` has no bone `{bone}`");
         var hand = new bool[mesh.JointCount];
         for (var j = 0; j < hand.Length; j++) hand[j] = j == on || mesh.Parents[j] is >= 0 and var up && hand[up] || ClipNames.Canonical(mesh.JointNames[j]) is "lefthand" or "righthand";
@@ -188,14 +221,14 @@ public static class ClipReady
     private static IEnumerable<ReadyRow> Advised(ReadyWork work, string id, Func<string, bool> its, string called)
     {
         var (asked, game) = (Of(work), work.Studio.Game);
-        if (ClipFaults.Dulls(game, asked.Now) is not { } all || id == "life" && !ClipFaults.IsPerson(asked.Now))
+        if (asked.Now.Dulls is not { } all || id == "life" && !ClipFaults.IsPerson(asked.Now.Motion))
         {
+            if (asked.Owner is { Dulls: null }) yield break;
             yield return new ReadyRow { Id = id + ".skeleton", State = ReadyState.Look, Says = $"not judged {(id == "life" ? "whether he moves lifelessly" : "whether he weighs anything")}: the measure is a person's{(id == "life" ? "" : " or of what has feet")}", Past = 1f, Picture = $"look {work.Subject.Model.Name} clip={work.Subject.Clip} film=true" };
             yield break;
         }
-        var meant = ClipFaults.Meant(game, asked.Now);
-        var were = asked.Was == null ? [] : ClipFaults.Dulls(game, asked.Was) ?? [];
-        var told = all.Where(d => d.Told && its(d.Kind) && !meant.Contains(d.Kind) && !(asked.Was != null && d.As(were))).OrderByDescending(d => d.Off).ToArray();
+        var meant = ClipFaults.Meant(game, asked.Now.Motion);
+        var told = all.Where(d => d.Told && its(d.Kind) && !meant.Contains(d.Kind) && !asked.Than.Any(t => d.As(t.Dulls ?? []))).OrderByDescending(d => d.Off).ToArray();
         if (told.Length == 0) yield break;
         // One suspicion alone, just past its limit, is none: 2 of 161 recorded clips have more than that of the one sort, 7 of the other.
         // But where he stands is plain to see.
@@ -208,7 +241,7 @@ public static class ClipReady
         yield return new ReadyRow
         {
             Id = id, State = ReadyState.Look, Past = worst.Off, Size = told.Sum(d => d.Off), Unit = " past its limits, together",
-            Says = $"{called}: {string.Join("; ", told.Take(3).Select(d => $"{d.What} ({Frames(asked.Now, d.From, d.To)}; {d.People})"))}{(told.Length > 3 ? $"; and {string.Join(", ", told.Skip(3).Select(d => d.Kind))} (check {clip})" : "")}",
+            Says = $"{called}: {string.Join("; ", told.Take(3).Select(d => $"{d.What} ({Frames(asked.Now.Motion, d.From, d.To)}; {d.People})"))}{(told.Length > 3 ? $"; and {string.Join(", ", told.Skip(3).Select(d => d.Kind))} (check {clip})" : "")}",
             Try = told.Select(d => d.Mend).FirstOrDefault(m => m.Length > 0) is { } mend ? $"clip {clip} do=\"{mend}\"" : "",
             Picture = $"look {work.Subject.Model.Name} clip={work.Subject.Clip} film=true",
         };
@@ -217,19 +250,18 @@ public static class ClipReady
     private static IEnumerable<ReadyRow> Fit(ReadyWork work)
     {
         var asked = Of(work);
-        foreach (var row in Told(work, asked.Now, New(asked.Faults, asked.Were).Where(f => f.Kind == "seam"))) yield return row;
-        var were = asked.Was == null ? [] : ClipFits.Of(work.Studio, asked.Was, work.Args.Only("mesh"));
-        foreach (var off in ClipFits.Of(work.Studio, asked.Now, work.Args.Only("mesh")).Where(o => !were.Exists(w => w.Kind == o.Kind && o.Off <= w.Off * 1.1f)))
+        foreach (var row in Told(work, asked.Now.Motion, New(asked, j => j.Faults).Where(f => f.Kind == "seam"))) yield return row;
+        foreach (var off in asked.Now.Fits.Where(o => !asked.Than.Any(t => t.Fits.Exists(w => w.Kind == o.Kind && o.Off <= w.Off * Clear))))
             yield return new ReadyRow
             {
                 Id = "fit." + off.Kind, State = off.Sure ? ReadyState.Open : ReadyState.Look, Says = off.What, Past = off.Off, Size = off.Off, Unit = " times what is allowed", Try = off.Try,
-                Picture = $"look {work.Subject.Model.Name} shots=\"{work.Subject.Clip}:{asked.Now.Course.Call(off.At)} left\"",
+                Picture = $"look {work.Subject.Model.Name} shots=\"{work.Subject.Clip}:{asked.Now.Motion.Course.Call(off.At)} left\"",
             };
     }
 
     private static IEnumerable<string> Neighbours(ReadyWork work)
     {
-        var motion = Of(work).Now;
+        var motion = Of(work).Now.Motion;
         foreach (var way in new[] { "from", "to" })
             foreach (var one in (ClipFaults.Said(work.Studio.Game, motion, way) ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
                 foreach (var file in Ready.ClipFiles(work.Studio, work.Subject.Model, one.Split(' ')[0])) yield return file;
@@ -238,13 +270,8 @@ public static class ClipReady
     private static IEnumerable<ReadyRow> Skin(ReadyWork work)
     {
         var asked = Of(work);
-        var places = Rig.In(work.Studio, work.Subject.Model, asked.Now.Take, work.Args.Only("mesh"));
-        if (asked.Was is { } was && places.Length > 0)
-        {
-            static string Place(string said) => said.Split(" in ")[0].Split(' ')[0];
-            var were = Rig.In(work.Studio, work.Subject.Model, was.Take, work.Args.Only("mesh")).Select(Place).ToHashSet();
-            places = [.. places.Where(p => !were.Contains(Place(p)))];
-        }
+        static string Place(string said) => said.Split(" in ")[0].Split(' ')[0];
+        string[] places = [.. asked.Now.Skin.Where(p => !asked.Than.Any(t => t.Skin.Any(w => Place(w) == Place(p))))];
         var (mesh, clip) = (work.Subject.Model.Name, work.Subject.Clip);
         if (places.Length > 0)
             yield return new ReadyRow { Id = "skin", State = ReadyState.Look, Says = $"the skin breaks, by the clip or by the rig: {string.Join("; ", places.Take(3))}{More(places.Length - 3)}", Past = 1f + places.Length * 0.1f, Size = places.Length, Unit = " places", Picture = $"rig {mesh} clip={clip} all=true" };
@@ -256,10 +283,7 @@ public static class ClipReady
     private static IEnumerable<ReadyRow> Light(ReadyWork work)
     {
         var asked = Of(work);
-        var sights = Cameras.For(work.Subject.Model, Cameras.Of(work.Studio.Game, work.Args.Only("mesh")));
-        List<Leak> In(Motion motion) => [.. new LeakRows(work.Subject.Model, sights).InMotion(motion).Where(l => l.Degrees >= RunsDegrees && l.Pixels >= RunsPixels)];
-        var runs = In(asked.Now);
-        if (runs.Count > 0 && asked.Was is { } was && In(was) is var were) runs.RemoveAll(l => were.Exists(o => o.Key == l.Key && l.Degrees < o.Degrees + 10f && l.Area < o.Area * 1.5f));
+        var runs = asked.Now.Light.Where(l => !asked.Than.Any(t => t.Light.Exists(o => o.Key == l.Key && l.Degrees < o.Degrees + 10f && l.Area < o.Area * 1.5f))).ToList();
         if (runs.Count == 0) yield break;
         var (mesh, clip, worst) = (work.Subject.Model.Name, work.Subject.Clip, runs[0]);
         yield return new ReadyRow
@@ -270,13 +294,12 @@ public static class ClipReady
         };
     }
 
-    // ---- on the others ----
+    // ---- the others who play it ----
 
-    // Asked once, at the mesh whose clip it is.
     private static IEnumerable<(string Name, string File)> Others(ReadyWork work)
     {
         var (game, mine) = (work.Studio.Game, work.Subject.Model);
-        if (mine.Listed(work.Subject.Clip!) is not { } its || mine.Source.Parent != null && !its.Own) yield break;
+        if (mine.Listed(work.Subject.Clip!) is not { } its) yield break;
         var path = Path.GetFullPath(mine.Source.ClipPath(its));
         var meshes = game.ByName(MeshFile.Extension);
         var plays = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -314,55 +337,40 @@ public static class ClipReady
         return (parent, clips);
     }
 
+    // One look for all of them; what the clip does on each is that body's own `ready`.
     private static IEnumerable<ReadyRow> OnOthers(ReadyWork work)
     {
-        var (asked, studio, clip) = (Of(work), work.Studio, work.Subject.Clip!);
-        var (all, rows, same) = (Others(work).ToArray(), new List<(string Name, Motion Motion, ClipFault Fault)>(), new List<string>());
-        var mass = BodyMiddle.MassOf(studio.Game, work.Subject.Model.Name);
-        foreach (var (name, _) in all)
+        var (motion, game, clip, me) = (Of(work).Now.Motion, work.Studio.Game, work.Subject.Clip!, work.Subject.Model.Name);
+        var (all, mass) = (Others(work).ToArray(), BodyMiddle.MassOf(game, me));
+        string[] unlike = [.. all.Select(o => (o.Name, Mass: BodyMiddle.MassOf(game, o.Name))).Where(o => o.Mass > mass * 1.3f || o.Mass < mass / 1.3f).Select(o => FormattableString.Invariant($"{o.Name} {o.Mass:0.##}"))];
+        if (unlike.Length > 0 && !motion.Calm && !motion.Still)
         {
-            var motion = Motion.Of(studio, studio.Model(name, work.Args.From), clip, work.Args.Only("mesh"));
-            // What it has on the first body too is told there.
-            var found = ClipFaults.Find(studio.Game, motion).Where(f => !asked.Faults.Exists(o => ClipFaults.Same(f, o))).ToList();
-            var reach = ClipFits.Touches(studio.Game, motion).Where(t => t.Gap > t.Limit).ToArray();
-            foreach (var t in reach) found.Add(new ClipFault("touch", FormattableString.Invariant($"{t.What}: {t.Gap * 100f:0} cm short of it"), t.At, t.At, t.What, t.Gap / t.Limit));
-            rows.AddRange(found.Select(f => (name, motion, f)));
-            if (BodyMiddle.MassOf(studio.Game, name) is var its && (its > mass * 1.3f || its < mass / 1.3f)) same.Add(FormattableString.Invariant($"{name} {its:0.##}"));
+            var name = unlike[0].Split(' ')[0];
+            yield return new ReadyRow { Id = "others.mass", State = ReadyState.Look, Says = FormattableString.Invariant($"the same motion on bodies that weigh otherwise ({me} {mass:0.##}): {string.Join(", ", unlike)} (art.cfg [mass]). A heavy one sinks deeper and takes longer over it"), Past = 1f, Size = unlike.Length, Unit = " bodies", Try = $"clip {name}:{clip} from={clip} do=weight", Picture = $"look {me} {name} clip={clip} film=true" };
         }
-        foreach (var kind in rows.GroupBy(r => r.Fault.Kind))
-        {
-            var (name, motion, fault) = kind.MaxBy(r => r.Fault.Weight);
-            string[] names = [.. kind.OrderByDescending(r => r.Fault.Weight).Select(r => r.Name).Distinct()];
-            yield return new ReadyRow
-            {
-                Id = "on." + kind.Key, Says = $"on {string.Join(", ", names)}{(names.Length > 1 ? $", worst on {name}" : "")}: {Plain(fault.What)}, {ClipFaults.When(motion, fault)}", Past = fault.Weight, Size = kind.Sum(r => r.Fault.Weight), Unit = " times its limit",
-                Try = $"clip {name}:{clip} from={clip} do=\"{(Step(fault) is { Length: > 0 } step ? step : "pose at ..")}\"", Picture = $"look {name} shots=\"{clip}:{motion.Course.Call(fault.Most ?? fault.From)} front\"",
-            };
-        }
-        var calm = asked.Now.Calm || asked.Now.Still;
-        if (same.Count > 0 && !calm)
-            yield return new ReadyRow { Id = "others.mass", State = ReadyState.Look, Says = FormattableString.Invariant($"the same motion on bodies that weigh otherwise ({work.Subject.Model.Name} {mass:0.##}): {string.Join(", ", same)} (art.cfg [mass]). A heavy one sinks deeper and takes longer over it"), Past = 1f, Size = same.Count, Unit = " bodies", Try = $"clip {same[0].Split(' ')[0]}:{clip} from={clip} do=weight", Picture = $"look {work.Subject.Model.Name} {same[0].Split(' ')[0]} clip={clip} film=true" };
-        if (rows.Count == 0) yield return new ReadyRow { Id = "others", State = ReadyState.Passed, Says = all.Length == 0 ? "nobody else plays it, or it is asked at the mesh whose clip it is" : $"{all.Length} more play it; limbs through each other and skin on them: ready *:{clip}" };
+        else yield return new ReadyRow { Id = "others", State = ReadyState.Passed, Says = all.Length == 0 ? "nobody else plays it" : $"what each who plays it makes of it is asked there: ready *:{clip}" };
     }
 
     // ---- the running game ----
 
     private static IEnumerable<ReadyRow> Take(ReadyWork work)
     {
-        var (asked, game, mesh) = (Of(work), work.Studio.Game, work.Subject.Model);
-        if (ClipFaults.Said(game, asked.Now, "take") is { Length: > 0 } moment)
+        var (motion, game, mesh) = (Of(work).Now.Motion, work.Studio.Game, work.Subject.Model);
+        // What is said of them all is seen on the mesh whose clip it is.
+        if (Of(work).Owner is { } owner && ClipFaults.Said(game, motion, "take") == ClipFaults.Said(game, owner.Motion, "take")) yield break;
+        if (ClipFaults.Said(game, motion, "take") is { Length: > 0 } moment)
         {
             var take = Motion.Of(work.Studio, mesh, moment, work.Args.Only("mesh"));
             foreach (var row in Told(work, take, ClipFaults.Find(game, take).Concat(ClipThrough.Of(mesh, [take])[take].Where(f => !f.Advice)), "take.", moment)) yield return row;
             yield break;
         }
         var left = new List<string>();
-        if (ClipFaults.FeetAreTheGames(game, asked.Now)) left.Add("the feet on the ground");
-        if (ClipFaults.ArmsAreTheGames(game, asked.Now)) left.Add("an arm's turn along its length");
-        if (ClipFaults.Said(game, asked.Now, "apart") != null) left.Add("the blend from pose to pose");
-        ClipFaults.Dulls(game, asked.Now, out var sky);
+        if (ClipFaults.FeetAreTheGames(game, motion)) left.Add("the feet on the ground");
+        if (ClipFaults.ArmsAreTheGames(game, motion)) left.Add("an arm's turn along its length");
+        if (ClipFaults.Said(game, motion, "apart") != null) left.Add("the blend from pose to pose");
+        ClipFaults.Dulls(game, motion, out var sky);
         if (sky != null) left.Add("how he goes up and down");
-        if (ClipFaults.ArmsOnly(asked.Now)) left.Add("the legs and the hips, which are quite still in it");
+        if (ClipFaults.ArmsOnly(motion)) left.Add("the legs and the hips, which are quite still in it");
         if (left.Count > 0)
             yield return new ReadyRow { Id = "take", State = ReadyState.Look, Says = $"the clip leaves to the game's code: {string.Join(", ", left)}. Only a take of the game shows it (once and for all: art.cfg [motion {work.Subject.Name}] take = moment:<where he plays it>)", Past = 0.5f, Try = $"check {mesh.Name}:moment:<where he plays it>", Picture = $"look {mesh.Name} clip=moment:<where he plays it>" };
     }
@@ -371,7 +379,7 @@ public static class ClipReady
 
     private static IEnumerable<ReadyRow> Looks(ReadyWork work)
     {
-        var (motion, mesh, clip) = (Of(work).Now, work.Subject.Model.Name, work.Subject.Clip);
+        var (motion, mesh, clip) = (Of(work).Now.Motion, work.Subject.Model.Name, work.Subject.Clip);
         if (motion.Still) yield break;
         if (Of(work).Was != null)
         {
@@ -397,6 +405,8 @@ public static class ClipReady
     }
 
     // ---- how it is told ----
+
+    private static List<ClipFault> New(Asked asked, Func<Judged, List<ClipFault>> of) => of(asked.Now) is { Count: > 0 } now ? asked.Than.Aggregate(now, (left, t) => New(left, of(t))) : [];
 
     private static List<ClipFault> New(List<ClipFault> now, List<ClipFault> then) => [.. now.Where(f => !then.Exists(w => ClipFaults.Same(f, w)))];
 

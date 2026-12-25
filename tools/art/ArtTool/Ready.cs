@@ -5,7 +5,7 @@
 //  that is open, to be looked at or accepted. There is no score: it is ready when no row is open and none unseen.
 //  What a row said, who accepted or looked, and the marks of the files it was asked of are kept beside it
 //  (ReadyRecord), so that the next run asks only what has changed, and a game's test needs no engine (ReadyKept.cs).
-//  The parts of a mesh are in MeshReady.cs, those of a clip in ClipReady.cs, the game's own in ReadyGame.cs.
+//  The parts of a mesh are in MeshReady.cs, those of a clip in ClipReady.cs, the game's own in ReadyGame.cs; a clip many bodies share: ReadyShared.cs.
 //
 
 using System.Diagnostics;
@@ -33,14 +33,15 @@ public sealed class ReadyRow
     public string[] Held = [];                          // files whose change ends an acceptance of the same size too
 }
 
-// Record: the file it is kept in.
-public sealed record ReadySubject(string Name, string Kind, string Record, Model Model, string? Clip = null);
+// Record: the file it is kept in. Owner: the mesh whose clip it is, where that is another (ReadyShared.cs).
+public sealed record ReadySubject(string Name, string Kind, string Record, Model Model, string? Clip = null, string? Owner = null);
 
 public sealed record ReadyWork(Studio Studio, ReadySubject Subject, Args Args);
 
 // Files: what its answer depends on; while none of them changes it is not asked again. `art.cfg#motion` is what art.cfg says
 // under every heading that begins so. Rule: raised when the part tells other things of the same files than it did.
-public sealed record ReadyPart(string Id, string Kind, string About, Func<ReadyWork, IEnumerable<string>> Files, Func<ReadyWork, IEnumerable<ReadyRow>> Rows, int Rule = 1);
+// Once: of a clip that many play, asked on the mesh whose clip it is and on none of the others.
+public sealed record ReadyPart(string Id, string Kind, string About, Func<ReadyWork, IEnumerable<string>> Files, Func<ReadyWork, IEnumerable<ReadyRow>> Rows, int Rule = 1, bool Once = false);
 
 public static partial class Ready
 {
@@ -85,6 +86,7 @@ public static partial class Ready
             catch (ArtException e) { text.Append($"{subject.Name}: NOT LOOKED AT: {e.Message}\n"); missed++; }
         text.Insert(0, $"{all.Count(r => r.IsReady)} of {subjects.Length} ready\n");
         foreach (var report in all.OrderBy(r => r.IsReady).ThenByDescending(r => r.Open.Count)) text.Append(report.Line()).Append('\n');
+        text.Append(Owners(studio, subjects));
         return new Answer { Text = text.ToString().TrimEnd(), Code = missed > 0 || all.Exists(r => !r.IsReady) ? 1 : 0 };
     }
 
@@ -109,7 +111,7 @@ public static partial class Ready
             foreach (var clip in its.Clip.Contains('*') || any ? model.Played.Where(c => FileSystemName.MatchesSimpleExpression(its.Clip, c)) : [its.Clip])
             {
                 found = true;
-                yield return new ReadySubject($"{model.Name}:{clip}", Clip, ClipRecord(studio, model, clip), model, clip);
+                yield return new ReadySubject($"{model.Name}:{clip}", Clip, ClipRecord(studio, model, clip), model, clip, OwnerOf(model, clip));
             }
         }
         if (!found) throw new ArtException($"no clip fits `{name}`");
@@ -134,10 +136,10 @@ public static partial class Ready
     private static Report Of(Studio studio, ReadySubject subject, Args args)
     {
         var (since, record) = (args.Has("since"), ReadyRecord.Load(subject.Record));
-        var report = new Report(subject.Name, record);
+        var report = new Report(subject.Name, record) { Shared = SharedWith(studio, subject) };
         var work = new ReadyWork(studio, subject, args);
         var marks = new ReadyMarks(studio.Game, studio.Drafts);
-        ReadyPart[] parts = [.. Parts.Where(p => p.Kind == subject.Kind), .. Game(studio.Game, subject.Kind, subject.Name)];
+        var parts = PartsOf(studio.Game, subject.Kind, subject.Name, subject.Owner);
         if (args.Flag("list"))
         {
             if (record.Parts.Count == 0) report.Note = "never run: " + string.Join("; ", parts.Select(p => p.About));
@@ -237,7 +239,7 @@ public static partial class Ready
         var report = Of(studio, subject, args.Only("mesh"));
         var record = report.Record;
         if (record.Rows.Find(r => r.Row.Id == id) is not { Row: { } row } found)
-            throw new ArtException(which.Contains('*') || which == "all" ? "one row at a time: each has its own reason" : before.Record.Rows.Exists(r => r.Row.Id == id) ? $"`{id}` is no more: nothing to say of it" : $"there is no row `{id}`; there is {string.Join(", ", report.Numbered.Select(r => r.Row.Id))}");
+            throw new ArtException(which.Contains('*') || which == "all" ? "one row at a time: each has its own reason" : before.Record.Rows.Exists(r => r.Row.Id == id) ? $"`{id}` is no more: nothing to say of it" : $"there is no row `{id}`; there is {string.Join(", ", report.Numbered.Select(r => r.Row.Id))}{(report.Shared.Length > 0 ? $"; {report.Shared}" : "")}");
         if (row.State == ReadyState.Passed) throw new ArtException($"`{id}` has passed");
         if (seen && row.State != ReadyState.Look) throw new ArtException($"`{id}` is measured, not looked at: mend it, or accept={id}");
         if (record.Said.Exists(s => s.Id != id && s.Words.Equals(words, StringComparison.OrdinalIgnoreCase))) throw new ArtException("the same words stand at another row already: what is it at this one?");
@@ -267,7 +269,7 @@ public static partial class Ready
     private sealed class Report(string name, ReadyRecord record)
     {
         public ReadyRecord Record = record;
-        public string Note = "";
+        public string Note = "", Shared = "";            // Shared: told, and nothing that is open
         public readonly List<(string Part, ReadyRow Row)> Open = [], Look = [];
         public readonly List<(ReadyRow Row, ReadySaid Said)> Accepted = [], Seen = [];
         public readonly List<(string Part, double? Seconds)> Took = [];
@@ -299,6 +301,7 @@ public static partial class Ready
             var text = new StringBuilder($"{name}: {(IsReady ? "READY" : "NOT READY")}{(Counts() is { Length: > 0 } counts ? ": " + counts : "")}; {Record.Parts.Count} parts");
             if (Took.Count > 0) text.Append(FormattableString.Invariant($", {Took.Count(t => t.Seconds == null)} of them as kept, {Took.Sum(t => t.Seconds ?? 0):0.0} s"));
             text.Append('\n');
+            if (Shared.Length > 0) text.Append(Shared).Append('\n');
             if (Note.Length > 0) text.Append(Note).Append('\n');
             var n = 0;
             Rows("OPEN", Open);

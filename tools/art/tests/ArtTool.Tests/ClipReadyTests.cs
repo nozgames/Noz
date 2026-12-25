@@ -67,8 +67,6 @@ public sealed class ClipReadyTests : IClassFixture<TestGame>
         var text = Ready("sprinter:slides").Text;
         Has("1. slide:", text);
         Has("clip sprinter:slides do=\"plant\"", text);
-        // The giant slides as far as he does, and that is told once.
-        Not("on.slide", text);
         Assert.False(Ready("sprinter:slides", "accept=slide", "why=He pulls the foot after him, which is how he limps", "by=Ada").Failed);
         var kept = Ready("sprinter:slides").Text;
         Not("OPEN", kept);
@@ -106,9 +104,8 @@ public sealed class ClipReadyTests : IClassFixture<TestGame>
         With("[motion *:hails]\ntouch = hand_r Head 0.5s..1s\n", () => Has("hand_r at Head: ", Ready("sprinter:hails").Text));
         With("[motion giant:hails]\ntouch = hand_r Head 0.5s\n", () =>
         {
-            var text = Ready("sprinter:hails").Text;
-            Not("fit.touch", text);
-            Has("on.touch: on giant: hand_r at Head: ", text);
+            Not("fit.touch", Ready("sprinter:hails").Text);
+            Has("fit.touch: hand_r at Head: ", Ready("giant:hails").Text);
         });
         With("[motion *:hails]\ntouch = hand_r RightForeArm 0.5s\n", () => Not("fit.touch", Ready("sprinter:hails").Text));
     }

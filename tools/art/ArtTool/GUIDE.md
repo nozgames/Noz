@@ -121,8 +121,8 @@ editor at any time: nothing of theirs is lost.
   clip=moment:chase`, `compare zebra clip=moment:chase` (with the film of the build before). The game films the moment, and how he was drawn
   in it is a clip like any other, also on another mesh: `clip=lion:moment:chase`. No such moment yet: the game has to name it,
   `docs/Vfx3D.md`, "Takes". One moment for many meshes: `{mesh}` in art.cfg `[moments] run`
-- is it done: `ready zebra:cheer`, all of the above in one list; of one that many play at the mesh whose clip it is, `on.slide` names on whom it breaks, `ready *:cheer`
-  asks each of them for all (`guide ready`)
+- is it done: `ready zebra:cheer`, all of the above in one list; one that many play is looked at on the mesh whose clip it is, and `ready *:cheer` tells on whom it breaks
+  (`guide ready`)
 - a change in motion: `compare zebra clip=run` (since the last commit), `with=HEAD~3`, or two clips `with=walk`: in step, and what is different in words.
   A joint turned where no place tells it, a hand rolled about its forearm, is named with degrees and frames and shown close. *no difference one would see* names what is other all the same
 
@@ -613,13 +613,17 @@ It goes through every clip by itself, where `check zebra` looks at the eight pos
 - `rig` tells more than a row does: `rig zebra all=true`. A place in a test pose the game's clips come near is open like one of theirs; one they never come near is to be looked at
 - it is kept in `zebra.ready` beside the mesh (a clip's in `run.zebra.ready`), a line a thing: commit it with the mesh. Two branches' files merge line by line
 
-**A clip**, `ready zebra:cheer`, is asked the same way: bones, limbs through him, ground, weight, life, fit, skin, light, on the others who play it, the running game, eyes.
+**A clip**, `ready zebra:cheer`, is asked the same way: bones, limbs through him, ground, weight, life, fit, skin, light, the running game, eyes.
 A draft is asked as it stands, before `save`.
 
 - first the open rows, the worst on top: bones and `through` before `plant`, for a turned hip moves the feet, and `weight`, `follow` or `settle` last. Then `ready` once more
 - then the advice, *weight* and *life*: numbers recorded people keep to. Mend what one sees in the film too; `accept=weight why=".."` for a game's quick blow, or for good
   `[motion robot:*] dull = thrust, still`. *Not judged* is no pass: look, or give what is missing, `[skeleton horse*] limits=`, `feet=`
-- a clip many play is asked at the mesh whose clip it is: `on.slide` names on whom it breaks. A clip of one's own for that one: `clip lion:cheer from=cheer do=".."`
+- a clip many bodies take from their parent is looked at once, on the mesh whose clip it is: `ready okapi:cheer`. `ready zebra:cheer`, of a body that shares it, asks only what
+  this body makes of it (joints, limbs through him, feet, balance, fit) and tells what is so here and not there: no looks but for what a measure says is clearly otherwise.
+  Where its skin breaks or light runs `ready zebra` tells, each place once for all clips. `ready *:cheer` asks them all: on whom does it
+  break? Mend it for that one by a clip of its own, `clip zebra:cheer from=cheer do=".."`. The row `clips` of `ready zebra` goes by the same: its own clips, and the shared
+  ones with something open on it. Whoever weighs otherwise (art.cfg `[mass]`) is one look for them all, `others.mass`, there too
 - what no file says of a new clip, art.cfg does, `[motion zebra:cheer]`. Always: `from = idle`, `to = idle`, what plays before and after. Where the game's code says so: `length = 1.2`,
   `speed = 3.2`. Where he touches something: `touch = hand_r Head 0.6s..1.2s`; what the code puts in his hand: `holds = ball 0.22`, bone and width. `apart = 12` where the game plays
   what lies before and after that frame apart. `take = moment:cheer` when the game can film it. Its moments, as `contact` and `release`, are markers in the clip

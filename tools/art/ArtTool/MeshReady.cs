@@ -42,7 +42,7 @@ public static class MeshReady
         new("faces", Ready.Mesh, "the same of the meshes that belong to it (art.cfg [needs] meshes), as it wears them", w => [.. Body(w), "art.cfg#needs", "art.cfg#camera", .. Needs.Meshes(w.Studio.Game, w.Subject.Name).Select(m => w.Studio.Game.Mesh(m))], Faces),
         new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows),
         new("skeleton", Ready.Mesh, "whether its skeleton has test poses, and limits for its joints", w => [.. Body(w), "art.cfg#skeleton"], Known),
-        new("clips", Ready.Mesh, "whether each clip it plays is ready: `ready zebra:*` judges them", ClipRecords, Played),
+        new("clips", Ready.Mesh, "whether each clip it plays is ready: `ready zebra:*` judges them", ClipRecords, Played, Rule: 2),
         new("light", Ready.Mesh, "planes that are not one even tone at rest", w => [.. Body(w), "art.cfg#camera"], Uneven),
         new("smears", Ready.Mesh, "light that runs over a plane in its clips", Moved, Smeared),
         new("unlike", Ready.Mesh, "what is unlike the approved ones of its kind", w => [.. Body(w), "art.cfg#approved", .. Near(w).Select(n => w.Studio.Game.Mesh(n))], Unlike),
@@ -190,10 +190,18 @@ public static class MeshReady
     {
         var (studio, model) = (work.Studio, work.Subject.Model);
         if (ClipReady.Parts.Length == 0 || work.Args.Has("since")) return [];
-        var all = Ready.RecordsOf(studio, model).ToArray();
-        string[] none = [.. all.Where(c => !Ready.IsReady(studio, c.Subject, c.Record)).Select(c => c.Clip)];
-        return none.Length == 0 ? [new ReadyRow { Id = "clips", State = ReadyState.Passed, Says = $"all {all.Length}" }]
-            : [new ReadyRow { Id = "clips", Past = 3f, Size = none.Length, Unit = " clips", Says = $"{none.Length} of the {all.Length} clips it plays are not ready: {Look.Few(none, 6)}", Try = $"ready {model.Name}:*" }];
+        var all = Ready.RecordsOf(studio, model).Select(c => (c.Clip, c.Owner, Stand: Ready.Stand(studio, c.Subject, c.Record, c.Owner))).ToArray();
+        var (own, shared) = (all.Where(c => c.Owner == null).ToArray(), all.Where(c => c.Owner != null).ToArray());
+        // Of those it shares what is open on this body; whether they are looked at is their owner's to say.
+        var kept = shared.Length > 0 && Ready.NameOf(shared[0].Owner!) is var o ? $"{shared.Length} it shares with {o}, where they are looked at (ready {o}:*)" : "";
+        string[] Of((string Clip, string? Owner, Ready.Standing Stand)[] its, params Ready.Standing[] stand) => [.. its.Where(c => stand.Contains(c.Stand)).Select(c => c.Clip)];
+        string[] none = Of(own, Ready.Standing.Open, Ready.Standing.Behind), open = Of(shared, Ready.Standing.Open), behind = Of(shared, Ready.Standing.Behind);
+        if (none.Length + open.Length + behind.Length == 0) return [new ReadyRow { Id = "clips", State = ReadyState.Passed, Says = shared.Length == 0 ? $"all {own.Length}" : $"all {own.Length} of its own, and {kept}" }];
+        var said = new List<string>();
+        if (none.Length > 0) said.Add($"{none.Length} of {(shared.Length == 0 ? $"the {own.Length} clips it plays" : $"its {own.Length} own clips")} are not ready: {Look.Few(none, 6)}");
+        if (open.Length > 0) said.Add($"{open.Length} that it shares {(open.Length > 1 ? "have" : "has")} something open on it: {Look.Few(open, 6)}");
+        if (behind.Length > 0) said.Add($"{behind.Length} that it shares {(behind.Length > 1 ? "were" : "was")} not asked on it as it is now: {Look.Few(behind, 6)}");
+        return [new ReadyRow { Id = "clips", Past = 3f, Size = none.Length + open.Length + behind.Length, Unit = " clips", Says = string.Join("; ", said) + (shared.Length > 0 ? $". Of all it plays {kept}" : ""), Try = $"ready {model.Name}:*" }];
     }
 
     private static string[] Near(ReadyWork work) => Approved.For(work.Studio, work.Subject.Model.File, []);
