@@ -12,7 +12,7 @@ $answer = [ordered]@{ jsonrpc = '2.0'; id = $message.id; result = [ordered]@{
     protocolVersion = $version
     capabilities = @{ tools = @{} }
     serverInfo = @{ name = 'art'; version = '1' }
-    instructions = 'Look at, check, compare and edit this game''s .mesh files as the game draws them. Begin a work with `brief`; `guide` says which call answers which question.' } }
+    instructions = 'Look at, check, compare and edit this game''s .mesh files as the game draws them. Begin a work with the page of its kind, `guide character`, `guide clean` or `guide clip`, then `brief`; `guide` alone lists all.' } }
 $line = $utf8.GetBytes(($answer | ConvertTo-Json -Depth 6 -Compress) + "`n")
 $out = [Console]::OpenStandardOutput()
 $out.Write($line, 0, $line.Length)

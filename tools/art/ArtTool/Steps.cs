@@ -2,7 +2,7 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 //  An edit's steps, each a line of words on a mesh in memory: Verbs has them all, what each is in a line and what it
-//  takes; the guide's *Every step of an edit* has the rest of its words. Two more forms: Shapes.cs, Form.cs;
+//  takes; `guide steps` has the rest of its words. Two more forms: Shapes.cs, Form.cs;
 //  join, weld: Join.cs.
 //
 //  <what> names faces as `close` does (Choice). With the word `points` its places (near:, box:, x>0.1)

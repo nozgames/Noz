@@ -30,7 +30,7 @@ public static class Front
             var from = Directory.GetCurrentDirectory();
             var command = args.Length > 0 ? args[0] : "help";
             if (args is ["serve", var game, var home]) return Server.Run(game, home);
-            if (command == "guide") { Console.WriteLine(Calls.Guide); return 0; }
+            if (command == "guide") { Console.WriteLine(Guide.Of(new Args(Args.FromWords(Guide.Call, args.Skip(1)), from).Text("what"))); return 0; }
             if (command is "help" or "--help" or "-h" or "/?") { Console.WriteLine(Help(args.Length > 1 ? args[1] : null)); return 0; }
             var root = Game.FindRoot(from) ?? throw new ArtException("no game here: neither art.cfg nor editor.cfg in this folder or above it");
             switch (command)
@@ -60,7 +60,7 @@ public static class Front
             return $"{call.Name}: {call.About}\n" + string.Join("\n", call.Params.Select(p => $"  {p.Name,-8}{(p.Main ? "(first word) " : "")}{p.About}"));
         }
         return "art <call> <words> name=value ...   (art help <call> for its entries)\n" + string.Join("\n", Calls.All.Select(c => $"  {c.Name,-9}{c.About}")) +
-            "\n  guide    which call to use when: read it first\n  mcp      the same calls for an MCP client, over its standard input and output\n  stop     end the running program (it ends by itself when idle)";
+            "\n  mcp      the same calls for an MCP client, over its standard input and output\n  stop     end the running program (it ends by itself when idle)";
     }
 
     // ---- the pipe: a line of JSON there, `begun` when it is taken up, a line of JSON back ----

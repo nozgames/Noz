@@ -68,7 +68,7 @@ public static class Mcp
                     ["protocolVersion"] = (string?)values?["protocolVersion"] ?? Version,
                     ["capabilities"] = new JsonObject { ["tools"] = new JsonObject() },
                     ["serverInfo"] = new JsonObject { ["name"] = "art", ["version"] = "1" },
-                    ["instructions"] = "Look at, check, compare and edit this game's .mesh files as the game draws them, without an import or an editor. Begin a work with `brief`; `guide` says which call to use when.",
+                    ["instructions"] = "Look at, check, compare and edit this game's .mesh files as the game draws them, without an import or an editor. Begin a work with the page of its kind, `guide character`, `guide clean` or `guide clip`, then `brief`; `guide` alone lists all.",
                 };
             case "ping": return [];
             case "tools/list":

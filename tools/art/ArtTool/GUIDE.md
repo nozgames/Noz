@@ -23,7 +23,7 @@ editor at any time: nothing of theirs is lost.
 - in another team's colours: `look zebra dress=own,blue`, by art.cfg's `[dress blue]`; with `shots` too
 - a new one from a drawing, before there is a mesh: `look sheet=concept.png`: the sheet's front, side and back under a grid in the mesh's own metres,
   its outlines as corners and its patches of colour with their corners and the palette's nearest gradient and tone, in numbers to write down.
-  `close=1.45..1.85` a band of heights, `close=near:0.04,1.7,0.1,0.06` a place: brows, eyes and mouth. See *From a drawing*
+  `close=1.45..1.85` a band of heights, `close=near:0.04,1.7,0.1,0.06` a place: brows, eyes and mouth. See `guide drawing`
 - is it like its concept: `look zebra sheet=concept.png`: the mesh over the sheet's own front, side and back at one scale, blue its outline,
   magenta the sheet's, and a list, the largest first: *left thigh, outer side, 0.61 m up: 2.3 cm too thin*, the first three with the
   `edit` that would put them right. `close=Head` for one part, larger, from 2 mm on: brows, eyes, mouth and the borders of colours too. Put the
@@ -41,7 +41,7 @@ editor at any time: nothing of theirs is lost.
   the back dark when the sun is ahead. *No tone can be judged*: the game names no level; add `light=<level>`, and never set a colour by
   such a picture. Another place: `light=harbour`, `light=@spawn_3`, `light=harbour@4,0,-7`; a character has to be readable in the darkest too
 - the form without its colours: add `clay=true`; `light=plain` lights every side alike
-- a new one: `new okapi from=zebra without=head`, then `edit`: *A mesh that isn't there yet* below
+- a new one: `new okapi from=zebra without=head`, then `edit`: `guide new`
 - what is there: `look zebra what=0.2,1.1,0`: the face at that spot, its number, corners, colour and weights, and what the place is called
   (`left ear, lower back`: say it so to the user). The numbers round it, on the picture and as a list, for steps that join or add:
   `look zebra close=near:0.2,1.1,0,0.06 numbers=true`, from where most is seen; yellow is a face, blue an open edge, whose vertices are listed in order.
@@ -89,7 +89,7 @@ editor at any time: nothing of theirs is lost.
   with its measures. Measures can be asked for: `clips run loop speed>4`, `clips turn>70`, `clips getting up`. The user says which is right:
   show the sheet, and look at one whole before you take it
 - would that clip suit it: `look zebra clip=lion:run`, `clip=run/sprint.fbx` (the library's, as `clips` names it), `clip=drafts/run.anim`, `clip=D:/clips/run.fbx`: put onto it, nothing is written
-- make it, or change one: `clip zebra:cheer from=life/jump.fbx do="cut 0.4s..2.1s; loop"`, see *Clips* below
+- make it, or change one: `clip zebra:cheer from=life/jump.fbx do="cut 0.4s..2.1s; loop"`: `guide clips`
 - is a clip broken: `check zebra:run`, all it plays (art.cfg `[plays]`) `check zebra:*`, a file `check zebra:drafts/run.anim`: feet that slide, sink or hang over
   the ground, a loop that doesn't close, joints that jump or are folded further than any body folds them (a knee the wrong way, a hand back on its forearm, a
   whole turn of the head in one joint: which way, how far, the limit, when), a limb wrung to a thread or in another; then what is unlike the approved clips of its
@@ -188,7 +188,7 @@ A head, or all of a character, from its concept sheet. The sheet leads: every lo
 2. `look sheet=head.png` (or `close=1.45..1.85` of the whole), then `close=near:...` for the eyes and the mouth. Take the corners from the text: x and y from the front,
    z from the side at the same height. A painter's shading makes patches smaller than the planes you want: fewer, larger faces.
    What the sheet draws half turned: `view=left34` looks from the character's left, `front34` from the right.
-3. Make the form out of named corners and planes, all in one call (*A form out of corners*); what is no plane form by *Making faces*.
+3. Make the form out of named corners and planes, all in one call (`guide form`); what is no plane form by `add`.
 4. `look zebra sheet=concept.png close=Head`, of a mesh that is only the head without `close`; `close=1.6..1.9` is a band of heights. *named corners* tells of each how far it is off, and gives one `corners ...` step that brings all of them
    to where the sheet has them: take it, look again. Once or twice, while *outline: half of it within* gets smaller, and leave out of it what the picture says is right:
    it is for a draft; a third time it bends ears and eyes after lines that are others'. A line that goes straight on says nothing along itself, such a corner stays where it is that way;
@@ -200,7 +200,7 @@ A head, or all of a character, from its concept sheet. The sheet leads: every lo
    Look at the rows of the drawing and of the mesh, not only at the two over each other: there the drawing shines through and flatters.
 6. The other faces, on a sheet that has all of them in rows: `look sheet=faces.png whole=head.png faces=calm,glad,sad on=okapi_calm` reads each drawing by itself: the
    calm one in numbers, of the others what they have otherwise, each corner as x,y,z with its height taken from the calm head. Make them out of that head
-   (*One head, several faces*); shut eyes, teeth or round eyes are other planes: `delete` the old ones, then `planes`. Then `look okapi_calm okapi_glad okapi_sad sheet=faces.png whole=head.png`, the meshes in the order of
+   (`guide faces`); shut eyes, teeth or round eyes are other planes: `delete` the old ones, then `planes`. Then `look okapi_calm okapi_glad okapi_sad sheet=faces.png whole=head.png`, the meshes in the order of
    the drawings, or `look okapi each=face:okapi_calm,okapi_glad sheet=faces.png whole=head.png` when the body holds them. Each is held against its own drawing: first what
    all of them have (the head's, for `also=`), then what is only one's. It gives the `[sheet faces]` for `art.cfg`, with `faces = calm, glad, sad`;
    then `look okapi each=face sheet=faces.png` is enough.
@@ -341,18 +341,7 @@ It is the part `vest`; where the skin has planes it has them too (`vest_chest`),
 
 ## New: a character from nothing to the game, what the game asks of it
 
-**A new character, from nothing to the game**, in this order:
-
-    brief animals                                                  the rules; then look at the one it is to begin as, `look zebra`, and at the drawing
-    new okapi from=zebra without=bone:Head,mane                    a body of the game with all it needs to move
-    edit okapi do="corners new on=Head both=on ..." do="planes both=on part=head ..."          the head: all corners and planes in one call
-    edit okapi do="corners both=on brow=0.05,1.81,0.1 jaw=0.055,1.64,0.05"                 again, beside the drawing, until it is the one drawn
-    edit okapi do="bridge part:head to bone:Neck"                  a band onto an open neck; is the neck a closed post, `fill plane:under_jaw`
-    edit okapi do="cloth bone:Spine not:bone:Neck,LeftArm,RightArm off=0.015 edge=0.008 to=vest gradient=cloth" do="tube along=LeftArm,LeftForeArm ..."
-    edit okapi do="tube along=... to=lock on=Head" do="bone Lock.L on=Head at=... to=..." do="weights plane:lock x>0 fade=Head,Lock.L over=0.1"
-    check okapi, look okapi zebra, rig okapi                       then `save okapi`, and `import` once at the end
-
-Each is told further down or above.
+The calls in their order are on `guide character`.
 
 What the game itself looks for in a player's character is written once in its art.cfg, before the first new one is made. `check okapi` then says
 what the okapi still lacks, and exits with 1 until it has it all:
@@ -416,7 +405,7 @@ moved most; `undo` takes it back.
 
     edit zebra do="thin plane:shin border=on"         round the leg, the planes beside it too
     edit zebra do="thin plane:back rows=along"        only rows along its longer side
-    edit zebra do="thin plane:shin border=on to=120"  no further than 120 faces; within=0.001 is stricter
+    edit zebra do="thin plane:shin border=on to=120"      no further than 120 faces; within=0.001 is stricter
 
 ## Steps: every step of an edit, with all it takes
 

@@ -12,12 +12,9 @@ public static class Calls
 {
     public static readonly Call[] All =
     [
-        new("guide", "How to work with these calls, and which to use when. Read it first.", [], (_, _) => new Answer { Text = Guide }),
-        Brief.Call, Look.Call, Check.Call, Compare.Call, Search.Call, Rig.Call, New.Call, Edit.Call, ClipCall.Call, Edit.SaveCall, Edit.ImportCall,
+        Guide.Call, Brief.Call, Look.Call, Check.Call, Compare.Call, Search.Call, Rig.Call, New.Call, Edit.Call, ClipCall.Call, Edit.SaveCall, Edit.ImportCall,
         Stands.Call, Unused.Call,
     ];
-
-    public static string Guide => Read("GUIDE.md");
 
     public static string Read(string name)
     {

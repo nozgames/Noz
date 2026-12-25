@@ -245,7 +245,7 @@ public static partial class ClipFaults
             else if (_names.Length > 0 && !_approved) text.Append($"like {Look.Few(_names, 6)}\n");
             if (!_since && _known.Count > 0 && !several) text.Append($"no fault here, {_knownFrom}: {string.Join("; ", _known.Take(6).Select(k => $"{k.What}, {When(k)}"))}{(_known.Count > 6 ? $" and {_known.Count - 6} more" : "")}\n");
             if (!several && !_since && _joints.Strained.Count > 0) text.Append($"strained, as advice, no joint of these is broken: {string.Join("; ", _joints.Strained.Take(told).Select(f => $"{f.What}, {When(f)}"))}{(_joints.Strained.Count > told ? $"; and {_joints.Strained.Count - told} more" : "")}\n");
-            if (!several && _crossed.Count > 0) text.Append($"as advice: {string.Join("; ", _crossed.Select(f => $"{f.What}, {When(f)}"))} (look from close; a moment beside it on the way mends it, guide: On what is held)\n");
+            if (!several && _crossed.Count > 0) text.Append($"as advice: {string.Join("; ", _crossed.Select(f => $"{f.What}, {When(f)}"))} (look from close; a moment beside it on the way mends it, `guide poses`)\n");
             if (!several && _joints.Own.Length > 0) text.Append($"limits of its own (art.cfg [motion] limits): {_joints.Own}\n");
             if (!several && Dull.Count > 0)
             {

@@ -4,7 +4,7 @@ A headless editor for agents: it draws a game's `.mesh` and `.vfx3d` files with 
 sources as they are, checks them, and changes them by steps. No editor is opened, and nothing is imported until `import`. Windows only (the D3D12 driver).
 
 ```
-src\noz\tools\art\art.cmd guide                 which call to use when: agents read this first (GUIDE.md)
+src\noz\tools\art\art.cmd guide                 the pages, one for each kind of work: agents read theirs first (PAGES.md; the long text in parts: GUIDE.md)
 src\noz\tools\art\art.cmd look zebra lion       words, then the paths of the pictures
 src\noz\tools\art\art.cmd help look             a call's entries
 src\noz\tools\art\art.cmd mcp                   the same calls for an MCP client; its pictures come with the answer
@@ -234,10 +234,12 @@ none of this is named in the answer.
 - `Rig.cs` the call `rig`: where a rig breaks in motion, beside the approved ones. `Strain.cs` what a pose does to each triangle, against rest
   and against those round it; `LimbRows.cs` the row of edges `ring:` means; `Rings.cs` how thin a limb gets at its joints, for `rig` and `check`; `Breaks.cs` which poses are looked at, and what one sees of it; `Blame.cs` why, from the weights;
   `Weights.cs` weights as colours, and an edit of them before and after in a pose.
-- `Steps.cs` what an edit can do, a step an entry of `Verbs` with its one line for the call's text (the rest of its words: the guide's *Every step of an edit*, a line there too), with `Join.cs` (two pieces made one, on the editor's `MeshEdit`), `Make.cs` (a face, what closes a hole, a sheet's thickness), `Lines.cs` (cuts and borders by a line drawn in a view, `Drawn.cs`), `Like.cs` (another mesh's planes), `Form.cs` (named corners and the planes between them; `FormFile.cs`: out of a file) and `Shapes.cs` (a tube, a cloth), both on the editor's `MeshForm`, `Swing.cs` (a bone and the weights that lead onto it), `Islands.cs` (islands of light: listed, made planes), `New.cs` the call `new`,
+- `Steps.cs` what an edit can do, a step an entry of `Verbs` with its one line for the call's text (the rest of its words: GUIDE.md, `guide steps`, a line there too), with `Join.cs` (two pieces made one, on the editor's `MeshEdit`), `Make.cs` (a face, what closes a hole, a sheet's thickness), `Lines.cs` (cuts and borders by a line drawn in a view, `Drawn.cs`), `Like.cs` (another mesh's planes), `Form.cs` (named corners and the planes between them; `FormFile.cs`: out of a file) and `Shapes.cs` (a tube, a cloth), both on the editor's `MeshForm`, `Swing.cs` (a bone and the weights that lead onto it), `Islands.cs` (islands of light: listed, made planes), `New.cs` the call `new`,
   `Drafts.cs` what is not saved yet, meshes and clips: under `.noz/art/drafts`, put together with what others wrote
   (`MeshMerge`) before it goes into the file.
 - `Stands.cs` whether a thing stands out in a running game's pictures: the measure is the engine's `StandOut` (`src/NoZ.Diagnostics`), which a
   game's own check calls as well. `Unused.cs` which assets nobody uses, followed from the code through the assets as text;
   `CodeNames.cs` reads the C# for it: the strings, and the names put together with holes in them.
+- `Guide.cs` the call `guide`. PAGES.md: a kind of work on one page, its calls in their order and a step for each want, 6,000 letters at most; a step or an entry
+  that is not there fails a test. GUIDE.md: the rest, `## name: what it is about` a part, 8,000 at most. What is said in one is not said again in the other.
 - `Brief.cs`, `Look.cs`, `Check.cs`, `Compare.cs`, `Edit.cs` (with save and import) the calls; `Calls.cs` lists them; a new one is an entry there, for the command line, MCP and the help at once.

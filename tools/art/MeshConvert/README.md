@@ -197,7 +197,7 @@ until a run says `--painted keep` or `--painted replace`.
 ## Clips
 
 ```
-art.exe clip zebra:run from=run/sprint.fbx           `clip` of the art tool (`../ArtTool/GUIDE.md`, *Clips*)
+art.exe clip zebra:run from=run/sprint.fbx           `clip` of the art tool (`guide clips`)
 ```
 
 It puts a clip onto a character, one or all of another's, cuts, splits, loops, times, mirrors, layers, joins, smooths and
@@ -222,7 +222,7 @@ planted foot stays where it came down. It fails when a limb is asked past its le
 2 cm. Any biped named as Mixamo names one will do; a rig it can't take is refused with the joint that is missing.
 
 A clip as text to read and edit, and back, is the art tool's: `clip <mesh>:<clip> words=<file>` writes it, and
-`clip <mesh>:<clip> from=rest do="pose <file>"` plays it (`ArtTool/GUIDE.md`, "Poses in words").
+`clip <mesh>:<clip> from=rest do="pose <file>"` plays it (`guide poses`).
 
 ### Shapes
 

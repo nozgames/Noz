@@ -235,6 +235,7 @@ public sealed class WordsTests
     [Fact]
     public void Every_call_is_in_the_guide()
     {
-        foreach (var call in Calls.All.Where(c => c.Name != "guide")) Assert.True(Calls.Guide.Contains($"`{call.Name} ") || Calls.Guide.Contains($"`{call.Name}`"), call.Name);
+        var guide = string.Join('\n', Guide.Parts.Select(p => p.Text));
+        foreach (var call in Calls.All.Where(c => c.Name != "guide")) Assert.True(guide.Contains($"`{call.Name} ") || guide.Contains($"`{call.Name}`"), call.Name);
     }
 }
