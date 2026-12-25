@@ -125,10 +125,10 @@ public class MeshRagdollEditTests(ITestOutputHelper output)
     [InlineData("hand_left", "hand_right")]
     public void PartnersByName(string bone, string partner)
     {
-        Assert.Equal(partner, RagdollSymmetry.Flip(bone));
-        Assert.Equal(bone, RagdollSymmetry.Flip(partner));
-        Assert.NotEqual(0, RagdollSymmetry.Side(bone));
-        Assert.Equal(-RagdollSymmetry.Side(bone), RagdollSymmetry.Side(partner));
+        Assert.Equal(partner, BoneSides.Named(bone));
+        Assert.Equal(bone, BoneSides.Named(partner));
+        Assert.NotEqual(0, BoneSides.Side(bone));
+        Assert.Equal(-BoneSides.Side(bone), BoneSides.Side(partner));
     }
 
     [Theory]
@@ -139,8 +139,8 @@ public class MeshRagdollEditTests(ITestOutputHelper output)
     [InlineData("Shoulder")]
     public void NoSideNoPartner(string bone)
     {
-        Assert.Null(RagdollSymmetry.Flip(bone));
-        Assert.Equal(0, RagdollSymmetry.Side(bone));
+        Assert.Null(BoneSides.Named(bone));
+        Assert.Equal(0, BoneSides.Side(bone));
     }
 
     [Fact]
@@ -257,7 +257,7 @@ public class MeshRagdollEditTests(ITestOutputHelper output)
         foreach (var bone in new[] { "mixamorig:LeftUpLeg", "mixamorig:LeftLeg", "mixamorig:LeftForeArm" })
         {
             var left = mesh.Ragdoll!.FindBody(bone)!;
-            var right = mesh.Ragdoll.FindBody(RagdollSymmetry.Flip(bone)!)!;
+            var right = mesh.Ragdoll.FindBody(BoneSides.Named(bone)!)!;
             var m = RagdollEdit.Mirror(left, rig, right.Bone);
             var dest = rig.RestModel[rig.FindJoint(right.Bone)];
             var angle = MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(Vector3.TransformNormal(m.Axis!.Value, dest)),

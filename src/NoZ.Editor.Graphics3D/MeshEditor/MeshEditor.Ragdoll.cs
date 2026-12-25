@@ -32,7 +32,7 @@
 //                RagdollAuto's; Copy from opens the asset browser on the other rigged meshes and
 //                copies their ragdoll by bone name (the bodies whose bone isn't found logged).
 //    symmetry    on by default (the inspector's Symmetry, for the editor session): an edit on a
-//                bone with a side (Left / Right, .L / .R, _l / _r; RagdollSymmetry) is made
+//                bone with a side (the engine's BoneSides; RagdollSymmetry) is made
 //                mirrored on its partner too (RagdollEdit.Edit: only the fields changed, mirrored
 //                across X = 0); add and delete act on both. Bones with a side and no partner are
 //                listed in the inspector.

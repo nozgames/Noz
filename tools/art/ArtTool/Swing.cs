@@ -10,7 +10,6 @@
 //
 
 using System.Numerics;
-using MeshConvert.AutoRig;
 using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
@@ -43,7 +42,7 @@ public sealed partial class Steps
         if (words.On("both"))
         {
             var middle = MeshMiddle.Of(Mesh.Vertices);
-            twin = Sides.Named(name) ?? throw new ArtException($"`{words.Text}`: with both=on its name says the side: {name}.L, and {name}.R is made too");
+            twin = BoneSides.Named(name) ?? throw new ArtException($"`{words.Text}`: with both=on its name says the side: {name}.L, and {name}.R is made too");
             Put(twin, parent == null ? null : Opposite(parent), start with { X = 2f * middle - start.X }, end with { X = 2f * middle - end.X });
         }
         var mesh = Mesh.Copy();

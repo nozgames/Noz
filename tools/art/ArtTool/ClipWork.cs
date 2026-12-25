@@ -396,7 +396,7 @@ public sealed partial class ClipWork
         var swapped = 0;
         _markers = [.. _markers.Select(m =>
         {
-            var name = Sides.Named(m.Name) ?? m.Name;
+            var name = BoneSides.Named(m.Name) ?? m.Name;
             if (name != m.Name) swapped++;
             return m with { Name = name };
         })];

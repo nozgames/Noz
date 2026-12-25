@@ -1132,8 +1132,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         return best.Weights;
     }
 
-    private (List<MeshBone>? Of, Sides All) _sides;
-    private Sides Pairs => (ReferenceEquals(_sides.Of, Bones) ? _sides : _sides = (Bones, Sides.Of(Bones))).All;
+    private (List<MeshBone>? Of, BoneSides All) _sides;
+    private BoneSides Pairs => (ReferenceEquals(_sides.Of, Bones) ? _sides : _sides = (Bones, MeshBone.SidesOf(Bones))).All;
     private readonly HashSet<string> _lone = new(StringComparer.Ordinal);       // bones it had to lay on the other side whose pair there cannot be told
 
     // The other side's bone. Where that cannot be told, the one of what it hangs on, and Finish says so.
@@ -1141,7 +1141,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     {
         var at = Pairs.Find(bone);
         if (at < 0) return bone;
-        if (Pairs[at] == Sides.Untold) _lone.Add(bone);
+        if (Pairs[at] == BoneSides.Untold) _lone.Add(bone);
         return Pairs.Turn(at) is >= 0 and var other ? Bones[other].Name : bone;
     }
 

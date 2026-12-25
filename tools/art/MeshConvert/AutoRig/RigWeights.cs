@@ -21,6 +21,7 @@
 using System.Numerics;
 
 using MeshConvert.Rig;
+using NoZ;
 
 namespace MeshConvert.AutoRig;
 
@@ -530,12 +531,12 @@ public static class RigWeights
         }
     }
 
-    private static Sides SidesOf(WeightSet set) => new([.. set.Bones.Select(b => b.Short)], [.. set.Bones.Select(b => b.Head)], [.. set.Bones.Select(b => b.Parent)]);
+    private static BoneSides SidesOf(WeightSet set) => new([.. set.Bones.Select(b => b.Short)], [.. set.Bones.Select(b => b.Head)], [.. set.Bones.Select(b => b.Parent)]);
 
     // Whether it hangs on a bone whose pair cannot be told: it and its twin each keep their own.
-    private static bool Lone(Sides sides, float[] weights)
+    private static bool Lone(BoneSides sides, float[] weights)
     {
-        for (var b = 0; b < weights.Length; b++) if (weights[b] > 1e-4f && sides[b] == Sides.Untold) return true;
+        for (var b = 0; b < weights.Length; b++) if (weights[b] > 1e-4f && sides[b] == BoneSides.Untold) return true;
         return false;
     }
 

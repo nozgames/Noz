@@ -8,6 +8,7 @@ using System.Numerics;
 using System.Text;
 using MeshConvert.AutoRig;
 using MeshConvert.Rig;
+using NoZ;
 
 namespace MeshConvert.Garment;
 
@@ -92,7 +93,7 @@ public static class GarmentEdits
 
     // ---- mirror ----
 
-    public static string Side(string name) => Sides.Named(name) ?? name;
+    public static string Side(string name) => BoneSides.Named(name) ?? name;
 
     private static Vector3 X(Vector3 v) => new(-v.X, v.Y, v.Z);
 

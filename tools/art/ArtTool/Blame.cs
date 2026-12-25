@@ -15,7 +15,6 @@
 //
 
 using System.Numerics;
-using MeshConvert.AutoRig;
 using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
@@ -31,13 +30,13 @@ public sealed class Blame
     private readonly HashSet<int>[] _near;              // places an edge away
     private readonly Dictionary<string, (Vector3 Head, Vector3 Tail)> _bones = new(StringComparer.Ordinal);
     private readonly int[] _twins;                      // places; -1: none
-    private readonly Sides _sides;
+    private readonly BoneSides _sides;
     private readonly float _height;
     private readonly string _name;
 
     public Blame(string name, MeshFile mesh)
     {
-        (_name, _mesh, _sides) = (name, mesh, Sides.Of(mesh.Bones));
+        (_name, _mesh, _sides) = (name, mesh, MeshBone.SidesOf(mesh.Bones));
         _place = Weld(mesh, _at);
         _weights = [.. _at.Select(p => Even(mesh.WeightsOf(p[0])))];
         _near = Near(mesh, _place, _at.Count);

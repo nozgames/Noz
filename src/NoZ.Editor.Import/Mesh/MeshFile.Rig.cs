@@ -48,6 +48,14 @@ public sealed class MeshBone
     public Quaternion? RestRotation;
 
     public MeshBone Clone() => (MeshBone)MemberwiseClone();
+
+    // Which of them are pairs, left and right.
+    public static BoneSides SidesOf(IReadOnlyList<MeshBone> bones)
+    {
+        var index = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var b = 0; b < bones.Count; b++) index.TryAdd(bones[b].Name, b);
+        return new([.. bones.Select(b => b.Name)], [.. bones.Select(b => b.Head)], [.. bones.Select(b => b.Parent != null ? index.GetValueOrDefault(b.Parent, -1) : -1)]);
+    }
 }
 
 public readonly record struct MeshWeight(string Bone, float Weight);

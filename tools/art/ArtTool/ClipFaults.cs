@@ -21,7 +21,6 @@
 
 using System.Numerics;
 using System.Text;
-using MeshConvert.AutoRig;
 using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
@@ -85,7 +84,7 @@ public static partial class ClipFaults
     public static (List<ClipFault> New, List<ClipFault> Before) Since(Game game, Motion motion, Motion before, Func<float, float> back, bool mirrored = false)
     {
         var was = Find(game, before);
-        if (mirrored) was = [.. was.Select(w => w with { Joint = w.Joint switch { "L foot" => "R foot", "R foot" => "L foot", var joint => Sides.Named(joint) ?? joint } })];
+        if (mirrored) was = [.. was.Select(w => w with { Joint = w.Joint switch { "L foot" => "R foot", "R foot" => "L foot", var joint => BoneSides.Named(joint) ?? joint } })];
         var found = Find(game, motion).ToLookup(f => was.Exists(w => Same(f, w) && (f.Kind != "pop" || back(f.From) < w.To + 0.05f && back(f.To) > w.From - 0.05f)));
         return ([.. found[false]], [.. found[true]]);
     }

@@ -19,6 +19,7 @@
 //
 
 using System.Numerics;
+using NoZ;
 
 namespace MeshConvert.AutoRig;
 
@@ -385,7 +386,7 @@ public static class RigFit
         Vector3 Flip(Vector3 p) => new(2 * cx - p.X, p.Y, p.Z);
         foreach (var name in fit.Joints.Keys.ToList())
         {
-            if (Sides.Named(name) is not { } other) fit.Joints[name] = fit.Joints[name] with { X = cx };
+            if (BoneSides.Named(name) is not { } other) fit.Joints[name] = fit.Joints[name] with { X = cx };
             else if (name.EndsWith("_l", StringComparison.Ordinal))
             {
                 if (!fit.Joints.TryGetValue(other, out var r)) continue;
@@ -396,7 +397,7 @@ public static class RigFit
         }
         foreach (var chain in fit.Extras)
         {
-            if (chain.Points.Count == 0 || chain.Points[0].X <= cx || Sides.Named(chain.Name) is not { } name) continue;
+            if (chain.Points.Count == 0 || chain.Points[0].X <= cx || BoneSides.Named(chain.Name) is not { } name) continue;
             var other = fit.Extras.Find(c => c.Name == name);
             if (other == null || other.Points.Count > 0 && other.Points[0].X >= cx || other.Points.Count != chain.Points.Count) continue;
             for (var k = 0; k < chain.Points.Count; k++)

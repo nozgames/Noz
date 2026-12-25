@@ -15,6 +15,7 @@
 using System.Numerics;
 using System.Text;
 using System.Text.Json.Nodes;
+using NoZ;
 
 namespace MeshConvert.AutoRig;
 
@@ -411,7 +412,7 @@ public static class RigCheck
                 foreach (var (bone, w) in rig.W[v])
                 {
                     // Whose pair cannot be told: there is nothing to hold it to.
-                    if (rig.Sides[bone] is var other && other == Sides.Untold) continue;
+                    if (rig.Sides[bone] is var other && other == BoneSides.Untold) continue;
                     var theirs = rig.W[twin[v]].Where(x => x.Bone == other).Sum(x => x.W);
                     if (painted) { off |= MathF.Abs(w - theirs) > 0.0015f; continue; }
                     if (MathF.Abs(w - theirs) <= worst) continue;

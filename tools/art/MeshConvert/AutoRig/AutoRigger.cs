@@ -22,6 +22,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 using MeshConvert.Rig;
+using NoZ;
 
 namespace MeshConvert.AutoRig;
 
@@ -437,8 +438,8 @@ public sealed class Rigged
         return joint == null ? -1 : Array.IndexOf(Short, joint.Game);
     }
 
-    private Sides? _sides;
-    public Sides Sides => _sides ??= new(Short, Head, [.. Bones.Select(b => b.ParentIndex)]);
+    private BoneSides? _sides;
+    public BoneSides Sides => _sides ??= new(Short, Head, [.. Bones.Select(b => b.ParentIndex)]);
 
     // The other side's bone, by name: the same name for one of the middle, or whose pair cannot be told.
     public string Other(string name) => Find(name) is >= 0 and var b && Sides[b] is >= 0 and var o ? Short[o] : name;

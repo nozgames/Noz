@@ -7,7 +7,6 @@
 //
 
 using System.Numerics;
-using MeshConvert.AutoRig;
 using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
@@ -18,7 +17,7 @@ public static class Astray
     private const float Middle = 0.005f;        // of the height: nearer to the middle a corner is of neither side
 
     // A vertex a place, and the bone.
-    public static List<(int Vertex, string Bone)> Of(MeshFile mesh, Sides sides)
+    public static List<(int Vertex, string Bone)> Of(MeshFile mesh, BoneSides sides)
     {
         var found = new List<(int Vertex, string Bone)>();
         if (mesh.Vertices.Count == 0) return found;
@@ -43,7 +42,7 @@ public static class Astray
     }
 
     // Of what the steps made of it, what wasn't so before them. Null: nothing.
-    public static string? Told(MeshFile before, MeshFile now, Sides sides)
+    public static string? Told(MeshFile before, MeshFile now, BoneSides sides)
     {
         if (Alike(before, now) || Of(now, sides) is not { Count: > 0 } all) return null;
         var had = Of(before, sides).Select(f => (before.Vertices[f.Vertex], f.Bone)).ToHashSet();

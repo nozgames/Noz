@@ -186,7 +186,7 @@ in the editor. `rig bench` rigs figures with known joints and says how far off i
 
 `rig weight <mesh> copy --from <rigged.mesh>` takes the weights of a character that already bends well on
 the same skeleton, whatever its build (`AutoRig/WeightCopy.cs` says how the two are laid on each other). Which bone is another's pair on the other side is told in
-one place, `AutoRig/Sides.cs`; a bone whose pair cannot be told is never averaged with another.
+one place, the engine's `BoneSides` (`src/NoZ.Graphics3D/Animation`); a bone whose pair cannot be told is never averaged with another.
 `rig weight fit` says how well one would do, `rig weight diff` where two rigs differ.
 
 ### Painted by hand

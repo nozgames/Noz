@@ -1129,7 +1129,7 @@ in proportion), Symmetry, Auto-generate and Copy from.
 
 - **Symmetry** (on by default): an edit to a body edits its partner too: the bone whose name has
   the other side (`Left`/`Right`, `.L`/`.R`, `_l`/`_r`, any case, the side as a prefix, suffix or
-  inside a Mixamo name), mirrored across X = 0: offsets and cone axes by the mirror, a hinge axis
+  inside a Mixamo name, or a last `L`/`R` as in `HemL`: the engine's `BoneSides`), mirrored across X = 0: offsets and cone axes by the mirror, a hinge axis
   by minus the mirror (its `min`/`max` kept), a ball's twist range `min..max` to `-max..-min`;
   only the fields the edit changed are copied (radius stays the partner's own when the mass
   changes). A partner without a body gets one. `meshragdoll unpaired` lists bones with a side and

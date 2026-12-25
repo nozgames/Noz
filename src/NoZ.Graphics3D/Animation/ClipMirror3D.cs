@@ -1,8 +1,9 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
-//  A clip mirrored left to right (load time; allocates). Joints pair by name (Left.../Right..., after any
-//  "prefix:"); one without a partner is its own. A skeleton is seldom the same on both sides to the last
+//  A clip mirrored left to right (load time; allocates). Which joints are a pair: BoneSides; one of the middle
+//  is its own partner, and so is one whose pair can't be told: a lock on one side alone stays there and swings
+//  the mirrored way. A skeleton is seldom the same on both sides to the last
 //  digit and its bones' axes needn't be, so what is mirrored is each joint's turn from its rest in model
 //  space, across the plane X = 0, laid onto the partner's own rest; places are mirrored the same way, as
 //  the offset from the rest.
@@ -17,17 +18,12 @@ public static class ClipMirror3D
     public static int[] Partners(SkinnedMesh mesh)
     {
         var partners = new int[mesh.JointCount];
-        for (var j = 0; j < partners.Length; j++)
-        {
-            partners[j] = j;
-            var name = mesh.JointNames[j];
-            var from = name.LastIndexOf(':') + 1;
-            var other = name.AsSpan(from).StartsWith("Left") ? string.Concat(name.AsSpan(0, from), "Right", name.AsSpan(from + 4))
-                : name.AsSpan(from).StartsWith("Right") ? string.Concat(name.AsSpan(0, from), "Left", name.AsSpan(from + 5))
-                : null;
-            if (other != null && mesh.FindJoint(other) is var partner && partner >= 0)
-                partners[j] = partner;
-        }
+        var heads = new Vector3[partners.Length];
+        var world = new Matrix4x4[partners.Length];
+        mesh.ComputeWorld(mesh.RestPose, world);
+        for (var j = 0; j < heads.Length; j++) heads[j] = world[j].Translation;
+        var sides = new BoneSides(mesh.JointNames, heads, mesh.Parents);
+        for (var j = 0; j < partners.Length; j++) partners[j] = sides[j] != BoneSides.Untold ? sides[j] : j;
         return partners;
     }
 

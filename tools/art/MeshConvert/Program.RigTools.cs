@@ -24,7 +24,7 @@ public static partial class Program
     private static Vector3 Vec(string text, string what) => Floats(text, 3, what) is var f ? new Vector3(f[0], f[1], f[2]) : default;
 
     // What the recipe calls the other side's: the same name where a name tells no side.
-    private static string Opposite(string name) => Sides.Named(name) ?? name;
+    private static string Opposite(string name) => BoneSides.Named(name) ?? name;
 
     private static string V(Vector3 p) => $"{p.X:0.####} {p.Y:0.####} {p.Z:0.####}";
 

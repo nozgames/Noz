@@ -14,11 +14,12 @@
 //              it hangs on other bones than what the cloth round the vertex found: a sleeve that touches the
 //              trunk with one corner stays a sleeve.
 //    sides     the mean of the place and of its mirror image with left and right swapped, where the two agree;
-//              else the nearer one. Of a bone whose pair can't be told (Sides) the place alone.
+//              else the nearer one. Of a bone whose pair can't be told (BoneSides) the place alone.
 //    a guess   is told as one by who asked: what lies far off (Far), what might as well be another part's (Rival).
 //
 
 using System.Numerics;
+using NoZ;
 
 namespace MeshConvert.AutoRig;
 
@@ -66,7 +67,7 @@ public static class WeightReach
         int[] main = [.. weights.Select(w => w.Length > 0 ? w.MaxBy(x => x.W).Bone : -1)];
         // The body's height, not that of the piece.
         var height = warped.Max(p => p.Y) - warped.Min(p => p.Y);
-        var (turned, foreign, sides) = (Turned * height, Foreign * height, new Sides(bones.Short, bones.Head, bones.Parent));
+        var (turned, foreign, sides) = (Turned * height, Foreign * height, new BoneSides(bones.Short, bones.Head, bones.Parent));
 
         // How far a triangle counts from there. None: as what is within `below` is wanted only.
         float Counts(int t, Vector3 p, Vector3 facing, bool swap, float[]? own, float below, out float far, out Vector3 at)
@@ -107,7 +108,7 @@ public static class WeightReach
                 foreach (var (bone, w) in reference.W[corner])
                 {
                     if (fit.RefToTarget[bone] is not (>= 0 and var to)) continue;
-                    if (sides[to] == Sides.Untold) lone += share * w;
+                    if (sides[to] == BoneSides.Untold) lone += share * w;
                     if ((swap ? sides[to] : to) is >= 0 and var k) into[k] += share * w;
                 }
             var sum = into.Sum();

@@ -5,11 +5,8 @@
 //  docs/MeshFormat.md "Ragdoll"), apart from the editor so they are tested. Every edit makes
 //  a new MeshRagdoll (bodies never change in place: undo snapshots share them).
 //
-//    symmetry    RagdollSymmetry: a bone's partner by name, as Blender and Mixamo name them:
-//                Left / Right (also LEFT / RIGHT, left / right) anywhere in the name, a side
-//                letter after a separator at the end (`.L`, `_r`, `-L`, ` R`), or before one at
-//                the start of the name or of its part after a namespace colon (`L_arm`). A bone
-//                with a side and no partner is listed (Unpaired).
+//    symmetry    RagdollSymmetry: a bone's partner is the engine's (BoneSides). A bone with a side
+//                and no partner is listed (Unpaired).
 //    mirror      Mirror: a body on the partner bone, mirrored across the model's X = 0 plane
 //                through the two bones' rest frames: offsets and a ball's cone axis are
 //                directions (M v, M = diag(-1, 1, 1)); a hinge axis is an axis of rotation (a
@@ -53,99 +50,19 @@ public enum RagdollField
 
 public static class RagdollSymmetry
 {
-    private const string Separators = "._- ";
-
-    // The name with its side flipped (null: no side in it).
-    public static string? Flip(string name)
-    {
-        var n = name.Length;
-        // A side letter after a separator at the end: arm.L, arm_r.
-        if (n >= 2 && Separators.Contains(name[n - 2]) && FlipLetter(name[n - 1]) is { } end)
-            return string.Concat(name.AsSpan(0, n - 1), end.ToString());
-        // Before one at the start, or after a namespace colon: L_arm, rig:R.arm.
-        var start = name.LastIndexOf(':') + 1;
-        if (n - start >= 2 && Separators.Contains(name[start + 1]) && FlipLetter(name[start]) is { } first)
-            return string.Concat(name.AsSpan(0, start), first.ToString(), name.AsSpan(start + 1));
-        // Left / Right as a word anywhere: mixamorig:LeftArm.
-        foreach (var (a, b) in Words)
-        {
-            var at = name.IndexOf(a, StringComparison.Ordinal);
-            if (at >= 0) return string.Concat(name.AsSpan(0, at), b, name.AsSpan(at + a.Length));
-        }
-        return null;
-    }
-
-    private static readonly (string, string)[] Words =
-        [("Left", "Right"), ("Right", "Left"), ("LEFT", "RIGHT"), ("RIGHT", "LEFT"), ("left", "right"), ("right", "left")];
-
-    private static char? FlipLetter(char c) => c switch { 'L' => 'R', 'R' => 'L', 'l' => 'r', 'r' => 'l', _ => null };
-
-    // +1 left, -1 right, 0 no side.
-    public static int Side(string name)
-    {
-        var n = name.Length;
-        if (n >= 2 && Separators.Contains(name[n - 2]) && FlipLetter(name[n - 1]) != null)
-            return char.ToUpperInvariant(name[n - 1]) == 'L' ? 1 : -1;
-        var start = name.LastIndexOf(':') + 1;
-        if (n - start >= 2 && Separators.Contains(name[start + 1]) && FlipLetter(name[start]) != null)
-            return char.ToUpperInvariant(name[start]) == 'L' ? 1 : -1;
-        var left = IndexOfAny(name, "Left", "LEFT", "left");
-        var right = IndexOfAny(name, "Right", "RIGHT", "right");
-        if (left < 0 && right < 0) return 0;
-        if (right < 0) return 1;
-        if (left < 0) return -1;
-        return left < right ? 1 : -1;
-    }
-
-    private static int IndexOfAny(string name, params string[] words)
-    {
-        var best = -1;
-        foreach (var word in words)
-        {
-            var at = name.IndexOf(word, StringComparison.Ordinal);
-            if (at >= 0 && (best < 0 || at < best)) best = at;
-        }
-        return best;
-    }
-
-    // The bone on the other side (null: none, or the name has no side).
-    public static string? Partner(string bone, MeshFile mesh) =>
-        Flip(bone) is { } flipped && flipped != bone && mesh.FindBone(flipped) >= 0 ? flipped : null;
+    // The bone on the other side (null: none, or it is of the middle).
+    public static string? Partner(string bone, MeshFile mesh) => MeshBone.SidesOf(mesh.Bones).Other(bone) is { } other && other != bone ? other : null;
 
     // Bones with a side whose partner the mesh doesn't have.
     public static List<string> Unpaired(MeshFile mesh)
     {
-        var list = new List<string>();
-        foreach (var bone in mesh.Bones)
-            if (Flip(bone.Name) is { } flipped && flipped != bone.Name && mesh.FindBone(flipped) < 0)
-                list.Add(bone.Name);
-        return list;
+        var sides = MeshBone.SidesOf(mesh.Bones);
+        return [.. mesh.Bones.Where(b => BoneSides.Side(b.Name) != 0 && (sides.Other(b.Name) ?? b.Name) == b.Name).Select(b => b.Name)];
     }
 
     // The name without its namespace and side, lower case, no separators: `mixamorig:LeftUpLeg`
     // and `thigh.L` as `upleg` and `thigh` (what RagdollAuto recognises a bone by).
-    public static string BaseName(string name)
-    {
-        var start = name.LastIndexOf(':') + 1;
-        var part = name[start..];
-        var n = part.Length;
-        if (n >= 2 && Separators.Contains(part[n - 2]) && FlipLetter(part[n - 1]) != null) part = part[..(n - 2)];
-        else if (n >= 2 && Separators.Contains(part[1]) && FlipLetter(part[0]) != null) part = part[2..];
-        else
-            foreach (var word in (string[])["Left", "Right", "LEFT", "RIGHT", "left", "right"])
-            {
-                var at = part.IndexOf(word, StringComparison.Ordinal);
-                if (at >= 0)
-                {
-                    part = string.Concat(part.AsSpan(0, at), part.AsSpan(at + word.Length));
-                    break;
-                }
-            }
-        var text = new System.Text.StringBuilder(part.Length);
-        foreach (var c in part)
-            if (!Separators.Contains(c)) text.Append(char.ToLowerInvariant(c));
-        return text.ToString();
-    }
+    public static string BaseName(string name) => string.Concat(BoneSides.Sideless(name).Where(c => !"._- ".Contains(c))).ToLowerInvariant();
 }
 
 public static class RagdollEdit

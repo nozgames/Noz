@@ -42,6 +42,7 @@
 //
 
 using System.Numerics;
+using NoZ;
 
 namespace MeshConvert.AutoRig;
 
@@ -458,7 +459,7 @@ public static class WeightCopy
         var reach = field.Reach;
         var full = FullWithin * mesh.H;
         var foreign = Foreign * mesh.H;
-        var sides = new Sides(bones.Short, bones.Head, bones.Parent);
+        var sides = new BoneSides(bones.Short, bones.Head, bones.Parent);
         // Each reference triangle's weights on the target's bones (the mean of its corners').
         var triW = new (int Bone, float W)[tris.Length][];
         for (var t = 0; t < tris.Length; t++)

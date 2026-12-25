@@ -1539,8 +1539,9 @@ only in Select mode).
   max, Delete (or Add body); then Total kg (typing a total rescales every mass in proportion),
   Symmetry, the impact test, Auto-generate, Copy from....
 - **Symmetry** (on by default, for the editor session; `RagdollSymmetry`): a bone's partner is
-  its name with the other side: `Left`/`Right` (as a prefix, suffix or after a namespace:
-  `mixamorig:LeftArm`), `.L`/`.R`, `_l`/`_r`, `-l`/`-r`, any case. An edit on one side is made on
+  its name with the other side, as a mirrored clip pairs them (the engine's `BoneSides`): `Left`/`Right`
+  (as a prefix, suffix or after a namespace: `mixamorig:LeftArm`), `.L`/`.R`, `_l`/`_r`, `-l`/`-r`, any
+  case, and a last `L`/`R` (`HemL`) of two that lie on two sides. An edit on one side is made on
   the partner too, mirrored across X = 0 (`RagdollEdit.Mirror`, in model space so any bone roll
   works: offset and cone axis by M = diag(-1, 1, 1), a hinge axis by -M with min / max kept, a
   ball's twist `min..max` to `-max..-min`), copying only the fields the edit changed; add and

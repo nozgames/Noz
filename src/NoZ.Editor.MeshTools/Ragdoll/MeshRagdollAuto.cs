@@ -81,7 +81,7 @@ public static class RagdollAuto
         var name = RagdollSymmetry.BaseName(bone);
         if (name.Contains("end") || name.Contains("top") || name.Contains("nub") || name.Contains("tip")) return RagdollPart.None;
         var bare = name.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
-        var side = RagdollSymmetry.Side(bone) != 0;
+        var side = BoneSides.Side(bone) != 0;
         if (!side)
         {
             if (bare is "hips" or "hip" or "pelvis") return RagdollPart.Hips;
@@ -136,7 +136,7 @@ public static class RagdollAuto
         var legs = new List<(int Thigh, int Shin, int Foot, int Side)>();
         foreach (var side in (int[])[1, -1])
         {
-            var thigh = First(rig, j => PartByName(rig.BoneNames[j]) == RagdollPart.Thigh && RagdollSymmetry.Side(rig.BoneNames[j]) == side && IsBelow(rig, j, hips));
+            var thigh = First(rig, j => PartByName(rig.BoneNames[j]) == RagdollPart.Thigh && BoneSides.Side(rig.BoneNames[j]) == side && IsBelow(rig, j, hips));
             var how = "by name";
             if (thigh < 0)
             {
@@ -183,7 +183,7 @@ public static class RagdollAuto
         // Arms.
         foreach (var side in (int[])[1, -1])
         {
-            var upper = First(rig, j => PartByName(rig.BoneNames[j]) == RagdollPart.UpperArm && RagdollSymmetry.Side(rig.BoneNames[j]) == side && IsBelow(rig, j, hips));
+            var upper = First(rig, j => PartByName(rig.BoneNames[j]) == RagdollPart.UpperArm && BoneSides.Side(rig.BoneNames[j]) == side && IsBelow(rig, j, hips));
             var how = "by name";
             if (upper < 0)
             {
