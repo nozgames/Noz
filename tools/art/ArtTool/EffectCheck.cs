@@ -47,9 +47,26 @@ public static class EffectCheck
         if (names.Where(Filmed.Means).ToArray() is { Length: > 0 } moments) opened.AddRange(Shown.Open(studio, moments, args));
         foreach (var name in names.Where(n => !Filmed.Means(n)))
             try { opened.Add(studio.Effect(name, args)); }
-            catch (ArtException e) when (several) { text.Append($"{name}: NOT LOOKED AT: {e.Message.Replace("\n- ", " ")}\n"); missed++; }
+            catch (Exception e) when (several) { Missed(name, e); }
         several |= opened.Count > 1;
         foreach (var effect in opened)
+        {
+            var (at, seen, was) = (text.Length, pictured.Count, (missed, broken));
+            try { One(effect); }
+            catch (Exception e) when (several)
+            {
+                text.Length = at;
+                pictured.RemoveRange(seen, pictured.Count - seen);
+                (missed, broken) = was;
+                unseen.Remove(effect.Name);
+                Missed(effect.Name, e);
+            }
+        }
+
+        // One that can't be looked at takes no other along.
+        void Missed(string name, Exception e) { text.Append($"{name}: {Unforeseen.Tell($"check {name}", e).Replace("\n- ", " ")}\n"); missed++; }
+
+        void One(Shown effect)
         {
             var name = effect.Name;
             used.Add(effect);
@@ -62,8 +79,8 @@ public static class EffectCheck
             if (judged.Broken.Count > 0) broken++;
             if (judged.Unseen) missed++;
             if (judged.Unseen && several) unseen.Add(name);
-            if (judged.Good && judged.Unseen && several) continue;
-            if (judged.Good && several) { (effect is Filmed ? strong : effect.Rows.Length > 0 ? good : unjudged).Add(judged.See.Count > 0 ? $"{name} (look at it: {judged.See[0]})" : name); continue; }
+            if (judged.Good && judged.Unseen && several) return;
+            if (judged.Good && several) { (effect is Filmed ? strong : effect.Rows.Length > 0 ? good : unjudged).Add(judged.See.Count > 0 ? $"{name} (look at it: {judged.See[0]})" : name); return; }
             text.Append($"{name}: {(judged.Broken.Count > 0 ? "broken" : judged.Unseen ? "NOT SEEN, only its file is looked at" : "nothing broken")}\n");
             var most = several ? ToldOfMany : Told;
             foreach (var one in judged.Broken.Take(most)) text.Append($"- {one}\n");
@@ -72,7 +89,7 @@ public static class EffectCheck
             foreach (var one in judged.Unlike.Take(most)) text.Append($"- {one}\n");
             if (judged.Unlike.Count > most) text.Append($"and {judged.Unlike.Count - most} more{(several ? $": check {name}" : $": {string.Join("; ", judged.Unlike.Skip(most))}")}\n");
             if (judged.Worst is { } worst) pictured.Add((name, worst, approved.Find(f => f.Seen.Name == worst.Seen.Name)));
-            if (several) continue;
+            if (several) return;
             if (judged.See.Count > 0) text.Append($"look at it: {string.Join("; ", judged.See)}\n");
             if (judged.Unknown.Count > 0) text.Append($"not known: {string.Join("; ", judged.Unknown)}\n");
             foreach (var film in films) text.Append(film.Line()).Append('\n');

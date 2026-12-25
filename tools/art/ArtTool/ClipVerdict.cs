@@ -47,20 +47,30 @@ public static partial class ClipFaults
 
         var (text, good, dull, strained, crossed, missed) = (new StringBuilder(), new List<(string Name, string Why)>(), new List<string>(), new List<string>(), new List<string>(), 0);
         var broken = false;
+        var models = new Dictionary<string, Model>();
         var pictured = new List<(string Mesh, string Clip, Verdict Verdict)>();
         foreach (var group in clips.GroupBy(c => c.Mesh))
         {
-            var model = studio.Model(group.Key, args.From, args);
+            // What can't be looked at takes no other along.
+            void Missed(string clip, Exception e) { text.Append($"{group.Key}:{clip}: {Unforeseen.Tell($"check {group.Key}:{clip}", e)}\n"); missed++; }
+            Model model;
+            try { models[group.Key] = model = studio.Model(group.Key, args.From, args); }
+            catch (Exception e) when (several) { foreach (var (_, clip) in group) Missed(clip, e); continue; }
             var motions = new List<(string Clip, Motion Motion)>();
             if (several) model.Bake(group.Select(c => c.Clip));
             foreach (var (_, clip) in group)
                 try { motions.Add((clip, Motion.Of(studio, model, clip, args))); }
-                catch (ArtException e) when (several) { text.Append($"{group.Key}:{clip}: NOT LOOKED AT: {e.Message}\n"); missed++; }
+                catch (Exception e) when (several) { Missed(clip, e); }
             var (scan, unseen) = Scan(studio, model, [.. motions.Select(m => m.Motion)], args, through);
-            var verdicts = Together.Of(motions.Count, i => new Verdict(studio, motions[i].Motion, args, scan?[motions[i].Motion], unseen));
+            var verdicts = Together.Of(motions.Count, i =>
+            {
+                try { return (Its: new Verdict(studio, motions[i].Motion, args, scan?[motions[i].Motion], unseen), Failed: (Exception?)null); }
+                catch (Exception e) when (several) { return (null!, e); }
+            });
             for (var i = 0; i < motions.Count; i++)
             {
-                var ((clip, motion), verdict) = (motions[i], verdicts[i]);
+                var ((clip, motion), (verdict, failed)) = (motions[i], verdicts[i]);
+                if (failed != null) { Missed(clip, failed); continue; }
                 var name = $"{group.Key}:{clip}";
                 if (several && verdict.Dull is { Count: > 0 } its) dull.Add($"{name} ({string.Join(", ", its.Select(d => d.Kind))})");
                 if (several && verdict.Strained > 0) strained.Add($"{name} ({verdict.Strained})");
@@ -79,7 +89,7 @@ public static partial class ClipFaults
         if (crossed.Count > 0) text.Append($"a hand through what the other one holds, as advice (one alone says when): {Look.Few([.. crossed], 60)}\n");
         if (dull.Count > 0) text.Append($"dull, as advice (one alone says where, how much and what mends it): {Look.Few([.. dull], 60)}\n");
         Plays.Once(text, left);
-        text.Append(Unread(studio.Game, clips.Select(c => $"{studio.Model(c.Mesh, args.From, args).Name}:{c.Clip}")));
+        text.Append(Unread(studio.Game, clips.Where(c => models.ContainsKey(c.Mesh)).Select(c => $"{models[c.Mesh].Name}:{c.Clip}")));
         var answer = new Answer { Text = text.ToString().TrimEnd(), Failed = missed == clips.Count, Code = missed > 0 ? 2 : broken ? 1 : 0 };
         if (args.Flag("picture") && pictured.Count > 0)
         {
@@ -116,6 +126,7 @@ public static partial class ClipFaults
         var other = args.Has(Studio.Parent.Name) || studio.Drafts.Of(model.File).Unsaved != null;
         try { return (ClipThrough.Of(model, motions, Cameras.For(model, Cameras.Of(studio.Game, args))), other ? "of this mesh as it is not saved: its file was looked at" : ""); }
         catch (ArtException e) { return (null, e.Message); }
+        catch (Exception e) when (Unforeseen.Is(e)) { return (null, Unforeseen.Tell("a limb through another", e)); }
     }
 
     private sealed class Verdict

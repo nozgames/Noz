@@ -618,6 +618,8 @@ It goes through every clip by itself, where `check zebra` looks at the eight pos
   Points that go together, or part where nobody sees in, are not told
 - `creases`: an elbow or a knee drawn into the shade or between two planes, and the skin folds elsewhere: how far off, and the `move` that lays it there. A border of two colours
   near the joint, a sleeve's, is only to be looked at with the limb bent
+- `tool.<part>`: the tool itself failed there, which says nothing of the mesh. Nobody can accept it and it is asked again at each run; the trace is in `.noz/art/log.txt`, for whoever
+  keeps the tool. All other rows are as they would be
 - many rows of one kind: `ready zebra mend=light` (or `quads`, a row's name, several with commas) does the steps they name as one draft, `edit zebra undo=1` takes all of it
   back. It says what was open before and after and what got worse; a step that doesn't mend its row is put back and the row named. Look at it: `compare zebra`
 - `light`: its steps part a plane along whole rows of quads where there are any, so after `quads all`. None of them begins a border down the middle of the body where both sides

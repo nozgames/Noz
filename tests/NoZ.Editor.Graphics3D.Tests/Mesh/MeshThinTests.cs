@@ -163,6 +163,41 @@ public class MeshThinTests
         }
     }
 
+    // Rings round a tube, each closed over four edges a point but for one, where a mark comes along the tube from its end and stops: the
+    // ring is not round there. From whichever of its points it is followed.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(5)]
+    public void ARingThatAMarkEndsOnKeepsThatPoint(int turn)
+    {
+        const int Round = 16, Rows = 6;
+        var text = new StringBuilder("version 1\npalette palette\nvertices {\n");
+        for (var y = 0; y <= Rows; y++)
+            for (var x = 0; x < Round; x++) text.Append(FormattableString.Invariant($"    v {MathF.Cos(x * MathF.Tau / Round)} {y} {MathF.Sin(x * MathF.Tau / Round)}\n"));
+        text.Append("}\nfaces {\n");
+        for (var y = 0; y < Rows; y++)
+            for (var i = 0; i < Round; i++)
+            {
+                var x = (i + turn) % Round;
+                text.Append($"    f {y * Round + x} {(y + 1) * Round + x} {(y + 1) * Round + (x + 1) % Round} {y * Round + (x + 1) % Round} gradient=stone tone=0.5\n");
+            }
+        var mark = 3 * Round + 3;
+        var mesh = MeshFile.Parse(text.Append($"}}\nedges {{\n    sharp {mark - Round} {mark}\n    sharp {mark - 2 * Round} {mark - Round}\n    sharp {mark - 3 * Round} {mark - 2 * Round}\n}}\n").ToString(), "test.mesh");
+        foreach (var border in (bool[])[false, true])
+        {
+            var made = MeshThin.Make(mesh, new MeshSelection(MeshTopology.Build(mesh)), [.. mesh.Faces.Select(_ => true)], new MeshThinOptions { Border = border });
+            Assert.True(!border || made.Changed, made.Say());
+            Assert.Contains(mesh.Vertices[mark], made.Mesh.Vertices);
+            Assert.Equal(made.Mesh.Write(), MeshFile.Parse(made.Mesh.Write(), "test.mesh").Write());
+            // Open at both ends alone, and nowhere three faces on an edge.
+            var t = made.Topology;
+            for (var e = 0; e < t.Edges.Length; e++)
+                if (t.EdgeFaces(e).Length == 1) Assert.True(t.Positions[t.Edges[e].A].Y == t.Positions[t.Edges[e].B].Y && t.Positions[t.Edges[e].A].Y is 0f or Rows);
+                else Assert.Equal(2, t.EdgeFaces(e).Length);
+        }
+    }
+
     [Fact]
     public void TheEditorsCommandTakesSelectedFacesOnly()
     {

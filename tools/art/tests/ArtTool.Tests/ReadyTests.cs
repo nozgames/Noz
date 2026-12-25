@@ -256,6 +256,45 @@ public sealed class ReadyTests : IDisposable
         Has("light (each plane in one tone)", Ready("roof").Text);
     }
 
+    // A part of the tool that throws is told as the tool's own fault in its place, and all others are asked.
+    [Fact]
+    public void A_part_that_fails_takes_no_other_along_and_is_nobodys_to_accept()
+    {
+        Rules();
+        var parts = NoZ.Art.Ready.Parts;
+        var (at, asked) = (Array.FindIndex(parts, p => p.Id == "quads"), 0);
+        var (was, log) = (parts[at], Path.Combine(_game.Root, "log.txt"));
+        try
+        {
+            NoZ.Log.Path = log;
+            parts[at] = was with { Rows = _ => { asked++; throw new KeyNotFoundException("the given key was not there"); } };
+            var said = Ready("box");
+            Assert.Equal((false, 1), (said.Failed, said.Code));
+            Has("1. tool.quads: ", said.Text);
+            Has("the tool itself failed here", said.Text);
+            Has("the given key was not there (KeyNotFoundException", said.Text);
+            Has("needs.socket: the game needs", said.Text);
+            Has("PASSED: broken", said.Text);
+            Looked("box");
+            Has("a fault of the tool itself", Ready("box", "accept=tool.quads", "by=Ada", Reason).Text);
+            Has("a fault of the tool itself", Ready("box", "accept=1", "by=Ada", Reason).Text);
+            Assert.False(Ready("box", "accept=needs.socket", "by=Ada", Reason).Failed);
+            Has("box: NOT READY: 1 open", Ready("box").Text);
+            Assert.Equal(1, Kept().Code);
+            // It is not kept as an answer: nothing of the mesh has to change for it to be asked again.
+            var before = asked;
+            Ready("box");
+            Assert.Equal(before + 1, asked);
+            // Neither does it take another mesh along.
+            Has("paint_box: NOT READY", Ready("box,paint_box").Text);
+            parts[at] = was with { Files = _ => throw new InvalidOperationException("no files") };
+            Has("1. tool.quads: ", Ready("box").Text);
+        }
+        finally { parts[at] = was; NoZ.Log.Path = null; }
+        Has("KeyNotFoundException", File.ReadAllText(log));
+        Has("box: READY", Ready("box").Text);
+    }
+
     // Bones without a clip or a test pose, one bone for all, none, no vertex; and parts on bones, with a clip and without.
     [Fact]
     public void Every_part_of_the_list_can_ask_any_kind_of_mesh()

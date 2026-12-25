@@ -72,7 +72,7 @@ public static class Rig
                 string[] clips = [.. a.Clips.Count > 0 ? a.Clips : [.. args.List("clip")]];
                 return (clips.Length > 0 && !clips.Any(c => c.Contains('*')) ? clips : model.Played).Select(c => $"{model.Name}:{c}").ToArray();
             }
-            catch (ArtException) { return []; }
+            catch (Exception) { return []; }          // told where it was asked
         }));
         if (asked.Count == 1)
         {
@@ -89,7 +89,7 @@ public static class Rig
                 (all.Text, failed) = ($"{all.Text}{its.Text}\n\n", failed + (its.Failed ? 1 : 0));
                 all.Pictures.AddRange(its.Pictures);
             }
-            catch (ArtException e) { (all.Text, failed) = ($"{all.Text}{one.Mesh}: NOT LOOKED AT: {e.Message}\n\n", failed + 1); }
+            catch (Exception e) { (all.Text, failed) = ($"{all.Text}{one.Mesh}: {Unforeseen.Tell($"rig {one.Mesh}", e)}\n\n", failed + 1); }
         all.Failed = failed == asked.Count;
         all.Text += Unread();
         all.Text += args.Has("picture") ? "" : "pictures: one mesh by itself, or picture=true";

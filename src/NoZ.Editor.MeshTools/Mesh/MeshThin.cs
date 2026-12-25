@@ -287,6 +287,7 @@ public static class MeshThin
             {
                 v.Reverse();
                 end = On(v, done);
+                if (end == End.Round) return null;
             }
             else v.RemoveAt(v.Count - 1);
             var n = end == End.Round ? v.Count : v.Count - 1;
@@ -299,8 +300,9 @@ public static class MeshThin
                 (l[i], r[i]) = (its[left], its[1 - left]);
                 if (Directed(r[i], p, q)) return null;          // wound both ways
             }
-            // Over itself, or two of its own rows side by side.
-            return v.Distinct().Count() != v.Count || l.Concat(r).Distinct().Count() != 2 * n ? null : new Line([.. v], l, r, start, end);
+            // Over itself, or two of its own rows side by side. Both ends may be one point: round, but for that point, which stays.
+            var own = start == End.Border && end == End.Border && v[0] == v[^1] ? v.Count - 1 : v.Count;
+            return v.Distinct().Count() != own || l.Concat(r).Distinct().Count() != 2 * n ? null : new Line([.. v], l, r, start, end);
         }
 
         private static bool Directed(Cell c, int a, int b) => Array.IndexOf(c.V, a) is >= 0 and var i && c.V[(i + 1) % c.V.Length] == b;
@@ -312,7 +314,6 @@ public static class MeshThin
             while (true)
             {
                 var (from, at) = (v[^2], v[^1]);
-                if (at == first) return End.Round;
                 var beside = _edges[MeshTopology.Key(from, at)];
                 var others = _around[at].Where(c => !beside.Contains(c)).ToArray();
                 if (others.Length == 0) return _options.Border && !_doubled.Contains(at) ? End.Open : End.Border;
@@ -324,6 +325,8 @@ public static class MeshThin
                 // Sharp on one side of it alone: a mark that ends here needs its point.
                 var across = _around[at].SelectMany(c => c.V).Distinct().Where(o => o != at && o != from && o != next && _edges.ContainsKey(MeshTopology.Key(at, o))).ToArray();
                 if (across.Length != 2 || _sharp.Contains(MeshTopology.Key(at, across[0])) != _sharp.Contains(MeshTopology.Key(at, across[1]))) return End.Border;
+                // Round only where it goes on over its first point as over any other: one that stops it stops it here too.
+                if (at == first && next == v[1]) return End.Round;
                 if (!done.Add(MeshTopology.Key(at, next))) return End.Border;
                 v.Add(next);
             }

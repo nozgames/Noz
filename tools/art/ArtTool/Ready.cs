@@ -95,7 +95,7 @@ public static partial class Ready
         var (text, missed) = (new StringBuilder(), 0);
         foreach (var subject in subjects)
             try { all.Add(Of(studio, subject, args)); }
-            catch (ArtException e) { text.Append($"{subject.Name}: NOT LOOKED AT: {e.Message}\n"); missed++; }
+            catch (Exception e) { text.Append($"{subject.Name}: {Unforeseen.Tell($"ready {subject.Name}", e)}\n"); missed++; }
         text.Insert(0, $"{all.Count(r => r.IsReady)} of {subjects.Length} ready\n");
         foreach (var report in all.OrderBy(r => r.IsReady).ThenByDescending(r => r.Open.Count)) text.Append(report.Line()).Append('\n');
         text.Append(Owners(studio, subjects)).Append(unread);
@@ -165,17 +165,22 @@ public static partial class Ready
         foreach (var part in parts)
         {
             var clock = Stopwatch.StartNew();
-            (string Path, string Mark)[] files = [.. part.Files(work).Select(marks.Named).Distinct().Order(StringComparer.Ordinal).Select(f => (f, marks.Of(f)))];
+            (string Path, string Mark)[] files = [];
+            Exception? none = null;
+            try { files = [.. part.Files(work).Select(marks.Named).Distinct().Order(StringComparer.Ordinal).Select(f => (f, marks.Of(f)))]; }
+            catch (Exception e) { none = e; }
             var mark = ReadyMarks.Together(files, part.Rule);
-            var kept = since || args.Flag("again") ? null : new[] { record, beside }.FirstOrDefault(r => r.Parts.GetValueOrDefault(part.Id) == mark && !(part.Anew && r.Rows.Exists(o => o.Part == part.Id && o.Row.State == ReadyState.Open)));
+            var kept = since || args.Flag("again") || none != null ? null : new[] { record, beside }.FirstOrDefault(r => r.Parts.GetValueOrDefault(part.Id) == mark && !r.Rows.Exists(o => o.Part == part.Id && (IsFailed(o.Row) || part.Anew && o.Row.State == ReadyState.Open)));
             List<ReadyRow> rows;
             if (kept != null) rows = [.. kept.Rows.Where(r => r.Part == part.Id).Select(r => r.Row)];
             else
             {
-                try { rows = [.. part.Rows(work)]; }
-                catch (Exception e) when (e is ArtException or InvalidDataException or KdlException or IOException or ArgumentException or InvalidOperationException)
+                rows = [];
+                try { if (none == null) rows = [.. part.Rows(work)]; }
+                catch (Exception e) { none = e; }
+                if (none != null)
                 {
-                    rows = [new ReadyRow { Id = part.Id, Says = $"NOT LOOKED AT: {e.Message}", Past = float.MaxValue }];
+                    rows = [new ReadyRow { Id = Unforeseen.Is(none) ? Failed + part.Id : part.Id, Says = (Unforeseen.Is(none) ? $"{part.About}: " : "") + Unforeseen.Tell($"ready {subject.Name}, its part {part.Id}", none), Past = float.MaxValue }];
                 }
                 Number(rows, record);
                 // By the names the record knows files by.
@@ -197,6 +202,10 @@ public static partial class Ready
         report.Beside |= args.Flag("keep");
         return report;
     }
+
+    // The row of a part in which the tool itself failed: asked again at each run, and nobody's to accept.
+    private const string Failed = "tool.";
+    private static bool IsFailed(ReadyRow row) => row.Id.StartsWith(Failed, StringComparison.Ordinal);
 
     // Rows of one name keep their numbers from run to run, each by its place.
     private static void Number(List<ReadyRow> rows, ReadyRecord before)
@@ -225,6 +234,7 @@ public static partial class Ready
     private static ReadySaid? Holding(ReadyRecord record, string part, ReadyRow row, out string why)
     {
         why = "";
+        if (IsFailed(row)) return null;
         var mark = record.Parts.GetValueOrDefault(part) ?? "";
         foreach (var said in record.Said.Where(s => s.Id == row.Id))
         {
@@ -260,6 +270,7 @@ public static partial class Ready
         if (record.Rows.Find(r => r.Row.Id == id) is not { Row: { } row } found)
             throw new ArtException(which.Contains('*') || which == "all" ? "one row at a time: each has its own reason" : before.Record.Rows.Exists(r => r.Row.Id == id) ? $"`{id}` is no more: nothing to say of it" : $"there is no row `{id}`; there is {string.Join(", ", report.Numbered.Select(r => r.Row.Id))}{(report.Shared.Length > 0 ? $"; {report.Shared}" : "")}");
         if (row.State == ReadyState.Passed) throw new ArtException($"`{id}` has passed");
+        if (IsFailed(row)) throw new ArtException($"`{id}` is a fault of the tool itself, nothing of {subject.Name} to accept: whoever keeps the tool mends it, and the next run asks it again");
         if (seen && row.State != ReadyState.Look) throw new ArtException($"`{id}` is measured, not looked at: mend it, or accept={id}");
         if (record.Said.Exists(s => s.Id != id && s.Words.Equals(words, StringComparison.OrdinalIgnoreCase))) throw new ArtException("the same words stand at another row already: what is it at this one?");
         var picture = "";

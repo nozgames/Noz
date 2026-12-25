@@ -45,7 +45,7 @@ public static class Check
             var others = named.Where((n, i) => ClipFaults.Parse(n) == null && (i < first || Filmed.Means(n) || n.Contains('*') || studio.Game.Source(n, MeshFile.Extension) != null)).ToArray();
             if (others.Length == 0) return ClipFaults.Run(studio, named, args);
             foreach (var one in new[] { "out", "picture" }) if (args.Has(one)) throw new ArtException($"`{one}` is for meshes alone or clips alone");
-            var (meshes, clips) = (Run(studio, args.With("mesh", string.Join(',', others))), ClipFaults.Run(studio, [.. named.Except(others)], args));
+            var (meshes, clips) = (Beside(() => Run(studio, args.With("mesh", string.Join(',', others))), others), Beside(() => ClipFaults.Run(studio, [.. named.Except(others)], args), [.. named.Except(others)]));
             return new Answer { Text = $"{meshes.Text}\n{clips.Text}", Failed = meshes.Failed && clips.Failed, Code = Math.Max(meshes.Code, clips.Code) };
         }
         var asked = args.List("mesh").SelectMany(n => n.Contains('*') && !Filmed.Means(n) ? studio.Game.Named(n, args.From) : [n]).Distinct().ToArray();
@@ -63,20 +63,27 @@ public static class Check
         for (var n = 0; n < names.Length; n++)
         {
             if (several && n % Ahead == 0) Prepare(studio, names.AsSpan(n, Math.Min(Ahead, names.Length - n)).ToArray(), args, cameras);
-            var name = names[n];
-            Model model;
-            List<(string Clip, float Frame)> poses;
-            List<Finding> found;
-            try
+            // One that can't be looked at takes no other along.
+            var (at, seen, was) = (text.Length, pictured.Count, broken);
+            try { One(names[n]); }
+            catch (Exception e) when (several)
             {
-                model = State.Of(studio, studio.Model(name, args.From, args), args);
-                var sights = Cameras.For(model, cameras);
-                poses = PosesOf(model, args, several, sights, out over);
-                if (over > 0) left.Append(Plays.Note(studio.Game, model));
-                found = Faults.Find(model, poses, sights);
-                if (poses.Count > 0) found = Sorted([.. found, .. Under.In(studio.Game, model, sights, args.List("clip"))]);
+                text.Length = at;
+                pictured.RemoveRange(seen, pictured.Count - seen);
+                good.Remove(names[n]);
+                text.Append($"{names[n]}: {Unforeseen.Tell($"check {names[n]}", e)}\n");
+                (missed, broken) = (missed + 1, was);
             }
-            catch (ArtException e) when (several) { text.Append($"{name}: NOT LOOKED AT: {e.Message}\n"); missed++; continue; }
+        }
+
+        void One(string name)
+        {
+            var model = State.Of(studio, studio.Model(name, args.From, args), args);
+            var sights = Cameras.For(model, cameras);
+            var poses = PosesOf(model, args, several, sights, out over);
+            if (over > 0) left.Append(Plays.Note(studio.Game, model));
+            var found = Faults.Find(model, poses, sights);
+            if (poses.Count > 0) found = Sorted([.. found, .. Under.In(studio.Game, model, sights, args.List("clip"))]);
             // Of a state the whole, of one that git doesn't have yet the mesh it began as.
             var other = args.Text("since") is { Length: > 0 } than ? (than == "whole" ? "the whole mesh" : studio.Game.Source(than, MeshFile.Extension) != null ? than : null) : null;
             var before = 0;
@@ -108,7 +115,7 @@ public static class Check
             var where = poses.Count > 0 ? $"at rest and in {poses.Count} poses of {poses.Select(p => p.Clip).Distinct().Count()}{(over > 0 ? $" of its {Steps.Of(model.Played.Count(), "clips")}, those that show most (every clip by itself: `ready {model.Name}`)" : " clips")}" : model.Clips.Any() ? "at rest only" : "";
             var idle = several || args.Has("since") ? 0 : Wires.Idle(model.Source);
             var unlike = args.Has("since") ? [] : Approved.Unlike(Measures.Of(model), [.. near.Select(n => Measures.Of(studio.Model(n, args.From)))]);
-            if (shown.Count == 0 && unlike.Count == 0 && lacks.Count == 0 && several && uneven.Told.Count == 0 && changed.Length == 0) { good.Add(name); still |= poses.Count == 0 && model.Clips.Any(); continue; }
+            if (shown.Count == 0 && unlike.Count == 0 && lacks.Count == 0 && several && uneven.Told.Count == 0 && changed.Length == 0) { good.Add(name); still |= poses.Count == 0 && model.Clips.Any(); return; }
             text.Append($"{name}: {(faults == 0 ? "nothing broken" : faults == 1 ? "broken in 1 place" : $"broken in {faults} places")}{(before > 0 ? $" {(other != null ? $"that {other} doesn't have" : "that wasn't before")} ({before} {(other != null ? "it has too" : "there already")})" : "")}{(model.Found.Length > 0 ? $" (from the game's folders: {Look.Few(model.Found, 6)})" : "")}");
             if (where.Length > 0 && !several) text.Append($", {where}");
             if (cameras.Length > 0 && !several) text.Append($", as the game's camera sees it ({string.Join(", ", cameras.Select(c => c.Name.Length > 0 ? c.Name : "the one named"))}; px on a screen 1080 high)");
@@ -137,6 +144,13 @@ public static class Check
         return answer;
     }
 
+    // Meshes and clips in one call: neither takes the other along.
+    private static Answer Beside(Func<Answer> run, string[] names)
+    {
+        try { return run(); }
+        catch (Exception e) { return new Answer { Text = $"{Look.Few(names)}: {Unforeseen.Tell("check " + string.Join(' ', names), e)}", Failed = true, Code = 2 }; }
+    }
+
     // Of many the next few at once: what takes long is found then, and what is wrong with one is told in its turn.
     private const int Ahead = 12;
     private static void Prepare(Studio studio, string[] names, Args args, MeshSight[] cameras) => Together.Of(names.Length, i =>
@@ -147,7 +161,7 @@ public static class Check
             var sights = Cameras.For(model, cameras);
             Faults.Find(model, PosesOf(model, args, true, sights, out _), sights);
         }
-        catch (ArtException) { }
+        catch (Exception) { }                       // told where it is asked
         return true;
     });
 
