@@ -15,9 +15,14 @@ using NoZ.Editor.Graphics3D;
 namespace NoZ.Art;
 
 // Vertices in their order round the limb, then what lies at one place with them; Axis is the bone's way; Held how much of
-// each vertex of the mesh hangs on this bone and the next ones.
+// each vertex of the mesh hangs on this bone and the next ones. The first Count of the vertices are the row itself; Off how far
+// along the bone the farthest of them lies from the place asked for.
 public sealed record LimbRow(string Name, int[] Vertices, Vector3 Middle, Vector3 Axis, float[] Held)
 {
+    public string Bone { get; init; } = "";
+    public int Count { get; init; }
+    public float Off { get; init; }
+
     // How far along the limb a place is from the row.
     public float Along(Vector3 place) => MathF.Abs(Vector3.Dot(place - Middle, Axis));
 
@@ -97,7 +102,7 @@ public sealed record LimbRow(string Name, int[] Vertices, Vector3 Middle, Vector
                 // Its places once more, where the skin has two corners at one (a seam, a lining's edge).
                 var places = row.Select(v => mesh.Vertices[v]).ToHashSet();
                 var taken = row.ToHashSet();
-                found.Add(new LimbRow(name, [.. row, .. Enumerable.Range(0, its.Length).Where(v => its[v] && places.Contains(mesh.Vertices[v]) && !taken.Contains(v))], box.Middle, axis, held));
+                found.Add(new LimbRow(name, [.. row, .. Enumerable.Range(0, its.Length).Where(v => its[v] && places.Contains(mesh.Vertices[v]) && !taken.Contains(v))], box.Middle, axis, held) { Bone = bone.Name, Count = row.Length, Off = row.Max(v => MathF.Abs(Height(v))) });
             }
         }
         return found.Count > 0 ? found : throw new ArtException(FormattableString.Invariant($"`{term}`: no closed row of edges goes round {name} at {share:0.##} of its length ({place.X:0.##},{place.Y:0.##},{place.Z:0.##}): is the skin open there, or another bone's? Try another place, @0 to @1"));

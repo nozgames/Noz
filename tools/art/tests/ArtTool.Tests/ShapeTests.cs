@@ -332,6 +332,44 @@ public sealed class ShapeTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("takes faces, not points", Edit(name, "colour ring:LeftArm tone=0.2").Text);
     }
 
+    // The border of two planes round a limb: laid on a row by the joint or the share, on one side or both, whatever ran there.
+    [Fact]
+    public void A_border_goes_to_a_row_of_the_limb()
+    {
+        const string name = "bordered";
+        game.Write($"assets/{name}.mesh", RigTests.Tubes(clips: ""));
+        MeshFile Now(string how) { var (mesh, _) = Done(name, how); return mesh; }
+        string[] Of(MeshFile mesh, bool left, float from, float to) => [.. mesh.Faces.Where(f => f.Plane.Length > 0).Where(f => Choice.Middle(mesh, f) is var m && (m.X > 0f) == left && m.Y > from && m.Y < to).Select(f => f.Plane).Distinct().Order()];
+        // Named by hand, the border above the joint, and one strip of the front reaches farther down.
+        Now("plane bone:LeftArm,RightArm z>0 y>1.3 to=upper_front");
+        Now("plane bone:LeftArm,RightArm z<0 y>1.3 to=upper_back");
+        Now("plane bone:LeftArm,RightArm z>0 y<1.3 to=low_front");
+        Now("plane bone:LeftArm,RightArm z<0 y<1.3 to=low_back");
+        Now("plane bone:LeftArm x>0.2 x<0.22 z>0 y>1.1 y<1.3 to=upper_front");
+        var joint = MotionTests.Bones.First(b => b.Name == "LeftForeArm").Head.Y;
+        var (mesh, said) = Done(name, "border upper_*/low_* to=LeftForeArm");
+        var row = mesh.Vertices.Where(v => v.X > 0.12f && v.Y > 0.6f).Select(v => v.Y).MinBy(y => MathF.Abs(y - joint));
+        Assert.Equal(["upper_back", "upper_front"], Of(mesh, true, row, 9f));
+        Assert.Equal(["low_back", "low_front"], Of(mesh, true, 0f, row));
+        Assert.Contains("from low_front to upper_front", said);
+        // The other side was not asked for; with both=on it is as this one.
+        Assert.Contains("low_front", Of(mesh, false, row, 1.29f));
+        mesh = Now("border upper_*/low_* to=LeftForeArm@1 both=on");
+        foreach (var left in new[] { true, false })
+        {
+            var ends = Enumerable.Range(0, 400).Select(i => 0.9f + i * 0.0013f).First(y => Of(mesh, left, y, 9f).All(p => p.StartsWith("upper", StringComparison.Ordinal)));
+            Assert.Equal(["low_back", "low_front"], Of(mesh, left, 0f, ends - 0.002f));
+        }
+        foreach (var plane in new[] { "upper_front", "low_back" }) Assert.Equal(mesh.Faces.Count(f => f.Plane == plane && Choice.Middle(mesh, f).X > 0f), mesh.Faces.Count(f => f.Plane == plane && Choice.Middle(mesh, f).X < 0f));
+
+        Assert.Contains("lies on that row already", Edit(name, "border upper_*/low_* to=LeftForeArm@1 both=on").Text);
+        Assert.Contains("nothing would be left of", Edit(name, "border upper_front/low_front to=LeftArm@0 both=on").Text);
+        Assert.Contains("no plane `cuff`", Edit(name, "border upper_front/cuff to=LeftForeArm").Text);
+        Assert.Contains("is not two planes", Edit(name, "border upper_front to=LeftForeArm").Text);
+        Assert.Contains("goes through none of", Edit(name, "border upper_front/low_front to=LeftUpLeg@0.5").Text);
+        Assert.Contains("to= is the joint", Edit(name, "border upper_front/low_front").Text);
+    }
+
     // A part that is not the same on both sides on a head that is: placed and turned as a whole, and back again to be shaped.
     [Fact]
     public void A_cap_sits_askew_on_a_head_that_goes_on_on_both_sides()

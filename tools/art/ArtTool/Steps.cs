@@ -105,6 +105,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             ["to", "both"], (s, w) => s.Part(w)),
         ["plane"] = new("<faces> to=name [gradient=] [tone=] | by=island | like=mesh: one plane, its border sharp, one colour",
             ["to", "gradient", "tone", "like", "by", "within", "both"], (s, w) => { if (w["like"] != null) s.PlaneLike(w); else if (w["by"] != null) s.PlaneIslands(w); else s.Plane(w); }),
+        ["border"] = new("<plane>/<plane> to=LeftForeArm|LeftArm@0.9: where two planes meet round a limb, laid on the row of edges there",
+            ["to", "both"], (s, w) => s.Border(w)),
         ["add"] = new("<corner> <corner> <corner>..: a face; a corner is x,y,z, v12 or its name",
             ["gradient", "tone", "part", "turn", "diagonal", "both"], (s, w) => s.Add(w)),
         ["corners"] = new("[new] [on=Bone] [both=on] name=x,y,z ..: a form's named corners, made (`new`) or moved",

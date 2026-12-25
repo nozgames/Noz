@@ -51,6 +51,7 @@ A step's words: `guide plane`, any step by its name.
 | planes named, one tone each | `plane patch:0.05,1.3,0.1 facing:front to=chest tone=0.5 both=on`, many in one call; the rest at once: `plane all by=island tone=mean`; the same hands or shoes as another's: `plane bone:LeftHand like=lion` |
 | a paint that wavers | `colour all tone=mean except=eyes`; another colour as bright: `colour part:cap gradient=cloth tone=match` |
 | a border that wavers | `straight plane:brow corners=0,1.9,0.1:0.1,1.9,0.08 view=front` |
+| a border round a limb, off its joint | `border sleeve_*/sleeve_low_* to=LeftForeArm both=on` |
 | a border where there is no edge | `cut bone:Head line=0,1.9,0.1:0.05,1.86,0.12 view=front`, then `plane last side:0,1.9,0.1:0.05,1.86,0.12@front to=brow` |
 | borders sharp again after a cut or a move | `plane all` |
 | a plane not one even tone | `look zebra leaks=true` shows it, `check zebra` gives the step |

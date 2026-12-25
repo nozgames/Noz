@@ -406,6 +406,9 @@ whole, and says which faces found no like; a mesh without names gives those betw
 
     edit zebra do="plane bone:LeftUpLeg x>0.1 to=thigh_side tone=0.55 both=on" do="plane bone:LeftUpLeg facing:front to=thigh_front tone=0.7 both=on"
 
+A border round a limb is not counted face by face: `border sleeve_*/sleeve_low_* to=LeftForeArm both=on` lays the one between each two planes on the row of
+edges at that joint, `to=LeftArm@0.9` at that share of the bone. Where no row lies near enough the answer says so: `cut` one there first.
+
 A paint that wavers inside its planes: `colour all tone=mean except=eyes,bone:Jaw` gives every plane, and where none is named every island of light,
 its own mean tone, each colour of the palette for itself. `plane all by=island tone=mean` names every island there is in no plane yet as well, by the bone it hangs
 on or `to=name`, twins alike. `look zebra islands=true` lists them, each with its faces as a step takes them (`all=true`: the small ones too). `colour <faces> gradient=other tone=match`: another colour, each face as bright as it was. `except=` leaves parts out (names with commas between); the answer names faces that were far
@@ -464,6 +467,7 @@ moved most; `undo` takes it back.
 - `thin <island|faces> [border=on] [to=120]` faces left, `[within=0.002] [rows=along|across]`
 - `mirror <faces> [across=x] [replace=on]` takes away what is there
 - `plane <faces> to=name [gradient=] [tone=0.6|+0.1|mean]`; without `to=` closes their planes' borders again; `by=island [to=name] [tone=mean]`; `like=<mesh> [within=0.001] [tone=keep]`
+- `border <plane>/<plane> to=LeftForeArm|LeftArm@0.9 [both=on]` where the two meet round a limb, on the row of edges there; `sleeve_*/sleeve_low_*` each two that fit
 - `add <corner> <corner> <corner>.. [gradient=] [tone=] [part=] [turn=keep]` as told and not as its neighbours face, `[diagonal=1-3|2-4]`
 - `corners [new] [on=Bone] name=x,y,z ..`, with `new` a name that is there is refused; or `corners head.form` and `planes head.form`, out of a file; `planes [part=] [gradient=]` for all that name none, `name=corner,corner,corner:gradient/tone ..`
 - `tube along=x,y,z:x,y,z|LeftArm,LeftForeArm rows=0.1x0.08,0.09,0 to=name gradient= [sides=6] [tone=] [ends=open|closed|start|end] [on=Bone] [turn=degrees] [part=]`
