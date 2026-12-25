@@ -23,8 +23,7 @@ public static partial class Workspace
 
     private const float TreeRowHeight = EditorStyle.Control.Height;
     private const float TreeIndent = 16f;
-    // Rows drawn past each end of the view: the wheel and the scroll bar move it after the rows
-    // are chosen.
+    // Rows drawn past each end of the view.
     private const int TreeOverscan = 8;
 
     private static bool _projectFilesStale = true;

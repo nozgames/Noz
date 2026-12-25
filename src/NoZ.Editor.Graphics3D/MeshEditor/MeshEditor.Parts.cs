@@ -192,7 +192,7 @@ internal sealed partial class MeshEditor
             for (var g = 0; g < source.Groups.Count; g++)
             {
                 var group = source.Groups[g];
-                var ids = NextRowIds();
+                if (!NextRow(out var ids)) continue;
                 var label = PartLabel(source, g, Document.Name);
                 _rowIds[$"{PartsSection}/{label}"] = ids;
                 var part = MeshKitPart.Part(label);

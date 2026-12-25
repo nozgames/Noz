@@ -501,7 +501,7 @@ internal sealed partial class MeshEditor
             foreach (var part in kit.KitPartNames())
             {
                 if (part != MeshKitPart.Body && !MeshKitPart.IsItem(part, out _) && !MeshKitPart.IsProp(part, out _)) continue;
-                var ids = NextRowIds();
+                if (!NextRow(out var ids)) continue;
                 _rowIds["kit:" + part] = ids;
                 var mine = part == editing;
                 var hidden = !mine && hide.IsHidden(part);
@@ -582,7 +582,7 @@ internal sealed partial class MeshEditor
                 {
                     case "row" or "eye":
                     {
-                        if (!_rowIds.TryGetValue("kit:" + part, out var ids)) return $"meshkit: hover: {part}'s row isn't drawn (folded away?)";
+                        if (!_rowIds.TryGetValue("kit:" + part, out var ids)) return $"meshkit: hover: {part}'s row isn't drawn (folded away, or scrolled out of view?)";
                         var rect = UI.GetElementWorldRect(args[2].Equals("eye", StringComparison.OrdinalIgnoreCase) ? ids.Eye : ids.Row);
                         if (rect.Width <= 0) return $"meshkit: hover: {part} has no {args[2]} drawn";
                         EditorAutomation.MoveToUI(rect.Center);

@@ -290,9 +290,11 @@ internal sealed partial class MeshEditor
         {
             if (_fxError != null)
             {
-                var ids = NextRowIds();
-                if (EditorOutliner.TreeRow(ids, 1, EditorAssets.Sprites.IconInfo, "Error: " + _fxError, eyeColumn: true, foldColumn: false).Pressed) Log.Error(_fxError);
-                EditorInspector.Tooltip(ids.Row, _fxError);
+                if (NextRow(out var ids))
+                {
+                    if (EditorOutliner.TreeRow(ids, 1, EditorAssets.Sprites.IconInfo, "Error: " + _fxError, eyeColumn: true, foldColumn: false).Pressed) Log.Error(_fxError);
+                    EditorInspector.Tooltip(ids.Row, _fxError);
+                }
             }
             foreach (var binding in bindings) EffectRow(binding);
         }
@@ -303,7 +305,7 @@ internal sealed partial class MeshEditor
 
     private void EffectRow(MeshEffectBinding binding)
     {
-        var ids = NextRowIds();
+        if (!NextRow(out var ids)) return;
         var name = binding.Name;
         _rowIds["kit:" + MeshKitPart.Effect(name)] = ids;
         var hidden = _hiddenEffects.Contains(name);

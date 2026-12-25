@@ -65,7 +65,7 @@ public static partial class UI
         var t = canScroll ? MathEx.Clamp01(offset / maxScroll) : 0f;
 
         ref var trackState = ref ElementTree.BeginWidget<TrackState>(id);
-        ElementTree.BeginTrack(ref trackState, id, 0, thumbHeight);
+        ElementTree.BeginTrack(ref trackState, id, 0, thumbHeight, scrollableId);
 
         // Only sync scroll offset → track when not being dragged,
         // otherwise we'd overwrite the value set by HandleTrackInput.
@@ -103,16 +103,6 @@ public static partial class UI
         ElementTree.EndSize();
         ElementTree.EndTrack();
         ElementTree.EndWidget();
-
-        // Write track value → scroll offset after Track processed input
-        if (canScroll && ElementTree.IsWidgetValid(scrollableId))
-        {
-            var newOffset = trackState.Y * maxScroll;
-            newOffset = Math.Clamp(newOffset, 0, maxScroll);
-            ref var scrollState = ref ElementTree.GetWidgetState<ScrollState>(scrollableId);
-            scrollState.Offset = newOffset;
-        }
-
     }
 
     public static void ScrollBar(WidgetId id, WidgetId scrollableId) =>

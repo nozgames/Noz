@@ -196,7 +196,7 @@ public static partial class UI
             return;
 
         ref var state = ref ElementTree.GetWidgetState<EditableTextState>(id);
-        state.EditText = ElementTree.AllocString(value);
+        if (!ElementTree.EditFrom(ref state, value)) return;
         state.PrevTextHash = string.GetHashCode(value);
         state.TextHash = state.PrevTextHash;
         state.Focused = 1;
@@ -449,13 +449,10 @@ public static partial class UI
             start = 0;
             end = 0;
         }
-        else if (viewportHeight <= 0)
-        {
-            start = 0;
-            end = totalCount;
-        }
         else
         {
+            // Not laid out yet: no more than the screen is high.
+            if (viewportHeight <= 0) viewportHeight = _size.Y;
             var totalRows = (totalCount + virtColumns - 1) / virtColumns;
             var startRow = Math.Max(0, (int)(scrollOffset / rowHeight) - 1);
             var visibleRows = (int)Math.Ceiling(viewportHeight / rowHeight) + 2;

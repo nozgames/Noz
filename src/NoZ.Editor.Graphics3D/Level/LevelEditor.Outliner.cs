@@ -81,11 +81,9 @@ internal sealed partial class LevelEditor
         }
         using (EditorOutliner.BeginSection("LEVEL", content: AddButton, collapsible: false))
         {
-            ElementTree.BeginColumn();
             EnvironmentRowUI();
             foreach (var obj in Level.Objects)
                 ObjectRowUI(obj, 0);
-            ElementTree.EndColumn();
         }
         UpdateRowDrag();
         HandleRenameKeys();
@@ -99,14 +97,13 @@ internal sealed partial class LevelEditor
             _expanded.Add(parent.Name);
         if (!string.IsNullOrEmpty(name)) _inspectEnvironment = false;
         _revealName = obj.Name;
-        _revealFrames = 3;      // rows are laid out a frame late, and opening groups moves them
     }
 
     private string? _revealName;
-    private int _revealFrames;
 
     private void EnvironmentRowUI()
     {
+        if (EditorOutliner.RowOutOfView()) return;
         var id = WidgetIds.EnvironmentRow;
         RowBegin(id, _inspectEnvironment, false, false);
         EditorOutliner.NoEye();
@@ -149,13 +146,21 @@ internal sealed partial class LevelEditor
     {
         var index = _rows.Count;
         _rows.Add(obj);
+        if (obj.Name == _revealName)
+        {
+            EditorOutliner.RevealRow();
+            _revealName = null;
+        }
+        if (!EditorOutliner.RowOutOfView(keep: _renaming == obj)) RowUI(obj, index, depth);
+        if (obj.IsGroup && _expanded.Contains(obj.Name))
+            foreach (var child in obj.Children!)
+                ObjectRowUI(child, depth + 1);
+    }
+
+    private void RowUI(LevelObject obj, int index, int depth)
+    {
         var id = WidgetIds.OutlinerRow + index;
         var selected = _document.Selected.Contains(obj.Name);
-        if (_revealFrames > 0 && obj.Name == _revealName)
-        {
-            EditorOutliner.ScrollIntoView(id);
-            if (--_revealFrames == 0) _revealName = null;
-        }
         var isTarget = _dragging && _dropRow == obj;
         var isSource = _dragging && _dragRows.Contains(obj);
         if (isSource) UI.BeginOpacity(0.35f);
@@ -222,10 +227,6 @@ internal sealed partial class LevelEditor
         if (UI.WasPressed(id) && _renaming != obj) RowPressed(obj);
         RowEnd();
         if (isSource) UI.EndOpacity();
-
-        if (expanded)
-            foreach (var child in obj.Children!)
-                ObjectRowUI(child, depth + 1);
     }
 
     private void RowPressed(LevelObject obj)

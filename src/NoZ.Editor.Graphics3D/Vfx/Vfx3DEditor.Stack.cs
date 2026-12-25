@@ -188,6 +188,7 @@ internal sealed partial class Vfx3DEditor
     {
         var ids = EditorOutliner.TreeRowIds.At(_rowIndex++, WidgetIds.Row, WidgetIds.Fold, WidgetIds.Eye, WidgetIds.Tick);
         var renaming = renameName != null && _renaming == renameName;
+        if (EditorOutliner.RowOutOfView(keep: renaming)) return new EditorOutliner.TreeRowResult { Ids = ids };
         var row = EditorOutliner.TreeRow(ids, depth, icon, text, chosen, dim, hasChildren, open, tick, eye, tag,
             rowClickFolds: !renaming, renaming: renaming, renameId: WidgetIds.Rename, renameFocus: renaming && _renameFocus,
             renameText: _renameText, eyeColumn: true);

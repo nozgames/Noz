@@ -187,13 +187,14 @@ public static unsafe partial class ElementTree
 
     public static void EndScrollable() => EndElement(ElementType.Scroll);
 
-    public static void BeginTrack(ref TrackState state, WidgetId id, float thumbSizeX, float thumbSizeY = 0)
+    public static void BeginTrack(ref TrackState state, WidgetId id, float thumbSizeX, float thumbSizeY = 0, WidgetId scrollable = default)
     {
         ref var e = ref BeginElement(ElementType.Track);
         ref var d = ref e.Data.Track;
         d.Id = id;
         d.ThumbSize.X = thumbSizeX;
         d.ThumbSize.Y = thumbSizeY;
+        d.Scrollable = scrollable;
         d.State = (TrackState*)Unsafe.AsPointer(ref state);
     }
 
@@ -272,7 +273,7 @@ public static unsafe partial class ElementTree
         d.AutoClose = autoClose;
         d.Interactive = interactive;
 
-        if (_popupCount < MaxPopups)
+        if (_popupCount < MaxPopups && !IsLeftOut)
         {
             _popups[_popupCount++] = e.Index;
             if (interactive)

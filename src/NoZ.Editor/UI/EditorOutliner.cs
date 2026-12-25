@@ -5,6 +5,9 @@
 //  inspector's): sections with a header and header buttons, and the tree row every outliner
 //  shares (the 3D editors' level outliner, vfx stack and mesh outliner):
 //
+//    RowOutOfView        asked before each row of a list that can be long, before anything of the row
+//                        is drawn: true, the row is out of view and nothing is drawn (its room is
+//                        kept, its index counts); a row being renamed is kept
 //    BeginRow / EndRow   one row the outliner's width, Control.Height high, lit when chosen or
 //                        under the mouse (a drop marker for outliners that drag rows); a
 //                        section's rows sit flush, no gap between them
@@ -114,8 +117,11 @@ public static partial class EditorOutliner
 
     // ---- tree rows ----
 
+    public static bool RowOutOfView(bool keep = false) => Outliner.RowOutOfView(keep);
+
     public static void BeginRow(WidgetId id, bool chosen, bool hoverFill = true, RowDrop drop = RowDrop.None)
     {
+        Outliner.RowBegins();
         ElementTree.BeginTree();
         ElementTree.BeginWidget(id);
         ElementTree.BeginSize(Size.Default, EditorStyle.Control.Height);
@@ -313,8 +319,12 @@ public static partial class EditorOutliner
     // Ends a section begun without `using` (BeginSection's AutoSection does the same).
     public static void EndSection() => Outliner.EndSection();
 
-    // Scrolls the outliner so a row laid out last frame shows (the view selected it).
-    public static void ScrollIntoView(WidgetId id) => Outliner.ScrollIntoView(id);
+    // Scrolls the outliner so that the next row shows (the view selected it), also one out of view: call it
+    // before RowOutOfView.
+    public static void RevealRow() => Outliner.RevealRow();
+
+    // A widget of a row, as last drawn, is in view whole.
+    public static bool IsInView(WidgetId id) => Outliner.IsInView(id);
 
     // How far the outliner is scrolled (an editor keeping it per document).
     public static float ScrollOffset

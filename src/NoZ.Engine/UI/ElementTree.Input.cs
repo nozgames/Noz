@@ -361,6 +361,14 @@ public static unsafe partial class ElementTree
                     state.Y = MathEx.Clamp01((MouseWorldPosition.Y - worldRect.Y - d.ThumbSize.Y / 2) / usable);
             }
         }
+
+        // Scrolled before the next frame is drawn, as by the wheel: a list that draws only what is in view draws
+        // what will be in view.
+        if (IsValidWidgetId(d.Scrollable))
+        {
+            ref var scroll = ref GetWidgetState<ScrollState>(d.Scrollable);
+            scroll.Offset = state.Y * Math.Max(0, scroll.ContentHeight - GetWidgetRect(d.Scrollable).Height);
+        }
     }
 
     private static void FindHoveredWidget(int index)

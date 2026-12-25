@@ -1,6 +1,11 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
+//  The left panel's editor outliner. Only the rows in view are drawn, however many there are: a row asks
+//  RowOutOfView first and draws nothing when it is true; a spacer keeps its room. Where a row is follows from
+//  what was drawn above it (_y), so every row is Control.Height high, and calls RowBegins (EditorOutliner's do).
+//  In order, for each row: its index (its widgets' ids) counts up whether it is drawn or not.
+//
 
 namespace NoZ.Editor;
 
@@ -25,6 +30,14 @@ internal static partial class Outliner
     private static bool _sectionCollapsed;
     private static bool _wasHeaderPressed;
     private static bool _sectionOpen;
+
+    private const float RowHeight = EditorStyle.Control.Height;
+    private const float Overscan = 8 * RowHeight;       // drawn past each end of the view
+    private static float _y;                            // how far down what comes next is
+    private static float _skipped;                      // the rows out of view since the last one drawn
+    private static float _viewTop, _viewHeight;
+    private static float _contentHeight;                // last frame's
+    private static float? _reveal;                      // a row to bring into view: its top
 
     public static bool IsSectionCollapsed => _sectionCollapsed;
     public static bool WasHeaderPressed => _wasHeaderPressed;
@@ -51,8 +64,10 @@ internal static partial class Outliner
         using (UI.BeginScrollable(WidgetIds.Scroll))
         using (UI.BeginColumn(new ContainerStyle { Spacing = EditorStyle.Control.Spacing }))
         {
+            BeginRows();
             editor.OutlinerUI();
             Finish();
+            _contentHeight = _y;
         }
 
         UI.ScrollBar(WidgetIds.ScrollBar, WidgetIds.Scroll, EditorStyle.Inspector.ScrollBar);
@@ -62,19 +77,56 @@ internal static partial class Outliner
     public static float ScrollOffset
     {
         get => UI.GetScrollOffset(WidgetIds.Scroll);
-        set => UI.SetScrollOffset(WidgetIds.Scroll, MathF.Max(0f, value));
+        set
+        {
+            _viewTop = MathF.Max(0f, value);
+            UI.SetScrollOffset(WidgetIds.Scroll, _viewTop);
+        }
     }
 
-    // Scrolls so a widget laid out last frame (an outliner row) is in view.
-    public static void ScrollIntoView(WidgetId id)
+    // ---- the rows in view ----
+
+    private static void BeginRows()
     {
-        var row = UI.GetElementWorldRect(id);
-        var view = UI.GetElementWorldRect(WidgetIds.Scroll);
-        if (row.Height <= 0 || view.Height <= 0) return;
-        var offset = UI.GetScrollOffset(WidgetIds.Scroll);
+        var height = UI.GetElementRect(WidgetIds.Scroll).Height;
+        _viewHeight = height > 0 ? height : UI.ScreenSize.Y;
+        _viewTop = ScrollOffset;
         // Out of view: brought to the middle, so the rows around it show too.
-        if (row.Y < view.Y || row.Y + row.Height > view.Y + view.Height)
-            UI.SetScrollOffset(WidgetIds.Scroll, MathF.Max(0, offset + (row.Y + row.Height * 0.5f) - (view.Y + view.Height * 0.5f)));
+        if (_reveal is { } top && (top < _viewTop || top + RowHeight > _viewTop + _viewHeight))
+            ScrollOffset = MathF.Min(top + (RowHeight - _viewHeight) * 0.5f, MathF.Max(0f, _contentHeight - _viewHeight));
+        _reveal = null;
+        _y = _skipped = 0f;
+    }
+
+    // The next row is not to be drawn. keep: draw it all the same (one that is being renamed: its box would lose
+    // the keys).
+    public static bool RowOutOfView(bool keep = false)
+    {
+        if (!keep && (_y + RowHeight < _viewTop - Overscan || _y > _viewTop + _viewHeight + Overscan))
+        {
+            _skipped += RowHeight;
+            _y += RowHeight;
+            return true;
+        }
+        FlushSkipped();
+        return false;
+    }
+
+    public static void RowBegins() => _y += RowHeight;
+
+    // The next row comes into view with the next frame.
+    public static void RevealRow() => _reveal = _y;
+
+    public static bool IsInView(WidgetId id)
+    {
+        var (row, view) = (UI.GetElementWorldRect(id), UI.GetElementWorldRect(WidgetIds.Scroll));
+        return row.Height > 0 && row.Y >= view.Y - 0.5f && row.Bottom <= view.Bottom + 0.5f;
+    }
+
+    private static void FlushSkipped()
+    {
+        if (_skipped > 0f) ElementTree.Spacer(_skipped);
+        _skipped = 0f;
     }
 
     public static AutoSection BeginSection(
@@ -118,6 +170,8 @@ internal static partial class Outliner
         bool? collapsedState)
     {
         var sectionId = _nextSectionId++;
+        if (_y > 0f) _y += EditorStyle.Control.Spacing;
+        _y += EditorStyle.Control.Height;
 
         ElementTree.BeginColumn();
 
@@ -179,6 +233,7 @@ internal static partial class Outliner
                 EditorStyle.Control.Spacing));
             // The rows sit flush (a list reads as one block, as every outliner's).
             ElementTree.BeginColumn();
+            _y += EditorStyle.Control.Spacing;
         }
     }
 
@@ -195,6 +250,7 @@ internal static partial class Outliner
     {
         if (!_sectionCollapsed)
         {
+            FlushSkipped();
             ElementTree.EndColumn();
             ElementTree.EndPadding();
         }

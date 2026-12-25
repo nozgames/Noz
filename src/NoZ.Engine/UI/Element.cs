@@ -200,6 +200,7 @@ internal unsafe struct TrackElement
     public WidgetId Id;
     public Vector2 ThumbSize;
     public TrackState* State;
+    public WidgetId Scrollable;             // a scroll bar's
 }
 
 internal struct CursorElement

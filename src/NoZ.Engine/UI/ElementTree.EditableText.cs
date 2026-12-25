@@ -90,7 +90,12 @@ public static unsafe partial class ElementTree
             _undoCurrent--;
             _lastEditKind = UndoEditKind.None;
             ref var s = ref _undo[_undoCurrent];
-            state.EditText = AllocString(s.Text.AsSpan());
+            Restore(ref state, s);
+        }
+
+        private static void Restore(ref EditableTextState state, in UndoSnapshot s)
+        {
+            if (!EditFrom(ref state, s.Text)) return;
             state.CursorIndex = s.CursorIndex;
             state.SelectionStart = s.SelectionStart;
             state.TextHash = string.GetHashCode(state.EditText.AsReadOnlySpan());
@@ -102,10 +107,7 @@ public static unsafe partial class ElementTree
             _undoCurrent++;
             _lastEditKind = UndoEditKind.None;
             ref var s = ref _undo[_undoCurrent];
-            state.EditText = AllocString(s.Text.AsSpan());
-            state.CursorIndex = s.CursorIndex;
-            state.SelectionStart = s.SelectionStart;
-            state.TextHash = string.GetHashCode(state.EditText.AsReadOnlySpan());
+            Restore(ref state, s);
         }
     }
 
@@ -166,8 +168,13 @@ public static unsafe partial class ElementTree
         if (focused)
         {
             // Re-alloc editing buffer from previous frame's (still valid) pool into current pool
-            state.EditText = AllocString(state.EditText.AsReadOnlySpan());
-            d.Text = state.EditText;
+            if (!EditFrom(ref state, state.EditText.AsReadOnlySpan()))
+            {
+                // No room for it: the caller gets what was typed, and the box is left.
+                state.Focused = 0;
+                focused = false;
+            }
+            d.Text = focused ? state.EditText : default;
             // A new string only when the text changed: a focused box allocates nothing per frame.
             if (!state.EditText.AsReadOnlySpan().SequenceEqual(value))
                 value = new string(state.EditText.AsReadOnlySpan());
@@ -198,6 +205,15 @@ public static unsafe partial class ElementTree
         return value;
     }
 
+    // A box's text while it is typed in; false, and nothing changed, without the room for it.
+    internal static bool EditFrom(ref EditableTextState state, ReadOnlySpan<char> text)
+    {
+        var copy = AllocString(text);
+        if (copy.Length != text.Length) return false;
+        state.EditText = copy;
+        return true;
+    }
+
     internal static void EnterText() => _enterText = true;
 
     internal static void HandleEditableTextInput(ref Element e)
@@ -225,10 +241,10 @@ public static unsafe partial class ElementTree
         // Focus enter (only if this widget is the deepest hovered — prevents overlapping widgets from stealing focus)
         if (_inputMousePressed && mouseInside && !focused && _hoveredWidget == widgetId)
         {
+            if (!EditFrom(ref state, d.Text.AsReadOnlySpan())) return;
             _hotId = widgetId;
             state.Focused = 1;
             state.JustFocused = 1;
-            state.EditText = AllocString(d.Text.AsReadOnlySpan());
             state.PrevTextHash = string.GetHashCode(state.EditText.AsReadOnlySpan());
             state.TextHash = state.PrevTextHash;
 
@@ -313,6 +329,9 @@ public static unsafe partial class ElementTree
         var prevSelection = state.SelectionStart;
         var prevHash = state.TextHash;
         HandleTextInput(ref state, font, d.FontSize, d.MultiLine, e.Rect.Width, d.Scope, d.CommitOnEnter, e.Index, widgetId);
+        // (A change without the room for it was not made.)
+        state.CursorIndex = Math.Min(state.CursorIndex, state.EditText.Length);
+        state.SelectionStart = Math.Min(state.SelectionStart, state.EditText.Length);
 
         // Reset blink timer when cursor moves or text changes
         if (state.CursorIndex != prevCursor || state.SelectionStart != prevSelection || state.TextHash != prevHash)
@@ -349,11 +368,11 @@ public static unsafe partial class ElementTree
         var widgetId = FindParentWidgetId(elementIndex);
         if (widgetId == WidgetId.None) return;
 
+        if (!EditFrom(ref state, d.Text.AsReadOnlySpan())) return;
         SetHot(widgetId);
         _prevHotId = widgetId;
         state.Focused = 1;
         state.JustFocused = 1;
-        state.EditText = AllocString(d.Text.AsReadOnlySpan());
         state.PrevTextHash = string.GetHashCode(state.EditText.AsReadOnlySpan());
         state.TextHash = state.PrevTextHash;
         state.SelectionStart = 0;

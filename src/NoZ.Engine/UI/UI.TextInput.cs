@@ -29,11 +29,10 @@ public static partial class UI
         value = PadKeyboardEdits(id, value, style.PadMaxLength);
 
         // Auto-focus when SetHot was called externally (e.g. RenameTool.Begin)
-        if (ElementTree._hotId == id && state.Focused == 0 && state.FocusExited == 0)
+        if (ElementTree._hotId == id && state.Focused == 0 && state.FocusExited == 0 && ElementTree.EditFrom(ref state, value))
         {
             state.Focused = 1;
             state.JustFocused = 1;
-            state.EditText = ElementTree.AllocString(value.AsSpan());
             state.PrevTextHash = string.GetHashCode(value.AsSpan());
             state.TextHash = state.PrevTextHash;
             state.SelectionStart = 0;

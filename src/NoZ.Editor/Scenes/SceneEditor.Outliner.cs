@@ -153,17 +153,26 @@ public partial class SceneEditor
     {
         _outlinerRows.Clear();
 
-        ElementTree.BeginColumn();
-
         foreach (var child in root.Children)
             OutlinerNodeUI(child, 0);
-
-        ElementTree.EndColumn();
     }
 
     private void OutlinerNodeUI(SceneNode node, int depth)
     {
         var index = _outlinerIndex++;
+        _outlinerRows.Add(new OutlinerRowInfo { Node = node, Index = index, Depth = depth });
+        if (!Outliner.RowOutOfView(keep: node == _renameNode)) OutlinerRowUI(node, index, depth);
+
+        if (node.IsExpandable && node.Expanded)
+        {
+            foreach (var child in node.Children)
+                OutlinerNodeUI(child, depth + 1);
+        }
+    }
+
+    private void OutlinerRowUI(SceneNode node, int index, int depth)
+    {
+        Outliner.RowBegins();
         var rowId = WidgetIds.OutlinerLayer + index;
         var isExpandable = node.IsExpandable;
         var isDragTarget = _outlinerDragging && _dropTargetIndex == index;
@@ -171,8 +180,6 @@ public partial class SceneEditor
         var dropBefore = isDragTarget && _dropZone == DropZone.Before;
         var dropAfter = isDragTarget && (_dropZone == DropZone.After || _dropZone == DropZone.FirstChild);
         var dropLastChild = isDragTarget && _dropZone == DropZone.LastChild;
-
-        _outlinerRows.Add(new OutlinerRowInfo { Node = node, Index = index, Depth = depth });
 
         if (isDragSource)
             UI.BeginOpacity(0.35f);
@@ -347,12 +354,6 @@ public partial class SceneEditor
 
         if (isDragSource)
             UI.EndOpacity();
-
-        if (isExpandable && node.Expanded)
-        {
-            foreach (var child in node.Children)
-                OutlinerNodeUI(child, depth + 1);
-        }
     }
 
     protected void HandleRenameInput()

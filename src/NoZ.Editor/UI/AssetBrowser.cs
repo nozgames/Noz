@@ -270,9 +270,8 @@ public static partial class AssetBrowser
             var layout = new CollectionLayout { Columns = 1, ItemHeight = itemHeight };
             using var collection = UI.BeginCollection(WidgetIds.List, layout, _filteredCount, out var start, out var end);
             // A newly opened popup has no previous viewport measurement, so
-            // BeginCollection initially returns the full list. This viewport
-            // is fixed at eight rows; retain its two overscan rows without
-            // building thousands of offscreen labels/thumbnails on that frame.
+            // BeginCollection takes the screen's height. This viewport is fixed
+            // at eight rows; retain its two overscan rows and no more.
             end = Math.Min(end, start + VisibleRows + 2);
             for (var i = start; i < end; i++)
             {

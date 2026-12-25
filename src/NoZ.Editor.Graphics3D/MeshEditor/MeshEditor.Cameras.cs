@@ -359,7 +359,7 @@ internal sealed partial class MeshEditor
 
     private void CameraRow(MeshCamera camera, int index)
     {
-        var ids = NextRowIds();
+        if (!NextRow(out var ids)) return;
         _rowIds[$"{CamerasSection}/{camera.Name}"] = ids;
         var name = camera.Name;
         var active = ActiveCamera == name;

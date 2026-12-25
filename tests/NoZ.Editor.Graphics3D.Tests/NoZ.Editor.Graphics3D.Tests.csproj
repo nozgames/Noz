@@ -23,6 +23,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\NoZ.Editor.Graphics3D\NoZ.Editor.Graphics3D.csproj" />
     <ProjectReference Include="..\..\src\NoZ.Diagnostics.Graphics3D\NoZ.Diagnostics.Graphics3D.csproj" />
+    <ProjectReference Include="..\..\src\NoZ.Cli\NoZ.Cli.csproj" />
   </ItemGroup>
 
 </Project>

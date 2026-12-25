@@ -6,6 +6,8 @@ using System.Reflection;
 using NoZ.Platform;
 using NoZ.Platform.D3D12;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("NoZ.Editor.Graphics3D.Tests")]
+
 namespace NoZ.Editor;
 
 public class EditorApplicationConfig

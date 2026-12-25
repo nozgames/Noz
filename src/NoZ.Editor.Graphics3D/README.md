@@ -1012,6 +1012,7 @@ meshoutliner show|hide skeleton|sockets|body|prop <name>   (body: a variant's pa
 meshoutliner solo prop <name> | solo off              (isolate a prop or restore the previous eyes)
 meshoutliner select bone|socket|clip|body <name>      (as the row's click: a socket at the Bind Pose selects, again too, elsewhere toggles its highlight; clip bind (or rest): Bind Pose; body enters Ragdoll)
 meshoutliner fold|unfold <section|path> | info
+meshoutliner reveal <path>                            scroll to that row (only the rows in view are drawn; hover, click and drag need it there)
 meshoutliner hover row|fold|eye <path>|body            the mouse onto that widget (then `click`); body: the parent row
 meshoutliner expect visible|hidden skeleton|sockets|body|prop <name>
 meshoutliner expect row <path> [shown|folded] | expect chosen <path> | expect highlight bone|socket <name>|none

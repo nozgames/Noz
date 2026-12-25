@@ -93,7 +93,8 @@ Immediate-mode hierarchical UI built on `ElementTree`. Facade: `UI.cs`. Core: `E
 - **Element positioning**: During the UI build phase, the current frame's elements have uninitialized `WorldToLocal` matrices (lazy-computed on first access for input). Use `UI.GetElementWorldRect(id)` to get the previous frame's laid-out rect.
 - **EdgeInsets constructor**: `EdgeInsets(top, left, bottom, right)` — note the TLBR order, **not** TRBL. `L` is the 2nd parameter, `R` is the 4th.
 - **Rendering**: Custom `UIVertex` mesh, renders on `UIConfig.UILayer`. Commands with custom meshes need contiguous index merging.
-- **Limits**: 4096 elements a frame, 1024 widgets, 32 KB of widget state (double-buffered, so it lasts from frame to frame), 512 deep, 4 popups
+- **Limits**: 4096 elements a frame, 1024 widgets, 256 KB of texts and widget state (double-buffered, so it lasts from frame to frame), 512 deep, 4 popups. What there is no room for of the first three is left out of the frame, with one line in the log; a box being typed in keeps its text
+- **Long lists**: a list draws only the rows in view, so its length costs nothing: `UI.BeginCollection` for a grid or rows of one height, `EditorOutliner.RowOutOfView` for the rows of an editor's outliner
 - **Scaling**: `UIScaleMode` with reference resolution for responsive design
 
 ### Asset System (`src/NoZ.Engine/Assets/Asset.cs`, `AssetDef.cs`)

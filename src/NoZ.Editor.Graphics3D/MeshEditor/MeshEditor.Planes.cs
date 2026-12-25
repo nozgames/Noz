@@ -19,7 +19,7 @@
 //
 //  Script verb (agents, tests; the same handlers):
 //    meshplane list | show on|off | new [name] | join | select <name> [add] | put <name> | rename <name> <to> | remove <name> |
-//        expect faces <name> <n> | expect planes <n> | expect show on|off
+//        hover <name> (the mouse onto its row, scrolled to: then `click`) | expect faces <name> <n> | expect planes <n> | expect show on|off
 //
 
 using System.Numerics;
@@ -204,9 +204,10 @@ internal sealed partial class MeshEditor
 
     private void PlaneRow(MeshPlanes.Plane plane, int index)
     {
-        var ids = NextRowIds();
-        _rowIds[$"{PlanesSection}/{plane.Name}"] = ids;
         var renaming = _renamingPlane == plane.Name;
+        RevealIf(_revealKey != null && _revealKey == $"{PlanesSection}/{plane.Name}");
+        if (!NextRow(out var ids, keep: renaming)) return;
+        _rowIds[$"{PlanesSection}/{plane.Name}"] = ids;
         var row = EditorOutliner.BeginTreeRow(ids, 1, null, plane.Name, CurrentMode == MeshEditorMode.Select && IsPlaneSelected(plane), foldColumn: false,
             renaming: renaming, renameId: WidgetIds.PlaneRename, renameFocus: _planeRenameFocus, renameText: _planeRenameText);
         if (renaming)
@@ -238,6 +239,7 @@ internal sealed partial class MeshEditor
     private void BeginPlaneRename(string name)
     {
         _renamingPlane = _planeRenameText = name;
+        _revealKey = $"{PlanesSection}/{name}";
         _planeRenameFocus = true;
     }
 
@@ -266,6 +268,21 @@ internal sealed partial class MeshEditor
 
     // ---- script verb ----
 
+    private string? HoverPlane(string name, bool scrolled)
+    {
+        var key = $"{PlanesSection}/{name}";
+        if (!Planes().Exists(p => p.Name == name)) return $"meshplane: no plane `{name}`";
+        if (_rowIds.TryGetValue(key, out var ids) && EditorOutliner.IsInView(ids.Row)) EditorAutomation.MoveToUI(UI.GetElementWorldRect(ids.Row).Center);
+        else if (scrolled) return $"meshplane: `{name}`'s row isn't in view";
+        else
+        {
+            _closedSections.Remove(PlanesSection);
+            _revealKey = key;
+            EditorAutomation.Insert("frames 4", $"meshplane hover \"{name}\" scrolled");
+        }
+        return null;
+    }
+
     private static MeshEditor? _planeEditor;
     private static bool _planeVerbRegistered;
 
@@ -277,7 +294,7 @@ internal sealed partial class MeshEditor
         EditorAutomation.RegisterVerb("meshplane", RunPlaneVerb);
     }
 
-    private const string PlaneUsage = "meshplane: list | show on|off | new [name] | join | select <name> [add] | put <name> | rename <name> <to> | remove <name> | expect faces <name> <n> | expect planes <n> | expect show on|off";
+    private const string PlaneUsage = "meshplane: list | show on|off | new [name] | join | select <name> [add] | put <name> | rename <name> <to> | remove <name> | hover <name> | expect faces <name> <n> | expect planes <n> | expect show on|off";
 
     private static string? RunPlaneVerb(string[] args)
     {
@@ -300,6 +317,7 @@ internal sealed partial class MeshEditor
                 case "put" when args.Length > 2: return editor.PutInPlane(args[2]) ? null : $"meshplane: {editor._lastOp}";
                 case "rename" when args.Length > 3: return editor.RenamePlane(args[2], args[3]) ? null : $"meshplane: {editor._lastOp}";
                 case "remove" when args.Length > 2: return editor.RemovePlane(args[2]) ? null : $"meshplane: {editor._lastOp}";
+                case "hover" when args.Length > 2: return editor.HoverPlane(args[2], scrolled: args.Length > 3);
                 case "expect" when args.Length > 4 && args[2] == "faces":
                     var count = editor.Planes().Find(p => p.Name == args[3])?.Faces.Length ?? 0;
                     return count.ToString() == args[4] ? null : $"meshplane: expected {args[4]} faces in `{args[3]}`, there are {count}";

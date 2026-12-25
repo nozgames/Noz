@@ -118,8 +118,6 @@ public abstract partial class SpriteEditor
     {
         _outlinerRows.Clear();
 
-        ElementTree.BeginColumn();
-
         if (ReverseChildren)
         {
             for (var i = root.Children.Count - 1; i >= 0; i--)
@@ -130,13 +128,33 @@ public abstract partial class SpriteEditor
             foreach (var child in root.Children)
                 OutlinerNodeUI(child, 0);
         }
-
-        ElementTree.EndColumn();
     }
 
     private void OutlinerNodeUI(SpriteNode node, int depth)
     {
         var index = _outlinerIndex++;
+        _outlinerRows.Add(new OutlinerRowInfo { Node = node, Index = index, Depth = depth });
+        if (!Outliner.RowOutOfView(keep: node == _renameNode)) OutlinerRowUI(node, index, depth);
+
+        // Draw children if expanded
+        if (node.IsExpandable && node.Expanded)
+        {
+            if (ReverseChildren)
+            {
+                for (var i = node.Children.Count - 1; i >= 0; i--)
+                    OutlinerNodeUI(node.Children[i], depth + 1);
+            }
+            else
+            {
+                foreach (var child in node.Children)
+                    OutlinerNodeUI(child, depth + 1);
+            }
+        }
+    }
+
+    private void OutlinerRowUI(SpriteNode node, int index, int depth)
+    {
+        Outliner.RowBegins();
         var rowId = WidgetIds.OutlinerLayer + index;
         var isExpandable = node.IsExpandable;
         var isDragTarget = _outlinerDragging && _dropTargetIndex == index;
@@ -144,8 +162,6 @@ public abstract partial class SpriteEditor
         var dropBefore = isDragTarget && _dropZone == DropZone.Before;
         var dropAfter = isDragTarget && (_dropZone == DropZone.After || _dropZone == DropZone.FirstChild);
         var dropLastChild = isDragTarget && _dropZone == DropZone.LastChild;
-
-        _outlinerRows.Add(new OutlinerRowInfo { Node = node, Index = index, Depth = depth });
 
         if (isDragSource)
             UI.BeginOpacity(0.35f);
@@ -337,21 +353,6 @@ public abstract partial class SpriteEditor
 
         if (isDragSource)
             UI.EndOpacity();
-
-        // Draw children if expanded
-        if (isExpandable && node.Expanded)
-        {
-            if (ReverseChildren)
-            {
-                for (var i = node.Children.Count - 1; i >= 0; i--)
-                    OutlinerNodeUI(node.Children[i], depth + 1);
-            }
-            else
-            {
-                foreach (var child in node.Children)
-                    OutlinerNodeUI(child, depth + 1);
-            }
-        }
     }
 
     #region Drag-Drop

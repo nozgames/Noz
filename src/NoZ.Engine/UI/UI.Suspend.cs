@@ -90,7 +90,7 @@ public static unsafe partial class ElementTree
         public EditableTextHelper TextHelper;
         public int AssetCount, PopupCount, ActivePopupCount, CloseFromPopupLevel, TabTarget;
         public bool ClosePopups;
-        public ushort Frame, NextSibling;
+        public ushort Frame;
         public WidgetId CurrentWidget, LastWidgetId, HotId, PrevHotId, CaptureId, HoveredWidget;
         public Vector2 ScreenSize, MouseWorldPosition;
     }
@@ -104,7 +104,7 @@ public static unsafe partial class ElementTree
             Data = _data, Elements = _elements, Widgets = _widgets, WidgetsPrev = _widgetsPrev, Stack = _stack, Trees = _trees,
             Assets = _assets, Popups = _popups, TextHelper = _editableTextHelper,
             AssetCount = _assetCount, PopupCount = _popupCount, ActivePopupCount = _activePopupCount, CloseFromPopupLevel = CloseFromPopupLevel,
-            TabTarget = _tabNavigationTarget, ClosePopups = ClosePopups, Frame = _frame, NextSibling = _nextSibling,
+            TabTarget = _tabNavigationTarget, ClosePopups = ClosePopups, Frame = _frame,
             CurrentWidget = _currentWidget, LastWidgetId = _lastWidgetId, HotId = _hotId, PrevHotId = _prevHotId, CaptureId = _captureId,
             HoveredWidget = _hoveredWidget, ScreenSize = ScreenSize, MouseWorldPosition = MouseWorldPosition,
         };
@@ -113,7 +113,7 @@ public static unsafe partial class ElementTree
             (_data, _elements, _widgets, _widgetsPrev, _stack, _trees) = (value.Data, value.Elements, value.Widgets, value.WidgetsPrev, value.Stack, value.Trees);
             (_assets, _popups, _editableTextHelper) = (value.Assets, value.Popups, value.TextHelper);
             (_assetCount, _popupCount, _activePopupCount, CloseFromPopupLevel) = (value.AssetCount, value.PopupCount, value.ActivePopupCount, value.CloseFromPopupLevel);
-            (_tabNavigationTarget, ClosePopups, _frame, _nextSibling) = (value.TabTarget, value.ClosePopups, value.Frame, value.NextSibling);
+            (_tabNavigationTarget, ClosePopups, _frame) = (value.TabTarget, value.ClosePopups, value.Frame);
             (_currentWidget, _lastWidgetId, _hotId, _prevHotId, _captureId) = (value.CurrentWidget, value.LastWidgetId, value.HotId, value.PrevHotId, value.CaptureId);
             (_hoveredWidget, ScreenSize, MouseWorldPosition) = (value.HoveredWidget, value.ScreenSize, value.MouseWorldPosition);
         }

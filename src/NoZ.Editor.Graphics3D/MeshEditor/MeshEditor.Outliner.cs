@@ -56,7 +56,7 @@
 //    meshoutliner solo prop <name> | solo off
 //        (as the row's click: a socket at the Bind Pose selects, again too; clip rest: Rest) | fold|unfold <section|path> | hover row|fold|eye <path>|body (the mouse
 //        onto the row's widget as drawn last frame: then `click`; body: a variant's parent row) |
-//        info
+//        info | reveal <path> (its branch opened and scrolled to)
 //    meshoutliner expect visible|hidden skeleton|sockets|body|prop <name> | expect row <path> [shown|folded] |
 //        expect chosen <path> | expect highlight bone|socket <name>|none
 //    A path is the section and the rows' labels (or names) down to the row: `skeleton/Hips/Spine`,
@@ -101,11 +101,10 @@ internal sealed partial class MeshEditor
     private int _hiddenRevision;
     private (int Revision, Rig? Rig, bool[] Joints) _hiddenJoints = (-1, null, []);
     private (int Revision, List<MeshSocket>? Sockets, bool[] Hidden) _hiddenSockets = (-1, null, []);
-    // The row drawn this frame for each key (scrolling to a revealed row), and its index.
+    // The rows drawn this frame by their keys (the verbs' hover), and the next one's index.
     private int _rowIndex;
     private readonly Dictionary<string, EditorOutliner.TreeRowIds> _rowIds = new(StringComparer.Ordinal);
     private string? _revealKey;
-    private int _revealFrames;
     private string? _revealedBone;
     // The scroll the outliner starts at (this document's last, else the top), set on the first frame.
     private float? _startScroll = 0f;
@@ -441,19 +440,31 @@ internal sealed partial class MeshEditor
 
     private static void EndSection() => EditorOutliner.EndSection();
 
-    // The rows sit one level into their section (a fold column each, as the vfx stack's
-    // emitters): Row's depth is the tree's depth + 1.
-    private EditorOutliner.TreeRowIds NextRowIds() => EditorOutliner.TreeRowIds.At(_rowIndex++);
+    // First of all for every row: false, it is out of view and nothing of it is drawn. The rows sit
+    // one level into their section (a fold column each, as the vfx stack's emitters): Row's depth is
+    // the tree's depth + 1.
+    private bool NextRow(out EditorOutliner.TreeRowIds ids, bool keep = false)
+    {
+        ids = EditorOutliner.TreeRowIds.At(_rowIndex++);
+        return !EditorOutliner.RowOutOfView(keep);
+    }
+
+    private void RevealIf(bool isIt)
+    {
+        if (!isIt) return;
+        EditorOutliner.RevealRow();
+        _revealKey = null;
+    }
 
     private void MeshRows(MeshOutlinerTree tree)
     {
         var itemIndex = 0;
         foreach (var node in tree.Mesh)
         {
-            var ids = NextRowIds();
-            _rowIds[node.Key] = ids;
             var parent = node.Kind == MeshOutlinerKind.Parent;
             var item = node.Kind == MeshOutlinerKind.Item ? itemIndex++ : -1;
+            if (!NextRow(out var ids)) continue;
+            _rowIds[node.Key] = ids;
             // A kit's body and items are its parts (MeshEditor.KitParts.cs): an eye on the kit's
             // hide set, chosen while selected, a click selects.
             var part = !IsKit ? null : parent ? MeshKitPart.Body : item >= 0 ? MeshKitPart.Item(node.Label) : null;
@@ -497,7 +508,7 @@ internal sealed partial class MeshEditor
         var diagnostics = _document.Diagnostics;
         var error = _document.SourceError;
         if (error == null && diagnostics.Count == 0) return;
-        var warningIds = NextRowIds();
+        if (!NextRow(out var warningIds)) return;
         var warnings = EditorOutliner.TreeRow(warningIds, 1, EditorAssets.Sprites.IconInfo, eyeColumn: true, foldColumn: false, text:
             error != null ? "Error: " + error : diagnostics.Count == 1 ? "1 warning" : $"{diagnostics.Count} warnings");
         if (warnings.Pressed)
@@ -521,15 +532,11 @@ internal sealed partial class MeshEditor
 
     private void NodeRow(MeshOutlinerNode node, int depth)
     {
-        var ids = NextRowIds();
+        RevealIf(node.Key == _revealKey);
+        if (!NextRow(out var ids)) return;
         var index = _rowIndex - 1;
         _rowIds[node.Key] = ids;
         if (node.Kind == MeshOutlinerKind.Prop && node.Prop == null) _rowIds["kit:" + MeshKitPart.Prop(node.Name)] = ids;
-        if (_revealFrames > 0 && node.Key == _revealKey)
-        {
-            EditorOutliner.ScrollIntoView(ids.Row);
-            if (--_revealFrames == 0) _revealKey = null;
-        }
         var chosen = IsChosen(node);
         var isProp = node.Kind == MeshOutlinerKind.Prop;
         var hidden = isProp ? IsPropHidden(node.Name) : IsPropHidden(node.Prop);
@@ -659,11 +666,14 @@ internal sealed partial class MeshEditor
         var bone = ChosenBone;
         if (bone == _revealedBone) return;
         _revealedBone = bone;
-        if (bone == null || tree.FindBone(bone) is not { } node) return;
+        if (bone != null && tree.FindBone(bone) is { } node) Reveal(node);
+    }
+
+    private void Reveal(MeshOutlinerNode node)
+    {
         foreach (var above in MeshOutlinerTree.Ancestors(node)) _openRows.Add(above.Key);
-        _closedSections.Remove(node.Prop != null ? MeshOutlinerTree.PropsSection : MeshOutlinerTree.SkeletonSection);
+        _closedSections.Remove(node.Path[..node.Path.IndexOf('/')]);
         _revealKey = node.Key;
-        _revealFrames = 3;          // rows are laid out a frame late, and opening branches moves them
     }
 
     // ---- what the view draws ----
@@ -738,7 +748,7 @@ internal sealed partial class MeshEditor
     }
 
     private const string OutlinerUsage = "meshoutliner: show|hide skeleton|sockets|body|prop <name> | solo prop <name>|off | select bone|socket|clip|body <name> | " +
-        "fold|unfold <section|path> | hover row|fold|eye <path>|body | info | expect visible|hidden skeleton|sockets|body|prop <name> | " +
+        "fold|unfold <section|path> | hover row|fold|eye <path>|body | reveal <path> | info | expect visible|hidden skeleton|sockets|body|prop <name> | " +
         "expect row <path> [shown|folded] | expect chosen <path> | expect highlight bone|socket <name>|none";
 
     private static string? RunOutlinerVerb(string[] args)
@@ -821,7 +831,7 @@ internal sealed partial class MeshEditor
                 var open = args[1].Equals("unfold", StringComparison.OrdinalIgnoreCase);
                 if (!args[2].Contains('/'))
                 {
-                    if (!tree.Sections().Any(s => s.Section.Equals(args[2], StringComparison.OrdinalIgnoreCase))) return $"meshoutliner: no section `{args[2]}`";
+                    if (args[2] != PlanesSection && !tree.Sections().Any(s => s.Section.Equals(args[2], StringComparison.OrdinalIgnoreCase))) return $"meshoutliner: no section `{args[2]}`";
                     if (open) editor._closedSections.Remove(args[2]);
                     else editor._closedSections.Add(args[2]);
                     return null;
@@ -837,7 +847,7 @@ internal sealed partial class MeshEditor
                 var hoverNode = args[3].Equals("body", StringComparison.OrdinalIgnoreCase)
                     ? tree.Mesh.Find(n => n.Kind == MeshOutlinerKind.Parent) : tree.Find(args[3]);
                 if (hoverNode is not { } node) return $"meshoutliner: no row `{args[3]}`";
-                if (!editor._rowIds.TryGetValue(node.Key, out var ids)) return $"meshoutliner: row `{args[3]}` isn't drawn (folded away?)";
+                if (!editor._rowIds.TryGetValue(node.Key, out var ids)) return $"meshoutliner: row `{args[3]}` isn't drawn (folded away, or scrolled out of view?)";
                 var target = args[2].ToLowerInvariant() switch { "fold" => ids.Fold, "eye" => ids.Eye, "row" => ids.Row, _ => WidgetId.None };
                 if (target.IsNone) return OutlinerUsage;
                 var rect = UI.GetElementWorldRect(target);
@@ -845,6 +855,10 @@ internal sealed partial class MeshEditor
                 EditorAutomation.MoveToUI(rect.Center);
                 return null;
             }
+            case "reveal" when args.Length > 2:
+                if (tree.Find(args[2]) is not { } revealed) return $"meshoutliner: no row `{args[2]}`";
+                editor.Reveal(revealed);
+                return null;
             case "info":
                 Log.Info("meshoutliner: " + editor.OutlinerText(tree));
                 return null;

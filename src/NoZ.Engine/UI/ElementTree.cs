@@ -10,12 +10,15 @@ using System.Runtime.InteropServices;
 
 namespace NoZ;
 
-
-
+//  What a frame can hold is fixed (MaxElements, MaxWidgets, MaxAssets, MaxDataSize). An application that
+//  draws more loses the rest and nothing else: the first element without room, and every one begun after it
+//  in that frame, is left out (BeginElement gives a spare one that is in no tree, and LeftOut on the stack in
+//  its place), its widgets are never pressed, and the log says so once.
 public static unsafe partial class ElementTree
 {
     private const int MaxElements = 4096;
-    private const int MaxDataSize = 8192 * 4;
+    private const int MaxDataSize = 256 * 1024;
+    private const int EditDataSize = 64 * 1024;             // of it kept for what is typed in a box
     private const int MaxWidgets = 1024;
     private const int MaxElementDepth = 512;
 
@@ -24,6 +27,12 @@ public static unsafe partial class ElementTree
     private const int MaxVertices = 16384;
     private const int MaxIndices = 32768;
     private const int MaxPopups = 4;
+    private const ushort LeftOut = ushort.MaxValue;         // on the stack: an element there was no room for
+    private static readonly WidgetId LeftOutWidget = new(ulong.MaxValue);
+
+    private static readonly Element* _spareElement = (Element*)NativeMemory.AllocZeroed((nuint)sizeof(Element));
+    private static bool _isFull;                            // this frame: what is begun now is left out
+    private static bool _saidFull;
 
     private static readonly byte* _zeroState = (byte*)System.Runtime.InteropServices.NativeMemory.AllocZeroed(256);
 
@@ -34,7 +43,6 @@ public static unsafe partial class ElementTree
     private static NativeArray<ushort> _stack;    
     private static NativeArray<ushort> _trees;
     private static ushort _frame;
-    private static ushort _nextSibling;
     private static WidgetId _currentWidget;
     internal static WidgetId _lastWidgetId;
 
@@ -128,6 +136,7 @@ public static unsafe partial class ElementTree
         _data[_frame & 1].Clear();
         _widgetsPrev.SwapAndClear(ref _widgets);
 
+        _isFull = false;
         _assetCount = 0;
         _currentWidget = WidgetId.None;
         _popupCount = 0;
@@ -173,10 +182,30 @@ public static unsafe partial class ElementTree
         _trees.RemoveLast();
 
         while (_stack.Length > stackIndex)
-        {
-            ref var e = ref GetElement(_stack[^1]);
-            EndElement(e.Type);
-        }
+            EndElement(TopType());
+    }
+
+    // The element just begun is.
+    private static bool IsLeftOut => _stack[^1] == LeftOut;
+
+    private static ElementType TopType() => IsLeftOut ? _spareElement->Type : GetElement(_stack[^1]).Type;
+
+    // Room for one more element and all that it may refer to.
+    private static bool HasRoom()
+    {
+        if (_isFull) return false;
+        if (_elements.Length >= MaxElements) SetFull("elements");
+        else if (_assetCount > MaxAssets - 2) SetFull("fonts and images");      // (a scene has two)
+        else if (!_data[_frame & 1].CheckCapacity(EditDataSize)) SetFull("text and widget state");
+        return !_isFull;
+    }
+
+    private static void SetFull(string what)
+    {
+        _isFull = true;
+        if (_saidFull) return;
+        _saidFull = true;
+        Log.Warning($"UI: more {what} in a frame than it can hold ({_elements.Length} elements, {_widgets.Count} widgets); the rest is left out");
     }
 
     private static ref Element GetElement(int index) =>
@@ -184,6 +213,14 @@ public static unsafe partial class ElementTree
 
     private static ref Element BeginElement(ElementType type)
     {
+        if (!HasRoom())
+        {
+            *_spareElement = default;
+            _spareElement->Type = type;
+            _stack.Add(LeftOut);
+            return ref *_spareElement;
+        }
+
         var index = _elements.Length;
         ref var e = ref _elements.Add();
         e.Type = type;
@@ -207,8 +244,8 @@ public static unsafe partial class ElementTree
         Debug.Assert(_stack.Length > 0);
         var index = _stack[^1];
         _stack.RemoveLast();
-        _nextSibling = index;
-        
+        if (index == LeftOut) return;
+
         ref var e = ref GetElement(index);
         e.NextSibling = (ushort)_elements.Length;
 
@@ -217,7 +254,7 @@ public static unsafe partial class ElementTree
 
     private static ushort AddObject(object obj)
     {
-        Debug.Assert(_assetCount < MaxAssets, "Asset array exceeded maximum capacity.");
+        if (IsLeftOut) return 0;
         var index = (ushort)_assetCount;
         _assets[_assetCount++] = obj;
         return index;
@@ -228,20 +265,23 @@ public static unsafe partial class ElementTree
     internal static UnsafeSpan<char> AllocString(ReadOnlySpan<char> value)
     {
         var data = AllocString(value.Length);
-        value.CopyTo(data.AsSpan());
+        if (data.Length > 0) value.CopyTo(data.AsSpan());
         return data;
     }
 
+    // Empty without the room for it.
     internal static UnsafeSpan<char> AllocString(int length)
     {
         if (length <= 0) return UnsafeSpan<char>.Empty;
         var data = AllocData(length * sizeof(char));
-        return new UnsafeSpan<char>((char*)data.Ptr, length);
+        return data.Length == 0 ? UnsafeSpan<char>.Empty : new UnsafeSpan<char>((char*)data.Ptr, length);
     }
 
+    // The text as it was without the room for the change.
     internal static UnsafeSpan<char> InsertText(ReadOnlySpan<char> text, int start, ReadOnlySpan<char> insert)
     {
         var result = AllocString(text.Length + insert.Length);
+        if (result.Length == 0) return Same(text);
         if (start > 0)
             text[..start].CopyTo(result.AsSpan(0, start));
         insert.CopyTo(result.AsSpan(start, insert.Length));
@@ -255,26 +295,25 @@ public static unsafe partial class ElementTree
         if (text.Length - count <= 0)
             return UnsafeSpan<char>.Empty;
         var result = AllocString(text.Length - count);
-        if (result.Length == 0) return result;
+        if (result.Length == 0) return Same(text);
         text[..start].CopyTo(result.AsSpan(0, start));
         text[(start + count)..].CopyTo(result.AsSpan(start, text.Length - start - count));
         return result;
     }
+
+    // A box's text is in the tree's own data already.
+    private static UnsafeSpan<char> Same(ReadOnlySpan<char> text) =>
+        new((char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(text)), text.Length);
 
     internal static UnsafeSpan<byte> AllocData(int count)
     {
         if (count <= 0) return UnsafeSpan<byte>.Empty;
         ref var data = ref _data[_frame & 1];
         if (!data.CheckCapacity(count))
+        {
+            SetFull("text and widget state");
             return UnsafeSpan<byte>.Empty;
+        }
         return data.AddRange(count);
-    }
-
-    internal static ref T AllocData<T>() where T : unmanaged
-    {
-        var data = AllocData(sizeof(T));
-        ref var data_ref = ref Unsafe.AsRef<T>((T*)data.Ptr);
-        data_ref = default;
-        return ref data_ref;
     }
 }

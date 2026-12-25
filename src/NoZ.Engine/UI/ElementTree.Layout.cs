@@ -636,7 +636,7 @@ public static unsafe partial class ElementTree
         }
         sd.NextFlex = 0;
         var nextOffset = (int)child.NextSibling;
-        while (nextOffset != 0)
+        while (nextOffset != 0 && nextOffset < _elements.Length)
         {
             ref var next = ref GetElement(nextOffset);
             if (next.Type == ElementType.Flex) { sd.NextFlex = (ushort)nextOffset; break; }

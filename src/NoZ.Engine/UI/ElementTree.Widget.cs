@@ -30,6 +30,17 @@ public static unsafe partial class ElementTree
         public static readonly int Id = Interlocked.Increment(ref _stateTypes);
     }
 
+    // The state of a widget that was left out (ElementTree.cs), new each time.
+    private static class SpareStateOf<T> where T : unmanaged
+    {
+        private static readonly T* _state = (T*)NativeMemory.Alloc((nuint)sizeof(T));
+        public static ref T New()
+        {
+            *_state = default;
+            return ref *_state;
+        }
+    }
+
     private static Tween _dummyTween;
 
     public static ref Tween GetTween(WidgetId id)
@@ -53,8 +64,11 @@ public static unsafe partial class ElementTree
     private static ref WidgetState GetWidgetState(WidgetId id) =>
         ref Unsafe.AsRef<WidgetState>(_widgets[id].Ptr);
 
-    public static ref T GetWidgetState<T>(WidgetId id) where T : unmanaged =>
-        ref *((T*)(_widgets[id].Ptr + 1));
+    public static ref T GetWidgetState<T>(WidgetId id) where T : unmanaged
+    {
+        if (!IsValidWidgetId(id)) return ref SpareStateOf<T>.New();
+        return ref *((T*)(_widgets[id].Ptr + 1));
+    }
 
     public static ref T GetWidgetState<T>() where T : unmanaged =>
         ref GetWidgetState<T>(_currentWidget);
@@ -121,8 +135,8 @@ public static unsafe partial class ElementTree
         return ((GetPrevWidgetFlags(id) & WidgetFlags.HoverChanged) != 0);
     }
 
-    internal static bool IsParentRow() => GetElement(_stack[^1]).Type == ElementType.Row;
-    internal static bool IsParentColumn() => GetElement(_stack[^1]).Type == ElementType.Column;
+    internal static bool IsParentRow() => TopType() == ElementType.Row;
+    internal static bool IsParentColumn() => TopType() == ElementType.Column;
 
     internal static Rect GetWidgetWorldRect(WidgetId id)
     {
@@ -204,12 +218,22 @@ public static unsafe partial class ElementTree
         return Vector2.Zero;
     }
 
+    // Null: left out, for want of room.
     private static UnsafeRef<WidgetState> BeginWidgetInternal(WidgetId id, int stateSize, int stateType, bool interactive = true)
     {
         Debug.Assert(id >= 0);
 
         stateSize += sizeof(WidgetState);
-        var data = AllocData(stateSize);
+        // One place in the map stays free: a search for an id that isn't there ends on it.
+        if (HasRoom() && _widgets.Count >= MaxWidgets - 1) SetFull("widgets");
+        ref var e = ref BeginElement(ElementType.Widget);
+        if (IsLeftOut)
+        {
+            _currentWidget = LeftOutWidget;
+            return default;
+        }
+
+        var data = AllocData(stateSize);        // (BeginElement saw to the room)
         NativeMemory.Clear(data.Ptr, (nuint)stateSize);
         var state = new UnsafeRef<WidgetState>((WidgetState*)data.Ptr);
         if (_widgetsPrev.ContainsKey(id))
@@ -225,7 +249,6 @@ public static unsafe partial class ElementTree
         // Cleared fresh each frame; reapplied below from current scope state
         state.Ptr->Flags &= ~(WidgetFlags.Changed | WidgetFlags.Disabled);
 
-        ref var e = ref BeginElement(ElementType.Widget);
         e.Data = default;
         e.Data.Widget.Id = id;
         e.Data.Widget.LastFrame = _frame;
@@ -242,7 +265,13 @@ public static unsafe partial class ElementTree
     }
 
     public static ref T BeginWidget<T>(WidgetId id, bool interactive = true) where T : unmanaged =>
-        ref *((T*)(BeginWidgetInternal(id, sizeof(T), StateTypeOf<T>.Id, interactive).Ptr + 1));
+        ref StateIn<T>(BeginWidgetInternal(id, sizeof(T), StateTypeOf<T>.Id, interactive));
+
+    private static ref T StateIn<T>(UnsafeRef<WidgetState> widget) where T : unmanaged
+    {
+        if (widget.IsNull) return ref SpareStateOf<T>.New();
+        return ref *((T*)(widget.Ptr + 1));
+    }
 
     public static void BeginWidget(WidgetId id, bool interactive = true)
     {
@@ -258,6 +287,12 @@ public static unsafe partial class ElementTree
         _currentWidget = WidgetId.None;
         for (int i = _stack.Length - 1; i >= 0; i--)
         {
+            // Inside of what was left out: no widget, not the one around it, whose press would be taken for its own.
+            if (_stack[i] == LeftOut)
+            {
+                _currentWidget = LeftOutWidget;
+                break;
+            }
             ref var e = ref GetElement(_stack[i]);
             if (e.Type == ElementType.Widget)
             {
