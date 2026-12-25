@@ -35,6 +35,7 @@ public static partial class MeshQuads
         private readonly Vector3[] _corners;                // normals
         private readonly List<int>[] _edges;                // each vertex's
         private readonly Dictionary<Vector3, int> _places = [];
+        private readonly List<int>[] _across;               // each vertex's likes on the other side
 
         public Form(MeshFile mesh, MeshTopology topology, MeshFile whole, bool[] chosen)
         {
@@ -50,12 +51,25 @@ public static partial class MeshQuads
                 _edges[T.Edges[e].A].Add(e);
                 _edges[T.Edges[e].B].Add(e);
             }
+            _across = Across(mesh);
             foreach (var p in mesh.Vertices) _places[p] = _places.GetValueOrDefault(p) + 1;
         }
 
         public List<int> Edges(int v) => _edges[v];
         public int Other(int e, int v) => T.Edges[e].A == v ? T.Edges[e].B : T.Edges[e].A;
         public Vector3 At(int v) => Mesh.Vertices[v];
+
+        // An edge's like on the other side, -1: there is none.
+        public int Twin(int e)
+        {
+            foreach (var a in _across[T.Edges[e].A])
+                foreach (var o in _edges[a])
+                    if (_across[T.Edges[e].B].Contains(Other(o, a))) return o;
+            return -1;
+        }
+
+        public int TwinOf(int v) => _across[v].Count > 0 ? _across[v][0] : -1;
+        public bool Free(int v) => _edges[v].TrueForAll(e => { foreach (var f in T.EdgeFaces(e)) if (!Chosen[f]) return false; return true; });
 
         // An edge inside one flat patch of one paint.
         public bool Needless(int e)
@@ -136,9 +150,37 @@ public static partial class MeshQuads
             {
                 if (done[e] || !Line(form, old ? null : result.Fresh, e, out var line, out var points)) continue;
                 foreach (var l in line) done[l] = true;
-                var faces = points.SelectMany(form.Edges).SelectMany(l => form.T.EdgeFaces(l).ToArray()).Distinct().ToArray();
-                if (faces.Any(f => used[f])) continue;
-                foreach (var f in faces) used[f] = true;
+                // Its like on the other side goes with it, or it stays. Where a face lies on both, that one follows a round later.
+                if (Over(form, points) && !line.Contains(form.Twin(line[0])))
+                {
+                    if (form.Twin(line[0]) is not (>= 0 and var twin) || !Line(form, old ? null : result.Fresh, twin, out var other, out var there) || other.Count != line.Count) continue;
+                    foreach (var l in other) done[l] = true;
+                    var (here, beside) = (Around(points), Around(there));
+                    if (here.Concat(beside).Any(f => used[f])) continue;
+                    if (!here.Intersect(beside).Any()) Go(other, there);
+                }
+                if (!Around(points).Any(f => used[f])) Go(line, points);
+            }
+            for (var v = 0; v < form.T.VertexCount; v++)
+            {
+                if (form.Edges(v).Count != 2 || !form.Idle(v, [])) continue;
+                if (!Spare(v)) continue;
+                if (Over(form, [v]) && form.TwinOf(v) is var twin && twin != v)
+                {
+                    if (form.Edges(twin).Count != 2 || !form.Idle(twin, []) || !Spare(twin)) continue;
+                    if (!Around([v]).Intersect(Around([twin])).Any()) Go([], [twin]);
+                }
+                Go([], [v]);
+            }
+            if (!any) return;
+            Keep(edit, result.Selection);
+            Take(edit.Commit(), chosen, result, out chosen);
+
+            int[] Around(List<int> points) => [.. points.SelectMany(form.Edges).SelectMany(l => form.T.EdgeFaces(l).ToArray()).Distinct()];
+            bool Spare(int v) => Around([v]).All(f => !used[f] && form.Faces[f].Vertices.Length >= 5);
+            void Go(List<int> line, List<int> points)
+            {
+                foreach (var f in Around(points)) used[f] = true;
                 foreach (var v in points) Mark(edit, form, v, line);
                 foreach (var l in line) JoinOver(edit, form, l);
                 foreach (var v in points) Leave(edit, v);
@@ -146,22 +188,11 @@ public static partial class MeshQuads
                 result.Points += points.Count;
                 any = true;
             }
-            for (var v = 0; v < form.T.VertexCount; v++)
-            {
-                if (form.Edges(v).Count != 2 || !form.Idle(v, [])) continue;
-                var faces = form.T.EdgeFaces(form.Edges(v)[0]).ToArray();
-                if (faces.Any(f => used[f] || form.Faces[f].Vertices.Length < 5)) continue;
-                foreach (var f in faces) used[f] = true;
-                Mark(edit, form, v, []);
-                Leave(edit, v);
-                result.Points++;
-                any = true;
-            }
-            if (!any) return;
-            Keep(edit, result.Selection);
-            Take(edit.Commit(), chosen, result, out chosen);
         }
     }
+
+    // Whether the other side has all of these points as well, and they were asked for there.
+    private static bool Over(Form form, List<int> points) => points.TrueForAll(v => form.TwinOf(v) is >= 0 and var twin && form.Free(twin));
 
     // The line of needless edges through this one, over quads alone, and its points, none of them needed.
     private static bool Line(Form form, bool[]? only, int first, out List<int> line, out List<int> points)

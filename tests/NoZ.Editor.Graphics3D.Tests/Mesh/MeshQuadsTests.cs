@@ -134,6 +134,24 @@ public class MeshQuadsTests
         }
     }
 
+    // One side has a patch of another paint, which keeps its rows there: the other side keeps the same ones, and every point its twin.
+    [Fact]
+    public void WhereOneSideHasToStayTheOtherDoes()
+    {
+        for (var seed = 1; seed <= 6; seed++)
+        {
+            var mesh = Grid(10, seed, (_, _) => 0f, x0: -5f, paint: (x, z, _) => $"gradient={(x is 7 or 8 && z is 3 or 4 ? "moss" : "stone")} tone=0.5", mirror: true);
+            var made = MeshQuads.Make(mesh).Mesh;
+            Assert.True(made.FaceCount < mesh.FaceCount / 2);
+            var places = made.Vertices.Select(v => (v.X + 0f, v.Z)).ToHashSet();
+            Assert.All(made.Vertices, v => Assert.Contains((-v.X + 0f, v.Z), places));
+        }
+        // Asked for on one side alone it is done there.
+        var plain = Grid(10, 1, (_, _) => 0f, x0: -5f, mirror: true);
+        var left = MeshQuads.Make(plain, [.. plain.Faces.Select(f => f.Vertices.Average(v => plain.Vertices[v].X) > 0f)]);
+        Assert.True(left.Joined == 50 && left.Points > 0, $"{left.Joined} {left.Points}");
+    }
+
     [Fact]
     public void WhatNothingNeedsGoes()
     {

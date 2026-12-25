@@ -18,7 +18,8 @@
 //    which of them   the best sum of the quads' own worth and of how straight each runs on into the next
 //                    (Straight). Grown from the best pair outwards, then bettered by exchanges: a pair
 //                    taken in place of those it lies on, the triangles they leave paired anew, as far as it pays.
-//    left and right  a pair and its mirror image (MeshMiddle) are taken and left together.
+//    left and right  a pair and its mirror image (MeshMiddle) are taken and left together, and so are the edges and points
+//                    that go after them: a mesh that was alike on both sides stays so.
 //    nothing shows   the corners' normals before and after are held against each other (Shown): a pair that turns one
 //                    further than `Shade` is left, unless pairs bent by so much were asked for (`Bent`).
 //    then            the edges nothing needs go (MeshQuadRows.cs), and when asked for, points move onto the
@@ -90,6 +91,31 @@ public static partial class MeshQuads
         public float Worth;
         public int Twin = -1;                     // the pair that is its mirror image; itself on the middle
         public bool Barred;                         // would show; or lies on its own mirror image, and one of the two alone would be lopsided
+    }
+
+    // The vertices at each one's place on the other side: a seam has several, none where the sides are not alike.
+    private static List<int>[] Across(MeshFile mesh)
+    {
+        var middle = MeshMiddle.Of(mesh.Vertices);
+        static int Cell(float x) => (int)MathF.Floor(x / (Mirrored * 2f));
+        var cells = new Dictionary<(int, int, int), List<int>>();
+        for (var v = 0; v < mesh.Vertices.Count; v++)
+        {
+            var p = mesh.Vertices[v];
+            var key = (Cell(p.X), Cell(p.Y), Cell(p.Z));
+            if (!cells.TryGetValue(key, out var its)) cells[key] = its = [];
+            its.Add(v);
+        }
+        var where = new List<int>[mesh.Vertices.Count];
+        for (var v = 0; v < where.Length; v++)
+        {
+            var p = mesh.Vertices[v] with { X = 2f * middle - mesh.Vertices[v].X };
+            where[v] = [];
+            for (var i = 0; i < 27; i++)
+                if (cells.TryGetValue((Cell(p.X) + i % 3 - 1, Cell(p.Y) + i / 3 % 3 - 1, Cell(p.Z) + i / 9 - 1), out var its))
+                    foreach (var o in its) if (Vector3.Distance(mesh.Vertices[o], p) <= Mirrored) where[v].Add(o);
+        }
+        return where;
     }
 
     // Of these faces, null: all.
@@ -210,7 +236,7 @@ public static partial class MeshQuads
         private readonly bool[] _fixed;                     // a quad that was there
         private Complex[] _flow = [];
         private Vector3[] _right = [];                      // each face's own direction 0
-        private int[] _twins = [];
+        private readonly Dictionary<int, List<int>> _at = [];   // each vertex's triangles that may be joined
         private readonly MeshQuadLeft[] _left;
         private readonly HashSet<int> _shows = [];          // pairs that were barred for it
 
@@ -242,6 +268,7 @@ public static partial class MeshQuads
                 if (normal.LengthSquared() < 1e-20f) continue;
                 (_usable[f], _normal[f], _fixed[f]) = (true, Vector3.Normalize(normal), v.Length == 4);
                 _free[f] = v.Length == 3 && chosen[f];
+                if (_free[f]) foreach (var c in v) (_at.TryGetValue(c, out var list) ? list : _at[c] = []).Add(f);
             }
         }
 
@@ -431,25 +458,7 @@ public static partial class MeshQuads
 
         private void FindTwins()
         {
-            var middle = MeshMiddle.Of(_mesh.Vertices);
-            static int Cell(float x) => (int)MathF.Floor(x / (Mirrored * 2f));
-            var cells = new Dictionary<(int, int, int), List<int>>();
-            for (var v = 0; v < _mesh.Vertices.Count; v++)
-            {
-                var key = (Cell(At(v).X), Cell(At(v).Y), Cell(At(v).Z));
-                if (!cells.TryGetValue(key, out var its)) cells[key] = its = [];
-                its.Add(v);
-            }
-            _twins = new int[_mesh.Vertices.Count];
-            var where = new List<int>[_twins.Length];           // all of a place: a seam has several
-            for (var v = 0; v < _twins.Length; v++)
-            {
-                var p = At(v) with { X = 2f * middle - At(v).X };
-                where[v] = [];
-                for (var i = 0; i < 27; i++)
-                    if (cells.TryGetValue((Cell(p.X) + i % 3 - 1, Cell(p.Y) + i / 3 % 3 - 1, Cell(p.Z) + i / 9 - 1), out var its))
-                        foreach (var o in its) if (Vector3.Distance(At(o), p) <= Mirrored) where[v].Add(o);
-            }
+            var where = Across(_mesh);
             var byCorner = new Dictionary<int, List<int>>();
             for (var q = 0; q < _pairs.Count; q++)
                 foreach (var v in _pairs[q].Corners)
@@ -462,7 +471,13 @@ public static partial class MeshQuads
                 if (_pairs[q].Twin >= 0) continue;
                 var twin = where[_pairs[q].Corners[0]].SelectMany(v => byCorner.GetValueOrDefault(v, [])).Distinct()
                     .Where(o => (_pairs[o].Twin < 0 || o == q) && _pairs[q].Corners.All(v => where[v].Exists(t => Array.IndexOf(_pairs[o].Corners, t) >= 0))).DefaultIfEmpty(-1).First();
-                if (twin < 0) continue;
+                if (twin < 0)
+                {
+                    // Two triangles that may not be joined over there: joined here alone, neither side's faces would find their like.
+                    _pairs[q].Barred = _pairs[q].Corners.SelectMany(v => where[v]).SelectMany(v => _at.GetValueOrDefault(v, [])).Distinct()
+                        .Count(f => _free[f] && Array.TrueForAll(_faces[f].Vertices, t => Array.Exists(_pairs[q].Corners, v => where[v].Contains(t)))) >= 2;
+                    continue;
+                }
                 (_pairs[q].Twin, _pairs[twin].Twin) = (twin, q);
                 if (twin != q && (_pairs[q].F == _pairs[twin].F || _pairs[q].F == _pairs[twin].G || _pairs[q].G == _pairs[twin].F || _pairs[q].G == _pairs[twin].G))
                     _pairs[q].Barred = _pairs[twin].Barred = true;
