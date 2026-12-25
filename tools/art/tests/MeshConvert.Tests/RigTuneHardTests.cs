@@ -51,8 +51,9 @@ public class RigTuneHardTests(ShoulderFixture figure) : IClassFixture<ShoulderFi
     public void AHardPoseMadeWorseIsRefusedUnlessOnlyReported()
     {
         // The tuning starts from 0.5 off: the hard poses' scores may not fall below theirs + 50.
-        var report = Tune("report", -50);
+        var reporting = Task.Run(() => Tune("report", -50));
         var guard = Tune("guard", -50);
+        var report = reporting.Result;
         Assert.All(report.Tries, t => Assert.True(t.Numbers.HardCost > 0, $"{t.Value}: no reading in the hard poses"));
         Assert.Contains(report.Notes, n => n.Contains("overhead_hard, arms_across_hard", StringComparison.Ordinal));
         var kept = report.Tries.First(t => t.Kept);

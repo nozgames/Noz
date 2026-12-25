@@ -329,6 +329,9 @@ public class RigTuneTests(ShoulderFixture made) : RigDoctorCases(made), IClassFi
         var recipeBefore = File.ReadAllText(AutoRigger.RecipePathFor(mesh));
         var poses = PoseSet.Load(null).Where(p => p.Name is "rest" or "arms_overhead" or "arms_forward" or "t_pose").ToList();
         var options = new TuneOptions { Mesh = mesh, Joints = ["RightArm"], Knobs = ["place"], Poses = poses, Seconds = 600 };
+        // Beside it, on a copy: told to write.
+        var copy = ShoulderFixture.Copy(figure.Low, "figure_tune_written");
+        var writing = Task.Run(() => RigTune.Run(new TuneOptions { Mesh = copy, Joints = ["RightArm"], Knobs = ["place"], Poses = poses, Seconds = 600, Write = true }));
         var result = RigTune.Run(options);
         // One of a mirrored pair stands for both. The joint at the armpit is moved, and nothing is written.
         Assert.Equal(["LeftArm", "RightArm"], result.Joints.Order());
@@ -346,15 +349,14 @@ public class RigTuneTests(ShoulderFixture made) : RigDoctorCases(made), IClassFi
         Assert.All(result.Tries.Where(t => !t.Kept), t => Assert.True(t.Verdict.StartsWith("no better", StringComparison.Ordinal) || t.Verdict.StartsWith("refused", StringComparison.Ordinal), t.Verdict));
         // Told to write: the same things tried in the same order with the same verdicts, the recipe holds
         // the setting (a locked joint, placed by tune), and the mesh is what the result measured.
-        options.Write = true;
-        var written = RigTune.Run(options);
+        var written = writing.Result;
         Assert.Equal(result.Tries.Select(t => $"{t.Knob} {t.Value}: {t.Verdict}"), written.Tries.Select(t => $"{t.Knob} {t.Value}: {t.Verdict}"));
-        Assert.Equal(result.Commands, written.Commands);
+        Assert.Equal(result.Commands, written.Commands.Select(c => c.Replace(written.Mesh, result.Mesh)));
         Assert.True(written.Written);
-        var joint = Recipe.Read(AutoRigger.RecipePathFor(mesh)).Find("LeftArm")!;
+        var joint = Recipe.Read(AutoRigger.RecipePathFor(copy)).Find("LeftArm")!;
         Assert.True(joint.Locked);
         Assert.Equal("tune", joint.By);
-        var now = RigDoctor.Run(Rigged.Load(mesh), new DoctorOptions { Poses = poses, Clips = false, Static = false, Only = ["LeftArm"] });
+        var now = RigDoctor.Run(Rigged.Load(copy), new DoctorOptions { Poses = poses, Clips = false, Static = false, Only = ["LeftArm"] });
         Assert.Equal(written.After["LeftArm"].Volume.Value, now.Joints["LeftArm"].Volume.Value, 3);
     }
 

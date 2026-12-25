@@ -259,8 +259,8 @@ public class GarmentFinalKitTests(TunicFixture made) : GarmentFinalCases(made), 
     public void AKitWithAFinalItemAmongFittedOnesIsComposedCheckedAndImported()
     {
         var (folder, body) = Folder("kit");
-        var final = Item(folder, body, "final", true);
-        var fitted = Item(folder, body, "fitted", false);
+        string final = "", fitted = "";
+        TestPaths.Beside<Action>([() => final = Item(folder, body, "final", true), () => fitted = Item(folder, body, "fitted", false)], make => make());
         Assert.Equal(0, Program.Main(["garment", "accept", final]));
         CleanUp(final);
         var finalText = File.ReadAllText(final);

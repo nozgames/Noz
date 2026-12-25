@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 
 namespace MeshConvert.Tests;
 
@@ -23,6 +24,13 @@ public static class TestPaths
         var dir = Path.Combine(Run, Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dir);
         return Path.Combine(dir, name);
+    }
+
+    // Cases that have nothing to do with each other, at most three at a time.
+    public static void Beside<T>(IEnumerable<T> cases, Action<T> test)
+    {
+        try { Parallel.ForEach(cases, new ParallelOptions { MaxDegreeOfParallelism = 3 }, test); }
+        catch (AggregateException e) { ExceptionDispatchInfo.Throw(e.InnerExceptions[0]); }
     }
 
     public static string Save(this TestGlb glb, string name)

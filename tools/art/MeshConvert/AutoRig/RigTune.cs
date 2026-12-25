@@ -120,6 +120,7 @@ public static class RigTune
     public static readonly float[] Reaches = [0.8f, 1.25f, 1.5f];
     public const float PlaceStep = 0.5f;        // radii
     public const int Rounds = 2;
+    private const int Beside = 6;               // settings tried side by side
     // The poses marked hard (overhead_hard): no clip asks for them, so they are not in the costs, but
     // a setting may not make one worse beyond these (--hard guard), or it is said (--hard report).
     public const double HardSlack = 0.05;       // the joint's cost in those poses may rise this much
@@ -180,7 +181,6 @@ public static class RigTune
             result.Notes.Add($"{start.Painted.Count} vertices have weights painted by hand{(taken > 0 ? $" ({taken} since the last rig run, taken into the recipe)" : "")}: every setting was tried with them in place, and no setting moves them (`rig painted` lists them)");
         var work = Path.Combine(Path.GetTempPath(), "meshconvert_tune_" + Guid.NewGuid().ToString("N")[..12]);
         Directory.CreateDirectory(work);
-        var workMesh = Path.Combine(work, Path.GetFileName(meshPath));
         var clipsFrom = Path.GetFullPath(o.ClipsFrom ?? meshPath);
         var poses = o.Poses.Where(p => !p.Hard).ToList();
         var hard = o.Poses.Where(p => p.Hard).ToList();
@@ -188,14 +188,24 @@ public static class RigTune
             result.Notes.Add(FormattableString.Invariant($"the poses marked hard ({string.Join(", ", hard.Select(p => p.Name))}): {(o.Hard == "guard" ? "guarded" : "reported, not guarded (--hard report)")}: a setting may not take a tuned joint's measure there past a limit it was under, raise its cost there by more than {o.HardSlack:0.00}, or take the pose's score down by more than {o.HardScoreDrop:0.#}"));
         try
         {
+            var folders = 0;
             State Evaluate(Recipe recipe, List<(string Key, string Command)> commands, HashSet<string> targets)
             {
+                // A folder of its own: several are tried side by side.
+                var workMesh = Path.Combine(Directory.CreateDirectory(Path.Combine(work, Interlocked.Increment(ref folders).ToString(CultureInfo.InvariantCulture))).FullName, Path.GetFileName(meshPath));
                 File.Copy(meshPath, workMesh, true);
                 if (File.Exists(meshPath + ".meta")) File.Copy(meshPath + ".meta", workMesh + ".meta", true);
                 File.WriteAllText(AutoRigger.RecipePathFor(workMesh), recipe.Write());
                 AutoRigger.Run(new RigOptions { In = workMesh, Out = workMesh, Painted = PaintedMode.Recipe, Log = _ => { } });
                 var state = new State { Recipe = recipe, Rig = Rigged.Load(workMesh), Commands = commands };
                 state.Report = RigDoctor.Run(state.Rig, new DoctorOptions { Poses = o.Poses, Clips = o.Clips, ClipsFrom = clipsFrom });
+                Read(state, targets);
+                return state;
+            }
+
+            // The targets' numbers in every pose.
+            void Read(State state, HashSet<string> targets)
+            {
                 var zones = state.Report.Joints.Values.Select(w => w.Zone).ToList();
                 var hardPosed = hard.Select(p => (Pose: p, Posed: PoseTest.Apply(state.Rig, p))).ToList();
                 foreach (var (pose, posed) in hardPosed) state.HardScores[pose.Name] = PoseTest.Measure(state.Rig, pose, posed, zones).Score;
@@ -233,14 +243,14 @@ public static class RigTune
                     n.Fails = state.Report.Faults.Any(f => f.Level == "fail" && f.Kind != "check" && (f.Joint == name || f.Joint == Twin(name) && f.Text.Contains($"({name} the same", StringComparison.Ordinal)));
                     state.Numbers[name] = n;
                 }
-                return state;
             }
 
             Recipe Clone(Recipe r) => Recipe.Parse(r.Write(), AutoRigger.RecipePathFor(meshPath));
 
             // ---- which joints ----
             var all = new HashSet<string>(StringComparer.Ordinal);
-            var baseline = Evaluate(Clone(start), [], all);
+            var current = Evaluate(Clone(start), [], all);
+            var baseline = current;
             var names = o.Joints.Select(j => first.Find(j) is var b and >= 0 ? first.Short[b] : throw new ArgumentException($"no bone {j}")).ToList();
             if (names.Count == 0)
                 names = baseline.Report.Faults.Where(f => f.Level == "fail" && f.Kind != "check" && baseline.Report.Joints.ContainsKey(f.Joint)).Select(f => f.Joint).Distinct().ToList();
@@ -252,8 +262,7 @@ public static class RigTune
                 if (o.Mirror && Twin(name) != name && first.Find(Twin(name)) >= 0) all.Add(Twin(name));
             }
             result.Joints = [.. all];
-            var current = Evaluate(Clone(start), [], all);
-            baseline = current;
+            Read(current, all);
             foreach (var name in all)
                 if (current.Numbers.TryGetValue(name, out var n)) result.Before[name] = n;
             // A tuned joint whose zone holds painted vertices: those keep their weights whatever is tried.
@@ -410,17 +419,27 @@ public static class RigTune
                         State? best = null;
                         TuneTry? bestTry = null;
                         var (bestKey, moves) = ("", false);
-                        foreach (var (value, change, key, commands, moved) in Candidates(knob, name, current))
+                        // Each starts from where things now are, so a few are made side by side; judged in their order.
+                        var from = current;
+                        var tried = Candidates(knob, name, from).Where(c => set.GetValueOrDefault(c.Key) != c.Value).Chunk(Beside).SelectMany(few =>
                         {
-                            if (set.GetValueOrDefault(key) == value) continue;
-                            if (watch.Elapsed.TotalSeconds > o.Seconds) { result.Cut = true; break; }
-                            var recipe = Clone(current.Recipe);
-                            change(recipe);
-                            State state;
+                            if (result.Cut |= watch.Elapsed.TotalSeconds > o.Seconds) return [];
+                            return few.AsParallel().AsOrdered().WithDegreeOfParallelism(Beside).Select(c =>
+                            {
+                                var recipe = Clone(from.Recipe);
+                                c.Change(recipe);
+                                State? state = null;
+                                var wrong = "";
+                                try { state = Evaluate(recipe, [.. from.Commands.Where(x => x.Key != c.Key), .. c.Commands.Select(x => (c.Key, x))], all); }
+                                catch (Exception e) when (e is InvalidDataException or ArgumentException) { wrong = e.Message; }
+                                return (c.Value, c.Key, c.Moves, State: state, Wrong: wrong);
+                            }).ToArray();
+                        });
+                        foreach (var (value, key, moved, state, wrong) in tried)
+                        {
                             var attempt = new TuneTry { Joint = name, Knob = knob, Value = value };
                             result.Tries.Add(attempt);
-                            try { state = Evaluate(recipe, [.. current.Commands.Where(c => c.Key != key), .. commands.Select(c => (key, c))], all); }
-                            catch (Exception e) when (e is InvalidDataException or ArgumentException) { attempt.Verdict = "could not be rigged: " + e.Message; continue; }
+                            if (state == null) { attempt.Verdict = "could not be rigged: " + wrong; continue; }
                             attempt.Numbers = state.Numbers.GetValueOrDefault(name) ?? new TuneNumbers();
                             var cost = Target(state, name);
                             var had = Target(best ?? current, name);

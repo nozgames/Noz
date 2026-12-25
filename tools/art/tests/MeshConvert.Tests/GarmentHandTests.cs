@@ -259,7 +259,7 @@ public class GarmentHandTests(TunicFixture made) : GarmentHandCases(made), IClas
     [Fact]
     public void AdoptingIsExactAndNothingOfTheFitActsAgain()
     {
-        foreach (var held in new[] { true, false })
+        TestPaths.Beside([true, false], held =>
         {
             var (item, body, folder) = Item(held ? "adopt_held" : "adopt_loose", held);
             Move(item, RimVertex(item), new Vector3(0, 0.003f, 0.002f));
@@ -321,7 +321,7 @@ public class GarmentHandTests(TunicFixture made) : GarmentHandCases(made), IClas
             var check = JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "check.json")))!;
             Assert.Contains("taken as it stands", check.ToJsonString());
             Assert.Contains("\"open\"", check.ToJsonString());
-        }
+        });
     }
 
     [Fact]
@@ -432,8 +432,9 @@ public class GarmentHandRefusedTests(TunicFixture made) : GarmentHandCases(made)
             ("gradient", i => Gradient(i, 40, "cloth_khaki"), "1 faces' colour"),
             ("rimweights", i => Paint(i, RimVertex(i), "w Spine1 1"), "weighted again"),
         };
-        foreach (var (name, edit, expect) in cases)
+        TestPaths.Beside(cases, one =>
         {
+            var (name, edit, expect) = one;
             var dir = Path.Combine(folder, name);
             Copy(made, dir);
             var copy = Path.Combine(dir, "held.mesh");
@@ -445,16 +446,18 @@ public class GarmentHandRefusedTests(TunicFixture made) : GarmentHandCases(made)
             // Dropped on purpose: the item the tool makes, as it was before the edit, byte for byte.
             Assert.True(Program.Main(["garment", copy, "--hand", "discard", "--check", "0"]) is 0, name);
             Assert.Equal(File.ReadAllText(original), File.ReadAllText(copy));
-        }
+        });
     }
 }
 
 public class GarmentHandCarriedTests(TunicFixture made) : GarmentHandCases(made), IClassFixture<TunicFixture>
 {
     [Fact]
-    public void WhatABuildCanCarryIsCarried()
+    public void WhatABuildCanCarryIsCarried() => TestPaths.Beside<Action>([Opened, Plain], half => half());
+
+    private void Opened()
     {
-        var (item, _, folder) = Item("carry", true);
+        var (item, _, _) = Item("carry", true);
         var map = OpenMap.Parse(GarmentRecipe.Read(GarmentFiles.RecipePathFor(item)).WrittenOpened);
         // A source vertex moved and another painted: taken into the recipe by their source numbers, the item rebuilt with them.
         var file = RigFile.Read(item);
@@ -471,7 +474,11 @@ public class GarmentHandCarriedTests(TunicFixture made) : GarmentHandCases(made)
         var of = newMap.ItemOf(RigFile.Read(GarmentFiles.SourcePathFor(item)).Vertices.Count);
         Assert.True((after.Vertices[of[map.Kept[moved]]] - at).Length() < 1e-4f);
         Assert.Equal([("Spine1", 0.5f), ("Spine2", 0.5f)], after.Weights()[of[map.Kept[painted]]]);
-        // A gradient and the sharp edges of an item without an opening are carried (its own text is the base).
+    }
+
+    // A gradient and the sharp edges of an item without an opening are carried (its own text is the base).
+    private void Plain()
+    {
         var (folder2, body2) = Folder("plain");
         var source = Path.Combine(folder2, "plain_static.mesh");
         File.WriteAllText(source, Tube(1.5f, true));
@@ -485,6 +492,5 @@ public class GarmentHandCarriedTests(TunicFixture made) : GarmentHandCases(made)
         Assert.Equal(3, Program.Main(["garment", "colours", plain, source]));
         Assert.Equal(0, Program.Main(["garment", "colours", plain, source, "--hand", "discard"]));
         Assert.DoesNotContain("cloth_khaki", File.ReadAllText(plain));
-        _ = folder;
     }
 }
