@@ -74,6 +74,7 @@ public sealed class Model
     public readonly List<MeshDiagnostic> Diagnostics = [];
     public readonly string[] Found;                     // what a draft names and does not lie beside it: the game's own
 
+    private readonly Game _game;
     private readonly MeshImportOptions _options;
     private readonly MeshPalette? _palette;
     private readonly ImportedMesh? _still;
@@ -93,6 +94,7 @@ public sealed class Model
     public bool Rigged => _rest != null;
     public SkinnedMesh Skeleton => _rest ?? throw new ArtException($"`{Name}` has no bones");       // at rest, without its clips
     public IEnumerable<string> Clips => Source.Clips.Select(c => c.Name);
+    public IEnumerable<string> Played => Source.Clips.Where(c => Plays.Has(_game, Name, Source, c)).Select(c => c.Name);     // without those only others play (Plays)
     public IEnumerable<string> Props => Source.PropBindings.Select(p => p.Name);
 
     // What its size, faces and colours are told of: itself without what it holds, or the whole when it
@@ -107,7 +109,7 @@ public sealed class Model
     // drafts: a mesh file's text as it is meant to be, null: as the file is; for what it holds and stands on.
     public Model(Game game, string file, string? text = null, Func<string, string>? at = null, string? parent = null, Func<string, string?>? drafts = null)
     {
-        File = file;
+        (File, _game) = (file, game);
         _at = at;
         Name = Path.GetFileNameWithoutExtension(file);
         var mesh = text == null ? MeshFile.Load(file) : MeshFile.Parse(text, file);

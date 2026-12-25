@@ -54,12 +54,12 @@ public sealed class Breaks
     private readonly Rings _rings;
     private readonly Dictionary<string, Take> _takes = new(StringComparer.OrdinalIgnoreCase);
 
-    // only: these of its clips; none: all of them. poses: these as well. take: where a clip comes from, if not from it.
+    // only: these of its clips; none: all it plays. poses: these as well. take: where a clip comes from, if not from it.
     public Breaks(Model model, string[] only, IReadOnlyList<MeshBacks.Sight> sights, IEnumerable<Played>? poses = null, Func<string, Take>? take = null)
     {
         Model = model;
         (Skin, _rings) = (new Skin(model.Skeleton), Rings.Of(model));
-        foreach (var clip in only.Length > 0 ? only : [.. model.Clips])
+        foreach (var clip in only.Length > 0 ? only : [.. model.Played])
             try { _takes[clip] = take?.Invoke(clip) ?? model.Take(clip); }
             catch (ArtException e) { Failed.Add(e.Message); }
         Clips = _takes.Count;

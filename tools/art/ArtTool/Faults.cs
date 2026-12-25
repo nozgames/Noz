@@ -104,7 +104,7 @@ public static class Faults
     // Moments spread over its clips: as many clips as there are poses, each at a moment of its own.
     public static List<(string Clip, float Frame)> Poses(Model model, int count)
     {
-        var clips = model.Clips.ToArray();
+        var clips = model.Played.ToArray();
         if (count <= 0 || clips.Length == 0) return [];
         var poses = new List<(string, float)>();
         for (var i = 0; i < count; i++)

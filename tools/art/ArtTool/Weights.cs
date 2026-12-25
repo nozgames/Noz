@@ -57,7 +57,8 @@ public static class Weights
         if (!old.Corners.SequenceEqual(now.Corners)) { text.Append("the shape changed as well: `rig` shows it in poses\n"); return null; }
         var (most, at, failed) = (0f, default(Played), 0);
         Take? shown = null;
-        var clips = before.Clips.ToArray();
+        var clips = before.Played.ToArray();
+        text.Append(Plays.Left(before));
         foreach (var clip in clips)
         {
             Take take;

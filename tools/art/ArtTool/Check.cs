@@ -47,6 +47,7 @@ public static class Check
         var several = names.Length > 1;
         var (text, good, still) = (new StringBuilder(), new List<string>(), false);
         var (missed, broken) = (0, 0);
+        var left = new StringBuilder();
         var pictured = new List<(Model Model, Finding Finding, string Label)>();
         var all = args.Flag("all");
         var cameras = Cameras.Of(studio.Game, args);
@@ -59,6 +60,7 @@ public static class Check
             {
                 model = State.Of(studio, studio.Model(name, args.From, args), args);
                 poses = PosesOf(model, args, several);
+                if (poses.Count > 0 && !args.Has("clip")) left.Append(Plays.Note(studio.Game, model));
                 found = Faults.Find(model, poses, Cameras.For(model, cameras));
             }
             catch (ArtException e) when (several) { text.Append($"{name}: NOT LOOKED AT: {e.Message}\n"); missed++; continue; }
@@ -97,6 +99,7 @@ public static class Check
             if (aside > 0 && !several) text.Append($"no fault by itself: {string.Join("; ", found.Where(f => !f.Fault).GroupBy(f => f.Note.Length > 0 ? $"{f.What}, {f.Note}" : f.What).Select(g => (g.Count() > 1 ? $"{g.Count()} x " : "") + g.Key))} (all=true)\n");
         }
         if (good.Count > 0) text.Append($"nothing broken{(still ? " (at rest: poses=8 looks at them in their clips too)" : "")}: {Look.Few([.. good], 60)}\n");
+        Plays.Once(text, left);
         var answer = new Answer { Text = text.ToString().TrimEnd(), Failed = missed == names.Length, Code = missed > 0 ? 2 : broken > 0 ? 1 : 0 };
         if (args.Flag("picture") && pictured.Count > 0) studio.Sheet(answer, Rows(pictured, args), (several ? "several" : pictured[0].Model.Name) + "_check", args);
         return answer;

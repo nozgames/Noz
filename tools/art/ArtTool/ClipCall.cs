@@ -67,10 +67,12 @@ public static class ClipCall
         if (args.Flag("source")) throw new ArtException("source: one clip at a time");
         var owner = from.Length > 0 ? studio.Model(from, args.From) : model;
         var its = owner.Source.Clips.Where(c => owner.Source.Parent == null || c.Own || from.Length > 0).ToArray();
+        // Onto this mesh only what it plays.
+        var others = which == "*" && from.Length > 0 && model.Source.Parent != null ? its.Where(c => !Plays.Has(studio.Game, model.Name, c.Name)).Select(c => c.Name).ToArray() : [];
         // A layer and an additive clip are offsets on another one.
         string? Why(MeshClipRef clip) => clip.Base != null ? "lies over its parent's" : owner.Take(clip.Name).File.Additive != null ? "is additive" : null;
         var left = which == "*" ? its.Select(c => (c.Name, Why: Why(c))).Where(c => c.Why != null).ToArray() : [];
-        var names = which == "*" ? [.. its.Select(c => c.Name).Except(left.Select(l => l.Name))] : which.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var names = which == "*" ? [.. its.Select(c => c.Name).Except(left.Select(l => l.Name)).Except(others)] : which.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         if (names.Length == 0) throw new ArtException($"`{owner.Name}` has no clips of its own");
         var text = new StringBuilder();
         if (from.Length == 0 && !args.Has("do") && !args.Has("undo")) foreach (var name in names) text.Append(Round(studio, model, name, args));
@@ -95,6 +97,7 @@ public static class ClipCall
             if (args.Flag("save")) foreach (var draft in drafts) text.Append(Save(studio, draft));
             else if (drafts.Length > 0) text.Append($"{drafts.Length} drafts, not in their files yet: save {model.Name}; to see some: look {model.Name} clip={string.Join(',', names.Take(3))}\n");
         }
+        if (others.Length > 0) text.Append(Plays.Left(model, others));
         foreach (var (name, why) in left) text.Append($"{owner.Name}:{name} {why}: left as it is\n");
         return new Answer { Text = text.ToString().TrimEnd() };
     }

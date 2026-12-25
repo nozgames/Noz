@@ -31,12 +31,15 @@ public static partial class ClipFaults
         foreach (var alone in new[] { "with", "without", "poses", "clip", "camera" })
             if (args.Has(alone)) throw new ArtException($"{alone}= is for a mesh; a clip is checked by itself as `zebra:run`");
         var clips = new List<(string Mesh, string Clip)>();
+        var left = new StringBuilder();
         foreach (var name in names)
         {
             var (mesh, clip) = Parse(name) ?? throw new ArtException($"`{name}` is no clip as `zebra:run`; meshes and clips are checked in calls of their own");
             if (!clip.Contains('*') || Filmed.Means(clip)) { clips.Add((mesh, clip)); continue; }
             var model = studio.Model(mesh, args.From, args);
             var fit = model.Clips.Where(c => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(clip, c)).ToArray();
+            left.Append(Plays.Note(studio.Game, model, clip));
+            if (fit.Length > 0 && (fit = [.. fit.Intersect(model.Played)]).Length == 0) throw new ArtException($"only others play what fits `{name}`: {left}".TrimEnd());
             clips.AddRange(fit.Length > 0 ? fit.Select(c => (mesh, c)) : throw new ArtException($"`{model.Name}` has no clip `{clip}`; it has {(model.Clips.Any() ? Look.Few([.. model.Clips], 60) : "none")}"));
         }
         clips = [.. clips.Distinct()];
@@ -69,6 +72,7 @@ public static partial class ClipFaults
             if (unseen.Length > 0 && motions.Count > 0) text.Append($"not known{(several ? $" of {group.Key}" : "")}: whether a limb goes through another, {unseen}\n");
         }
         foreach (var alike in good.GroupBy(g => g.Why)) text.Append($"nothing broken, {alike.Key}: {Look.Few([.. alike.Select(g => g.Name)], 60)}\n");
+        Plays.Once(text, left);
         var answer = new Answer { Text = text.ToString().TrimEnd(), Failed = missed == clips.Count, Code = missed > 0 ? 2 : broken ? 1 : 0 };
         if (args.Flag("picture") && pictured.Count > 0)
         {

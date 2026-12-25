@@ -21,7 +21,7 @@ public static class Rig
         "Where a rigged mesh breaks in the poses its clips really play: every clip is measured, the worst poses are looked at. Pinched joints, skin wrung about a bone, faces stretched or squashed too far, and faces that stretch or turn unlike those round them. The largest on the screen first, at most ten lines, each with clip, frame, joint, place, the same place on the approved ones (what they do as well is no fault), what is wrong in the weights there, and the step of `edit` to try. With a sheet: the furthest poses, then each place whole and close, in colours (yellow at the limit, red at twice it) and as it is. `since=HEAD` tells only what your own change broke; `view=weights bone=LeftArm` shows one bone's weights as colours. The numbers don't see everything: look at the furthest poses too.",
         [
             new("mesh", ParamKind.Text, "the rigged mesh, by name or file; name@revision as git has it", Main: true, Needed: true),
-            new("clip", ParamKind.List, "only in these of its clips (default: all of them), named as in `look`: also a file, or a take of the running game, moment:chase"),
+            new("clip", ParamKind.List, "only in these of its clips (default: all it plays, art.cfg [plays]), named as in `look`: also a file, or a take of the running game, moment:chase"),
             new("since", ParamKind.Text, "only what a git revision (HEAD) didn't have yet, or `file`: what your draft broke; both in today's clips"),
             new("beside", ParamKind.List, "the approved ones to hold it against, by name or kind (default: its kind's in art.cfg [approved])"),
             Cameras.Param,
@@ -56,8 +56,9 @@ public static class Rig
         var text = new StringBuilder();
         if (breaks.Looked == 0)
         {
-            text.Append($"{model.Name}: NOT LOOKED AT: {(breaks.Failed.Count > 0 ? "none of its clips could be played" : "it has no clips, so nobody knows its poses (parent=, or clips in its file)")}\n");
+            text.Append($"{model.Name}: NOT LOOKED AT: {(breaks.Failed.Count > 0 ? "none of its clips could be played" : model.Clips.Any() ? "it plays none of its clips" : "it has no clips, so nobody knows its poses (parent=, or clips in its file)")}\n");
             Missed(text, breaks);
+            if (!args.Has("clip")) text.Append(Plays.Note(studio.Game, model));
             return new Answer { Text = text.ToString().TrimEnd(), Failed = true };
         }
 
@@ -69,7 +70,7 @@ public static class Rig
             var older = studio.At(model.File, since);
             if (!older.Rigged) throw new ArtException($"{model.Name} had no bones at {since}, so there is nothing to hold it against: leave since= away");
             // In the same poses, so that nothing is new only because nobody looked; both in today's clips: what a clip's change does is for `compare`.
-            var clips = args.List("clip") is { Length: > 0 } only ? only : [.. model.Clips];
+            var clips = args.List("clip") is { Length: > 0 } only ? only : [.. model.Played];
             var old = new Breaks(older, clips, Cameras.For(older, Cameras.Of(studio.Game, args)), found.Select(f => f.In), c => model.Listed(c) is { } listed ? older.Take(model.Read(listed)) : Clips.Find(studio, older, c, args.From, out _, args));
             Missed(text, old, $" at {since}");
             var count = found.Count;
@@ -104,6 +105,7 @@ public static class Rig
             + (alike > 0 ? $"{(told.Count == 0 ? " but" : ";")} {alike} more that {string.Join(", ", beside.Select(b => b.Name))} have too{(beside.Count > 1 ? " (half of them or more)" : "")}, no fault of the rig" : told.Count > 0 && beside.Count > 0 && !args.Has("since") ? $" and worse there than {string.Join(", ", beside.Select(b => b.Name))}" : "")
             + $"; {where}{(small > 0 ? $"; {small} specks and even stretches left out (all=true)" : "")}\n");
         Missed(text, breaks);
+        if (!args.Has("clip")) text.Append(Plays.Note(studio.Game, model));
         var blame = new Blame(model.Name, model.Source);
         var (torn, uneven) = blame.Facts();
         if (torn.Length > 0) text.Append($"broken: {blame.Vertices(torn)} lie on others and have not the same weights: the surface tears there\n");
@@ -161,7 +163,7 @@ public static class Rig
     private static Breaks Of(Studio studio, Model model, string[] clips, Args args)
     {
         var known = Known.GetOrCreateValue(model);
-        var key = string.Join("|", args.List(Cameras.Param.Name)) + "||" + string.Join("|", clips.Select(c => model.Listed(c) != null ? c : Clips.Find(studio, model, c, args.From, out _, args).Reference.Path is var path ? $"{path} {File.GetLastWriteTimeUtc(path).Ticks}" : "")) + "||" + string.Join("|", studio.Game.Art.GetKeys("camera").Select(k => studio.Game.Art.GetString("camera", k, "")));
+        var key = string.Join("|", args.List(Cameras.Param.Name)) + "||" + (clips.Length > 0 ? "" : string.Join("|", model.Played)) + "||" + string.Join("|", clips.Select(c => model.Listed(c) != null ? c : Clips.Find(studio, model, c, args.From, out _, args).Reference.Path is var path ? $"{path} {File.GetLastWriteTimeUtc(path).Ticks}" : "")) + "||" + string.Join("|", studio.Game.Art.GetKeys("camera").Select(k => studio.Game.Art.GetString("camera", k, "")));
         return known.TryGetValue(key, out var its) ? its : known[key] = new Breaks(model, clips, Cameras.For(model, Cameras.Of(studio.Game, args)), null, c => Clips.Find(studio, model, c, args.From, out _, args));
     }
 

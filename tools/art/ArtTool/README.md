@@ -80,6 +80,10 @@ characters = zebra, lion
 runs = zebra:run, lion:run@1a2b3c4, horse:trot*         clips as well, for `clips` and `check zebra:run`: a clip, one as it was at the
                             commit it was accepted in, all of a name
 
+[plays]                     which meshes play a clip, where several share their parent's: calls that go over all clips of a mesh
+wave_slow = zebra           leave out what only others play, and say so. A clip without a line is everybody's; one a mesh's own file
+hop_* = zebra, lion*        lists it always plays; asked for by its name, any is looked at. A name nothing has any more is told
+
 [motion]                    what `check` allows a clip: of every mesh, or `[motion zebra]`, `[motion zebra:run*]`, the last that fits
 slide = 3                   how far a standing foot may slide, cm
 sink = 2.5                  how far it may go into the ground
@@ -174,6 +178,7 @@ none of this is named in the answer.
   a place is on a picture and what hides it.
 - `Cameras.cs` where the game sees its things from, and the state a mesh is in (`without`, `with`).
 - `Faults.cs` what is broken in a mesh, `Approved.cs` what is unlike the approved ones.
+- `Plays.cs` which mesh plays which clip (`[plays]` above).
 - `ClipFaults.cs` what is broken in a clip (feet, seam, pops, shakes (`ClipFaults.Shake.cs`), limbs wrung thin (`ClipFaults.Thin.cs`), jerks, joints bent backward) and the numbers it is held to the approved ones by;
   `ClipThrough.cs` a limb in another, by MeshConvert's scan; `ClipVerdict.cs` which clips are its kind, and the answer of `check zebra:run`.
 - `Rig.cs` the call `rig`: where a rig breaks in motion, beside the approved ones. `Strain.cs` what a pose does to each triangle, against rest
