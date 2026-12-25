@@ -25,6 +25,10 @@
 //            and calf are swung to reach it, the knee in the plane it was in. A body lying
 //            down has its feet only kept out of the ground.
 //
+//    roll    a thigh or an upper arm the source has rolled off the plane its knee or elbow bends in
+//            (a limb recorded or posed by where its bones point alone) is rolled into it, as far as
+//            hip and shoulder carry it; no joint moves (LimbRoll; Roll = source leaves it).
+//
 //    lying   a body lies on the ground whatever its thickness: with the character's skin at hand,
 //            the trunk (hips, spine, head, thighs) never goes under the ground, and while the
 //            source is down (hips and chest both under a third of the hips' standing height)
@@ -34,6 +38,7 @@
 //
 
 using System.Numerics;
+using MeshConvert.Joints;
 using MeshConvert.Rig;
 using NoZ;
 
@@ -112,6 +117,7 @@ public sealed class ClipRuleOptions
     public List<string> Aim = [];           // bones swung though the table keeps them
     public string Feet = "ik";              // ik | fk
     public string FeetPin = "ball";         // where a solved foot is put sideways: ball | ankle | none
+    public string Roll = "hinge";           // hinge | source: thigh and upper arm rolled with their knee's and elbow's plane, or as the source has them
     public bool Loop;                       // the clip is a cycle: a stance across its seam is one stance (a clip that ends as it starts is taken as one anyway)
     public List<SkinPoint>? Skin;           // the character's soles and trunk (ClipRule.Skin), for the ground under them
 }
@@ -139,6 +145,7 @@ public sealed class ClipRun
     public Vector3[] SourceRest = [];
     public float[] RestSwingDegrees = [];   // per bone: how far A turns it
     public bool[] Solved = [];              // per bone: a thigh or calf solved onto its foot
+    public List<RolledLimb> Rolled = [];    // the limbs whose roll was off their hinge's plane in the source
     public float FootReachMiss;             // the farthest a foot's place was out of the leg's reach (m)
 }
 
@@ -175,6 +182,14 @@ public static class ClipRule
     }
 
     public static ClipRun Run(List<RigBone> bones, SourceClip clip, ClipRuleOptions o)
+    {
+        if (o.Roll is not ("hinge" or "source")) throw new ArgumentException($"--roll {o.Roll}: hinge or source");
+        var run = Follow(bones, clip, o);
+        if (o.Roll == "hinge") run.Rolled = LimbRoll.Mend(BodyRig.Find(bones), run.Frames, o.Loop);
+        return run;
+    }
+
+    private static ClipRun Follow(List<RigBone> bones, SourceClip clip, ClipRuleOptions o)
     {
         if (o.Align is not ("build" or "all" or "none")) throw new ArgumentException($"--align {o.Align}: build, all or none");
         if (o.Feet is not ("ik" or "fk")) throw new ArgumentException($"--feet {o.Feet}: ik or fk");

@@ -16,6 +16,7 @@
 //
 
 using System.Numerics;
+using MeshConvert.AutoRig;
 using MeshConvert.Hands;
 using MeshConvert.Rig;
 
@@ -50,11 +51,13 @@ public sealed class BodyRig
     public static BodyRig Find(IReadOnlyList<RigBone> bones)
     {
         var rig = new BodyRig { Bones = bones, Short = [.. bones.Select(b => HandRig.Short(b.Name))] };
+        var canonical = bones.Select(b => ClipNames.Canonical(b.Name)).ToArray();
         int F(params string[] names)
         {
             foreach (var n in names)
             {
                 var k = Array.FindIndex(rig.Short, s => string.Equals(s, n, StringComparison.OrdinalIgnoreCase));
+                if (k < 0) k = Array.IndexOf(canonical, ClipNames.Key(n));      // another rig's own names (upperarm_l)
                 if (k >= 0) return k;
             }
             return -1;

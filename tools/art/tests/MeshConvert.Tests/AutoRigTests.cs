@@ -9,6 +9,7 @@
 
 using System.Numerics;
 using MeshConvert.AutoRig;
+using MeshConvert.Joints;
 using MeshConvert.Rig;
 using Xunit;
 
@@ -300,6 +301,46 @@ public class AutoRigTests(BipedFixture biped) : IClassFixture<BipedFixture>
             Assert.Equal(ClipNames.Canonical(a), ClipNames.Canonical(b));
         Assert.True(ClipNames.Keeps("spine1"));
         Assert.False(ClipNames.Keeps("leftarm"));
+    }
+
+    [Fact]
+    public void AThighTheSourceRolledOffItsKneeIsRolledBackAndNoJointMoves()
+    {
+        var bones = biped.Rig.Bones;
+        var rig = BodyRig.Find(bones);
+        var (thigh, shin) = (rig.Left.Thigh, rig.Left.Shin);
+        // Ten frames of a knee that bends 60 degrees, about an axis 40 degrees off the one the thigh has for it.
+        Pose[][] Frames() => [.. Enumerable.Range(0, 11).Select(f =>
+        {
+            var frame = bones.Select(b => Pose.Of(b.RestLocal)).ToArray();
+            var along = Vector3.Normalize(bones[shin].Model.Translation - bones[thigh].Model.Translation);
+            var hinge = Vector3.Transform(Vector3.Normalize(Vector3.Cross(along, rig.Left.KneeBack)), Quaternion.CreateFromAxisAngle(along, 40f * MathF.PI / 180f));
+            var bent = Quaternion.CreateFromAxisAngle(hinge, 60f * MathF.PI / 180f * MathF.Sin(MathF.PI * f / 10f));
+            frame[shin] = frame[shin] with { R = Quaternion.Normalize(Quaternion.Inverse(rig.RestTurn[thigh]) * bent * rig.RestTurn[shin]) };
+            return frame;
+        })];
+        var (was, now) = (Frames(), Frames());
+        var rolled = Assert.Single(LimbRoll.Mend(rig, now, loop: false));
+        Assert.Equal("leg_l", rolled.Name);
+        Assert.InRange(rolled.Before, 30f, 40f);
+        Assert.InRange(rolled.After, 0f, 1.5f);
+        var last = 0f;
+        for (var f = 0; f < was.Length; f++)
+        {
+            var (a, b) = (ClipRule.Worlds(bones, was[f]), ClipRule.Worlds(bones, now[f]));
+            for (var j = 0; j < bones.Count; j++)
+            {
+                Assert.True(Vector3.Distance(a[j].Translation, b[j].Translation) < 0.0005f, $"frame {f}: {bones[j].Name} moved");
+                if (j != thigh) Assert.True(MeshConvert.Body.BodyMath.Angle(BodyRig.Turn(a[j]), BodyRig.Turn(b[j])) < 0.2f, $"frame {f}: {bones[j].Name} turned");
+            }
+            // It comes and goes evenly.
+            var by = MeshConvert.Body.BodyMath.Angle(BodyRig.Turn(a[thigh]), BodyRig.Turn(b[thigh]));
+            if (f == 5) Assert.InRange(by, 30f, 42f);
+            if (f > 0) Assert.InRange(by - last, -12f, 12f);
+            last = by;
+        }
+        // Good legs are left alone.
+        Assert.Empty(LimbRoll.Mend(rig, now, loop: false));
     }
 
     [Theory]

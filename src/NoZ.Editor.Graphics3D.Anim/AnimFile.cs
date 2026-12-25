@@ -37,6 +37,8 @@
 //  `edits { bone <name> { r ...; t ... } }`, last in the file, are the additive edits a person
 //  made on top of the keys above (AnimEdits: the format, the offset maths and the curves).
 //  WithEdits rewrites only that section of a file's text: every other byte stays as it is.
+//  `posed <name> { bone ... }` after them is what the art tool's step `pose` laid into them, as it
+//  laid it: nothing plays it.
 //
 //  Parse throws a KdlException (file(line,col)) when the text isn't a clip; keys out of order or
 //  given twice are diagnostics (sorted, the later kept). Write is the canonical form (tools/art/MeshConvert
@@ -78,8 +80,13 @@ public sealed class AnimFile
     public bool? Loop;                          // null: the file doesn't say (not looping)
     public bool Travels;                        // he goes over the ground in the clip as in the game: what stands, stands still
     public AnimDirection? Direction;            // null: the file doesn't say (forward)
+    public const string PosedNode = "posed";
+
     public AnimEdits Edits = AnimEdits.Empty;
     public int EditsLine;                       // the `edits` node's line (0: none)
+    // Which of the edits a tool laid, by the name of what it laid them from (`posed <name> { bone .. }`): it knows
+    // its own keys by them when it lays them again, and those a user has changed since. Nothing plays them.
+    public List<(string Name, AnimEdits Keys)> Posed = [];
     // A layer's clip (Layered: a variant's own clip over its parent's): the parent clip's own
     // edits, part of the base under Edits (AnimSampler.Base); never read from or written to a file.
     public AnimEdits BaseEdits = AnimEdits.Empty;
@@ -169,6 +176,10 @@ public sealed class AnimFile
                         anim.EditsLine = node.Line;
                         anim.Edits = AnimEdits.Read(node, file, anim.Diagnostics);
                     }
+                    break;
+                case PosedNode:
+                    if (node.ArgCount == 1) anim.Posed.Add((node.GetString(0), AnimEdits.Read(node, file, anim.Diagnostics)));
+                    else anim.Warn(node, "`posed` without a name is ignored");
                     break;
                 default:
                     anim.Warn(node, $"unknown node `{node.Name}` is ignored (expected anim, markers, bone or edits)");
@@ -425,6 +436,7 @@ public sealed class AnimFile
                 b.AddChild(new KdlNode("s", Number(key.Frame), Number(key.Value.X)));
         }
         if (!Edits.IsEmpty) document.Add(Edits.Node());
+        foreach (var (name, keys) in Posed) document.Add(keys.Fill(new KdlNode(PosedNode, KdlValue.FromString(name)) { Children = [] }));
         return KdlWriter.Write(document);
     }
 

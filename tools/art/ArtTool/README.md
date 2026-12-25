@@ -161,7 +161,9 @@ none of this is named in the answer.
 - `Motion.cs` a clip on a mesh, posed by the engine and measured (feet, speeds); `Stance.cs` its numbers and what is different in words;
   `Clips.cs` which clip a name means, and one of another skeleton put onto this one (MeshConvert's `ClipRule.cs`).
 - `ClipCall.cs` the call `clip`: its drafts, its answer, a new clip listed in its mesh. `ClipWork.cs` the clip as every joint's pose at every frame, and the
-  steps that change it, by the engine's own mirror, layers and blends; `ClipFeet.cs` puts its feet where they belong, `ClipJoints.cs` smooths and untwists joints. The user's edits stay keys: what is written under them is whatever base gives
+  steps that change it, by the engine's own mirror, layers and blends; `ClipFeet.cs` puts its feet where they belong, `ClipJoints.cs` smooths and untwists joints and rolls a thigh with its knee.
+  `ClipLively.cs` mends what is dull (`follow`, `settle`, `windup`..). `ClipPoses.cs` lays poses said in words as keys on the user's own layer and keeps what it laid
+  beside them (`posed` in the `.anim`), so that it knows its own from the user's; `PoseText.cs` reads the words, `PoseBody.cs` puts a body into them. The user's edits stay keys: what is written under them is whatever base gives
   the pose wanted. A draft keeps its steps, and they are done again when the file was written meanwhile.
 - `Search.cs` the call `clips`: words and measures, and the sheet. `Library.cs` the clips there are, this PC's and the game's own.
   `Facts.cs` what a clip is, measured from its skeleton alone; kept in `.noz/art/facts.json` until its file changes.

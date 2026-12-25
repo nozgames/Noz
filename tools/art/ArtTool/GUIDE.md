@@ -262,6 +262,36 @@ writes it and lists a new one in the mesh, `undo=1` takes a call back.
   the answer says which had to go
 - *newly broken* is what `check` finds in it and not in the one before. *nothing broken* is not *it looks good*: see the sheet, above all the moments called `closing` and `joined`
 
+**Poses in words.** `pose` sets a few joints at a few moments; everything it does not name goes on as the clip has it. Copy the one that is nearest:
+
+    clip zebra:wave from=idle do="pose at 0.4s | hand_r to Head -0.3 0.1 0.15, palm ahead, fingers up | head lean right 5 | at 0.6s | hand_r to Head -0.45 0.05 0.15 | at 0.8s | hand_r to Head -0.3 0.1 0.15 | at 1.2s off"        a gesture over an idle
+    clip zebra:guard from=idle do="pose at 0.5s | hand_r to chest -0.1 -0.2 0.25, palm left, fingers ahead | hand_l on staff | chest lean ahead 8 | at 1.5s hold | at 2s off"        a hold, both hands on what the right one has
+    clip zebra:throw do="pose at lock over 0.15s | chest turn right 20, lean back 10 | hand_r by 0 0.05 -0.1 | at release off"        one moment mended
+    clip zebra:sulk from=rest do="pose at 0.4s | hands on Hips out, fingers down ahead | hips by 0.05 -0.03 0, lean left 4 | head tip down 15 | at 2s hold"        a clip of its own
+
+- `|` is a new line; a longer one goes into a file: `do="pose zebra/wave.pose"`. `at` takes seconds, a frame or a marker; `hold` is the moment
+  before again; `off` goes back to the clip. A part says only what changes, the rest of it stays as the moment before had it. `hand_r off`: that one alone
+- three numbers are metres to his left, up, ahead: his right hand is at a minus. `to Head`, `to chest`, to any joint, socket, the other hand, `to ground`;
+  `by`: from where the clip has it; `on Hips out`: the palm on the body's surface that way; `on staff 0.2 up`: on what is held, and it stays on it
+- `palm`, `fingers`, `elbow`, `knee` and a direction: left right up down ahead back, out and in for what there are two of, two of them, or `down 40 ahead`.
+  `open`, `fist 0.8`, `grip`, `point`, `thumb`. `hands`, `feet`, `arms`: both, the first number outward
+- `hips`, `chest`, `head` or a joint's name: `turn left 15`, `lean ahead 5`, `tip up 10`, on top of the clip; `head = turn left 15` from rest. `arm_l points down 40 ahead`; `shoulders up 8`
+- it comes in over 0.2 s (`over 0.3s` first, or after one moment), the joints one after the other; `follow 0` first: all at once
+- it lays keys the user sees and moves in the editor's timeline, on top of the clip. Run again its own give way, what the user changed stays and is
+  named (`anew` at the end: lay it all again). `pose second: at ..` keeps two apart, `pose off` takes it away
+- *short of its place*: bring the chest or the place nearer. How big he is: `look zebra`, its height, and `hand_r by` before `to` when you don't know the distances
+
+**Dull though nothing is broken.** Typed poses, everything arriving at once, stopping dead. In this order, two or three of them and not all; look after each:
+
+    clip zebra:cheer do="follow; settle arm_r; uneven; breathe"
+    clip zebra:kick do="windup leg_r contact; sharpen contact"
+
+`follow` joints arrive one after the other; `windup [chain] [moment]` back before it goes; `settle [chain] [moment]` past its mark and back; `sharpen` and
+`soften <moment>` quicker or slower round it (`length=free`: the whole may change); `push` the poses further out, `by=0.8` held back; `uneven` one arm later
+than the other; `breathe [12..40]` where he stands still. Chains: hips, spine, neck, arm_l, arm_r, leg_l, leg_r, none is the whole body. Each takes one
+`by=`, and is made to be right without. Feet that stand and two hands on one thing stay. `hinge` rolls thighs and upper arms so that knees and
+elbows bend the way they are made to, no joint moves: `clip zebra:* do=hinge` for all of them.
+
 ## Reading a motion sheet
 
 The pictures are the moments that matter, named by the clip's own frames. The dots over the first and the last are the way of hands, feet,

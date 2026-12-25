@@ -313,9 +313,11 @@ public sealed class AnimEdits
         return result.Count == 0 ? Empty : new AnimEdits([.. result]);
     }
 
-    public KdlNode Node()
+    public KdlNode Node() => Fill(new KdlNode(NodeName) { Children = [] });
+
+    // The same under another node, as a clip's `posed` keeps them.
+    public KdlNode Fill(KdlNode node)
     {
-        var node = new KdlNode(NodeName) { Children = [] };
         foreach (var bone in _bones)
         {
             var b = new KdlNode("bone", KdlValue.FromString(bone.Name)) { Children = [] };

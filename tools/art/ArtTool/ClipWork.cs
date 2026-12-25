@@ -25,8 +25,10 @@ public sealed partial class ClipWork
 {
     public const string About =
         "cut 12..40 (frames, seconds as 0.4s, or markers: cut contact..end); loop [over=0.2s] [end=keep] (finds the best end, spreads what is left over the last part), loop on or off (the flag alone); "
-        + "length 0.6s, speed 1.5, or marker by marker: length contact=0.2s end=0.7s; marker release=1.6s (off: away); mirror; plant (feet that stand stay where they are, none in the ground); smooth [LeftArm,LeftForeArm] [12..30] [passes=4] (keys that tremble; without a bone where it is worst); untwist arm_l [12..30] (a limb's roll shared by its joints); fps 30; in_place, travel [1.4] (m/s); "
+        + "length 0.6s, speed 1.5, or marker by marker: length contact=0.2s end=0.7s; marker release=1.6s (off: away); mirror; plant (feet that stand stay where they are, none in the ground); smooth [LeftArm,LeftForeArm] [12..30] [passes=4] (keys that tremble; without a bone where it is worst); untwist arm_l [12..30] (a limb's roll shared by its joints); hinge [arm_l] [12..30] (thigh and upper arm rolled so that knee and elbow bend the way they are made to; no joint moves); fps 30; in_place, travel [1.4] (m/s); "
         + "layer <clip> from=Spine1 (that joint and all it carries from the other clip; graded: from=Spine:0.3,Spine1:0.6,Spine2); join <clip> [over=0.15s]; "
+        + "pose at 0.3s | hand_r to Head 0.25 0.1 0.1, palm ahead | at 0.9s hold | at 1.2s off, or pose wave.pose (the same in a file): keys on top of the clip where he is to do something else (see the guide, Poses in words); pose off takes them away; "
+        + "against dull motion, by= is how much: follow [arm_r] by=2 (joints arrive one after the other), windup [arm_r] [contact] by=0.15 (back before it goes), settle [arm_r] [contact] by=0.15 (past its mark and back), sharpen contact by=0.4 or soften, [length=free] (quicker round a moment), push [arm_r] by=1.2 (poses further out; 0.8 held back), uneven [left] by=2 (arms no longer alike), breathe [20..60] by=1; chains are hips, spine, neck, arm_l, arm_r, leg_l, leg_r; "
         + "split plant=0..14 push=14..30 (last: each a clip of its own)";
 
     public float Fps { get; private set; }
@@ -56,6 +58,7 @@ public sealed partial class ClipWork
     public ClipWork(Studio studio, Model model, Take take, string from, bool bake = false)
     {
         var anim = take.File;
+        _laid = anim.Posed.GroupBy(p => p.Name).ToDictionary(g => g.Key, g => g.First().Keys);
         if (anim.Additive != null) throw new ArtException("an additive clip has offsets and no poses: it is changed in the editor");
         (_studio, _model, _mesh, _from) = (studio, model, take.Mesh, from);
         _rig = RigImporter.BuildRig(model.Source, []);
@@ -70,32 +73,47 @@ public sealed partial class ClipWork
         _played = Frames(anim, end, frame => end == 0 ? 0f : frame * anim.EndFrame / end);
         if (!bake || _edits.IsEmpty) return;
         (_edits, _keys) = (AnimEdits.Empty, null);
+        _laid.Clear();
     }
 
-    // The edits of the clip this one takes the place of, laid over it at their frames.
-    public void Put(AnimEdits edits)
+    // The edits of the clip this one takes the place of, laid over it at their frames; what a pose laid there gives
+    // way to the poses of this one.
+    public void Put(AnimFile old)
     {
+        var edits = old.Posed.Count > 0 ? PutChanged(old) : old.Edits;
         if (edits.IsEmpty) return;
-        (_edits, _keys) = (AnimEdits.Empty, null);
+        _keys = null;
+        var count = 0;
+        var under = _played.Select((_, f) => Under(f)).ToArray();
         foreach (var bone in edits.Bones)
         {
             if (_rig.FindJoint(bone.Name) is not (>= 0 and var joint)) continue;
-            _edits = _edits.WithBone(Kept(bone, frame => frame <= End ? frame : null));
-            if (_edits.Find(bone.Name) is not { } put) continue;
+            var put = Kept(bone, frame => frame <= End ? frame : null);
+            if (put.IsEmpty) continue;
+            if (_edits.Find(bone.Name) != null)
+            {
+                // A pose lies on it already: they go between its keys.
+                foreach (var channel in Both)
+                    foreach (var key in put.Keys(channel).Where(k => !_edits.HasKey(bone.Name, channel, (int)k.Frame))) { _edits = _edits.WithKey(bone.Name, channel, (int)key.Frame, key.Value); count++; }
+                Play(under, [joint]);
+                continue;
+            }
+            _edits = _edits.WithBone(put);
+            count += put.Rotation.Length + put.Translation.Length;
             for (var f = 0; f <= End; f++)
             {
                 var (rotation, translation) = put.Offset(f, Period);
                 (_played[f] = (JointPose[])_played[f].Clone())[joint] = AnimSampler.Apply(_played[f][joint], rotation, translation);
             }
         }
-        Said.Add($"{_edits.KeyCount} of {edits.KeyCount} keys edited by hand on the clip it takes the place of stay on top, at their frames: look whether they still fit");
+        Said.Add($"{count} of {edits.KeyCount} keys edited by hand on the clip it takes the place of stay on top, at their frames: look whether they still fit");
     }
 
     private ClipWork(ClipWork of)
     {
         (_studio, _model, _mesh, _rig, _from, _hips, _height, Fps) = (of._studio, of._model, of._mesh, of._rig, of._from, of._hips, of._height, of.Fps);
         (_played, _edits, _keys, _markers, _loop, _speed, _direction, _back) = (of._played, of._edits, of._keys, [.. of._markers], of._loop, of._speed, of._direction, of._back);
-        Turned = of.Turned;
+        (Turned, _laid) = (of.Turned, new Dictionary<string, AnimEdits>(of._laid));
     }
 
     // The time of the clip it was made from that a time of it was.
@@ -129,6 +147,7 @@ public sealed partial class ClipWork
         }
         string One(string what) => plain.Count == 1 ? plain[0] : throw new ArtException($"`{step}`: {what}");
         List<(string, ClipWork)>? parts = null;
+        if (words[0].Equals("pose", StringComparison.OrdinalIgnoreCase)) { Pose(step); return null; }
         switch (words[0].ToLowerInvariant())
         {
             case "cut":
@@ -150,7 +169,8 @@ public sealed partial class ClipWork
                 break;
             case "loop" when plain is ["on"]:
                 plain.Clear();
-                (_loop, _edits) = (true, Round(_edits, End));
+                _loop = true;
+                Edited(e => Round(e, End));
                 Said.Add("goes round, as it is");
                 break;
             case "loop":
@@ -208,11 +228,20 @@ public sealed partial class ClipWork
                 plain.Clear();
                 break;
             }
+            case "hinge":
+            {
+                var range = plain.Find(w => w.Contains("..", StringComparison.Ordinal));
+                plain.Remove(range!);
+                Hinge(plain, range);
+                plain.Clear();
+                break;
+            }
             case "fps":
                 if (!Text.Number(One("fps 30"), out var rate) || rate is < 5f or > 240f) throw new ArtException($"`{step}`: frames a second, 5 to 240");
                 plain.Clear();
                 Rate(rate);
                 break;
+            case "follow" or "settle" or "windup" or "sharpen" or "soften" or "push" or "uneven" or "breathe": Liven(step, words[0].ToLowerInvariant(), plain, Take); break;
             case "in_place": InPlace(); break;
             case "travel":
             {
@@ -353,8 +382,32 @@ public sealed partial class ClipWork
         if (!partners.Where((p, j) => p != j).Any()) throw new ArtException($"`{_model.Name}` has no bones named Left... and Right..., so nothing to mirror by");
         var under = _played.Select((_, f) => Under(f)).ToArray();
         var (clip, bases) = (Mirrored(_played), Mirrored(under));
+        // What a pose laid as the same keys on the other side, so that it still knows them.
+        foreach (var (name, laid) in _laid.ToArray())
+            _laid[name] = Swapped(laid, Mirrored([.. under.Select((pose, f) =>
+            {
+                var with = (JointPose[])pose.Clone();
+                foreach (var bone in laid.Bones)
+                    if (_rig.FindJoint(bone.Name) is >= 0 and var j && bone.Offset(f, Period) is var (turn, way)) with[j] = AnimSampler.Apply(with[j], turn, way);
+                return with;
+            })]), bases, partners);
+        (_edits, _played, _keys, Turned) = (Swapped(_edits, clip, bases, partners), clip, null, !Turned);
+        var swapped = 0;
+        _markers = [.. _markers.Select(m =>
+        {
+            var name = Other(m.Name);
+            if (name != m.Name) swapped++;
+            return m with { Name = name };
+        })];
+        _direction = _direction switch { AnimDirection.Left => AnimDirection.Right, AnimDirection.Right => AnimDirection.Left, var same => same };
+        Said.Add("left and right changed over" + (swapped > 0 ? ", in the markers' names too" : ""));
+    }
+
+    // Keys for the other side: clip and bases are mirrored already, with them and without.
+    private AnimEdits Swapped(AnimEdits of, JointPose[][] clip, JointPose[][] bases, int[] partners)
+    {
         var edits = AnimEdits.Empty;
-        foreach (var bone in _edits.Bones)
+        foreach (var bone in of.Bones)
         {
             if (_rig.FindJoint(bone.Name) is not (>= 0 and var joint)) continue;
             var p = partners[joint];
@@ -370,16 +423,7 @@ public sealed partial class ClipWork
             }
             edits = edits.WithBone(new AnimEditBone(_rig.BoneNames[p], Keys(bone.Rotation, true), Keys(bone.Translation, false)));
         }
-        (_edits, _played, _keys, Turned) = (edits, clip, null, !Turned);
-        var swapped = 0;
-        _markers = [.. _markers.Select(m =>
-        {
-            var name = Other(m.Name);
-            if (name != m.Name) swapped++;
-            return m with { Name = name };
-        })];
-        _direction = _direction switch { AnimDirection.Left => AnimDirection.Right, AnimDirection.Right => AnimDirection.Left, var same => same };
-        Said.Add("left and right changed over" + (swapped > 0 ? ", in the markers' names too" : ""));
+        return edits;
     }
 
     private JointPose[][] Mirrored(JointPose[][] frames)
@@ -526,7 +570,7 @@ public sealed partial class ClipWork
             if (far > 0.08f * _height && Better(places, end, far) is { } better) Said.Add(better);
         }
         else Said.Add("its end is its start");
-        if (_loop != true) _edits = Round(_edits, End);
+        if (_loop != true) Edited(e => Round(e, End));
         _loop = true;
         if (carried != Vector3.Zero) Said.Add(FormattableString.Invariant($"it goes {carried.Length():0.00} m a round (in_place makes it stand)"));
 
@@ -572,11 +616,8 @@ public sealed partial class ClipWork
             frames[f] = (JointPose[])_played[f - round * end].Clone();
             if (gone != Vector3.Zero) Shift(frames[f], gone * round);
         }
-        foreach (var bone in _edits.Bones.ToArray())
-        {
-            AnimKey[] Keys(AnimKey[] keys) => [.. Enumerable.Range(0, rounds).SelectMany(r => keys.Where(k => k.Frame < end || r == rounds - 1).Select(k => k with { Frame = k.Frame + r * end }))];
-            _edits = _edits.WithBone(new AnimEditBone(bone.Name, Keys(bone.Rotation), Keys(bone.Translation)));
-        }
+        AnimKey[] Keys(AnimKey[] keys) => [.. Enumerable.Range(0, rounds).SelectMany(r => keys.Where(k => k.Frame < end || r == rounds - 1).Select(k => k with { Frame = k.Frame + r * end }))];
+        Edited(edits => new AnimEdits([.. edits.Bones.Select(b => new AnimEditBone(b.Name, Keys(b.Rotation), Keys(b.Translation)))]));
         (_played, _keys) = (frames, null);
         _markers = [.. Enumerable.Range(0, rounds).SelectMany(r => markers.Select(m => m with { Frame = m.Frame + r * end }))];
         _back = time => back(time >= length * rounds ? length : time % length);
@@ -659,7 +700,7 @@ public sealed partial class ClipWork
             if (_rig.FindJoint(bone.Name) is >= 0 and var joint && weights[joint] >= 1f)
             {
                 gone += bone.Rotation.Length + bone.Translation.Length;
-                _edits = _edits.WithBone(new AnimEditBone(bone.Name, [], []));
+                Edited(e => e.WithBone(new AnimEditBone(bone.Name, [], [])));
             }
         for (var f = 0; f <= End; f++) PoseLayers3D.BlendMasked(_played[f] = (JointPose[])_played[f].Clone(), over[f], weights);
         _keys = null;
@@ -745,7 +786,7 @@ public sealed partial class ClipWork
     // The edits at other frames, null: that one goes.
     private void Move(Func<int, int?> to)
     {
-        foreach (var bone in _edits.Bones.ToArray()) _edits = _edits.WithBone(Kept(bone, to));
+        Edited(edits => new AnimEdits([.. edits.Bones.Select(b => Kept(b, to)).Where(b => !b.IsEmpty)]));
     }
 
     private static AnimEditBone Kept(AnimEditBone bone, Func<int, int?> to)
@@ -769,7 +810,12 @@ public sealed partial class ClipWork
         return pose;
     }
 
-    private static float Between(Quaternion a, Quaternion b) => 2f * MathF.Acos(MathF.Min(MathF.Abs(Quaternion.Dot(a, b)), 1f)) * (180f / MathF.PI);
+    // By the sine: near nothing the cosine has lost a twentieth of a degree to rounding.
+    private static float Between(Quaternion a, Quaternion b)
+    {
+        var off = Quaternion.Conjugate(a) * b;
+        return 2f * MathF.Atan2(new Vector3(off.X, off.Y, off.Z).Length(), MathF.Abs(off.W)) * (180f / MathF.PI);
+    }
     private string Short(int joint) => _rig.BoneNames[joint][(_rig.BoneNames[joint].LastIndexOf(':') + 1)..];
     private static Vector3 Rounded(Vector3 v, int decimals) => new(MathF.Round(v.X, decimals) + 0f, MathF.Round(v.Y, decimals) + 0f, MathF.Round(v.Z, decimals) + 0f);
 
@@ -778,7 +824,7 @@ public sealed partial class ClipWork
     // The .anim's text.
     public string Write(string name)
     {
-        var anim = new AnimFile { Fps = MathF.Round(Fps, 4), End = End, RootSpeed = MathF.Round(_speed, 4), Loop = _loop, Direction = _direction, Markers = _markers, Edits = _edits, Bones = _keys ?? Keys(name) };
+        var anim = new AnimFile { Fps = MathF.Round(Fps, 4), End = End, RootSpeed = MathF.Round(_speed, 4), Loop = _loop, Direction = _direction, Markers = _markers, Edits = _edits, Bones = _keys ?? Keys(name), Posed = [.. _laid.OrderBy(l => l.Key, StringComparer.Ordinal).Select(l => (l.Key, l.Value))] };
         return anim.Write();
     }
 

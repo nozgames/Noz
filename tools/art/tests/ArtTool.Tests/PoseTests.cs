@@ -1,0 +1,250 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  clip's step `pose`: that a hand is where the words put it and stays there, that it is few keys on the
+//  layer a user edits, that what the user changed stays when the words are run again, and that the other
+//  steps take a pose along. On the doll of boxes, 1.7 m high, arms of half a metre that hang.
+//
+
+using System.Numerics;
+using NoZ;
+using NoZ.Art;
+using NoZ.Editor.Graphics3D;
+using Xunit;
+
+namespace ArtTool.Tests;
+
+public sealed class PoseTests : IDisposable
+{
+    private const string Up = "pose at 0.4s | hand_r to Head -0.25 -0.1 0.2 | at 0.7s hold | at 0.9s off";
+    private readonly TestGame _game = new();
+
+    public PoseTests()
+    {
+        // A staff of 1.2 m through the right hand, along the way he looks.
+        var staff = TestGame.Box(0.03f).Replace("-0.5 ", "-0.015 ", StringComparison.Ordinal).Replace(" 0.5 ", " 0.015 ", StringComparison.Ordinal).Replace(" 0.5\n", " 0.6\n", StringComparison.Ordinal).Replace(" -0.5\n", " -0.6\n", StringComparison.Ordinal);
+        _game.Write("assets/staff.mesh", staff);
+        _game.Write("assets/doll.mesh", MotionTests.Figure("    clip sway \"doll/sway.anim\"\n    clip swing \"doll/swing.anim\"\n")
+            .Replace("clips {", "props {\n    prop staff \"staff.mesh\" bone=RightHand\n}\nclips {", StringComparison.Ordinal));
+        _game.Write("assets/doll/sway.anim", MotionTests.Clip("fps=30 end=30 loop=#true", ("Spine", "r 0 0 0 0; r 15 12 10 0; r 30 0 0 0"), ("LeftArm", "r 0 0 0 0; r 15 20 0 0; r 30 0 0 0")));
+        // The right hand goes from his chest forward and back, what it holds upright.
+        _game.Write("assets/doll/swing.anim", MotionTests.Clip("fps=30 end=40", ("RightArm", "r 0 -20 0 0; r 20 -45 0 0; r 40 -20 0 0"), ("RightForeArm", "r 0 -70 50 0; r 20 -60 60 0; r 40 -70 50 0"), ("Spine", "r 0 0 0 0; r 20 5 20 0; r 40 0 0 0")));
+    }
+
+    public void Dispose() => _game.Dispose();
+
+    private string Clip(string clip, string steps, params string[] more)
+    {
+        var answer = _game.Call("clip", [clip, "do=" + steps, "picture=false", .. more]);
+        Assert.False(answer.Failed, answer.Text);
+        return answer.Text;
+    }
+
+    private string Fails(string steps)
+    {
+        var answer = _game.Call("clip", "doll:sway", "do=" + steps, "picture=false");
+        Assert.True(answer.Failed, answer.Text);
+        return answer.Text;
+    }
+
+    private Take Take(string clip, string at = "") => _game.Studio.Model("doll" + at, _game.Root).Take(clip);
+
+    // Every joint's frame in model space.
+    private static Matrix4x4[] At(Take take, float frame)
+    {
+        var pose = new JointPose[take.Mesh.JointCount];
+        take.Sample(frame / take.Fps, pose, new JointPose[pose.Length]);
+        var (world, skin) = (new Matrix4x4[pose.Length], new Matrix4x4[pose.Length]);
+        take.Mesh.ComputeSkin(pose, world, skin);
+        return world;
+    }
+
+    private static Vector3 Of(Take take, float frame, string joint) => At(take, frame)[Array.IndexOf(take.Mesh.JointNames.ToArray(), joint)].Translation;
+    private static void Near(Vector3 a, Vector3 b, float within = 0.012f) => Assert.True(Vector3.Distance(a, b) < within, $"{a} and {b}: {Vector3.Distance(a, b) * 100f:0.0} cm");
+
+    [Fact]
+    public void A_figure_that_wears_items_has_clips_of_its_own()
+    {
+        _game.Write("assets/hat.mesh", "version 1\nparent \"doll.mesh\"\npalette paint\nvertices {\n    v -0.1 1.7 0 { w Head 1 }\n    v 0.1 1.7 0 { w Head 1 }\n    v 0 1.8 0 { w Head 1 }\n}\nfaces {\n    f 0 1 2 gradient=red\n}\n");
+        _game.Write("assets/guard.mesh", "version 1\nparent \"doll.mesh\"\npalette paint\nclips {\n    clip sway \"doll/sway.anim\"\n}\nitems {\n    item \"hat.mesh\"\n}\n");
+        var answer = _game.Call("clip", "guard:salute", "from=sway", "do=" + Up, "save=true", "picture=false");
+        Assert.False(answer.Failed, answer.Text);
+        var kit = File.ReadAllText(Path.Combine(_game.Root, "assets/guard.mesh"));
+        Assert.Contains("clip salute", kit);
+        Assert.Contains("item \"hat.mesh\"", kit);
+        Assert.DoesNotContain("vertices", kit);
+        Assert.DoesNotContain("salute", File.ReadAllText(Path.Combine(_game.Root, "assets/doll.mesh")));
+        var take = _game.Studio.Model("guard", _game.Root).Take("salute");
+        Near(Of(take, 12, "Head") + new Vector3(-0.25f, -0.1f, 0.2f), Of(take, 12, "RightHand"));
+    }
+
+    [Fact]
+    public void A_hand_goes_where_it_is_told_stays_there_and_comes_back()
+    {
+        var file = Path.Combine(_game.Root, "assets/doll/sway.anim");
+        var was = Take("sway");
+        var text = Clip("doll:sway", Up);
+        var now = Take("sway");
+        Assert.Contains("RightArm", text);
+        Near(Of(now, 12, "Head") + new Vector3(-0.25f, -0.1f, 0.2f), Of(now, 12, "RightHand"));
+        // The head goes on swaying and takes the hand along: it is where it was on the head.
+        Vector3 On(int frame) { Matrix4x4.Invert(At(now, frame)[Array.IndexOf(now.Mesh.JointNames.ToArray(), "Head")], out var head); return Vector3.Transform(Of(now, frame, "RightHand"), head); }
+        for (var f = 13; f <= 21; f++) Near(On(12), On(f));
+        foreach (var f in new[] { 0, 5, 6, 27, 30 }) Near(Of(was, f, "RightHand"), Of(now, f, "RightHand"), 0.001f);
+        // What was not named moves as before.
+        for (var f = 0; f <= 30; f += 3) Near(Of(was, f, "LeftHand"), Of(now, f, "LeftHand"), 0.0005f);
+        // Few keys, at the moments, on the layer of the user; the clip under them is as it was.
+        // One joint after the other: the upper arm is there first, the hand at the moment, and out of the hold so too.
+        Assert.Equal([6f, 11f, 21f, 26f], now.File.Edits.Find("RightArm")!.Rotation.Select(k => k.Frame));
+        Assert.Equal([7f, 12f, 22f, 27f], now.File.Edits.Find("RightForeArm")!.Rotation.Select(k => k.Frame));
+        Assert.All(now.File.Edits.Bones, b => Assert.StartsWith("Right", b.Name));
+        Assert.Equal(was.File.Bones.Select(b => (b.Name, b.Rotation.Count)), now.File.Bones.Select(b => (b.Name, b.Rotation.Count)));
+        Clip("doll:sway", "pose off", "save=1");
+        Assert.DoesNotContain("posed", File.ReadAllText(file));
+        Assert.True(Take("sway").File.Edits.IsEmpty);
+    }
+
+    [Fact]
+    public void What_the_user_moved_stays_when_the_words_are_run_again()
+    {
+        var file = Path.Combine(_game.Root, "assets/doll/sway.anim");
+        Clip("doll:sway", Up, "save=1");
+        var clip = AnimFile.Load(file);
+        // As the editor writes it: one key turned, one moved to another frame.
+        File.WriteAllText(file, AnimFile.WithEdits(File.ReadAllText(file), clip.Edits.WithKey("RightForeArm", AnimChannel.Rotation, 12, new Vector3(0, 70, 0)).Retimed("RightArm", 21, 23)));
+        var text = Clip("doll:sway", Up.Replace("-0.25", "-0.3", StringComparison.Ordinal));
+        Assert.Contains("changed by hand since, and left so", text);
+        Assert.Contains("RightForeArm at 12", text);
+        Assert.Contains("RightArm at 21 (gone)", text);
+        var edits = Take("sway").File.Edits;
+        Assert.Equal(new Vector3(0, 70, 0), edits.Key("RightForeArm", AnimChannel.Rotation, 12)!.Value.Value);
+        Assert.False(edits.HasKey("RightArm", AnimChannel.Rotation, 21));
+        Assert.True(edits.HasKey("RightArm", AnimChannel.Rotation, 23));
+        // And again: it does not forget.
+        Assert.Contains("RightForeArm at 12", Clip("doll:sway", Up));
+        Assert.DoesNotContain("changed by hand", Clip("doll:sway", Up + " anew"));
+        var now = Take("sway");
+        Near(Of(now, 12, "Head") + new Vector3(-0.25f, -0.1f, 0.2f), Of(now, 12, "RightHand"));
+    }
+
+    [Fact]
+    public void Keys_the_user_had_before_the_pose_come_back_when_it_goes()
+    {
+        var file = Path.Combine(_game.Root, "assets/doll/sway.anim");
+        File.WriteAllText(file, AnimFile.WithEdits(File.ReadAllText(file), AnimEdits.Empty.WithKey("RightArm", AnimChannel.Rotation, 12, new Vector3(-30, 0, 0)).WithKey("RightArm", AnimChannel.Rotation, 0, default)));
+        var was = Take("sway").File.Edits;
+        Clip("doll:sway", Up);
+        Assert.NotEqual(new Vector3(-30, 0, 0), Take("sway").File.Edits.Key("RightArm", AnimChannel.Rotation, 12)!.Value.Value);
+        Clip("doll:sway", "pose off");
+        Assert.True(was.SameAs(Take("sway").File.Edits), string.Join("; ", Take("sway").File.Edits.Bones.SelectMany(b => b.Rotation.Select(k => $"{b.Name} {k.Frame} {k.Value}").Concat(b.Translation.Select(k => $"{b.Name} t {k.Frame} {k.Value}")))));
+    }
+
+    [Fact]
+    public void A_clip_made_again_from_another_keeps_what_was_changed_by_hand()
+    {
+        Clip("doll:hail", Up, "from=sway", "save=1");
+        var file = Path.Combine(_game.Root, "assets/doll/hail.anim");
+        var count = AnimFile.Load(file).Edits.KeyCount;
+        File.WriteAllText(file, AnimFile.WithEdits(File.ReadAllText(file), AnimFile.Load(file).Edits.WithKey("RightForeArm", AnimChannel.Rotation, 12, new Vector3(0, 70, 0))));
+        Assert.Contains("RightForeArm at 12", Clip("doll:hail", Up, "from=sway"));
+        var edits = Take("hail").File.Edits;
+        Assert.Equal(new Vector3(0, 70, 0), edits.Key("RightForeArm", AnimChannel.Rotation, 12)!.Value.Value);
+        Assert.InRange(edits.KeyCount, count - 2, count + 2);
+    }
+
+    [Fact]
+    public void The_second_hand_stays_on_what_the_first_one_moves()
+    {
+        var text = Clip("doll:swing", "pose at 0 | hand_l on staff 0.2 up");
+        var now = Take("swing");
+        Vector3 On(int frame) { Matrix4x4.Invert(At(now, frame)[Array.IndexOf(now.Mesh.JointNames.ToArray(), "RightHand")], out var hand); return Vector3.Transform(Of(now, frame, "LeftHand"), hand); }
+        var first = On(0);
+        Assert.True(first.Z is > 0.1f and < 0.3f, $"{first}: {text}");
+        Assert.True(new Vector2(first.X, first.Y).Length() < 0.12f, $"{first}");
+        for (var f = 1; f <= 40; f++) Near(first, On(f));
+        Assert.Contains("hand_l would leave its place", text);
+        Assert.True(now.File.Edits.Frames().Length < 20, string.Join(" ", now.File.Edits.Frames()));
+    }
+
+    [Fact]
+    public void The_other_steps_take_a_pose_along()
+    {
+        Clip("doll:sway", Up);
+        var one = Take("sway");
+        Clip("doll:sway", "mirror; marker top=12");
+        var other = Take("sway");
+        for (var f = 0; f <= 30; f += 3) Near(Of(one, f, "RightHand") * new Vector3(-1, 1, 1), Of(other, f, "LeftHand"), 0.004f);
+        Assert.All(other.File.Edits.Bones, b => Assert.StartsWith("Left", b.Name));
+        Assert.DoesNotContain("changed by hand", Clip("doll:sway", "pose off"));
+        Assert.True(Take("sway").File.Edits.IsEmpty);
+
+        Clip("doll:sway", "mirror; " + Up);
+        one = Take("sway");
+        Clip("doll:sway", "cut 3..30; length 2s; marker top=9");
+        other = Take("sway");
+        for (var f = 3; f <= 30; f += 3) Near(Of(one, f, "RightHand"), Of(other, f - 3, "RightHand"), 0.002f);
+        // Its keys are known still: run again they give way.
+        Assert.DoesNotContain("changed by hand", Clip("doll:sway", "pose at top | hand_r to Head -0.25 0.1 0.2"));
+        Near(Of(Take("sway"), 9, "Head") + new Vector3(-0.25f, 0.1f, 0.2f), Of(Take("sway"), 9, "RightHand"));
+    }
+
+    [Fact]
+    public void Turns_ways_and_moves_are_his_own()
+    {
+        // Turned to his left the left shoulder goes back; the feet stay where they are when the hips go down.
+        Clip("doll:sway", "pose at 0 | hips by 0 -0.1 0 | chest turn left 30, lean ahead 20 | arm_r points out | head turn right 40");
+        var (was, now) = (Take("sway", "@file"), Take("sway"));
+        for (var f = 0; f <= 30; f += 5)
+        {
+            Near(Of(was, f, "LeftFoot"), Of(now, f, "LeftFoot"));
+            Near(Of(was, f, "Hips") - new Vector3(0, 0.1f, 0), Of(now, f, "Hips"), 0.001f);
+        }
+        // A foot put elsewhere stays level, also under a leg that leans.
+        var level = At(now, 0)[Array.IndexOf(now.Mesh.JointNames.ToArray(), "LeftFoot")];
+        Clip("doll:sway", "pose off; pose at 0 | hips by 0 -0.1 0, lean left 6 | feet to ground 0.25 0 0.1");
+        var there = At(Take("sway"), 0)[Array.IndexOf(now.Mesh.JointNames.ToArray(), "LeftFoot")];
+        Near(new Vector3(0.25f, 0.05f, 0.1f), there.Translation);
+        Near(Vector3.TransformNormal(Vector3.UnitZ, level), Vector3.TransformNormal(Vector3.UnitZ, there), 0.02f);
+        Assert.True(Of(now, 0, "LeftArm").Z < Of(now, 0, "RightArm").Z - 0.1f);
+        Assert.True(Of(now, 0, "Neck").Z > Of(was, 0, "Neck").Z + 0.03f);
+        Near(Of(now, 0, "RightArm") + new Vector3(-0.25f, 0, 0), Of(now, 0, "RightForeArm"), 0.002f);
+
+        // From where the clip has it; and both at once, outward.
+        Clip("doll:sway", "pose off; pose at 0.5s | hand_l by 0 0.1 0.05");
+        Near(Of(was, 15, "LeftHand") + new Vector3(0, 0.1f, 0.05f), Of(Take("sway"), 15, "LeftHand"), 0.002f);
+        // A chest that is turned takes along what the hand moves from.
+        Clip("doll:sway", "pose off; pose at 0.5s | chest turn left 40");
+        var carried = Of(Take("sway"), 15, "LeftHand");
+        Clip("doll:sway", "pose off; pose at 0.5s | chest turn left 40 | hand_l by 0 0.1 0.05");
+        Near(carried + new Vector3(0, 0.1f, 0.05f), Of(Take("sway"), 15, "LeftHand"), 0.004f);
+        Clip("doll:sway", "pose off; pose at 0.5s | hands to chest 0.3 0 0.3, elbow out");
+        now = Take("sway");
+        Near(Of(now, 15, "Spine2") + new Vector3(0.3f, 0, 0.3f), Of(now, 15, "LeftHand"), 0.002f);
+        Near(Of(now, 15, "Spine2") + new Vector3(-0.3f, 0, 0.3f), Of(now, 15, "RightHand"), 0.002f);
+    }
+
+    [Fact]
+    public void A_clip_is_made_from_rest_as_long_as_what_is_done_in_it()
+    {
+        Clip("doll:cheer", "pose at 0.5s | arms points up 20 out | at 1s | arms points out", "from=rest", "save=1");
+        var now = Take("cheer");
+        Assert.Equal(30f, now.File.EndFrame);
+        Assert.True(Of(now, 15, "LeftHand").Y > 1.85f);
+        Near(new Vector3(0.7f, 1.45f, 0), Of(now, 30, "LeftHand"), 0.003f);
+        Near(new Vector3(0.2f, 0.95f, 0), Of(now, 0, "LeftHand"), 0.003f);
+    }
+
+    [Fact]
+    public void What_does_not_go_is_said_with_what_does()
+    {
+        Assert.Contains("ahead", Fails("pose at 0.3s | hand_r to Head 0.1 0 0, palm forwards"));
+        Assert.Contains("hand_l, hand_r", Fails("pose at 0.3s | paw to Head 0.1 0 0"));
+        Assert.Contains("three numbers", Fails("pose at 0.3s | hand_r to Head up"));
+        Assert.Contains("no `hat`", Fails("pose at 0.3s | hand_r to hat 0 0 0"));
+        Assert.Contains("the clip ends at 1s", Fails("pose at 3s | hand_r to Head 0.1 0 0"));
+        Assert.Contains("a moment comes first", Fails("pose hand_r to Head 0.1 0 0"));
+        Assert.Contains("no pose", Fails("pose off"));
+        var far = Clip("doll:sway", "pose at 0.3s | hand_r to Head 0 0.8 0");
+        Assert.True(far.Contains("cm short of its place", StringComparison.Ordinal), far);
+    }
+}

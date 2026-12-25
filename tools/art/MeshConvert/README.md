@@ -203,7 +203,9 @@ It puts a clip onto a character, one or all of another's, cuts, splits, loops, t
 plants it, and shows it; `check zebra:run` says what is broken in one. What lies here is what it does that with.
 
 A clip of any humanoid skeleton goes onto a character by the bones' names (`rigs/names.kdl` knows the
-usual ones) and by what each bone turns from its own rest, so builds may differ (`AutoRig/ClipRule.cs`). A
+usual ones) and by what each bone turns from its own rest, so builds may differ (`AutoRig/ClipRule.cs`). Recorded clips often
+have a thigh or an upper arm rolled off the plane its knee or elbow bends in; the roll is taken back as far as hip and shoulder carry it, with no
+joint moved (`Joints/LimbRoll.cs`). A
 clip written keeps the loop flag of the file it replaces; a new one gets it by measurement (`Rig/Cycles.cs`).
 
 ## Body keys

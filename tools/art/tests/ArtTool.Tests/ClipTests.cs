@@ -357,6 +357,34 @@ public sealed class ClipTests : IDisposable
     }
 
     [Fact]
+    public void A_thigh_rolls_with_the_way_its_knee_bends_and_nothing_moves()
+    {
+        // The knee bends 40 degrees aside of where the kneecap looks; straight before and after it says nothing.
+        _game.Write("assets/doll/wave.anim", MotionTests.Clip("fps=30 end=20", ("LeftLeg", "r 0 0 40 0; r 10 60 40 0; r 20 0 40 0")));
+        var times = Enumerable.Range(0, 21).Select(f => f / 30f).ToArray();
+        var before = times.Select(t => At(Doll(), "wave", t)).ToArray();
+        var answer = Clip("doll:wave", "hinge");
+        Assert.Contains("leg_l bent 34 degrees aside of its knee (frame 10), 0 now", answer.Text);
+        var take = Doll().Take("wave");
+        var thigh = Array.FindIndex(take.Mesh.JointNames, n => n == "LeftUpLeg");
+        // A point beside each joint: where it is and how it is turned. The thigh alone is rolled.
+        foreach (var (time, places) in times.Zip(before))
+        {
+            var after = At(Doll(), "wave", time);
+            after[thigh] = places[thigh];
+            Same(places, after, 0.001f);
+        }
+        foreach (var time in times)
+        {
+            var pose = new JointPose[take.Mesh.JointCount];
+            take.Sample(time, pose, new JointPose[pose.Length]);
+            Assert.Equal(40f, 2f * MathF.Atan2(pose[thigh].Rotation.Y, pose[thigh].Rotation.W) * 180f / MathF.PI, 1.5f);
+        }
+        Assert.Contains("nothing changed", Clip("doll:wave", "hinge").Text);
+        Assert.Contains("arm_l, arm_r, leg_l, leg_r", _game.Call("clip", "doll:wave", "do=hinge nose").Text);
+    }
+
+    [Fact]
     public void It_has_more_frames_a_second_and_goes_round_when_it_is_told_to()
     {
         var times = new[] { 0f, 0.2f, 0.4f, 0.8f, 1f };

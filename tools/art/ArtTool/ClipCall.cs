@@ -31,7 +31,7 @@ public static class ClipCall
         + "Steps: " + ClipWork.About + ".",
         [
             new("clip", ParamKind.Text, "`zebra:run`, the mesh and the clip's name; a new name makes a new clip, which `save` lists in the mesh; `zebra:*` all of them, `zebra:walk,run` some", Main: true, Needed: true),
-            new("from", ParamKind.Text, "the clip it is made from, any that `look` takes: run/sprint.fbx of the library, a file, `run`, `lion:run`. Default: itself. For several clips the mesh they are of: lion"),
+            new("from", ParamKind.Text, "the clip it is made from, any that `look` takes: run/sprint.fbx of the library, a file, `run`, `lion:run`; `rest`: he stands as his mesh does. Default: itself. For several clips the mesh they are of: lion"),
             new("fit", ParamKind.Text, Clips.FitAbout),
             new("source", ParamKind.Flag, "a second picture: the skeleton it was made for above, this mesh below, the same frames, and how far off its bones are"),
             new("do", ParamKind.List, "the steps in their order, one a string (or with `;` between them): \"cut 12..40\", \"loop\""),
@@ -210,7 +210,6 @@ public static class ClipCall
     public static string FileOf(Model model, string name)
     {
         if (!model.Rigged) throw new ArtException($"`{model.Name}` has no bones, so no clips");
-        if (model.Source.IsKit) throw new ArtException($"`{model.Name}` is a kit: its clips are those of {Path.GetFileNameWithoutExtension(model.Source.Parent)}");
         if (model.Listed(name) is { } listed)
         {
             var parent = Path.GetFileNameWithoutExtension(model.Source.Parent ?? "");
@@ -232,7 +231,9 @@ public static class ClipCall
         var note = "";
         if (source.Length > 0)
         {
-            take = Clips.Find(studio, model, source, from, out note, fit: fit);
+            // `rest`: as he stands at rest, as long as what a pose does in it.
+            take = source == "rest" && model.Listed(source) == null ? model.Take(new MeshClipRef { Name = source, Path = studio.Kept(source, "version 1\nanim fps=30 end=0\n") })
+                : Clips.Find(studio, model, source, from, out note, fit: fit);
             if (fit.Length > 0 && !note.Contains("another skeleton", StringComparison.Ordinal)) throw new ArtException($"fit says how another skeleton's clip is put on; `{source}` rests as `{model.Name}` does and is played as it is");
         }
         else if (fit.Length > 0) throw new ArtException("fit says how the clip of `from` is put on, and there is no `from`");
@@ -252,7 +253,7 @@ public static class ClipCall
                 return [.. parts];
             }
             catch (ArtException e) { throw new ArtException($"step {i + 1}: {e.Message}{(steps.Length > 1 ? "\nNone of the steps is done." : "")}"); }
-        if (other && file.Length > 0) work.Put(Parsed(file, name).Edits);
+        if (other && file.Length > 0) work.Put(Parsed(file, name));
         return [(name, work)];
     }
 

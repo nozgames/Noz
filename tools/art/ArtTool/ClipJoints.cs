@@ -5,11 +5,14 @@
 //
 //      smooth      keys that tremble: each frame drawn towards the two round it, the ends held
 //      untwist     a limb's roll shared by its joints instead of wringing the skin at one; no bone moves
+//      hinge       thigh and upper arm rolled so that knee and elbow bend the way they are made to; no joint moves
 //      fps         the same motion in more frames or fewer
 //
 
 using System.Numerics;
 using MeshConvert.AutoRig;
+using MeshConvert.Joints;
+using MeshConvert.Rig;
 using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
@@ -131,6 +134,32 @@ public sealed partial class ClipWork
         }
         _keys = null;
         Said.Add(FormattableString.Invariant($"the roll shared over {string.Join(", ", chain.Select(Short))}: {Short(at)} had {before:0} degrees of it, the most now is {after:0}; no bone moved"));
+    }
+
+    // ---- hinge ----
+
+    private void Hinge(List<string> which, string? range)
+    {
+        string[] limbs = ["arm_l", "arm_r", "leg_l", "leg_r"];
+        if (which.Find(w => !limbs.Contains(w)) is { } other) throw new ArtException($"hinge {other}: {string.Join(", ", limbs)}, or none of them for all four");
+        var bones = RigMath.ReadBones(Clips.BonesOf(_model));
+        var rig = BodyRig.Find(bones);
+        if (rig.Why.Length > 0) throw new ArtException($"hinge: `{_model.Name}` has {rig.Why}");
+        var (from, to) = range == null ? (0, End) : Range(range);
+        var ease = MathF.Max(Ease * Fps, 1f);
+        // The file's bones, which the played rig has in an order of its own.
+        var at = bones.Select(b => _rig.FindJoint(b.Name)).ToArray();
+        var frames = _played.Select(p => at.Select((j, b) => j >= 0 ? new Pose(p[j].Translation, p[j].Rotation, p[j].Scale) : MeshConvert.Rig.Pose.Of(bones[b].RestLocal)).ToArray()).ToArray();
+        var rolled = LimbRoll.Mend(rig, frames, _loop == true, which.Count > 0 ? which : null, f => Smooth(1f - MathF.Max(from - f, f - to) / ease));
+        if (rolled.Count == 0) { Said.Add("hinge: every knee and elbow bends the way it is made to; nothing changed"); return; }
+        for (var f = 0; f <= End; f++)
+        {
+            var pose = _played[f] = (JointPose[])_played[f].Clone();
+            for (var b = 0; b < at.Length; b++) if (at[b] >= 0) pose[at[b]].Rotation = frames[f][b].R;
+        }
+        _keys = null;
+        Said.Add("hinge, no joint moved: " + string.Join("; ", rolled.Select(l => FormattableString.Invariant($"{l.Name} bent {l.Before:0} degrees aside of its {(l.Name[0] == 'l' ? "knee" : "elbow")} (frame {l.Frame}), {l.After:0} now"))));
+        if (rolled.Where(l => l.After > 25f).Select(l => l.Name).ToArray() is { Length: > 0 } left) Said.Add($"{string.Join(" and ", left)}: more roll than the skin {(left.All(l => l[0] == 'l') ? "of a hip" : left.All(l => l[0] == 'a') ? "of a shoulder" : "of hip or shoulder")} takes, so the rest stays: bring the pose itself nearer");
     }
 
     // ---- frames a second ----
