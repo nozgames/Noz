@@ -492,6 +492,8 @@ public static class EditorAutomation
                 yield return true;
                 foreach (var code in codes.Reverse()) Input.ProcessEvent(new PlatformEvent { Type = PlatformEventType.KeyUp, KeyCode = code });
                 yield return true;
+                // Pressed in a text field it saves a few frames later (Workspace.Update).
+                for (var i = 0; _saving && i < 4; i++) yield return true;
                 _saving = false;
                 break;
             }

@@ -181,6 +181,7 @@ public static unsafe partial class ElementTree
         }
         HandlePopupAutoClose();
         HandleInputElement(0);
+        _enterText = false;
         HandlePadFocus();
 
         // Apply deferred tab navigation

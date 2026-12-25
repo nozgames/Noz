@@ -128,12 +128,12 @@ public sealed class Vfx3DDocument : MergedDocument
 
     // Text typed in the pane (as ShownText): it becomes the document's text, line endings as the
     // file has them. A burst of typing is one undo step: a pause of TypingPause seconds or more
-    // (or any other change of the text in between) starts the next.
+    // (or a save, or any other change of the text in between) starts the next.
     public bool Typed(string shown, float now)
     {
         var text = Text.Contains("\r\n") ? shown.Replace("\r\n", "\n").Replace("\n", "\r\n") : shown;
         if (text == Text) return false;
-        if (now - _typedAt >= TypingPause || _typedRevision != TextRevision) Undo.Record(this);
+        if (now - _typedAt >= TypingPause || _typedRevision != TextRevision || !IsModified) Undo.Record(this);
         _typedAt = now;
         SetText(text);
         _typedRevision = TextRevision;

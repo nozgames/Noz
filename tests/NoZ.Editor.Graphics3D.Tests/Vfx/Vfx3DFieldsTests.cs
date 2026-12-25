@@ -372,6 +372,31 @@ public class Vfx3DDocumentTests
     }
 
     [Fact]
+    public void WhatIsTypedRightAfterASaveIsNotSavedYet()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), $"vfx3d_{Guid.NewGuid():N}.vfx3d");
+        File.WriteAllText(temp, "emitter \"a\" { startSpeed 4 }\n");
+        try
+        {
+            var doc = new Vfx3DDocument { Path = temp };
+            doc.Load();
+            Assert.True(doc.Typed(doc.ShownText + "// one\n", 10f));
+            Assert.True(doc.IsModified);
+            doc.Save();
+            Assert.False(doc.IsModified);
+            Assert.True(doc.Typed(doc.ShownText + "// two\n", 10.2f));      // the same burst, but the file hasn't it
+            Assert.True(doc.IsModified);
+            doc.Save();
+            Assert.EndsWith("// one\n// two\n", File.ReadAllText(temp));
+        }
+        finally
+        {
+            Undo.Clear();
+            File.Delete(temp);
+        }
+    }
+
+    [Fact]
     public void AFileWithErrorsKeepsItsTextAndTheLastGoodPreview()
     {
         var doc = new Vfx3DDocument();

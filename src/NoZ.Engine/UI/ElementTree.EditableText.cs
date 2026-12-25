@@ -198,6 +198,8 @@ public static unsafe partial class ElementTree
         return value;
     }
 
+    internal static void EnterText() => _enterText = true;
+
     internal static void HandleEditableTextInput(ref Element e)
     {
         ref var d = ref e.Data.EditableText;
@@ -457,7 +459,8 @@ public static unsafe partial class ElementTree
         }
 
         // Enter
-        if (Input.WasButtonPressed(InputCode.KeyEnter, true, scope))
+        if (_enterText && multiLine && !commitOnEnter) _enterText = false;
+        if (_enterText || Input.WasButtonPressed(InputCode.KeyEnter, true, scope))
         {
             if (multiLine && !commitOnEnter)
             {

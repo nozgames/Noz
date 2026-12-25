@@ -26,8 +26,9 @@ public sealed class PadKeyboardTests : IDisposable
     private static bool _ready;
 
     private readonly IPlatform? _oldPlatform = Application.Platform;
-    private bool _draws;
+    private bool _draws, _lines;
     private Action? _afterBox;
+    private string? _typed;
     private string _text = "ab";
 
     public PadKeyboardTests()
@@ -69,12 +70,14 @@ public sealed class PadKeyboardTests : IDisposable
             Input.BeginFrame();
             VirtualGamepad.Set(new GamepadReport { Buttons = buttons });
             VirtualGamepad.Pump();
+            if (_typed != null) Input.ProcessEvent(PlatformEvent.TextInputEvent(_typed));
+            _typed = null;
             Input.Update();
             ElementTree.HandleInput();
             Frame.SetValue(null, (ushort)(UI.Frame + 1));
             ElementTree.Begin(new Vector2(1920, 1080));
             ElementTree.PadScreen(Screen, Box);
-            _text = UI.TextInput(Box, _text, new TextInputStyle { Font = Plain, FontSize = 20f, Width = 200f, Height = 40f });
+            _text = UI.TextInput(Box, _text, new TextInputStyle { Font = Plain, FontSize = 20f, Width = 200f, Height = 40f }, multiLine: _lines);
             _afterBox?.Invoke();
             if (_draws) UI.PadKeyboard(Style);
             ElementTree.End();
@@ -103,6 +106,34 @@ public sealed class PadKeyboardTests : IDisposable
         Run(default, 2);
         Assert.Equal("other", _text);
         UI.ClearHot();
+    }
+
+    // Ctrl+S in a field (the editor's Workspace.Update): entered as with Enter; many lines keep the focus and gain none.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WhatIsTypedIsEnteredWithoutEnter(bool lines)
+    {
+        _lines = lines;
+        UI.SetHot(Box);
+        Run(default, 2);
+        _typed = "xy";
+        Run(default, 2);
+        UI.EnterText();
+        Run(default, 2);
+        Assert.Contains("xy", _text);
+        Assert.DoesNotContain("\n", _text);
+        Assert.Equal(lines, ElementTree.IsHot(Box));
+        UI.ClearHot();
+        Run(default, 2);
+        // Asked for with no box in focus it is not kept for the next one.
+        UI.EnterText();
+        Run(default);
+        UI.SetHot(Box);
+        Run(default, 2);
+        Assert.True(ElementTree.IsHot(Box));
+        UI.ClearHot();
+        _lines = false;
     }
 
     [Fact]

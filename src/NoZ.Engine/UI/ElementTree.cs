@@ -62,6 +62,7 @@ public static unsafe partial class ElementTree
     internal static WidgetId _prevHotId;
     private static WidgetId _captureId;
     private static int _tabNavigationTarget = -1;
+    private static bool _enterText;                         // UI.EnterText: the box typed in is left as with Enter
 
     // Drawing state (self-contained, not shared with UI)
     private static RenderMesh _mesh;

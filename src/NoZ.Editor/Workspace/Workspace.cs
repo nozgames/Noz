@@ -437,6 +437,10 @@ public static partial class Workspace
 
     public static void BeginEditNextFrame(Document doc) => _editNextFrame = doc;
 
+    // Frames from Ctrl+S in a field until its editor has the text: the box gives it out in the next one, its editor takes it there.
+    private const int SaveTypedFrames = 4;
+    private static int _saveTypedIn;
+
     public static void Update()
     {
         UpdatePowerMode();
@@ -459,6 +463,15 @@ public static partial class Workspace
         {
             if (!UI.HasHot())
                 CommandManager.ProcessShortcuts();
+            else if (Input.WasButtonPressed(InputCode.KeyS) && Input.IsCtrlDown() && !Input.IsShiftDown() && !Input.IsAltDown())
+            {
+                // Typed in a field: it is entered as Enter does (a text of many lines keeps the focus: what
+                // is typed there is in the document already), and saved once its editor has taken it.
+                Input.ConsumeButton(InputCode.KeyS);
+                UI.EnterText();
+                _saveTypedIn = SaveTypedFrames;
+            }
+            if (_saveTypedIn > 0 && --_saveTypedIn == 0) Project.SaveAll();
 
             if (Touch.WasThreeFingerTapped)
                 Undo.DoRedo();

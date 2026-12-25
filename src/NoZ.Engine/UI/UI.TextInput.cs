@@ -6,6 +6,10 @@ namespace NoZ;
 
 public static partial class UI
 {
+    // What is typed in the box that has the focus is entered in the next input, as with Enter; one of many lines, where
+    // Enter is a new line, keeps the focus.
+    public static void EnterText() => ElementTree.EnterText();
+
     public static string TextInput(
         WidgetId id,
         string value,

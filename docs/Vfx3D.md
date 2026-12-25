@@ -760,7 +760,7 @@ while it is edited here is put together with the edits, setting by setting (`Vfx
   (fields, stack and preview follow); a burst of typing is one undo step with the inspector's
   edits, and undo gives back the text byte for byte. The view frames the effect beside it.
 - **Undo** (Ctrl+Z) is one step per edit, a drag is one step, and undo gives back the text byte
-  for byte. Ctrl+S saves (the file as written, line endings and BOM kept); the import follows.
+  for byte. Ctrl+S saves, in a field or the text too (the file as written, line endings and BOM kept); the import follows.
 - **Errors**: a file that doesn't read keeps its text; the inspector lists each error with its
   line and message (Ctrl+T shows them in the file), the preview plays the last version without
   errors (nothing, for a file opened broken), and fields still edit what they can read.
