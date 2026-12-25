@@ -226,6 +226,137 @@ public sealed class MomentTests : IDisposable
         Assert.DoesNotContain("foot stands", text);
     }
 
+    // A game that is told whom to film: walker goes as fast as his feet do, runner slides. Whom it was started for is in runs.txt.
+    private void Told()
+    {
+        Take("t 0 0 -0.06 0; t 30 0 -0.06 1", motion: false);
+        _game.Write("assets/runner.mesh", MotionTests.Figure(""));
+        var (film, other) = (Path.Combine(_game.Root, "film"), Path.Combine(_game.Root, "film-runner"));
+        Directory.CreateDirectory(other);
+        foreach (var file in Directory.GetFiles(film)) File.Copy(file, Path.Combine(other, Path.GetFileName(file)), true);
+        _game.Write("film-runner/chase-runner.anim", ClipFaultsTests.Walk("loop=#false travels=#true", more: ("Hips", "t 0 0 -0.06 0; t 30 0 -0.06 1.3")));
+        _game.Write("film-runner/facts.json", File.ReadAllText(Path.Combine(other, "facts.json")).Replace("people/walker", "people/runner", StringComparison.Ordinal).Replace("chase-walker", "chase-runner", StringComparison.Ordinal));
+        _game.Write("game.cmd", "@echo off\r\necho %* >> \"%~dp0runs.txt\"\r\nset from=film\r\nif exist \"%~dp0film-%~2\" set from=film-%~2\r\nxcopy /q /y \"%~dp0%from%\" \"%~4\" >nul\r\n");
+        _game.Write("art.cfg", "[moments]\nrun = game.cmd --as {mesh}\nbuild = build.cmd\n");
+    }
+
+    private string Log => File.ReadAllText(Path.Combine(_game.Root, "runs.txt"));
+
+    [WindowsFact]
+    public void A_moment_is_filmed_with_the_mesh_its_take_is_asked_for()
+    {
+        Told();
+        Assert.StartsWith("walker:moment:chase: nothing broken", _game.Call("check", "walker:moment:chase", "through=false").Text);
+        Assert.Contains("--as walker --moments", Log);
+        // The same moment of another one is another film, and each keeps its own.
+        Assert.Contains("foot slides", _game.Call("check", "runner:moment:chase", "through=false").Text);
+        Assert.Contains("--as runner --moments", Log);
+        Assert.StartsWith("WALKER:moment:chase: nothing broken", _game.Call("check", "WALKER:moment:chase", "through=false").Text);
+        var both = _game.Call("check", "walker:moment:chase,runner:moment:chase", "through=false").Text;
+        Assert.Contains("nothing broken, ", both);
+        Assert.Contains("runner:moment:chase", both);
+        Assert.True(Runs() == 2, Log);
+        // Two in one second, and an underscore on the way there: each film still lies in the game's folder.
+        Assert.All(File.ReadAllLines(Path.Combine(_game.Root, "runs.txt")), line => Assert.Contains(Path.Combine(_game.Root, ".noz"), line));
+
+        // Wherever a clip is named, also as another one moved in it.
+        Assert.False(_game.Call("rig", "runner", "clip=moment:chase", "picture=false").Failed);
+        Assert.False(_game.Call("rig", "runner", "view=weights", "bone=Hips", "clip=moment:chase", "frame=12", "picture=false").Failed);
+        Assert.Contains("foot slides", _game.Call("check", "walker:runner:moment:chase", "through=false").Text);
+        Assert.StartsWith("walker moment:chase against runner:moment:chase:", _game.Call("compare", "walker", "clip=moment:chase", "with=runner:moment:chase", "words=true").Text);
+        Assert.StartsWith("walker moment:chase against runner's:", _game.Call("compare", "walker", "clip=moment:chase", "with=runner", "words=true").Text);
+        Assert.Equal(2, Runs());
+    }
+
+    [WindowsFact]
+    public void A_moment_told_whom_to_film_is_refused_without_a_mesh()
+    {
+        Told();
+        foreach (var call in new[] { "look", "check", "compare" })
+        {
+            var answer = _game.Call(call, "moment:chase");
+            Assert.True(answer.Failed);
+            Assert.Contains(": of which mesh?", answer.Text);
+            Assert.Contains("`check zebra:moment:chase`", answer.Text);
+        }
+        Assert.Contains("of which mesh?", _game.Call("look", "moment:chase@before").Text);
+        Assert.Contains("no mesh", _game.Call("look", "nobody:moment:chase").Text);
+        Assert.Equal(0, Runs());
+
+        // And a line without {mesh} takes none.
+        _game.Write("art.cfg", "[moments]\nrun = game.cmd --as walker\n");
+        Assert.Contains("has no {mesh}", _game.Call("look", "walker:moment:chase").Text);
+        Assert.False(_game.Call("look", "moment:chase").Failed);
+        Assert.Equal(1, Runs());
+    }
+
+    [WindowsFact]
+    public void The_pictures_of_a_moment_are_of_the_mesh_named_too()
+    {
+        Told();
+        var answer = _game.Call("look", "walker:moment:pop");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Contains("walker_pop", Assert.Single(answer.Pictures));
+        answer = _game.Call("look", "walker:moment:pop,runner:moment:pop");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Contains("walker:moment:pop, 10 m:", answer.Text);
+        Assert.Contains("runner:moment:pop, 10 m:", answer.Text);
+        Assert.Contains("walker:moment:chase, 10 m:", _game.Call("look", "walker:moment:*").Text);
+        Assert.Equal(2, Runs());
+    }
+
+    // What is kept: runner's films of the build before are none of walker's.
+    [WindowsFact]
+    public void The_film_before_is_of_the_same_mesh()
+    {
+        Told();
+        Assert.False(_game.Call("check", "runner:moment:chase", "through=false").Failed);
+        File.SetLastWriteTimeUtc(_game.Write("src/pop.cs", "// anew"), DateTime.UtcNow.AddSeconds(9));
+        Assert.False(_game.Call("check", "walker:moment:chase", "through=false").Failed);
+        Assert.Contains("no earlier film of `chase` with `walker`", _game.Call("compare", "walker", "clip=moment:chase", "words=true").Text);
+        Assert.Contains("no earlier film of `pop` with `walker`", _game.Call("compare", "walker:moment:pop", "words=true").Text);
+        var answer = _game.Call("compare", "runner", "clip=moment:chase", "words=true");
+        Assert.False(answer.Failed, answer.Text);
+
+        // A film by its folder is whose it is.
+        var film = Directory.GetDirectories(Path.Combine(_game.Root, ".noz/art/moments")).First(f => File.ReadAllText(Path.Combine(f, "film.json")).Contains("\"runner\"", StringComparison.Ordinal));
+        Assert.Contains("is of `runner`, not of `walker`", _game.Call("check", $"walker:moment:chase@{film}", "through=false").Text);
+        Assert.Contains("foot slides", _game.Call("check", $"runner:moment:chase@{film}", "through=false").Text);
+    }
+
+    // The game draws whom it likes: walker's take is nobody else's.
+    [WindowsFact]
+    public void A_game_that_films_another_one_than_it_was_told_is_said_so()
+    {
+        Told();
+        _game.Write("assets/third.mesh", MotionTests.Figure(""));
+        var answer = _game.Call("check", "third:moment:chase", "through=false");
+        Assert.True(answer.Failed);
+        Assert.Contains("the game was started for `third`", answer.Text);
+        Assert.Contains("only of walker", answer.Text);
+    }
+
+    // So many of one mesh are kept: a round over others throws none of them away.
+    [WindowsFact]
+    public void Films_of_other_meshes_push_none_out()
+    {
+        Told();
+        Assert.False(_game.Call("check", "runner:moment:chase", "through=false").Failed);
+        var folder = Path.Combine(_game.Root, ".noz/art/moments");
+        var first = Assert.Single(Directory.GetDirectories(folder));
+        void Kept(string mesh, int n)
+        {
+            var to = Path.Combine(folder, $"{mesh}{n}");
+            Directory.CreateDirectory(to);
+            foreach (var file in Directory.GetFiles(first)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
+            (Reel.Read(first)! with { Folder = to, Key = $"{n}", Mesh = mesh, Filmed = DateTime.UtcNow.AddHours(-n - 1) }).Write();
+        }
+        for (var n = 0; n < 30; n++) Kept("walker", n);
+        Assert.False(_game.Call("check", "walker:moment:chase", "through=false").Failed);
+        Assert.True(Directory.Exists(first));
+        Assert.Equal(1 + 24, Directory.GetDirectories(folder).Length);
+    }
+
     [PictureFact]
     public void A_take_has_the_pictures_a_clip_has()
     {

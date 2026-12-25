@@ -60,7 +60,10 @@ group = goal
 
 [moments]                   how `moment:<name>` is filmed (docs/Vfx3D.md, "Moments"): the game has to call MomentFilm.Init
 run = bin/game.exe --level harbour --background --mute --window 1280x720        starts it; the tool adds --moments. Its log has to go
-                            to the console. {port} becomes a free port. Never what a running game of the user's uses
+                            to the console. {port} becomes a free port. Never what a running game of the user's uses.
+                            {mesh} becomes the mesh a moment is asked for, by the name of its file (`--as {mesh}`): one moment then serves
+                            them all, each with films of its own. `check zebra:moment:run`, `look zebra clip=moment:run`; its pictures and
+                            effects `look zebra:moment:run`; without a mesh it is refused. The game has to draw the Owner with that mesh
 build = build.cmd           run when a source is newer than the build: it has to build the code and to import the assets
 exe = bin/game.exe          the game itself, where `run` starts something else: its files' newest time is the build's age
 sources = src, assets       where a newer file is looked for (default: src and editor.cfg's [source])
@@ -205,7 +208,7 @@ none of this is named in the answer.
   it is, measured by the engine's `MomentPictures` like the film of a running game, and two held against each other. `EffectSheet.cs`
   its `look` and `compare`. `Style.cs` reads the guide, `EffectCheck.cs` holds an effect to it, `EffectBrief.cs` tells it with `EFFECTS.md`, what holds in every game. `GameView` in `Picture.cs` is the game's camera: a part of its picture, with the level's sun and glow.
 - `Shown.cs` what both an effect and a moment of the game are to the sheets and to `check`. `Filmed.cs` a moment, read from its film (facts.json and
-  pictures), and its takes, which are clips for every other call (`Clips.cs`: `moment:chase`); `Cinema.cs` makes the films, under `.noz/art/moments`, the last 24 kept, and reuses one as long as nothing of the game is newer.
+  pictures), and its takes, which are clips for every other call (`Clips.cs`: `moment:chase`); `Cinema.cs` makes the films, under `.noz/art/moments`, the last 24 of each mesh kept, and reuses one as long as nothing of the game is newer.
   `Outside.cs` starts the game's own programs.
 - `Place.cs` a spot in a level, with all of the light the game has there.
 - `Stage.cs` every sheet is lanes (meshes or versions) at some moments (rest, a clip's frames) from some views. `Picture.cs` takes the

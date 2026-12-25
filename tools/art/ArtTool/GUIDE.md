@@ -88,7 +88,8 @@ editor at any time: nothing of theirs is lost.
   film it, `check zebra:moment:flip`
 - does he move well in the game itself, where he turns, blends and has the game's speed: `check zebra:moment:chase`, `look zebra
   clip=moment:chase`, `compare zebra clip=moment:chase` (with the film of the build before). The game films the moment, and how he was drawn
-  in it is a clip like any other. No such moment yet: the game has to name it, `docs/Vfx3D.md`, "Takes"
+  in it is a clip like any other, also on another mesh: `clip=lion:moment:chase`. No such moment yet: the game has to name it,
+  `docs/Vfx3D.md`, "Takes". One moment for many meshes: `{mesh}` in art.cfg `[moments] run`
 - does its rig hold in motion: `rig zebra`: every clip measured, the worst poses looked at: pinched joints, wrung skin, faces that stretch too
   far or unlike those round them, a joint that isn't opposite its twin, the largest first, with what is wrong in the weights and the step to try; what the approved ones do as
   well is no fault of the rig: it is named all the same, in full with `all=true`, for then it is the clip's, and `check zebra:run` judges that. Only your own doing `since=HEAD`, only one clip `clip=run`, one bone's weights in colours `view=weights bone=LeftArm`
@@ -145,6 +146,8 @@ the moments it names itself and ends; a game someone plays is not touched. The a
   milliseconds from as far; then play it in the game and `compare moment:goal`. That one decides
 - its times and places are the game's (`Moment.Pictures`, `Views`); `seen=own` or `frame=200` choose among them. No such moment yet: the
   game has to name it, `docs/Vfx3D.md`, "Moments"
+- where art.cfg `[moments] run` has `{mesh}`, a moment is asked for with the mesh it is filmed with: `look zebra:moment:goal`, `compare
+  zebra:moment:goal`; there `check zebra:moment:goal` judges how he moves, and `look` says what is wrong with the effects
 - `check` judges the files a moment plays and how strong all of it is; what code draws it names as not known: look at that yourself
 
 ## From a drawing

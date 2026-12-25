@@ -17,12 +17,18 @@ using SixLabors.ImageSharp.Processing;
 namespace NoZ.Art;
 
 // One mesh's take in a film: a clip on its own bones. Note: what the clip lacks.
-public sealed record FilmTake(string Mesh, string File, string Note);
+public sealed record FilmTake(string Mesh, string File, string Note)
+{
+    public string Name => Mesh[(Mesh.LastIndexOf('/') + 1)..];
+    public bool Of(string mesh) => Name.Equals(mesh, StringComparison.OrdinalIgnoreCase);
+}
 
 public sealed partial class Filmed : Shown
 {
     public const string Prefix = "moment:";
     public static bool Means(string name) => name.StartsWith(Prefix, StringComparison.Ordinal);
+    // Also `zebra:moment:goal`, of the mesh it names: its take where a clip is asked for, else its film.
+    public static bool MeansAny(string name) => Means(name) || name.IndexOf(':' + Prefix, StringComparison.Ordinal) > 0;
 
     private const float Same = Step * 0.3f;
 
@@ -38,12 +44,12 @@ public sealed partial class Filmed : Shown
 
     public Filmed(Game game, Reel reel, string moment, string name, Args args)
     {
-        (Reel, Moment, Name, Stem) = (reel, moment, name, moment);
+        (Reel, Moment, Name, Stem) = (reel, moment, name, reel.Mesh.Length > 0 ? $"{reel.Mesh}_{moment}" : moment);
         var facts = Facts(reel);
         var m = facts["moments"]![moment]!;
         if (TakesOf(reel, moment) is { Length: > 0 } takes)
         {
-            var mesh = takes[0].Mesh[(takes[0].Mesh.LastIndexOf('/') + 1)..];
+            var mesh = reel.Mesh.Length > 0 ? reel.Mesh : takes[0].Name;
             var how = $"how he moved in it is a take: `check {mesh}:{Prefix}{moment}`, `look {mesh} clip={Prefix}{moment}`";
             if ((bool?)m["motion"] == true) throw new ArtException($"{name} is there for its motion, no effect of it is measured; {how}");
             Notes.Add(how);

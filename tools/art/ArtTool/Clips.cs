@@ -9,7 +9,8 @@
 //      drafts/run.anim     a file: from the folder of the call, or the game's
 //      jump.fbx  jump.glb  another tool's, of any humanoid skeleton
 //      run/sprint.fbx      of this PC's library (Library), by its place there
-//      moment:chase        a take: how he moved in a moment of the running game (Cinema), also moment:chase@before
+//      moment:chase        a take: how he moved in a moment of the running game (Cinema), also moment:chase@before;
+//                          lion:moment:chase as lion moved in it
 //
 //  A clip of a skeleton that rests the same is played as it is, as the game would. Any other goes
 //  through MeshConvert's rule for that (ClipPose).
@@ -66,7 +67,7 @@ public static class Clips
     public static Take Find(Studio studio, Model model, string clip, string from, out string note, Args? args = null, string fit = "")
     {
         note = "";
-        if (Filmed.Means(clip)) return OfMoment(studio, model, clip, args ?? new Args([], from), out note);
+        if (Filmed.MeansAny(clip)) return OfMoment(studio, model, clip, args ?? new Args([], from), out note);
         if (!model.Rigged) throw new ArtException($"`{model.Name}` has no bones, so no clip `{clip}`");
         if (model.Listed(clip) != null) return model.Take(clip);
         if (IsFile(clip)) return OfFile(studio, model, Full(studio, clip, from), from, fit, out note);
@@ -114,13 +115,14 @@ public static class Clips
 
     private static Take OfMoment(Studio studio, Model model, string clip, Args args, out string note)
     {
-        var (reel, takes) = studio.Cinema.Takes(clip, args);
-        static string Short(string mesh) => mesh[(mesh.LastIndexOf('/') + 1)..];
-        var played = takes.FirstOrDefault(t => Short(t.Mesh).Equals(model.Name, StringComparison.OrdinalIgnoreCase)) ?? takes[0];
+        var named = Cinema.Split(clip).Mesh;
+        var whose = named.Length > 0 ? studio.Model(named, args.From) : model;
+        var (reel, takes) = studio.Cinema.Takes(clip, whose.File, args);
+        var played = takes.FirstOrDefault(t => t.Of(whose.Name)) ?? (named.Length == 0 ? takes[0] : throw new ArtException($"`{clip}`: {whose.Name} is not in that film; there is a take of {string.Join(", ", takes.Select(t => t.Name))}"));
         var reference = new MeshClipRef { Name = clip, Path = played.File };
-        var brought = "";
-        var take = Short(played.Mesh).Equals(model.Name, StringComparison.OrdinalIgnoreCase) ? model.Take(reference) : Onto(studio, model, studio.Model(Short(played.Mesh), args.From), reference, out brought);
-        note = string.Join("; ", new[] { reel.Words, Short(played.Mesh).Equals(model.Name, StringComparison.OrdinalIgnoreCase) ? "" : $"it is {Short(played.Mesh)}'s motion", brought, played.Note }.Where(n => n.Length > 0));
+        var (own, brought) = (played.Of(model.Name), "");
+        var take = own ? model.Take(reference) : Onto(studio, model, studio.Model(played.Name, args.From), reference, out brought);
+        note = string.Join("; ", new[] { reel.Words, own ? "" : $"it is {played.Name}'s motion", brought, played.Note }.Where(n => n.Length > 0));
         return take;
     }
 

@@ -21,7 +21,7 @@ public static class EffectSheet
     public static Answer Look(Studio studio, string[] names, Args args)
     {
         if (args.Has(Ask.Param.Name)) throw new ArtException("`shots` is for meshes; an effect's moments are `frame`, its places `seen`");
-        if (names.All(Filmed.Means) && (args.Text("neighbour") is not { Length: > 0 } beside || Filmed.Means(beside))) Refuse(args);
+        if (names.All(Filmed.MeansAny) && (args.Text("neighbour") is not { Length: > 0 } beside || Filmed.MeansAny(beside))) Refuse(args);
         if (args.Text("neighbour") is { Length: > 0 } neighbour) names = [.. names, neighbour];
         if (names.Length > MostRows) throw new ArtException($"{names.Length} effects on one sheet are too small to see: {MostRows} at most");
         var effects = Shown.Open(studio, names, args);
@@ -62,7 +62,7 @@ public static class EffectSheet
     public static Answer Compare(Studio studio, string name, Args args)
     {
         if (args.Has(Ask.Param.Name)) throw new ArtException("`shots` is for meshes; an effect's moments are `frame`, its places `seen`");
-        var (before, now, against) = Filmed.Means(name) || Filmed.Means(args.Text("with") ?? "") ? Moments(studio, name, args) : Files(studio, name, args);
+        var (before, now, against) = Filmed.MeansAny(name) || Filmed.MeansAny(args.Text("with") ?? "") ? Moments(studio, name, args) : Files(studio, name, args);
         if (before is Effect old && now is Effect today && old.Source.ToText() == today.Source.ToText()) return new Answer { Text = $"{name}: no difference to {against}{NoZ.Art.Compare.Last(studio, today.File)}" };
         if (before is Filmed earlier && now is Filmed later && earlier.Reel.Folder == later.Reel.Folder && earlier.Moment == later.Moment) throw new ArtException($"{name}: both are the same film. with=before is the last one of another build, with=<folder> any other");
 
@@ -122,7 +122,7 @@ public static class EffectSheet
     private static (Shown Before, Shown Now, string Against) Moments(Studio studio, string name, Args args)
     {
         var with = args.Text("with") is { Length: > 0 } given ? given : Cinema.Before;
-        if (Filmed.Means(name) && !Filmed.Means(with) && !studio.Game.IsEffect(with, args.From)) with = $"{name.Split('@')[0]}@{with}";
+        if (Filmed.MeansAny(name) && !Filmed.MeansAny(with) && !studio.Game.IsEffect(with, args.From)) with = $"{name.Split('@')[0]}@{with}";
         var both = Shown.Open(studio, [with, name], args);
         if (both.Length != 2) throw new ArtException("compare takes one moment and one other");
         return (both[0], both[1], both[0] is Filmed film ? $"{with}, {film.Reel.Words}" : with);

@@ -36,7 +36,7 @@ public static class Weights
         text.Append("\nblue nothing, green a third, yellow two thirds, red all of it");
 
         var frame = clips.Length > 0 ? args.Number("frame") ?? 0f : 0f;
-        var surfaces = model.Pose(clips.FirstOrDefault(), frame);
+        var surfaces = clips.Length > 0 && Clips.Find(studio, model, clips[0], args.From, out _, args) is var take ? model.Pose(take, frame / take.Fps) : model.Pose();
         var indices = surfaces[0].Indices;
         var coloured = Rig.Coloured(surfaces, i => Rig.Between(Inks, its[indices[i]]));
         var height = Sheet.CellHeight([[1f, 1f, 1f]], Stage.HeightOf(args, 520));

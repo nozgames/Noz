@@ -657,6 +657,8 @@ new Moment("reload") { Motion = true, Play = Game.Reload, Owner = () => Game.MyA
   drawn without a skinned mesh.
 
 The art tool takes one wherever it takes a clip: `check zebra:moment:ways`, `look zebra clip=moment:ways`, `compare`, `rig`.
+A moment that is the same for many meshes need not be named for each: with `{mesh}` in `art.cfg`'s `[moments] run` the game is started with the
+mesh that is asked for, reads it from its own arguments and draws the Owner with it.
 
 ## The editor
 

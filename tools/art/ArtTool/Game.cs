@@ -98,7 +98,7 @@ public sealed class Game
     // Whether a name is an effect's: a moment of the game, or it says so, or there is one and no mesh of that name.
     public bool IsEffect(string which, string from)
     {
-        if (Filmed.Means(which)) return true;
+        if (Filmed.MeansAny(which)) return true;
         var at = which.LastIndexOf('@');
         if (at > 0) which = which[..at];
         if (which.EndsWith(Vfx3DDocument.Extension, StringComparison.OrdinalIgnoreCase)) return true;

@@ -43,7 +43,7 @@ public abstract class Shown
     // What the names of a call mean, in their order: moments of the game are filmed together, in one start of it.
     public static Shown[] Open(Studio studio, IReadOnlyList<string> names, Args args)
     {
-        var moments = names.Where(Filmed.Means).ToArray();
+        var moments = names.Where(Filmed.MeansAny).ToArray();
         var films = moments.Length > 0 ? studio.Cinema.Open(moments, args) : [];
         var size = films.Values.SelectMany(f => f).FirstOrDefault();
         return [.. names.SelectMany(n => films.TryGetValue(n, out var filmed) ? filmed.Cast<Shown>() : [studio.Effect(n, args, size)])];
