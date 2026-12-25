@@ -4,7 +4,7 @@
 //  `arms check`'s, put in the same table here.
 //
 //    pose check <mesh> [--clips a,b] [--pose rest|<clip>@<f>] [--guns a,b] [--from <folder>] [--top 40]
-//               [--all 1] [--by-clip 1] [--sheet png] [--json f] [--limits 1] [--trace <clip> [--places a,b]]
+//               [--all 1] [--by-clip 1] [--json f] [--limits 1] [--trace <clip> [--places a,b]]
 //
 
 using System.Text.Json;
@@ -20,10 +20,11 @@ namespace MeshConvert;
 public static partial class Program
 {
     private const string PoseUsage =
-        "pose check <mesh> [--clips a,b] [--pose rest|<clip>@<frame>] [--guns a,b] [--from <folder>] [--top 40] [--all 1] [--by-clip 1] [--sheet out.png] [--json file] [--limits 1] [--trace <clip> [--places ankle,left knee]]\n" +
+        "pose check <mesh> [--clips a,b] [--pose rest|<clip>@<frame>] [--guns a,b] [--from <folder>] [--top 40] [--all 1] [--by-clip 1] [--json file] [--limits 1] [--trace <clip> [--places ankle,left knee]]\n" +
         "  every joint from the neck to the toes in every clip against what a body can do (exit 2 on a FAIL): the neck, the spine, the collar, the shoulder, the elbow,\n" +
         "  the forearm, the wrist, the hip, the knee, the ankle, the toes, and pops; any rigged character or kit with its clips; the first-person arms with each gun's\n" +
-        "  clips, a table per clip from the fingertips to the elbow (hand check's and arms check's rows with these); --limits 1 prints every limit";
+        "  clips, a table per clip from the fingertips to the elbow (hand check's and arms check's rows with these); --limits 1 prints every limit.\n" +
+        "  Pictures: `art check <mesh>:<clip> picture=true`, which holds a clip to the same limits; of the first-person arms `arms shot`";
 
     private static int PoseCommand(string[] args) => args.Length == 0
         ? throw new ArgumentException(PoseUsage)
@@ -50,7 +51,6 @@ public static partial class Program
         var top = (int)Num(opts, "top", 40);
         var all = Num(opts, "all", 0) != 0;
         var byClip = Num(opts, "by-clip", 0) != 0;
-        var sheet = Take(opts, "sheet");
         var json = Take(opts, "json");
         var trace = Take(opts, "trace");
         var tracePlaces = Take(opts, "places")?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -59,7 +59,6 @@ public static partial class Program
         NoMore(opts);
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var rows = new List<HandRow>();
-        var places = new List<PosePlace>();
         var wanted = only?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         BodyRig rig;
         var clipNames = new List<string>();
@@ -87,7 +86,6 @@ public static partial class Program
                     rows.AddRange(found);
                     clipNames.Add(name);
                     Log.Info(PoseCheck.ClipTable(name, [.. found, .. fingers]).TrimEnd());
-                    if (sheet != null) places.AddRange(found.Where(r => r.Status != "PASS" && !r.Rule.StartsWith("arms ", StringComparison.Ordinal)).Select(r => new PosePlace { Row = r, Clip = clip, Rig = rig, Scene = scene }));
                 }
             }
             if (rig.Why.Length == 0) rows.InsertRange(0, PoseScan.Rest(rig, mesh));
@@ -106,7 +104,6 @@ public static partial class Program
                     rows.AddRange(found);
                     clipNames.Add(clip.Name);
                     if (byClip) Log.Info(PoseCheck.ClipTable(clip.Name, found).TrimEnd());
-                    if (sheet != null) places.AddRange(found.Where(r => r.Status != "PASS").Select(r => new PosePlace { Row = r, Clip = clip, Rig = rig, Body = body }));
                 }
                 if (pose == null) rows.InsertRange(0, PoseScan.Rest(rig, mesh));
             }
@@ -122,8 +119,6 @@ public static partial class Program
         Log.Info($"{clipNames.Count} clips or poses, {watch.Elapsed.TotalSeconds:0.0} s");
         var fails = rows.Count(r => r.Status == "FAIL");
         var looks = rows.Count(r => r.Status == "LOOK");
-        if (sheet != null && places.Count > 0)
-            foreach (var file in PoseSheet.Write(PoseSheet.Pick(places, Math.Min(top, 12)), sheet)) Log.Info($"sheet {file}");
         var result = new JsonObject { ["mesh"] = mesh, ["fail"] = fails, ["look"] = looks, ["seconds"] = Math.Round(watch.Elapsed.TotalSeconds, 1), ["faults"] = HandScan.FaultsJson(rows), ["rows"] = HandScan.Json(rows) };
         if (json != null) File.WriteAllText(json, result.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         return fails > 0 ? 2 : 0;

@@ -38,6 +38,7 @@ public sealed class BodyRig
     public IReadOnlyList<RigBone> Bones = [];
     public string[] Short = [];
     public int Pelvis = -1, Chest = -1, Neck = -1, Head = -1;
+    public int[] SpineChain = [], NeckChain = [];   // hips to chest, chest to head: those there are
     public Limb Left = new() { Side = "left" }, Right = new() { Side = "right" };
     public Vector3 Up, RightAxis, Forward;  // the body's axes at rest, world
     public Vector3 TrunkUp, TrunkForward;   // the hip's frame: the world's up at rest and its front
@@ -66,6 +67,8 @@ public sealed class BodyRig
         rig.Chest = F("Spine2", "Spine1", "Spine");
         rig.Neck = F("Neck");
         rig.Head = F("Head");
+        rig.SpineChain = [.. new[] { rig.Pelvis, F("Spine"), F("Spine1"), F("Spine2") }.Where(b => b >= 0)];
+        rig.NeckChain = [.. new[] { rig.Chest, rig.Neck, rig.Head }.Where(b => b >= 0)];
         foreach (var limb in rig.Limbs)
         {
             var s = limb.Side == "left" ? "Left" : "Right";

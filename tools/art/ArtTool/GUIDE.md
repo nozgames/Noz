@@ -67,10 +67,12 @@ editor at any time: nothing of theirs is lost.
   parts of one thing cover each other: `check cart with=horse,wheel`, and are seen together with `look cart horse together=true`
 - what a new one still lacks for the game: `check okapi` says it, where the game names what it needs (art.cfg `[needs ...]`)
 - is a clip broken: `check zebra:run`, all it plays (art.cfg `[plays]`) `check zebra:*`, a file `check zebra:drafts/run.anim`: feet that slide, sink or hang over
-  the ground, a loop that doesn't close, joints that jump or bend backward, a limb wrung to a thread or in another; then what is unlike the approved clips of its
+  the ground, a loop that doesn't close, joints that jump or are folded further than any body folds them (a knee the wrong way, a hand back on its forearm, a
+  whole turn of the head in one joint: which way, how far, the limit, when), a limb wrung to a thread or in another; then what is unlike the approved clips of its
   kind (`beside=lion:run` names others): stoop, stance, arms, chest, stride. Only what is new `since=HEAD`. `picture=true` shows the worst
   where it is seen. A hand that goes in by less than half isn't told: look for it. What it could not know stands there as *not known*: look at that yourself. Of more than 16 at once no limb is looked at
-  for being in another, unless `through=true`
+  for being in another, unless `through=true`. *Strained* is advice: past what is usual, or a limb only rolled about its own length. A creature whose joints go further has
+  its own limit, with the reason: art.cfg `[motion zebra] limits = neck.back 120 (a long neck)`; that a clip looks odd is none
 - is it lifeless: the same `check zebra:cheer` says so as *dull, as advice*, never as broken: a body quite still, joints that go from pose to
   pose and rest between or all arrive in one frame, moves equally long, both arms alike, a fastest move without a wind-up or that stops dead, a turn
   as even as a clock. Each with its frames, its number beside that of recorded people, and the step of `clip` that mends it. A robot may be

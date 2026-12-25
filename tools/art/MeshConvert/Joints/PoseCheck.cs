@@ -41,10 +41,10 @@ public static class PoseCheck
         }
     }
 
-    public static string ShowArms(string mesh, HandRow r) => $"MeshConvert pose check {Q(mesh)} --clips {r.Clip} --sheet {r.Clip}_{r.Frame}.png --top 4";
+    public static string ShowArms(string mesh, HandRow r) => $"MeshConvert arms shot {Q(mesh)} {r.Clip}_{r.Frame}.png --clip {r.Clip}@{r.Frame} --views eye";
 
     public static string ShowMesh(string mesh, HandRow r) =>
-        r.Clip == "rest" ? $"MeshConvert pose check {Q(mesh)} --pose rest" : $"MeshConvert pose check {Q(mesh)} --clips {r.Clip} --sheet {r.Clip}_{r.Frame}.png --top 4";
+        r.Clip == "rest" ? $"art look {Q(mesh)}" : $"art look {Q(mesh)} \"shots={r.Clip}:{r.Frame} front; {r.Clip}:{r.Frame} {(r.Hand.Length > 0 ? r.Hand : "right")}\"";
 
     private static string Q(string path) => path.Contains(' ') ? $"\"{path}\"" : path;
 
@@ -114,78 +114,6 @@ public static class PoseCheck
         ? new HandClip { Name = pose, Owner = rig.Path, World = [PoseKit.Make(BodyRig.Find(rig.Bones), pose)] }
         : HandCheck.Pose(rig, pose);
 
-    // The nearest allowed pose for a row's joint: the joint's bone turned back toward its rest
-    // (slerped on its parent) until the rule reads no more than its LOOK limit. Null when the row is
-    // not one joint's.
-    public static Matrix4x4[]? PutBack(BodyRig rig, HandRow r, Matrix4x4[] world, out int bone)
-    {
-        bone = JointBone(rig, r);
-        if (bone < 0) return null;
-        var bones = rig.Bones;
-        var b = bone;
-        var parent = bones[b].ParentIndex;
-        Matrix4x4 Local(Matrix4x4[] w) => parent >= 0 && Matrix4x4.Invert(w[parent], out var inv) ? w[b] * inv : w[b];
-        var now = Local(world);
-        var rest = bones[b].RestLocal;
-        Matrix4x4.Decompose(now, out _, out var qNow, out _);
-        Matrix4x4.Decompose(rest, out _, out var qRest, out _);
-        Matrix4x4[] At(float k) => With(bones, world, b, Quaternion.Slerp(qNow, qRest, k));
-        float Value(Matrix4x4[] w)
-        {
-            var hits = PoseScan.Read(rig, w).Hits.Where(h => h.Side == r.Hand && h.Hit.Rule == r.Rule && h.Hit.Finger == r.Finger).ToList();
-            return hits.Count == 0 ? 0 : hits.Max(h => h.Hit.Value - (h.Hit.Look - PoseLimits.All[r.Rule].Look) - r.Look);
-        }
-        if (Value(At(1)) > 0) return At(1);
-        float lo = 0, hi = 1;
-        for (var i = 0; i < 14; i++)
-        {
-            var mid = (lo + hi) / 2;
-            if (Value(At(mid)) > 0) lo = mid; else hi = mid;
-        }
-        return At(hi);
-    }
-
-    // A pop's way out: the joint's bone turned to halfway between its turns on the neighbouring frames.
-    public static Matrix4x4[]? Smooth(BodyRig rig, HandRow r, HandClip clip, out int bone)
-    {
-        bone = JointBone(rig, r);
-        var n = clip.World.Length;
-        var f = Math.Clamp(r.Frame, 0, n - 1);
-        if (bone < 0 || f == 0 || f == n - 1) return null;
-        var bones = rig.Bones;
-        var b = bone;
-        Quaternion Turn(Matrix4x4[] w)
-        {
-            var parent = bones[b].ParentIndex;
-            var local = parent >= 0 && Matrix4x4.Invert(w[parent], out var inv) ? w[b] * inv : w[b];
-            Matrix4x4.Decompose(local, out _, out var q, out _);
-            return q;
-        }
-        return With(bones, clip.World[f], b, Quaternion.Slerp(Turn(clip.World[f - 1]), Turn(clip.World[f + 1]), 0.5f));
-    }
-
-    // The pose with bone b's local turn set to q, what hangs below it carried along.
-    private static Matrix4x4[] With(IReadOnlyList<Rig.RigBone> bones, Matrix4x4[] world, int b, Quaternion q)
-    {
-        var parent = bones[b].ParentIndex;
-        var now = parent >= 0 && Matrix4x4.Invert(world[parent], out var inv) ? world[b] * inv : world[b];
-        Matrix4x4.Decompose(now, out var scale, out _, out var t);
-        var copy = (Matrix4x4[])world.Clone();
-        var local = Matrix4x4.CreateScale(scale) * Matrix4x4.CreateFromQuaternion(q) * Matrix4x4.CreateTranslation(t);
-        copy[b] = parent >= 0 ? local * copy[parent] : local;
-        Matrix4x4.Invert(world[b], out var inverse);
-        var move = inverse * copy[b];
-        for (var j = 0; j < copy.Length; j++)
-            if (j != b && Below(bones, j, b)) copy[j] = copy[j] * move;
-        return copy;
-    }
-
-    private static bool Below(IReadOnlyList<Rig.RigBone> bones, int j, int ancestor)
-    {
-        for (var p = bones[j].ParentIndex; p >= 0; p = bones[p].ParentIndex) if (p == ancestor) return true;
-        return false;
-    }
-
     // The bone whose turn a rule reads (the child of the joint).
     public static int JointBone(BodyRig rig, HandRow r)
     {
@@ -193,8 +121,8 @@ public static class PoseCheck
         var place = r.Rule == "pop" ? r.Finger : r.Rule.Split('.')[0];
         return place switch
         {
-            "neck" => rig.Head >= 0 ? rig.Neck >= 0 ? rig.Neck : rig.Head : -1,
-            "spine" => rig.Bones.Select((b, i) => i).FirstOrDefault(i => rig.Short[i] == "Spine", rig.Chest),
+            "neck" or "turn" => rig.Head >= 0 ? rig.Neck >= 0 ? rig.Neck : rig.Head : -1,
+            "spine" => rig.SpineChain.Length > 1 ? rig.SpineChain[1] : rig.Chest,
             "collar" => limb?.Collar ?? -1,
             "shoulder" => limb?.Upper ?? -1,
             "elbow" => limb?.Fore ?? -1,

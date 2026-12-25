@@ -30,8 +30,10 @@ public sealed partial class ClipWork
     {
         var models = Models(pose);
         var world = new Matrix4x4[pose.Length];
-        // A leg that is straight bends the way the foot points.
+        // A leg that is straight bends the way the foot points; without toes, where it was turned to from ahead.
         var ahead = Enumerable.Range(0, pose.Length).Where(j => _rig.Parents[j] == leg.Foot).Select(j => Motion.Flat(models[j].Translation - models[leg.Foot].Translation)).FirstOrDefault();
+        if (ahead.Length() <= 1e-4f && Matrix4x4.Decompose(_rig.RestModel[leg.Foot], out _, out var rest, out _))
+            ahead = Motion.Flat(Vector3.Transform(InFile(Vector3.UnitZ), Quaternion.Concatenate(Quaternion.Inverse(rest), models[leg.Foot].Rotation)));
         var pole = models[leg.Knee].Translation + (ahead.Length() > 1e-4f ? Vector3.Normalize(ahead) * (0.03f * _height) : Vector3.Zero);
         PoseLayers3D.SolveTwoBone(pose, world, models[_rig.Parents[leg.Up]].ToMatrix(), leg.Up, leg.Knee, leg.Foot, place, pole, turned, true, 1f);
     }

@@ -151,7 +151,8 @@ public sealed class ClipTests : IDisposable
     {
         Skates();
         Assert.Contains("slides 12 cm", _game.Call("check", "doll:skate", "through=false").Text);
-        Assert.Contains("nothing broken", Clip("doll:skate", "plant").Text);
+        var planted = Clip("doll:skate", "plant").Text;
+        Assert.True(planted.Contains("nothing broken", StringComparison.Ordinal), planted);
         var (was, now) = (new Motion(Doll("@file"), Doll("@file").Take("skate"), ""), new Motion(Doll(), Doll().Take("skate"), ""));
         foreach (var foot in now.Feet)
         {

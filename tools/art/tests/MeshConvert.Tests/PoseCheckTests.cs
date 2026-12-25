@@ -1,5 +1,5 @@
 //
-//  `pose check` (Joints/): each rule fails on a pose made wrong for it, the poses a body does every
+//  `pose check` (Joints/): each rule tells a pose made wrong for it, as broken where one sees that, the poses a body does every
 //  day pass (stand, crouch, run, a full swing, a throw) on every humanoid, the readings go the way
 //  the anatomy names them (a supinated forearm has its palm up), and it finds what is wrong today.
 //
@@ -25,6 +25,12 @@ public class PoseCheckTests
     {
         var hit = rows.Where(r => r.Rule == rule && r.Status == "FAIL" && (side == "" || r.Hand == side)).ToList();
         Assert.True(hit.Count > 0, $"no FAIL on {rule} {side}:\n{PoseScan.Table(rows, 30)}");
+    }
+
+    private static void IsALook(List<HandRow> rows, string rule, string side)
+    {
+        Assert.True(rows.Any(r => r.Rule == rule && r.Status == "LOOK" && r.Hand == side), $"no LOOK on {rule} {side}:\n{PoseScan.Table(rows, 30)}");
+        Assert.DoesNotContain(rows, r => r.Rule == rule && r.Status == "FAIL");
     }
 
     private static Vector3 Dir(Matrix4x4[] w, int a, int b) => Vector3.Normalize(w[b].Translation - w[a].Translation);
@@ -68,14 +74,14 @@ public class PoseCheckTests
 
     // The neck and the spine.
     [Theory]
-    [InlineData("neck.forward", 1, -75f)]
-    [InlineData("neck.back", 1, 85f)]
-    [InlineData("neck.side", 2, 60f)]
-    [InlineData("neck.turn", 0, 100f)]
-    [InlineData("spine.forward", 1, -100f)]
-    [InlineData("spine.back", 1, 45f)]
-    [InlineData("spine.side", 2, 50f)]
-    [InlineData("spine.turn", 0, 65f)]
+    [InlineData("neck.forward", 1, -95f)]
+    [InlineData("neck.back", 1, 110f)]
+    [InlineData("neck.side", 2, 80f)]
+    [InlineData("neck.turn", 0, 120f)]
+    [InlineData("spine.forward", 1, -120f)]
+    [InlineData("spine.back", 1, 65f)]
+    [InlineData("spine.side", 2, 75f)]
+    [InlineData("spine.turn", 0, 90f)]
     public void ATrunkTurnedTooFarFails(string rule, int axis, float degrees) =>
         Fails(Made((rig, w) =>
         {
@@ -85,58 +91,65 @@ public class PoseCheckTests
 
     [Fact]
     public void HeadAndChestTurnedPastWhatBothShareFails() =>
-        Fails(Made((rig, w) => { PoseKit.Turn(rig, w, rig.Chest, rig.Up, 48); PoseKit.Turn(rig, w, rig.Neck, rig.Up, 92); }), "turn.total");
+        Fails(Made((rig, w) => { PoseKit.Turn(rig, w, rig.Chest, rig.Up, 55); PoseKit.Turn(rig, w, rig.Neck, rig.Up, 85); }), "turn.total");
 
     // The shoulder girdle and the shoulder.
     [Theory]
-    [InlineData("collar.up", 50f)]
-    [InlineData("collar.down", -28f)]
-    public void ACollarShruggedOrPulledDownFails(string rule, float degrees) =>
-        Fails(Made((rig, w) =>
+    [InlineData("collar.up", 85f, "LOOK")]
+    [InlineData("collar.down", -70f, "FAIL")]
+    [InlineData("collar.fold", 118f, "FAIL")]
+    public void ACollarShruggedOrPulledDownIsTold(string rule, float degrees, string status) =>
+        Assert.Contains(Made((rig, w) =>
         {
             var l = rig.Right;
             PoseKit.Turn(rig, w, l.Collar, Vector3.Cross(Dir(w, l.Collar, l.Upper), rig.Up), degrees);
-        }), rule, "right");
+        }), r => r.Rule == rule && r.Hand == "right" && r.Status == status);
 
     [Theory]
-    [InlineData("collar.forward", 45f)]
-    [InlineData("collar.back", -45f)]
-    public void ACollarRolledFails(string rule, float degrees) =>
-        Fails(Made((rig, w) => PoseKit.Turn(rig, w, rig.Right.Collar, rig.Up, degrees)), rule, "right");
+    [InlineData("collar.forward", 95f, "FAIL")]
+    [InlineData("collar.back", -85f, "LOOK")]
+    [InlineData("collar.fold", -118f, "FAIL")]
+    public void ACollarRolledIsTold(string rule, float degrees, string status) =>
+        Assert.Contains(Made((rig, w) => PoseKit.Turn(rig, w, rig.Right.Collar, rig.Up, degrees)), r => r.Rule == rule && r.Hand == "right" && r.Status == status);
 
     [Fact]
-    public void AnArmBehindTheBodyFails() =>
-        Fails(Made((rig, w) => PoseKit.Arm(rig, w, rig.Right, PoseKit.Way(rig, rig.Right, -80, 0), PoseKit.Way(rig, rig.Right, -70, 0))), "shoulder.back", "right");
+    public void AnArmBehindTheBodyIsALook() =>
+        IsALook(Made((rig, w) => PoseKit.Arm(rig, w, rig.Right, PoseKit.Way(rig, rig.Right, -80, 0), PoseKit.Way(rig, rig.Right, -70, 0))), "shoulder.back", "right");
 
     [Fact]
     public void AnArmAcrossTheBodyFails() =>
-        Fails(Made((rig, w) => PoseKit.Arm(rig, w, rig.Right, PoseKit.Way(rig, rig.Right, 80, -75), PoseKit.Way(rig, rig.Right, 80, -60))), "shoulder.across", "right");
+        Fails(Made((rig, w) => PoseKit.Arm(rig, w, rig.Right, PoseKit.Way(rig, rig.Right, 80, -85), PoseKit.Way(rig, rig.Right, 80, -70))), "shoulder.across", "right");
 
     [Fact]
-    public void AnArmOverheadWithoutItsCollarFails() =>
-        Fails(Made((rig, w) => PoseKit.Arm(rig, w, rig.Right, PoseKit.Way(rig, rig.Right, 175, 0), PoseKit.Way(rig, rig.Right, 170, 0))), "shoulder.overhead", "right");
+    public void AnArmOverheadWithoutItsCollarIsALook() =>
+        IsALook(Made((rig, w) => PoseKit.Arm(rig, w, rig.Right, PoseKit.Way(rig, rig.Right, 175, 0), PoseKit.Way(rig, rig.Right, 170, 0))), "shoulder.overhead", "right");
 
     [Theory]
     [InlineData("shoulder.inward", -1f)]
     [InlineData("shoulder.outward", 1f)]
-    public void AnUpperArmRolledTooFarFails(string rule, float way) =>
-        Fails(Made((rig, w) =>
+    public void AnUpperArmRolledTooFarIsALook(string rule, float way) =>
+        IsALook(Made((rig, w) =>
         {
             var l = rig.Right;
             var outside = rig.RightAxis * l.Out;
-            // Hanging, the elbow at 90, the forearm turned 125 degrees from ahead.
-            var lower = Vector3.Normalize(rig.Forward * MathF.Cos(125 / HandMath.Degrees) + outside * way * MathF.Sin(125 / HandMath.Degrees));
+            // Hanging, the elbow at 90, the forearm turned 135 degrees from ahead.
+            var lower = Vector3.Normalize(rig.Forward * MathF.Cos(135 / HandMath.Degrees) + outside * way * MathF.Sin(135 / HandMath.Degrees));
             PoseKit.Arm(rig, w, l, -rig.Up, lower);
         }), rule, "right");
 
     // The elbow.
     [Fact]
     public void AnElbowBentPastItsStopFails() =>
-        Fails(Made((rig, w) => PoseKit.Arm(rig, w, rig.Left, -rig.Up, PoseKit.Way(rig, rig.Left, 168, 0))), "elbow.bend", "left");
+        Fails(Made((rig, w) => PoseKit.Arm(rig, w, rig.Left, -rig.Up, PoseKit.Way(rig, rig.Left, 176, 0))), "elbow.bend", "left");
 
+    // Folded back under a hanging arm no turn of the upper arm explains it; a few degrees past straight nobody sees.
     [Fact]
-    public void AnElbowBentBackwardFails() =>
-        Fails(Made((rig, w) => PoseKit.Aim(rig, w, rig.Left.Fore, rig.Left.Hand, PoseKit.Way(rig, rig.Left, -25, 0))), "elbow.back", "left");     // the upper arm not turned: a hinge bent the wrong way
+    public void AnElbowFoldedBackwardFailsAndAnOverstretchedOneIsALook()
+    {
+        List<HandRow> Bent(float back) => Made((rig, w) => PoseKit.Aim(rig, w, rig.Left.Fore, rig.Left.Hand, PoseKit.Way(rig, rig.Left, -back, 0)));
+        Fails(Bent(70), "elbow.back", "left");
+        IsALook(Bent(27), "elbow.back", "left");
+    }
 
     [Fact]
     public void AForearmOffTheUpperArmsPlaneIsALook()
@@ -179,7 +192,7 @@ public class PoseCheckTests
     private static Vector3 Rd(Matrix4x4[] w, Hand h) => HandRig.Out(w[h.Bone], h.Radial);
 
     [Fact]
-    public void AForearmTurnedPalmUpTooFarFailsAndItsPalmIsUp()
+    public void AForearmTurnedPalmUpTooFarIsALookAndItsPalmIsUp()
     {
         // The forearm turned by the hand about the forearm's line, both ways: the one read as palm up
         // (supination) has its palm facing up.
@@ -194,18 +207,18 @@ public class PoseCheckTests
         foreach (var way in new[] { 1f, -1f })
         {
             var rows = Hand((rig, w, h) => [(Dir(w, rig.Right.Fore, h.Bone), way * 175)], out _);
-            Assert.Contains(rows, r => r.Rule is "forearm.up" or "forearm.down" && r.Status == "FAIL");
+            Assert.Contains(rows, r => r.Rule is "forearm.up" or "forearm.down" && r.Status == "LOOK");
         }
     }
 
     [Theory]
     [InlineData("wrist.bend", 100f, 0f)]
     [InlineData("wrist.back", -95f, 0f)]
-    [InlineData("wrist.thumb", 0f, 40f)]
-    [InlineData("wrist.little", 0f, -60f)]
-    [InlineData("wrist.both", 62f, 21f)]
-    public void AWristBentTooFarFails(string rule, float flex, float dev) =>
-        Fails(Hand((rig, w, h) =>
+    [InlineData("wrist.thumb", 0f, 60f)]
+    [InlineData("wrist.little", 0f, -80f)]
+    [InlineData("wrist.both", 80f, 60f)]
+    public void AWristBentTooFarOneWayIsALook(string rule, float flex, float dev) =>
+        IsALook(Hand((rig, w, h) =>
         {
             var a = A(w, h);
             // Toward the palm: the knuckles turned toward the palm's side; toward the thumb likewise.
@@ -213,58 +226,127 @@ public class PoseCheckTests
         }, out _), rule, "right");
 
     [Fact]
-    public void AWristBentAndRolledAtOnceFails() =>
-        Fails(Hand((rig, w, h) => [(Vector3.Cross(A(w, h), V(w, h)), 70), (A(w, h), 60)], out _), "wrist.wring", "right");
+    public void AWristBentAndRolledAtOnceIsALook() =>
+        IsALook(Hand((rig, w, h) => [(Vector3.Cross(A(w, h), V(w, h)), 70), (A(w, h), 140)], out _), "wrist.wring", "right");
+
+    // Folded past its limit it is told as that, however far: never as a bend the other way round.
+    [Theory]
+    [InlineData(-130f, "back")]
+    [InlineData(-160f, "back")]
+    [InlineData(135f, "toward the palm")]
+    public void AHandFoldedOnItsForearmFailsAndSaysWhichWay(float flex, string way)
+    {
+        var row = Hand((rig, w, h) => [(Vector3.Cross(A(w, h), V(w, h)), flex)], out _).Single(r => r.Rule == "wrist.fold" && r.Hand == "right");
+        Assert.Equal("FAIL", row.Status);
+        Assert.Equal(MathF.Abs(flex), row.Value, 2f);
+        Assert.EndsWith(way, row.Text);
+    }
 
     // The leg.
     private static List<HandRow> Leg(Action<BodyRig, Matrix4x4[], Limb> change) => Made((rig, w) => change(rig, w, rig.Left));
 
     [Fact]
     public void AThighRaisedPastItsStopFails() =>
-        Fails(Leg((rig, w, l) => PoseKit.Leg(rig, w, l, PoseKit.LegWay(rig, l, 150, 0), PoseKit.LegWay(rig, l, 30, 0))), "hip.forward", "left");
+        Fails(Leg((rig, w, l) => PoseKit.Leg(rig, w, l, PoseKit.LegWay(rig, l, 183, 0), PoseKit.LegWay(rig, l, 60, 0))), "hip.forward", "left");
 
     [Fact]
     public void AThighBehindTheBodyFails() =>
-        Fails(Leg((rig, w, l) => PoseKit.Leg(rig, w, l, PoseKit.LegWay(rig, l, -50, 0), PoseKit.LegWay(rig, l, -60, 0))), "hip.back", "left");
+        Fails(Leg((rig, w, l) => PoseKit.Leg(rig, w, l, PoseKit.LegWay(rig, l, -65, 0), PoseKit.LegWay(rig, l, -75, 0))), "hip.back", "left");
 
     [Theory]
-    [InlineData("hip.out", 65f)]
-    [InlineData("hip.in", -45f)]
+    [InlineData("hip.out", 89f)]
+    [InlineData("hip.in", -70f)]
     public void AThighOutOrInTooFarFails(string rule, float outward) =>
         Fails(Leg((rig, w, l) => PoseKit.Leg(rig, w, l, PoseKit.LegWay(rig, l, 0, outward), PoseKit.LegWay(rig, l, 0, outward))), rule, "left");
 
     [Theory]
-    [InlineData(70f)]
-    [InlineData(-70f)]
-    public void AThighRolledTooFarFails(float degrees)
+    [InlineData(80f)]
+    [InlineData(-80f)]
+    public void AThighRolledTooFarIsALook(float degrees)
     {
         var rows = Leg((rig, w, l) =>
         {
             PoseKit.Leg(rig, w, l, PoseKit.LegWay(rig, l, 0, 0), PoseKit.LegWay(rig, l, -90, 0));
             PoseKit.Turn(rig, w, l.Thigh, Dir(w, l.Thigh, l.Shin), degrees);
         });
-        Assert.Contains(rows, r => r.Rule is "hip.inward" or "hip.outward" && r.Status == "FAIL");
+        Assert.Contains(rows, r => r.Rule is "hip.inward" or "hip.outward" && r.Status == "LOOK");
     }
 
     [Fact]
     public void AStraightLegRaisedHighFails() =>
-        Fails(Leg((rig, w, l) => PoseKit.Leg(rig, w, l, PoseKit.LegWay(rig, l, 110, 0), PoseKit.LegWay(rig, l, 110, 0))), "hip.legraise", "left");
+        Fails(Leg((rig, w, l) => PoseKit.Leg(rig, w, l, PoseKit.LegWay(rig, l, 140, 0), PoseKit.LegWay(rig, l, 140, 0))), "hip.legraise", "left");
 
     [Fact]
     public void AKneeBentPastItsStopFails() =>
-        Fails(Leg((rig, w, l) => PoseKit.Leg(rig, w, l, PoseKit.LegWay(rig, l, 100, 0), PoseKit.LegWay(rig, l, 100 - 170, 0))), "knee.bend", "left");
+        Fails(Leg((rig, w, l) => PoseKit.Leg(rig, w, l, PoseKit.LegWay(rig, l, 100, 0), PoseKit.LegWay(rig, l, 100 - 176, 0))), "knee.bend", "left");
 
     [Fact]
     public void AKneeBentBackwardFails() =>
         Fails(Leg((rig, w, l) => PoseKit.Aim(rig, w, l.Shin, l.Foot, PoseKit.LegWay(rig, l, 25, 0))), "knee.back", "left");
 
     [Fact]
-    public void AKneeBentSidewaysFails() =>
-        Fails(Leg((rig, w, l) => PoseKit.Aim(rig, w, l.Shin, l.Foot, PoseKit.LegWay(rig, l, 0, 30))), "knee.side", "left");
+    public void AKneeBentFarTheWrongWayIsToldAsThat()
+    {
+        var row = Leg((rig, w, l) => PoseKit.Aim(rig, w, l.Shin, l.Foot, PoseKit.LegWay(rig, l, 70, 0))).Single(r => r.Rule == "knee.back");
+        Assert.Equal("FAIL", row.Status);
+        Assert.Contains("the wrong way", row.Text);
+    }
+
+    // Folded to the side by where thigh and shin lie it is broken; the thigh rolled under a sound knee is a roll.
+    [Fact]
+    public void AKneeFoldedSidewaysFailsAndARolledThighDoesNot()
+    {
+        Fails(Leg((rig, w, l) => PoseKit.Aim(rig, w, l.Shin, l.Foot, PoseKit.LegWay(rig, l, 0, 50))), "knee.in", "left");
+        var rolled = Leg((rig, w, l) =>
+        {
+            PoseKit.Leg(rig, w, l, PoseKit.LegWay(rig, l, 40, 0), PoseKit.LegWay(rig, l, -40, 0));
+            var shin = Dir(w, l.Shin, l.Foot);
+            PoseKit.Turn(rig, w, l.Thigh, Dir(w, l.Thigh, l.Shin), 60);
+            PoseKit.Aim(rig, w, l.Shin, l.Foot, shin);
+        });
+        IsALook(rolled, "knee.side", "left");
+        Assert.DoesNotContain(rolled, r => r.Status == "FAIL");
+    }
+
+    // The same turn of the head, shared by neck and head, and all of it in one of them.
+    [Fact]
+    public void OneJointThatTakesTheWholeTurnFails()
+    {
+        List<HandRow> Turned(float neck, float head) => Made((rig, w) => { PoseKit.Turn(rig, w, rig.Neck, rig.Up, neck); PoseKit.Turn(rig, w, rig.Head, rig.Up, head); });
+        Fails(Turned(0, 105), "neck.link");
+        Assert.DoesNotContain(Turned(52, 53), r => r.Rule == "neck.link");
+    }
+
+    // A clip made for an upright body tips a hunched one's hip bone and lets the spine bring it back.
+    [Fact]
+    public void ATippedHipBoneUnderAnUprightTrunkIsNoThighRaisedTooFar()
+    {
+        var rows = Leg((rig, w, l) =>
+        {
+            PoseKit.Leg(rig, w, l, PoseKit.LegWay(rig, l, 110, 0), PoseKit.LegWay(rig, l, 0, 0));
+            var (thigh, shin) = (Dir(w, l.Thigh, l.Shin), Dir(w, l.Shin, l.Foot));
+            PoseKit.Turn(rig, w, rig.Pelvis, rig.RightAxis, 80);
+            PoseKit.Turn(rig, w, rig.SpineChain[1], rig.RightAxis, -80);
+            PoseKit.Leg(rig, w, l, thigh, shin);
+        });
+        Assert.DoesNotContain(rows, r => r.Rule == "hip.forward" && r.Status == "FAIL");
+    }
 
     [Fact]
-    public void AFootTurnedAgainstItsKneeFails() =>
-        Fails(Leg((rig, w, l) =>
+    public void AClipsOwnLimitStandsInsteadOfTheTables()
+    {
+        var rig = GuardBody.Value;
+        var w = PoseKit.Make(rig, "stand");
+        PoseKit.Turn(rig, w, rig.Neck, rig.RightAxis, 110);
+        var clip = new HandClip { Name = "test", Fps = 30, World = [w] };
+        Fails(PoseScan.Clip(rig, clip), "neck.back");
+        Assert.DoesNotContain(PoseScan.Clip(rig, clip, own: new Dictionary<string, float> { ["neck.back"] = 120 }), r => r.Rule == "neck.back");
+        Fails(PoseScan.Clip(rig, clip, own: new Dictionary<string, float> { ["neck.back"] = 40 }), "neck.back");
+    }
+
+    [Fact]
+    public void AFootTurnedAgainstItsKneeIsALook() =>
+        IsALook(Leg((rig, w, l) =>
         {
             PoseKit.Leg(rig, w, l, PoseKit.LegWay(rig, l, 60, 0), PoseKit.LegWay(rig, l, -30, 0));
             PoseKit.FootFlat(rig, w, l);
@@ -272,8 +354,8 @@ public class PoseCheckTests
         }), "knee.foot", "left");
 
     [Theory]
-    [InlineData("ankle.up", 60f, 0f)]
-    [InlineData("ankle.down", -80f, 0f)]
+    [InlineData("ankle.up", 105f, 0f)]
+    [InlineData("ankle.down", -120f, 0f)]
     public void AnAnkleBentTooFarFails(string rule, float pitch, float roll) =>
         Fails(Leg((rig, w, l) => PoseKit.Turn(rig, w, l.Foot, rig.RightAxis, pitch + roll)), rule, "left");
 
@@ -282,14 +364,14 @@ public class PoseCheckTests
     {
         foreach (var way in new[] { 1f, -1f })
         {
-            var rows = Leg((rig, w, l) => PoseKit.Turn(rig, w, l.Foot, Dir(w, l.Foot, l.Toe), way * 55));
+            var rows = Leg((rig, w, l) => PoseKit.Turn(rig, w, l.Foot, Dir(w, l.Foot, l.Toe), way * 80));
             Assert.Contains(rows, r => r.Rule is "ankle.in" or "ankle.out" && r.Status == "FAIL");
         }
     }
 
     [Theory]
-    [InlineData("toes.up", 90f)]
-    [InlineData("toes.down", -60f)]
+    [InlineData("toes.up", 125f)]
+    [InlineData("toes.down", -85f)]
     public void ToesBentTooFarFail(string rule, float degrees) =>
         Fails(Leg((rig, w, l) => PoseKit.Turn(rig, w, l.Toe, rig.RightAxis, degrees)), rule, "left");
 
@@ -325,19 +407,19 @@ public class PoseCheckTests
     {
         var rows = Leg((rig, w, l) => PoseKit.Leg(rig, w, l, PoseKit.LegWay(rig, l, 185, 0), PoseKit.LegWay(rig, l, 60, 0)));
         Assert.DoesNotContain(rows, r => r.Rule == "hip.back");
-        Fails(rows, "hip.forward", "left");
+        Assert.Contains(rows, r => r.Rule == "hip.forward" && r.Status != "PASS");
     }
 
-    // A one-handed blow whose hand holds; turned over on its forearm, either way, it fails.
+    // A one-handed blow whose hand holds; turned over on its forearm, either way, it is told.
     [Theory]
-    [InlineData(120)]
+    [InlineData(150)]
     [InlineData(-120)]
-    public void ASwingWithTheHandTurnedOverFails(float degrees)
+    public void ASwingWithTheHandTurnedOverIsTold(float degrees)
     {
         var body = Rigged.Load(Mesh("guard"));
         var rig = BodyRig.Find(body.Bones);
         var swing = PoseCheck.Clips(body, "strike")[0];
-        static bool TurnedOver(HandRow r) => r.Hand == "right" && r.Finger is ("forearm" or "wrist") && r.Status == "FAIL";
+        static bool TurnedOver(HandRow r) => r.Hand == "right" && r.Finger is ("forearm" or "wrist") && r.Rule is ("forearm.up" or "forearm.down" or "wrist.wring") && r.Status == "LOOK";
         Assert.DoesNotContain(PoseScan.Clip(rig, swing), TurnedOver);
         var arm = rig.Right;
         foreach (var w in swing.World)

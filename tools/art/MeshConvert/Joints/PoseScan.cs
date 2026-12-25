@@ -5,6 +5,7 @@
 //
 //    neck, spine      the head on the chest, the chest on the hips: bent forward, back, sideways,
 //                     turned (the turn a swing-twist split: its roll about its own up)
+//    neck.link, spine.link   one joint of the chain taking the turn that they share
 //    turn.total       the head's turn on the hips (the neck's and the spine's together)
 //    collar           the shoulder girdle on the chest against the rest: shrugged, pulled down,
 //                     rolled forward, pulled back
@@ -12,9 +13,10 @@
 //                     the joint itself (its raise less the scapula's share: a third of the rest's
 //                     raise over 30 degrees, and what the collar bone turned up since)
 //    elbow, knee      hinges: bent, bent backward, bent off the hinge's plane, the elbow held locked
-//                     straight; the foot's way against the knee's
+//                     straight; which way the bent knee points; the foot's way against the knee's
 //    forearm          its turn, palm up or down, against the elbow's plane (bent over 20 degrees)
-//    wrist            bent toward the palm, back, toward either side; both at once past the
+//    wrist            folded against the forearm, whichever way; bent toward the palm, back, toward
+//                     either side; both at once past the
 //                     envelope; bent far and the hand rolled on the forearm's bone at once
 //    hip              the thigh on the hips against the rest: forward, back, out, in, rolled in or
 //                     out; raised with the knee straight
@@ -44,6 +46,7 @@ public static class PoseScan
     private const float D = HandMath.Degrees;
     public const float CollarFollows = 0.2f;    // the clavicle's rise per degree of the arm's raise
     private static Vector3 Flat(Vector3 v, Vector3 n) { var f = v - n * Vector3.Dot(v, n); return f.LengthSquared() > 1e-12f ? Vector3.Normalize(f) : Vector3.Zero; }
+    private static float Between(Quaternion a, Quaternion b) => 2 * MathF.Acos(MathF.Min(1, MathF.Abs(Quaternion.Dot(a, b)))) * D;
     private static float Asin(float x) => MathF.Asin(Math.Clamp(x, -1, 1)) * D;
 
     // The roll of a child about its own axis against its parent: the parent's reference carried by
@@ -117,6 +120,20 @@ public static class PoseScan
             Hit("", "turn.total", "head on hips", MathF.Abs(total), $"head turned {MathF.Abs(total):0} degrees to the {(total > 0 ? "right" : "left")} on the hips (neck {neckTurn:0}, spine {spineTurn:0})");
         }
 
+        // Each joint of the neck and of the spine on the one before it: a turn they should share, in one of them.
+        foreach (var chain in new[] { rig.SpineChain, rig.NeckChain })
+        {
+            if (chain.Length < 3) continue;
+            var (most, at) = (-1f, 0);
+            for (var i = 1; i < chain.Length; i++)
+            {
+                var link = Between(Quaternion.Conjugate(rig.RestTurn[chain[i - 1]]) * rig.RestTurn[chain[i]], Quaternion.Conjugate(turns[chain[i - 1]]) * turns[chain[i]]);
+                if (link > most) (most, at) = (link, chain[i]);
+            }
+            var place = chain == rig.NeckChain ? "neck" : "spine";
+            Hit("", place + ".link", place, most, $"{place} turned {most:0} degrees in one joint, {HandRig.Short(bones[at].Name)}");
+        }
+
         foreach (var limb in rig.Limbs)
         {
             var side = limb.Side;
@@ -146,6 +163,8 @@ public static class PoseScan
                 if (up >= 0) Hit(side, "collar.up", "collar", up, $"shoulder shrugged up {up:0} degrees past what the arm's raise takes it (it rose {collarUp:0} since the rest, the arm's raise asks {follows:0})");
                 else Hit(side, "collar.down", "collar", -up, $"shoulder pulled down {-up:0} degrees past what the arm's raise takes it (it rose {collarUp:0} since the rest, the arm's raise asks {follows:0})");
                 Two(side, "collar", "collar.forward", "collar.back", fwd, "shoulder rolled forward", "shoulder pulled back");
+                var folded = HandMath.Angle(c, C(rig.Chest, c0));
+                Hit(side, "collar.fold", "collar", folded, $"collarbone folded {folded:0} degrees from where it lies on the chest");
                 collarRead = true;
             }
             var elbowBend = float.NaN;
@@ -173,7 +192,6 @@ public static class PoseScan
                 u = Vector3.Normalize(P(limb.Fore) - P(limb.Upper));
                 s = Vector3.Normalize(P(limb.Hand) - P(limb.Fore));
                 var front = Flat(C(limb.Upper, limb.ElbowFront), u);
-                var hinge = Vector3.Normalize(Vector3.Cross(u, front));
                 // The bend is the angle between the two bones; which way it goes is the upper arm's
                 // roll (a person's humerus turns, so any way is reachable): backward is read only
                 // near straight, against the upper arm's front, and a bend off the plane that front
@@ -181,16 +199,18 @@ public static class PoseScan
                 // another), not a broken joint.
                 elbowBend = HandMath.Angle(u, s);
                 var inPlane = MathF.Atan2(Vector3.Dot(s, front), Vector3.Dot(s, u)) * D;
-                var off = Asin(Vector3.Dot(s, hinge));
+                var off = LimbRoll.Read(P(limb.Upper), P(limb.Fore), P(limb.Hand), front).Off;
                 Angle(side, "elbow", "bend", elbowBend);
                 if (elbowBend >= 30) Angle(side, "elbow", "side", off);     // its plane is read only bent
                 Hit(side, "elbow.bend", "elbow", elbowBend, $"elbow bent {elbowBend:0} degrees");
-                if (elbowBend < 30 && inPlane < 0) Hit(side, "elbow.back", "elbow", -inPlane, $"elbow bent backward {-inPlane:0} degrees");
-                if (elbowBend >= 30) Hit(side, "elbow.side", "elbow", MathF.Abs(off), $"forearm {MathF.Abs(off):0} degrees off the plane the upper arm's front faces (the skin at the elbow wrings; the upper arm's bone should turn instead: arms check's roll, rig twist)");
+                // Nearly straight it is overstretched: seen by nobody, as the upper arm turns.
+                if (elbowBend < 30 && inPlane < 0) Hit(side, "elbow.back", "elbow", -inPlane, $"elbow bent {-inPlane:0} degrees the wrong way", null, PoseLimits.Never);
+                if (elbowBend >= 30) Hit(side, "elbow.side", "elbow", off, $"forearm {off:0} degrees off the plane the upper arm's front faces (the skin at the elbow wrings; the upper arm's bone should turn instead: arms check's roll, rig twist)");
                 Hit(side, "elbow.straight", "elbow", 10 - elbowBend, $"elbow locked straight (bent {elbowBend:0} degrees)");
                 // The upper arm's roll (humeral rotation), read from where the bent forearm points:
-                // against the chest's front carried by the least swing from hanging to the arm's way.
-                if (elbowBend >= 30 && rig.Chest >= 0 && !float.IsNaN(raise) && raise < 150)
+                // against the chest's front carried by the least swing from hanging to the arm's way. Not of a
+                // raised arm: which way it came up decides what is no roll there.
+                if (elbowBend >= 30 && rig.Chest >= 0 && !float.IsNaN(raise) && raise < 90)
                 {
                     var neutral = Flat(Vector3.Transform(C(rig.Chest, F), HandMath.Between(-C(rig.Chest, U), u)), u);
                     var way = Flat(s, u);
@@ -198,7 +218,9 @@ public static class PoseScan
                     {
                         var inward = -HandMath.About(neutral, way, u) * o;
                         Angle(side, "shoulder", "roll", inward);
-                        Two(side, "shoulder", "shoulder.inward", "shoulder.outward", inward, "upper arm rolled inward", "upper arm rolled outward");
+                        // Of an arm that hangs, the forearm points backward past any turn of the upper arm: a hinge the wrong way.
+                        if (MathF.Abs(inward) > 150) Hit(side, "elbow.back", "elbow", elbowBend, $"elbow bent {elbowBend:0} degrees the wrong way");
+                        else Two(side, "shoulder", "shoulder.inward", "shoulder.outward", inward, "upper arm rolled inward", "upper arm rolled outward");
                     }
                 }
             }
@@ -225,8 +247,10 @@ public static class PoseScan
                 Angle(side, "wrist", "side", dev);
                 Two(side, "wrist", "wrist.bend", "wrist.back", flex, "wrist bent toward the palm", "wrist bent back");
                 Two(side, "wrist", "wrist.thumb", "wrist.little", dev, "wrist bent toward the thumb", "wrist bent toward the little finger");
-                var fl = flex >= 0 ? PoseLimits.All["wrist.bend"].Fail : PoseLimits.All["wrist.back"].Fail;
-                var dl = dev >= 0 ? PoseLimits.All["wrist.thumb"].Fail : PoseLimits.All["wrist.little"].Fail;
+                var fold = HandMath.Angle(fore, A);
+                Hit(side, "wrist.fold", "wrist", fold, $"hand folded {fold:0} degrees against the forearm, {(MathF.Abs(flex) < MathF.Abs(dev) ? dev > 0 ? "toward the thumb" : "toward the little finger" : flex > 0 ? "toward the palm" : "back")}");
+                var fl = flex >= 0 ? PoseLimits.WristBend : PoseLimits.WristBack;
+                var dl = dev >= 0 ? PoseLimits.WristThumb : PoseLimits.WristLittle;
                 var reach = MathF.Sqrt(flex / fl * (flex / fl) + dev / dl * (dev / dl));
                 if (MathF.Abs(flex) / fl > 0.3f && MathF.Abs(dev) / dl > 0.3f)
                 {
@@ -255,11 +279,22 @@ public static class PoseScan
                 // sideways off the plane the kneecap faces (the thigh's front: the kneecap is on it).
                 var knee = HandMath.Angle(t, shin);
                 var inPlaneKnee = MathF.Atan2(Vector3.Dot(shin, back), Vector3.Dot(shin, t)) * D;
-                var off = Asin(Vector3.Dot(shin, hinge));
+                var off = LimbRoll.Read(P(limb.Thigh), P(limb.Shin), P(limb.Foot), back).Off * MathF.Sign(Vector3.Dot(shin, hinge));
                 Angle(side, "knee", "bend", knee);
                 if (knee >= 15) Angle(side, "knee", "side", off);
                 Hit(side, "knee.bend", "knee", knee, $"knee bent {knee:0} degrees");
-                if (knee < 30 && inPlaneKnee < 0) Hit(side, "knee.back", "knee", -inPlaneKnee, $"knee bent backward {-inPlaneKnee:0} degrees");
+                if (knee < 30 && inPlaneKnee < 0) Hit(side, "knee.back", "knee", -inPlaneKnee, $"knee bent {-inPlaneKnee:0} degrees the wrong way");
+                // Bent, it points where thigh and shin lie, whatever the thigh is rolled: against the pelvis'
+                // front carried by the least swing from the rest's thigh. Backward is a hinge the wrong way.
+                if (knee >= 30)
+                {
+                    var hang = rig.Pelvis >= 0 ? C(rig.Pelvis, Vector3.Normalize(P0(limb.Shin) - P0(limb.Thigh))) : Vector3.Zero;
+                    var seen = rig.Pelvis >= 0 && HandMath.Angle(t, hang) < 100;
+                    var way = seen ? -Twist(hang, C(rig.Pelvis, rig.TrunkForward), t, -Flat(shin, t)) * o : 0;
+                    if (seen ? MathF.Abs(way) > 135 : Vector3.Dot(Flat(shin, t), back) < -0.7f) Hit(side, "knee.back", "knee", knee, $"knee bent {knee:0} degrees the wrong way");
+                    else if (seen) Two(side, "knee", "knee.in", "knee.out", way, "knee pointing inward", "knee pointing outward");
+                    if (seen) Angle(side, "knee", "way", way);
+                }
                 var shinOut = Vector3.Dot(hinge, C(limb.Thigh, R)) * o * off;
                 Hit(side, "knee.side", "knee", MathF.Abs(off), $"shin bent {MathF.Abs(off):0} degrees {(shinOut > 0 ? "out" : "in")} off the plane the kneecap faces");
                 if (rig.Pelvis >= 0)
@@ -268,6 +303,17 @@ public static class PoseScan
                     var t0 = Vector3.Normalize(P0(limb.Shin) - P0(limb.Thigh));
                     var fwd = MathF.Atan2(Vector3.Dot(t, Fp), -Vector3.Dot(t, Up)) * D;
                     if (fwd < -90) fwd += 360;      // a thigh past straight up has come up the front (no hip extends 90)
+                    // Raised high it is how near the thigh comes to the trunk, whichever way round: one that also goes out
+                    // to the side passes beside the belly. A hunched body's clip tips the hip bone and lets the spine bring
+                    // it back, so the line from the hips to the neck counts as well as the bone.
+                    var top = rig.Neck >= 0 ? rig.Neck : rig.Chest;
+                    if (fwd > 90)
+                    {
+                        var raised = HandMath.Angle(t, -Up);
+                        if (top >= 0 && rig.Left.Thigh >= 0 && rig.Right.Thigh >= 0)
+                            raised = MathF.Min(raised, HandMath.Angle(t, Vector3.Normalize((P(rig.Left.Thigh) + P(rig.Right.Thigh)) / 2 - P(top))));
+                        fwd = MathF.Max(raised, 90);
+                    }
                     var outward = Asin(Vector3.Dot(t, Op));
                     Angle(side, "hip", "forward", fwd);
                     Angle(side, "hip", "out", outward);
@@ -324,8 +370,9 @@ public static class PoseScan
     }
 
     // The rules for every frame of a clip, a row per rule and place broken. `restAt`: the rig's rest
-    // as a frame (its excess moves the limits); `skip`: rules another tool measures.
-    public static List<HandRow> Clip(BodyRig rig, HandClip clip, Func<HandRow, string>? show = null, bool againstRest = true, ISet<string>? skip = null)
+    // as a frame (its excess moves the limits); `skip`: rules another tool measures; `own`: how far this
+    // clip may go by a rule, instead of the limit.
+    public static List<HandRow> Clip(BodyRig rig, HandClip clip, Func<HandRow, string>? show = null, bool againstRest = true, ISet<string>? skip = null, IReadOnlyDictionary<string, float>? own = null)
     {
         var frames = clip.World.Length;
         if (frames == 0 || rig.Why.Length > 0) return [];
@@ -338,7 +385,8 @@ public static class PoseScan
         {
             reads[f] = Read(rig, clip.World[f], skip);
             foreach (var (side, h) in reads[f].Hits)
-                if (restExcess.TryGetValue((side, h.Rule, h.Finger), out var excess))
+                if (own != null && own.TryGetValue(h.Rule, out var its)) (h.Look, h.Fail) = (its, float.IsInfinity(h.Fail) ? h.Fail : its);
+                else if (restExcess.TryGetValue((side, h.Rule, h.Finger), out var excess))
                 {
                     h.Look += excess;
                     h.Fail += excess;

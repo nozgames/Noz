@@ -110,7 +110,7 @@ public sealed class ClipFaultsTests : IClassFixture<TestGame>
     [InlineData("walk_sunk", "foot sinks 6 cm into the ground", "")]
     [InlineData("walk_air", "no foot touches the ground, the lowest is 5 cm over it", "frames 0 to 30")]
     [InlineData("walk_open", "the loop does not close: LeftHand jumps", "frame 30")]
-    [InlineData("walk_knee", "the left knee is bent 40 degrees the wrong way", "frames ")]
+    [InlineData("walk_knee", "the left knee bent 40 degrees the wrong way, no body's goes past 15", "frames ")]
     [InlineData("glitch", "RightArm turns 70 degrees in one frame and back", "frames 11 to 12")]
     [InlineData("poses", " turns 35 degrees in one frame, and 5 more joints", "frames 14 to 15")]
     [InlineData("cut", "RightArm turns 70 degrees in one frame,", "frames 11 to 12")]
@@ -121,6 +121,36 @@ public sealed class ClipFaultsTests : IClassFixture<TestGame>
         Has("broken in ", text);
         Has(fault, text);
         Has(when, text);
+    }
+
+    // Past a body's limit it is broken, past what is usual advice; a neck that is meant to go further says so with its reason.
+    [Fact]
+    public void A_head_bent_too_far_is_broken_unless_its_own_limit_allows_it()
+    {
+        foreach (var (name, far) in new[] { ("nod_back", 110), ("nod_up", 70) })
+            _game.Write($"assets/walker/{name}.anim", MotionTests.Clip("fps=30 end=30", ("Neck", $"r 0 0 0 0; r 15 {-far / 2} 0 0; r 30 0 0 0"), ("Head", $"r 0 0 0 0; r 15 {-far / 2} 0 0; r 30 0 0 0")));
+        var back = Check("walker:assets/walker/nod_back.anim");
+        Has("the head bent back 110 degrees, no body's goes past 100, most at 15, frames ", back);
+        Has("broken in 1 place", back);
+        var up = Check("walker:assets/walker/nod_up.anim");
+        Has("nothing broken", up);
+        Has("strained, as advice, no joint of these is broken: the head bent back 70 degrees, usual up to 60", up);
+
+        var own = With("[motion walker:*nod_back*]\nlimits = neck.back 120 (a long neck)", () => Check("walker:assets/walker/nod_back.anim"));
+        Has("nothing broken", own);
+        Has("limits of its own (art.cfg [motion] limits): neck.back 120 (a long neck)", own);
+        foreach (var (limits, why) in new[] { ("neck.back 120", "the reason is needed"), ("neck.back 120 ( )", "the reason is needed"), ("tail.back 120 (long)", "`tail.back` is no limit") })
+            Has(why, With($"[motion]\nlimits = {limits}", () => _game.Call("check", ["walker:nod", "through=false"]).Text));
+    }
+
+    [Fact]
+    public void A_joint_is_looked_at_between_two_frames_as_well()
+    {
+        // From one shoulder to the other the short way is round the back: the file has 98 degrees at most.
+        _game.Write("assets/walker/between.anim", MotionTests.Clip("fps=30 end=30", ("Head", "r 0 0 0 0; r 14 0 98 0; r 15 0 -98 0; r 30 0 0 0")));
+        var text = Check("walker:assets/walker/between.anim");
+        Has("the head turned 180 degrees", text);
+        Has("most at 14.5", text);
     }
 
     [Fact]

@@ -11,7 +11,7 @@
 //      shake       a joint that goes to and fro in every frame
 //      thin        a limb wrung to a thread where a joint is turned too far against the one before it
 //      jerk        a take that goes over the ground now fast, now slow, from frame to frame
-//      fold        a knee bent the wrong way, an elbow far past what any turn of the arm explains
+//      knee.back.. a joint folded further than any body folds it (ClipFaults.Bones.cs)
 //      through     a limb inside another or in what he wears, where one sees it (ClipThrough)
 //
 //  Everything else is a matter of the game: how he holds himself, whether all of him moves and how heavy he
@@ -26,8 +26,8 @@ using NoZ.Editor.Graphics3D;
 namespace NoZ.Art;
 
 // Kind: one of those. What: a whole sentence. Times in seconds. Weight: how far
-// past its limit. The same fault in two versions of a clip has the same kind and joint.
-public sealed record ClipFault(string Kind, string What, float From, float To, string Joint, float Weight = 1f);
+// past its limit. Most: when it is worst. The same fault in two versions of a clip has the same kind and joint.
+public sealed record ClipFault(string Kind, string What, float From, float To, string Joint, float Weight = 1f, float? Most = null);
 
 public static partial class ClipFaults
 {
@@ -36,12 +36,12 @@ public static partial class ClipFaults
     private const float Jump = 0.06f, Turn = 45f, TurnAll = 30f;        // a pop: of the height, degrees; when the whole body jumps
     private const float Before = 3.5f, Alone = 4.5f;                    // ... and times as far as in the frames round it, as in the two round one joint
     private const float Reach = 0.06f;                                  // ... and what hangs on it goes this far, of the height
-    private const float KneeBack = 15f, ElbowBack = 60f;                // degrees: an upper arm turns about itself, a thigh hardly
     private const float Person = 1.8f;
 
     // What art.cfg [motion] says of a clip, and for some alone [motion zebra], [motion zebra:run*]:
     //      slide, sink, air    centimetres
     //      dull = still, beat  so far lifeless is meant (ClipFaults.Dull.cs)
+    //      limits = neck.back 95 (a long neck)     how far a joint may go here, and why (ClipFaults.Bones.cs)
     //      feet = game         the game puts the feet on the ground, or moves him, by its own code: a clip alone does not show it
     private static string? Said(Game game, Motion motion, string key)
     {
@@ -72,7 +72,7 @@ public static partial class ClipFaults
         Pops(motion, frames, found);
         Shakes(motion, frames, found);
         Thins(motion, found);
-        Hinges(motion, found);
+        found.AddRange(Bones(game, motion).Broken);
         return [.. found.OrderByDescending(f => f.Weight)];
     }
 
@@ -268,46 +268,6 @@ public static partial class ClipFaults
         var run = Runs(ways.Length, Goes).OrderByDescending(r => r.To - r.From).FirstOrDefault();
         return (run.To - run.From) * motion.Step > 0.34f ? (run.From * motion.Step, (run.To + 1) * motion.Step) : null;
     }
-
-    // ---- hinges ----
-
-    // How far a knee or an elbow is bent, below nothing backward: against the way it bends at rest.
-    public static float Bend(Motion motion, int frame, int upper, int joint, int end, Vector3 way)
-    {
-        var (at, rest) = (motion.At[frame], motion.Rest);
-        var (a, b) = (Vector3.Normalize(at[joint] - at[upper]), Vector3.Normalize(at[end] - at[joint]));
-        var along = Vector3.Normalize(rest[joint] - rest[upper]);
-        var fold = Vector3.Transform(Vector3.Normalize(way - along * Vector3.Dot(way, along)), motion.Turned(frame, upper));
-        fold = Vector3.Normalize(fold - a * Vector3.Dot(fold, a));
-        var angle = MathF.Acos(Math.Clamp(Vector3.Dot(a, b), -1f, 1f)) * (180f / MathF.PI);
-        // Mostly sideways is a turned bone, not a joint the wrong way.
-        var share = Vector3.Dot(Vector3.Normalize(b - a * Vector3.Dot(a, b)), fold);
-        return share < -0.7f ? -angle : angle;
-    }
-
-    private static void Hinges(Motion motion, List<ClipFault> found)
-    {
-        foreach (var (name, joints, knee) in Limbs)
-        {
-            var j = joints.Select(motion.Joint).ToArray();
-            int left = motion.Joint("leftupleg"), right = motion.Joint("rightupleg");
-            if (j.Any(i => i < 0) || left < 0 || right < 0) continue;
-            var ahead = Vector3.Normalize(Vector3.Cross(Motion.Flat(motion.Rest[left] - motion.Rest[right]), Vector3.UnitY));
-            float Of(int f) => Bend(motion, f, j[0], j[1], j[2], knee ? -ahead : ahead);
-            var limit = knee ? KneeBack : ElbowBack;
-            foreach (var (from, to) in Runs(motion.Count, f => Of(f) < -limit).OrderBy(r => Enumerable.Range(r.From, r.To - r.From + 1).Min(Of)).Take(1))
-            {
-                var most = -Enumerable.Range(from, to - from + 1).Min(Of);
-                found.Add(new ClipFault("fold", FormattableString.Invariant($"{name} is bent {most:0} degrees the wrong way"), from * motion.Step, to * motion.Step, Joint(motion, j[1]), most / limit));
-            }
-        }
-    }
-
-    public static readonly (string Name, string[] Joints, bool Knee)[] Limbs =
-    [
-        ("the left knee", ["leftupleg", "leftleg", "leftfoot"], true), ("the right knee", ["rightupleg", "rightleg", "rightfoot"], true),
-        ("the left elbow", ["leftarm", "leftforearm", "lefthand"], false), ("the right elbow", ["rightarm", "rightforearm", "righthand"], false),
-    ];
 
     // ---- beside the approved ones ----
 

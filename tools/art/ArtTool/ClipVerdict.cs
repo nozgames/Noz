@@ -49,7 +49,7 @@ public static partial class ClipFaults
         // Many clips take long: said, not passed over.
         var through = args.Has("through") ? args.Flag("through") : clips.Count <= Scanned;
 
-        var (text, good, dull, missed) = (new StringBuilder(), new List<(string Name, string Why)>(), new List<string>(), 0);
+        var (text, good, dull, strained, missed) = (new StringBuilder(), new List<(string Name, string Why)>(), new List<string>(), new List<string>(), 0);
         var broken = false;
         var pictured = new List<(string Mesh, string Clip, Verdict Verdict)>();
         foreach (var group in clips.GroupBy(c => c.Mesh))
@@ -65,6 +65,7 @@ public static partial class ClipFaults
                 var name = $"{group.Key}:{clip}";
                 var verdict = new Verdict(studio, motion, args, scan?[motion], unseen);
                 if (several && verdict.Dull is { Count: > 0 } its) dull.Add($"{name} ({string.Join(", ", its.Select(d => d.Kind))})");
+                if (several && verdict.Strained > 0) strained.Add($"{name} ({verdict.Strained})");
                 if (verdict.Good && several) { good.Add((name, verdict.Why)); continue; }
                 text.Append(verdict.Text(name, several ? ToldOfMany : args.Flag("all") ? 100 : Told, several));
                 pictured.Add((group.Key, clip, verdict));
@@ -75,6 +76,7 @@ public static partial class ClipFaults
             if (unseen.Length > 0 && motions.Count > 0) text.Append($"not known{(several ? $" of {group.Key}" : "")}: whether a limb goes through another, {unseen}\n");
         }
         foreach (var alike in good.GroupBy(g => g.Why)) text.Append($"nothing broken, {alike.Key}: {Look.Few([.. alike.Select(g => g.Name)], 60)}\n");
+        if (strained.Count > 0) text.Append($"joints further than is usual, as advice (one alone says which): {Look.Few([.. strained], 60)}\n");
         if (dull.Count > 0) text.Append($"dull, as advice (one alone says where, how much and what mends it): {Look.Few([.. dull], 60)}\n");
         Plays.Once(text, left);
         var answer = new Answer { Text = text.ToString().TrimEnd(), Failed = missed == clips.Count, Code = missed > 0 ? 2 : broken ? 1 : 0 };
@@ -128,6 +130,8 @@ public static partial class ClipFaults
         private bool FeetSeen { get; }
         public readonly List<Dull> Dull = [];
         private readonly List<Dull> _theirs = [], _meant = [];   // ... which approved ones do as well; which art.cfg says is meant
+        private readonly Joints _joints;                    // ... past what is usual, no fault; its own limits
+        public int Strained => _joints.Strained.Count;
         private readonly string _lively = "";               // the measures of dullness that told nothing
         public string Why => Held + (FeetSeen ? "" : "; the feet not judged") + (_known.Count > 0 ? "; it has faults that are known, told when it is checked alone" : "");
         private string Held => _since ? "that wasn't before" : _approved ? "and approved" : _names.Length > 0 ? "and like the approved ones of its kind" : "but not known whether it is like the approved ones: none of its kind to hold it against";
@@ -137,6 +141,7 @@ public static partial class ClipFaults
         public Verdict(Studio studio, Motion motion, Args args, List<ClipFault>? through, string unseen)
         {
             _motion = motion;
+            _joints = Bones(studio.Game, motion);
             FeetSeen = motion.Feet.Length > 0 && !FeetAreTheGames(studio.Game, motion);
             _found = [.. Find(studio.Game, motion).Concat(through ?? []).OrderByDescending(f => f.Weight)];
             if (args.Text("since") is { Length: > 0 } since)
@@ -183,6 +188,7 @@ public static partial class ClipFaults
             if (rings.All.Count == 0) _unknown.Add("whether a limb is wrung thin: he is made of loose pieces, with no skin round a joint");
             else if (rings.Unseen is { Length: > 0 } bare) _unknown.Add($"whether it is wrung thin at {string.Join(", ", bare)}: no ring of skin there");
             if (motion.Stance == null) _unknown.Add("how he holds himself: its bones are no person's");
+            if (_joints.Why.Length > 0) _unknown.Add($"whether a joint is folded further than a body's can be: {_joints.Why}");
             if (Dulls(motion) is not { } dulls) _unknown.Add("whether he moves lifelessly: its bones are no person's");
             else
             {
@@ -229,6 +235,8 @@ public static partial class ClipFaults
             if (_unlike.Count > 0) text.Append($"unlike {Look.Few(_names, 6)}: {string.Join("; ", _unlike.Take(several ? 3 : 8))}\n");
             else if (_names.Length > 0 && !_approved) text.Append($"like {Look.Few(_names, 6)}\n");
             if (!_since && _known.Count > 0 && !several) text.Append($"no fault here, {_knownFrom}: {string.Join("; ", _known.Take(6).Select(k => $"{k.What}, {When(k)}"))}{(_known.Count > 6 ? $" and {_known.Count - 6} more" : "")}\n");
+            if (!several && !_since && _joints.Strained.Count > 0) text.Append($"strained, as advice, no joint of these is broken: {string.Join("; ", _joints.Strained.Take(told).Select(f => $"{f.What}, {When(f)}"))}{(_joints.Strained.Count > told ? $"; and {_joints.Strained.Count - told} more" : "")}\n");
+            if (!several && _joints.Own.Length > 0) text.Append($"limits of its own (art.cfg [motion] limits): {_joints.Own}\n");
             if (!several && Dull.Count > 0)
             {
                 text.Append($"dull, as advice, nothing of it is broken{(_approved ? " and it is approved as it is" : "")}:\n");
@@ -251,7 +259,7 @@ public static partial class ClipFaults
             {
                 var side = fault.What.Contains("left", StringComparison.OrdinalIgnoreCase) ? "left" : "right";
                 // What comes in time is seen before and after.
-                var times = fault.Kind is "slide" or "pop" or "jerk" ? new[] { fault.From, fault.To } : fault.Kind == "seam" ? [0f, fault.To] : [(fault.From + fault.To) * 0.5f];
+                var times = fault.Kind is "slide" or "pop" or "jerk" ? new[] { fault.From, fault.To } : fault.Kind == "seam" ? [0f, fault.To] : [fault.Most ?? (fault.From + fault.To) * 0.5f];
                 foreach (var view in times.Length > 1 ? [side] : new[] { "front", side, "back" })
                     foreach (var time in times)
                         shots.Add(FormattableString.Invariant($"{clip}:{time * _motion.Course.Rate:0.#} {view}"));

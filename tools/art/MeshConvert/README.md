@@ -369,7 +369,9 @@ for each other (exit 2); under 30% look. `guard=<file>` puts a draft, or a pictu
 ## Joints
 
 `pose check <mesh>` holds every joint from the neck to the toes, in every clip, against what a person's can
-do: LOOK past the usual range, FAIL past what a joint can reach. `--limits 1` prints them all, `--trace <clip>`
+do: LOOK past the usual range, FAIL where one sees a joint broken. A limb only rolled about its own length is LOOK at most.
+`art check <mesh>:<clip>` holds a clip to the same limits, in takes of the running game too, and may have others by art.cfg.
+The limits are wider than anatomy's, by some 280 recorded and accepted clips on several builds of character: a rig's joint is not a body's. `--limits 1` prints them all, `--trace <clip>`
 follows a joint through a clip. A rig without arms and legs of the usual names passes. `Joints/PoseLimits.cs` has
 the limits and where each comes from.
 
@@ -523,7 +525,7 @@ Where each command starts and where its work is done.
 | `rig outline` | Program.Shape.cs: `RigOutlineCommand` | Score/OutlineScan.cs (the shapes at 10 and 20 m), Score/ScoreTarget.cs (the kit, the drawn size) |
 | `silhouettes` | Program.Silhouettes.cs: `SilhouettesCommand` | Silhouettes/Cast.cs (who, posed and sized as the game draws them), Silhouettes/Silhouettes.cs (the shapes, the sheets, the pairs) |
 | `hand` (check, fix) | Program.Hand.cs: `HandCommand` | Hands/HandCheck.cs (where the hands come from: arms, clips, poses), Hands/HandScan.cs over Hands/HandLimits.cs (the limits), Hands/HandFix.cs, Hands/HandSheet.cs |
-| `pose` (check) | Program.Pose.cs: `PoseCommand` | Joints/PoseCheck.cs, Joints/PoseScan.cs over Joints/PoseLimits.cs (the limits), Joints/BodyRig.cs (the joints found), Joints/PoseSheet.cs |
+| `pose` (check) | Program.Pose.cs: `PoseCommand` | Joints/PoseCheck.cs, Joints/PoseScan.cs over Joints/PoseLimits.cs (the limits), Joints/BodyRig.cs (the joints found) |
 | `arms` (check, shot, strip, key, grip) | Program.Arms.cs: `ArmsCommand` | Arms/ArmsScene.cs (the arms and one gun on one skeleton), Arms/ArmScan.cs (the measures, `Limits`), Arms/ArmsHold.cs, ArmsThrough.cs (an arm in the gun), ArmsCarry.cs, ArmsMoves.cs, ArmsMotion.cs, ArmsAim.cs (what the player reads), Arms/ArmsView.cs (the pictures), Arms/ArmsKeys.cs (the recipe, the bake), Arms/ArmsHand.cs (a hand on its hold, the fingers closed), Arms/ArmsSolve.cs (the arm behind it), Arms/ArmsGrip.cs (a hold seated on the gun) |
 | `rig tune` | Program.RigTools.cs: `RigTuneCommand` | AutoRig/RigTune.cs |
 | `rig check` | Program.RigTools.cs: `RigCheckCommand` | AutoRig/RigCheck.cs |

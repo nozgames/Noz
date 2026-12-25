@@ -22,7 +22,8 @@ public sealed class DullTests : IClassFixture<TestGame>
         if (File.Exists(Path.Combine(game.Root, "assets/mime.mesh"))) return;
         string[] names = ["bow_typed", "bow_alive", "robot", "statue", "spin_even", "spin_eased", "swat", "twins"];
         game.Write("assets/mime.mesh", MotionTests.Figure(string.Concat(names.Select(n => $"    clip {n} \"mime/{n}.anim\"\n"))));
-        void Clip(string name, params (string, Func<float, float>)[] bones) => game.Write($"assets/mime/{name}.anim", MotionTests.Clip($"fps=30 end={End}", [.. bones.Select(b => (b.Item1, Keys(b.Item2)))]));
+        // An elbow only bends one way.
+        void Clip(string name, params (string, Func<float, float>)[] bones) => game.Write($"assets/mime/{name}.anim", MotionTests.Clip($"fps=30 end={End}", [.. bones.Select(b => (b.Item1, Keys(b.Item1.EndsWith("ForeArm") ? f => b.Item2(f) - 40f : b.Item2)))]));
         // A pose every 18 frames, 8 of them to get there, all joints at once.
         Func<float, float> Poses(int bone, float late = 0f) => f =>
         {
@@ -34,7 +35,7 @@ public sealed class DullTests : IClassFixture<TestGame>
         Clip("bow_typed", [.. Upper.Select((b, i) => (b, Poses(i)))]);
         Clip("robot", [.. Upper.Select((b, i) => (b, Poses(i + 1)))]);
         // Never at rest, each in its own time.
-        Clip("bow_alive", [.. Upper.Select((b, i) => (b, (Func<float, float>)(f => 25f * MathF.Sin(f * (0.13f + 0.021f * i) + i * 1.7f) + 9f * MathF.Sin(f * (0.31f - 0.017f * i) + i))))]);
+        Clip("bow_alive", [.. Upper.Select((b, i) => (b, (Func<float, float>)(f => (b.Contains("Arm") ? 1f : 0.5f) * (25f * MathF.Sin(f * (0.13f + 0.021f * i) + i * 1.7f) + 9f * MathF.Sin(f * (0.31f - 0.017f * i) + i)))))]);
         Clip("statue", ("Head", f => f < 20f ? 0f : f > 60f ? 40f : f - 20f));
         game.Write("assets/mime/spin_even.anim", MotionTests.Clip($"fps=30 end={End}", ("Hips", Turn(f => f * 4.5f))));
         game.Write("assets/mime/spin_eased.anim", MotionTests.Clip($"fps=30 end={End}", ("Hips", Turn(f => 360f * (f / End) * (f / End) * (3f - 2f * f / End)))));
