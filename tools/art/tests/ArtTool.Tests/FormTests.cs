@@ -109,6 +109,25 @@ public sealed class FormTests(TestGame game) : IClassFixture<TestGame>
     }
 
     [Fact]
+    public void A_corner_whose_last_face_goes_is_there_for_the_planes_that_follow()
+    {
+        var name = New();
+        var before = Done(name, Corners, Planes).Mesh;
+        // Every plane at the jaw, then others there.
+        var (mesh, said) = Done(name, "delete plane:face", "delete plane:side", "delete plane:under", "colour plane:crown tone=0.5",
+            "planes both=on part=head face=top,brow,jaw:red/0.8 face=top,jaw,chin side=brow,ear,neck,jaw:red/0.6 under=chin,jaw,neck,nape:red/0.2");
+        Assert.DoesNotContain("corners that are gone", said);
+        Assert.Equal(before.Vertices.Count, mesh.Vertices.Count);
+        // One that nothing takes up again goes at the end, and is told.
+        (mesh, said) = Done(name, "delete plane:face", "delete plane:side", "delete plane:under", "planes both=on part=head face=top,brow,chin:red/0.8");
+        Assert.Contains("corners that are gone: jaw.L, jaw.R", said);
+        Assert.Equal(-1, MeshCorners.Find(mesh, "jaw"));
+        Assert.Contains("no face would be left", Edit(name, "delete y>-9").Text);
+        // All of a mesh may go when something comes in its place.
+        Assert.Equal(2, Done(name, "delete y>-9", "planes both=on face=top,brow,chin:red/0.8").Mesh.FaceCount);
+    }
+
+    [Fact]
     public void A_corner_is_moved_by_its_name_alone_or_with_its_twin()
     {
         var name = New();

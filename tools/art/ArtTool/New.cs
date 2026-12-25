@@ -62,7 +62,7 @@ public static class New
             {
                 int[] gone = [.. Enumerable.Range(0, source.FaceCount).Where(f => chosen.Exists(c => c.Faces[f]) == (only.Length == 0))];
                 if (gone.Length == source.FaceCount) throw new ArtException("nothing of it would be left");
-                if (gone.Length > 0) work.Do("delete faces:" + string.Join(',', gone));
+                if (gone.Length > 0) { work.Do("delete faces:" + string.Join(',', gone)); work.Finish(); }
                 text.Append($"left out {Steps.Of(gone.Length, "faces")} of {source.FaceCount}\n");
             }
             foreach (var one in args.List("hold"))

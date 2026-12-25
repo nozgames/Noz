@@ -185,7 +185,7 @@ public static class Edit
             try
             {
                 work.Do(steps[i]);
-                if (i == steps.Length - 1) work.End();
+                if (i == steps.Length - 1) work.Finish();
                 way?.Add(work.Mesh.Write());
             }
             catch (Exception e) when (e is ArtException or ArgumentException or InvalidOperationException)

@@ -156,7 +156,6 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         // A name that went with its vertex: whoever shapes by names has to know.
         if (mesh.VertexNames.Count > 0 && !ReferenceEquals(mesh.VertexNames, Mesh.VertexNames) && mesh.VertexNames.Where(n => n.Length > 0).Except(Mesh.VertexNames).ToArray() is { Length: > 0 } gone)
             Said[^1] += $"; corners that are gone: {Look.Few(gone, 12)}";
-        if (Mesh.FaceCount == 0 && mesh.FaceCount > 0) throw new ArtException($"`{words.Text}`: no face would be left");
     }
 
     // ---- what is meant ----
@@ -863,7 +862,12 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         for (var v = 0; v < edit.VertexCount; v++)
             if (edit.IsVertexLive(v))
             {
-                if (edit.VertexFaces(v).Count == 0 && (v >= Mesh.Vertices.Count || HadFace(v))) edit.RemoveVertex(v);
+                if (edit.VertexFaces(v).Count == 0 && (v >= Mesh.Vertices.Count || HadFace(v)))
+                {
+                    // A named one stays till the end of the call: planes made after it may have it.
+                    if (edit.Name(v).Length > 0) _left.Add(edit.Name(v));
+                    else edit.RemoveVertex(v);
+                }
                 else if (v >= Mesh.Vertices.Count || edit.Position(v) != Mesh.Vertices[v]) edit.SetPosition(v, Rounded(edit.Position(v)));
             }
         // New ones come after them: only one that goes gives the others new numbers.
