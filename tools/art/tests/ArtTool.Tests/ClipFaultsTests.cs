@@ -247,7 +247,11 @@ public sealed class ClipFaultsTests : IClassFixture<TestGame>
         Has("nothing broken, but not known whether it is like the approved ones: none of its kind to hold it against: walker:walk, ", text);
         Assert.Equal((2, 1, 0), (_game.Call("check", "walker:walk", "walker:jump", "through=false").Code, _game.Call("check", "walker:walk*", "through=false").Code, _game.Call("check", "walker:walk", "through=false").Code));
         Assert.True(_game.Call("check", "walker:jump").Failed);
-        Assert.True(_game.Call("check", "walker:walk", "walker").Failed);
+        // A clip and a mesh in one call: each its own check.
+        var both = _game.Call("check", "walker:walk", "walker", "through=false");
+        Assert.False(both.Failed, both.Text);
+        Has("walker:walk", both.Text);
+        Assert.Matches("(?m)^walker: ", both.Text);
         Assert.True(_game.Call("check", "walker:walk", "clip=nod").Failed);
     }
 

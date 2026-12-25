@@ -121,7 +121,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             ["off", "edge", "to", "gradient", "tone", "lining", "part", "both"], (s, w) => s.Cloth(w)),
         ["thicken"] = new("<faces> by=0.01 [rim=0.03]: a sheet gets a back and walls, or only so deep from its edge",
             ["by", "rim", "gradient", "tone", "both"], (s, w) => s.Thicken(w)),
-        ["weights"] = new("<what> smooth=n | mirror=on | from=mesh [like=] [limb=on] | like=<faces> [limb=off] | to=Bone | fade=Bone,Bone.. | without=Bone",
+        ["weights"] = new("<what> smooth=n | mirror=on | from=mesh [like= limb=on] | like=<faces> [limb=off] | to=Bone | fade= | without=",
             ["smooth", "only", "not", "mirror", "from", "to", "like", "limb", "within", "fade", "over", "without", "share", "both"], (s, w) => s.Weigh(w)),
         ["bone"] = new("name on=Head at=x,y,z to=x,y,z: a bone of its own for what swings",
             ["on", "at", "to", "both"], (s, w) => s.Bone(w)),

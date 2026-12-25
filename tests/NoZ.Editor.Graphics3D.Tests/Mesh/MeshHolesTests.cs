@@ -68,9 +68,17 @@ public class MeshHolesTests
     public void APictureHasTheNearestFaceAtEveryPixel(int size)
     {
         var random = new Random(5);
-        var at = Enumerable.Range(0, 120).Select(_ => new Vector3(random.NextSingle(), random.NextSingle(), random.NextSingle())).ToArray();
-        var backs = new MeshBacks(at, [.. Enumerable.Range(0, 120)], [.. Enumerable.Range(0, 40)]);
-        foreach (var eye in new[] { Vector3.UnitZ, Vector3.Normalize(new Vector3(1f, 0.4f, -0.7f)) })
+        Vector3[] eyes = [Vector3.UnitZ, Vector3.Normalize(new Vector3(1f, 0.4f, -0.7f))];
+        // None is seen from its edge: where such a one ends, rounding tells.
+        var at = new List<Vector3>();
+        while (at.Count < 120)
+        {
+            Vector3[] its = [.. Enumerable.Range(0, 3).Select(_ => new Vector3(random.NextSingle(), random.NextSingle(), random.NextSingle()))];
+            var normal = Vector3.Cross(its[1] - its[0], its[2] - its[0]);
+            if (eyes.All(e => MathF.Abs(Vector3.Dot(normal, e)) > 0.05f * normal.Length())) at.AddRange(its);
+        }
+        var backs = new MeshBacks([.. at], [.. Enumerable.Range(0, 120)], [.. Enumerable.Range(0, 40)]);
+        foreach (var eye in eyes)
         {
             var p = backs.Draw(eye, size)!;
             var (seen, fronts) = (0, new int[40]);
@@ -90,7 +98,7 @@ public class MeshHolesTests
                         var hit = from + p.Eye * depth;
                         var whole = normal.LengthSquared();
                         var least = MathF.Min(Vector3.Dot(Vector3.Cross(b - a, hit - a), normal), MathF.Min(Vector3.Dot(Vector3.Cross(c - b, hit - b), normal), Vector3.Dot(Vector3.Cross(a - c, hit - c), normal))) / whole;
-                        edge |= MathF.Abs(least) < 0.02f || MathF.Abs(along) < 0.02f * normal.Length();
+                        edge |= MathF.Abs(least) < 0.02f;
                         if (least < 0f) continue;
                         edge |= MathF.Abs(depth - far) < 0.002f;
                         if (depth > far) (face, far, back) = (t, depth, along < 0f);
