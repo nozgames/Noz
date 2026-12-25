@@ -179,6 +179,7 @@ public static class HudStats
         if (mode != Detailed)
             return;
 
+        FrameProfiler.WatchGpuShare = true;
         FrameProfiler.Summarize((float)WindowMs, out Profile);
 
         // The last second's frames, newest first, into the scratch array; sorted, the slowest

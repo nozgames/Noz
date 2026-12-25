@@ -36,6 +36,9 @@ public unsafe partial class D3D12GraphicsDriver
     private long _calibrationCpu;
     private int _calibrationCountdown;
 
+    private long _adapterLuid;
+    private GpuRunning? _running;       // what others draw meanwhile, once someone reads the times
+
     private nint _swapChainMedia;
     private uint _statsLastRefresh;
     private long _statsLastQpc;
@@ -106,6 +109,8 @@ public unsafe partial class D3D12GraphicsDriver
         Release(ref _queryHeap);
         Release(ref _swapChainMedia);
         Array.Clear(_stampCount);
+        _running?.Stop();
+        _running = null;
     }
 
     // A timestamp from which the GPU's time goes to section.
@@ -192,6 +197,7 @@ public unsafe partial class D3D12GraphicsDriver
     private void ReadPresentStats()
     {
         var started = Stopwatch.GetTimestamp();
+        if (_running == null && FrameProfiler.WatchGpuShare && _adapterLuid != 0) _running = new GpuRunning(_adapterLuid);
         ref var p = ref FrameProfiler.Present;
         p.VSync = _vsync;
         p.Tearing = !_vsync && _tearingSupported;

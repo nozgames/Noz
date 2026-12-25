@@ -100,6 +100,8 @@ public struct FrameRecord
     public float WaitCpuMs;         // ... of it inside the driver's waits
     public float GcPauseMs;
     public float GpuMs;             // the frame's command list on the GPU: first to last timestamp
+    public float GpuOwnMs;          // what the card worked for this program alone, a frame of the last second or two; < 0 unknown (FrameProfiler.Share.cs)
+    public float GpuOthers;         // ... and the share of its work that was other programs', 0..1; < 0 unknown
     public float GpuIdleMs;         // the GPU idle before it: the previous frame's end to its start
     public float GpuLatencyMs;      // submitted (CPU) to started (GPU): how far behind the GPU runs; < 0 unknown
     public GpuSectionTimes Gpu;     // GpuMs by section (SectionName)
@@ -328,6 +330,8 @@ public static partial class FrameProfiler
         ref var r = ref Record(_frame);
         r = default;
         r.Frame = _frame;
+        r.GpuOwnMs = _gpuOwnMs;
+        r.GpuOthers = _gpuOthers;
         r.StartTicks = now;
         r.CpuMs = -1f;
         r.GpuLatencyMs = -1f;

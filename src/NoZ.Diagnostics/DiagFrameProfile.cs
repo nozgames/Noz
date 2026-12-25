@@ -15,6 +15,7 @@ internal static class DiagFrameProfile
 {
     public static void Register()
     {
+        FrameProfiler.WatchGpuShare = true;
         Diag.AddCommand("perflog", "{path?: file, stop?: bool} Write every frame's profile (FrameProfiler) to a CSV file (start with path, stop with stop:true; also --perf-log <file>): {logging, path, lines, dropped}.",
             static r =>
             {
@@ -84,8 +85,7 @@ internal static class DiagFrameProfile
         // The verdict, from the same means the overlay uses.
         var windowMs = list.Sum(r => r.FrameMs);
         FrameProfiler.Summarize(windowMs + 0.01f, out var s);
-        var verdict = FrameProfiler.VerdictName(s.Verdict);
-        if (s.Verdict == FrameVerdict.CpuMain) verdict += ": " + FrameProfiler.ComponentName(s.MainPhase);
+        var verdict = FrameProfiler.VerdictText(in s);
         var spikePct = s.Frames > 0 ? Math.Round(100.0 * s.Spikes / s.Frames, 2) : 0;
         result["verdict"] = s.Spiky
             ? $"{verdict}; spiky ({spikePct}% of frames over the spike threshold), mostly {FrameProfiler.ComponentName(s.SpikeCause)} ({s.SpikeCauseCount} of {s.Spikes})"
@@ -102,6 +102,13 @@ internal static class DiagFrameProfile
         if (gpu.Count > 0)
         {
             result["gpuMs"] = Stats(gpu.Select(r => r.GpuMs));
+            // gpuMs holds the turns of other programs too: what the card did for this one, and the others' share.
+            var shared = gpu.Where(r => r.GpuOthers >= 0).ToList();
+            if (shared.Count > 0)
+            {
+                result["gpuOwnMs"] = Stats(shared.Select(r => r.GpuOwnMs));
+                result["gpuOthers"] = Stats(shared.Select(r => r.GpuOthers));
+            }
             result["gpuIdleMs"] = Stats(gpu.Select(r => r.GpuIdleMs));
             var latency = gpu.Where(r => r.GpuLatencyMs >= 0).Select(r => r.GpuLatencyMs).ToList();
             if (latency.Count > 0) result["gpuLatencyMs"] = Stats(latency);

@@ -193,6 +193,7 @@ public unsafe partial class D3D12GraphicsDriver : IGraphicsDriver
                     _adapter = adapter;
                     _device = device;
                     AdapterDescription = new string(desc.Description);
+                    _adapterLuid = desc.AdapterLuid;
                     break;
                 }
                 Release(adapter);

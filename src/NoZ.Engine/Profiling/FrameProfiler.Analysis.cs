@@ -44,7 +44,7 @@ public enum FrameVerdict : byte
     CpuRender,
     VsyncLimited,
     PresentLimited,
-    GpuShared,      // waiting on the GPU while this game's GPU work is short: the GPU was busy elsewhere
+    GpuShared,      // waiting on the GPU, which was busy elsewhere: this game's GPU work is short, or others had a good part of its time
 }
 
 // The colour of a frame in the overlay's strip: what its time was mostly.
@@ -96,6 +96,8 @@ public struct FrameSummary
     public float FrameMs;           // means over the window
     public float CpuWorkMs;
     public float GpuMs;
+    public float GpuOwnMs;          // for this program alone, and the share others had of the card's work; < 0 unknown
+    public float GpuOthers;
     public float GpuIdleMs;
     public float PresentMs;
     public float GpuWaitMs;
@@ -220,7 +222,7 @@ public static partial class FrameProfiler
         FrameVerdict.CpuRender => "CPU-bound (render)",
         FrameVerdict.VsyncLimited => "vsync-limited",
         FrameVerdict.PresentLimited => "present-limited",
-        FrameVerdict.GpuShared => "GPU shared (waiting on GPU work outside the game)",
+        FrameVerdict.GpuShared => "GPU shared (other programs' work holds the frame up)",
         _ => "unknown",
     };
 
@@ -436,7 +438,8 @@ public static partial class FrameProfiler
         causes.Clear();
         Span<double> means = stackalloc double[(int)FrameComponent.Count];
         means.Clear();
-        double frame = 0, cpu = 0, gpu = 0, idle = 0, present = 0, wait = 0, preempt = 0, update = 0, ui = 0, submit = 0, render = 0;
+        double frame = 0, cpu = 0, gpu = 0, idle = 0, present = 0, wait = 0, preempt = 0, update = 0, ui = 0, submit = 0, render = 0, own = 0, others = 0;
+        var shareFrames = 0;
         for (var f = _analysed; f > 0 && f > _frame - RingSize + 8; f--)
         {
             ref var r = ref Record(f);
@@ -456,6 +459,12 @@ public static partial class FrameProfiler
             for (var c = 0; c < (int)FrameComponent.Count; c++)
                 means[c] += Component(in r, (FrameComponent)c);
             if (r.ECore != 0) s.ECoreFrames++;
+            if (r.GpuOthers >= 0f)
+            {
+                shareFrames++;
+                own += r.GpuOwnMs;
+                others += r.GpuOthers;
+            }
             if (r.GpuState == 1)
             {
                 s.GpuFrames++;
@@ -482,6 +491,9 @@ public static partial class FrameProfiler
             s.GpuMs = (float)(gpu / s.GpuFrames);
             s.GpuIdleMs = (float)(idle / s.GpuFrames);
         }
+
+        s.GpuOwnMs = shareFrames > 0 ? (float)(own / shareFrames) : -1f;
+        s.GpuOthers = shareFrames > 0 ? (float)(others / shareFrames) : -1f;
 
         // The spikes in the window and their most common cause.
         var oldest = _analysed - n;
@@ -516,7 +528,14 @@ public static partial class FrameProfiler
         s.Verdict = Judge(in s);
     }
 
-    private static FrameVerdict Judge(in FrameSummary s)
+    internal static FrameVerdict Judge(in FrameSummary s)
+    {
+        // Bound by the card, but not by what this game draws alone.
+        var verdict = JudgeAlone(in s);
+        return verdict == FrameVerdict.GpuBound && s.GpuOthers >= SharedFrom ? FrameVerdict.GpuShared : verdict;
+    }
+
+    private static FrameVerdict JudgeAlone(in FrameSummary s)
     {
         var f = s.FrameMs;
         if (f <= 0f) return FrameVerdict.Unknown;

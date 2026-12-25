@@ -59,13 +59,14 @@ public static partial class FrameProfiler
         var header = new StringBuilder("frame,timeMs,frameMs,cpuMs,cpuWorkMs,preemptMs,gcPauseMs");
         for (var p = CpuPhase.Between; p < CpuPhase.Count; p++) header.Append(',').Append("cpu_").Append(PhaseName(p));
         for (var d = DriverStage.Record; d < DriverStage.Count; d++) header.Append(',').Append("drv_").Append(StageName(d));
-        header.Append(",renderWaitMs,renderThreadMs,gpuState,gpuMs,gpuIdleMs,gpuLatencyMs");
+        header.Append(",renderWaitMs,renderThreadMs,gpuState,gpuMs,gpuOwnMs,gpuOthers,gpuIdleMs,gpuLatencyMs");
         for (var g = 0; g < _logSections; g++) header.Append(',').Append("gpu_").Append(_sectionNames[g]);
         for (var c = FrameCounter.Pso; c < FrameCounter.Count; c++) header.Append(',').Append("n_").Append(CounterName(c));
         header.Append(",gameAlloc,diagAlloc,pipeAlloc,renderAlloc,otherAlloc,jitMs,jitMainMs,sleepAskedMs,sleepMs,timerResMs,foreground,presentCount,syncRefreshCount,ecore,spike,bar,events\n");
         var bytes = Encoding.UTF8.GetBytes(header.ToString());
         _logFile.Write(bytes);
 
+        WatchGpuShare = true;
         _logThread = new Thread(LogWriter) { IsBackground = true, Name = "perf log" };
         _logThread.Start();
     }
@@ -135,6 +136,8 @@ public static partial class FrameProfiler
         w.Num(r.RenderThreadMs);
         w.Int(r.GpuState);
         w.Num(r.GpuMs);
+        w.Num(r.GpuOwnMs);
+        w.Num(r.GpuOthers);
         w.Num(r.GpuIdleMs);
         w.Num(r.GpuLatencyMs);
         for (var g = 0; g < _logSections; g++) w.Num(r.Gpu[g]);
