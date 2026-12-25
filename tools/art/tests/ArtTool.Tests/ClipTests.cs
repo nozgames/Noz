@@ -188,9 +188,12 @@ public sealed class ClipTests : IDisposable
         Assert.Equal(3, file.Edits.KeyCount);
         Same(At(Doll("@file"), "wave", 0.5f), At(Doll(), "wave", 0.5f));
         Same(At(Doll(), "bow", 0.4f), At(Doll(), "wave", 24f / 30f + 0.4f));
-        Assert.DoesNotContain("pops", answer.Text);
+        Assert.DoesNotContain("in one frame", answer.Text);
         answer = Clip("doll:wave", "join bow over=0", "undo=1");
-        Assert.Contains("newly broken: LeftUpLeg pops", answer.Text);
+        Assert.Matches("newly broken: LeftUpLeg turns \\d+ degrees in one frame, frames 29 to 30", answer.Text);
+        // `check` says the same of it, and it is found at another rate than the bake's as well.
+        Clip("doll:wave", "speed 0.8");
+        Assert.Matches("LeftUpLeg turns \\d+ degrees in one frame, frames 29 to 30", _game.Call("check", "doll:wave", "through=false").Text);
 
         // On from where the first one stands.
         Assert.Contains("goes on where the first one is", Clip("doll:go", "join bow over=2").Text);

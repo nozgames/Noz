@@ -25,7 +25,6 @@ public sealed class Motion : ISource
 {
     private const float Touch = 0.012f, Lift = 0.12f, Patch = 0.25f;      // on the ground: of the height, of it a second, of the flat sole
     private float Shortest => Taken ? 0.045f : 0.08f;   // seconds of a stand: a take has every frame, and one who runs fast stands four of them
-    public const float SlideFault = 0.03f;              // metres in one stand: seen as a slide
     private static readonly Rgba32 LeftInk = new(0x5A, 0xB4, 0xFF), RightInk = new(0xFF, 0xA0, 0x3C), BodyInk = new(0xF4, 0xF4, 0xF4), HeadInk = new(0xF0, 0xE0, 0x50), OtherInk = new(0x80, 0xE0, 0xA0);
 
     public sealed record Stand(float From, float To, float Slide);
@@ -314,7 +313,7 @@ public sealed class Motion : ISource
         course.Marks = [.. Take.Clip.Markers.Select(m => (m.Time, m.Name))];
         foreach (var foot in Feet)
             course.Bars.Add(new Bar(foot.Name, foot.Side > 0 ? LeftInk : foot.Side < 0 ? RightInk : OtherInk,
-                [.. foot.Stands.Select(s => new Span(s.From, s.To, s.Slide > SlideFault ? FormattableString.Invariant($"slides {s.Slide * 100f:0} cm") : ""))]));
+                [.. foot.Stands.Select(s => new Span(s.From, s.To, s.Slide > ClipFaults.Slide ? FormattableString.Invariant($"slides {s.Slide * 100f:0} cm") : ""))]));
         if (Still) return;
 
         void Add(float weight, int frame, string label) => course.Picks.Add(new Pick(frame * Step, label, weight));

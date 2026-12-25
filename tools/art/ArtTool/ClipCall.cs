@@ -215,18 +215,17 @@ public static class ClipCall
     {
         var several = after.Length > 1;
         var words = new List<string>();
-        foreach (var (name, _, motion, _) in after)
+        foreach (var (name, _, motion, back) in after)
         {
             var called = several ? name + ": " : "";
             words.Add($"{called}{MotionWords.Line(motion, before)} (in brackets: before)");
             text.Append($"{called}{Look.Describe(motion)}\n{words[^1]}\n");
-            var (was, now) = (Broken(before), Broken(motion));
-            var fresh = now.Where(f => !was.Exists(w => w.Kind == f.Kind && w.Joint == f.Joint && f.Much < w.Much * 1.3f)).ToArray();
-            foreach (var fault in fresh.Take(5)) text.Append($"newly broken: {called}{fault.What}\n");
-            if (fresh.Length > 5) text.Append($"and {fresh.Length - 5} more\n");
-            var kept = now.Except(fresh).ToArray();
-            if (kept.Length > 0) text.Append($"was so before: {called}{string.Join("; ", kept.Take(4).Select(f => f.What))}{(kept.Length > 4 ? $" and {kept.Length - 4} more" : "")}\n");
-            if (now.Count == 0) text.Append($"{called}no jump at the seam, no pop{(motion.Feet.Length > 0 ? " and no sliding foot" : "")} measured{(motion.Feet.Length > 0 ? "" : "; it has no feet to measure")}\n");
+            var (fresh, kept) = ClipFaults.Since(studio.Game, motion, before, back);
+            foreach (var fault in fresh.Take(5)) text.Append($"newly broken: {called}{fault.What}, {ClipFaults.When(motion, fault)}\n");
+            if (fresh.Count > 5) text.Append($"and {fresh.Count - 5} more\n");
+            if (kept.Count > 0) text.Append($"was so before: {called}{string.Join("; ", kept.Take(4).Select(f => $"{f.What}, {ClipFaults.When(motion, f)}"))}{(kept.Count > 4 ? $" and {kept.Count - 4} more" : "")}\n");
+            if (fresh.Count + kept.Count == 0) text.Append($"{called}nothing broken\n");
+            text.Append($"not known{(several ? $" of {name}" : "")}: {(ClipFaults.FeetAreTheGames(studio.Game, motion) ? "whether the feet slide or sink, which the game puts on the ground itself; " : motion.Feet.Length == 0 ? "whether the feet slide: it has none that are called so; " : "")}whether a limb goes through another (check {model.Name}:{name})\n");
         }
         if (args.Flag("save")) foreach (var (_, draft, _, _) in after) text.Append(Save(studio, draft));
         else if (after.Where(a => a.Draft.Unsaved != null).Select(a => $"{model.Name}:{a.Name}").ToArray() is { Length: > 0 } drafts) text.Append($"a draft, not in its file yet: save {string.Join(' ', drafts)}");
@@ -246,42 +245,5 @@ public static class ClipCall
             width => Timeline.Draw([("before", before.Course, Look.Times(picks)), .. shown.Select(s => (several ? s.Name : "after", s.Motion.Course, Look.Times(s.Picks)))], width, words));
         if (after.Length > shown.Length) answer.Text += $"\nnot in the picture: {string.Join(", ", after.Skip(shown.Length).Select(a => a.Name))} (look {model.Name} clip=...)";
         return answer;
-    }
-
-    private sealed record Fault(string Kind, string Joint, float Much, string What);
-
-    // What a step can break: the loop's seam, a joint that turns at once, a foot that slides.
-    private static List<Fault> Broken(Motion motion)
-    {
-        var faults = new List<Fault>();
-        if (motion.Seam is { } seam) faults.Add(new Fault("seam", "", 1f, $"the loop does not close: {seam}"));
-        foreach (var foot in motion.Feet)
-            if (foot.Stands.MaxBy(s => s.Slide) is { } worst && worst.Slide > NoZ.Art.Motion.SlideFault)
-                faults.Add(new Fault("slide", foot.Name, worst.Slide, FormattableString.Invariant($"the {foot.Name} slides {worst.Slide * 100f:0} cm while it stands, frames {motion.Course.Call(worst.From)} to {motion.Course.Call(worst.To)}")));
-        faults.AddRange(Pops(motion).Select(p => new Fault("pop", p.Joint, p.Turn, FormattableString.Invariant($"{p.Joint} pops: {p.Turn:0} degrees within a frame, at {motion.Course.Call(p.Time)}"))));
-        return faults;
-    }
-
-    // A joint that turns much further in one frame than in those before and after it: each joint's worst.
-    private static IEnumerable<(string Joint, float Turn, float Time)> Pops(Motion motion)
-    {
-        const float Least = 14f, Times = 3.5f;          // degrees; the frames beside it
-        var (mesh, count) = (motion.Take.Mesh, motion.Count);
-        if (count < 4) yield break;
-        var poses = new JointPose[count][];
-        var offsets = new JointPose[mesh.JointCount];
-        for (var f = 0; f < count; f++) motion.Take.Sample(f * motion.Step, poses[f] = new JointPose[mesh.JointCount], offsets);
-        var turns = new float[count - 1];
-        for (var j = 0; j < mesh.JointCount; j++)
-        {
-            for (var f = 0; f < turns.Length; f++)
-                turns[f] = 2f * MathF.Acos(MathF.Min(MathF.Abs(Quaternion(f).W), 1f)) * (180f / MathF.PI);
-            System.Numerics.Quaternion Quaternion(int f) => System.Numerics.Quaternion.Conjugate(poses[f][j].Rotation) * poses[f + 1][j].Rotation;
-            float Beside(int f) => motion.Course.Loop ? turns[(f + turns.Length) % turns.Length] : f >= 0 && f < turns.Length ? turns[f] : 0f;
-            var (most, at) = (0f, -1);
-            for (var f = 0; f < turns.Length; f++)
-                if (turns[f] > Least && turns[f] > most && turns[f] > Times * MathF.Max(Beside(f - 1), Beside(f + 1))) (most, at) = (turns[f], f);
-            if (at >= 0) yield return (mesh.JointNames[j][(mesh.JointNames[j].LastIndexOf(':') + 1)..], most, (at + 1) * motion.Step);
-        }
     }
 }

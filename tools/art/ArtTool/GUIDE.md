@@ -146,7 +146,7 @@ writes it and lists a new one in the mesh, `undo=1` takes a call back.
 - a shorter or faster clip has the same keys; `mirror` changes the markers' names as well; `travel` and `in_place` turn into each other
 - keys the user set on the clip in the editor stay and move along with what is under them, also when they set another one before you save;
   the answer says which had to go
-- *no jump, no pop, no sliding foot measured* is not *it looks good*: see the sheet, above all the moments called `closing` and `joined`
+- *newly broken* is what `check` finds in it and not in the one before. *nothing broken* is not *it looks good*: see the sheet, above all the moments called `closing` and `joined`
 
 ## Reading a motion sheet
 

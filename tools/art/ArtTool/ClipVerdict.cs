@@ -174,7 +174,7 @@ public static partial class ClipFaults
                     foreach (var mesh in others.Select((o, i) => (Motion: o, Index: i)).GroupBy(o => o.Motion.Model))
                         try { foreach (var (o, its) in ClipThrough.Of(mesh.Key, [.. mesh.Select(m => m.Motion)])) theirs[mesh.First(m => m.Motion == o).Index].AddRange(its); }
                         catch (ArtException e) { _unknown.Add($"whether a limb goes through another {from}: {e.Message}"); }
-                var does = _found.Where(f => theirs.Count(t => t.Exists(o => o.Kind == f.Kind && (others.Count > 1 || o.Joint == f.Joint) && f.Weight <= o.Weight * 1.25f)) >= least).ToList();
+                var does = _found.Where(f => theirs.Count(t => t.Exists(o => Same(f, others.Count > 1 ? o with { Joint = f.Joint } : o))) >= least).ToList();
                 if (does.Count == 0) return;
                 _known.AddRange(does);
                 _knownFrom = $"it is so {from}";
@@ -214,11 +214,7 @@ public static partial class ClipFaults
             return clip.Contains(' ') || clip.Contains(';') ? "" : string.Join("; ", shots.Distinct());
         }
 
-        private string When(ClipFault fault)
-        {
-            var (from, to) = (_motion.Course.Call(fault.From), _motion.Course.Call(fault.To));
-            return from == to ? $"frame {from}" : $"frames {from} to {to}";
-        }
+        private string When(ClipFault fault) => ClipFaults.When(_motion, fault);
     }
 
     // ---- which are its kind ----

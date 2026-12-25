@@ -20,6 +20,7 @@
 
 using System.Numerics;
 using System.Text;
+using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
 
@@ -31,7 +32,7 @@ public static partial class ClipFaults
 {
     public const float Slide = 0.03f, Sink = 0.025f, Air = 0.03f;       // metres; more on one larger than a person
     private const float AirFor = 0.15f;                                 // seconds
-    private const float Jump = 0.06f, Turn = 45f, Before = 3.5f;        // a pop: of the height, degrees, times as far as in the frames round it
+    private const float Jump = 0.06f, Turn = 30f, Before = 3.5f;             // a pop: of the height, degrees, times as far as in the frames round it
     private const float Reach = 0.06f;                                  // ... and what hangs on it goes this far, of the height
     private const float KneeBack = 15f, ElbowBack = 60f;                // degrees: an upper arm turns about itself, a thigh hardly
     private const float Person = 1.8f;
@@ -68,6 +69,23 @@ public static partial class ClipFaults
         Shakes(motion, found);
         Hinges(motion, found);
         return [.. found.OrderByDescending(f => f.Weight)];
+    }
+
+    // Of what is broken in it what wasn't in the clip it was made of, or not so far, and what was so before.
+    // back: the time of that one a time of it was; a jump at another moment is another jump.
+    public static (List<ClipFault> New, List<ClipFault> Before) Since(Game game, Motion motion, Motion before, Func<float, float> back)
+    {
+        var was = Find(game, before);
+        var found = Find(game, motion).ToLookup(f => was.Exists(w => Same(f, w) && (f.Kind != "pop" || back(f.From) < w.To + 0.05f && back(f.To) > w.From - 0.05f)));
+        return ([.. found[false]], [.. found[true]]);
+    }
+
+    private static bool Same(ClipFault now, ClipFault then) => now.Kind == then.Kind && now.Joint == then.Joint && now.Weight <= then.Weight * 1.25f;
+
+    public static string When(Motion motion, ClipFault fault)
+    {
+        var (from, to) = (motion.Course.Call(fault.From), motion.Course.Call(fault.To));
+        return from == to ? $"frame {from}" : $"frames {from} to {to}";
     }
 
     private static string Joint(Motion motion, int joint) => motion.Take.Mesh.JointNames[joint] is var name ? name[(name.LastIndexOf(':') + 1)..] : "";
@@ -123,12 +141,33 @@ public static partial class ClipFaults
 
     // ---- jumps ----
 
+    // Each joint against what carries it, in metres, at the frames its file has: baked at another rate, a jump
+    // lies in two of them and looks like a quick move.
+    private static (JointPose[][] Poses, float Step) Frames(Motion motion)
+    {
+        var (take, mesh) = (motion.Take, motion.Take.Mesh);
+        var size = Vector3.TransformNormal(Vector3.UnitY, mesh.RootTransform).Length();
+        var anim = take.File;
+        var own = anim.Additive == null && anim.EndFrame > 0f;
+        var (count, step) = own ? ((int)MathF.Round(anim.EndFrame) + 1, 1f / anim.Fps) : (motion.Count, motion.Step);
+        var sampler = own ? new AnimSampler(RigImporter.BuildRig(motion.Model.Source, []), anim) : null;
+        var (poses, offsets) = (new JointPose[count][], new JointPose[mesh.JointCount]);
+        for (var f = 0; f < count; f++)
+        {
+            var pose = poses[f] = new JointPose[mesh.JointCount];
+            if (sampler != null) sampler.Evaluate(MathF.Min(f, anim.EndFrame), anim.Edits, pose);
+            else take.Sample(f * step, pose, offsets);
+            for (var j = 0; j < pose.Length; j++) pose[j].Translation *= size;
+        }
+        return (poses, step);
+    }
+
     // Against what carries it: a hand on an arm that jumps is the arm's.
     private static void Pops(Motion motion, List<ClipFault> found)
     {
         var parents = motion.Take.Mesh.Parents;
-        var every = Math.Max((int)MathF.Round(motion.Take.Clip.SampleRate / motion.Take.Fps), 1);
-        var count = (motion.Count - 1) / every + 1;
+        var (poses, step) = Frames(motion);
+        var count = poses.Length;
         if (count < 4) return;
         // How far from a joint the last of what hangs on it is.
         var reach = new float[parents.Length];
@@ -137,15 +176,7 @@ public static partial class ClipFaults
         var pops = new List<(int Joint, int Frame, bool Back, float Far, string Text)>();
         for (var j = 0; j < parents.Length; j++)
         {
-            var parent = parents[j];
-            var turns = new Quaternion[count];
-            var places = new Vector3[count];
-            for (var f = 0; f < count; f++)
-            {
-                var at = f * every;
-                turns[f] = parent < 0 ? motion.Turned(at, j) : Quaternion.Conjugate(motion.Turned(at, parent)) * motion.Turned(at, j);
-                places[f] = parent < 0 ? motion.At[at][j] : Vector3.Transform(motion.At[at][j] - motion.At[at][parent], Quaternion.Conjugate(motion.Turned(at, parent)));
-            }
+            var (turns, places) = (poses.Select(p => p[j].Rotation).ToArray(), poses.Select(p => p[j].Translation).ToArray());
             Look(f => Between(turns[f - 1], turns[f]), (f, g) => Between(turns[f], turns[g]), MathF.Max(Turn, Reach * motion.Height / MathF.Max(reach[j], 1e-4f) * (180f / MathF.PI)), far => FormattableString.Invariant($"turns {far:0} degrees"));
             Look(f => Vector3.Distance(places[f - 1], places[f]), (f, g) => Vector3.Distance(places[f], places[g]), Jump * motion.Height, far => FormattableString.Invariant($"jumps {far * 100f:0} cm"));
 
@@ -170,8 +201,8 @@ public static partial class ClipFaults
         {
             var worst = frame.MaxBy(p => p.Far);
             var others = frame.Select(p => p.Joint).Distinct().Count() - 1;
-            var time = frame.Key * every * motion.Step;
-            found.Add(new ClipFault("pop", $"{Joint(motion, worst.Joint)} {worst.Text} in one frame{(worst.Back ? " and back" : "")}{(others > 0 ? $", and {others} more joint{(others > 1 ? "s" : "")}" : "")}", time - every * motion.Step, time, Joint(motion, worst.Joint), worst.Far));
+            var time = frame.Key * step;
+            found.Add(new ClipFault("pop", $"{Joint(motion, worst.Joint)} {worst.Text} in one frame{(worst.Back ? " and back" : "")}{(others > 0 ? $", and {others} more joint{(others > 1 ? "s" : "")}" : "")}", time - step, time, Joint(motion, worst.Joint), worst.Far));
         }
     }
 
