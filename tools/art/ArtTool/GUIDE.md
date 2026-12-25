@@ -127,6 +127,16 @@ as it is (`moves=to` the other way, `moves=both` half way); the seam is a sharp 
 with `add` or `fill` if it is seen. After it look at the place in a clip, and `weights points near:... smooth=2` where it creases. Vertices that lie at one
 place already: `weld`.
 
+**Making faces.** `add` with the corners in order round the face, from `look ... numbers=true`: it faces as its neighbours do, whichever way round
+you wrote it, and `both=on` makes the other side's. Four corners not in one plane are cut by a diagonal, and the answer says which: near
+another layer choose it (`diagonal=2-4`) or the two cross. Where no neighbour has an open edge the answer says "facing as told": then the corners run
+against the clock seen from its front. A sheet seen from both sides needs a thickness, never the same faces turned round at the same place: `thicken`
+gives it a back with walls where it ends (a reverse that lies there already goes), `last` is then the back and the walls. `fill` closes holes; read
+which it left open and why.
+
+    edit zebra do="add v12 v14 0.1,0.4,0.2 both=on"
+    edit zebra do="thicken cape by=0.008 gradient=lining tone=0.3"
+
 **Planes.** A form of few faces reads as planes, one tone each; with `island_normals` each is lit as one. Say which faces are one plane, never which
 edges are sharp: `plane` names them, makes the border sharp, clears what is marked inside and gives them one colour. `look zebra planes=true`
 lists what is in none yet by its patches of one colour, each as the words a step takes, and shows the planes: move faces from one to the

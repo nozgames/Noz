@@ -76,13 +76,14 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         ["sharp"] = (["both"], (s, w) => s.Sharp(w)),
         ["soften"] = (["both"], (s, w) => s.Soften(w)),
         ["cut"] = (["across", "at", "both"], (s, w) => s.Cut(w)),
-        ["fill"] = (["both"], (s, w) => s.Fill(w)),
+        ["fill"] = (["buried", "both"], (s, w) => s.Fill(w)),
         ["weld"] = (["within", "weights"], (s, w) => s.Weld(w)),
         ["join"] = (["to", "within", "moves", "weights", "seam", "both"], (s, w) => s.Join(w)),
         ["mirror"] = (["across", "replace"], (s, w) => s.Mirror(w)),
         ["part"] = (["to", "both"], (s, w) => s.Part(w)),
         ["plane"] = (["to", "gradient", "tone", "both"], (s, w) => s.Plane(w)),
-        ["add"] = (["gradient", "tone", "part"], (s, w) => s.Add(w)),
+        ["add"] = (["gradient", "tone", "part", "turn", "diagonal", "both"], (s, w) => s.Add(w)),
+        ["thicken"] = (["by", "gradient", "tone", "both"], (s, w) => s.Thicken(w)),
         ["weights"] = (["smooth", "mirror", "from", "to", "like", "share", "both"], (s, w) => s.Weigh(w)),
         ["set"] = (["island_normals", "smooth_angle", "shading"], (s, w) => s.Set(w)),
     };
@@ -913,102 +914,6 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         }
         if (split == 0) throw new ArtException($"`{words.Text}`: no face of these crosses {"xyz"[axis]} = {at}");
         Commit(edit, left, $"{Of(split, "faces")} cut in two");
-    }
-
-    private void Fill(Words words)
-    {
-        var faces = Faces(words);
-        var edit = Begin();
-        var sides = new List<int>();
-        // An open edge a -> b of a face is b -> a of what closes it.
-        var next = new Dictionary<int, List<(int To, int Face)>>();
-        var starts = new List<int>();
-        for (var f = 0; f < Mesh.FaceCount; f++)
-        {
-            if (!edit.IsFaceLive(f)) continue;
-            var corners = edit.FaceVertices(f);
-            for (var i = 0; i < corners.Length; i++)
-            {
-                var (a, b) = (corners[i], corners[(i + 1) % corners.Length]);
-                edit.EdgeFaces(a, b, sides);
-                if (sides.Count != 1) continue;
-                if (!next.TryGetValue(b, out var list)) next[b] = list = [];
-                list.Add((a, f));
-                if (faces[f]) starts.Add(b);
-            }
-        }
-        var made = new List<int>();
-        var holes = 0;
-        foreach (var start in starts)
-        {
-            var (loop, of, at) = (new List<int>(), -1, start);
-            var closed = false;
-            var used = new List<(int From, (int To, int Face) Edge)>();
-            while (next.TryGetValue(at, out var ways) && ways.Count > 0)
-            {
-                var way = ways[^1];
-                ways.RemoveAt(ways.Count - 1);
-                used.Add((at, way));
-                loop.Add(at);
-                if (of < 0 || faces[way.Face]) of = way.Face;
-                at = way.To;
-                if (loop.IndexOf(at) is >= 0 and var from) { loop.RemoveRange(0, from); closed = true; break; }
-            }
-            if (!closed || loop.Count < 3) continue;
-            holes++;
-            var tone = edit.CornerTones(of).Average();
-            var points = loop.Select(edit.Position).ToArray();
-            var normal = Enumerable.Range(0, points.Length).Aggregate(Vector3.Zero, (n, i) => n + Vector3.Cross(points[i] - points[0], points[(i + 1) % points.Length] - points[0]));
-            var middle = points.Aggregate(Vector3.Zero, (a, b) => a + b) / points.Length;
-            var size = MathF.Sqrt(normal.Length());
-            var off = normal.LengthSquared() > 1e-20f ? points.Max(p => MathF.Abs(Vector3.Dot(p - middle, Vector3.Normalize(normal)))) : 1f;
-            if (loop.Count == 3 || off < size * 0.05f) { made.Add(edit.AddFace(of, [.. loop], [.. loop.Select(_ => MeshFile.RoundTone(tone))])); continue; }
-            var centre = edit.AddVertex(middle);
-            edit.SetWeights(centre, edit.Weights(loop.MinBy(v => Vector3.DistanceSquared(edit.Position(v), middle))));
-            for (var i = 0; i < loop.Count; i++) made.Add(edit.AddFace(of, [loop[i], loop[(i + 1) % loop.Count], centre], [MeshFile.RoundTone(tone), MeshFile.RoundTone(tone), MeshFile.RoundTone(tone)]));
-        }
-        if (made.Count == 0) throw new ArtException($"`{words.Text}`: these faces border no hole that has a closed rim");
-        Commit(edit, made, $"{Of(made.Count, "faces")} made to close {(holes == 1 ? "a hole" : $"{holes} holes")}");
-    }
-
-    private void Add(Words words)
-    {
-        if (words.What.Count < 3) throw new ArtException($"`{words.Text}`: a face needs three corners, each x,y,z or v12, seen from its front against the clock");
-        var gradient = words["gradient"];
-        if (gradient != null) CheckGradient(words, gradient);
-        var edit = Begin();
-        var corners = new List<int>();
-        foreach (var word in words.What)
-        {
-            if (word[0] is 'v' or 'V' && int.TryParse(word[1..], out var number))
-            {
-                if (_renumbered) throw new ArtException($"`{words.Text}`: a step before it has changed the numbers; give {word} as x,y,z");
-                corners.Add(edit.IsVertexLive(number) ? number : throw new ArtException($"`{words.Text}`: there is no vertex {number}, only 0 to {Mesh.Vertices.Count - 1}"));
-                continue;
-            }
-            var p = Rounded(Three(word) ?? throw new ArtException($"`{words.Text}`: `{word}` is no corner: x,y,z or v12"));
-            var near = Enumerable.Range(0, edit.VertexCount).Select(v => (V: v, D: Vector3.Distance(edit.Position(v), p))).DefaultIfEmpty((V: -1, D: float.MaxValue)).MinBy(x => x.D);
-            if (near.D <= 0.00011f) { corners.Add(near.V); continue; }
-            var made = edit.AddVertex(p);
-            if (near.V >= 0) edit.SetWeights(made, edit.Weights(near.V));
-            corners.Add(made);
-        }
-        if (corners.Distinct().Count() < corners.Count) throw new ArtException($"`{words.Text}`: two corners are at one place");
-        // Like a face it touches, else like the last of that part.
-        var part = words["part"];
-        var parts = Mesh.Groups.SelectMany(g => g.Faces.Select(_ => g.Part ?? "")).ToArray();
-        var like = corners.SelectMany(v => edit.VertexFaces(v)).Where(f => part == null || parts[f] == part).GroupBy(f => f).OrderByDescending(g => g.Count()).Select(g => g.Key).DefaultIfEmpty(part == null ? parts.Length - 1 : Array.LastIndexOf(parts, part)).First();
-        var (tone, _) = Tone(words);
-        var value = MeshFile.RoundTone(tone ?? (like >= 0 ? edit.CornerTones(like).Average() : MeshFile.DefaultTone));
-        var face = edit.AddFace(like, [.. corners], [.. corners.Select(_ => value)]);
-        Commit(edit, [face], "1 face added");
-        if (gradient != null) Change(Only(_last), f => f.WithColour(gradient, [.. f.Vertices.Select((_, k) => f.CornerTone(k))]));
-        if (part != null && like < 0)
-        {
-            Part(new Words { Text = words.Text, What = { "last" }, Options = { ["to"] = part } });
-            Said.RemoveAt(Said.Count - 1);
-            _took = [];
-        }
     }
 
     private bool[] Only(int[] which)
