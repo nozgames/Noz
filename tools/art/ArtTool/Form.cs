@@ -3,10 +3,10 @@
 //
 //  A form out of named corners, in two steps:
 //
-//      corners [on=Head] [both=on] crown=0,1.92,0.02 brow_in=0.02,1.78,0.11 jaw=0.05,1.6,?
+//      corners [new] [on=Head] [both=on] crown=0,1.92,0.02 brow_in=0.02,1.78,0.11 jaw=0.05,1.6,?
 //      planes [both=on] [part=head] forehead=crown,brow_in,brow_out:skin/0.7 cheek=brow_out,jaw,nose:skin/0.6
 //
-//  The same names again move the corners, and a plane named again takes the place of the one of that name; twice
+//  The same names again move the corners (not with `new`: then a name that is there is refused), and a plane named again takes the place of the one of that name; twice
 //  in one step it is one plane of two polygons. All that is
 //  wrong in the corners and the planes that follow one another is said at once: what is wrong in the first ones
 //  is kept until the last of them has been read.
@@ -29,6 +29,7 @@ public sealed partial class Steps
 
     private const float OnMiddle = 0.0005f;
 
+    public readonly List<string> Doubts = [];           // what was done and is perhaps not what was meant, a line each
     public bool Told { get; private set; }              // what is wrong is said by names, whichever step it is in
 
     // Before any other step, and after the last one.
@@ -67,8 +68,10 @@ public sealed partial class Steps
     private int[] CornersOf(string term)
     {
         var found = new List<int>();
-        foreach (var name in term[(term.IndexOf(':') + 1)..].Split(',', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var word in term[(term.IndexOf(':') + 1)..].Split(',', StringSplitOptions.RemoveEmptyEntries))
         {
+            // Said again before the next name, `corner:a,corner:b`, is as good.
+            var name = word.StartsWith("corner:", StringComparison.OrdinalIgnoreCase) ? word[7..] : word;
             int[] its = name.EndsWith('*') ? [.. Enumerable.Range(0, Mesh.VertexNames.Count).Where(v => Mesh.VertexNames[v].StartsWith(name[..^1], StringComparison.Ordinal) && Mesh.VertexNames[v].Length > 0)]
                 : MeshCorners.Find(Mesh, name) is >= 0 and var one ? [one] : [];
             if (its.Length == 0) throw new ArtException(NoCorner(Mesh, name));
@@ -95,10 +98,11 @@ public sealed partial class Steps
         if (words.What.Count == 0) throw new ArtException($"`{Short(words)}`: name=x,y,z for each corner");
         var weights = words["on"] is { } on ? Given(words, on) : null;
         var both = words.On("both");
+        var fresh = words.What.Remove("new");
         var middle = MeshMiddle.Of(Mesh.Vertices);
         var edit = Begin();
         MeshFace[] all = [.. Mesh.Faces];
-        var (made, moved, given) = (0, new List<int>(), new HashSet<string>(StringComparer.Ordinal));
+        var (made, moved, given) = (0, new Dictionary<int, Vector3>(), new HashSet<string>(StringComparer.Ordinal));
         foreach (var word in words.What)
         {
             var equals = word.IndexOf('=');
@@ -107,19 +111,27 @@ public sealed partial class Steps
             if (!MeshCorners.IsName(name)) { Wrong(name, $"`{name}` is no name: letters, digits, _ and -, a letter first; .L or .R at the end for a side"); continue; }
             if (!given.Add(name)) { Wrong(name, $"corner {name} is given twice"); continue; }
             var numbers = text.Split(',');
+            var known = MeshCorners.Find(edit, name);
+            if (fresh && known >= 0)
+            {
+                var there = edit.Position(known);
+                Wrong(name, FormattableString.Invariant($"corner {edit.Name(known)} is there already, at {there.X:0.####},{there.Y:0.####},{there.Z:0.####}: take another name, or leave out `new` to move it"));
+                continue;
+            }
+            // Of one that is there each number left open stays; of a new one its planes can say one.
             var (at, open) = (Vector3.Zero, -1);
             var fault = numbers.Length != 3 ? $"{numbers.Length} numbers" : "";
             for (var k = 0; k < 3 && fault.Length == 0; k++)
             {
-                if (numbers[k].Trim() == "?" && open < 0) open = k;
-                else if (numbers[k].Trim() == "?") fault = "only one of the three can be left open";
+                if (numbers[k].Trim() == "?" && known >= 0) at[k] = edit.Position(known)[k];
+                else if (numbers[k].Trim() == "?" && open < 0) open = k;
+                else if (numbers[k].Trim() == "?") fault = "only one of the three can be left open in a new corner";
                 else if (Text.Number(numbers[k], out var number)) at[k] = number;
                 else fault = $"`{numbers[k]}` is no number";
             }
             if (fault.Length > 0) { Wrong(name, $"corner {name}={text}: x,y,z in metres is meant, {fault}"); continue; }
 
             // Which one it is, and its side.
-            var known = MeshCorners.Find(edit, name);
             if (both && at.X == 0f && open != 0 && MathF.Abs(middle) < 0.02f) at.X = middle;
             var side = open == 0 || MathF.Abs(at.X - middle) < OnMiddle ? "" : IsLeft(at.X - middle) ? MeshCorners.Left : MeshCorners.Right;
             if (both && open == 0) { Wrong(name, $"corner {name}: with both=on its x can't be left open, it says the side"); continue; }
@@ -133,8 +145,6 @@ public sealed partial class Steps
             _broken.Remove(name);
             if (known >= 0)
             {
-                // What is left open stays as it is.
-                if (open >= 0) at[open] = edit.Position(known)[open];
                 Put(known, at, weights);
                 if (both && side.Length > 0) Put(Twin(known, full), at with { X = 2f * middle - at.X }, Turned(weights));
                 continue;
@@ -145,8 +155,12 @@ public sealed partial class Steps
         }
         Mesh = edit.Commit().Mesh;
         _had = null;
-        Said.Add($"corners: {made} new{(moved.Count > 0 ? $", {moved.Distinct().Count()} moved" : "")}{(_unknown.Count > 0 ? $", {_unknown.Count} to be laid on their planes" : "")}");
-        var its = moved.ToHashSet();
+        var far = moved.Select(m => (Name: Mesh.NameOf(m.Key), By: Vector3.Distance(m.Value, Mesh.Vertices[m.Key]))).OrderByDescending(m => MathF.Round(m.By, 4)).ThenBy(m => m.Name, StringComparer.Ordinal).ToArray();
+        var told = Look.Few([.. far.Select(m => $"{m.Name} {(m.By < 0.01f ? FormattableString.Invariant($"{m.By * 1000f:0.#} mm") : FormattableString.Invariant($"{m.By * 100f:0.#} cm"))}")], 16);
+        // A short name taken twice moves the first one's corner far away: seen here, or not before the picture.
+        if (made > 0 && far.Length > 0 && far[0].By > 0.05f) Doubts.Add($"{far[0].Name} was there already and moved with a call that makes new ones: is that meant? `corners new ...` refuses a name that is there");
+        Said.Add($"corners: {made} new{(moved.Count > 0 ? $", {moved.Count} moved: {told}" : "")}{(_unknown.Count > 0 ? $", {_unknown.Count} to be laid on their planes" : "")}");
+        var its = moved.Keys.ToHashSet();
         _last = [.. Enumerable.Range(0, all.Length).Where(f => all[f].Vertices.Any(its.Contains))];
         (_took, _points) = (_last, _last.Length > 0 ? [.. its] : []);
 
@@ -160,7 +174,7 @@ public sealed partial class Steps
         {
             if (v < 0) return;
             at = Rounded(at);
-            if (at != edit.Position(v)) moved.Add(v);
+            if (at != edit.Position(v)) moved.TryAdd(v, edit.Position(v));
             edit.SetPosition(v, at);
             if (weights != null) edit.SetWeights(v, weights);
         }

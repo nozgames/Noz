@@ -65,7 +65,7 @@ public sealed class FormTests(TestGame game) : IClassFixture<TestGame>
         var (mesh, said) = Done(name, "corners both=on brow=0.12,1.25,?", "planes both=on side=brow,ear,neck,jaw:red/0.3");
         Assert.Equal(before.FaceCount, mesh.FaceCount);
         Assert.Equal(before.Vertices.Count, mesh.Vertices.Count);
-        Assert.Contains("0 new, 2 moved", said);
+        Assert.Contains("0 new, 2 moved: brow.L 5.4 cm, brow.R 5.4 cm", said);
         Assert.Contains("2 planes made in the place of 2 faces", said);
         Assert.Contains("not flat", said);
         Assert.Contains("at ", said);
@@ -92,6 +92,23 @@ public sealed class FormTests(TestGame game) : IClassFixture<TestGame>
     }
 
     [Fact]
+    public void A_corner_given_as_new_that_is_there_is_refused_and_one_that_moves_is_told()
+    {
+        var name = New();
+        var before = Done(name, Corners.Replace("corners ", "corners new "), Planes).Mesh;
+        var refused = Edit(name, "corners new both=on tooth=0.02,1.05,0.12 jaw=0.03,1.04,0.12", "planes both=on part=head tooth=chin,tooth,jaw:red/1");
+        Assert.True(refused.Failed);
+        Assert.Contains("corner jaw.L is there already, at 0.1,1,0.1", refused.Text);
+        Assert.Contains("1 thing wrong", refused.Text);
+        Assert.Equal(before.Write(), game.Studio.Model(name, game.Root).Source.Write());
+        // Without `new` it moves, and is told.
+        var said = Done(name, "corners both=on tooth=0.02,1.05,0.12 jaw=0.03,1.04,0.12 ear=?,?,-0.101").Said;
+        Assert.Contains("2 new, 4 moved: jaw.L 8.3 cm, jaw.R 8.3 cm, ear.L 1 mm, ear.R 1 mm", said);
+        Assert.Contains("! jaw.L was there already and moved with a call that makes new ones", said);
+        Assert.Contains("only one of the three can be left open in a new corner", Edit(name, "corners both=on tusk=0.1,?,?").Text);
+    }
+
+    [Fact]
     public void A_corner_is_moved_by_its_name_alone_or_with_its_twin()
     {
         var name = New();
@@ -105,6 +122,7 @@ public sealed class FormTests(TestGame game) : IClassFixture<TestGame>
         Assert.Equal(new Vector3(-0.11f, 1.22f, 0.1f), both.Vertices[MeshCorners.Find(both, "brow.R")]);
         Assert.Contains("near it brow.L, brow.R", Edit(name, "move corner:brew by=0,0.1,0").Text);
         Assert.Contains("4 vertices moved", Done(name, "move corner:ja*,ne* by=0,0.01,0").Said);
+        Assert.Contains("4 vertices moved", Done(name, "move corner:ja*,corner:ne* by=0,0.01,0").Said);
         var gone = Done(name, "delete plane:side", "delete plane:face", "delete plane:under");
         Assert.Contains("corners that are gone: ", gone.Said);
     }

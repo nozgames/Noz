@@ -199,6 +199,7 @@ public static class Edit
         var made = studio.Made(path, after);
         draft.Push(after, steps);
         text.Append($"{name}: {string.Join("; ", work.Said)}\n");
+        foreach (var doubt in work.Doubts) text.Append($"! {doubt}\n");
         if (work.Last.Count > 0) text.Append($"last is {Check.Listed(work.Last)}\n");
         return Told(studio, args, text, before, made, draft, shown, steps.Length == 1 ? work.Thinned : null);
     }

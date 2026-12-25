@@ -217,15 +217,17 @@ which it left open and why.
 **A form out of corners.** A head, a helmet, a stone: name its corners, then say which of them make a plane. All of it goes in one call,
 sixty corners and sixty planes as well as six. `both=on` makes the other side: give the left one and those on the middle (x=0).
 
-    edit zebra do="corners on=Head both=on crown=0,1.92,0.02 brow=0.05,1.80,0.10 nose=0,1.74,0.14 jaw=0.06,1.65,?"
+    edit zebra do="corners new on=Head both=on crown=0,1.92,0.02 brow=0.05,1.80,0.10 nose=0,1.74,0.14 jaw=0.06,1.65,?"
                do="planes both=on part=head forehead=crown,brow,nose:skin/0.7 cheek=brow,jaw,nose:skin/0.6"
 
-- `on=Head` is the bone they hang on; without it each is weighted as the surface nearest to it. One number of a corner may be `?`: it is laid on its plane.
+- `corners new` makes them, `corners` alone also moves: a short name that you took before (`jaw`) would pull that corner away, so say `new` whenever you
+  mean new ones. A name that is there is then told with its place, and nothing is done.
+- `on=Head` is the bone they hang on; without it each is weighted as the surface nearest to it. One number of a new corner may be `?`: it is laid on its plane.
 - a plane is its corners in order round it, either way round: it is turned to face outward. Then `:gradient/tone`. The same name twice in one `planes` is
   one plane of two polygons (a cheek round an eye): the colour once is enough, and between them is no sharp edge.
 - the answer says which planes are not flat and by how much, and which edges are open, by the corners' names. Is something wrong, all of it is said at once
   and nothing is done.
-- the same names again move the corners (`?`: that number stays), and a plane named again takes the place of the old one, of all its polygons. That is how a
+- the same names again, without `new`, move the corners (`?`: that number stays, one or two of them), the answer says each by name and how far; and a plane named again takes the place of the old one, of all its polygons. That is how a
   head is brought into form: ten corners in one call and not ten calls. One alone: `move corner:brow by=0,0.004,0 both=on`.
 - `brow` means the left one, `brow.R` the right, `corner:lid*` all that begin so. `look zebra close=corner:brow numbers=true` shows the names.
   They stay in the file, the user sees and changes them in the editor.
@@ -241,7 +243,7 @@ skin of many rows always say it, else one row stands out as a ridge.
 last, without it. The answer says what it was turned about. To shape it further turn it back, shape, and turn it again, in one call: `corners` are
 places of the upright one.
 
-    edit zebra do="corners on=Head both=on cap_top=0,1.94,0 cap_front=0,1.82,0.13 ..." do="planes both=on part=cap ..." do="rotate part:cap by=0,0,14 about=0,1.8,0"
+    edit zebra do="corners new on=Head both=on cap_top=0,1.94,0 cap_front=0,1.82,0.13 ..." do="planes both=on part=cap ..." do="rotate part:cap by=0,0,14 about=0,1.8,0"
     edit zebra do="rotate part:cap by=0,0,14 about=0,1.8,0 back=on" do="corners both=on cap_front=0,1.81,0.15" do="rotate part:cap by=0,0,14 about=0,1.8,0"
 
 The face goes on with `both=on` as before. On the tilted part itself `colour`, `plane` and the like do both its sides without it.
@@ -263,7 +265,7 @@ It is the part `vest`; where the skin has planes it has them too (`vest_chest`),
 
     brief animals                                                  the rules; then look at the one it is to begin as, `look zebra`, and at the drawing
     new okapi from=zebra without=bone:Head,mane                    a body of the game with all it needs to move
-    edit okapi do="corners on=Head both=on ..." do="planes both=on part=head ..."          the head: all corners and planes in one call
+    edit okapi do="corners new on=Head both=on ..." do="planes both=on part=head ..."          the head: all corners and planes in one call
     edit okapi do="corners both=on brow=0.05,1.81,0.1 jaw=0.055,1.64,0.05"                 again, beside the drawing, until it is the one drawn
     edit okapi do="bridge part:head to bone:Neck"                  a band onto an open neck; is the neck a closed post, `fill plane:under_jaw`
     edit okapi do="cloth bone:Spine not:bone:Neck,LeftArm,RightArm off=0.015 edge=0.008 to=vest gradient=cloth" do="tube along=LeftArm,LeftForeArm ..."
@@ -352,7 +354,7 @@ at twice it. More yellow after than before: `undo=1`. A smoothing takes one plac
 - `mirror <faces> [across=x] [replace=on]` takes away what is there
 - `plane <faces> to=name [gradient=] [tone=0.6|+0.1|mean]`; without `to=` closes their planes' borders again; `by=island [to=name] [tone=mean]`; `like=<mesh> [within=0.001] [tone=keep]`
 - `add <corner> <corner> <corner>.. [gradient=] [tone=] [part=] [turn=keep]` as told and not as its neighbours face, `[diagonal=1-3|2-4]`
-- `corners [on=Bone] name=x,y,z ..`, `planes [part=] [gradient=]` for all that name none, `name=corner,corner,corner:gradient/tone ..`
+- `corners [new] [on=Bone] name=x,y,z ..`, with `new` a name that is there is refused; `planes [part=] [gradient=]` for all that name none, `name=corner,corner,corner:gradient/tone ..`
 - `tube along=x,y,z:x,y,z|LeftArm,LeftForeArm rows=0.1x0.08,0.09,0 to=name gradient= [sides=6] [tone=] [ends=open|closed|start|end] [on=Bone] [turn=degrees] [part=]`
 - `cloth <faces> off=0.015 to=name [edge=0.008] [gradient=] [tone=] [lining=dark/0.2] [part=]`
 - `thicken <faces> by=0.01` a back so far behind it, `by=-0.01` grows forward; `[gradient=] [tone=]` the back's

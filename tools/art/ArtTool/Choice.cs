@@ -68,7 +68,8 @@ public sealed class Choice
         {
             var colon = term.IndexOf(':');
             var kind = colon < 0 ? "" : term[..colon].ToLowerInvariant();
-            var value = term[(colon + 1)..];
+            // The kind said again before the next name, `corner:a,corner:b`, is as good.
+            var value = kind == "not" ? term[(colon + 1)..] : term[(colon + 1)..].Replace($",{kind}:", ",", StringComparison.OrdinalIgnoreCase);
             Func<int, bool> fits;
             if (kind == "not") fits = new Choice(mesh, value, whole).Faces is var but ? f => !but[f] : null!;
             else if (term.Equals("all", StringComparison.OrdinalIgnoreCase)) fits = _ => true;
