@@ -28,10 +28,11 @@ public static class Look
             Planes.Param,
             Islands.Param,
             Wires.Param,
+            Spare.Param,
             LeakSight.Param,
             Shares.Param,
             new("full", ParamKind.Flag, "lists of faces whole, however long, to be pasted into a step"),
-            new("all", ParamKind.Flag, "with `planes`, `islands` or `leaks`: every one in the words, however small"),
+            new("all", ParamKind.Flag, "with `planes`, `islands`, `density` or `leaks`: every one in the words, however small"),
             Numbers.Param,
             Numbers.What,
             .. SheetLook.Params,
@@ -86,6 +87,7 @@ public static class Look
             models = [.. dresses.SelectMany(d => Dress.Of(studio.Game, d) is var to ? bare.Select(m => to == null ? m : m.Dressed(to)) : [])];
             names = [.. dresses.SelectMany(d => called.Select(n => called.Length == 1 ? d : $"{n} {d}"))];
         }
+        if (args.Has(Spare.Param.Name)) foreach (var other in new[] { "sheet", "each", "together" }) if (args.Has(other)) throw new ArtException($"`{other}` does not go with `density`");
         if (args.Has("sheet") && (args.Has("each") || models.Length > 1)) return args.Has("each") ? models.Length > 1 ? throw new ArtException("`each` is for one mesh at a time") : Swap.Run(studio, models[0], args) : SheetFaces.Run(studio, models, [.. models.Select(m => m.Name)], ordered: true, args);
         if (args.Has("sheet") && SheetFaces.Is(studio, SheetPicture.Load(SheetLook.FileOf(studio, args.Text("sheet")!, args.From)), args)) return SheetFaces.Run(studio, models, [.. models.Select(m => m.Name)], ordered: false, args);
         if (args.Has("sheet") && (args.Has("tall") || args.Has("palette") || args.Has("whole"))) throw new ArtException("`tall`, `whole` and `palette` are for a sheet without a mesh");
@@ -95,8 +97,16 @@ public static class Look
         if (args.Flag("leaks")) models = [.. models.Select(m => m.InLeaks())];
         if (args.List("weights") is { Length: > 0 } bones)
         {
-            foreach (var other in new[] { "planes", "leaks", "clay", "light", "dress", "sheet", "each" }) if (args.Has(other)) throw new ArtException($"`{other}` does not go with `weights`, which has colours and a light of its own");
+            foreach (var other in new[] { "planes", "leaks", "clay", "light", "dress", "sheet", "each", "density" }) if (args.Has(other)) throw new ArtException($"`{other}` does not go with `weights`, which has colours and a light of its own");
             models = [.. models.Select(m => m.InShares(bones))];
+        }
+        Spare[] spares = [];
+        if (args.Text(Spare.Param.Name) is { } density)
+        {
+            if (!density.Equals("idle", StringComparison.OrdinalIgnoreCase)) throw new ArtException($"density: `{density}` is nothing it can show, only idle");
+            foreach (var other in new[] { "planes", "dress", "leaks", "numbers", "what", "weights" }) if (args.Has(other)) throw new ArtException($"`{other}` does not go with `density`, which has colours of its own");
+            spares = [.. each.Select(m => Spare.Of(m.Source, m.Source.Bones, Moves.Of(studio.Game, m)))];
+            models = [.. models.Select((m, i) => m.InColours(spares[i].Colours()))];
         }
         var several = models.Length > 1;
         var spots = args.Lines("what").Select(w => Steps.Three(w) ?? throw new ArtException($"what: `{w}` is no place, x,y,z")).ToArray();
@@ -124,7 +134,7 @@ public static class Look
             studio.Sheet(told, Ask.Rows(asks, rows, several, args, Stage.HeightOf(args, 620), studio.Game.Art.GetFloat("look", "fov", 60f)), string.Join("_", each.Take(3).Select(m => m.Name)) + "_shots", args);
             return told;
         }
-        string Told() => string.Join("\n", each.Zip(args.List("mesh"), (m, n) => Describe(m, n, !several) + (args.List("weights") is { Length: > 0 } hung ? "\n" + new Shares(m.Whole.Mesh, m.Name, hung).Words : "") + (args.Flag("planes") ? "\n" + Planes.Describe(m.Body, args.Flag("all")) : "") + (args.Flag("islands") ? "\n" + Islands.Describe(m.Body, args.Flag("all"), args.Text("close") is { Length: > 0 } there ? new Choice(m.Whole, there).Faces : null) : "") + (args.Flag("edges") ? "\n" + Wires.Describe(m.Body) : "") + (args.Flag("leaks") ? "\n" + LeakRows.Of(m, Cameras.For(m, Cameras.Of(studio.Game, args)), args, several).Describe(6, args.Flag("all")).TrimEnd() : ""))) + string.Concat(spots.Select(s => "\n" + Numbers.At(models[0], s))) + (numbers != null ? "\n" + numbers.Describe() : "");
+        string Told() => string.Join("\n", each.Zip(args.List("mesh"), (m, n) => Describe(m, n, !several) + (spares.Length > 0 ? "\n" + spares[Array.IndexOf(each, m)].Describe(args.Flag("all")) : "") + (args.List("weights") is { Length: > 0 } hung ? "\n" + new Shares(m.Whole.Mesh, m.Name, hung).Words : "") + (args.Flag("planes") ? "\n" + Planes.Describe(m.Body, args.Flag("all")) : "") + (args.Flag("islands") ? "\n" + Islands.Describe(m.Body, args.Flag("all"), args.Text("close") is { Length: > 0 } there ? new Choice(m.Whole, there).Faces : null) : "") + (args.Flag("edges") ? "\n" + Wires.Describe(m.Body) : "") + (args.Flag("leaks") ? "\n" + LeakRows.Of(m, Cameras.For(m, Cameras.Of(studio.Game, args)), args, several).Describe(6, args.Flag("all")).TrimEnd() : ""))) + string.Concat(spots.Select(s => "\n" + Numbers.At(models[0], s))) + (numbers != null ? "\n" + numbers.Describe() : "");
         bool[]? Marks(Model m) => args.Text("mark") is { Length: > 0 } mark && numbers == null ? new Choice(m.Whole, mark).Faces : null;
         if (args.Flag("film") && args.List("clip").Length == 0) throw new ArtException("`film` needs a `clip`");
         if (args.Has("each")) return several ? throw new ArtException("`each` is for one mesh at a time") : Swap.Run(studio, models[0], args);

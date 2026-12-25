@@ -493,7 +493,8 @@ poses; quads stay quads, both sides stay alike. Rows are judged together, so wha
 How many faces a plane needs is told by how much it bends in motion and how deep it is at rest; the number of different weights in it is a fair first guess,
 how far its bones travel is none. Rows subdivided for soft shading are seen by nobody where a plane has one normal. The border keeps its points; with `border=on` those of
 open edges go too. It never leaves the faces it is given: for a row round a limb name all that lies round it. The picture shows the island before and after, at rest and in the frame where it
-moved most; `undo` takes it back. `thin all keep=joints` does the whole body in one call: the rows in a joint's fade stay, whatever the measure says, for a
+moved most; `undo` takes it back. `look zebra density=idle`
+colours the body by the share of each island's faces that move nothing, with a list, the most first. `thin all keep=joints` does it in one call: the rows in a joint's fade stay, whatever the measure says, for a
 clip nobody has made yet may bend it further.
 
     edit zebra do="thin plane:shin_* border=on"       round the leg: every plane of it

@@ -113,6 +113,37 @@ public sealed class QuadTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("keep=joints", game.Call("edit", "limb", "picture=0", "do=thin all keep=hands").Text);
     }
 
+    // Left a flat part of 36 faces that one would do for, right one whose every row is its shape.
+    [PictureFact]
+    public void Density_colours_what_moves_nothing_and_lists_it()
+    {
+        var text = new StringBuilder("version 1\npalette paint\nvertices {\n");
+        for (var part = 0; part < 2; part++)
+            for (var y = 0; y <= 6; y++)
+                for (var x = 0; x <= 6; x++) text.Append(FormattableString.Invariant($"    v {part + x * 0.1f} {y * 0.1f} {(part == 0 ? 0f : (x % 2 + y % 2) * 0.05f)}\n"));
+        text.Append("}\n");
+        for (var part = 0; part < 2; part++)
+        {
+            text.Append($"faces part=p{part} {{\n");
+            for (var y = 0; y < 6; y++)
+                for (var x = 0; x < 6; x++) { var v = part * 49 + y * 7 + x; text.Append($"    f {v} {v + 1} {v + 8} {v + 7} gradient=red plane={(part == 0 ? "flat" : "rough")}\n"); }
+            text.Append("}\n");
+        }
+        game.Write("assets/idle.mesh", text.ToString());
+        var answer = game.Call("look", "idle", "density=idle", "view=front", "size=400");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Contains("density: 35 of 72 faces", answer.Text);
+        Assert.Contains("flat, faces:0-35: 35 of 36, 97 %", answer.Text);
+        Assert.DoesNotContain("rough, faces", answer.Text);
+        using var image = Image.Load<Rgba32>(answer.Pictures[0]);
+        var magenta = 0;
+        for (var y = 0; y < image.Height; y++) for (var x = 0; x < image.Width; x++) if (image[x, y] is var p && p.R > p.G + 60 && p.B > p.G + 60) magenta++;
+        Assert.True(magenta > 5000, $"{magenta} magenta");
+        Assert.True(game.Call("look", "idle", "density=all").Failed);
+        // Two colourings at once are refused, whichever is asked first.
+        Assert.Contains("does not go with", game.Call("look", "idle", "density=idle", "weights=Hips").Text);
+    }
+
     // What it holds is drawn with it, and has faces of its own behind the mesh's.
     [PictureFact]
     public void Thin_shows_the_place_of_one_that_holds_something()

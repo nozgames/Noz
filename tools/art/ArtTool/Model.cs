@@ -105,6 +105,7 @@ public sealed class Model
     private Planes? _planes;
     private Func<string, string>? _dress;
     private Numbers? _numbers;
+    private Vector4[]? _colours;                        // of each face of its own, in place of the texture
     private IReadOnlyList<Model> _others = [];          // what stands with it in its state (Whole.Others)
     private readonly Dictionary<string, Model> _props = new(StringComparer.OrdinalIgnoreCase);
 
@@ -219,6 +220,14 @@ public sealed class Model
         return model;
     }
 
+    // The same, each of its own faces in one colour, what it holds white.
+    public Model InColours(Vector4[] colours)
+    {
+        var model = (Model)MemberwiseClone();
+        model._colours = colours;
+        return model;
+    }
+
     // The same, with the numbers of these of its faces, and of their vertices (Numbers.cs).
     public Model InNumbers(Numbers numbers)
     {
@@ -244,6 +253,7 @@ public sealed class Model
 
     private List<Surface> InState(List<Surface> surfaces)
     {
+        if (_colours != null && surfaces.Count > 0 && surfaces[0].Faces is { } its) surfaces = Rig.Coloured(surfaces, i => its[i / 3] is >= 0 and var f && f < _colours.Length ? _colours[f] : Vector4.One);
         if (_numbers != null) surfaces[0] = surfaces[0] with { Numbers = _numbers };
         if (_edges) surfaces = [.. surfaces.Select(s => s with { Edges = true })];
         if (_planes != null) surfaces = [.. surfaces.Select(s => s with { Planes = _planes })];

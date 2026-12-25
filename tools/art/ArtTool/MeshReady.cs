@@ -361,7 +361,7 @@ public static class MeshReady
         var most = spare.Islands.Where(i => i.Gone > 0).ToArray();
         yield return new ReadyRow
         {
-            Id = "quads.rows", State = ReadyState.Look, Past = 0.3f, Size = spare.Gone, Unit = " faces", At = Choice.Middle(mesh, faces[most[0].Faces[0]]), Picture = $"look {name} edges=true close={Check.Listed(most[0].Faces, 400)}",
+            Id = "quads.rows", State = ReadyState.Look, Past = 0.3f, Size = spare.Gone, Unit = " faces", At = Choice.Middle(mesh, faces[most[0].Faces[0]]), Picture = $"look {name} density=idle",
             Says = $"{spare.Gone} of {spare.Made.Faces} faces could go in all, rows that neither the form nor any frame needs ({spare.Made.Most()}, {spare.Made.Clips} clips looked at): {string.Join("; ", most.Take(Leading).Select(i => $"{i.Name}, {Check.Listed(i.Faces, 2)}: {i.Faces.Length} -> {i.Left}"))}{(most.Length > Leading ? $"; and in {most.Length - Leading} more islands" : "")}. Are they there for a purpose?",
             Try = $"edit {name} do=\"thin all keep=joints\"",
         };
