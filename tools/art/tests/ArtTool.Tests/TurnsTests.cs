@@ -203,6 +203,18 @@ public sealed class TurnsTests : IClassFixture<TestGame>
         Assert.DoesNotContain("changed since: ", _game.Call("ready", "kept=true", "arms:turn").Text);
     }
 
+    // The mesh's row `clips` tells how the clips' own files stand, so it is asked again by all that puts one of them out of date.
+    [Fact]
+    public void What_puts_a_clip_out_of_date_has_the_meshs_row_of_clips_asked_again()
+    {
+        var model = _game.Studio.Model("arms", _game.Root);
+        ReadyWork Work(string kind, string? clip) => new(_game.Studio, new ReadySubject("arms", kind, model.File, model, clip), new Args([], _game.Root));
+        string[] Sections(IEnumerable<ReadyPart> parts, ReadyWork work) => [.. parts.SelectMany(p => p.Files(work)).Where(f => f.StartsWith("art.cfg#", StringComparison.Ordinal)).Distinct()];
+        var clips = Sections(ClipReady.Parts, Work(NoZ.Art.Ready.Clip, "turn"));
+        Assert.Contains("art.cfg#turns", clips);
+        Assert.Empty(clips.Except(Sections(MeshReady.Parts.Where(p => p.Id == "clips"), Work(NoZ.Art.Ready.Mesh, null))));
+    }
+
     [Theory]
     [InlineData("[turns]\ntwist = cap 0.45, arm 0.78\n", "which bones are the shoulders' caps")]
     [InlineData("[turns]\ncaps = Cap_L\n", "two bones")]

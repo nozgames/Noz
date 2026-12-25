@@ -224,7 +224,7 @@ public static class MeshReady
     }
 
     private static IEnumerable<string> ClipRecords(ReadyWork work) =>
-        ClipReady.Parts.Length == 0 ? [work.Subject.Model.File] : [.. work.Subject.Model.Files, .. new[] { "plays", "ready clip", "motion", "skeleton", "mass", "weight", "camera" }.Select(s => "art.cfg#" + s), .. Ready.RecordsOf(work.Studio, work.Subject.Model).Select(r => r.Record).Where(File.Exists)];
+        ClipReady.Parts.Length == 0 ? [work.Subject.Model.File] : [.. work.Subject.Model.Files, .. new[] { "plays", "ready clip", "motion", "turns", "skeleton", "mass", "weight", "camera" }.Select(s => "art.cfg#" + s), .. Ready.RecordsOf(work.Studio, work.Subject.Model).Select(r => r.Record).Where(File.Exists)];
 
     // By the clips' own files: none is judged a second time.
     private static IEnumerable<ReadyRow> Played(ReadyWork work)
