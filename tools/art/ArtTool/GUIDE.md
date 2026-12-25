@@ -90,7 +90,8 @@ picture at that moment, in milliseconds; the first row is close when it is small
   come from the user's word. *NOT SEEN*: `art.cfg` lacks its place, give `at=` or `travel=`.
 - `compare` says clearly weaker or stronger from a third less or half as much again. Too weak is as wrong as too much.
 
-`art.cfg` knows where each plays and from where it is seen. For one it does not know, or to try: `owner=zebra:idle`, `at=0,1.2,0.4` on it
+`art.cfg` knows where each plays and from where it is seen. An effect that its owner names in its own `effects` plays there, turned and as
+large as the mesh says, as in the game; `at=`, `up=` and `turn=` in the call go before that. For one that is in neither, or to try: `owner=zebra:idle`, `at=0,1.2,0.4` on it
 (its front +Z), `up=0,0,1` where the effect's +Y goes, `seen=own,12,40/64` (its owner's eyes; 12 m; 40 m and 64 degrees down),
 `ground=#7FA05A`, `tint=#FFDE70`. What is laid by a moving thing needs `travel=8,0.5`: metres a second, seconds; another way than `up`,
 `travel=0,0,8,0.5` (left, up, ahead). A boost, a trail, dust: `travel=0,0,8,0.5,owner`, he goes along and the camera with him. Made with its front at -Z: `turn=180`. A camera with another lens: `seen=66/64 fov 34`. What holds goes into `[vfx <name>]`.

@@ -45,7 +45,7 @@ shapes = any                for a game whose effects needn't be plain silhouette
 
 [vfx shot_*]                the same and more for those of a name; the first section that fits
 group = own shot            its group in the guide: seen from where that says, held to its limits
-at = 0,1.2,0.4              where on its owner, front +Z
+at = 0,1.2,0.4              where on its owner, front +Z (not used, nor up and turn, where the owner's own `effects` name it)
 up = 0,0,1                  where the effect's +Y goes
 turn = 180                  degrees round that way: one made with its front at -Z
 travel = 30,0.4             along that way: metres a second, seconds. Another way, x,y,z and seconds: 0,0,30,0.4 is ahead.

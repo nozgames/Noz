@@ -83,6 +83,7 @@ public sealed class Model
     private readonly int[]? _corners;                   // each drawn vertex's number in Source; null: not known, the import crops it
     private readonly Dictionary<string, Take> _clips = new(StringComparer.OrdinalIgnoreCase);
     private readonly Func<string, string>? _at;         // where a file is as it was at this mesh's revision
+    private readonly string? _effectsFault;
     private Planes? _planes;
     private Numbers? _numbers;
     private IReadOnlyList<Model> _others = [];          // what stands with it in its state (Whole.Others)
@@ -129,7 +130,10 @@ public sealed class Model
         }
         else
         {
-            _still = _options.Apply(MeshImporter.Import(Source, _palette, Name, Diagnostics, corners, null, faces));
+            var imported = MeshImporter.Import(Source, _palette, Name, Diagnostics, corners, null, faces);
+            try { imported.Effects = MeshFile.BuildEffects(Source, null); }
+            catch (InvalidDataException e) { _effectsFault = e.Message; }       // no import, but the mesh can be looked at
+            _still = _options.Apply(imported);
             if (!_options.Texture) _still.Texture = "";
         }
         _faces = [.. faces];
@@ -261,9 +265,36 @@ public sealed class Model
 
         if (!string.IsNullOrEmpty(clip) && Take(clip) is var take) return Pose(take, frame / take.Fps, props);
         var pose = new JointPose[_rest!.JointCount];
-        Array.Copy(_rest.RestPose, pose, pose.Length);
-        for (var i = 0; i < _rest.Props.Length; i++) _rest.SamplePropClip(i, -1, 0f, pose);
+        Rest(pose);
         return Skinned(_rest, pose, props);
+    }
+
+    // The effects it and what it holds carry (`effects`), each where the game plays it: at rest or as a clip begins.
+    public List<(MeshEffect Effect, Matrix4x4 At)> Effects(string? clip = null)
+    {
+        if (_effectsFault != null) throw new ArtException(_effectsFault);
+        if (_still != null) return [.. _still.Effects.Select(e => (e, e.FrameIn(Matrix4x4.Identity)))];
+        var mesh = _rest!;
+        var pose = new JointPose[mesh.JointCount];
+        if (string.IsNullOrEmpty(clip)) Rest(pose);
+        else
+        {
+            var take = Take(clip);
+            mesh = take.Mesh;
+            take.Sample(0f, pose, new JointPose[pose.Length]);
+        }
+        var world = new Matrix4x4[pose.Length];
+        mesh.ComputeWorld(pose, world);
+        var effects = new List<(MeshEffect, Matrix4x4)>();
+        foreach (var e in mesh.Effects)
+            if (e.FrameIn(mesh, Matrix4x4.Identity, world, out var at)) effects.Add((e, at));
+        return effects;
+    }
+
+    private void Rest(JointPose[] pose)
+    {
+        Array.Copy(_rest!.RestPose, pose, pose.Length);
+        for (var i = 0; i < _rest.Props.Length; i++) _rest.SamplePropClip(i, -1, 0f, pose);
     }
 
     // In a clip, at a time of it in seconds.

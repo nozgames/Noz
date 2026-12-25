@@ -19,6 +19,8 @@
 //      at = 0,1.2,0.4                  where on its owner it plays (front +Z)
 //      up = 0,0,1                      where its +Y goes
 //      turn = 180                      degrees round that way: one made with its front at -Z
+//                                      (at, up and turn only where its owner's own `effects` don't name it: a mesh says
+//                                      itself where its effects play, how they are turned and how large)
 //      travel = 8,0.4                  metres a second along that way, and for how long
 //      travel = 0,0,8,0.4              ... or whichever way: metres a second to its owner's left, up and ahead
 //      travel = 0,0,8,0.4,owner        its owner goes that way and the camera with him: a boost, a trail, dust
@@ -49,7 +51,7 @@ public sealed class Setting
         new("seen", ParamKind.List, "an effect: from where, `own` (the owner's eyes) or metres/degrees down/degrees round as 12 or 40/64, with a lens of its own as `40/64 fov 34` (default: art.cfg [vfx])"),
         new("owner", ParamKind.Text, "an effect: whose it is, a mesh or `zebra:idle`, `none`"),
         new("ground", ParamKind.Text, "an effect: what it plays on, a colour as #7FA05A, a mesh, or an object of the level by its name"),
-        new("at", ParamKind.Text, "an effect: where on its owner it plays, x,y,z in metres, front +Z"),
+        new("at", ParamKind.Text, "an effect: where on its owner it plays, x,y,z in metres, front +Z (default: where its owner's `effects` have it, else art.cfg)"),
         new("up", ParamKind.Text, "an effect: where its +Y goes, x,y,z: 0,0,1 for a shot forward"),
         new("turn", ParamKind.Text, "an effect: degrees it is turned round that way, 180 for one made with its front at -Z"),
         new("travel", ParamKind.Text, "an effect: it moves along that way, metres a second and for how many seconds, as 8,0.5; another way as x,y,z,seconds: 0,0,8,0.5 is ahead. With `owner` after it, 0,0,8,0.5,owner, its owner goes too and the camera with him (a boost, dust): what it leaves in the world stays behind"),
@@ -71,6 +73,8 @@ public sealed class Setting
     public readonly GroupRow[] Rows;                    // the group's, in the guide
     public readonly bool Plain;
     public readonly bool Placed;                        // it is known where on its owner it plays
+    private readonly Vector3 _z;                        // where its +Z goes
+    private readonly float _size = 1f;
 
     // What art.cfg says of an effect; a section of its own before what is said for all.
     public static string? Own(PropertySet art, string effect, string key) =>
@@ -103,11 +107,39 @@ public sealed class Setting
         if (!art.HasGroup("vfx") && !args.Has("seen")) Notes.Add("art.cfg has no [vfx]: seen from 12 m on a plain ground, alone");
         Fov = Math.Clamp(Number("fov", 60f), 5f, 150f);
         Eye = Number("eye", 1.62f);
-        (At, Up) = (Vector(Said("at", "0,0,0"), "at"), Vector(Said("up", "0,1,0"), "up"));
-        Placed = args.Has("at") || Own(art, effect, "at") != null || Said("owner", "none") == "none";
-        if (Up.LengthSquared() < 1e-6f) throw new ArtException("up: 0,0,0 is no direction");
-        Up = Vector3.Normalize(Up);
-        Turn = Number("turn", 0f);
+
+        OwnerName = Said("owner", "none");
+        var owners = OwnerName == "none" ? [] : OwnerName.Split([',', '+'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(o => Standing(studio, o, args.From, effect)).ToArray();
+        Owner = [.. owners.SelectMany(o => o.Surfaces)];
+        // As its owner's own `effects` have it, as the game plays it; what the call says of it goes before that.
+        var lines = owners.SelectMany(o => o.Lines).ToArray();
+        if (lines.Length > 0)
+        {
+            var (line, frame) = lines[0];
+            At = args.Has("at") ? Vector(args.Text("at")!, "at") : frame.Translation;
+            _size = new Vector3(frame.M21, frame.M22, frame.M23).Length();
+            Up = new Vector3(frame.M21, frame.M22, frame.M23) / _size;
+            _z = Vector3.Normalize(new Vector3(frame.M31, frame.M32, frame.M33));
+            Turn = args.Has("turn") ? Number("turn", 0f) : 0f;
+            Placed = true;
+            Notes.Add($"as its owner's effect `{line.Name}` has it{(_size is < 0.999f or > 1.001f ? FormattableString.Invariant($", size {_size:0.###}") : "")}" +
+                (lines.Length > 1 ? $"; it is there {lines.Length} times ({string.Join(", ", lines.Select(l => l.Line.Name))}), shown once" : ""));
+        }
+        else
+        {
+            At = Vector(Said("at", "0,0,0"), "at");
+            Turn = Number("turn", 0f);
+            Placed = args.Has("at") || Own(art, effect, "at") != null || OwnerName == "none";
+        }
+        if (lines.Length == 0 || args.Has("up"))
+        {
+            Up = Vector(lines.Length == 0 ? Said("up", "0,1,0") : args.Text("up")!, "up");
+            if (Up.LengthSquared() < 1e-6f) throw new ArtException("up: 0,0,0 is no direction");
+            Up = Vector3.Normalize(Up);
+            _z = MathF.Abs(Up.Y) < 0.7f ? Vector3.UnitY : Vector3.UnitZ;
+        }
+        _z = Vector3.Normalize(_z - Up * Vector3.Dot(_z, Up));
+        _z = Vector3.Transform(_z, Quaternion.CreateFromAxisAngle(Up, Turn * (MathF.PI / 180f)));
         if (Said("travel", "") is { Length: > 0 } travel)
         {
             var parts = travel.Split(',', StringSplitOptions.TrimEntries);
@@ -121,8 +153,6 @@ public sealed class Setting
         }
         if (Said("tint", "") is { Length: > 0 } tint) Tint = ColourOf(tint) ?? throw new ArtException($"tint: `{tint}` is no colour as #FFDE70");
 
-        OwnerName = Said("owner", "none");
-        Owner = OwnerName == "none" ? [] : [.. OwnerName.Split([',', '+'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).SelectMany(o => Standing(studio, o, args.From))];
         var box = Box.Empty;
         foreach (var p in Stage.PointsOf(Owner)) box = box.With(p);
         Middle = box.IsEmpty ? At + new Vector3(0f, 0.3f, 0f) : (box.Middle + At) * 0.5f;
@@ -156,13 +186,15 @@ public sealed class Setting
         text.Length == 7 && text[0] == '#' && int.TryParse(text.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var rgb)
             ? new Vector4((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f, 1f) : null;
 
-    // A mesh, at rest or as a clip begins, its front at +Z.
-    private static IEnumerable<Surface> Standing(Studio studio, string name, string from)
+    // A mesh, at rest or as a clip begins, its front at +Z, and where it has the effect.
+    private static (IEnumerable<Surface> Surfaces, (MeshEffect Line, Matrix4x4 At)[] Lines) Standing(Studio studio, string name, string from, string effect)
     {
         var colon = name.LastIndexOf(':');
         var model = studio.Model(colon > 1 ? name[..colon] : name, from);
         var turn = Matrix4x4.CreateRotationY(-model.Yaw * (MathF.PI / 180f));
-        return model.Pose(colon > 1 ? name[(colon + 1)..] : null).Select(s => s with { Vertices = Model.Moved(s.Vertices, turn) });
+        var clip = colon > 1 ? name[(colon + 1)..] : null;
+        return (model.Pose(clip).Select(s => s with { Vertices = Model.Moved(s.Vertices, turn) }),
+            [.. model.Effects(clip).Where(e => e.Effect.Asset.Equals(effect, StringComparison.OrdinalIgnoreCase)).Select(e => (e.Effect, e.At * turn))]);
     }
 
     private static Surface[] GroundOf(Studio studio, string ground, Args args)
@@ -193,15 +225,12 @@ public sealed class Setting
         return new GameView(along + Middle + toEye * seen.Distance, -toEye, FovOf(seen), Width, Height);
     }
 
-    // Where it is after so many seconds: +Y along `up`, +Z up where that lies flat, then turned round +Y.
+    // Where it is after so many seconds: +Y along `up`, +Z up where that lies flat, then turned round +Y; or as its owner has it.
     public Matrix4x4 Place(float time)
     {
-        var z = MathF.Abs(Up.Y) < 0.7f ? Vector3.UnitY : Vector3.UnitZ;
-        z = Vector3.Normalize(z - Up * Vector3.Dot(z, Up));
-        z = Vector3.Transform(z, Quaternion.CreateFromAxisAngle(Up, Turn * (MathF.PI / 180f)));
-        var x = Vector3.Cross(Up, z);
+        var (x, y, z) = (Vector3.Cross(Up, _z) * _size, Up * _size, _z * _size);
         var at = At + Way(time);
-        return new Matrix4x4(x.X, x.Y, x.Z, 0f, Up.X, Up.Y, Up.Z, 0f, z.X, z.Y, z.Z, 0f, at.X, at.Y, at.Z, 1f);
+        return new Matrix4x4(x.X, x.Y, x.Z, 0f, y.X, y.Y, y.Z, 0f, z.X, z.Y, z.Z, 0f, at.X, at.Y, at.Z, 1f);
     }
 }
 

@@ -144,6 +144,43 @@ public sealed class EffectTests : IClassFixture<TestGame>
         Assert.Equal((-2f, 0.5f), (MathF.Round(z.Min(), 3), MathF.Round(z.Max(), 3)));
     }
 
+    // An effect that its owner carries plays where the mesh has it, turned and sized; the call goes before that, art.cfg after.
+    [Fact]
+    public void An_effect_is_where_its_owner_has_it()
+    {
+        _game.Write("assets/pop.vfx3d", Pop(1f, 0.5f));
+        _game.Write("assets/other.vfx3d", Pop(1f, 0.5f));
+        _game.Write("assets/lamp.mesh", TestGame.Box() + "effects {\n    effect hum \"other.vfx3d\"\n    effect glow \"pop.vfx3d\" { position 0.2 1.5 -0.4; rotation 90 0 0; scale 0.5 }\n}\n");
+        _game.Write("assets/figure.mesh", TestGame.Rigged().Replace("clips {", "effects {\n    effect breath \"pop.vfx3d\" bone=Head auto=#false { position 0 0.25 0 }\n}\nclips {"));
+        Setting Of(string effect, params (string Key, string Value)[] said)
+        {
+            var args = new System.Text.Json.Nodes.JsonObject();
+            foreach (var (key, value) in said) args[key] = value;
+            return _game.Studio.Effect(effect, new Args(args, _game.Root)).Setting;
+        }
+        static void Near(System.Numerics.Vector3 expected, System.Numerics.Vector3 found) => Assert.True(System.Numerics.Vector3.Distance(expected, found) < 1e-4f, $"{found}, not {expected}");
+
+        // This game's things look along -Z: what is at -0.4 in the file is ahead.
+        var lamp = Of("pop", ("owner", "lamp"));
+        Assert.True(lamp.Placed);
+        Assert.Contains(lamp.Notes, n => n.Contains("`glow`") && n.Contains("size 0.5"));
+        var place = lamp.Place(0f);
+        Near(new(-0.2f, 1.5f, 0.4f), place.Translation);
+        Near(new(0f, 0f, -0.5f), new(place.M21, place.M22, place.M23));
+        Near(new(-0.5f, 0f, 0f), new(place.M11, place.M12, place.M13));
+
+        var moved = Of("pop", ("owner", "lamp"), ("at", "1,2,3")).Place(0f);
+        Near(new(1f, 2f, 3f), moved.Translation);
+        Near(new(0f, 0f, -0.5f), new(moved.M21, moved.M22, moved.M23));
+        Near(new(0f, 0.5f, 0f), Of("pop", ("owner", "lamp"), ("up", "0,1,0")).Place(0f) is var up ? new(up.M21, up.M22, up.M23) : default);
+        var round = Of("pop", ("owner", "lamp"), ("turn", "180")).Place(0f);
+        Near(new(0.5f, 0f, 0f), new(round.M11, round.M12, round.M13));
+
+        // On a bone, the head's 1 m up. One the owner doesn't have: as art.cfg says.
+        Near(new(0f, 1.25f, 0f), Of("pop", ("owner", "figure")).Place(0f).Translation);
+        Near(new(0f, 1f, 1.5f), Of("pop").Place(0f).Translation);
+    }
+
     // A part of the picture is that part of the whole one: every pixel of it, its glow too.
     [PictureFact]
     public void A_part_is_as_it_is_in_the_whole()
