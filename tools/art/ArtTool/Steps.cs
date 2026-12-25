@@ -75,8 +75,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         ["colour"] = new("<faces> gradient=name tone=0..1|+0.1 (lighter)|mean|match [except=<faces>] | sheet=concept.png",
             ["gradient", "tone", "both", "except", "sheet"], (s, w) => s.Colour(w)),
         ["color"] = new("", ["gradient", "tone", "both", "except"], (s, w) => s.Colour(w)),
-        ["delete"] = new("<faces> | bone <name,name*>: bones on which nothing hangs",
-            ["both"], (s, w) => { if (w.What is ["bone", _]) s.DeleteBones(w); else s.Delete(w); }),
+        ["delete"] = new("<faces> | loose: vertices in no face | bone <name,name*>: bones on which nothing hangs",
+            ["both"], (s, w) => { if (w.What is ["bone", _]) s.DeleteBones(w); else if (w.What is ["loose"]) s.DeleteLoose(w); else s.Delete(w); }),
         ["flip"] = new("<faces>: their other side out",
             ["both"], (s, w) => s.Flip(w)),
         ["split"] = new("<faces>: the bent ones among them, over the line across that lies furthest out",
@@ -996,6 +996,16 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         var edit = Begin();
         foreach (var f in Numbers(faces)) edit.RemoveFace(f);
         Commit(edit, [], $"{Of(faces.Count(f => f), "faces")} deleted");
+    }
+
+    // What the file has beside its surface; other steps leave it, for it is not theirs.
+    private void DeleteLoose(Words words)
+    {
+        int[] loose = [.. Enumerable.Range(0, Mesh.Vertices.Count).Where(v => !HadFace(v))];
+        if (loose.Length == 0) throw new ArtException($"`{words.Text}`: every vertex is in a face, none is loose");
+        var edit = Begin();
+        foreach (var v in loose) edit.RemoveVertex(v);
+        Commit(edit, _last, loose.Length == 1 ? "1 vertex in no face deleted" : $"{loose.Length} vertices in no face deleted");
     }
 
     private void Extrude(Words words)

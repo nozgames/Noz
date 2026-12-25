@@ -502,6 +502,13 @@ public static class Faults
 
     // ---- how it is built ----
 
+    private static int Loose(MeshFile mesh)
+    {
+        var used = new bool[mesh.Vertices.Count];
+        foreach (var face in mesh.Faces) foreach (var v in face.Vertices) if (v >= 0 && v < used.Length) used[v] = true;
+        return used.Count(u => !u);
+    }
+
     private static List<Finding> Built(Model model)
     {
         var found = new List<Finding>();
@@ -543,9 +550,12 @@ public static class Faults
         foreach (var said in refused.Where(r => !r.Bent).Select(r => $"{r.At.Where(model.File)} {r.Says}".Trim()).Concat(model.Diagnostics.Where(d => !refused.Exists(r => r.At == d) && !d.Message.StartsWith(MeshImporter.NotPlanar, StringComparison.Ordinal)).Select(d => $"{d.Where(model.File)} {d.Message}".Trim())).Distinct())
             found.Add(new Finding { What = "the importer: " + said, Firm = true });
 
-        var used = new bool[mesh.Vertices.Count];
-        foreach (var face in faces) foreach (var v in face.Vertices) if (v >= 0 && v < used.Length) used[v] = true;
-        if (used.Count(u => !u) is > 0 and var loose) found.Add(new Finding { What = $"{loose} vertices in no face", Fault = false });
+        // A prop's are its own file's to take away.
+        if (Loose(mesh) is > 0 and var loose)
+        {
+            var own = Loose(model.Source);
+            found.Add(new Finding { What = $"{(loose == 1 ? "1 vertex" : $"{loose} vertices")} in no face{(own == 0 ? ", of what it holds" : $": edit {model.Name} do=\"delete loose\"{(own < loose ? $" for its own {own}" : "")}")}", Fault = false });
+        }
         return found;
 
         Finding Named(int[] which, string what) => new() { What = what, Faces = which, At = Choice.Middle(mesh, faces[which[0]]) };

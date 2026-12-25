@@ -48,6 +48,26 @@ public sealed class CheckTests(TestGame game) : IClassFixture<TestGame>
         Assert.StartsWith("open: nothing broken", Text("open", "with=box"));
     }
 
+    // At the front, between and at the end of those that are used: each of these keeps its own weights, name and sharp edge.
+    [Fact]
+    public void Loose_vertices_are_counted_and_taken_away()
+    {
+        game.Write("assets/crumbs.mesh", "version 2\npalette paint\nbones {\n    bone Low { head 0 0 0; length 0.5 }\n    bone High parent=Low { head 0 0.5 0; length 0.5 }\n}\nvertices {\n"
+            + "    v 9 9 9 { w High 1 }\n    v 0 0 0 { w Low 1 }\n    v 1 0 0 { w Low 0.75; w High 0.25 }\n    v 8 8 8\n    v 1 1 0 { w High 1 }\n    v 0 1 0 { w Low 0.5; w High 0.5 }\n    v 7 7 7 { w Low 1 }\n}\n"
+            + "faces part=body {\n    f 1 2 4 5 gradient=red tone=0.3 plane=front\n}\nedges {\n    sharp 2 4\n}\n");
+        Assert.Contains("3 vertices in no face: edit crumbs do=\"delete loose\"", Text("crumbs"));
+        Assert.Contains("3 vertices in no face deleted", game.Call("edit", "crumbs", "picture=0", "do=delete loose").Text);
+        var mesh = game.Studio.Model("crumbs", game.Root).Source;
+        Assert.Equal([new(0f, 0f, 0f), new(1f, 0f, 0f), new(1f, 1f, 0f), new(0f, 1f, 0f)], mesh.Vertices);
+        Assert.Equal(["Low 1", "High 0.25, Low 0.75", "High 1", "High 0.5, Low 0.5"], mesh.Vertices.Select((_, v) => string.Join(", ", mesh.WeightsOf(v)!.OrderBy(w => w.Bone, StringComparer.Ordinal).Select(w => FormattableString.Invariant($"{w.Bone} {w.Weight:0.##}")))));
+        var edge = Assert.Single(mesh.SharpEdges);
+        Assert.Equal((1, 2), (Math.Min(edge.A, edge.B), Math.Max(edge.A, edge.B)));
+        Assert.Equal(("front", "red"), (mesh.Faces.Single().Plane, mesh.Faces.Single().Gradient));
+        Assert.DoesNotContain("in no face", Text("crumbs"));
+        Assert.Contains("none is loose", game.Call("edit", "crumbs", "picture=0", "do=delete loose").Text);
+        Assert.Contains("`delete loose`", game.Call("guide", "loose vertices").Text);
+    }
+
     // Put together from props, with no face of its own: the whole is looked at, a prop's fault told as the prop's.
     [Fact]
     public void A_mesh_of_props_alone_is_looked_at_as_the_whole()
