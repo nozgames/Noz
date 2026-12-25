@@ -41,7 +41,7 @@ public static class MeshReady
         new("broken", Ready.Mesh, "holes, turned and doubled faces, flicker, what lies under a cloth and comes through: at rest, in the moments of its clips that show most, and in test poses", Moved, Broken, Rule: 4),
         new("faces", Ready.Mesh, "the same of the meshes that belong to it (art.cfg [needs] meshes), as it wears them", w => [.. Body(w), "art.cfg#needs", "art.cfg#camera", .. Needs.Meshes(w.Studio.Game, w.Subject.Name).Select(m => w.Studio.Game.Mesh(m))], Faces, Rule: 4),
         new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows, Rule: 6),
-        new("creases", Ready.Mesh, "whether the crease drawn at an elbow or a knee lies where it folds", w => [.. Body(w), "art.cfg#skeleton"], Creased),
+        new("creases", Ready.Mesh, "whether an elbow or a knee folds at its joint, and the crease drawn there where it folds", w => [.. Body(w), "art.cfg#skeleton"], Creased, Rule: 2),
         new("patches", Ready.Mesh, "faces that lie among another plane than the one whose name they have", w => [w.Subject.Model.File], Patched),
         new("borders", Ready.Mesh, "borders that go in stairs, have a tooth or a point off their line", Body, w => [new RoughRows(w.Subject.Model, w.Args.Text("since") is { Length: > 0 } since ? Check.Then(w.Studio, w.Subject.Model, since) : null).Row()]),
         new("skeleton", Ready.Mesh, "whether its skeleton has test poses, and limits for its joints", w => [.. Body(w), "art.cfg#skeleton"], Known, Rule: 2),
@@ -147,7 +147,9 @@ public static class MeshReady
                 Id = "creases." + c.Joint, State = c.Drawn ? ReadyState.Open : ReadyState.Look, Past = c.Drawn ? 2f : 0.5f, Size = MathF.Abs(c.Off) * 100f, Unit = " cm", At = c.At, Says = c.Says + (found.Exists(o => Too(c, o)) ? "; the other side alike" : "") + (c.Drawn ? "" : ": is it meant to be the fold, or an edge of its own?"),
                 Try = !c.Drawn ? "" : c.Between.Length > 0 ? $"edit {name} do=\"border {c.Between} to={c.Joint}{(found.Exists(o => Too(c, o)) ? " both=on" : "")}\"" : FormattableString.Invariant($"edit {name} do=\"move vertices:{string.Join(',', c.Points)} by={c.Way.X:0.###},{c.Way.Y:0.###},{c.Way.Z:0.###} soft={c.Wide * 0.5f:0.##}{(found.Exists(o => Too(c, o)) ? " both=on" : "")}\""), Picture = $"look {name} bend={c.Joint}:90 close={c.Joint}",
             };
-        if (found.Count == 0) yield return new ReadyRow { Id = "creases", State = ReadyState.Passed };
+        ReadyRow[] folds = [.. Fold.Rows(work)];
+        foreach (var row in folds) yield return row;
+        if (found.Count + folds.Length == 0) yield return new ReadyRow { Id = "creases", State = ReadyState.Passed };
     }
 
     // Whether a border that runs in and out is meant no number tells: one row for all, with the steps for the largest.

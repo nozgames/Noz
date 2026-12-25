@@ -131,7 +131,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         ["thicken"] = new("<faces> by=0.01 [rim=0.03]: a sheet gets a back and walls, or only so deep from its edge",
             ["by", "rim", "gradient", "tone", "both"], (s, w) => s.Thicken(w)),
         ["weights"] = new("<what> smooth=n | mirror=on | from=mesh | like=<faces> | to=Bone | fade= | spread= reach= | without=",
-            ["smooth", "only", "not", "mirror", "from", "to", "like", "limb", "within", "fade", "over", "spread", "reach", "whole", "gives", "without", "share", "both"], (s, w) => s.Weigh(w)),
+            ["smooth", "only", "not", "mirror", "from", "to", "like", "limb", "within", "fade", "over", "centre", "spread", "reach", "whole", "gives", "without", "share", "both"], (s, w) => s.Weigh(w)),
         ["bone"] = new("name on=Head at=x,y,z to=x,y,z: a bone of its own for what swings",
             ["on", "at", "to", "both"], (s, w) => s.Bone(w)),
         ["set"] = new("island_normals=1 smooth_angle=30 shading=own",
@@ -1152,7 +1152,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         var (smooth, from, like, to, fade, mirror, share) = (words.Number("smooth"), words["from"], words["like"], words["to"], words["fade"], words.On("mirror"), Math.Clamp(words.Number("share") ?? 1f, 0f, 1f));
         if ((smooth != null ? 1 : 0) + (from != null ? 1 : 0) + (like != null && from == null ? 1 : 0) + (to != null ? 1 : 0) + (fade != null ? 1 : 0) + (spread != null ? 1 : 0) + (mirror ? 1 : 0) + (words["without"] != null ? 1 : 0) != 1) throw new ArtException($"`{words.Text}`: weights needs one of smooth=3 (times), mirror=on, from=<mesh> (with like=<faces of that one> only as those), like=<faces of this mesh>, fade=<bone>,<bone>,.., spread=<bone> reach=0.15, without=<bone>,<bone> or to=<bone>, to=<bone>:0.7,<bone>:0.3");
         if ((words["only"] ?? words["not"]) != null && smooth == null || words["only"] != null && words["not"] != null) throw new ArtException($"`{words.Text}`: only=<bones> or not=<bones>, one of them, goes with smooth=");
-        if (words["over"] != null && fade == null) throw new ArtException($"`{words.Text}`: over= goes with fade=");
+        if ((words["over"] ?? words["centre"]) != null && fade == null) throw new ArtException($"`{words.Text}`: over= and centre= go with fade=");
         if ((words["reach"] ?? words["whole"] ?? words["gives"]) != null && spread == null) throw new ArtException($"`{words.Text}`: reach=, whole= and gives= go with spread=");
         if (words["limb"] != null && from == null && like == null) throw new ArtException($"`{words.Text}`: limb= goes with like= or from=");
         if (words["within"] != null && from == null) throw new ArtException($"`{words.Text}`: within= goes with from=");

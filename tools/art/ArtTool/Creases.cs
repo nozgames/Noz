@@ -18,7 +18,7 @@ public sealed record Crease(string Joint, float Off, float Wide, bool Drawn, int
     private const float Lies = 0.25f, Near = 0.75f, Far = 1.4f;     // shares of the limb's width: so far off is off; farther is no crease of this joint
     private const float Darker = 0.06f, Side = 0.3f, Steppy = 0.35f;
 
-    private static readonly (string Joint, string Above, string End, float Way)[] Hinges = [("leftforearm", "leftarm", "lefthand", 1f), ("rightforearm", "rightarm", "righthand", 1f), ("leftleg", "leftupleg", "leftfoot", -1f), ("rightleg", "rightupleg", "rightfoot", -1f)];
+    internal static readonly (string Joint, string Above, string End, float Way)[] Hinges = [("leftforearm", "leftarm", "lefthand", 1f), ("rightforearm", "rightarm", "righthand", 1f), ("leftleg", "leftupleg", "leftfoot", -1f), ("rightleg", "rightupleg", "rightfoot", -1f)];
 
     // Of each joint the drawn one that lies nearest to where it folds, when that is off.
     public static List<Crease> Of(Model model)

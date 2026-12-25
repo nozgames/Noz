@@ -125,6 +125,8 @@ public sealed partial class Steps
         if (line.Length < 2 || line.Distinct().Count() < line.Length) throw new ArtException($"`{words.Text}`: fade=Head,Swing_Lock: from one bone to the next, two or more");
         var over = words.Number("over");
         if (over is < 0.001f or > 5f) throw new ArtException($"`{words.Text}`: over={words["over"]} is in metres, how far along the next bone it takes to be wholly on it");
+        // centre=on: half and half at the bone's beginning, as a joint folds; else it is there still wholly on the one before.
+        var early = words.On("centre") ? 0.5f : 0f;
         var (first, between, last) = (0, 0, 0);
         foreach (var p in taken)
         {
@@ -132,7 +134,7 @@ public sealed partial class Steps
             foreach (var bone in line[1..])
             {
                 var along = Vector3.Dot(Mesh.Vertices[at[p][0]] - bone.Head, Vector3.Transform(Vector3.UnitY, MeshFile.BoneRestRotation(bone)));
-                var t = Math.Clamp(along / (over ?? MathF.Max(bone.Length * 0.5f, 0.001f)), 0f, 1f);
+                var t = Math.Clamp(along / (over ?? MathF.Max(bone.Length * 0.5f, 0.001f)) + early, 0f, 1f);
                 if (t > 0f) its = t >= 1f ? [new(bone.Name, 1f)] : MeshFile.LerpWeights(its, [new(bone.Name, 1f)], t)!;
             }
             if (its.Length > 1) between++;
