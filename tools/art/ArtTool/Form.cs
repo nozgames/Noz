@@ -6,7 +6,8 @@
 //      corners [on=Head] [both=on] crown=0,1.92,0.02 brow_in=0.02,1.78,0.11 jaw=0.05,1.6,?
 //      planes [both=on] [part=head] forehead=crown,brow_in,brow_out:skin/0.7 cheek=brow_out,jaw,nose:skin/0.6
 //
-//  The same names again move the corners, and a plane named again takes the place of the one of that name. All that is
+//  The same names again move the corners, and a plane named again takes the place of the one of that name; twice
+//  in one step it is one plane of two polygons. All that is
 //  wrong in the corners and the planes that follow one another is said at once: what is wrong in the first ones
 //  is kept until the last of them has been read.
 //
@@ -183,14 +184,15 @@ public sealed partial class Steps
         var both = words.On("both");
         var middle = MeshMiddle.Of(Mesh.Vertices);
         var written = new List<(string Name, string[] Corners, string Gradient, float Tone)>();
-        var (named, bare) = (new HashSet<string>(StringComparer.Ordinal), new List<string>());
+        var (colours, bare) = (new Dictionary<string, (string Gradient, float Tone)>(StringComparer.Ordinal), new List<string>());
         foreach (var word in words.What)
         {
             var equals = word.IndexOf('=');
             if (equals <= 0) { _wrong.Add($"`{word}`: a plane is name=corner,corner,corner:gradient/tone"); continue; }
             var (name, text) = (word[..equals], word[(equals + 1)..]);
-            if (!named.Add(name)) { _wrong.Add($"plane {name} is given twice"); continue; }
-            var (gradient, tone, count) = ("", MeshFile.DefaultTone, _wrong.Count);
+            // The same name again is one more polygon of that plane, of its colour.
+            var again = colours.TryGetValue(name, out var told);
+            var (gradient, tone, count) = (again ? told.Gradient : "", again ? told.Tone : MeshFile.DefaultTone, _wrong.Count);
             if (text.LastIndexOf(':') is >= 0 and var colon)
             {
                 var colour = text[(colon + 1)..].Split('/');
@@ -199,8 +201,10 @@ public sealed partial class Steps
                 if (colour.Length > 2 || colour.Length == 2 && (!Text.Number(colour[1], out tone) || tone is < 0f or > 1f)) _wrong.Add($"plane {name}: `{string.Join('/', colour)}` is no colour, it is gradient/tone, the tone from 0 (dark) to 1");
             }
             gradient = gradient.Length > 0 ? gradient : words["gradient"] ?? "";
-            if (gradient.Length == 0) bare.Add(name);
-            else
+            if (again && (gradient, tone) != told) { _wrong.Add(FormattableString.Invariant($"plane {name} is given two colours, {told.Gradient}/{told.Tone:0.##} and {gradient}/{tone:0.##}: a plane has one, say it once")); continue; }
+            colours[name] = (gradient, tone);
+            if (gradient.Length == 0) { if (!again) bare.Add(name); }
+            else if (!again)
                 try { CheckGradient(words, gradient); }
                 catch (ArtException e) { _wrong.Add($"plane {name}: {e.Message[(e.Message.IndexOf("`: ", StringComparison.Ordinal) + 3)..]}"); }
             string[] corners = [.. text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
@@ -253,7 +257,8 @@ public sealed partial class Steps
         if (made == null) return;
         foreach (var plane in planes) foreach (var v in plane.Corners) _loose.Remove(edit.Name(v));
         var open = Open(edit, made.Faces);
-        var said = $"{Of(planes.Count, "planes")} made{(gone.Count > 0 ? $" in the place of {Of(gone.Count, "faces")}" : "")}";
+        var names = planes.Select(p => p.Name).Distinct().Count();
+        var said = $"{Of(planes.Count, "planes")} made{(both || names == planes.Count ? "" : $" of {Of(names, "names")}")}{(gone.Count > 0 ? $" in the place of {Of(gone.Count, "faces")}" : "")}";
         if (made.Bent.Count > 0) said += $"; not flat: {Look.Few([.. made.Bent.OrderByDescending(b => MathF.Round(b.By, 4)).ThenBy(b => edit.Name(b.Corner).EndsWith(MeshCorners.Right, StringComparison.Ordinal)).DistinctBy(b => b.Plane).Select(b => FormattableString.Invariant($"{b.Plane} by {b.By * 1000f:0.#} mm at {MeshForm.Called(edit, b.Corner)}"))], 10)}";
         Commit(edit, made.Faces, said + open);
         if (part != null && like < 0) IntoPart(words, part, planes.Count);

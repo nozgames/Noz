@@ -75,6 +75,23 @@ public sealed class FormTests(TestGame game) : IClassFixture<TestGame>
     }
 
     [Fact]
+    public void A_name_twice_in_one_step_is_one_plane_of_two_polygons()
+    {
+        var name = New();
+        var twice = Planes.Replace("side=brow,ear,neck,jaw:red/0.6", "side=brow,ear,neck:red/0.6 side=brow,neck,jaw");
+        var (mesh, said) = Done(name, Corners, twice);
+        Assert.Contains("12 planes made", said);
+        Assert.Contains("closed all round", said);
+        Assert.Equal(4, mesh.Faces.Count(f => f.Plane == "side" && f.Gradient == "red" && f.Tone == 0.6f));
+        var (brow, neck) = (MeshCorners.Find(mesh, "brow"), MeshCorners.Find(mesh, "neck"));
+        Assert.DoesNotContain(mesh.SharpEdges, e => e.A == brow && e.B == neck || e.A == neck && e.B == brow);
+        // Named again later, all of them go.
+        Assert.Contains("2 planes made in the place of 4 faces", Done(name, "planes both=on side=brow,ear,neck,jaw:red/0.3").Said);
+        var two = Edit(name, "planes both=on side=brow,ear,neck:red/0.6 side=brow,neck,jaw:red/0.5");
+        Assert.Contains("plane side is given two colours, red/0.6 and red/0.5", two.Text);
+    }
+
+    [Fact]
     public void A_corner_is_moved_by_its_name_alone_or_with_its_twin()
     {
         var name = New();

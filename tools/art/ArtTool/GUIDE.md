@@ -221,10 +221,11 @@ sixty corners and sixty planes as well as six. `both=on` makes the other side: g
                do="planes both=on part=head forehead=crown,brow,nose:skin/0.7 cheek=brow,jaw,nose:skin/0.6"
 
 - `on=Head` is the bone they hang on; without it each is weighted as the surface nearest to it. One number of a corner may be `?`: it is laid on its plane.
-- a plane is its corners in order round it, either way round: it is turned to face outward. Then `:gradient/tone`.
+- a plane is its corners in order round it, either way round: it is turned to face outward. Then `:gradient/tone`. The same name twice in one `planes` is
+  one plane of two polygons (a cheek round an eye): the colour once is enough, and between them is no sharp edge.
 - the answer says which planes are not flat and by how much, and which edges are open, by the corners' names. Is something wrong, all of it is said at once
   and nothing is done.
-- the same names again move the corners (`?`: that number stays), and a plane named again takes the place of the old one. That is how a
+- the same names again move the corners (`?`: that number stays), and a plane named again takes the place of the old one, of all its polygons. That is how a
   head is brought into form: ten corners in one call and not ten calls. One alone: `move corner:brow by=0,0.004,0 both=on`.
 - `brow` means the left one, `brow.R` the right, `corner:lid*` all that begin so. `look zebra close=corner:brow numbers=true` shows the names.
   They stay in the file, the user sees and changes them in the editor.
