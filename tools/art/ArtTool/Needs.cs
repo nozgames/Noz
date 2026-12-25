@@ -29,7 +29,7 @@ public static class Needs
     public static List<string> Lacks(Studio studio, Model model)
     {
         var (game, lacks) = (studio.Game, new List<string>());
-        var name = model.Name;
+        var name = model.Judged;
         if (Of(game, name) is not { } section) return lacks;
         if (game.Art.GetKeys(section).Except([.. Lists, .. Ranges, Mix], StringComparer.OrdinalIgnoreCase).ToArray() is { Length: > 0 } unknown)
             throw new ArtException($"art.cfg [{section}]: `{unknown[0]}` is none of {string.Join(", ", [.. Lists, .. Ranges, Mix])}");

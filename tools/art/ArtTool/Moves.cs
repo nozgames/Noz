@@ -33,7 +33,7 @@ public sealed record Moves(IReadOnlyList<MeshMotionClip> Clips, string[] Missed)
 
     private static string KeyOf(Game game, Model model)
     {
-        var text = new StringBuilder($"{model.File}|{model.Name}|{model.Turns?.Said}|{Skeleton.Of(game, model).Poses}");
+        var text = new StringBuilder($"{model.File}|{model.Judged}|{model.Turns?.Said}|{Skeleton.Of(game, model).Poses}");
         foreach (var bone in model.Source.Bones) text.Append(FormattableString.Invariant($"|{bone.Name} {bone.Parent} {bone.Head} {bone.Rotation}"));
         foreach (var file in model.Files.Where(f => f.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase))) text.Append($"|{file} {MeshConvert.FileMark.Of(file)}");
         return text.Append(string.Join(',', model.Played)).ToString();

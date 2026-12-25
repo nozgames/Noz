@@ -59,7 +59,7 @@ public sealed class Skeleton
         Person = J("hips") >= 0 && (J("leftupleg") >= 0 && J("leftleg") >= 0 && J("rightupleg") >= 0 && J("rightleg") >= 0 || J("leftarm") >= 0 && J("leftforearm") >= 0 && J("rightarm") >= 0 && J("rightforearm") >= 0);
 
         string Told(string key) => Named.Length > 0 ? game.Art.GetString(Named, key, "") : "";
-        string[] whose = [model.Name, .. model.Source.ParentPath is { } parent ? new[] { Path.GetFileNameWithoutExtension(parent) } : []];
+        string[] whose = [model.Judged, .. model.Source.ParentPath is { } parent ? new[] { Path.GetFileNameWithoutExtension(parent) } : []];
         Named = game.Art.GetGroups().LastOrDefault(g => g.StartsWith(Section, StringComparison.OrdinalIgnoreCase) && g[Section.Length..].Split(',', StringSplitOptions.TrimEntries).Any(p => whose.Any(w => FileSystemName.MatchesSimpleExpression(p, w)))) ?? "";
         if (Named.Length > 0 && game.Art.GetKeys(Named).FirstOrDefault(k => !Keys.Contains(k)) is { } none) throw new ArtException($"art.cfg [{Named}]: `{none}` is none of {string.Join(", ", Keys)}");
         int Bone(string key, string name) => Find(name) is >= 0 and var j ? j : throw new ArtException($"art.cfg [{Named}] {key}: `{model.Name}` has no bone `{name}`");

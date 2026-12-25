@@ -138,7 +138,7 @@ public static class Holds
         return worst.Was - worst.Hold.Keeps < 0.1f ? "" : FormattableString.Invariant($"{MeshWhole.LastOf(after.Skeleton.JointNames[worst.Hold.Joint])} keeps {worst.Hold.Keeps * 100f:0} % of its thickness in `{TestPoses.Name(game, after, worst.Hold.Frame)}`, before it was {worst.Was * 100f:0} %: look at it bent, `look {after.Name} clip={TestPoses.Called} frame={worst.Hold.Frame}`");
     }
 
-    public static Model[] Beside(Studio studio, Model model, string[] beside) => [.. Approved.For(studio, model.File, beside).Select(n =>
+    public static Model[] Beside(Studio studio, Model model, string[] beside) => [.. Approved.For(studio, model.JudgedFile, beside).Select(n =>
     {
         try { return studio.Model(n, studio.Game.Root); } catch (ArtException) { return null; }
     }).OfType<Model>().Where(m => m.Rigged)];

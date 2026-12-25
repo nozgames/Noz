@@ -40,8 +40,8 @@ public static class Rig
             new("picture", ParamKind.Flag, "false: words only"),
             new("light", ParamKind.Text, "a level whose light the picture is in, as in `look`"),
             new("size", ParamKind.Number, "a cell's height in pixels"),
-            new("out", ParamKind.Text, "the .png to write"), Studio.Parent, Cinema.Build,
-        ], Run);
+            new("out", ParamKind.Text, "the .png to write"), Studio.Parent, Studio.As, Cinema.Build,
+        ], (studio, args) => Studio.Judged(Run(studio, args), args));
 
     private const int Told = 10, Beside = 3;
     private const float Alike = 1.25f, AsLarge = 1.5f, AndSo = 4.5e-4f;       // so much past an approved one's is still as it does it (15 cm2 more, on a person)
@@ -62,6 +62,7 @@ public static class Rig
                 if (clip.Length > 0) asked[at].Clips.Add(clip);
             }
         }
+        if (asked.Count > 1 && args.Has(Studio.As.Name)) throw new ArtException("`as` is for one mesh at a time");
         if (asked.Count == 0) throw new ArtException($"rig: `{args.Text("mesh")}` is no mesh");
         if (asked.Exists(a => a.Clips.Count > 0) && args.Has("clip")) throw new ArtException("the clips either behind the mesh, `zebra:run`, or as clip=run");
         Args Of((string Mesh, List<string> Clips) one) => one.Clips.Count > 0 ? args.With("mesh", one.Mesh).With("clip", string.Join(',', one.Clips)) : args.With("mesh", one.Mesh);
@@ -136,7 +137,7 @@ public static class Rig
 
         // What the approved ones do as well, half of them at least: one may have a fault of its own there.
         var beside = new List<(string Name, Breaks Breaks)>();
-        var approved = found.Count > 0 ? Approved.For(studio, model.File, args.List("beside")) : [];
+        var approved = found.Count > 0 ? Approved.For(studio, model.JudgedFile, args.List("beside")) : [];
         foreach (var name in approved)
         {
             if (beside.Count == Beside) break;

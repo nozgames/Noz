@@ -54,6 +54,24 @@ public sealed class PlaysTests : IClassFixture<TestGame>
         Assert.DoesNotContain("left out", Call("check", "ann:*", "through=false"));
     }
 
+    // Under another name it plays by default what no line names; as the one it is a copy of, what that one plays.
+    [Fact]
+    public void A_copy_is_judged_as_what_it_is_a_copy_of()
+    {
+        const string plays = "wave_* = bob\nwave_slow = ann\nhop = b*, both\n";
+        _game.Write("assets/ann_less.mesh", File.ReadAllText(Path.Combine(_game.Root, "assets/ann.mesh")));
+        Has("of 1 clip and the test poses measured", With(plays, () => Call("rig", "ann_less", "picture=false")));
+        var text = With(plays, () => Call("rig", "ann_less", "as=ann", "picture=false"));
+        Has("of 2 clips and the test poses measured", text);
+        Has("judged as ann: by its clips, test poses, needs and approved ones", text);
+        Has("judged as ann", With(plays, () => Call("check", "ann_less", "as=ann")));
+        text = With("wave_slow = ann\n[needs ann]\nparts = tail\n", () => Call("check", "ann_less", "as=ann"));
+        Has("part tail", text);
+        Assert.DoesNotContain("part tail", With("wave_slow = ann\n[needs ann]\nparts = tail\n", () => Call("check", "ann_less")));
+        Has("one mesh at a time", With(plays, () => Call("check", "ann_less,bob", "as=ann")));
+        Has("one mesh at a time", With(plays, () => Call("rig", "ann_less,bob", "as=ann")));
+    }
+
     // `thin` looks at every clip the mesh plays, and at its test poses.
     [Fact]
     public void Rows_are_judged_by_the_clips_it_plays()

@@ -486,7 +486,7 @@ why; a triangle beside a slanted border of colour stays. `check` says when many 
     edit zebra do="quads part:saddle bend=15"         also pairs bent so far, though it shows
     edit zebra do="quads part:crate flat=0.001"       points may move a millimetre so that the quads are flat; it says how many did
 
-**Fewer rows in an island**, only where the user asks for it, never as a habit. `thin` takes whole rows out of what it is given, as
+**Fewer rows in an island**, only where the user asks for it, never as a habit; tried on a copy, `rig zebra_less as=zebra` and `check zebra_less as=zebra` judge that by zebra's clips and neighbours. `thin` takes whole rows out of what it is given, as
 long as nothing moves by more than 2 mm without them, outlines and borders included, at rest, in every frame of every clip the mesh plays and in its test
 poses; quads stay quads, both sides stay alike. Rows are judged together, so what it says holds for all that went: *6 rows of 14 out, 112 faces are 64, most
 1.7 mm in dive:40*, and what stays, over which bones and in which frame it would have shown. A clip that could not be read is named: it was not looked at.

@@ -93,6 +93,12 @@ public sealed class Studio(Game game) : IDisposable
     // args: a call's, whose `parent` it stands on in place of its own.
     public Model Model(string which, string from, Args? args = null)
     {
+        var model = Plain(which, from, args);
+        return args?.Text(As.Name) is { Length: > 0 } other ? model.As(Plain(other, from, null)) : model;
+    }
+
+    private Model Plain(string which, string from, Args? args)
+    {
         var (path, revision) = Split(which, from);
         var parent = args?.Text(Parent.Name) is { Length: > 0 } other ? Game.Mesh(other, from) : null;
         if (parent != null && revision != null) throw new ArtException("`parent` is for a mesh as it is now, not for a revision");
@@ -127,6 +133,15 @@ public sealed class Studio(Game game) : IDisposable
     }
 
     public static readonly Param Set = new("set", ParamKind.Text, "the picture with a setting of the mesh changed, as edit's step takes it, and nothing written: set=island_normals=1, set=\"smooth_angle=30 shading=own\". Its props keep theirs");
+
+    public static readonly Param As = new("as", ParamKind.Text, "the mesh this one is a copy of: judged by that one's name, its clips (art.cfg [plays]), test poses, needs and approved ones");
+
+    // One line under an answer about a copy.
+    public static Answer Judged(Answer answer, Args args)
+    {
+        if (args.Text(As.Name) is { Length: > 0 } other) answer.Text = $"{answer.Text.TrimEnd()}\njudged as {other}: by its clips, test poses, needs and approved ones";
+        return answer;
+    }
 
     public static readonly Param Parent = new("parent", ParamKind.Text, "for this call: the mesh stands on this one's bones and clips, not on the parent it names. A draft outside the game's folders finds its parent there by itself");
 

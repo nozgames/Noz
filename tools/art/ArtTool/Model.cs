@@ -76,6 +76,8 @@ public sealed class Model
 {
     public readonly string Name;
     public readonly string File;
+    public string Judged => Path.GetFileNameWithoutExtension(JudgedFile);       // the name art.cfg knows it by: its own, or the one a call gives it (Studio.As)
+    public string JudgedFile => _as?.File ?? File;
     public readonly MeshFile Source;                    // resolved: a variant on its parent, a kit composed
     public MeshWhole Whole { get; private set; }        // with all it holds, in its state: what every call names and measures
     public float Yaw => _options.Yaw + Front;           // where its front is, in degrees from +Z: the game's, and the import's turn
@@ -99,6 +101,8 @@ public sealed class Model
     private (ImportedMesh Mesh, List<int> Sources)? _made;      // the surface at rest: a clip needs it, and changes nothing on it
     private readonly Func<string, string>? _at;         // where a file is as it was at this mesh's revision
     private readonly string? _effectsFault;
+    private Model? _as;                                 // the mesh it is a copy of, for this call
+    private Model? _like;                               // this one as a copy of that: kept, for what is known of a Model is known of this very one
     private bool _edges;
     private Leaks? _leaks;
     private Shares? _shares;
@@ -115,7 +119,7 @@ public sealed class Model
     public bool Rigged => _rest != null;
     public SkinnedMesh Skeleton => _rest ?? throw new ArtException($"`{Name}` has no bones");       // at rest, without its clips
     public IEnumerable<string> Clips => Source.Clips.Select(c => c.Name);
-    public IEnumerable<string> Played => Source.Clips.Where(c => Plays.Has(_game, Name, Source, c)).Select(c => c.Name);     // without those only others play (Plays)
+    public IEnumerable<string> Played => Source.Clips.Where(c => Plays.Has(_game, Judged, Source, c)).Select(c => c.Name);     // without those only others play (Plays)
     public IEnumerable<string> Props => Source.PropBindings.Select(p => p.Name);
 
     // What its size, faces and colours are told of: itself without what it holds, or the whole when it
@@ -185,6 +189,18 @@ public sealed class Model
         catch (ArgumentException e) { throw new ArtException(e.Message); }
         model._others = [.. _others, .. others.Select(o => o.Model)];
         return model;
+    }
+
+    // The same, judged as another of the game's is: by the clips that one plays, its test poses, needs and approved ones.
+    public Model As(Model other)
+    {
+        lock (_clips)
+        {
+            if (_like?._as == other) return _like;
+            var model = (Model)MemberwiseClone();
+            (model._as, model._like) = (other, null);
+            return _like = model;
+        }
     }
 
     // The same, its planes shown (Planes.cs).
