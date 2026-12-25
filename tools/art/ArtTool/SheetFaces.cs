@@ -117,7 +117,7 @@ public static class SheetFaces
         var figure = cells[0].Sheet.Figures[0];
         var (low, high) = (at[0].Metres(new(0, figure.Y + figure.Height)).Y, at[0].Metres(new(0, figure.Y)).Y);
         Vector4? round = null;
-        if (args.Text("close") is { Length: > 0 } close)
+        if (Choice.Spelt(args.Text("close") ?? "") is { Length: > 0 } close)
         {
             if (SheetTrace.Band(close) is { } band) (low, high) = band;
             else if (close.StartsWith("near:", StringComparison.Ordinal) && close[5..].Split(',') is { Length: 4 } four && four.Select(SheetTrace.Number).ToArray() is var n && n.All(v => v != null)) (round, low, high) = (new Vector4(n[0]!.Value, n[1]!.Value, n[2]!.Value, n[3]!.Value), n[1]!.Value - n[3]!.Value, n[1]!.Value + n[3]!.Value);

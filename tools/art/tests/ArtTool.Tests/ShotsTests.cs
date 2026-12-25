@@ -22,9 +22,13 @@ public sealed class ShotsTests(TestGame game) : IClassFixture<TestGame>
             Read("shots=front; right close=near:0.2,1,0,0.1; run:4 left close=LeftHand; lion:run:7.5; run:3@40/10").Select(a => a.Label.Replace("40,10", "40/10")));
         Assert.Equal(["run 4 left", "D:/clips/throw.fbx 14 front34", "run@HEAD~3 2 back"], Read("clip=run:4@left,D:/clips/throw.fbx:14,run@HEAD~3:2@back").Select(a => a.Label));
         Assert.Equal(["front34 Head plain", "back"], Read("shots=front34 light=plain close=Head; back").Select(a => a.Label));
+        // A place without its words is one all the same.
+        Assert.Equal(["run 4 back near:0.2,1,0,0.1", "run 4 back near:0.2,1,0,0.1", "front near:0,1,0 x>0.1"], Read("shots=run:4 back near:0.2,1,0,0.1; run:4 back 0.2,1,0,0.1; 0,1,0 front x>0.1").Select(a => a.Label));
+        Assert.Equal(["inside 6 back"], Read("shots=inside:6 back").Select(a => a.Label));
         // A whole clip, also another mesh's, is no moment.
         Assert.Empty(Read("clip=run"));
         Assert.Empty(Read("clip=lion:run,walk@HEAD~3"));
+        Assert.Contains("close=near:", Assert.Throws<ArtException>(() => Read("shots=run:4 back Head")).Message);
         Assert.Contains("no clip:frame", Assert.Throws<ArtException>(() => Read("shots=front; nowhere")).Message);
         Assert.Throws<ArtException>(() => Read("shots=front", "clip=run"));
     }

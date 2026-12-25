@@ -296,6 +296,10 @@ public sealed class RigTests : IClassFixture<TestGame>
         _game.Write("assets/torn.mesh", Tubes(own: Forearm));
         var text = Rig("torn", "clip=bend");
         Has("lie on others and have not the same weights: the surface tears there", text);
+        Has("weld all weights=mean", _game.Call("check", "torn", "clip=bend").Text);
+        Assert.False(_game.Call("edit", "torn", "do=weld all weights=mean", "picture=false").Failed);
+        Assert.DoesNotContain("a hole", _game.Call("check", "torn", "clip=bend").Text);
+        Assert.False(_game.Call("edit", "torn", "undo=1").Failed);
         Assert.False(_game.Call("edit", "torn", "do=weights points near:0.2,1.075,0.04,0.06 smooth=1", "picture=false").Failed);
         Assert.DoesNotContain("tears", Rig("torn", "clip=bend"));
 

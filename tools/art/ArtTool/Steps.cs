@@ -184,7 +184,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         var points = words.What.Exists(IsPoints);
         var terms = words.What.Where(t => !t.Equals("points", StringComparison.OrdinalIgnoreCase)).ToArray();
         if ((terms.Contains("last", StringComparer.OrdinalIgnoreCase) || terms.Contains("not:last", StringComparer.OrdinalIgnoreCase)) && _last.Length == 0) throw new ArtException($"`{words.Text}`: the step before left nothing to name");
-        terms = [.. terms.Select(t => t.Equals("last", StringComparison.OrdinalIgnoreCase) ? "faces:" + string.Join(',', _last) : t.Equals("not:last", StringComparison.OrdinalIgnoreCase) ? "not:faces:" + string.Join(',', _last) : t)];
+        terms = [.. terms.Select(t => t.Equals("last", StringComparison.OrdinalIgnoreCase) ? "faces:" + string.Join(',', _last) : t.Equals("not:last", StringComparison.OrdinalIgnoreCase) ? "not:faces:" + string.Join(',', _last) : Choice.Spelt(t))];
         try
         {
             for (var i = 0; i < terms.Length; i++)

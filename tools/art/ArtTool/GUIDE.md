@@ -17,7 +17,8 @@ editor at any time: nothing of theirs is lost.
 - what does it look like: `look zebra`: four sides and, with bones, the face
 - one place of it: `look zebra close=Head`, `close=jacket`, `close=near:0,1.7,0.1,0.1`
 - several places at once, each close by itself: `look zebra shots="front; right; front34 close=Head; left close=near:0.2,0.4,0,0.1"`; moments
-  of several clips the same way, `clip=run:4@left,throw:14@left`, or in `shots` with a place: `run:4 left close=LeftHand`. One sheet and one
+  of several clips the same way, `clip=run:4@left,throw:14@left`, or in `shots` with a place: `run:4 left close=LeftHand`,
+  `run:4 back close=near:0.2,1.4,0,0.1`. One sheet and one
   call: ask for all you want to see. In `compare` the version before stands above it. `front 12m` is as small as the game shows it from there.
   What this game looks at each time has one word, `look zebra shots=card`: art.cfg's `[shots card]`
 - in another team's colours: `look zebra dress=own,blue`, by art.cfg's `[dress blue]`; with `shots` too
@@ -264,7 +265,7 @@ on the other's edges, takes away what is under it, and says who moved, how far, 
 as it is (`moves=to` the other way, `moves=both` half way); the seam is a sharp edge (`seam=soft`), its weights lie between the two (`weights=first`,
 `weights=to`). Name of the other only what is meant, `bone:Head skin*` and not the hat beside it. What is further than `within` stays open: the answer
 has the `add` that closes it, with `both=on` for the other side as well, if it is seen. After it look at the place in a clip, and `weights points near:... smooth=2` where it creases. Vertices that lie at one
-place already: `weld`.
+place already: `weld`; it is also the first thing for a hole that shows only in motion: two that lie together and are weighted otherwise part there, `weld all weights=mean`.
 
 `both=on` where the two sides are cut otherwise: `delete`, `colour`, `shade` and `part` take the faces there that lie wholly on yours and name those
 that reach past; the other steps say so and do nothing.
@@ -423,6 +424,7 @@ edges at that joint, `to=LeftArm@0.9` at that share of the bone. Where no row li
 A paint that wavers inside its planes: `colour all tone=mean except=eyes,bone:Jaw` gives every plane, and where none is named every island of light,
 its own mean tone, each colour of the palette for itself. `plane all by=island tone=mean` names every island there is in no plane yet as well, by the bone it hangs
 on or `to=name`, twins alike. `look zebra islands=true` lists them, each with its faces as a step takes them, where it is, which way it faces and which is its twin (`all=true`: the small ones too).
+Its face numbers are the draft's, as in every answer here; `MeshConvert islands` counts those of the file as it was saved. After a `fill` or a `cut` ask again.
 One that *cancels out*, a ring's rim or a sheet with its back in one island, is lit wrongly from every side: `plane all by=direction to=rim` splits these, and
 no others, into `rim_up`, `rim_front` and so on. A large surface that has no borders yet cancels out as well: that one it leaves, its planes want names. `colour <faces> gradient=other tone=match`: another colour, each face as bright as it was. `except=` leaves parts out (names with commas between); the answer names faces that were far
 from the rest, a painted mark perhaps.

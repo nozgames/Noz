@@ -320,6 +320,8 @@ normal, so an island should be a plane that faces one way. `islands <mesh>` list
 - planes with **a few faces folded** off, and which: mend those, a line through the plane helps nothing;
 - **seams** down the middle (x = 0, or where the mesh has it), where two islands of one colour meet at less than 15 degrees (`--seam`).
 
+The faces it names are numbered as in the file as it was saved. While a draft of the art tool is open, `look <mesh> islands=true` there has the draft's.
+
 `--split 1` proposes sharp edges for the bent ones, `--mark` and `--unmark` set them by hand. Look before keeping a proposal.
 Where planes have names (docs/MeshFormat.md, "Planes") change the planes, not the edges: closing them again takes the marks inside away.
 

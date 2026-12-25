@@ -65,7 +65,7 @@ public static class SheetTrace
             var sign = side.Name == "left" ? -1f : 1f;
             if (SheetSeat.Said(studio, sheet, figure, side.Metres, sign, by => FormattableString.Invariant($"`{side.Name} = {side.Middle - sign * by * side.Px:0.#}`"), low, high, args.From) is { Length: > 0 } seat) text.Add(seat);
         }
-        var (close, round) = (args.Text("close") ?? "", (Vector4?)null);
+        var (close, round) = (Choice.Spelt(args.Text("close") ?? ""), (Vector4?)null);
         if (close.Length > 0)
         {
             if (Band(close) is { } band) (low, high) = band;

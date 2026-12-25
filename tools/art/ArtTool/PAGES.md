@@ -61,6 +61,7 @@ A step's words: `guide plane`, any step by its name.
 | borders sharp again after a cut or a move | `plane all` |
 | a plane not one even tone | `look zebra leaks=true` shows it, `check zebra` gives the step |
 | the other side alike | `both=on` on the step; made anew: `mirror x>0 replace=on`, a piece: `mirror plane:shoe* x>0 replace=on`; weights only: `weights x<0 mirror=on` |
+| a hole that shows only in motion | `weld all` first, `weights=mean` where it says the weights differ: two vertices at one place part there; then `check` again |
 | holes, faces turned round | what `check` names: `weld all` first, then `fill near:0.1,0.4,0.2,0.05`, `flip faces:12` |
 | a sheet seen from both sides | `thicken cape by=0.008` |
 | a part that looks stuck on | `join part:ear to bone:Head both=on`; vertices at one place: `weld all`; an edge that is to lie under another piece: `tuck part:neck behind part:collar` |
@@ -71,7 +72,7 @@ A step's words: `guide plane`, any step by its name.
 4. After each call read what it says it took and what is *newly broken*. `edit zebra undo=1` when it is worse; to try without writing: `look zebra set=island_normals=1`.
 5. After every change of weights `rig zebra clip=run,jump since=file`, better or worse in one number; worse: `undo=1` and another reach or `smooth=`. Of a joint with layers
    on it name one, `weights points part:coat near:0.2,1.4,0,0.14 smooth=20`, then `weights lining like=coat`. No number tells of a crack between two layers or of a
-   cloth that left its limb: `look zebra clip=run frame=12 close=LeftArm`. At the end `rig zebra since=HEAD`.
+   cloth that left its limb: `look zebra clip=run frame=12 close=LeftArm`, a place of it `shots="run:12 back close=near:0.2,1.4,0,0.1"`. At the end `rig zebra since=HEAD`.
 6. `check zebra since=HEAD`, `compare zebra`: nothing is other than what you meant. `compare zebra clip=run` for weights. Then `check zebra:*` once more.
 7. Quads, when the rest is done: `edit zebra do="quads all"`, each face too. It is what whoever edits by hand selects rows in. Where fewer rows are wanted, in an island with far more than its form
    needs: `edit zebra do="thin plane:shin"`, island by island, never over a whole mesh. `look zebra edges=true` shows both; then 6 once more.

@@ -12,9 +12,6 @@ namespace ArtTool.Tests;
 
 public sealed class GuideTests
 {
-    // Made elsewhere while this was written; off this list as soon as it is a call.
-    private const string Coming = "ready";
-
     [Fact]
     public void A_page_is_read_whole_and_no_part_is_cut_off_by_a_shell()
     {
@@ -76,7 +73,7 @@ public sealed class GuideTests
         }
         // On a page a backticked line is a call, a step of `edit` or of `clip`, or it is nothing one could type.
         else if (steps.ContainsKey(verb)) foreach (var why in Step(words, steps, true)) yield return why;
-        else if (page && verb != Coming && !Regex.IsMatch(ClipWork.About, $@"\b{Regex.Escape(verb)}\b")) yield return $"no call and no step `{verb}`";
+        else if (page && !Regex.IsMatch(ClipWork.About, $@"\b{Regex.Escape(verb)}\b")) yield return $"no call and no step `{verb}`";
     }
 
     private static IEnumerable<string> Step(string[] words, Dictionary<string, string[]> steps, bool known)

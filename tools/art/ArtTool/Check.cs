@@ -106,6 +106,8 @@ public static class Check
                 text.Append($"{i + 1}. {Describe(model, shown[i])}\n");
                 if (shown[i].Faces.Length > 0) pictured.Add((model, shown[i], several ? $"{model.Name} {i + 1}" : $"{i + 1}"));
             }
+            if (model.Rigged && found.Exists(f => f.Fault && f.What == Faults.Hole && f.Clip.Length > 0) && new Blame(model.Name, model.Source) is var blame && blame.Facts().Torn is { Length: > 0 } torn)
+                text.Append($"a hole only in motion: {blame.Vertices(torn)} lie on others and have not the same weights, so they part there. That first, before a `fill`: edit {model.Name} do=\"weld all weights=mean\"\n");
             if (shown.Count > told) text.Append($"and {shown.Count - told} more, smaller (all=true)\n");
             text.Append(changed).Append(uneven.Describe(several ? ToldOfMany : Told, all));
             if (unlike.Count > 0) text.Append($"unlike {Look.Few(near, 6)}: {string.Join("; ", unlike)}\n");

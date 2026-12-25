@@ -17,7 +17,7 @@ namespace NoZ.Art;
 // One of them. Clip: empty at rest. Close: a Choice's words, empty for the whole.
 public sealed partial record Ask(View View, string Clip, float Frame, string Close, string Light = "", float Far = 0f)
 {
-    public static readonly Param Param = new("shots", ParamKind.Text, "pictures one by one on one sheet, `;` between them: each a view, `clip:frame`, or both, `12m` as small as the game shows it from there, its own `light=`, and last its own `close=`: `front; front34 close=Head; run:4 left; throw:14 left close=LeftHand`. The same words as in `view`, `clip` and `close`; several meshes, or before and after, stand under each other");
+    public static readonly Param Param = new("shots", ParamKind.Text, "pictures one by one on one sheet, `;` between them: each a view, `clip:frame`, or both, `12m` as small as the game shows it from there, its own `light=`, and last its own `close=`: `front; front34 close=Head; run:4 left; throw:14 left close=LeftHand; run:4 back close=near:0.2,1.4,0,0.1`. The same words as in `view`, `clip` and `close`; several meshes, or before and after, stand under each other");
 
     private const int Most = 40;
 
@@ -60,6 +60,8 @@ public sealed partial record Ask(View View, string Clip, float Frame, string Clo
         var light = "";
         if (LightIn().Match(text) is { Success: true } lit) (light, text) = (lit.Groups[1].Value, text.Remove(lit.Index, lit.Length));
         if (CloseOn().Match(text) is { Success: true } on) (text, close) = (text[..on.Index], text[(on.Index + on.Length)..].Trim());
+        else if (text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Choice.Spelt).ToLookup(w => Choice.IsPlace(w) && !AtFrame().IsMatch(w)) is var words && words[true].Any())
+            (text, close) = (string.Join(' ', words[false]), string.Join(' ', words[true]));         // but inside:6 is a clip of that name
         foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
             var name = word;
@@ -70,7 +72,7 @@ public sealed partial record Ask(View View, string Clip, float Frame, string Clo
                 if (name.Length == 0) continue;
             }
             try { view = View.Parse(name.TrimStart('@').Replace('/', ',')); }
-            catch (ArtException e) { throw new ArtException($"shots: `{word}` is no clip:frame, and {e.Message}. A shot is `cheer:30 front close=head`"); }
+            catch (ArtException e) { throw new ArtException($"shots: `{word}` is no clip:frame, and {e.Message}. A shot is `cheer:30 front close=head`, or `cheer:30 back close=near:0.2,1.4,0,0.1` for a place"); }
         }
         return new Ask(view, clip, frame, close, light, far);
     }

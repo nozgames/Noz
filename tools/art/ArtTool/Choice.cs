@@ -65,7 +65,7 @@ public sealed class Choice
         Array.Fill(Faces, true);
         var terms = text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (terms.Length == 0) throw new ArtException("no faces are named");
-        foreach (var term in terms)
+        foreach (var term in terms.Select(Spelt))
         {
             var colon = term.IndexOf(':');
             var kind = colon < 0 ? "" : term[..colon].ToLowerInvariant();
@@ -122,7 +122,7 @@ public sealed class Choice
                 var any = value.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(one => Named(term, kind, one)).ToArray();
                 fits = any.Length > 0 ? f => any.Any(of => of(f)) : throw new ArtException($"`{term}`: a name comes after the colon");
             }
-            else throw new ArtException($"`{term}`: a term is a name, part:, prop:, bone:, gradient:, plane:, near:x,y,z[,r], patch:x,y,z, island:x,y,z, box:x,y,z,x,y,z, side:x,y,z:x,y,z@front, inside:, tone:, facing:, corner:, ring:, faces:, x>n, not:<term> or all");
+            else throw new ArtException($"`{term}`: a term is a name, part:, prop:, bone:, gradient:, plane:, near:x,y,z[,r] (or its numbers alone), patch:x,y,z, island:x,y,z, box:x,y,z,x,y,z, side:x,y,z:x,y,z@front, inside:, tone:, facing:, corner:, ring:, faces:, x>n, not:<term> or all");
             for (var f = 0; f < Faces.Length; f++) Faces[f] &= fits(f);
         }
         for (var f = 0; whole?.Hidden != null && f < Faces.Length; f++) Faces[f] &= !whole.Hidden[f];
@@ -181,6 +181,9 @@ public sealed class Choice
     }
 
     private static Match AsPlane(string term) => Regex.Match(term, "^([xyz])(<=|>=|<|>)(-?[0-9.]+)$");
+
+    // A place by its numbers alone, 0,1.7,0.1,0.05, is a near: whose word was forgotten.
+    public static string Spelt(string term) => term.Split(',') is { Length: 3 or 4 } parts && parts.All(p => Text.Number(p, out _)) ? "near:" + term : term;
 
     // Whether a term says where, and which of these places it means: faces' middles, or vertices.
     public static bool IsPlace(string term) => AsPlane(term).Success || new[] { "near:", "box:", "vertices:", "side:", "inside:" }.Any(k => term.StartsWith(k, StringComparison.OrdinalIgnoreCase));
