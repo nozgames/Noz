@@ -45,8 +45,27 @@ public sealed class Studio(Game game) : IDisposable
         var (path, revision) = Split(which, from);
         var parent = args?.Text(Parent.Name) is { Length: > 0 } other ? Game.Mesh(other, from) : null;
         if (parent != null && revision != null) throw new ArtException("`parent` is for a mesh as it is now, not for a revision");
+        if (args?.Text(Set.Name) is { Length: > 0 } setting)
+        {
+            if (revision != null) throw new ArtException("`set` is for a mesh as it is now, not for a revision");
+            return Made(path, With(path, setting, parent), parent: parent);
+        }
         return revision == null ? Made(path, Drafts.Of(path).Unsaved, parent: parent) : At(path, revision);
     }
+
+    // The mesh's text with a setting changed, for this call's picture: no draft, no file.
+    private string With(string path, string setting, string? parent)
+    {
+        var now = Drafts.Of(path).Unsaved;
+        var model = Made(path, now, parent: parent);
+        var own = MeshFile.Parse(now ?? File.ReadAllText(path), path);
+        if (own.FaceCount == 0) throw new ArtException($"{model.Name} has no surface of its own: `set` changes nothing on it");
+        var work = new Steps(own, Game.Palette(model.Source.Palette));
+        work.Do("set " + setting);
+        return work.Mesh.Write();
+    }
+
+    public static readonly Param Set = new("set", ParamKind.Text, "the picture with a setting of the mesh changed, as edit's step takes it, and nothing written: set=island_normals=1, set=\"smooth_angle=30 shading=own\". Its props keep theirs");
 
     public static readonly Param Parent = new("parent", ParamKind.Text, "for this call: the mesh stands on this one's bones and clips, not on the parent it names. A draft outside the game's folders finds its parent there by itself");
 

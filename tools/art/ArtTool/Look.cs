@@ -21,7 +21,7 @@ public static class Look
             new("together", ParamKind.Flag, "several meshes at one place, as the game draws a thing of parts, not side by side"),
             new("props", ParamKind.Flag, "false: without what it holds or wears as a prop"),
             Planes.Param,
-            State.Without, State.With, Studio.Parent,
+            State.Without, State.With, Studio.Parent, Studio.Set,
         ], Run);
 
     private static readonly string[] Around = ["front34", "front", "right", "back34"];

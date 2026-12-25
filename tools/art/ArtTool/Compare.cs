@@ -17,7 +17,7 @@ public static class Compare
             new("mesh", ParamKind.Text, "the mesh or the effect as it is now, by name or file (or `name@revision`)", Main: true, Needed: true),
             new("with", ParamKind.Text, "a git revision (HEAD, HEAD~3, a hash), `file` (as on disk, under unsaved edits), or another mesh's name or file; with `clip` also another clip, named as there. Default HEAD. Of a moment: `before` (the default), a folder with a film, another moment, an effect's file"),
             .. Stage.Params, Ask.Param, .. Setting.Params, Cinema.Build,
-            new("words", ParamKind.Flag, "no picture"), Studio.Parent,
+            new("words", ParamKind.Flag, "no picture"), Studio.Parent, Studio.Set,
         ], Run);
 
     public static Answer Run(Studio studio, Args args)

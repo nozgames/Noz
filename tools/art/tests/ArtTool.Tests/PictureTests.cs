@@ -66,6 +66,31 @@ public sealed class PictureTests(TestGame game) : IClassFixture<TestGame>
     }
 
     [PictureFact]
+    public void A_setting_is_tried_in_a_picture_and_written_nowhere()
+    {
+        var before = File.ReadAllText(Path.Combine(game.Root, "assets/box.mesh"));
+        using (var plain = game.Picture("look", "box", "view=front34", "size=200"))
+        using (var round = game.Picture("look", "box", "view=front34", "size=200", "set=smooth_angle=180"))
+        using (var again = game.Picture("look", "box", "view=front34", "size=200"))
+        {
+            static Rgba32[] Of(Image<Rgba32> image)
+            {
+                var pixels = new Rgba32[image.Width * image.Height];
+                image.CopyPixelDataTo(pixels);
+                return pixels;
+            }
+            Assert.NotEqual(Of(plain), Of(round));
+            Assert.Equal(Of(plain), Of(again));
+        }
+        Assert.Contains("smooth_angle", game.Call("compare", "box", "set=smooth_angle=180", "size=100").Text);
+        Assert.Contains("no difference", game.Call("compare", "box").Text);
+        Assert.Equal(before, File.ReadAllText(Path.Combine(game.Root, "assets/box.mesh")));
+        var wrong = game.Call("look", "box", "set=glow=1");
+        Assert.True(wrong.Failed);
+        Assert.Contains("island_normals", wrong.Text);
+    }
+
+    [PictureFact]
     public void A_line_up_is_at_one_scale()
     {
         game.Write("assets/half.mesh", TestGame.Box(height: 1f));

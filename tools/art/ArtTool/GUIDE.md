@@ -40,6 +40,7 @@ editor at any time: nothing of theirs is lost.
 - as the game's camera sees it: that is what `check` goes by, where the game says its cameras; `camera=any` for every side, or
   `camera="pitch 30 distance 18 fov 46"`. px is how large a fault is on the screen
 - take it back: `edit zebra undo=1`, everything not saved `edit zebra undo=all`
+- a setting tried, nothing written: `look zebra set=island_normals=1`, beside the last commit `compare zebra set=island_normals=1`
 - a change in motion: `compare zebra clip=run` (since the last commit), `with=HEAD~3`, or two clips `with=walk`: in step, and what is different in words
 
 - an effect, a `.vfx3d`: `look frost_burst`; beside an approved one `neighbour=ice_hit`; several, one scale: `look small medium large`
