@@ -117,13 +117,24 @@ public static class Holds
     }
 
     // What was not so before, or is worse by a tenth of its thickness.
-    public static List<Hold> New(List<Hold> now, List<Hold> before) => [.. now.Where(h => !before.Exists(b => b.Joint == h.Joint && b.Keeps < h.Keeps + 0.1f))];
+    public static List<Hold> New(Model after, List<Hold> now, Model before, List<Hold> was)
+    {
+        // By name: with a bone more a joint's number is another's.
+        var (names, old) = (after.Skeleton.JointNames, before.Skeleton.JointNames);
+        return [.. now.Where(h => !was.Exists(b => old[b.Joint] == names[h.Joint] && b.Keeps < h.Keeps + 0.1f))];
+    }
 
     // The joint that lost most of its thickness by an edit, failing or not: "" when none lost a tenth.
     public static string Fell(Game game, Model before, Model after)
     {
-        var was = All(game, before).ToDictionary(h => (before.Skeleton.JointNames[h.Joint], h.Frame), h => h.Keeps);
-        var worst = All(game, after).Select(h => (Hold: h, Was: was.GetValueOrDefault((after.Skeleton.JointNames[h.Joint], h.Frame), h.Keeps))).OrderByDescending(h => h.Was - h.Hold.Keeps).FirstOrDefault();
+        // By the names of the joint and the pose: with a bone more both numbers may be another's.
+        var was = new Dictionary<(string, string), float>();
+        foreach (var pose in All(game, before).GroupBy(h => h.Frame))
+        {
+            var name = TestPoses.Name(game, before, pose.Key);
+            foreach (var h in pose) was[(before.Skeleton.JointNames[h.Joint], name)] = h.Keeps;
+        }
+        var worst = All(game, after).GroupBy(h => h.Frame).SelectMany(p => TestPoses.Name(game, after, p.Key) is var name ? p.Select(h => (Hold: h, Was: was.GetValueOrDefault((after.Skeleton.JointNames[h.Joint], name), h.Keeps))) : []).OrderByDescending(h => h.Was - h.Hold.Keeps).FirstOrDefault();
         return worst.Was - worst.Hold.Keeps < 0.1f ? "" : FormattableString.Invariant($"{MeshWhole.LastOf(after.Skeleton.JointNames[worst.Hold.Joint])} keeps {worst.Hold.Keeps * 100f:0} % of its thickness in `{TestPoses.Name(game, after, worst.Hold.Frame)}`, before it was {worst.Was * 100f:0} %: look at it bent, `look {after.Name} clip={TestPoses.Called} frame={worst.Hold.Frame}`");
     }
 

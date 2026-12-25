@@ -681,6 +681,37 @@ public sealed class RigTests : IClassFixture<TestGame>
         Assert.True(On(now, "Swing_LockR", p => p.X < 0f) > 1f);
     }
 
+    // A bone more and every joint after it has another number: what is told of the edit poses each version by its own bones.
+    [Theory]
+    [InlineData("")]
+    [InlineData("picture=false")]
+    public void A_new_bone_and_its_weights_in_one_call_are_shown_in_a_clip(string picture)
+    {
+        var name = picture.Length > 0 ? "grown" : "grown_seen";
+        _game.Write($"assets/{name}.mesh", Tubes());
+        string Edit(params string[] words)
+        {
+            var answer = _game.Call("edit", [name, .. words, .. picture.Length > 0 ? new[] { picture } : []]);
+            Assert.False(answer.Failed, answer.Text);
+            return answer.Text;
+        }
+        var said = Edit("do=bone Swing_Cuff on=LeftForeArm at=0.2,1.05,0.04 to=0.2,0.95,0.04", "do=weights points near:0.2,1,0.04,0.05 to=Swing_Cuff");
+        Has("new bone Swing_Cuff", said);
+        Has("seen most in bend ", said);
+        // A bone on the forearm goes as it does: another one more, before or after it, changes nothing.
+        Edit("do=weights points near:0.2,1,0.04,0.05 to=LeftForeArm");
+        Has("no clip shows a difference", Edit("do=bone Swing_Band on=Head at=0,1.7,0 to=0,1.6,0", "do=weights points near:0.2,1,0.04,0.05 to=Swing_Cuff"));
+        Has("seen most in ", Edit("do=bone Swing_Strap on=RightArm at=0.2,1.05,0.04 to=0.2,0.95,0.04", "do=weights points near:0.2,1,0.04,0.05 to=Swing_Strap"));
+        Has("seen most in ", Edit("undo=1", "do=weights points near:0.2,1,0.04,0.05 to=RightArm"));
+        Edit("undo=all", "do=colour all tone=+0.1");
+        // The same with what makes vertices, faces and a part beside it.
+        foreach (var steps in new[] { new[] { "do=extrude bone:Head by=0.02", "do=part last to=cap" }, ["do=cut bone:LeftForeArm across=y at=1.01", "do=weights bone:LeftForeArm smooth=2"], ["do=cloth bone:Spine off=0.01 edge=0.005 to=vest", "do=weights vest smooth=2"], ["do=tube along=0,1.7,0.1:0,1.5,0.1 rows=0.02,0.02 to=plait gradient=red on=Swing_Lock"] })
+        {
+            Edit([$"do=bone Swing_Lock on=Head at=0,1.7,0.1 to=0,1.5,0.1", .. steps]);
+            Edit("undo=1", "do=colour all tone=+0.1");
+        }
+    }
+
     [PictureFact]
     public void The_pictures_show_the_place_in_colours()
     {

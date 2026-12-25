@@ -158,7 +158,7 @@ public static class Rig
         // Whether each joint keeps its thickness: another question, and no answer to the first says anything of it.
         var (tested, them) = (TestPoses.Of(studio.Game, model) != null, args.Has("clip") ? [] : Holds.Beside(studio, model, args.List("beside")));
         var caved = args.Has("clip") ? [] : Holds.Of(studio.Game, model, them);
-        if (args.Text("since") is { Length: > 0 } then) caved = Holds.New(caved, Holds.Of(studio.Game, studio.At(model.File, then), them));
+        if (args.Text("since") is { Length: > 0 } then) caved = Holds.New(model, caved, studio.At(model.File, then), Holds.Of(studio.Game, studio.At(model.File, then), them));
         (Holds.Hold Hold, bool Twin)[] pairs = [.. Holds.Paired(model, caved)];
         var where = FormattableString.Invariant($"{(breaks.Clips == 0 && breaks.Failed.Count == 0 ? "it has no clips, so by the test poses alone" : $"{breaks.Frames:n0} frames of {breaks.Clips} clip{(breaks.Clips == 1 ? "" : "s")}{(breaks.Tested ? " and the test poses" : "")} measured")}, {breaks.Looked} poses looked at");
         var places = told.Count == 1 ? "1 place" : $"{told.Count} places";
@@ -231,7 +231,7 @@ public static class Rig
         }
         var them = Holds.Beside(studio, model, []);
         var caved = Holds.Of(studio.Game, model, them);
-        if (args.Text("since") is { Length: > 0 } then) caved = Holds.New(caved, Holds.Of(studio.Game, studio.At(model.File, then), them));
+        if (args.Text("since") is { Length: > 0 } then) caved = Holds.New(model, caved, studio.At(model.File, then), Holds.Of(studio.Game, studio.At(model.File, then), them));
         foreach (var (hold, twin) in Holds.Paired(model, caved))
         {
             var (says, step, at) = Holds.Describe(studio.Game, model, hold, them, twin);
@@ -320,7 +320,7 @@ public static class Rig
     {
         var them = Holds.Beside(studio, after, []);
         var (now, was) = (Holds.Of(studio.Game, after, them), Holds.Of(studio.Game, before, them));
-        var caved = Holds.Paired(after, Holds.New(now, was)).ToArray();
+        var caved = Holds.Paired(after, Holds.New(after, now, before, was)).ToArray();
         string[] mended = [.. was.Select(h => before.Skeleton.JointNames[h.Joint]).Except(now.Select(h => after.Skeleton.JointNames[h.Joint])).Select(MeshWhole.LastOf)];
         if (mended.Length > 0 && caved.Length == 0) return $"{string.Join(", ", mended)} no longer cave{(mended.Length == 1 ? "s" : "")} in. A little more skin past a limit is what a joint that holds costs: look at it bent\n";
         if (caved.Length == 0) return Holds.Fell(studio.Game, before, after) is { Length: > 0 } fell ? $"! {fell}\n" : "";

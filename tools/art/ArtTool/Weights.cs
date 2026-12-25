@@ -58,46 +58,59 @@ public static class Weights
         var (old, now) = (new Skin(before.Skeleton), new Skin(after.Skeleton));
         if (!old.Corners.SequenceEqual(now.Corners)) { text.Append("the shape changed as well: `rig` shows it in poses\n"); return null; }
         var (most, at, failed) = (0f, default(Played), 0);
-        Take? shown = null;
+        (Take Was, Take Now)? shown = null;
+        // A bone more or less, and a joint's number is another's: each version is posed by its own skeleton.
+        var alike = before.Skeleton.JointNames.SequenceEqual(after.Skeleton.JointNames) && before.Skeleton.Parents.SequenceEqual(after.Skeleton.Parents) && before.Skeleton.InverseBindMatrices.SequenceEqual(after.Skeleton.InverseBindMatrices);
         var clips = before.Played.ToArray();
         text.Append(Plays.Left(before));
         foreach (var clip in clips)
         {
-            Take take;
-            try { take = before.Take(clip); }
+            Take take, own;
+            try
+            {
+                take = before.Take(clip);
+                own = alike ? take : after.Listed(clip) != null ? after.Take(clip) : after.Take(before.Read(take.Reference));
+            }
             catch (ArtException) { failed++; continue; }
             var best = new (float Much, int Frame)[Skin.Quarter.MaxDegreeOfParallelism];
             var count = (take.Clip.FrameCount + 2) / 3;
             Parallel.For(0, best.Length, Skin.Quarter, part =>
             {
-                var joints = take.Mesh.JointCount;
-                var (pose, offsets, world, skin, a, b) = (new JointPose[joints], new JointPose[joints], new Matrix4x4[joints], new Matrix4x4[joints], new Vector3[old.Rest.Length], new Vector3[old.Rest.Length]);
+                var (a, b) = (new Vector3[old.Rest.Length], new Vector3[old.Rest.Length]);
+                var was = Room(take);
+                var its = alike ? was : Room(own);
                 for (var f = part; f < count; f += best.Length)
                 {
-                    take.Sample(f * 3 / take.Clip.SampleRate, pose, offsets);
-                    take.Mesh.ComputeSkin(pose, world, skin);
-                    old.Place(skin, a);
-                    now.Place(skin, b);
+                    Pose(take, was, f);
+                    if (!alike) Pose(own, its, f);
+                    old.Place(was.Skin, a);
+                    now.Place(its.Skin, b);
                     var far = 0f;
                     for (var i = 0; i < a.Length; i++) if (Vector3.Distance(a[i], b[i]) is > 2f * Still and var by) far += by;      // no rounding: then nothing moved
                     if (far > best[part].Much) best[part] = (far, f);
                 }
             });
+            static (JointPose[] Local, JointPose[] Offsets, Matrix4x4[] World, Matrix4x4[] Skin) Room(Take take) => take.Mesh.JointCount is var n ? (new JointPose[n], new JointPose[n], new Matrix4x4[n], new Matrix4x4[n]) : default;
+            void Pose(Take of, (JointPose[] Local, JointPose[] Offsets, Matrix4x4[] World, Matrix4x4[] Skin) room, int f)
+            {
+                of.Sample(f * 3 / take.Clip.SampleRate, room.Local, room.Offsets);
+                of.Mesh.ComputeSkin(room.Local, room.World, room.Skin);
+            }
             var (much, frame) = best.MaxBy(b => b.Much);
             if (much <= most) continue;
-            (most, at, shown) = (much, new Played(clip, MathF.Round(frame * 3 / take.Clip.SampleRate * take.Fps, 2)), take);
+            (most, at, shown) = (much, new Played(clip, MathF.Round(frame * 3 / take.Clip.SampleRate * take.Fps, 2)), (take, own));
         }
         if (failed > 0) text.Append($"NOT LOOKED AT: {failed} of {clips.Length} clips could not be played (`rig` says why)\n");
-        if (shown == null) { text.Append(clips.Length == 0 ? "NOT LOOKED AT in a pose: it has no clips\n" : failed < clips.Length ? "no clip shows a difference\n" : ""); return null; }
+        if (shown is not { } takes) { text.Append(clips.Length == 0 ? "NOT LOOKED AT in a pose: it has no clips\n" : failed < clips.Length ? "no clip shows a difference\n" : ""); return null; }
 
-        var (was, its) = (old.At(shown, at.Frame, out var from, out var joints), now.At(shown, at.Frame, out var to, out _));
+        var (was, its) = (old.At(takes.Was, at.Frame, out var from, out var joints), now.At(takes.Now, at.Frame, out var to, out var turned));
         var (ringed, rings) = (new Rings(old), new Rings(now));
         var moved = Enumerable.Range(0, to.Length).Where(i => Vector3.Distance(from[i], to[i]) > Still).ToArray();
         int[] faces = [.. now.Around(moved)];
         text.Append(FormattableString.Invariant($"seen most in {at.Clip} frame {at.Frame:0.#}, up to {moved.Max(i => Vector3.Distance(from[i], to[i])) * 100f:0.#} cm: "));
         // How much of what moved, with what is round it, is past a limit; the kind with the most of it gives the colours.
         float Past(Skin skin, Vector3[] places, float[] heat) => faces.Where(t => heat[t] > 1f).Sum(t => skin.Area(places, t));
-        var kinds = Breaks.Kinds.Select(k => (Kind: k, Was: Breaks.Heat(old, ringed, was, joints, k), Now: Breaks.Heat(now, rings, its, joints, k))).Select(k => (k.Kind, k.Was, k.Now, From: Past(old, from, k.Was) * 1e4f, To: Past(now, to, k.Now) * 1e4f)).OrderByDescending(k => MathF.Max(k.From, k.To)).ToArray();
+        var kinds = Breaks.Kinds.Select(k => (Kind: k, Was: Breaks.Heat(old, ringed, was, joints, k), Now: Breaks.Heat(now, rings, its, turned, k))).Select(k => (k.Kind, k.Was, k.Now, From: Past(old, from, k.Was) * 1e4f, To: Past(now, to, k.Now) * 1e4f)).OrderByDescending(k => MathF.Max(k.From, k.To)).ToArray();
         var past = kinds.Where(k => MathF.Max(k.From, k.To) >= 0.5f).ToArray();
         text.Append(past.Length == 0 ? "nothing there is past a limit, before or after" : string.Join(", ", past.Select(k => FormattableString.Invariant($"{k.Kind} past the limit on {k.From:0.#} -> {k.To:0.#} cm2")))).Append($"\n`rig {after.Name} since=file` says what it broke elsewhere\n");
         var worst = kinds[0];
