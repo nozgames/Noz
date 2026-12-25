@@ -35,6 +35,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     // What each of these faces has on a concept sheet, null as it is: SheetTones.
     public delegate (string Gradient, float Tone, bool Add)?[] OnSheet(MeshFile mesh, string sheet, bool[] faces, out string said);
     public OnSheet? Painted;
+    // Every pose it is seen in; null: only its own clips.
+    public Func<Moves>? Moved;
     // Who else names a bone, in words, of those that are to go: BoneUse.
     public Func<string, IReadOnlyCollection<string>, IEnumerable<string>>? Uses;
 
@@ -764,12 +766,14 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     {
         var faces = Faces(words, alike: true);
         if (words.What.Contains("all", StringComparer.OrdinalIgnoreCase)) throw new ArtException($"`{words.Text}`: not the whole mesh. Many rows are there for what moves: name the island, as thin plane:shin");
+        var moved = Moved?.Invoke();
         var options = new MeshThinOptions
         {
-            Border = words.On("border"), Within = words.Number("within") ?? 0.002f, To = (int)(words.Number("to") ?? 0f),
+            Border = words.On("border"), Clips = moved?.Clips, Within = words.Number("within") ?? 0.002f, To = (int)(words.Number("to") ?? 0f),
             Rows = words["rows"] switch { null => MeshThinRows.All, "along" => MeshThinRows.Along, "across" => MeshThinRows.Across, _ => throw new ArtException($"`{words.Text}`: rows=along takes only those that run along the island's longer side, rows=across those across it") },
         };
         if (options.Within is <= 0f or > 0.05f) throw new ArtException($"`{words.Text}`: within is metres the surface may be off, 0.002 for two millimetres, 0.05 at most");
+        if (moved is { Missed.Length: > 0 }) Doubts.Add($"not looked at: {Look.Few(moved.Missed, 4)}");
         if (options.To < 0) throw new ArtException($"`{words.Text}`: to is how many faces are to be left");
         var selection = new MeshSelection(MeshTopology.Build(Mesh));
         selection.SetModes(MeshSelectModes.Face);

@@ -111,9 +111,111 @@ public class MeshThinTests
         Assert.True(made.Left[MeshThinLeft.Joint] >= 3);
         Assert.All(made.Joints.Keys, j => Assert.True(j is "a" or "b"));
         Assert.Contains("held by a joint: ", made.Say());
-        Assert.True(made.Shifted < 0.02f);
+        Assert.True(made.Furthest < 1e-4f);
         // Weights are on every vertex still, one in sum.
         for (var v = 0; v < made.Mesh.Vertices.Count; v++) Assert.Equal(1f, made.Mesh.WeightsOf(v)!.Sum(w => w.Weight), 1e-3f);
+    }
+
+    // ---- in motion ----
+
+    // A clip of the two bones: what b does at each frame, a stays.
+    private static MeshMotionClip Clip(string name, int frames, Func<int, Matrix4x4> b) =>
+        new(name, ["a", "b"], [.. Enumerable.Range(0, frames).Select(f => (float)f)], [.. Enumerable.Range(0, frames).Select(f => (Matrix4x4[])[Matrix4x4.Identity, b(f)])]);
+
+    private static Matrix4x4 Bent(float degrees, float x = 6f) => Matrix4x4.CreateRotationZ(degrees * (MathF.PI / 180f), new Vector3(x, 0f, 0f));
+
+    private static Vector3 At(MeshFile mesh, int v, MeshMotionClip clip, int frame) =>
+        mesh.WeightsOf(v)!.Aggregate(Vector3.Zero, (sum, w) => sum + Vector3.Transform(mesh.Vertices[v], clip.Skin[frame][Array.IndexOf(clip.Joints, w.Bone)]) * w.Weight);
+
+    // How far any point of the old surface is from the new one: every point against every face, one pose after the other.
+    private static float Furthest(MeshFile old, MeshFile now, params MeshMotionClip[] clips)
+    {
+        var most = 0f;
+        foreach (var clip in clips)
+            for (var f = 0; f < clip.Frames.Length; f++)
+            {
+                Vector3[] was = [.. old.Vertices.Select((_, v) => At(old, v, clip, f))], its = [.. now.Vertices.Select((_, v) => At(now, v, clip, f))];
+                foreach (var p in was) most = MathF.Max(most, now.Faces.Min(q => q.Vertices is var v ? MathF.Min(MeshDistance.Squared(p, its[v[0]], its[v[1]], its[v[2]]), MeshDistance.Squared(p, its[v[0]], its[v[2]], its[v[3]])) : 0f));
+            }
+        return MathF.Sqrt(most);
+    }
+
+    // The weights change over five rows. Where the bones go together nothing is seen of that and all rows go; where one bends, those
+    // stay that make the bend, and what went is nowhere further off than allowed.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARowStaysForWhatMovesAndNotForItsWeights(bool border)
+    {
+        var mesh = Grid(12, weight: x => Math.Clamp((x - 4f) / 4f, 0f, 1f));
+        var still = Clip("walk", 50, _ => Matrix4x4.Identity);
+        var made = Thin(mesh, options: new MeshThinOptions { Border = border, Clips = [still] });
+        Assert.True(border ? made.FacesAfter == 1 : made.FacesAfter < 100, made.Say());
+        Assert.Equal((1, 50), (made.Clips, made.Frames));
+        var bend = Clip("bend", 300, f => Bent(MathF.Max(0f, f - 200f)));
+        made = Thin(mesh, options: new MeshThinOptions { Border = border, Clips = [still, bend] });
+        Assert.True(made.Changed && made.Left[MeshThinLeft.Motion] >= 3, made.Say());
+        Assert.InRange(Furthest(mesh, made.Mesh, bend), 0f, 0.00205f);
+        Assert.Contains("would show in motion, as by", made.Say());
+        for (var x = 4; x <= 8; x++) Assert.Contains(made.Mesh.Vertices, v => v.X == x);
+        Assert.All(made.Mesh.Vertices.Select((_, v) => made.Mesh.WeightsOf(v)!.Sum(w => w.Weight)), sum => Assert.Equal(1f, sum, 1e-3f));
+    }
+
+    // One frame in thousands is enough for a row, and where something went it is named with the frame that shows it most.
+    [Fact]
+    public void OneFrameOfOneClipKeepsARow()
+    {
+        var mesh = Grid(8, weight: x => x == 4f ? 0.1f : 0f);
+        MeshMotionClip Lift(float by) => Clip("dive", 3000, f => Matrix4x4.CreateTranslation(0f, f == 1234 ? by : 0f, 0f));
+        var kept = Thin(mesh, options: new MeshThinOptions { Border = true, Clips = [Lift(0.148f)] });
+        Assert.Contains(kept.Mesh.Vertices, v => v.X == 4f);
+        Assert.Equal((0.0148f, "dive", 1234f), (MathF.Round(kept.Worst.Off, 4), kept.Worst.Clip, kept.Worst.Frame));
+        Assert.Contains("14.8 mm in dive:1234 (over a", kept.Say().Replace("(over b", "(over a"));
+        var gone = Thin(mesh, options: new MeshThinOptions { Border = true, Clips = [Lift(0.017f)] });
+        Assert.Equal(1, gone.FacesAfter);
+        Assert.Contains("14 rows of 14 out, 64 faces are 1, most 1.7 mm in dive:1234 (1 clips, 3000 frames looked at)", gone.Say());
+    }
+
+    // An arch whose every row alone is hardly off the line between its neighbours: many out are.
+    [Fact]
+    public void RowsAreJudgedTogether()
+    {
+        var mesh = Grid(24, (x, _) => 0.0015f * (x - 12f) * (x - 12f), weight: x => x / 24f);
+        var clip = Clip("wave", 40, f => Bent(f * 0.01f, 12f));
+        var made = Thin(mesh, options: new MeshThinOptions { Border = true, Clips = [clip] });
+        Assert.True(made.Changed && made.FacesAfter > 4, made.Say());
+        var off = Furthest(mesh, made.Mesh, clip);
+        Assert.InRange(off, 0.0005f, 0.00205f);
+        Assert.True(MathF.Abs(off - made.Posed) < 2e-4f, $"{off} {made.Say()}");
+    }
+
+    // A dent in an outline or in the border of two colours lies on the surface there is left: it shows all the same.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    public void AnOutlineAndABorderAreHeldAsLines(int z)
+    {
+        foreach (var (dent, stays) in ((float, bool)[])[(0.01f, true), (0.001f, false)])
+        {
+            var mesh = Grid(8, paint: (_, row) => row < 4 ? "gradient=stone tone=0.5" : "gradient=wood tone=0.5");
+            for (var v = 0; v < mesh.Vertices.Count; v++) if (mesh.Vertices[v] is { X: 4f } p && p.Z == z) mesh.Vertices[v] = p with { Z = z + dent };
+            var made = MeshThin.Make(mesh, new MeshSelection(MeshTopology.Build(mesh)), [.. mesh.Faces.Select(_ => true)], new MeshThinOptions { Border = true });
+            Assert.Equal(stays, made.Mesh.Vertices.Any(v => v.X == 4f));
+            // The points beside it stay too: the line from there to the dent is another one than the line there was.
+            Assert.Equal(stays ? 8 : 2, made.FacesAfter);
+        }
+    }
+
+    // What only one side's motion needs stays on both.
+    [Fact]
+    public void BothSidesStayAlike()
+    {
+        var mesh = Grid(12, weight: x => x is >= 8f and <= 10f ? 0.5f : 0f);
+        for (var v = 0; v < mesh.Vertices.Count; v++) mesh.Vertices[v] -= new Vector3(6f, 0f, 0f);
+        var made = MeshThin.Make(mesh, new MeshSelection(MeshTopology.Build(mesh)), [.. mesh.Faces.Select(_ => true)], new MeshThinOptions { Border = true, Clips = [Clip("one", 30, f => Matrix4x4.CreateTranslation(0f, f * 0.01f, 0f))] });
+        var rows = made.Mesh.Vertices.Select(v => v.X).Distinct().Order().ToArray();
+        Assert.True(made.Changed && rows.Length > 2, made.Say());
+        Assert.Equal(rows, rows.Select(x => -x).Order());
     }
 
     [Fact]

@@ -209,6 +209,7 @@ public static class Edit
         work.Before(draft.Named);
         work.Painted = (MeshFile mesh, string sheet, bool[] faces, out string said) => SheetTones.Painted(studio, studio.Made(path, mesh.Write()), SheetLook.FileOf(studio, sheet, args.From), faces, out said);
         work.Uses = (bone, going) => BoneUse.Of(studio.Game, path, before.Source, bone, going);
+        work.Moved = () => Moves.Of(studio.Game, before);
         way?.Add(draft.Now);
         var idle = 0;
         for (var i = 0; i < steps.Length; i++)

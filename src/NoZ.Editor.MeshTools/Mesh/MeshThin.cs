@@ -12,17 +12,22 @@
 //                         open edge to open edge. The points on both sides are the same ones, so nothing
 //                         opens. An open edge that another one lies on (a lining) keeps its own.
 //
-//  A line stays, and the result says how many for which reason, where
+//  A line may go when nothing moves by more than `Within` without it: every point taken out so far, this line's and those before
+//  it, is held against the surface there is left, at rest and in each frame of each clip (MeshMotion); one of an outline or of a
+//  border between two looks against its new edge, for there a slide shows too. So rows are judged together and against the
+//  surface as it was, never each against what the last one left. Else it stays, and the result says how many for which reason:
 //
-//    a joint needs it     the weights change over it by more than `Shift` of a bone: that row holds the stretch
-//    it is the shape      the old surface would be further off than `Within`, at rest or in any of the mesh's clips
-//                         (each looked at in up to `Moments` poses), or a face would turn further than `Turned`
+//    it is the shape      it would be further off than that at rest, or a face turned further than `Turned` (`TurnedAsOne` where
+//                         an island is lit as one), or the light would part where faces are smooth now
+//    it shows in motion   in a clip, and over which bones
 //    paint differs        over it
 //    a corner of it       has a name (MeshCorners)
 //    it ends              and has none beside it to go with, or the rows there are too wide for the cells they end in
 //
-//  The line that costs least goes first, and each is measured against the surface as it was, not as the last
-//  one left it.
+//  A mesh with bones and no clip to be seen in has nothing that tells what they need: there a row stays over which the weights
+//  change by more than `Shift` of a bone.
+//
+//  What costs least goes first, a line and its twin on the other side of the middle together or neither.
 //
 
 using System.Numerics;
@@ -34,11 +39,12 @@ public sealed class MeshThinOptions
     public float Within = 0.002f;           // m
     public int To;                          // so many of the chosen faces are to be left, 0: as many as go. `Within` is then the most, too
     public bool Border;                     // points of the border go as well, on both sides at once
+    public IReadOnlyList<MeshMotionClip>? Clips;    // what it is seen in, null: every frame of the mesh's own
     public MeshThinRows Rows;               // only those that run along the longer side of their island, or across it
 
     public const float Shift = 0.1f;        // of a vertex's weight
     public const float Turned = 30f;        // degrees
-    public const int Moments = 10;          // of a clip
+    public const float TurnedAsOne = 60f;
 }
 
 public enum MeshThinRows { All, Along, Across }
@@ -55,37 +61,38 @@ public sealed class MeshThinResult
     public float Furthest, Posed;           // m, at rest and in the clip where it is most ...
     public string Clip = "";                // ... which is this one,
     public float Frame;                     // ... at this frame
-    public int Clips;                       // looked at ...
+    public int Clips, Frames;               // looked at ...
     public string Unposed = "";             // ... or why they could not be: only the weights told then what a joint needs
     public int Uncut;                       // of the chosen faces that are no quads: those have no rows (MeshQuads first)
-    public float Shifted;                   // the most that a bone's weight is another one now where a point went
     public Dictionary<MeshThinLeft, int> Left = [];     // lines
-    public Dictionary<string, (int Lines, string Clip, float Frame)> Joints = [];   // what holds rows, and where that shows most
+    public Dictionary<string, int> Joints = [], Bends = [];     // over which bones those lie that a joint keeps, and those that motion does
+    public (float Off, string Clip, float Frame) Worst; // what the first of those would have moved, and when
     public bool Changed => Gone > 0;
 
     // In words, for a person.
     public string Say()
     {
-        var said = Gone == 0 ? $"none of {Lines} rows can go" : $"{Faces} faces are {FacesAfter}, {Gone} of {Lines} rows are gone";
         if (Uncut > 0 && Lines == 0) return $"no rows there, {Uncut} of {Faces} faces are no quads: make quads of them first";
+        var seen = Frames > 0 ? $"{Clips} clips, {Frames} frames looked at" : "no clip to look at";
+        var said = Gone == 0 ? $"none of {Lines} rows can go ({seen})" : $"{Gone} rows of {Lines} out, {Faces} faces are {FacesAfter}, {Most()} ({seen})";
         if (Left.Count > 0) said += $"; what stays: {Why()}";
-        if (Gone > 0)
-        {
-            said += FormattableString.Invariant($"; the surface is off by at most {Furthest * 1000f:0.0#} mm at rest");
-            if (Clip.Length > 0) said += FormattableString.Invariant($", {Posed * 1000f:0.0#} mm in {Clip} frame {Frame:0} ({Clips} clips looked at), weights by {Shifted:0.00#}");
-        }
         return Unposed.Length > 0 ? $"{said}; NOT LOOKED AT in its clips, only the weights told what a joint needs: {Unposed}" : said;
     }
 
+    // "most 1.7 mm in dive:40".
+    public string Most() => Posed > Furthest ? FormattableString.Invariant($"most {Posed * 1000f:0.0} mm in {Clip}:{Frame:0.#}") : FormattableString.Invariant($"most {Furthest * 1000f:0.0} mm at rest");
+
     public string Why() => string.Join(", ", Left.OrderByDescending(l => l.Value).Select(l => $"{l.Value} {l.Key switch
     {
-        MeshThinLeft.Joint => "held by a joint: " + string.Join(", ", Joints.OrderByDescending(j => j.Value.Lines).Take(4).Select(j => FormattableString.Invariant($"{j.Key} {j.Value.Lines}{(j.Value.Clip.Length > 0 ? $" ({j.Value.Clip} {j.Value.Frame:0})" : "")}"))),
+        MeshThinLeft.Joint => $"held by a joint: {Over(Joints)}",
         MeshThinLeft.Shape => "make its shape",
-        MeshThinLeft.Motion => "would show in a clip",
+        MeshThinLeft.Motion => FormattableString.Invariant($"would show in motion, as by {Worst.Off * 1000f:0.0} mm in {Worst.Clip}:{Worst.Frame:0.#} (over {Over(Bends)})"),
         MeshThinLeft.Paint => "have uneven paint across",
         MeshThinLeft.Named => "go through a named corner",
         _ => "end at a border, a triangle or a corner of the grid, where no two can be gathered",
     }}"));
+
+    private static string Over(Dictionary<string, int> bones) => string.Join(", ", bones.OrderByDescending(j => j.Value).Take(4).Select(j => $"{j.Key} {j.Value}"));
 }
 
 public static class MeshThin
@@ -95,9 +102,11 @@ public static class MeshThin
         options ??= new MeshThinOptions();
         var whole = MeshQuads.Whole(mesh);
         var work = new Work(mesh, whole, faces, options);
-        var result = new MeshThinResult { Mesh = mesh, Topology = selection.Topology, Selection = selection, Faces = work.Chosen, Uncut = work.Uncut, Clips = work.Clips, Unposed = work.Unposed };
-        result.Lines = work.Lines().Count;
+        var result = new MeshThinResult { Mesh = mesh, Topology = selection.Topology, Selection = selection, Faces = work.Chosen, Uncut = work.Uncut, Clips = work.Motion.Clips, Frames = work.Motion.Count - 1, Unposed = work.Unposed };
+        var lines = work.Lines();
+        result.Lines = lines.Count;
         work.Run(result);
+        work.Tell(result, lines);
         result.FacesAfter = work.Chosen;
         if (result.Gone == 0) return result;
         var edit = new MeshEdit(mesh, selection);
@@ -117,16 +126,23 @@ public static class MeshThin
         public List<int> Under = [];                    // the vertices that were here, for the measuring
         public Vector3 Normal;                          // of the surface as it was
         public float Turn;                              // degrees that surface turns within it already
+        public Vector3 Now;                             // of itself
+        public readonly int Id = Interlocked.Increment(ref _cells);
         public Vector3 Along;                           // the way its island is longest
         public bool New, Uneven;                        // the second: it had tones that its corners don't give
     }
+
+    private static int _cells;
 
     private enum End { Round, Border, Open }
 
     // From corner to corner; round: the last is before the first again. Left and right of each edge its cells.
     private sealed record Line(int[] V, Cell[] L, Cell[] R, End A, End B);
 
-    private sealed record Cost(float Rest, float Posed, int Pose, float Shift, string Joint, MeshThinLeft? Stays);
+    private sealed record Cost(MeshMotion.Off Off, string Joint, MeshThinLeft? Stays)
+    {
+        public float Worst => MathF.Max(Off.Rest, Off.Posed);
+    }
 
     private sealed class Work
     {
@@ -139,14 +155,15 @@ public static class MeshThin
         private readonly HashSet<Cell> _cells = [];
         private readonly HashSet<(int, int)> _sharp;
         private readonly HashSet<int> _doubled = [];                    // on an open edge, and another lies there too
-        private readonly List<(string Clip, float Frame, Matrix4x4[] Skin)> _poses = [];
-        private readonly Dictionary<int, Vector3[]> _posed = [];
+        private readonly Dictionary<(int, int), int[]> _went = [];      // points gone from an outline or a border, by the edge that is there now
         private readonly List<(int A, int B, float T)> _added = [];     // vertices behind the mesh's own
         private readonly string[] _joints = [];
-        private readonly Dictionary<Line, Cost> _known = [];
+        private readonly float[] _limit;                                // of each file's face: the least dot of two normals it is still smooth over
+        private readonly bool[] _asOne;                                 // ... and whether its island is lit as one
+        private readonly float _middle;
         private readonly int _own;
 
-        public int Clips { get; }
+        public MeshMotion Motion { get; }
         public string Unposed { get; } = "";
         public int Chosen => _cells.Count(c => c.Chosen);
         public int Uncut => _cells.Count(c => c.Chosen && c.V.Length != 4);
@@ -155,12 +172,16 @@ public static class MeshThin
         {
             (_mesh, _options, _at, _own) = (mesh, options, [.. mesh.Vertices], mesh.Vertices.Count);
             _sharp = MeshNormals.SharpSet(mesh.SharpEdges);
+            _middle = MeshMiddle.Of(mesh.Vertices);
+            // Of the whole: a variant has its shading from its parent.
+            _limit = [.. mesh.Groups.SelectMany(g => g.Faces.Select(f => MeshNormals.MinDot(!whole.DrawnSmooth(g, f) ? 180f : (f.Smooth ?? g.Smooth) == true ? whole.GroupMarkedSmoothAngle(g) : whole.GroupSmoothAngle(g))))];
+            _asOne = [.. mesh.Groups.SelectMany(g => g.Faces.Select(f => whole.DrawnSmooth(g, f) && (whole.IslandNormals ?? g.IslandNormals ?? 0f) > 0.5f))];
             var index = 0;
             foreach (var face in mesh.Faces)
             {
                 var f = index++;
                 if (!MeshFile.IsFaceUsable(face, _own)) continue;
-                Add(new Cell { V = face.Vertices, From = f, Chosen = chosen[f], Tones = [.. face.Vertices.Select((_, k) => face.CornerTone(k))], Normal = Way(face.Vertices) });
+                Add(new Cell { V = face.Vertices, From = f, Chosen = chosen[f], Tones = [.. face.Vertices.Select((_, k) => face.CornerTone(k))], Normal = Way(face.Vertices), Now = Way(face.Vertices) });
             }
             if (options.Rows != MeshThinRows.All) Lengths();
             var spots = new Dictionary<Vector3, int>();
@@ -171,49 +192,15 @@ public static class MeshThin
             for (var v = 0; v < _own; v++)
                 _weights.Add([.. (mesh.WeightsOf(v) ?? []).Select(w => (number.TryGetValue(w.Bone, out var n) ? n : number[w.Bone] = number.Count, w.Weight))]);
             _joints = [.. number.Keys];
+            Motion = new MeshMotion([], []);
             if (_joints.Length == 0) return;
-            try { Clips = Pose(whole.Bones.Count > 0 || mesh.Parent == null ? whole : MeshFile.Resolve(mesh.Copy())); }
-            catch (Exception e) when (e is KdlException or InvalidDataException or IOException or UnauthorizedAccessException) { Unposed = e.Message; }
+            try { Motion = new MeshMotion(_joints, options.Clips ?? MeshMotion.Of(whole.Bones.Count > 0 || mesh.Parent == null ? whole : MeshFile.Resolve(mesh.Copy()))); }
+            catch (Exception e) when (e is KdlException or InvalidDataException or IOException or UnauthorizedAccessException) { Motion = new MeshMotion(_joints, []); Unposed = e.Message; }
         }
 
-        // The mesh's clips, each at a few moments.
-        private int Pose(MeshFile whole)
-        {
-            var rig = RigImporter.BuildRig(whole, []);
-            var at = Array.ConvertAll(_joints, name => Array.IndexOf(rig.BoneNames, name));
-            var pose = new MeshPose();
-            pose.Sync(whole, rig, null, 30f);
-            var (local, world) = (new JointPose[rig.JointCount], new Matrix4x4[rig.JointCount]);
-            var clips = 0;
-            foreach (var clip in pose.Clips)
-            {
-                if (!(clip.EndFrame > 0f)) continue;
-                clips++;
-                var step = MathF.Max(clip.EndFrame / (MeshThinOptions.Moments - 1), 1f);
-                for (var frame = 0f; frame <= clip.EndFrame; frame += step)
-                {
-                    pose.SamplerOf(clip).Evaluate(MathF.Round(frame), pose.EditsOf(clip), local, pose.Loops(clip));
-                    var skin = new Matrix4x4[rig.JointCount];
-                    SkinnedMesh.ComputeSkin(rig.Parents, Matrix4x4.Identity, rig.InverseBind, local, world, skin);
-                    _poses.Add((clip.Name, MathF.Round(frame), Array.ConvertAll(at, j => j < 0 ? Matrix4x4.Identity : skin[j])));
-                }
-            }
-            return clips;
-        }
+        private bool Moves => Motion.Count > 1;
 
-        // Where a vertex is in every pose.
-        private Vector3[] Posed(int v)
-        {
-            if (_posed.TryGetValue(v, out var known)) return known;
-            var at = new Vector3[_poses.Count];
-            var total = _weights[v].Sum(w => w.Weight);
-            for (var p = 0; p < at.Length; p++)
-            {
-                if (total <= 0f) { at[p] = _at[v]; continue; }
-                foreach (var (joint, weight) in _weights[v]) at[p] += Vector3.Transform(_at[v], _poses[p].Skin[joint]) * (weight / total);
-            }
-            return _posed[v] = at;
-        }
+        private (Vector3, (int, float)[]) Vertex(int v) => (_at[v], _weights[v]);
 
         // ---- the cells ----
 
@@ -372,87 +359,207 @@ public static class MeshThin
 
         // ---- which go ----
 
-        // Quads in place of those beside a line, or beside two.
-        private sealed record Change(Line Of, Line? With, List<Cell> Old, List<Cell> New, List<(int, int)> Sharp, List<int> Lost);
+        // Quads in place of those beside a line, or beside two. Rims: what went from an outline or a border, by its new edge.
+        private sealed record Change(Line Of, Line? With, List<Cell> Old, List<Cell> New, List<(int, int)> Sharp, List<int> Lost, List<((int, int) Edge, int[] Went)> Rims, ulong Key);
+
+        private readonly Dictionary<ulong, Change?> _made = [];
+        private readonly Dictionary<ulong, Cost> _costs = [];
+        private static readonly ParallelOptions Half = new() { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) };
+
+        private static ulong Mix(ulong hash, int with) => (hash ^ (uint)with) * 1099511628211ul ^ (hash >> 29);
+
+        private static ulong KeyOf(Line of, Line? with)
+        {
+            var hash = 14695981039346656037ul;
+            foreach (var line in with != null ? (Line[])[of, with] : [of])
+            {
+                foreach (var v in line.V) hash = Mix(hash, v);
+                foreach (var cell in line.L) hash = Mix(hash, cell.Id);
+                foreach (var cell in line.R) hash = Mix(hash, cell.Id);
+                hash = Mix(hash, -1);
+            }
+            return hash;
+        }
+
+        private void Price(List<Change> changes)
+        {
+            Change[] open = [.. changes.Where(c => !_costs.ContainsKey(c.Key)).DistinctBy(c => c.Key)];
+            var costs = new Cost[open.Length];
+            Parallel.For(0, open.Length, Half, i => costs[i] = CostOf(open[i]));
+            for (var i = 0; i < open.Length; i++) _costs[open[i].Key] = costs[i];
+        }
+
+        private const float Near = 0.25f;               // of `Within`: what costs less goes as if it cost nothing, many at a time
 
         public void Run(MeshThinResult result)
         {
-            var tried = new Dictionary<string, (Change Change, Cost Cost)>();
-            Change? last = null;
-            var middle = MeshMiddle.Of(_mesh.Vertices);
-            while (true)
+            var refused = new HashSet<ulong>();
+            while (_options.To == 0 || Chosen > _options.To)
             {
-                // As far as asked, and the last one's twin on the other side with it.
-                var enough = _options.To > 0 && Chosen <= _options.To;
-                if (enough && last == null) break;
-                (Change Change, Cost Cost)? best = null;
-                foreach (var change in Changes())
+                var changes = Changes();
+                Price(changes);
+                var twins = new Dictionary<ulong, Change>();
+                foreach (var change in changes) twins.TryAdd(Lost(change, v => v)!.Value, change);
+                Change? TwinOf(Change change) => Lost(change, Twin) is { } its && twins.TryGetValue(its, out var twin) && twin.Of != change.Of ? twin : null;
+                var good = new List<(Change Change, Change? Twin, float Worst)>();
+                foreach (var change in changes)
                 {
-                    var key = string.Join(' ', change.Of.V) + "/" + (change.With != null ? string.Join(' ', change.With.V) : "") + "/" + string.Join(' ', change.Old.Select(c => c.GetHashCode()));
-                    if (!tried.TryGetValue(key, out var known)) tried[key] = known = (change, CostOf(change));
-                    if (enough && !Twins(change, last!)) continue;
-                    // Whole lines before two together, which leave corners in the grid.
-                    if (known.Cost.Stays == null && (best is not { } had || (had.Change.With != null, Worst(had.Cost)).CompareTo((change.With != null, Worst(known.Cost))) > 0)) best = known;
+                    var (cost, twin) = (_costs[change.Key], TwinOf(change));
+                    if (cost.Stays != null || refused.Contains(change.Key) || twin != null && (_costs[twin.Key].Stays != null || refused.Contains(twin.Key))) continue;
+                    good.Add((change, twin, MathF.Max(cost.Worst, twin != null ? _costs[twin.Key].Worst : 0f)));
                 }
-                if (best is not { } take) break;
-                last = enough ? null : take.Change;
-                Do(take.Change);
-                result.Gone += take.Change.With != null ? 2 : 1;
-                result.Furthest = MathF.Max(result.Furthest, take.Cost.Rest);
-                result.Shifted = MathF.Max(result.Shifted, take.Cost.Shift);
-                if (take.Cost.Posed > result.Posed) (result.Posed, result.Clip, result.Frame) = (take.Cost.Posed, _poses[take.Cost.Pose].Clip, _poses[take.Cost.Pose].Frame);
+                // Whole lines before two together, which leave corners in the grid.
+                if (good.Exists(g => g.Change.With == null)) good.RemoveAll(g => g.Change.With != null);
+                if (good.Count == 0) break;
+                good.Sort((a, b) => a.Worst != b.Worst ? a.Worst.CompareTo(b.Worst) : a.Change.Of.V[0].CompareTo(b.Change.Of.V[0]));
+                var most = MathF.Max(good[0].Worst * 1.5f, _options.Within * Near);
+                foreach (var (change, twin, worst) in good)
+                {
+                    if (worst > most || _options.To > 0 && Chosen <= _options.To) break;
+                    if (refused.Contains(change.Key) || !change.Old.TrueForAll(_cells.Contains)) continue;
+                    if (twin == null) { Take(change); continue; }
+                    if (!twin.Old.TrueForAll(_cells.Contains)) continue;
+                    if (!twin.Old.Exists(change.Old.Contains)) { Take(change); Take(twin); continue; }
+                    // Side by side over the middle: the second is another one once the first is gone.
+                    var marks = Do(change);
+                    if (Again(twin) is { } again && (_costs[again.Key] = CostOf(again)) is { Stays: null }) { Take(change, done: true); Take(again); continue; }
+                    Undo(change, marks);
+                    refused.Add(change.Key);
+                    refused.Add(twin.Key);
+                }
             }
+            if (result.Gone > 0) (result.Furthest, result.Posed, result.Clip, result.Frame) = All() is var off && Motion.At(off.Pose) is var at ? (off.Rest, off.Posed, at.Clip, at.Frame) : default;
 
-            // What stays, and why.
-            var lines = Lines();
-            var reasons = new Dictionary<Line, Cost>();
-            foreach (var change in Changes())
+            void Take(Change change, bool done = false)
             {
-                var cost = tried.Values.FirstOrDefault(t => Same(t.Change, change)).Cost ?? CostOf(change);
-                foreach (var line in change.With != null ? (Line[])[change.Of, change.With] : [change.Of])
-                {
-                    var its = lines.Find(l => l.V.Contains(line.V[0]) && l.V.Contains(line.V[1])) ?? line;
-                    if (!reasons.TryGetValue(its, out var known) || (known.Stays != MeshThinLeft.Joint && cost.Stays == MeshThinLeft.Joint)) reasons[its] = cost;
-                }
+                if (!done) Do(change);
+                result.Gone += change.With != null ? 2 : 1;
             }
-            foreach (var line in lines)
-            {
-                var cost = reasons.GetValueOrDefault(line);
-                if (cost != null && cost.Stays == null) continue;                               // enough were gone
-                var (why, joint, pose) = cost != null ? (cost.Stays!.Value, cost.Joint, cost.Pose) : (MeshThinLeft.Ends, "", -1);
-                if (cost == null && line.V.Where(_held.ContainsKey).Select(v => (V: v, Held: _held[v])).OrderBy(h => h.Held.Joint.Length == 0).ToList() is { Count: > 0 } held)
-                {
-                    (why, joint) = held[0].Held.Joint.Length > 0 ? (MeshThinLeft.Joint, held[0].Held.Joint) : (MeshThinLeft.Shape, "");
-                    if (why == MeshThinLeft.Joint) pose = Most(held[0].V, held[0].Held.A, held[0].Held.D);
-                }
-                if (why != MeshThinLeft.Joint && line.V.Any(Named)) why = MeshThinLeft.Named;
-                result.Left[why] = result.Left.GetValueOrDefault(why) + 1;
-                if (why != MeshThinLeft.Joint) continue;
-                var had = result.Joints.GetValueOrDefault(joint);
-                var at = pose >= 0 ? _poses[pose] : default;
-                result.Joints[joint] = (had.Lines + 1, had.Clip is { Length: > 0 } ? had.Clip : at.Clip ?? "", had.Clip is { Length: > 0 } ? had.Frame : at.Frame);
-            }
-
-            bool Twins(Change a, Change b)
-            {
-                var (p, q) = (Middle(a), Middle(b));
-                return MathF.Abs(p.X - q.X) > 1e-3f && Vector3.Distance(p, q with { X = 2f * middle - q.X }) < 1e-3f;
-            }
-            Vector3 Middle(Change change) => change.Lost.Aggregate(Vector3.Zero, (sum, v) => sum + _at[v]) / change.Lost.Count;
-            static float Worst(Cost cost) => MathF.Max(cost.Rest, cost.Posed);
-            static bool Same(Change a, Change b) => a.Of.V.SequenceEqual(b.Of.V) && (a.With == null) == (b.With == null) && (a.With == null || a.With.V.SequenceEqual(b.With!.V)) && a.Old.SequenceEqual(b.Old);
         }
 
-        // The pose in which a point is furthest from the line between two others.
-        private int Most(int v, int a, int d)
+        // What stays, and why: each of the lines there were once, by the first of its pieces' reasons in this order.
+        private static readonly MeshThinLeft[] First = [MeshThinLeft.Motion, MeshThinLeft.Joint, MeshThinLeft.Named, MeshThinLeft.Shape, MeshThinLeft.Paint, MeshThinLeft.Ends];
+
+        public void Tell(MeshThinResult result, List<Line> were)
         {
-            var (most, pose) = (0f, -1);
-            for (var p = 0; p < _poses.Count; p++)
+            // By two points that are on both: the edges between are others where rows across it went.
+            var first = new Dictionary<int, List<int>>();
+            for (var i = 0; i < were.Count; i++)
+                foreach (var v in were[i].V) if (first.TryGetValue(v, out var its)) its.Add(i); else first[v] = [i];
+            var told = new (MeshThinLeft Why, Cost? Cost)?[were.Count];
+            var (lines, changes) = (Lines(), Changes());
+            Price(changes);
+            var of = new Dictionary<(int, int), int>();
+            for (var i = 0; i < lines.Count; i++)
+                for (var k = 0; k < lines[i].L.Length; k++) of[MeshTopology.Key(lines[i].V[k], lines[i].V[(k + 1) % lines[i].V.Length])] = i;
+            var reasons = new Cost?[lines.Count];
+            foreach (var change in changes)
+                foreach (var line in change.With != null ? (Line[])[change.Of, change.With] : [change.Of])
+                    if (of.TryGetValue(MeshTopology.Key(line.V[0], line.V[1]), out var its) && (reasons[its] == null || reasons[its]!.Stays != MeshThinLeft.Motion && _costs[change.Key].Stays == MeshThinLeft.Motion)) reasons[its] = _costs[change.Key];
+            for (var i = 0; i < lines.Count; i++)
             {
-                var (from, to) = (Posed(a)[p], Posed(d)[p]);
-                if (MeshDistance.Squared(Posed(v)[p], from, to, to) is var off && off > most) (most, pose) = (off, p);
+                var cost = reasons[i] ?? lines[i].V.Where(_held.ContainsKey).Select(v => _held[v]).OrderBy(c => Array.IndexOf(First, c.Stays!.Value)).ThenByDescending(c => c.Worst).FirstOrDefault();
+                if (reasons[i] is { Stays: null }) continue;                                    // enough were gone, or its twin stays
+                var why = cost?.Stays ?? MeshThinLeft.Ends;
+                if (why is not (MeshThinLeft.Joint or MeshThinLeft.Motion) && Array.Exists(lines[i].V, Named)) why = MeshThinLeft.Named;
+                for (var k = 0; k < lines[i].L.Length; k++)
+                    if (first.TryGetValue(lines[i].V[k], out var one) && first.TryGetValue(lines[i].V[(k + 1) % lines[i].V.Length], out var other))
+                        foreach (var its in one.Intersect(other))
+                            if (told[its] is not { } had || Array.IndexOf(First, why) < Array.IndexOf(First, had.Why)) told[its] = (why, cost);
             }
-            return pose;
+            foreach (var one in told)
+            {
+                if (one == null) continue;
+                var (why, cost) = one.Value;
+                result.Left[why] = result.Left.GetValueOrDefault(why) + 1;
+                if (why is not (MeshThinLeft.Joint or MeshThinLeft.Motion)) continue;
+                var bones = why == MeshThinLeft.Joint ? result.Joints : result.Bends;
+                bones[cost!.Joint] = bones.GetValueOrDefault(cost.Joint) + 1;
+                if (why == MeshThinLeft.Motion && cost.Off.Posed > result.Worst.Off) result.Worst = (cost.Off.Posed, Motion.At(cost.Off.Pose).Clip, Motion.At(cost.Off.Pose).Frame);
+            }
+        }
+
+        // All that is gone against all that is there.
+        private MeshMotion.Off All()
+        {
+            var points = Points(_cells.Where(c => c.New), _went.Where(w => _edges.ContainsKey(w.Key)).Select(w => (w.Key, w.Value)));
+            const int Some = 32;
+            var each = new MeshMotion.Off[(points.Count + Some - 1) / Some];
+            Parallel.For(0, each.Length, Half, i => each[i] = Motion.Furthest(points.GetRange(i * Some, Math.Min(Some, points.Count - i * Some)), Vertex));
+            var worst = each.Length > 0 ? each.MaxBy(o => o.Posed) : default;
+            return worst with { Rest = each.Length > 0 ? each.Max(o => o.Rest) : 0f };
+        }
+
+        // Where to look for what went: on the cells that took its place, on the new edge of its outline or border; and a point
+        // made between two on the edge it lies on, which weights bend.
+        private List<MeshMotion.Point> Points(IEnumerable<Cell> cells, IEnumerable<((int A, int B) Edge, int[] Went)> rims)
+        {
+            var (on, points, made) = (new Dictionary<int, List<int>>(), new List<MeshMotion.Point>(), new HashSet<int>());
+            foreach (var cell in cells)
+            {
+                foreach (var u in cell.Under)
+                {
+                    if (!on.TryGetValue(u, out var its)) on[u] = its = [];
+                    its.AddRange([cell.V[0], cell.V[1], cell.V[2], cell.V[0], cell.V[2], cell.V[3]]);
+                }
+                foreach (var v in cell.V) if (v >= _own && made.Add(v)) points.Add(new(v, [_added[v - _own].A, _added[v - _own].B, _added[v - _own].B]));
+            }
+            foreach (var (u, its) in on) points.Add(new(u, [.. its]));
+            foreach (var (edge, went) in rims) foreach (var u in went) points.Add(new(u, [edge.A, edge.B, edge.B]));
+            return points;
+        }
+
+        // ---- both sides ----
+
+        private readonly Dictionary<int, int> _twin = [];
+        private Dictionary<(int, int, int), List<int>>? _places;
+        private int _placed;
+
+        // The vertex at the other side of the middle, -1: none.
+        private int Twin(int v)
+        {
+            const float Size = 0.002f, Reach = 0.0006f;
+            if (_twin.TryGetValue(v, out var known) && known >= 0) return known;
+            static int Cell(float x) => (int)MathF.Floor(x / Size);
+            _places ??= [];
+            for (; _placed < _at.Count; _placed++) (_places.TryGetValue((Cell(_at[_placed].X), Cell(_at[_placed].Y), Cell(_at[_placed].Z)), out var list) ? list : _places[(Cell(_at[_placed].X), Cell(_at[_placed].Y), Cell(_at[_placed].Z))] = []).Add(_placed);
+            var p = _at[v] with { X = 2f * _middle - _at[v].X };
+            var (best, near) = (-1, Reach);
+            for (var i = 0; i < 27; i++)
+                if (_places.TryGetValue((Cell(p.X) + i % 3 - 1, Cell(p.Y) + i / 3 % 3 - 1, Cell(p.Z) + i / 9 - 1), out var there))
+                    foreach (var o in there)
+                        if (_around.TryGetValue(o, out var its) && its.Count > 0 && Vector3.Distance(_at[o], p) is var off && off < near) (best, near) = (o, off);
+            return _twin[v] = best;
+        }
+
+        // What a change takes out, as one number whatever its order; null: a vertex has none there.
+        private static ulong? Lost(Change change, Func<int, int> of)
+        {
+            var sum = 0ul;
+            foreach (var v in change.Lost)
+            {
+                if (of(v) is not (>= 0 and var its)) return null;
+                sum += Mix(Mix(14695981039346656037ul, its), its ^ 0x5bd1e995);
+            }
+            return sum;
+        }
+
+        // The same line where the cells beside it are others now.
+        private Change? Again(Change change)
+        {
+            if (change.With != null) return null;
+            var line = change.Of;
+            var (l, r) = (new Cell[line.L.Length], new Cell[line.L.Length]);
+            for (var i = 0; i < l.Length; i++)
+            {
+                var (p, q) = (line.V[i], line.V[(i + 1) % line.V.Length]);
+                if (!Free(MeshTopology.Key(p, q))) return null;
+                var its = _edges[MeshTopology.Key(p, q)];
+                var left = Directed(its[0], p, q) ? 0 : 1;
+                (l[i], r[i]) = (its[left], its[1 - left]);
+                if (Directed(r[i], p, q)) return null;
+            }
+            return Merged(line with { L = l, R = r });
         }
 
         private List<Change> Changes()
@@ -465,7 +572,12 @@ public static class MeshThin
             var edges = new Dictionary<(int, int), (Line Way, int At)>();
             foreach (var line in lines)
             {
-                if (line.A != End.Border && line.B != End.Border && Merged(line) is { } one) changes.Add(one);
+                if (line.A != End.Border && line.B != End.Border)
+                {
+                    var key = KeyOf(line, null);
+                    if (!_made.TryGetValue(key, out var one)) _made[key] = one = Merged(line);
+                    if (one != null) changes.Add(one);
+                }
                 if (line.A == End.Round) continue;
                 foreach (var way in (Line[])[line, new([.. line.V.Reverse()], [.. line.R.Reverse()], [.. line.L.Reverse()], line.B, line.A)])
                 {
@@ -473,6 +585,7 @@ public static class MeshThin
                     for (var i = 0; i < way.L.Length; i++) edges[(way.V[i], way.V[i + 1])] = (way, i);
                 }
             }
+            Columns();
             foreach (var way in ways)
                 for (var i = 0; i < way.L.Length; i++)
                 {
@@ -480,34 +593,73 @@ public static class MeshThin
                     var n = 1;
                     while (i + n < way.L.Length && Beside(way, i + n) is { } next && next.Way == beside.Way && next.At == beside.At + n) n++;
                     // The same two from the other side.
-                    if (n >= (AtBorder(way.V[i]) && AtBorder(way.V[i + n]) ? Least : Inside) && Math.Min(way.V[i], way.V[i + n]) < Math.Min(beside.Way.V[beside.At], beside.Way.V[beside.At + n]) && Pair(Part(way, i, n), Part(beside.Way, beside.At, n)) is { } two) changes.Add(two);
+                    if (n >= (AtBorder(way.V[i]) && AtBorder(way.V[i + n]) ? Least : Inside) && Math.Min(way.V[i], way.V[i + n]) < Math.Min(beside.Way.V[beside.At], beside.Way.V[beside.At + n]) && Paired(Part(way, i, n), Part(beside.Way, beside.At, n)) is { } two) changes.Add(two);
                     i += n - 1;
                 }
             return changes;
 
-            // The line over the next edge of the row on its right, where both can go: as the weights say, and the shape.
-            (Line Way, int At)? Beside(Line way, int i) =>
-                way.L[i].Chosen && way.R[i].Chosen && edges.TryGetValue((Over(way.R[i], way.V[i], way.V[i + 1]), Over(way.R[i], way.V[i + 1], way.V[i])), out var its) && its.Way.R[its.At].Chosen
-                && Goes(way, its.Way, i, its.At, i + 1) && Goes(way, its.Way, i, its.At, i) ? its : null;
+            // The line over the next edge of the row on its right, where both can go.
+            (Line Way, int At)? Beside(Line way, int i)
+            {
+                if (Next(way, i) is not { } its) return null;
+                var goes = true;
+                foreach (var at in (int[])[i, i + 1])
+                {
+                    var column = Column(way, its.Way, i, its.At, at);
+                    if (_columns[column] is not { Stays: not null } cost) continue;
+                    goes = false;
+                    foreach (var v in (int[])[column.B, column.C]) if (!_held.TryGetValue(v, out var had) || cost.Worst > had.Worst) _held[v] = cost;
+                }
+                return goes ? its : null;
+            }
 
-            bool Goes(Line one, Line two, int i, int j, int at)
+            (Line Way, int At)? Next(Line way, int i) =>
+                way.L[i].Chosen && way.R[i].Chosen && edges.TryGetValue((Over(way.R[i], way.V[i], way.V[i + 1]), Over(way.R[i], way.V[i + 1], way.V[i])), out var its) && its.Way.R[its.At].Chosen ? its : null;
+
+            // From row to row over two lines: a | b | c | d.
+            static (int A, int B, int C, int D) Column(Line one, Line two, int i, int j, int at)
             {
                 var (b, c) = (one.V[at], two.V[j + at - i]);
-                var (a, d) = (Over(one.L[i], b, one.V[2 * i + 1 - at]), Over(two.R[j], c, two.V[2 * j + 1 - (j + at - i)]));
-                var (shift, joint) = (0f, "");
-                Differ(_weights[a], _weights[d], ref shift, ref joint);
-                var held = shift > MeshThinOptions.Shift;
-                if (!held && MathF.Max(MeshDistance.Squared(_at[b], _at[a], _at[d], _at[d]), MeshDistance.Squared(_at[c], _at[a], _at[d], _at[d])) <= _options.Within * _options.Within) return true;
-                foreach (var v in (int[])[b, c]) if (!_held.TryGetValue(v, out var had) || (held && had.Joint.Length == 0)) _held[v] = (joint, a, d);
-                return false;
+                return (Over(one.L[i], b, one.V[2 * i + 1 - at]), b, c, Over(two.R[j], c, two.V[2 * j + 1 - (j + at - i)]));
+            }
+
+            // Whether b and c lie near enough to the line from a to d, of all at once.
+            void Columns()
+            {
+                var open = new HashSet<(int A, int B, int C, int D)>();
+                foreach (var way in ways)
+                    for (var i = 0; i < way.L.Length; i++)
+                        if (Next(way, i) is { } its)
+                            foreach (var at in (int[])[i, i + 1])
+                                if (Column(way, its.Way, i, its.At, at) is var column && !_columns.ContainsKey(column)) open.Add(column);
+                var (all, costs) = (open.ToArray(), new Cost[open.Count]);
+                Parallel.For(0, all.Length, Half, n =>
+                {
+                    var (a, b, c, d) = all[n];
+                    var (shift, joint) = (0f, "");
+                    Differ(_weights[a], _weights[d], ref shift, ref joint);
+                    var off = Motion.Furthest([new(b, [a, d, d]), new(c, [a, d, d])], Vertex, _options.Within);
+                    costs[n] = new Cost(off, joint, !Moves && shift > MeshThinOptions.Shift ? MeshThinLeft.Joint : off.Rest > _options.Within ? Flat(a, b, c, d) ? MeshThinLeft.Ends : MeshThinLeft.Shape : off.Posed > _options.Within ? MeshThinLeft.Motion : null);
+                });
+                for (var n = 0; n < all.Length; n++) _columns[all[n]] = costs[n];
+            }
+
+            // Off the line, but aside: a corner in the grid, no shape.
+            bool Flat(int a, int b, int c, int d) => _around[b].First().Normal is var way && Array.TrueForAll((int[])[b, c, d], v => MathF.Abs(Vector3.Dot(_at[v] - _at[a], way)) <= _options.Within);
+
+            Change? Paired(Line first, Line second)
+            {
+                var key = KeyOf(first, second);
+                return _made.TryGetValue(key, out var known) ? known : _made[key] = Pair(first, second);
             }
 
             static Line Part(Line of, int from, int n) => new(of.V[from..(from + n + 1)], of.L[from..(from + n)], of.R[from..(from + n)], End.Border, End.Border);
         }
 
-        private readonly Dictionary<int, (string Joint, int A, int D)> _held = [];      // points that a pair can't take: by a joint, or for the shape
+        private readonly Dictionary<(int A, int B, int C, int D), Cost> _columns = [];
+        private readonly Dictionary<int, Cost> _held = [];                  // points that a pair can't take, and why
         private const int Least = 5;                    // cells along: fewer, and the ends cost what the middle saves
-        private const int Inside = 12;                  // where one ends within the island: there it is a knot between the rows that run on
+        private const int Inside = 8;                   // where one ends within the island: there it is a knot between the rows that run on
 
         private bool AtBorder(int v) => _around[v].Any(c => !c.Chosen || Array.Exists(c.V, o => o != v && _edges.TryGetValue(MeshTopology.Key(v, o), out var its) && its.Count == 1));
 
@@ -523,16 +675,35 @@ public static class MeshThin
                 if (Quad(line.V, [line.L[i], line.R[i]], Over(line.L[i], q, p), Over(line.L[i], p, q), Over(line.R[i], p, q), Over(line.R[i], q, p)) is not { } cell) return null;
                 made.Add(cell);
             }
-            var sharp = new List<(int, int)>();
+            var (sharp, rims) = (new List<(int, int)>(), new List<((int, int), int[])>());
             for (var i = 0; i < line.V.Length; i++)
             {
                 var (cellL, cellR) = i < n ? (line.L[i], line.R[i]) : (line.L[^1], line.R[^1]);
                 var along = i < n ? line.V[(i + 1) % line.V.Length] : line.V[i - 1];
                 var (a, c) = (Over(cellL, line.V[i], along), Over(cellR, line.V[i], along));
                 if (_sharp.Contains(MeshTopology.Key(a, line.V[i])) && _sharp.Contains(MeshTopology.Key(line.V[i], c))) sharp.Add(MeshTopology.Key(a, c));
+                if (Rim(a, line.V[i], c) is { } rim) rims.Add(rim);
             }
-            return new Change(line, null, [.. line.L, .. line.R], made, sharp, [.. line.V]);
+            return new Change(line, null, [.. line.L, .. line.R], made, sharp, [.. line.V], rims, KeyOf(line, null));
         }
+
+        // The points between the first and the last of these that an outline or a border loses, those it lost there before too.
+        private ((int, int), int[])? Rim(params ReadOnlySpan<int> along)
+        {
+            var (edge, went) = (false, new List<int>());
+            for (var i = 0; i + 1 < along.Length; i++)
+            {
+                var key = MeshTopology.Key(along[i], along[i + 1]);
+                edge |= Parts(key);
+                if (_went.TryGetValue(key, out var its)) went.AddRange(its);
+                if (i > 0) went.Add(along[i]);
+            }
+            return edge ? (MeshTopology.Key(along[0], along[^1]), [.. went]) : null;
+        }
+
+        // An edge that is seen as one: open, marked, between two looks, or one the light does not go over.
+        private bool Parts((int, int) key) => _edges[key] is var its && (its.Count != 2 || _sharp.Contains(key) || !Alike(its[0], its[1]) || !Smooth(its[0], its[1], its[0].Now, its[1].Now));
+        private bool Smooth(Cell a, Cell b, Vector3 one, Vector3 other) => _limit[a.From] == _limit[b.From] && Vector3.Dot(one, other) >= _limit[a.From];
 
         // a | first | second | d: three rows as one, but for the cells at both ends, where the border keeps its points.
         private Change? Pair(Line first, Line second)
@@ -547,7 +718,8 @@ public static class MeshThin
                 if (_sharp.Contains(MeshTopology.Key(A(i), first.V[i])) || _sharp.Contains(MeshTopology.Key(first.V[i], second.V[i])) || _sharp.Contains(MeshTopology.Key(second.V[i], D(i)))) return null;
             int[] gone = [.. first.V[1..^1], .. second.V[1..^1]];
             var made = new List<Cell>();
-            var sharp = new List<(int, int)>();
+            var (sharp, rims) = (new List<(int, int)>(), new List<((int, int), int[])>());
+            for (var i = 1; i < n; i++) if (Rim(A(i), first.V[i], second.V[i], D(i)) is { } rim) rims.Add(rim);
             for (var i = 1; i < n - 1; i++)
             {
                 if (Quad(gone, [first.L[i], first.R[i], second.R[i]], A(i + 1), A(i), D(i), D(i + 1)) is not { } cell) return null;
@@ -566,7 +738,7 @@ public static class MeshThin
                     made.Add(cell);
                 }
             }
-            return new Change(first, second, [.. first.L, .. first.R, .. second.R], made, sharp, [.. gone]);
+            return new Change(first, second, [.. first.L, .. first.R, .. second.R], made, sharp, [.. gone], rims, KeyOf(first, second));
         }
 
         // On the old edge from the border in, as far before its end as the row is wide: 45 degrees from there to `beside`.
@@ -615,7 +787,7 @@ public static class MeshThin
             var mean = over.Aggregate(Vector3.Zero, (s, c) => s + c.Normal);
             return new Cell
             {
-                V = v, From = over[0].From, Chosen = over[0].Chosen, Tones = tones, Under = under, New = true, Uneven = uneven, Along = over[0].Along, Normal = Vector3.Normalize(mean),
+                V = v, From = over[0].From, Chosen = over[0].Chosen, Tones = tones, Under = under, New = true, Uneven = uneven, Along = over[0].Along, Normal = Vector3.Normalize(mean), Now = normal,
                 Turn = over.Max(c => c.Turn + Degrees(c.Normal, normal)),
             };
         }
@@ -648,61 +820,62 @@ public static class MeshThin
 
         private Cost CostOf(Change change)
         {
-            // The weights over each point that goes: from the point on its one side to that on its other.
-            var (shift, joint, moved) = (0f, "", 0f);
+            // The bone that differs most over it, for who asks what bends there.
+            var (shift, joint) = (0f, "");
             var lost = change.Lost.ToHashSet();
-            var kept = new Dictionary<int, HashSet<int>>();
-            foreach (var cell in change.New)
-                foreach (var u in cell.Under)
-                {
-                    if (!kept.TryGetValue(u, out var its)) kept[u] = its = [];
-                    foreach (var v in cell.V) its.Add(v);
-                }
             foreach (var line in change.With != null ? (Line[])[change.Of, change.With] : [change.Of])
                 for (var i = 0; i < line.V.Length; i++)
                 {
                     if (!lost.Contains(line.V[i])) continue;
                     var (cellL, cellR, along) = i < line.L.Length ? (line.L[i], line.R[i], line.V[(i + 1) % line.V.Length]) : (line.L[^1], line.R[^1], line.V[i - 1]);
-                    var (a, c) = (Over(cellL, line.V[i], along), Over(cellR, line.V[i], along));
-                    Differ(_weights[a], _weights[c], ref shift, ref joint);
-                    var none = "";
-                    if (_weights[a].Length > 0) Differ(_weights[line.V[i]], Mean(_weights[a], _weights[c]), ref moved, ref none);
+                    Differ(_weights[Over(cellL, line.V[i], along)], _weights[Over(cellR, line.V[i], along)], ref shift, ref joint);
                 }
-            if (change.Lost.Exists(Named)) return new Cost(0f, 0f, -1, moved, "", MeshThinLeft.Named);
-            if (change.New.Exists(c => c.Uneven)) return new Cost(0f, 0f, -1, moved, "", MeshThinLeft.Paint);
+            Cost Stays(MeshThinLeft why) => new(default, joint, why);
+            if (change.Lost.Exists(Named)) return Stays(MeshThinLeft.Named);
+            if (change.New.Exists(c => c.Uneven)) return Stays(MeshThinLeft.Paint);
+            if (!Moves && shift > MeshThinOptions.Shift) return Stays(MeshThinLeft.Joint);
+            if (change.New.Exists(c => c.Turn > (_asOne[c.From] ? MeshThinOptions.TurnedAsOne : MeshThinOptions.Turned)) || Breaks(change)) return Stays(MeshThinLeft.Shape);
+            var off = Motion.Furthest(Points(change.New, change.Rims), Vertex, _options.Within);
+            return new Cost(off, joint, off.Rest > _options.Within ? MeshThinLeft.Shape : off.Posed > _options.Within ? MeshThinLeft.Motion : null);
+        }
 
-            var rest = 0f;
-            var (posed, pose) = (0f, -1);
-            foreach (var u in change.New.SelectMany(c => c.Under).Distinct())
-            {
-                var over = change.New.Where(c => c.Under.Contains(u)).ToArray();
-                rest = MathF.Max(rest, over.Min(c => Off(_at[u], _at[c.V[0]], _at[c.V[1]], _at[c.V[2]], _at[c.V[3]])));
-                if (_poses.Count == 0) continue;
-                var at = Posed(u);
-                var corners = over.Select(c => Array.ConvertAll(c.V, Posed)).ToArray();
-                for (var p = 0; p < at.Length; p++)
+        // Whether two faces that the light goes over would be bent too far for that afterwards.
+        private bool Breaks(Change change)
+        {
+            var (old, now) = (change.Old.ToHashSet(), new Dictionary<(int, int), List<Cell>>());
+            foreach (var cell in change.New)
+                for (var k = 0; k < cell.V.Length; k++)
                 {
-                    var off = float.MaxValue;
-                    foreach (var c in corners) off = MathF.Min(off, Off(at[p], c[0][p], c[1][p], c[2][p], c[3][p]));
-                    if (off > posed) (posed, pose) = (off, p);
+                    var key = MeshTopology.Key(cell.V[k], cell.V[(k + 1) % cell.V.Length]);
+                    if (!now.TryGetValue(key, out var its)) now[key] = its = [.. _edges.GetValueOrDefault(key)?.Where(c => !old.Contains(c)) ?? []];
+                    its.Add(cell);
                 }
+            foreach (var (key, its) in now)
+            {
+                if (its.Count != 2 || _sharp.Contains(key) || change.Sharp.Contains(key) || Smooth(its[0], its[1], its[0].Now, its[1].Now)) continue;
+                if (_edges.TryGetValue(key, out var were) ? !Parts(key) : Smooth(its[0], its[1], its[0].Normal, its[1].Normal)) return true;
             }
-            MeshThinLeft? stays = shift > MeshThinOptions.Shift ? MeshThinLeft.Joint
-                : rest > _options.Within || change.New.Exists(c => c.Turn > MeshThinOptions.Turned) ? MeshThinLeft.Shape
-                : posed > _options.Within ? MeshThinLeft.Motion : null;
-            return new Cost(rest, posed, pose, moved, joint, stays);
-
-            static (int, float)[] Mean((int Joint, float Weight)[] a, (int Joint, float Weight)[] b) => [.. a.Select(w => (w.Joint, w.Weight * 0.5f)), .. b.Select(w => (w.Joint, w.Weight * 0.5f))];
+            return false;
         }
 
         // How far a point is from the two triangles a quad is drawn as.
         private static float Off(Vector3 p, Vector3 a, Vector3 b, Vector3 c, Vector3 d) => MathF.Sqrt(MathF.Min(MeshDistance.Squared(p, a, b, c), MeshDistance.Squared(p, a, c, d)));
 
-        private void Do(Change change)
+        // Its marks that were none before.
+        private List<(int, int)> Do(Change change)
         {
             foreach (var cell in change.Old) Remove(cell);
             foreach (var cell in change.New) Add(cell);
-            foreach (var key in change.Sharp) _sharp.Add(key);
+            foreach (var (edge, went) in change.Rims) _went[edge] = went;
+            return [.. change.Sharp.Where(_sharp.Add)];
+        }
+
+        private void Undo(Change change, List<(int, int)> marks)
+        {
+            foreach (var cell in change.New) Remove(cell);
+            foreach (var cell in change.Old) Add(cell);
+            foreach (var (edge, _) in change.Rims) _went.Remove(edge);
+            foreach (var key in marks) _sharp.Remove(key);
         }
 
         // ---- into the file ----

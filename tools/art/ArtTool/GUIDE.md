@@ -486,9 +486,12 @@ why; a triangle beside a slanted border of colour stays. `check` says when many 
     edit zebra do="quads part:saddle bend=15"         also pairs bent so far, though it shows
     edit zebra do="quads part:crate flat=0.001"       points may move a millimetre so that the quads are flat; it says how many did
 
-**Fewer rows in an island**, only where the user asks for it, never as a habit and never the whole mesh: rows are what a joint stretches. `thin` takes
-whole rows out of what it is given, as long as the surface stays within 2 mm of where it was, at rest and in every clip, and quads stay quads. The rows a
-joint needs stay by themselves; it says which joint, in which clip. The border keeps its points; `border=on` lets a row go on through the islands
+**Fewer rows in an island**, only where the user asks for it, never as a habit and never the whole mesh. `thin` takes whole rows out of what it is given, as
+long as nothing moves by more than 2 mm without them, outlines and borders included, at rest, in every frame of every clip the mesh plays and in its test
+poses; quads stay quads, both sides stay alike. Rows are judged together, so what it says holds for all that went: *6 rows of 14 out, 112 faces are 64, most
+1.7 mm in dive:40*, and what stays, over which bones and in which frame it would have shown. A clip that could not be read is named: it was not looked at.
+How many faces a plane needs is told by how much it bends in motion and how deep it is at rest; the number of different weights in it is a fair first guess,
+how far its bones travel is none. Rows subdivided for soft shading are seen by nobody where a plane has one normal. The border keeps its points; `border=on` lets a row go on through the islands
 beside it, round the limb, and then the points go on both sides. The picture shows the island before and after, at rest and in the frame where it
 moved most; `undo` takes it back.
 

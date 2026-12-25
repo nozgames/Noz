@@ -526,7 +526,7 @@ size of a selected one follow, less with distance; src/NoZ.Editor.Graphics3D REA
 transform: G / R / S"), edits
 the topology with one key per job: X / Delete deletes, Shift+X dissolves, Alt+J makes quads in rows
 of triangles where nobody sees it (the selected faces', or all), Shift+J takes rows out of the
-selected faces where neither the shape nor a joint needs them (Ctrl+J: out of their border too), M / Shift+M merge
+selected faces where neither the shape nor any frame of its clips needs them (Ctrl+J: out of their border too), M / Shift+M merge
 vertices at their centre / the first selected, Alt+M joins the selected ones that lie on one spot, Ctrl+E rotates an edge, Shift+F makes a face, Shift+E
 marks the selected edges sharp (or clears them when all are; `edges { sharp ... }`), K cuts
 with the knife (points on vertices and edges, each cut across a face; one undo step each; faces

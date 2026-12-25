@@ -326,7 +326,7 @@ public static class MeshReady
         if (made is not { Joined: > 0 })
         {
             if (three > 0) yield return new ReadyRow { Id = "quads", State = ReadyState.Passed, Says = $"{three} triangles are meant so" };
-            foreach (var row in Rows(name, mesh)) yield return row;
+            foreach (var row in Rows(name, mesh, Moves.Of(work.Studio.Game, work.Subject.Model))) yield return row;
             yield break;
         }
         // Which are gone, by where they lie: the faces have other numbers now.
@@ -351,7 +351,7 @@ public static class MeshReady
     private const float Spare = 0.2f;                   // of its faces that go
 
     // Never a fault: whoever made it knows whether the rows are there for a purpose. By what `thin` takes out, tried here, so that row and step agree.
-    private static IEnumerable<ReadyRow> Rows(string name, MeshFile mesh)
+    private static IEnumerable<ReadyRow> Rows(string name, MeshFile mesh, Moves moves)
     {
         var faces = mesh.Faces.ToArray();
         Difference.Islands(mesh, out var of);
@@ -363,7 +363,7 @@ public static class MeshReady
             var selection = new MeshSelection(MeshTopology.Build(mesh));
             selection.SetModes(MeshSelectModes.Face);
             selection.Apply(MeshElementKind.Face, its, MeshSelectOp.Set);
-            if (MeshThin.Make(mesh, selection, chosen, new MeshThinOptions { Border = true }) is { Changed: true } made && made.FacesAfter <= made.Faces * (1f - Spare)) spare.Add((its, made));
+            if (MeshThin.Make(mesh, selection, chosen, new MeshThinOptions { Border = true, Clips = moves.Clips }) is { Changed: true } made && made.FacesAfter <= made.Faces * (1f - Spare)) spare.Add((its, made));
         }
         if (spare.Count == 0) yield break;
         var most = spare.OrderByDescending(s => s.Made.Faces - s.Made.FacesAfter).ToArray();
