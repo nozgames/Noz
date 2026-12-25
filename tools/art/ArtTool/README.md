@@ -265,7 +265,7 @@ none of this is named in the answer.
 - `Cameras.cs` where the game sees its things from, and the state a mesh is in (`without`, `with`).
 - `Faults.cs` what is broken in a mesh, `Needs.cs` what the game needs and it lacks, `Approved.cs` what is unlike the approved ones, `Worn.cs` which body wears a head and covers where it is open.
 - `Suns.cs` the same picture with the sun from so many sides (`look suns=8`).
-- `Leaks.cs` whether each plane is one even tone, measured on the normals the import made and the pose turned; `LeakSight.cs` draws it (`look leaks=true`),
+- `Leaks.cs` whether each plane is one even tone, measured on the normals the import made and the pose turned; `LeakSight.cs` draws it (`look leaks=true`), `Shares.cs` how much hangs on a bone (`look weights=`),
   `LeakRows.cs` says it (`check`), each with the step of `LeakMend.cs` that parts it (`LeakLine.cs`: as a drawn line, where there are no rows of quads); `IslandChange.cs` which islands became one or fell apart (`check since=`),
   `IslandKeep.cs` the same after a step that puts faces together; `EdgeLines.cs` edges by their vertices' numbers.
 - `Flipbook.cs` `film=true` of look and compare: the page that plays clips (`Flipbook.html`) and the sheet with the spacing on their paths.

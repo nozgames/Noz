@@ -35,6 +35,7 @@ editor at any time: nothing of theirs is lost.
   follow. *A GUESS*: write the lines it gives into `art.cfg`, once a game. The last line says what it doesn't compare: look at that yourself
 - has it the concept's colours: add `colours=true`: which gradient and tone each named plane has on the sheet, the painter's light taken out, each with
   the `edit` for it. A proposal: a plane with a shadow painted into it comes out too dark
+- how a bone's share falls: `look zebra weights=LeftArm close=LeftArm`: grey none, blue a little, green half, red all, the key in the picture; `weights=LeftArm,LeftShoulder,Spine2` each a colour of its own; at rest, `clip=`, `bend=` or `shots=`
 - does a new part swing well: `look zebra bend=LeftEar:30`: at rest, then the bone's end 30 degrees ahead, back, to its left and to its right;
   `bend=LeftEar:30:back` one way, `bend=LeftUpLeg:40:ahead,LeftLeg:60:back` a pose, `close=LeftEar` its root. As the game itself swings it, springs
   and all: `look zebra clip=moment:flip`, a take the running game made (docs/Vfx3D.md, "Takes")

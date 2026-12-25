@@ -195,7 +195,7 @@ public sealed class Photographer(Host host, Game game)
     private void TakeAll(IReadOnlyList<Shot> shots, string? level)
     {
         // How even planes are is seen in a light of its own, whatever the game's is.
-        var bare = shots.All(s => s.Surfaces.Any(f => f.Leaks != null));
+        var bare = shots.All(s => s.Surfaces.Any(f => f.Leaks != null || f.Shares != null));
         if (!bare && shots.All(s => s.Game == null) && host.Places.Of(level).Place is { } place)
         {
             var reads = new Task<byte[]>[shots.Count];
@@ -250,6 +250,7 @@ public sealed class Photographer(Host host, Game game)
             foreach (var path in some[i].Paths) Trace(some[i], path);
             Wires.Write(some[i]);
             LeakSight.Write(some[i]);
+            Shares.Write(some[i]);
             Planes.Name(some[i]);
             Numbers.Write(some[i]);
         });

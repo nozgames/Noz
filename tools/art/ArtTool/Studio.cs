@@ -295,8 +295,9 @@ public sealed class Studio(Game game) : IDisposable
     public void Sheet(Answer answer, IReadOnlyList<IReadOnlyList<Cell>> rows, string name, Args args, Func<int, Image<Rgba32>>? under = null)
     {
         answer.Pictures.Add(Sheet(rows, name, args, under));
-        var light = LeakSight.Words;
-        if (!args.Flag("leaks")) Drawn(() => light = Host.Places.Of(args.Text("light")) is var (place, why) && place != null ? Host.Places.Words(place) : why);
+        var tint = args.List("weights").Length > 0;
+        var light = tint ? "plain, no paint and no shadow: the colours are shares of a bone" : LeakSight.Words;
+        if (!args.Flag("leaks") && !tint) Drawn(() => light = Host.Places.Of(args.Text("light")) is var (place, why) && place != null ? Host.Places.Words(place) : why);
         answer.Text = answer.Text.TrimEnd() + "\nlight: " + light;
     }
 

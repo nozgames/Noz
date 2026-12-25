@@ -78,6 +78,22 @@ public sealed class SpreadTests(TestGame game) : IClassFixture<TestGame>
     }
 
     [Fact]
+    public void A_look_tints_what_hangs_on_a_bone()
+    {
+        game.Write("assets/tinted.mesh", Strip);
+        var model = game.Studio.Model("tinted", game.Root);
+        Vector4 At(Model of, float x) => of.Pose()[0].Vertices.MinBy(v => MathF.Abs(v.Position.X - x)).Color0;
+        // One bone: nothing, all. Several: each its own.
+        var one = model.InShares(["LeftArm"]);
+        var (none, all) = (At(one, 0f), At(one, 0.7f));
+        Assert.True(MathF.Abs(none.X - none.Z) < 0.1f && all.X > 0.8f && all.Z < 0.2f);
+        var two = model.InShares(["LeftArm", "LeftForeArm"]);
+        Assert.True(At(two, 0.7f).X > 0.8f && At(two, 1f).Z > 0.8f);
+        Assert.Contains("LeftArm moves 32 vertices, 32 of them alone", new Shares(model.Whole.Mesh, "tinted", ["LeftArm"]).Words);
+        Assert.Contains("has no bone `Tail`: ", game.Call("look", "tinted", "weights=Tail").Text);
+    }
+
+    [Fact]
     public void Another_way_has_another_reach_and_one_bone_alone_can_give()
     {
         // A square whose right third is the arm's: to the left far, up and down nothing.

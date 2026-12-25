@@ -29,6 +29,7 @@ public static class Look
             Islands.Param,
             Wires.Param,
             LeakSight.Param,
+            Shares.Param,
             new("full", ParamKind.Flag, "lists of faces whole, however long, to be pasted into a step"),
             new("all", ParamKind.Flag, "with `planes`, `islands` or `leaks`: every one in the words, however small"),
             Numbers.Param,
@@ -92,6 +93,11 @@ public static class Look
         foreach (var its in new[] { "least", "colours", "tall", "palette", "whole", "faces", "on" }) if (args.Has(its)) throw new ArtException($"`{its}` belongs to `sheet`");
         if (args.Flag("edges")) models = [.. models.Select(m => m.InEdges())];
         if (args.Flag("leaks")) models = [.. models.Select(m => m.InLeaks())];
+        if (args.List("weights") is { Length: > 0 } bones)
+        {
+            foreach (var other in new[] { "planes", "leaks", "clay", "light", "dress", "sheet", "each" }) if (args.Has(other)) throw new ArtException($"`{other}` does not go with `weights`, which has colours and a light of its own");
+            models = [.. models.Select(m => m.InShares(bones))];
+        }
         var several = models.Length > 1;
         var spots = args.Lines("what").Select(w => Steps.Three(w) ?? throw new ArtException($"what: `{w}` is no place, x,y,z")).ToArray();
         var wanted = args.Has("numbers") && args.Text("numbers") is not ("false" or "off" or "0" or "no") ? args.Text("numbers")! : "";
@@ -118,7 +124,7 @@ public static class Look
             studio.Sheet(told, Ask.Rows(asks, rows, several, args, Stage.HeightOf(args, 620), studio.Game.Art.GetFloat("look", "fov", 60f)), string.Join("_", each.Take(3).Select(m => m.Name)) + "_shots", args);
             return told;
         }
-        string Told() => string.Join("\n", each.Zip(args.List("mesh"), (m, n) => Describe(m, n, !several) + (args.Flag("planes") ? "\n" + Planes.Describe(m.Body, args.Flag("all")) : "") + (args.Flag("islands") ? "\n" + Islands.Describe(m.Body, args.Flag("all"), args.Text("close") is { Length: > 0 } there ? new Choice(m.Whole, there).Faces : null) : "") + (args.Flag("edges") ? "\n" + Wires.Describe(m.Body) : "") + (args.Flag("leaks") ? "\n" + LeakRows.Of(m, Cameras.For(m, Cameras.Of(studio.Game, args)), args, several).Describe(6, args.Flag("all")).TrimEnd() : ""))) + string.Concat(spots.Select(s => "\n" + Numbers.At(models[0], s))) + (numbers != null ? "\n" + numbers.Describe() : "");
+        string Told() => string.Join("\n", each.Zip(args.List("mesh"), (m, n) => Describe(m, n, !several) + (args.List("weights") is { Length: > 0 } hung ? "\n" + new Shares(m.Whole.Mesh, m.Name, hung).Words : "") + (args.Flag("planes") ? "\n" + Planes.Describe(m.Body, args.Flag("all")) : "") + (args.Flag("islands") ? "\n" + Islands.Describe(m.Body, args.Flag("all"), args.Text("close") is { Length: > 0 } there ? new Choice(m.Whole, there).Faces : null) : "") + (args.Flag("edges") ? "\n" + Wires.Describe(m.Body) : "") + (args.Flag("leaks") ? "\n" + LeakRows.Of(m, Cameras.For(m, Cameras.Of(studio.Game, args)), args, several).Describe(6, args.Flag("all")).TrimEnd() : ""))) + string.Concat(spots.Select(s => "\n" + Numbers.At(models[0], s))) + (numbers != null ? "\n" + numbers.Describe() : "");
         bool[]? Marks(Model m) => args.Text("mark") is { Length: > 0 } mark && numbers == null ? new Choice(m.Whole, mark).Faces : null;
         if (args.Flag("film") && args.List("clip").Length == 0) throw new ArtException("`film` needs a `clip`");
         if (args.Has("each")) return several ? throw new ArtException("`each` is for one mesh at a time") : Swap.Run(studio, models[0], args);

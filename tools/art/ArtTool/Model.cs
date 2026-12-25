@@ -22,6 +22,7 @@ public sealed record Surface(string Name, MeshVertex3D[] Vertices, uint[] Indice
     public Numbers? Numbers;                            // drawn with its vertices' and faces' numbers
     public int[]? Corners;                              // each drawn vertex's number in the model's whole; null: not known
     public Leaks? Leaks;                                // drawn by how even its planes are lit (LeakSight.cs)
+    public Shares? Shares;                              // drawn by how much hangs on a bone (Shares.cs)
 
     // The triangles of all that have a face in the model.
     public static IEnumerable<(int Face, MeshVertex3D A, MeshVertex3D B, MeshVertex3D C)> Triangles(IEnumerable<Surface> surfaces)
@@ -100,6 +101,7 @@ public sealed class Model
     private readonly string? _effectsFault;
     private bool _edges;
     private Leaks? _leaks;
+    private Shares? _shares;
     private Planes? _planes;
     private Func<string, string>? _dress;
     private Numbers? _numbers;
@@ -208,6 +210,15 @@ public sealed class Model
         return model;
     }
 
+    // The same, tinted by how much of it hangs on these bones (Shares.cs).
+    public Model InShares(string[] bones)
+    {
+        if (_corners == null) throw new ArtException($"weights: `{Name}` is cropped by its import, so what is drawn has no vertices in its file");
+        var model = (Model)MemberwiseClone();
+        model._shares = new Shares(Whole.Mesh, Name, bones);
+        return model;
+    }
+
     // The same, with the numbers of these of its faces, and of their vertices (Numbers.cs).
     public Model InNumbers(Numbers numbers)
     {
@@ -228,7 +239,7 @@ public sealed class Model
     {
         surfaces = InState(surfaces);
         if (_dress != null) surfaces = Dress.In(surfaces, _dress, n => _game.Palette(n));
-        return _leaks != null ? LeakSight.Show(_leaks, surfaces) : surfaces;
+        return _leaks != null ? LeakSight.Show(_leaks, surfaces) : _shares != null ? _shares.Show(surfaces) : surfaces;
     }
 
     private List<Surface> InState(List<Surface> surfaces)
