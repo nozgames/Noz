@@ -1412,15 +1412,14 @@ load, `Sample` blends where that joint is wherever it moves on its parent, and c
 
 Converting from other formats happens outside the editor. `tools/art/MeshConvert` writes a
 rigged GLB as a `.mesh` with its bones and weights and one `.anim` per animation (`glb --kind
-character`), and retargets a Mixamo or Tripo clip (FBX or GLB) onto an existing character by joint
-name (`clip`): keys reduced until no joint moves more than 0.5 mm. Writing over an existing
-`.anim`, it keeps that file's `edits` section and its `loop` (unless `clip --loop 1|0` says); a
+character`); the art tool's `clip` (`tools/art/ArtTool/GUIDE.md`) puts any humanoid clip (FBX or
+GLB) or another mesh's onto an existing character: keys reduced until no joint moves more than 0.5 mm. Writing over an existing
+`.anim`, it keeps that file's `edits` section and its `loop`; a
 clip it writes with no flag to keep gets `loop=#true` when it is a closed cycle (its last frame
 within 1% of the height or 1.5 ordinary frame steps of its first, and moving through that seam
 at least half an ordinary step on both sides; a hit, a swing or a reload that comes back to its
-start eases in and out and stays unflagged), and no flag otherwise. `MeshConvert clip cycles
-<mesh|folder> [--write 1]` lists that measurement for every clip and, with `--write 1`, sets the
-flag on the header line alone of the cyclic clips whose header says nothing.
+start eases in and out and stays unflagged), and no flag otherwise. `clip
+<mesh>:*` of the art tool lists that measurement for every clip; `do="loop on"` sets the flag.
 
 ### Edits
 
@@ -1487,7 +1486,7 @@ seam.
 Why a loop flag in the header: a clip file didn't say whether it loops (the game decides when it
 plays it), but a wrapped curve and a held one differ before the first key and after the last. The
 header is the clip's own description, it costs nothing when left out (held, as before), and the
-converter can say it (`MeshConvert clip --loop 1`).
+converter can say it (`loop on`).
 
 **Saving.** The editor rewrites only the `edits` section: its lines are replaced (or appended at
 the end of a file without one, or removed when the last edit goes). Every other byte of the file,

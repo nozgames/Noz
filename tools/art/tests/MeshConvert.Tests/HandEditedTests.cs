@@ -339,22 +339,8 @@ public class HandEditedTests(TunicFixture tunic) : IClassFixture<TunicFixture>
         Assert.Equal(0, Program.Main(["icon", png, draftSprite]));
         Assert.Equal(0, Program.Main(["icon", png, draftSprite]));
 
-        // A clip onto an .anim that exists (its own .anim as the source: the body's test poses).
         var body = Body(folder);
-        var other = Body(folder, "other");
-        Assert.Equal(0, Program.Main(["rig", "rom", body]));
-        var rom = Path.Combine(folder, "body", "rom.anim");
-        Assert.Equal(0, Program.Main(["clip", rom, other, "--name", "rom", "--check", "0"]));
-        var anim = Path.Combine(folder, "other", "rom.anim");
-        var animBytes = File.ReadAllBytes(anim);
-        var otherBytes = File.ReadAllBytes(other);
-        Assert.Equal(3, Program.Main(["clip", rom, other, "--name", "rom", "--check", "0"]));
-        Assert.Equal(animBytes, File.ReadAllBytes(anim));
-        Assert.Equal(otherBytes, File.ReadAllBytes(other));
-        Assert.Equal(0, Program.Main(["clip", rom, other, "--name", "rom", "--check", "0", "--replace", "1"]));
         var draftBody = Body(drafts, "draft");
-        Assert.Equal(0, Program.Main(["clip", rom, draftBody, "--name", "rom", "--check", "0"]));
-        Assert.Equal(0, Program.Main(["clip", rom, draftBody, "--name", "rom", "--check", "0"]));
 
         // A fresh fit and a mirror onto a file in assets that is no item: only on purpose.
         var stranger = Path.Combine(folder, "stranger.mesh");

@@ -206,20 +206,15 @@ until a run says `--painted keep` or `--painted replace`.
 ## Clips
 
 ```
-clip <clip.glb|.fbx|.anim> <character.mesh> [--name n] [--loop 1|0] [--marker "hit=12"] [--in-place 1]
-clip set <source.mesh> <character.mesh>              every clip of another character
-clip check <mesh> <clip>                             numbers of one clip
-clip strip <mesh> <clip> --out png                   frames side by side
-clip cycles <mesh|folder> [--write 1]                which clips are loops
+art.exe clip zebra:run from=run/sprint.fbx           `clip` of the art tool (`../ArtTool/GUIDE.md`, *Clips*)
 ```
 
-To cut, split, loop, time, mirror, layer or join one, and to see it: `clip` of the art tool (`../ArtTool/GUIDE.md`, *Clips*).
+It puts a clip onto a character, one or all of another's, cuts, splits, loops, times, mirrors, layers, joins, smooths and
+plants it, and shows it; `check zebra:run` says what is broken in one. What lies here is what it does that with.
 
 A clip of any humanoid skeleton goes onto a character by the bones' names (`rigs/names.kdl` knows the
 usual ones) and by what each bone turns from its own rest, so builds may differ (`AutoRig/ClipRule.cs`). A
-clip written keeps the loop flag of the file it replaces; a new one gets it by measurement.
-
-`--retarget local|world` are for a clip made on the character's own skeleton.
+clip written keeps the loop flag of the file it replaces; a new one gets it by measurement (`Rig/Cycles.cs`).
 
 ## Body keys
 
@@ -293,7 +288,7 @@ An asset with no recipe beside it is a hand-edited master: what a person made of
 `accept <asset>` removes the recipe, the source and cached checks, and from then on
 
 - a command that would make it again is refused (exit 3): `--start-over 1` or `--replace 1` does it on purpose;
-- a generator (`glb`, `icon`, `clip`, ...) never writes over a file under a project's `assets/` without
+- a generator (`glb`, `icon`, ...) never writes over a file under a project's `assets/` without
   `--replace 1`. Elsewhere it writes over its own drafts;
 - these change it in place, only the lines meant, every other byte as it was:
 
@@ -426,11 +421,6 @@ pace for its size.
 
 `rig score` runs them all on two versions: before, after, better or worse a row, never a total. It says what
 changed, not whether it is good. Look at the sheet.
-
-### Fixing a clip
-
-`clip fix <mesh> <clip> smooth|untwist|plant` mends flicker, twist or a sliding foot in the `.anim`, only the
-bones it must. The clip is scored before and after, and put back when a row got worse (exit 3).
 
 ### Fixing by the score
 
@@ -582,13 +572,7 @@ Where each command starts and where its work is done.
 | `anim-diff` | Program.cs: `AnimDiffCommand` | Rig/Rig.cs (`RigMath.ReadAnim`) |
 | `measure` | Program.Measure.cs: `MeasureCommand` | Measure.cs (`MeasureMesh`, `Measures`; a model placed: Placement.cs); `overlaps`, `contacts`: MeasureOverlaps.cs, MeasureContacts.cs over DrawnSurface.cs; `inside`: MeasureInside.cs; `landmarks`: Landmarks.cs; `section`, `edges`: Garment/GarmentRope.cs (`Section`, `OpenEdges`, the same code the check's rope facts use) |
 | `serve` | Program.Serve.cs: `ServeCommand` | Program.Serve.cs (`Kept`: loaded meshes kept while their files are unchanged) |
-| `clip` | Program.Clip.cs: `ClipCommand` | AutoRig/ClipRule.cs (pose retarget), AutoRig/ClipPose.cs, Rig/ClipImport.cs (local, world) |
-| `clip set` | Program.Clip.cs: `ClipSetCommand` | AutoRig/ClipPose.cs, AutoRig/ClipRule.cs |
-| `clip check` | Program.Clip.cs: `ClipCheckCommand` | AutoRig/ClipCheck.cs |
-| `clip strip` | Program.Clip.cs: `ClipStripCommand` | AutoRig/ClipCheck.cs (`Strip`) |
-| `clip fix` | Program.ClipFix.cs: `ClipFixCommand` | Score/ClipFix.cs (smooth, untwist, plant; the .anim rewritten bone block by bone block), Score/ScoreCompare.cs (the rows before and after) |
-| `clip cycles` | Program.Clip.cs: `ClipCyclesCommand` | Rig/Cycles.cs (`ClipCycles`; RigMath.WriteClip uses `Measure` for a clip with no flag) |
-| `clip keys` | Program.BodyKeys.cs: `ClipKeysCommand` | Body/BodyClip.cs (`ToKeys`, `Plants`, the refinement), Body/BodyKeys.cs (the file, `Reduce`), Body/BodyPose.cs (`Read`), Body/BodyRig.cs (the body's joints) |
+| `clip`, `clip keys` | Program.BodyKeys.cs: `ClipCommand`, `ClipKeysCommand` | Body/BodyClip.cs (`ToKeys`, `Plants`, the refinement), Body/BodyKeys.cs (the file, `Reduce`), Body/BodyPose.cs (`Read`), Body/BodyRig.cs (the body's joints) |
 | `clip build` | Program.BodyKeys.cs: `ClipBuildCommand` | Body/BodyClip.cs (`Build`: the curves, the feet's lock; `Write`), Body/BodyPose.cs (`Solve`: two-bone limbs, fingers, shares), Body/BodyLimitsTable.cs |
 | `clip guide` | Program.BodyGuide.cs: `ClipGuideCommand` | Body/BodyGuide.cs (the warp, the means and gains, the arms by reach, the steps laid again), then `clip keys`' reduction |
 | `concept` (sheet, over, parts, diff) | Program.Concept.cs: `ConceptCommand` | Concept/ConceptFigure.cs (the mesh or kit drawn flat by part, `ConceptLayout`: the sheet's views and its metres), Concept/ConceptChecks.cs (`Over`: the skin and the shift; `Parts`: the part map's pieces in metres and palette colours; `Diff`: the outlines against ours) |
@@ -607,7 +591,7 @@ Where each command starts and where its work is done.
 | `rig doctor` | Program.RigTools.cs: `RigDoctorCommand` | AutoRig/RigDoctor.cs, AutoRig/PoseTest.cs |
 | `rig twist` | Program.Score.cs: `RigTwistCommand` | Score/TwistScan.cs over Score/ScoreClips.cs (the clips as the game plays them, Rig/GameClip.cs) |
 | `rig faces` | Program.Score.cs: `RigFacesCommand` | Score/FaceScan.cs, Score/ScoreSheet.cs (the close-ups on one picture), Score/ScoreTarget.cs (the kit, the drawn size) |
-| `rig feet` | Program.Score.cs: `RigFeetCommand` | Score/FootScan.cs (also `clip check`'s feet without a source), Score/ClipTurns.cs (the clips the game plays while it turns the character: `turns` in art.cfg) |
+| `rig feet` | Program.Score.cs: `RigFeetCommand` | Score/FootScan.cs , Score/ClipTurns.cs (the clips the game plays while it turns the character: `turns` in art.cfg) |
 | `rig flicker` | Program.Score.cs: `RigFlickerCommand` | Score/FlickerScan.cs |
 | `rig rings` | Program.Score.cs: `RigRingsCommand` | Score/RingScan.cs (cuts along each limb, the surface's distance from the bone line on 16 sides), AutoRig/RigCheck.cs (`RigProbe.Section`) |
 | `rig arms` | Program.Score.cs: `RigArmsCommand` | Score/ArmShapeScan.cs (the outline, the elbow's hinge, its sharpness, how long it is straight, the hand's turn), AutoRig/RigCheck.cs (`RigProbe.Section`) |

@@ -121,14 +121,14 @@ public static class Ready
             Add(3, $"clip.{c}.slide", $"{c}: feet hold (slide <= {FootLimits.SlideFail} cm)",
                 slide != null && slide.SlideCm > FootLimits.SlideFail && slide.Level == "fail" ? "FAIL" : "PASS",
                 slide == null ? (noContact ? "no foot stands in it" : "no contact") : $"the worst contact slides {slide.SlideCm:0.0} cm ({slide.Side} foot, {slide.Where})",
-                Measured("feet"), slide is { SlideCm: > FootLimits.SlideFail } ? $"MeshConvert clip fix {mesh} {c} plant{on}" : "", hash);
+                Measured("feet"), slide is { SlideCm: > FootLimits.SlideFail } ? $"art.exe clip {mesh}:{c} do=plant" : "", hash);
             var sink = contacts.MaxBy(k => k.SinkCm);
             var under = feet.EndsUnder.Where(e => e.Clip == c).OrderByDescending(e => e.Cm).FirstOrDefault();
             var sinkCm = MathF.Max(sink?.SinkCm ?? 0, under.Cm);
             Add(3, $"clip.{c}.ground", $"{c}: on the ground (within {FootLimits.SinkFail} cm)", sinkCm > FootLimits.SinkFail ? "FAIL" : "PASS",
                 under.Clip != null && under.Cm >= (sink?.SinkCm ?? 0) ? $"its last frame lies {under.Cm:0.0} cm in the floor ({under.Part})" :
                 sink == null ? "no contact" : $"the deepest sole while down {sink.SinkCm:0.0} cm under ({sink.Side} foot, {sink.Where})",
-                Measured("feet"), sinkCm > FootLimits.SinkFail ? $"MeshConvert clip fix {mesh} {c} plant{on}" : "", hash);
+                Measured("feet"), sinkCm > FootLimits.SinkFail ? $"art.exe clip {mesh}:{c} do=plant" : "", hash);
 
             // Roll along the limbs.
             var twist = TwistScan.Run(dressed, one);
@@ -137,14 +137,14 @@ public static class Ready
             Add(3, $"clip.{c}.roll", $"{c}: roll <= {TwistLimits.HeldWarn:0} deg held, {TwistLimits.FastWarn:0} fast", rolled.Count > 0 ? "FAIL" : "PASS",
                 rolled.Count > 0 ? string.Join("; ", rolled.Take(2).Select(k => $"{k.Name} {k.Total:+0;-0} deg at {k.TotalAt}: {k.Fault}")) :
                 worstRoll != null ? $"the most along a limb {MathF.Abs(worstRoll.Total):0} deg ({worstRoll.Name})" : "no limb",
-                $"MeshConvert rig twist {played} --clips {c}", rolled.Count > 0 ? $"MeshConvert clip fix {mesh} {c} untwist --chain {rolled[0].Name}{on}" : "", hash);
+                $"MeshConvert rig twist {played} --clips {c}", rolled.Count > 0 ? $"art.exe clip {mesh}:{c} do=\"untwist {rolled[0].Name}\"" : "", hash);
 
             // Faces collapsed, folded, flickering.
             var faces = FaceScan.Run(dressed, one, target.Scale);
             ToolRow(3, $"clip.{c}.faces", $"{c}: no face collapses or folds", faces.Patches.Select(p => (p.Level, $"{p.Kind} {p.Part} at {p.Where}, score {p.Score:0}")).ToList(),
                 "every face keeps its shape", $"{Measured("faces")} --sheet faces.png", rank => $"MeshConvert rig fix {mesh} faces {rank} --clips {c}{on}", hash, Add);
             ToolRow(3, $"clip.{c}.flicker", $"{c}: nothing flickers", flicker.Patches.Where(p => p.Clip == c).Select(p => (p.Level, $"{p.Part} ({p.Bone}) at {p.Where}, {p.Swing:0} deg back and forth, score {p.Score:0}")).ToList(),
-                "no face flicks out and back", Measured("flicker"), _ => $"MeshConvert clip fix {mesh} {c} smooth{on}", hash, Add);
+                "no face flicks out and back", Measured("flicker"), _ => $"art.exe clip {mesh}:{c} do=smooth", hash, Add);
 
             // A loop closes.
             if (clip.Loops)
@@ -152,14 +152,14 @@ public static class Ready
                 var cycle = clip.Play.Game != null ? ClipCycles.Measure(dressed.Bones, clip.Play.Game, clip.Play.Frames) : ClipCycles.Measure(dressed.Bones, clip.Play.Anim);
                 Add(3, $"clip.{c}.loop", $"{c}: the loop closes", cycle.Cyclic ? "PASS" : "FAIL",
                     cycle.Cyclic ? $"seam {cycle.SeamCm:0.0} cm ({cycle.Bone})" : $"seam {cycle.SeamCm:0.0} cm at {cycle.Bone}: {cycle.Why}",
-                    $"MeshConvert clip cycles {played}", cycle.Cyclic ? "" : "by hand: the last frame back onto the first (the keys at the seam)", hash);
+                    $"art.exe clip {played}:*", cycle.Cyclic ? "" : "by hand: the last frame back onto the first (the keys at the seam)", hash);
             }
 
             // A clip that travels says which way, the one the game plays it in (by its name).
             if (Travels.TryGetValue(c, out var way) && DirectionOf(ClipPlayback.Resolve(target.Path, c)) is var said)
                 Add(3, $"clip.{c}.direction", $"{c}: travels {way}", said == way ? "PASS" : "FAIL",
                     said.Length == 0 ? $"its header says no direction, the game plays it {way}" : $"its header says {said}{(said == way ? "" : $", the game plays it {way}")}",
-                    $"MeshConvert clip cycles {played}", said == way ? "" : $"by hand: direction={way} in the .anim's `anim` line (the mesh editor's Ground row)", hash);
+                    $"art.exe clip {played}:*", said == way ? "" : $"by hand: direction={way} in the .anim's `anim` line (the mesh editor's Ground row)", hash);
 
             // What goes through what: the body and the floor, the clothes, the grip.
             var through = ThroughScan.Run(scene, c, target.Scale);
@@ -186,7 +186,7 @@ public static class Ready
                 var (status, text) = MarkerOnTime(dressed, clip, marker, frame, contacts, h);
                 if (status == null) continue;
                 Add(3, $"clip.{c}.marker.{marker}", $"{c}: `{marker}` on its frame", status, text,
-                    $"MeshConvert clip strip {played} {c} --out {c}.png --frames 12", status == "PASS" ? "" : "by hand: move the marker in the .anim's `markers` block", hash);
+                    $"art.exe look {played} clip={c}", status == "PASS" ? "" : "by hand: move the marker in the .anim's `markers` block", hash);
             }
 
             // How heavy it moves.
@@ -208,7 +208,7 @@ public static class Ready
 
             // 4. Somebody looks at it.
             Add(4, $"look.clip.{c}", $"{c}: looked at, in motion", "LOOK", "no one has looked at this version",
-                $"MeshConvert clip strip {played} {c} --out {c}.png --frames 12", "", hash);
+                $"art.exe look {played} clip={c}", "", hash);
         }
         foreach (var row in heft.Rows.Where(r => r.Clip.Length == 0 && r.Level != "info"))
             Add(1, $"rest.heft.{Id(row.Measure)}", $"weight: {row.Measure}", row.Level == "fail" ? "FAIL" : "LOOK", row.Text, $"MeshConvert rig heft {mesh}{on}", "by hand", hashes.Rig);
@@ -368,12 +368,12 @@ public static class Ready
             var worst = (slide["worst"] as JsonArray)?.FirstOrDefault();
             add(5, "game.slide", $"the drawn feet hold in the game (<= {ReadyLimits.GameSlideCm:0} cm)", over == 0 ? "PASS" : "FAIL",
                 $"{slide["contacts"]} contacts, {over} over {ReadyLimits.GameSlideCm:0} cm, {slide["over2cm"]} over 2 cm{(worst != null ? $"; the worst {worst["cm"]} cm ({worst["foot"]}, {worst["phase"]})" : "")}",
-                run, over == 0 ? "" : $"the clip it plays then (the run's phase): MeshConvert clip fix <mesh> <clip> plant, or the game's turn ({Project.FileName} turns)", "");
+                run, over == 0 ? "" : $"the clip it plays then (the run's phase): art.exe clip <mesh>:<clip> do=plant, or the game's turn ({Project.FileName} turns)", "");
             var pops = slide["pops"]?.GetValue<long>() ?? 0;
             var pop = (slide["worstPops"] as JsonArray)?.FirstOrDefault();
             add(5, "game.pops", "no joint pops in the game", pops == 0 ? "PASS" : "FAIL",
                 pops == 0 ? "no joint jumps in a frame" : $"{pops} pops{(pop != null ? $"; the worst {pop["deg"]} deg at {pop["joint"]} ({pop["phase"]}{(pop["clipChanged"]?.GetValue<bool>() == true ? ", at a clip change" : "")})" : "")}",
-                run, pops == 0 ? "" : "the blend or the clip at that moment: MeshConvert clip fix <mesh> <clip> smooth, or the game's blend time", "");
+                run, pops == 0 ? "" : "the blend or the clip at that moment: art.exe clip <mesh>:<clip> do=smooth, or the game's blend time", "");
         }
         else
         {

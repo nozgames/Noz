@@ -5,7 +5,7 @@
 //            (ClipNames: no "namespace:" prefix, lower case, no separators, then rigs/names.kdl
 //            and the templates' own names: pelvis, upperarm_l and mixamorig:LeftArm all meet);
 //    facing  the source is turned about Y so its rest faces as the character's does
-//            (Clips.Facing), and mirrored left for right when asked;
+//            (Clips.Facing);
 //    rests   bone by bone, the smallest swing A that takes the character's rest bone direction
 //            (joint to the child it aims at) onto the source's: an A-pose arm onto a T-pose arm.
 //            Bones of the character's build keep theirs (A = 1; names.kdl `keep`, --align);
@@ -101,8 +101,6 @@ public static class ClipNames
         return _keep!.Contains(canonical);
     }
 
-    public static string Other(string canonical) =>
-        canonical.StartsWith("left", StringComparison.Ordinal) ? "right" + canonical[4..] : canonical.StartsWith("right", StringComparison.Ordinal) ? "left" + canonical[5..] : canonical;
 }
 
 public sealed class ClipRuleOptions
@@ -112,7 +110,6 @@ public sealed class ClipRuleOptions
     public string Align = "build";          // build | all | none
     public List<string> Keep = [];          // more bones that keep their rest (names as in the mesh or canonical)
     public List<string> Aim = [];           // bones swung though the table keeps them
-    public bool Mirror;
     public string Feet = "ik";              // ik | fk
     public string FeetPin = "ball";         // where a solved foot is put sideways: ball | ankle | none
     public bool Loop;                       // the clip is a cycle: a stance across its seam is one stance (a clip that ends as it starts is taken as one anyway)
@@ -138,7 +135,7 @@ public sealed class ClipRun
     public List<string> Unused = [];        // the clip's joints no bone took
     public Pose[][] Frames = [];            // [frame][bone]: local poses
     public double Fps;
-    public Vector3[][] SourcePos = [];      // [frame][clip joint], turned (and mirrored), the clip's own size
+    public Vector3[][] SourcePos = [];      // [frame][clip joint], turned, the clip's own size
     public Vector3[] SourceRest = [];
     public float[] RestSwingDegrees = [];   // per bone: how far A turns it
     public bool[] Solved = [];              // per bone: a thigh or calf solved onto its foot
@@ -205,26 +202,16 @@ public static class ClipRule
         var facing = Clips.Facing(bones, clip, run.Source, out var degrees);
         run.FacingDegrees = degrees;
         var turn = Matrix4x4.CreateRotationY(facing);
-        var other = new int[n];
-        for (var i = 0; i < n; i++) other[i] = o.Mirror ? byCanonical.GetValueOrDefault(ClipNames.Other(sourceCanonical[i]), i) : i;
         var root = bones.FindIndex(b => b.ParentIndex < 0 && run.Source[bones.IndexOf(b)] >= 0);
         if (root < 0) root = Enumerable.Range(0, count).First(j => run.Source[j] >= 0);
-        var middle = (clip.Rest[run.Source[root]] * turn).Translation.X;
         var worlds = new Matrix4x4[n];
         void Sample(Matrix4x4[] from, Quaternion[] rotation, Vector3[] position)
         {
             for (var i = 0; i < n; i++)
             {
-                var m = from[other[i]] * turn;
-                var q = RotationOf(m);
-                var p = m.Translation;
-                if (o.Mirror)
-                {
-                    q = new Quaternion(q.X, -q.Y, -q.Z, q.W);
-                    p.X = 2 * middle - p.X;
-                }
-                rotation[i] = q;
-                position[i] = p;
+                var m = from[i] * turn;
+                rotation[i] = RotationOf(m);
+                position[i] = m.Translation;
             }
         }
         var restRotation = new Quaternion[n];
@@ -630,38 +617,6 @@ public static class ClipRule
             if (rig.Dominant(v) is var bone and >= 0 && trunk.Contains(canonical[bone]))
                 points.Add(new SkinPoint("trunk", rig.Mesh.P[v], rig.W[v]));
         return points;
-    }
-
-    // The speed the source's feet travel at while they are down (m/s, at the character's size): the
-    // median step of the low feet along the way they go. A clip made in place has no travel in its
-    // root to read its speed from; its feet on the ground still ride the belt. 0 when no foot is
-    // down for two frames together.
-    public static double FootSpeed(ClipRun run)
-    {
-        var frames = run.SourcePos.Length;
-        var hips = Array.IndexOf(run.Canonical, "hips");
-        if (frames < 2 || hips < 0) return 0;
-        var low = 0.025f * (run.Bones[hips].Model.Translation.Y - run.Bones.Min(b => b.Model.Translation.Y));
-        var steps = new List<Vector3>();
-        foreach (var side in new[] { "left", "right" })
-        {
-            var ball = Array.IndexOf(run.Canonical, side + "toebase") is var toe and >= 0 && run.Source[toe] >= 0 ? toe : Array.IndexOf(run.Canonical, side + "foot");
-            if (ball < 0 || run.Source[ball] < 0) continue;
-            var joint = run.Source[ball];
-            bool Down(int f) => (run.SourcePos[f][joint].Y - run.SourceRest[joint].Y) * run.Unit <= low;
-            for (var f = 0; f + 1 < frames; f++)
-                if (Down(f) && Down(f + 1))
-                {
-                    var step = (run.SourcePos[f + 1][joint] - run.SourcePos[f][joint]) * run.Unit;
-                    steps.Add(new Vector3(step.X, 0, step.Z));
-                }
-        }
-        if (steps.Count == 0) return 0;
-        var sum = steps.Aggregate(Vector3.Zero, (a, b) => a + b);
-        if (sum.Length() < 1e-6f) return 0;
-        var way = Vector3.Normalize(sum);
-        var along = steps.Select(step => Vector3.Dot(step, way)).OrderBy(v => v).ToList();
-        return Math.Max(0, along[along.Count / 2]) * run.Fps;
     }
 
     // Each bone's world per frame, from local poses.

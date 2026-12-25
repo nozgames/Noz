@@ -285,7 +285,6 @@ public class AutoRigTests(BipedFixture biped) : IClassFixture<BipedFixture>
                      ("mixamorig:RightForeArm", "lowerarm_r"), ("mixamorig:LeftUpLeg", "thigh_l"), ("mixamorig:RightLeg", "calf_r"), ("mixamorig:LeftToeBase", "ball_l"), ("mixamorig:HeadTop_End", "head_end"),
                  })
             Assert.Equal(ClipNames.Canonical(a), ClipNames.Canonical(b));
-        Assert.Equal("rightforearm", ClipNames.Other("leftforearm"));
         Assert.True(ClipNames.Keeps("spine1"));
         Assert.False(ClipNames.Keeps("leftarm"));
     }
@@ -329,25 +328,13 @@ public class AutoRigTests(BipedFixture biped) : IClassFixture<BipedFixture>
         Assert.True(Degrees(rest[biped.Rig.Need("RightHand")].Translation - rest[biped.Rig.Need("RightForeArm")].Translation, -Vector3.UnitX) < 0.1f);
     }
 
-    [Fact]
-    public void MirrorSwapsLeftAndRight()
+    // As whoever writes it does.
+    private static (ClipImported Clip, string Path) Put(string anim, string mesh, double fps = 0)
     {
-        var (anim, mesh) = Source();
-        var source = ClipSource.FromAnim(anim, mesh);
-        var bones = biped.Rig.Bones;
-        var plain = ClipRule.Run(bones, source.Clip, new ClipRuleOptions { Fps = 24, Frames = 13, Feet = "fk" });
-        var mirrored = ClipRule.Run(bones, source.Clip, new ClipRuleOptions { Fps = 24, Frames = 13, Feet = "fk", Mirror = true });
-        static Vector3 Flip(Vector3 v) => new(-v.X, v.Y, v.Z);
-        for (var f = 0; f < 13; f += 3)
-        {
-            Matrix4x4[] a = ClipRule.Worlds(bones, plain.Frames[f]), b = ClipRule.Worlds(bones, mirrored.Frames[f]);
-            foreach (var (bone, child) in new[] { ("Arm", "ForeArm"), ("ForeArm", "Hand"), ("UpLeg", "Leg") })
-            {
-                var left = a[biped.Rig.Need("Left" + child)].Translation - a[biped.Rig.Need("Left" + bone)].Translation;
-                var right = b[biped.Rig.Need("Right" + child)].Translation - b[biped.Rig.Need("Right" + bone)].Translation;
-                Assert.True(Degrees(Flip(left), right) < 0.1f, $"frame {f}: {bone}");
-            }
-        }
+        var clip = ClipPose.Import(new ClipImportOptions { Source = anim, Mesh = mesh, Fps = fps });
+        var path = ClipPose.AnimPathFor(mesh, clip.Name);
+        RigMath.WriteClip(path, clip.Name, clip.Run.Bones, Clips.Bases(clip.Run.Bones, clip.Run.Frames), clip.Fps, clip.RootSpeed, clip.Loop, markers: clip.Markers);
+        return (clip, path);
     }
 
     [Fact]
@@ -355,9 +342,9 @@ public class AutoRigTests(BipedFixture biped) : IClassFixture<BipedFixture>
     {
         var (anim, _) = Source(step: true);
         var mesh = biped.Copy("stepper");
-        var imported = ClipPose.Import(new ClipImportOptions { Source = anim, Mesh = mesh });
+        var (imported, written) = Put(anim, mesh);
         var rig = Rigged.Load(mesh);
-        var play = ClipPlayback.Load(rig, imported.AnimPath);
+        var play = ClipPlayback.Load(rig, written);
         int left = rig.Need("LeftToeBase"), right = rig.Need("RightToeBase");
         Assert.InRange(play.Heads[6][left].Y - play.Heads[0][left].Y, 0.009f, 0.016f);
         Assert.InRange(play.Heads[12][left].Y - play.Heads[0][left].Y, -0.002f, 0.002f);
@@ -370,24 +357,21 @@ public class AutoRigTests(BipedFixture biped) : IClassFixture<BipedFixture>
     {
         var (anim, _) = Source();
         var mesh = biped.Copy("squatter");
-        var imported = ClipPose.Import(new ClipImportOptions { Source = anim, Mesh = mesh });
+        var (imported, path) = Put(anim, mesh);
 
         // Frame for frame: the fps, the last frame, the markers at their frames, the loop flag;
         // root_speed by the legs' ratio.
-        var written = RigMath.ReadAnim(imported.AnimPath);
+        var written = RigMath.ReadAnim(path);
         Assert.Equal(24, written.Fps);
         Assert.Equal(12, written.End);
         Assert.Equal(true, written.Loop);
         Assert.Equal(1.5 * imported.Run.Unit, written.RootSpeed, 3);
-        Assert.Equal([("windup_start", 0.0), ("contact", 6.0), ("end", 12.0)], ClipSource.ReadMarkers(imported.AnimPath));
-        Assert.Contains("    clip squat \"squatter/squat.anim\"\n", File.ReadAllText(mesh));
-        Assert.Equal("anim", (string)imported.Report["source_kind"]!);
-        Assert.Equal("pose", (string)imported.Report["retarget"]!);
+        Assert.Equal([("windup_start", 0.0), ("contact", 6.0), ("end", 12.0)], ClipSource.ReadMarkers(path));
 
         // The clip as the game will play it: the source's feet never move, so neither do these;
         // no sole goes under the ground and the hips come down with the source's.
         var rig = Rigged.Load(mesh);
-        var play = ClipPlayback.Load(rig, imported.AnimPath);
+        var play = ClipPlayback.Load(rig, path);
         var ground = rig.Mesh.Min.Y;
         int ball = rig.Need("LeftToeBase"), hips = rig.Need("Hips");
         for (var f = 0; f < play.Frames; f++)
@@ -401,11 +385,7 @@ public class AutoRigTests(BipedFixture biped) : IClassFixture<BipedFixture>
         foreach (var rule in new[] { "directions", "feet", "ground", "markers", "loop seam" })
             Assert.Equal("pass", rules.Single(r => r.Name == rule).Status);
 
-        // --marker moves one and adds one; a frame the clip does not have is refused; the clip
-        // is rewritten under its name, its line in the mesh stays one.
-        imported = ClipPose.Import(new ClipImportOptions { Source = anim, Mesh = mesh, Markers = [("contact", 7), ("windup_top", 3)] });
-        Assert.Equal([("windup_start", 0.0), ("windup_top", 3.0), ("contact", 7.0), ("end", 12.0)], ClipSource.ReadMarkers(imported.AnimPath));
-        Assert.Single(File.ReadAllLines(mesh), l => l.Contains("clip squat"));
-        Assert.Throws<ArgumentException>(() => ClipPose.Import(new ClipImportOptions { Source = anim, Mesh = mesh, Markers = [("late", 13)], Write = false }));
+        // At another rate the markers stay at their times.
+        Assert.Equal([("windup_start", 0.0), ("contact", 12.0), ("end", 24.0)], Put(anim, mesh, 48).Clip.Markers);
     }
 }

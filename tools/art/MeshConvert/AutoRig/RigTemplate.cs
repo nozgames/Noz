@@ -189,7 +189,7 @@ public sealed class RigTemplate
 }
 
 // Template joint names to the names the rigged mesh's bones have: a clip of a template's library
-// finds the character's bones through it (Clips.Retarget).
+// finds the character's bones through it (ClipNames).
 public static class RigNames
 {
     private static Dictionary<string, string>? _aliases;

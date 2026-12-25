@@ -22,16 +22,11 @@
 //  one-shot leaves the way it came back from). A clip of any size (SwingShare) that turns back at
 //  its seam (under FastOnward) is a one-shot however fast it passes: a swing cut to its guard. Fewer than 3 frames (a held pose) is not a cycle.
 //
-//  `clip cycles` lists every clip of a mesh (or every mesh under a folder) with these numbers,
-//  the verdict and the flag the file has; `--write 1` sets `loop=#true` on the cyclic clips whose
-//  header says nothing, changing only that line (RigMath.WithLoopHeader); a header that says
-//  `loop=#false` or `#true` is never changed; an additive clip (`additive=`, edits only) is listed
-//  and never flagged. RigMath.WriteClip uses the same verdict for a
-//  clip it writes with no flag given and none in the file it replaces.
+//  RigMath.WriteClip goes by this verdict for a clip it writes with no flag given and none in the file it
+//  replaces; the art tool's `clip <mesh>:*` tells it of every clip.
 //
 
 using System.Numerics;
-using System.Text.Json.Nodes;
 using NoZ;
 
 namespace MeshConvert.Rig;
@@ -40,18 +35,6 @@ public sealed record CycleMeasure(double Height, double Seam, double Step, doubl
 {
     public double SeamCm => Math.Round(Seam * 100, 2);
     public double StepCm => Math.Round(Step * 100, 2);
-
-    public JsonObject Json() => new()
-    {
-        ["cyclic"] = Cyclic,
-        ["seam_cm"] = SeamCm,
-        ["seam_bone"] = Bone,
-        ["seam_share"] = Height > 0 ? Math.Round(Seam / Height, 4) : null,
-        ["step_cm"] = StepCm,
-        ["seam_velocity_steps"] = Step > 0 ? Math.Round(SeamVelocity / Step, 2) : null,
-        ["swing_cm"] = Math.Round(Swing * 100, 1),
-        ["why"] = Why,
-    };
 }
 
 public static class ClipCycles
@@ -173,112 +156,6 @@ public static class ClipCycles
         return dot / Math.Max(1e-12, Math.Sqrt(into * outOf));
     }
 
-    // The clips a mesh lists: (name, the .anim's full path).
-    public static List<(string Name, string Path)> MeshClips(string meshPath) =>
-        [.. MeshClip.Of(meshPath).Select(c => (c.Name, c.Path))];
-
-    // The meshes a path names: a .mesh, or every .mesh under a folder that lists clips.
-    public static List<string> Meshes(string path)
-    {
-        if (File.Exists(path)) return [Path.GetFullPath(path)];
-        if (!Directory.Exists(path)) throw new ArgumentException($"no {path}");
-        return [.. Directory.GetFiles(path, "*.mesh", SearchOption.AllDirectories)
-            .Where(m => File.ReadAllText(m).Contains("\nclips", StringComparison.Ordinal))
-            .Select(Path.GetFullPath).OrderBy(m => m, StringComparer.Ordinal)];
-    }
-
-    // Every clip of the meshes: its numbers, the verdict, the flag in its file; with write, the
-    // cyclic clips whose header says nothing get loop=#true (the header line only).
-    public static JsonObject Run(IEnumerable<string> paths, bool write, Action<string> log)
-    {
-        var rows = new JsonArray();
-        var flagged = new JsonArray();
-        foreach (var mesh in paths.SelectMany(Meshes).Distinct())
-        {
-            List<RigBone> bones;
-            List<MeshClip> clips;
-            // A variant (a kit): its own clips only (its parent's are the
-            // parent's rows).
-            try
-            {
-                clips = MeshClip.Of(mesh);
-                bones = RigMath.ReadBones(mesh);
-            }
-            catch (Exception e) when (e is InvalidDataException or KdlException or IOException) { continue; }
-            var variant = MeshClip.IsVariant(mesh);
-            foreach (var clip in clips)
-            {
-                if (variant && !clip.Own) continue;
-                var (name, path) = (clip.Name, clip.Path);
-                if (!File.Exists(path)) { log($"{Path.GetFileName(mesh)} {name}: no {path}"); continue; }
-                var anim = RigMath.ReadAnim(path);
-                var measure = Measure(bones, new GameClip(bones, path, clip.Layer), anim.End + 1);
-                var text = File.ReadAllText(path);
-                var set = false;
-                // A layer (over=) loops as the clip under it: measured as that clip, its file
-                // (edits only) never gets a loop line.
-                if (clip.Layer != null)
-                {
-                    var layerRow = measure.Json();
-                    layerRow["mesh"] = Path.GetFileNameWithoutExtension(mesh);
-                    layerRow["clip"] = name;
-                    layerRow["file"] = clip.Layer;
-                    layerRow["over"] = clip.Over;
-                    layerRow["base"] = path;
-                    layerRow["frames"] = anim.End + 1;
-                    layerRow["flag"] = anim.Loop;
-                    layerRow["set"] = false;
-                    rows.Add(layerRow);
-                    log($"{Path.GetFileNameWithoutExtension(mesh),-12} {name,-22} layer over {clip.Over}: loops as it does (flag {(anim.Loop is { } f ? (f ? "#true" : "#false") : "none")} in {Path.GetFileName(path)}); its file gets no loop line");
-                    continue;
-                }
-                // An additive clip (`additive=<preview base>`, edits only: a hit reaction played
-                // over whatever runs) is a one-shot overlay, not a pose of its own: measured on the
-                // rest it reads as a closed cycle, so it is listed and never gets a loop line.
-                if (KdlDocument.Parse(text, path).Node("anim")?.Prop("additive") is { } additive)
-                {
-                    var additiveRow = measure.Json();
-                    additiveRow["mesh"] = Path.GetFileNameWithoutExtension(mesh);
-                    additiveRow["clip"] = name;
-                    additiveRow["file"] = path;
-                    additiveRow["additive"] = additive.AsString();
-                    additiveRow["frames"] = anim.End + 1;
-                    additiveRow["flag"] = anim.Loop;
-                    additiveRow["set"] = false;
-                    rows.Add(additiveRow);
-                    log($"{Path.GetFileNameWithoutExtension(mesh),-12} {name,-22} additive over {additive.AsString()}: an overlay, its file gets no loop line");
-                    continue;
-                }
-                if (write && measure.Cyclic && anim.Loop == null)
-                {
-                    File.WriteAllText(path, RigMath.WithLoopHeader(text, true));
-                    set = true;
-                    flagged.Add((JsonNode)Path.GetFullPath(path));
-                }
-                var row = measure.Json();
-                row["mesh"] = Path.GetFileNameWithoutExtension(mesh);
-                row["clip"] = name;
-                row["file"] = path;
-                row["frames"] = anim.End + 1;
-                row["fps"] = anim.Fps;
-                row["root_speed"] = anim.RootSpeed;
-                row["flag"] = anim.Loop;
-                row["edits"] = RigMath.ExistingEdits(text.Replace("\r\n", "\n")).Length > 0;
-                row["set"] = set;
-                rows.Add(row);
-                log($"{Path.GetFileNameWithoutExtension(mesh),-12} {name,-22} {(measure.Cyclic ? "cyclic" : "once  ")}  seam {measure.SeamCm,7:0.00} cm  step {measure.StepCm,6:0.00} cm  " +
-                    $"seam velocity {(measure.Step > 0 ? measure.SeamVelocity / measure.Step : 0),5:0.00}  swing {measure.Swing * 100,6:0.0} cm  flag {(anim.Loop is { } l ? (l ? "#true " : "#false") : "none  ")}" +
-                    (set ? "  -> loop=#true" : "") + $"  ({measure.Why})");
-            }
-        }
-        return new JsonObject
-        {
-            ["rule"] = $"cyclic: the last frame within max({SeamShare:P0} of the height, {SeamSteps} median steps) of the first, and moving through the seam (both sides at least {SettleShare} of a median step); fewer than 3 frames is not a cycle",
-            ["written"] = write,
-            ["flagged"] = flagged,
-            ["clips"] = rows,
-        };
-    }
 }
 
 // A clip a mesh lists, resolved as the editor's importer resolves it (MeshFile.Variant.cs "own

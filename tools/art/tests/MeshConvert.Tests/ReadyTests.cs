@@ -193,10 +193,10 @@ public class ReadyRowsTests(ScoreFixture made) : ReadyCases(made), IClassFixture
         foreach (var check in new[] { "slide", "ground", "roll", "faces", "flicker", "body" })
             Assert.Equal("PASS", Row(report, $"clip.still.{check}").Status);
         Assert.Equal("FAIL", Row(report, "clip.turn.slide").Status);
-        Assert.Contains("clip fix", Row(report, "clip.turn.slide").Fix);
+        Assert.Contains("art.exe clip", Row(report, "clip.turn.slide").Fix);
         Assert.Equal("FAIL", Row(report, "clip.sink.ground").Status);
         Assert.Equal("FAIL", Row(report, "clip.wring.roll").Status);
-        Assert.Contains("untwist --chain arm_r", Row(report, "clip.wring.roll").Fix);
+        Assert.Contains("untwist arm_r", Row(report, "clip.wring.roll").Fix);
         Assert.NotEqual("PASS", Row(report, "clip.mirror.faces").Status);
         Assert.NotEqual("PASS", Row(report, "clip.jerk.flicker").Status);
         Assert.Equal("FAIL", Row(report, "clip.swing.body").Status);

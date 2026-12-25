@@ -143,9 +143,9 @@ none of this is named in the answer.
   into what the game draws, posed, with all it holds: `Whole` (the engine's `MeshWhole`) numbers the faces of a mesh and of its
   props through, and every call names, checks, compares and measures by it. The same at a git revision, its props as they were, is the engine's `MeshPast`.
 - `Motion.cs` a clip on a mesh, posed by the engine and measured (feet, speeds); `Stance.cs` its numbers and what is different in words;
-  `Clips.cs` which clip a name means, and one of another skeleton put onto this one (MeshConvert's `clip` rule).
+  `Clips.cs` which clip a name means, and one of another skeleton put onto this one (MeshConvert's `ClipRule.cs`).
 - `ClipCall.cs` the call `clip`: its drafts, its answer, a new clip listed in its mesh. `ClipWork.cs` the clip as every joint's pose at every frame, and the
-  steps that change it, by the engine's own mirror, layers and blends; `ClipFeet.cs` puts its feet where they belong. The user's edits stay keys: what is written under them is whatever base gives
+  steps that change it, by the engine's own mirror, layers and blends; `ClipFeet.cs` puts its feet where they belong, `ClipJoints.cs` smooths and untwists joints. The user's edits stay keys: what is written under them is whatever base gives
   the pose wanted. A draft keeps its steps, and they are done again when the file was written meanwhile.
 - `Search.cs` the call `clips`: words and measures, and the sheet. `Library.cs` the clips there are, this PC's and the game's own.
   `Facts.cs` what a clip is, measured from its skeleton alone; kept in `.noz/art/facts.json` until its file changes.

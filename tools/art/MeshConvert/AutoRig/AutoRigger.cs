@@ -11,7 +11,7 @@
 //                renders: what they see is what the file holds.
 //
 //  A mesh rigged here is marked in its .meta: `[rig]` `template = <name>` (the editor keeps
-//  groups it does not know when it saves a .meta). `clip` reads it to choose its retarget rule.
+//  groups it does not know when it saves a .meta).
 //
 
 using System.Diagnostics;

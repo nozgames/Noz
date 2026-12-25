@@ -66,8 +66,9 @@ public static partial class ClipFaults
         if (!FeetAreTheGames(game, motion)) Feet(game, motion, found);
         if (motion.Seam is { } seam) found.Add(new ClipFault("seam", $"the loop does not close: {seam}", motion.Course.Length, motion.Course.Length, "", MathF.Max(motion.Jump!.Value.Far / (Jump * motion.Height), 1f)));
         Jerks(motion, found);
-        Pops(motion, found);
-        Shakes(motion, found);
+        var frames = Frames(motion);
+        Pops(motion, frames, found);
+        Shakes(motion, frames, found);
         Hinges(motion, found);
         return [.. found.OrderByDescending(f => f.Weight)];
     }
@@ -165,10 +166,10 @@ public static partial class ClipFaults
     }
 
     // Against what carries it: a hand on an arm that jumps is the arm's.
-    private static void Pops(Motion motion, List<ClipFault> found)
+    private static void Pops(Motion motion, (JointPose[][] Poses, float Step) frames, List<ClipFault> found)
     {
         var parents = motion.Take.Mesh.Parents;
-        var (poses, step) = Frames(motion);
+        var (poses, step) = frames;
         var count = poses.Length;
         if (count < 4) return;
         // How far from a joint the last of what hangs on it is.

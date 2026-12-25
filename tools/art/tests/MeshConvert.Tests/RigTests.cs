@@ -190,47 +190,16 @@ public class RigTests
     }
 
     [Fact]
-    public void ClipFileRetargetsByJointName()
-    {
-        // The character from the plain figure, without its own clip; the clip from a skeleton-only
-        // GLB whose joints have other axes and sit under a cm armature.
-        var glb = Figure();
-        var (mesh, _) = Convert(glb, "target", clips: false);
-        var clip = Figure(Quaternion.CreateFromYawPitchRoll(-0.4f, 0.9f, 0.2f), armature: true, withMesh: false).Save("walk.glb");
-        var before = File.ReadAllText(mesh);
-        var report = ClipImport.Run(clip, mesh, null, 24, inPlace: false, close: false, loop: true);
-        Assert.Equal(6, (int)report["matched"]!);
-        Assert.Equal(1.0, (double)report["unit"]!, 3);
-        var after = File.ReadAllText(mesh);
-        Assert.Equal(before.Replace("vertices {", "clips {\n    clip walk \"target/walk.anim\"\n}\nvertices {"), after);
-        Assert.Equal(after, MeshFile.Parse(after, mesh).Write());
-        var anim = File.ReadAllText(Path.Combine(Path.GetDirectoryName(mesh)!, "target", "walk.anim"));
-        Assert.StartsWith("version 1\nanim fps=24 end=24 loop=#true\n", anim);
-
-        var imported = Import(mesh);
-        foreach (var t in new[] { 0f, 0.5f, 1f })
-            Assert.True(SkinError(glb, imported, 0, t) < 1e-3f, $"skin off at {t} s");
-
-        // Again under the same name: the clip line stays one, the file is rewritten, its loop
-        // flag kept; --in-place: the hips' 0.4 m over 1 s is root_speed.
-        report = ClipImport.Run(clip, mesh, "walk", 24, inPlace: true, close: false, loop: null);
-        Assert.Equal(0.4, (double)report["root_speed"]!, 3);
-        Assert.Equal(true, (bool?)report["loop"]);
-        Assert.Single(File.ReadAllLines(mesh), l => l.Contains("clip walk"));
-        var root = RigMath.ReadAnim(Path.Combine(Path.GetDirectoryName(mesh)!, "target", "walk.anim")).Bones["mixamorig:Hips"];
-        Assert.All(root.T, k => Assert.True(MathF.Abs(k.V.Z) < 0.06f));
-    }
-
-    [Fact]
     public void ExistingEditsAreKept()
     {
         var (mesh, _) = Convert(Figure(), "edits", clips: false);
-        var clip = Figure(withMesh: false).Save("walk.glb");
-        ClipImport.Run(clip, mesh, "walk", 24, false, false, null);
+        var clip = MeshConvert.AutoRig.ClipPose.Import(new MeshConvert.AutoRig.ClipImportOptions { Source = Figure(withMesh: false).Save("walk.glb"), Mesh = mesh }).Run;
         var anim = Path.Combine(Path.GetDirectoryName(mesh)!, "edits", "walk.anim");
+        void Write() => RigMath.WriteClip(anim, "walk", clip.Bones, Clips.Bases(clip.Bones, clip.Frames), 24, 0, null);
+        Write();
         const string edits = "edits {\n    bone mixamorig:Spine {\n        r 0 0 0 5\n    }\n}\n";
         File.AppendAllText(anim, edits);
-        ClipImport.Run(clip, mesh, "walk", 24, false, false, null);
+        Write();
         Assert.EndsWith(edits, File.ReadAllText(anim));
     }
 

@@ -24,8 +24,8 @@ namespace NoZ.Art;
 public sealed partial class ClipWork
 {
     public const string About =
-        "cut 12..40 (frames, seconds as 0.4s, or markers: cut contact..end); loop [over=0.2s] [end=keep] (finds the best end, spreads what is left over the last part), loop off; "
-        + "length 0.6s, speed 1.5, or marker by marker: length contact=0.2s end=0.7s; marker release=1.6s (off: away); mirror; plant (feet that stand stay where they are, none in the ground); in_place, travel [1.4] (m/s); "
+        "cut 12..40 (frames, seconds as 0.4s, or markers: cut contact..end); loop [over=0.2s] [end=keep] (finds the best end, spreads what is left over the last part), loop on or off (the flag alone); "
+        + "length 0.6s, speed 1.5, or marker by marker: length contact=0.2s end=0.7s; marker release=1.6s (off: away); mirror; plant (feet that stand stay where they are, none in the ground); smooth [LeftArm,LeftForeArm] [12..30] [passes=4] (keys that tremble; without a bone where it is worst); untwist arm_l [12..30] (a limb's roll shared by its joints); fps 30; in_place, travel [1.4] (m/s); "
         + "layer <clip> from=Spine1 (that joint and all it carries from the other clip; graded: from=Spine:0.3,Spine1:0.6,Spine2); join <clip> [over=0.15s]; "
         + "split plant=0..14 push=14..30 (last: each a clip of its own)";
 
@@ -148,6 +148,11 @@ public sealed partial class ClipWork
                 _loop = false;
                 Said.Add("plays once");
                 break;
+            case "loop" when plain is ["on"]:
+                plain.Clear();
+                (_loop, _edits) = (true, Round(_edits, End));
+                Said.Add("goes round, as it is");
+                break;
             case "loop":
                 Loop(Take("over") is { } over ? Span(over) : null, Take("end") switch { null => false, "keep" => true, var other => throw new ArtException($"`end={other}`: only `keep`; `cut` before it chooses another end") });
                 break;
@@ -184,6 +189,30 @@ public sealed partial class ClipWork
                 break;
             case "mirror": Mirror(); break;
             case "plant": Plant(); break;
+            case "smooth":
+            {
+                var range = plain.Find(w => w.Contains("..", StringComparison.Ordinal));
+                var bones = plain.Find(w => w != range);
+                var passes = 4;
+                if (Take("passes") is { } asked && (!int.TryParse(asked, out passes) || passes is < 1 or > 50)) throw new ArtException($"passes={asked}: 1 to 50");
+                plain.Remove(range!);
+                plain.Remove(bones!);
+                Smooth(bones, range, passes);
+                break;
+            }
+            case "untwist":
+            {
+                var range = plain.Find(w => w.Contains("..", StringComparison.Ordinal));
+                plain.Remove(range!);
+                Untwist(One($"which limb: {string.Join(", ", Chains.Keys)}, or its joints"), range);
+                plain.Clear();
+                break;
+            }
+            case "fps":
+                if (!Text.Number(One("fps 30"), out var rate) || rate is < 5f or > 240f) throw new ArtException($"`{step}`: frames a second, 5 to 240");
+                plain.Clear();
+                Rate(rate);
+                break;
             case "in_place": InPlace(); break;
             case "travel":
             {
@@ -396,7 +425,15 @@ public sealed partial class ClipWork
     private void InPlace()
     {
         var gone = Gone;
-        if (End == 0 || gone.Length() < 0.02f * _height) { Said.Add("it stays where it is already"); return; }
+        if (End == 0 || gone.Length() < 0.02f * _height)
+        {
+            // Made in place: how fast he goes only his feet tell.
+            var size = Vector3.TransformNormal(Vector3.UnitY, _mesh.RootTransform).Length();
+            var feet = _speed == 0f && End > 0 ? Made("in_place").Belt.Length() / size : 0f;
+            if (feet > 0f) _speed = feet;
+            Said.Add("it stays where it is already" + (feet > 0f ? FormattableString.Invariant($"; its feet go at {feet:0.0#} m/s, which is its root_speed now") : ""));
+            return;
+        }
         var mean = Vector3.Zero;
         for (var f = 0; f <= End; f++)
         {

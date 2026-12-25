@@ -9,11 +9,16 @@
 //  meanwhile, they are done again on what is there now: a key the user set at frame 20 of the whole
 //  clip belongs to another frame of the cut one, which putting two texts together could not know.
 //
+//  zebra:* and zebra:walk,run do the same to several, all or none, and say it in a line each; with neither
+//  `from` nor `do` they tell which go round.
+//
 
 using System.Text;
 using System.Text.Json.Nodes;
 using MeshConvert.Rig;
 using NoZ.Editor.Graphics3D;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
 using AnimFile = NoZ.Editor.Graphics3D.AnimFile;
 
 namespace NoZ.Art;
@@ -22,10 +27,13 @@ public static class ClipCall
 {
     public static readonly Call Call = new("clip",
         "Makes or changes a mesh's clip by steps, all or none, and answers with before and after in pictures, its numbers and what it newly broke (a jump at the seam, a pop, a foot that slides). `from` brings another clip in: the library's, a file's, another mesh's, put onto this one. It is a draft until `save` (or save=true), shown by look and compare under its name. The user's own edits on a clip stay and move along. "
+        + "Several at once: `zebra:*` or `zebra:walk,run`, each by the same steps, with from=lion each from lion's of its name; `zebra:*` alone tells which loop. "
         + "Steps: " + ClipWork.About + ".",
         [
-            new("clip", ParamKind.Text, "`zebra:run`, the mesh and the clip's name; a new name makes a new clip, which `save` lists in the mesh", Main: true, Needed: true),
-            new("from", ParamKind.Text, "the clip it is made from, any that `look` takes: run/sprint.fbx of the library, a file, `run`, `lion:run`. Default: itself"),
+            new("clip", ParamKind.Text, "`zebra:run`, the mesh and the clip's name; a new name makes a new clip, which `save` lists in the mesh; `zebra:*` all of them, `zebra:walk,run` some", Main: true, Needed: true),
+            new("from", ParamKind.Text, "the clip it is made from, any that `look` takes: run/sprint.fbx of the library, a file, `run`, `lion:run`. Default: itself. For several clips the mesh they are of: lion"),
+            new("fit", ParamKind.Text, Clips.FitAbout),
+            new("source", ParamKind.Flag, "a second picture: the skeleton it was made for above, this mesh below, the same frames, and how far off its bones are"),
             new("do", ParamKind.List, "the steps in their order, one a string (or with `;` between them): \"cut 12..40\", \"loop\""),
             new("undo", ParamKind.Text, "before the steps, take back this many clip calls (1), or `all`"),
             new("save", ParamKind.Flag, "write it to its file at once, and list it in the mesh"),
@@ -47,9 +55,72 @@ public static class ClipCall
         var (mesh, name) = Split(args.Text("clip")!);
         if (name.Contains('@') || mesh.Contains('@')) throw new ArtException("clip changes the clip as it is now: leave @ away. from=run@HEAD~3 takes it as it was");
         var model = studio.Model(mesh, args.From);
+        return name == "*" || name.Contains(',') ? Several(studio, model, name, args) : One(studio, model, name, args.Text("from") ?? "", args);
+    }
+
+    // ---- several of them ----
+
+    private static Answer Several(Studio studio, Model model, string which, Args args)
+    {
+        var from = args.Text("from") ?? "";
+        if (from.Contains(':') || Clips.IsFile(from)) throw new ArtException($"from={from}: for several clips name the mesh they are of, as from=lion");
+        if (args.Flag("source")) throw new ArtException("source: one clip at a time");
+        var owner = from.Length > 0 ? studio.Model(from, args.From) : model;
+        var its = owner.Source.Clips.Where(c => owner.Source.Parent == null || c.Own || from.Length > 0).ToArray();
+        // A layer and an additive clip are offsets on another one.
+        string? Why(MeshClipRef clip) => clip.Base != null ? "lies over its parent's" : owner.Take(clip.Name).File.Additive != null ? "is additive" : null;
+        var left = which == "*" ? its.Select(c => (c.Name, Why: Why(c))).Where(c => c.Why != null).ToArray() : [];
+        var names = which == "*" ? [.. its.Select(c => c.Name).Except(left.Select(l => l.Name))] : which.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (names.Length == 0) throw new ArtException($"`{owner.Name}` has no clips of its own");
+        var text = new StringBuilder();
+        if (from.Length == 0 && !args.Has("do") && !args.Has("undo")) foreach (var name in names) text.Append(Round(studio, model, name, args));
+        else
+        {
+            var done = new List<string>();
+            try
+            {
+                foreach (var name in names)
+                {
+                    text.Append(One(studio, model, name, from.Length > 0 ? $"{owner.Name}:{name}" : "", args, few: true).Text).Append('\n');
+                    done.Add(name);
+                }
+            }
+            catch (ArtException e)
+            {
+                if (!args.Has("undo")) foreach (var name in done) studio.Drafts.Of(FileOf(model, name)).Undo(1);
+                throw new ArtException($"{model.Name}:{names[done.Count]}: {e.Message}{(done.Count > 0 && !args.Has("undo") ? "\nNone of them is made." : "")}");
+            }
+            var drafts = names.Select(n => studio.Drafts.Of(FileOf(model, n))).Where(d => d.Unsaved != null).ToArray();
+            if (args.Flag("save")) foreach (var draft in drafts) text.Append(Save(studio, draft));
+            else if (drafts.Length > 0) text.Append($"{drafts.Length} drafts, not in their files yet: save {model.Name}; to see some: look {model.Name} clip={string.Join(',', names.Take(3))}\n");
+        }
+        foreach (var (name, why) in left) text.Append($"{owner.Name}:{name} {why}: left as it is\n");
+        return new Answer { Text = text.ToString().TrimEnd() };
+    }
+
+    // Whether it goes round: as its file says, and as it moves (ClipCycles).
+    private static string Round(Studio studio, Model model, string name, Args args)
+    {
+        var take = Clips.Find(studio, model, name, args.From, out _);
+        var bones = RigMath.ReadBones(Clips.BonesOf(model));
+        var frames = (int)MathF.Round(take.Last) + 1;
+        var measure = ClipCycles.Measure(bones, new GameClip(bones, take.Reference.Path), frames);
+        var says = take.File.Loop switch
+        {
+            true => measure.Seam > 0.02 * measure.Height ? FormattableString.Invariant($"loops, though its end is {measure.SeamCm:0.#} cm off its start: check {model.Name}:{name}") : "loops",
+            false => "plays once",
+            _ => measure.Cyclic ? $"does not say it, but goes round as it moves: clip {model.Name}:{name} do=\"loop on\"" : "plays once",
+        };
+        return FormattableString.Invariant($"{name}: {take.Clip.Duration:0.00} s, {frames - 1} frames, {says}\n");
+    }
+
+    // ---- one ----
+
+    private static Answer One(Studio studio, Model model, string name, string source, Args args, bool few = false)
+    {
         var draft = studio.Drafts.Of(FileOf(model, name));
         var steps = args.Lines("do");
-        var source = args.Text("from") ?? "";
+        var fit = args.Text("fit") ?? "";
         var undo = args.Text("undo") ?? "";
         var text = new StringBuilder();
         if (undo.Length > 0)
@@ -57,12 +128,14 @@ public static class ClipCall
             if (undo != "all" && !(int.TryParse(undo, out var n) && n > 0)) throw new ArtException($"undo: `{undo}` is a number of calls or `all`");
             var was = draft.Last >= 0 ? draft.Now : "";
             var undone = undo == "all" ? draft.Unsaved != null ? -1 : 0 : draft.Last < 0 ? 0 : draft.Undo(int.Parse(undo));
+            if (undone == 0 && few) return new Answer { Text = $"{model.Name}:{name}: nothing to undo" };
             if (undone == 0) throw new ArtException($"{model.Name}:{name}: nothing to undo");
             if (undone < 0) draft.Drop();
             text.Append(undone < 0 ? $"{model.Name}:{name} is as its file has it\n" : $"{model.Name}:{name}: {undone} call{(undone > 1 ? "s" : "")} taken back\n");
             if (steps.Length == 0 && source.Length == 0)
             {
                 var now = draft.Last >= 0 ? draft.Now : File.Exists(draft.Path) ? File.ReadAllText(draft.Path) : "";
+                if (few) return new Answer { Text = text.ToString().TrimEnd() };
                 if (now.Length == 0) return new Answer { Text = text.Append("so there is no such clip").ToString() };
                 var back = Motion(studio, model, name, now, args);
                 var then = was.Length > 0 ? Motion(studio, model, name, was, args) : back;
@@ -72,7 +145,7 @@ public static class ClipCall
         if (steps.Length == 0 && source.Length == 0) throw new ArtException("clip needs `from`, the clip it is made of, or `do`, its steps: do=\"cut 12..40; loop\"");
 
         if (draft.Last >= 0) foreach (var line in Follow(studio, draft)) text.Append(line).Append('\n');
-        var made = Make(studio, model, name, source, steps, args.From, TextOf(draft), FileText(draft), out var before);
+        var made = Make(studio, model, name, source, fit, steps, args.From, TextOf(draft), FileText(draft), out var before);
         // Every one of them is there and can be played before any is kept.
         var all = made.Select(m => (m.Name, m.Work, Draft: studio.Drafts.Of(FileOf(model, m.Name)), Text: m.Work.Write(m.Name))).ToArray();
         var after = all.Select(m => (m.Name, m.Draft, Motion: Motion(studio, model, m.Name, m.Text, args), (Func<float, float>)m.Work.Back, m.Work.Turned)).ToArray();
@@ -84,13 +157,31 @@ public static class ClipCall
             var recipe = new JsonObject
             {
                 ["mesh"] = model.File, ["name"] = part, ["folder"] = args.From, ["part"] = made.Length > 1 || part != name,
-                ["from"] = source.Length > 0 || part == name ? source : name, ["do"] = new JsonArray([.. steps.Select(s => (JsonNode)s)]),
+                ["from"] = source.Length > 0 || part == name ? source : name, ["fit"] = fit, ["do"] = new JsonArray([.. steps.Select(s => (JsonNode)s)]),
             };
             its.Push(now, recipe);
         }
         for (var i = 0; i < made.Length; i++) foreach (var (time, seam) in made[i].Work.Seams) after[i].Motion.Course.Picks.Add(new Pick(time, seam, 200f));
         foreach (var (part, work) in made) text.Append($"{model.Name}:{part}: {string.Join("; ", work.Said.DefaultIfEmpty("as it was"))}\n");
-        return Told(studio, args, text, model, before, after);
+        if (few) return new Answer { Text = Broken(studio, text, model, before, after).ToString().TrimEnd() };
+        (Image<Rgba32> Picture, string Words)? beside = args.Flag("source") ? Clips.Beside(before.Take) : null;
+        if (beside != null) text.Append($"held against its own skeleton: {beside.Value.Words}\n");
+        var answer = Told(studio, args, text, model, before, after);
+        if (beside == null) return answer;
+        using (beside.Value.Picture) answer.Pictures.Add(studio.Save(beside.Value.Picture, $"{model.Name}_{name}_source", new Args([], args.From)));
+        return answer;
+    }
+
+    // What each of them newly broke.
+    private static StringBuilder Broken(Studio studio, StringBuilder text, Model model, Motion before, (string Name, Draft Draft, Motion Motion, Func<float, float> Back, bool Mirrored)[] after)
+    {
+        foreach (var (name, _, motion, back, mirrored) in after)
+        {
+            var (fresh, _) = ClipFaults.Since(studio.Game, motion, before, back, mirrored);
+            foreach (var fault in fresh.Take(3)) text.Append($"  newly broken: {fault.What}, {ClipFaults.When(motion, fault)}\n");
+            if (fresh.Count > 3) text.Append($"  and {fresh.Count - 3} more: check {model.Name}:{name}\n");
+        }
+        return text;
     }
 
     private static Motion Motion(Studio studio, Model model, string name, string text, Args args) =>
@@ -120,14 +211,16 @@ public static class ClipCall
 
     // The steps done on a clip: itself, one or, split, several. text: what it is now; file: what its file has,
     // whose edits stay when another clip takes its place. before: what they began with, on this mesh.
-    private static (string Name, ClipWork Work)[] Make(Studio studio, Model model, string name, string source, string[] steps, string from, string text, string file, out Motion before)
+    private static (string Name, ClipWork Work)[] Make(Studio studio, Model model, string name, string source, string fit, string[] steps, string from, string text, string file, out Motion before)
     {
         Take take;
         var note = "";
         if (source.Length > 0)
         {
-            take = Clips.Find(studio, model, source, from, out note);
+            take = Clips.Find(studio, model, source, from, out note, fit: fit);
+            if (fit.Length > 0 && !note.Contains("another skeleton", StringComparison.Ordinal)) throw new ArtException($"fit says how another skeleton's clip is put on; `{source}` rests as `{model.Name}` does and is played as it is");
         }
+        else if (fit.Length > 0) throw new ArtException("fit says how the clip of `from` is put on, and there is no `from`");
         else if (text.Length > 0) take = model.Take(new MeshClipRef { Name = name, Path = studio.Kept(name, text) });
         else throw new ArtException($"`{model.Name}` has no clip `{name}` yet: from=<clip> says what it is made of; it has {(model.Clips.Any() ? Look.Few([.. model.Clips], 60) : "none")}");
         before = new Motion(model, take, source.Length > 0 ? source : name);
@@ -162,7 +255,7 @@ public static class ClipCall
         var model = studio.Model((string)recipe["mesh"]!, studio.Game.Root);
         var name = (string)recipe["name"]!;
         if ((bool)recipe["part"]!) throw new ArtException("it is a part of another clip: split that one again");
-        var made = Make(studio, model, name, (string)recipe["from"]!, [.. recipe["do"]!.AsArray().Select(s => (string)s!)], (string)recipe["folder"]!, text, file, out _);
+        var made = Make(studio, model, name, (string)recipe["from"]!, (string?)recipe["fit"] ?? "", [.. recipe["do"]!.AsArray().Select(s => (string)s!)], (string)recipe["folder"]!, text, file, out _);
         return made[0].Work.Write(name);
     });
 

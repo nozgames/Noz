@@ -311,6 +311,104 @@ public sealed class ClipTests : IDisposable
         Assert.NotNull(Doll().Take("wave").File.Edits.Find("Head"));
     }
 
+    // ---- its joints ----
+
+    [Fact]
+    public void Keys_that_tremble_are_smoothed_where_they_do()
+    {
+        // The left arm goes up, and shakes by eight degrees on the way.
+        _game.Write("assets/doll/wave.anim", MotionTests.Clip("fps=30 end=30", ("LeftArm", string.Join("; ", Enumerable.Range(0, 31).Select(f => $"r {f} {-3 * f + (f is > 12 and < 18 && f % 2 == 0 ? 8 : 0)} 0 0")))) + Edits);
+        var before = At(Doll(), "wave", 0f);
+        var answer = Clip("doll:wave", "smooth");
+        Assert.Contains("LeftArm was 8 degrees off its way at frame", answer.Text);
+        Same(before, At(Doll(), "wave", 0f));
+        var file = Doll().Take("wave").File;
+        Assert.Equal(2, file.Edits.Find("Head")!.Rotation.Length);
+        // Asked for again there is little left; and what doesn't tremble is let be.
+        Assert.Contains("degrees off its way", Clip("doll:wave", "smooth LeftArm 10..20 passes=2").Text);
+        Assert.Contains("nothing trembles", Clip("doll:bow", "smooth 1..5").Text);
+        Assert.Contains("1 to 50", _game.Call("clip", "doll:wave", "do=smooth passes=0").Text);
+    }
+
+    [Fact]
+    public void A_roll_is_shared_by_the_arm_and_nothing_moves()
+    {
+        _game.Write("assets/doll/wave.anim", MotionTests.Clip("fps=30 end=10", ("RightArm", "r 0 0 0 40"), ("RightHand", "r 0 0 0 0; r 10 0 80 0")));
+        var (before, take) = (At(Doll(), "wave", 1f / 3f), Doll().Take("wave"));
+        var hand = Array.FindIndex(take.Mesh.JointNames, n => n == "RightHand");
+        var answer = Clip("doll:wave", "untwist arm_r");
+        Assert.Contains("RightHand had 80 degrees of it", answer.Text);
+        var after = At(Doll(), "wave", 1f / 3f);
+        // The hand is where it was and as it was; the upper arm rolled about itself.
+        Assert.True(Vector3.Distance(before[hand], after[hand]) < 0.002f);
+        var pose = new JointPose[take.Mesh.JointCount];
+        take = Doll().Take("wave");
+        take.Sample(1f / 3f, pose, new JointPose[pose.Length]);
+        var roll = 2f * MathF.Atan2(MathF.Abs(pose[hand].Rotation.Y), MathF.Abs(pose[hand].Rotation.W)) * 180f / MathF.PI;
+        Assert.InRange(roll, 10f, 30f);
+        Assert.Contains("arm_l, arm_r", _game.Call("clip", "doll:wave", "do=untwist nose").Text);
+    }
+
+    [Fact]
+    public void It_has_more_frames_a_second_and_goes_round_when_it_is_told_to()
+    {
+        var times = new[] { 0f, 0.2f, 0.4f, 0.8f, 1f };
+        var before = times.Select(t => At(Doll(), "wave", t)).ToArray();
+        Clip("doll:wave", "fps 60");
+        var take = Doll().Take("wave");
+        Assert.Equal((60f, 60f, 32f), (take.Fps, take.Last, take.File.Markers[0].Frame));
+        Assert.Equal([20f, 40f], take.File.Edits.Find("Head")!.Rotation.Select(k => k.Frame));
+        foreach (var (time, pose) in times.Zip(before)) if (time is 0f or 0.4f or 0.8f or 1f) Same(pose, At(Doll(), "wave", time), 0.02f);
+        // Only the word: no pose changes, and what does not fit is told.
+        Assert.Contains("newly broken: the loop does not close", Clip("doll:wave", "loop on").Text);
+        Assert.True(Doll().Take("wave").File.Loop);
+    }
+
+    // ---- several, and another's ----
+
+    [Fact]
+    public void Several_are_done_at_once_or_none()
+    {
+        var text = Done(_game.Call("clip", "doll:*")).Text;
+        Assert.Contains("bow: 0.67 s, 20 frames, loops", text);
+        Assert.Contains("wave: 1.00 s, 30 frames, plays once", text);
+        text = Clip("doll:wave,bow", "speed 2").Text;
+        Assert.Contains("2 drafts, not in their files yet: save doll", text);
+        Assert.Equal((60f, 60f), (Doll().Take("wave").Fps, Doll().Take("bow").Fps));
+        // The second has no marker to cut at: the first is as it was.
+        var answer = _game.Call("clip", "doll:wave,bow", "do=cut start..top");
+        Assert.True(answer.Failed);
+        Assert.Contains("doll:bow: step 1: no marker `top`", answer.Text);
+        Assert.Contains("None of them is made", answer.Text);
+        Assert.Equal(30f, Doll().Take("wave").Last);
+        Done(_game.Call("clip", "doll:wave,bow", "undo=1"));
+        Assert.Equal((30f, 30f), (Doll().Take("wave").Fps, Doll().Take("bow").Fps));
+    }
+
+    [PictureFact]
+    public void All_of_another_mesh_are_put_onto_this_one()
+    {
+        _game.Write("assets/giant.mesh", MotionTests.Figure("", 1.5f));
+        _game.Write("assets/doll/layer.anim", "version 1\nanim fps=30 end=20 additive=bow\nedits {\n    bone Head {\n        r 0 10 0 0\n    }\n}\n");
+        _game.Write("assets/doll.mesh", MotionTests.Figure(Listed + "    clip nod \"doll/layer.anim\"\n"));
+        var text = Done(_game.Call("clip", "giant:*", "from=doll", "save=true")).Text;
+        Assert.Contains("giant:wave: from doll:wave, put onto `giant` from doll, another skeleton", text);
+        Assert.Contains("doll:nod is additive: left as it is", text);
+        var giant = _game.Studio.Model("giant", _game.Root);
+        Assert.Equal(["bow", "go", "sway", "wave"], giant.Clips.Order());
+        Assert.Equal(16f, giant.Take("wave").File.Markers[0].Frame);
+        Assert.True(File.Exists(Path.Combine(_game.Root, "assets/giant/wave.anim")));
+
+        // How it is put on, and held against the skeleton it is from.
+        var answer = Done(_game.Call("clip", "giant:wave", "from=doll:wave", "fit=feet=fk keep=Spine,Head fps=60", "source=true"));
+        Assert.Equal(2, answer.Pictures.Count);
+        Assert.Contains("held against its own skeleton: swung bones follow the source to", answer.Text);
+        Assert.Equal(60f, _game.Studio.Model("giant", _game.Root).Take("wave").Fps);
+        Assert.Contains("what is `legs=ik`", _game.Call("clip", "giant:wave", "from=doll:wave", "fit=legs=ik").Text);
+        Assert.Contains("there is no `from`", _game.Call("clip", "giant:wave", "fit=feet=fk", "do=mirror").Text);
+        Assert.Contains("nothing to hold it against", _game.Call("clip", "doll:wave", "from=bow", "source=true").Text);
+    }
+
     [PictureFact]
     public void Before_and_after_are_seen()
     {

@@ -131,8 +131,8 @@ public static partial class Program
         "MeshConvert roundness <in.glb|in.mesh> [--json out.json]\n" +
         "MeshConvert " + PictureBoxUsage + "\n" +
         "MeshConvert " + FrontCheckUsage + "   (which --front the pictures say)\n" +
-        ClipUsage + ConceptUsage + JudgeUsage +
-        RigUsage + "MeshConvert garment: worn items and kits" + (char)10 + GarmentUsage + GarmentTryUsage + MeasureUsage + InPlaceUsage + PlanarUsage + "\n" + WeldUsage + "\n" + SurfaceUsage + "\n" + Close.Usage + Join.Usage + "\n" + ShadeUsage + "\n" + GateUsage + "\n" + RigFixUsage + "\n" + ClipFixUsage);
+        BodyKeysUsage + BodyGuideUsage + ConceptUsage + JudgeUsage +
+        RigUsage + "MeshConvert garment: worn items and kits" + (char)10 + GarmentUsage + GarmentTryUsage + MeasureUsage + InPlaceUsage + PlanarUsage + "\n" + WeldUsage + "\n" + SurfaceUsage + "\n" + Close.Usage + Join.Usage + "\n" + ShadeUsage + "\n" + GateUsage + "\n" + RigFixUsage);
 
     // An item's box on the body from its "in place" pictures (PictureBox.cs).
     private static int PictureBoxCommand(string[] args)
@@ -530,6 +530,12 @@ public static partial class Program
             else positional.Add(args[i]);
         }
         return (positional, options);
+    }
+
+    private static bool? Flag(Dictionary<string, string> opts, string key)
+    {
+        var text = Take(opts, key);
+        return text == null ? null : text is "1" or "true" ? true : text is "0" or "false" ? false : throw new ArgumentException($"--{key} 1|0");
     }
 
     private static string? Take(Dictionary<string, string> opts, string key) => opts.Remove(key, out var v) ? v : null;

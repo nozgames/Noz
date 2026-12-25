@@ -12,13 +12,15 @@
 //      moment:chase        a take: how he moved in a moment of the running game (Cinema), also moment:chase@before
 //
 //  A clip of a skeleton that rests the same is played as it is, as the game would. Any other goes
-//  through MeshConvert's rule for that (ClipPose), as its `clip` writes it.
+//  through MeshConvert's rule for that (ClipPose).
 //
 
 using System.Numerics;
 using MeshConvert.AutoRig;
 using MeshConvert.Rig;
 using NoZ.Editor.Graphics3D;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
 using AnimFile = NoZ.Editor.Graphics3D.AnimFile;
 
 namespace NoZ.Art;
@@ -27,16 +29,47 @@ public static class Clips
 {
     private static readonly string[] Foreign = [".fbx", ".glb"];
 
+    // `fit` of the call `clip`, words in any order.
+    public const string FitAbout = "how a clip of another skeleton is put on (also one that rests alike), when the plain way doesn't suit: align=build (back, neck, hands and feet keep how they rest here) or none (every bone does) instead of all (as they rest there), "
+        + "keep=Spine,Head or aim=LeftFoot (these bones, against align), feet=fk (the legs turn as there; else each foot is put where it is there), pin=ankle or none (what of a foot is held sideways, else the ball), fps=24 (else 30), "
+        + "take=<name or number of one in a .glb with several>, of=lion (whose skeleton a loose .anim has)";
+
+    private static ClipImportOptions Fit(string fit, out string of)
+    {
+        var o = new ClipImportOptions { Align = "all" };
+        of = "";
+        foreach (var word in fit.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var at = word.IndexOf('=');
+            var (name, value) = at > 0 ? (word[..at], word[(at + 1)..]) : (word, "");
+            string[] Bones() => value.Split(',', StringSplitOptions.RemoveEmptyEntries);
+            string One(params string[] all) => all.Contains(value) ? value : throw new ArtException($"fit: {name}={value}: {string.Join(", ", all)}");
+            switch (name)
+            {
+                case "align": o.Align = One("all", "build", "none"); break;
+                case "feet": o.Feet = One("ik", "fk"); break;
+                case "pin": o.FeetPin = One("ball", "ankle", "none"); break;
+                case "keep": o.Keep = [.. Bones()]; break;
+                case "aim": o.Aim = [.. Bones()]; break;
+                case "fps": o.Fps = Text.Number(value, out var fps) && fps is >= 5f and <= 240f ? fps : throw new ArtException($"fit: fps={value}: 5 to 240"); break;
+                case "take": o.ClipName = value; break;
+                case "of": of = value; break;
+                default: throw new ArtException($"fit: what is `{word}`? {FitAbout}");
+            }
+        }
+        return o;
+    }
+
     public static bool IsFile(string clip) => clip.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase) || Foreign.Any(f => clip.EndsWith(f, StringComparison.OrdinalIgnoreCase));
 
     // note: how it came onto this mesh, when that is not plain.
-    public static Take Find(Studio studio, Model model, string clip, string from, out string note, Args? args = null)
+    public static Take Find(Studio studio, Model model, string clip, string from, out string note, Args? args = null, string fit = "")
     {
         note = "";
         if (Filmed.Means(clip)) return OfMoment(studio, model, clip, args ?? new Args([], from), out note);
         if (!model.Rigged) throw new ArtException($"`{model.Name}` has no bones, so no clip `{clip}`");
         if (model.Listed(clip) != null) return model.Take(clip);
-        if (IsFile(clip)) return OfFile(studio, model, Full(studio, clip, from), out note);
+        if (IsFile(clip)) return OfFile(studio, model, Full(studio, clip, from), from, fit, out note);
 
         var at = clip.LastIndexOf('@');
         var (name, revision) = at > 0 ? (clip[..at], clip[at..]) : (clip, "");
@@ -53,7 +86,7 @@ public static class Clips
         {
             var owner = studio.Model((colon > 0 ? name[..colon] : model.File) + revision, from);
             var reference = owner.Listed(name[(colon + 1)..]) ?? (revision.Length == 0 ? Drafted(studio, owner, name[(colon + 1)..]) : null) ?? throw new ArtException($"`{owner.Name}{revision}` has no clip `{name[(colon + 1)..]}`; it has {string.Join(", ", owner.Clips)}");
-            return Onto(studio, model, owner, owner.Read(reference), out note);
+            return Onto(studio, model, owner, owner.Read(reference), out note, fit);
         }
         if (colon < 0 && revision.Length == 0 && Drafted(studio, model, clip) is { } drafted) return model.Take(drafted);
         for (var parent = model.Source.ParentPath; parent != null;)
@@ -99,22 +132,23 @@ public static class Clips
         throw new ArtException($"no clip file `{file}`");
     }
 
-    private static Take OfFile(Studio studio, Model model, string path, out string note)
+    private static Take OfFile(Studio studio, Model model, string path, string from, string fit, out string note)
     {
         note = "";
         if (path.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase))
         {
             // Whose it is: the mesh its folder is called after. A draft anywhere else is this one's.
             var reference = new MeshClipRef { Name = Path.GetFileNameWithoutExtension(path), Path = path };
-            var mesh = ClipSource.MeshOf(path);
-            if (File.Exists(mesh) && !mesh.Equals(Path.GetFullPath(model.File), StringComparison.OrdinalIgnoreCase)) return Onto(studio, model, studio.Made(mesh, null), reference, out note);
+            Fit(fit, out var of);
+            var mesh = of.Length > 0 ? studio.Model(of, from).File : ClipSource.MeshOf(path);
+            if (File.Exists(mesh) && !mesh.Equals(Path.GetFullPath(model.File), StringComparison.OrdinalIgnoreCase)) return Onto(studio, model, studio.Made(mesh, null), reference, out note, fit);
             var anim = Load(path);
             var strange = anim.Bones.Select(b => b.Name).Where(b => model.Source.FindBone(b) < 0).ToArray();
             if (strange.Length > 0 && strange.Length == anim.Bones.Count) throw new ArtException($"{Path.GetFileName(path)} moves no bone of `{model.Name}` (it has {Look.Few(strange, 4)}); a clip of another mesh is `mesh:clip`");
             if (strange.Length > 0) note = $"it also moves {Look.Few(strange, 6)}, which `{model.Name}` hasn't";
             return model.Take(reference);
         }
-        return Brought(studio, model, path, null, out note);
+        return Brought(studio, model, path, null, fit, out note);
     }
 
     private static AnimFile Load(string path)
@@ -123,12 +157,12 @@ public static class Clips
         catch (Exception e) when (e is KdlException or IOException) { throw new ArtException(e.Message); }
     }
 
-    private static Take Onto(Studio studio, Model model, Model owner, MeshClipRef clip, out string note)
+    private static Take Onto(Studio studio, Model model, Model owner, MeshClipRef clip, out string note, string fit = "")
     {
         note = "";
-        if (Alike(model.Source, owner.Source)) return model.Take(clip);
+        if (fit.Length == 0 && Alike(model.Source, owner.Source)) return model.Take(clip);
         if (clip.Base != null) throw new ArtException($"`{clip.Name}` of {owner.Name} lies over a clip of its parent: name the parent's");
-        return Brought(studio, model, clip.Path, BonesOf(owner), out note);
+        return Brought(studio, model, clip.Path, BonesOf(owner), fit, out note);
     }
 
     // The bones of one are in the other and rest the same, so its keys mean the same.
@@ -145,16 +179,17 @@ public static class Clips
     }
 
     // Put onto the mesh's bones by MeshConvert's rule, kept in the tool's folder until a file of it changes.
-    private static Take Brought(Studio studio, Model model, string path, string? sourceMesh, out string note)
+    private static Take Brought(Studio studio, Model model, string path, string? sourceMesh, string fit, out string note)
     {
         var mesh = BonesOf(model);
         note = $"put onto `{model.Name}` from {(sourceMesh == null ? Path.GetFileName(path) : Path.GetFileNameWithoutExtension(sourceMesh))}, another skeleton";
-        var stamp = string.Join("|", new[] { path, mesh, sourceMesh }.Where(f => f != null).Select(f => FormattableString.Invariant($"{f} {File.GetLastWriteTimeUtc(f!).Ticks}"))) + "|" + typeof(ClipPose).Module.ModuleVersionId;
+        var stamp = string.Join("|", new[] { path, mesh, sourceMesh }.Where(f => f != null).Select(f => FormattableString.Invariant($"{f} {File.GetLastWriteTimeUtc(f!).Ticks}"))) + "|" + fit + "|" + typeof(ClipPose).Module.ModuleVersionId;
         var kept = studio.KeptPath("brought|" + stamp, path);
-        if (!File.Exists(kept))
+        var about = Path.ChangeExtension(kept, ".txt");
+        if (!File.Exists(kept) || !File.Exists(about))
             try
             {
-                var run = ClipPose.Import(new ClipImportOptions { Source = path, Mesh = mesh, SourceMesh = sourceMesh, Align = "all", Fps = path.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase) ? 0 : 30, Write = false });
+                var run = Put(mesh, path, sourceMesh, fit);
                 Directory.CreateDirectory(Path.GetDirectoryName(kept)!);
                 RigMath.WriteClip(kept, run.Name, run.Run.Bones, MeshConvert.Rig.Clips.Bases(run.Run.Bones, run.Run.Frames), run.Fps, run.RootSpeed, run.Loop, lossless: true, markers: run.Markers);
                 if (path.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase) && Load(path).Travels)
@@ -163,9 +198,37 @@ public static class Clips
                     take.Travels = true;
                     File.WriteAllText(kept, take.Write());
                 }
+                File.WriteAllLines(about, [path, mesh, sourceMesh ?? "", fit,
+                    (run.Run.Missing.Count > 0 ? $"; it has nothing for {Look.Few([.. run.Run.Missing.Select(n => n[(n.LastIndexOf(':') + 1)..])], 6)}, which rest{(run.Run.Missing.Count == 1 ? "s" : "")}" : "")
+                    + (run.Run.FootReachMiss > 0.01f ? FormattableString.Invariant($"; a leg is {run.Run.FootReachMiss * 100f:0} cm too short for where its foot is there") : "")]);
             }
             catch (Exception e) when (e is ArgumentException or InvalidDataException or KdlException or IOException) { throw new ArtException($"{Path.GetFileName(path)}: {e.Message}"); }
+        note += File.ReadAllLines(about)[4];
         return model.Take(new MeshClipRef { Name = Path.GetFileNameWithoutExtension(path), Path = kept });
+    }
+
+    private static ClipImported Put(string mesh, string path, string? sourceMesh, string fit)
+    {
+        var o = Fit(fit, out _);
+        (o.Source, o.Mesh, o.SourceMesh) = (path, mesh, sourceMesh);
+        if (o.Fps == 0 && !path.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase)) o.Fps = 30;
+        return ClipPose.Import(o);
+    }
+
+    // One that was put on held against where it came from: its own skeleton over the mesh, the same frames, and how far
+    // the bones are off its directions.
+    public static (Image<Rgba32> Picture, string Words) Beside(Take take)
+    {
+        var about = Path.ChangeExtension(take.Reference.Path, ".txt");
+        if (!File.Exists(about)) throw new ArtException("source: it rests as this mesh does, so it is played as it is, and there is nothing to hold it against");
+        var its = File.ReadAllLines(about);
+        var run = Put(its[1], its[0], its[2].Length > 0 ? its[2] : null, its[3]).Run;
+        var play = ClipPlayback.Load(Rigged.Load(its[1]), take.Reference.Path);
+        var words = ClipCheck.Run(play, run).Rules.Find(r => r.Name == "directions")!.Detail;
+        var path = take.Reference.Path + ".png";
+        ClipCheck.Strip(play, run, 8, "threequarter,left", $"{Path.GetFileName(its[0])}: its own skeleton above, {Path.GetFileNameWithoutExtension(its[1])} below").Save(path);
+        try { return (Image.Load<Rgba32>(path), words); }
+        finally { File.Delete(path); }
     }
 
     // The file that has the bones: a variant's are its parent's.

@@ -10,7 +10,7 @@
 //              then each item's.
 //
 //  Worn.Read gives either as a Rigged on the body's skeleton, so `rig pose|sheet|shot` and
-//  `clip check|strip` take an item or a kit as they take the body.
+//  `clip keys|build` take an item or a kit as they take the body.
 //
 
 using System.Globalization;

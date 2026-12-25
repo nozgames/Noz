@@ -85,7 +85,7 @@ public class OwnBonesTests
     public void AClipIsPutOntoAllOfHisBones()
     {
         var mesh = Runner("runner_clip");
-        var import = ClipPose.Import(new ClipImportOptions { Mesh = mesh, Source = TestProject.Clip("guard", "walk"), SourceMesh = TestProject.Character("guard"), Name = "walk", Feet = "fk", Write = false });
+        var import = ClipPose.Import(new ClipImportOptions { Mesh = mesh, Source = TestProject.Clip("guard", "walk"), SourceMesh = TestProject.Character("guard"), Feet = "fk" });
         Assert.Equal(RigMath.ReadBones(mesh).Count, import.Run.Bones.Count);
         Assert.Equal(import.Run.Bones.Count - 2, import.Run.Matched);
     }

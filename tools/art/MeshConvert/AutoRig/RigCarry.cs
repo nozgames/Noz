@@ -5,7 +5,7 @@
 //  the same place and by place otherwise; a vertex without a partner stops the command.
 //
 //  A clip's keys are written against the rest pose of the rig they were made for, so when a joint
-//  moved the target's clips have to be made again (`clip set`, the command that made them).
+//  moved the target's clips have to be made again (the art tool's `clip <mesh>:* from=<source mesh>`).
 //
 
 using System.Numerics;

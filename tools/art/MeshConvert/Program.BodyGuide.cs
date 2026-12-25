@@ -80,7 +80,7 @@ public static partial class Program
         else
         {
             // Retargeted in memory onto our body; the result kept as a draft for a look.
-            var imported = ClipPose.Import(new ClipImportOptions { Source = source, Mesh = body, SourceMesh = sourceMesh, ClipName = clipInFile, Write = false });
+            var imported = ClipPose.Import(new ClipImportOptions { Source = source, Mesh = body, SourceMesh = sourceMesh, ClipName = clipInFile });
             var root = Project.Current.Root;
             refPath = Path.Combine(root, "artifacts", "temp", "guide", Path.GetFileNameWithoutExtension(mesh), RigMath.SanitizeClipName(Path.GetFileNameWithoutExtension(source)) + ".anim");
             Directory.CreateDirectory(Path.GetDirectoryName(refPath)!);
@@ -110,7 +110,7 @@ public static partial class Program
         Log.Info("  order of movement, ours:          " + string.Join(" > ", made.Order));
         Log.Info("  not carried:");
         foreach (var n in made.NotCarried) Log.Info("    " + n);
-        Log.Info($"LOOK the movement: build it (MeshConvert clip build {mesh} {output}) and look at it beside the reference (clip strip)");
+        Log.Info($"LOOK the movement: build it (MeshConvert clip build {mesh} {output}) and look at it beside the reference (art.exe look)");
         var fail = rows.Any(r => r.Level == "FAIL");
         var report = new JsonObject
         {

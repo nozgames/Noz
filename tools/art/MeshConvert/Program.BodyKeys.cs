@@ -23,6 +23,15 @@ namespace MeshConvert;
 
 public static partial class Program
 {
+    private static int ClipCommand(string[] args) => args.Length == 0 ? throw new ArgumentException(BodyKeysUsage + BodyGuideUsage) : args[0] switch
+    {
+        "keys" => ClipKeysCommand(args[1..]),
+        "build" => ClipBuildCommand(args[1..]),
+        "guide" => ClipGuideCommand(args[1..]),
+        // What this command was before the art tool had it.
+        _ => throw new ArgumentException($"clip {args[0]}: only keys, build and guide are here. All else is `art.exe clip <mesh>:<clip>` (tools/art/ArtTool/GUIDE.md, Clips): from=<file or mesh:clip>, <mesh>:* from=<mesh> for a set, do=\"smooth\", \"untwist arm_l\", \"plant\", \"loop on\"; `art.exe check <mesh>:<clip>` and `art.exe look <mesh> clip=<clip>`"),
+    };
+
     private const string BodyKeysUsage =
         "MeshConvert clip keys <mesh> <clip> [--out <file.keys>] [--weapon <prop>|left|right] [--plants 0] [--tolerance 1] [--joints 1] [--json file]   (a clip as body keys, and its round trip)\n" +
         "MeshConvert clip build <mesh> <file.keys> [--out <file.anim>] [--replace 1] [--lock 0] [--against <clip>] [--json file]   (body keys to an .anim)\n";

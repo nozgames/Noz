@@ -563,7 +563,7 @@ public static partial class Program
                  (result.Added.Count > 0 ? $"; new bones {string.Join(", ", result.Added)}" : "") + (result.Dropped.Count > 0 ? $"; dropped bones {string.Join(", ", result.Dropped)}" : ""));
         if (result.Moved > 0.0005f)
             Log.Warning($"joints moved, {result.MovedBone} the farthest ({result.Moved * 100:0.0} cm)" +
-                        (result.Clips > 0 ? $": the {result.Clips} clips this mesh lists were keyed against the old rest pose. Make them again with the command that made them (`MeshConvert clip set <source.mesh> {output}`), and check a ragdoll or sockets placed from the old joints" : ""));
+                        (result.Clips > 0 ? $": the {result.Clips} clips this mesh lists were keyed against the old rest pose. Make them again from their source (`art.exe clip <mesh>:* from=<source mesh> fit=align=build`), and check a ragdoll or sockets placed from the old joints" : ""));
         return 0;
     }
 

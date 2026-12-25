@@ -707,40 +707,6 @@ public static class RigMath
         return "";
     }
 
-    // The text with the `anim` header's loop flag set and every other byte as it was (the mesh
-    // editor's AnimFile.WithLoop: the value replaced, or ` loop=#..` put at the header line's
-    // end, before a trailing comment); CRLF kept.
-    public static string WithLoopHeader(string text, bool loop)
-    {
-        foreach (var (name, start, _) in TopLevelSpans(text.Replace("\r\n", "\n")))
-            if (name == "anim")
-            {
-                // The same offsets in a CRLF text: count the lines before it.
-                var line = text.Replace("\r\n", "\n")[..start].Count(c => c == '\n');
-                var at = 0;
-                for (var l = 0; l < line; l++) at = text.IndexOf('\n', at) + 1;
-                var end = text.IndexOf('\n', at);
-                if (end < 0) end = text.Length;
-                if (end > at && text[end - 1] == '\r') end--;
-                var header = text[at..end];
-                var value = loop ? "#true" : "#false";
-                var match = System.Text.RegularExpressions.Regex.Match(header, @"(?<![\w-])loop\s*=\s*(#true|#false)(?![\w-])");
-                string next;
-                if (match.Success) next = string.Concat(header.AsSpan(0, match.Groups[1].Index), value, header.AsSpan(match.Groups[1].Index + match.Groups[1].Length));
-                else
-                {
-                    if (header.Contains('{') || header.TrimEnd().EndsWith('\\')) throw new InvalidDataException("the `anim` header must be one line to set its loop");
-                    var content = header.IndexOf("//", StringComparison.Ordinal) is var comment and >= 0 ? comment : header.Length;
-                    var cut = header.AsSpan(0, content).TrimEnd().Length;
-                    next = string.Concat(header.AsSpan(0, cut), " loop=", value, header.AsSpan(cut));
-                }
-                var result = string.Concat(text.AsSpan(0, at), next, text.AsSpan(end));
-                if (ExistingLoop(result.Replace("\r\n", "\n")) != loop) throw new InvalidDataException("the `anim` header's loop couldn't be set");
-                return result;
-            }
-        throw new InvalidDataException("no `anim` header");
-    }
-
     public static bool? ExistingLoop(string text)
     {
         foreach (var (name, start, end) in TopLevelSpans(text))

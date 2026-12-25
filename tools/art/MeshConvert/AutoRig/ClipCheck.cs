@@ -1,6 +1,6 @@
 //
-//  A clip on a character, judged with numbers (`MeshConvert clip check`) and drawn as a strip
-//  (`clip strip`: the source's skeleton on top, the character below, the same frames).
+//  A clip on a character, judged with numbers and drawn as a strip
+//  (the art tool's `clip ... source=true`: the source's skeleton on top, the character below, the same frames).
 //
 //  What is checked is the .anim on disk, played as the game plays it (keys, slerp, the bones'
 //  rests) and skinned onto the mesh. With the source given, the clip is also held against it:

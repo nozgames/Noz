@@ -124,7 +124,7 @@ public static class RigFix
                 plan.Why = $"the clip puts {p.Part} under the floor at {p.Where}: lift it there by hand (the pose, or where the prop lies)";
                 break;
             case "clip":
-                plan.Why = $"the clip brings {p.Part} into {p.Other} at {p.Where}: turn the limb out of it there (by hand in the mesh editor), or try clip fix {p.Where.Split(':')[0]} untwist if a roll carries it";
+                plan.Why = $"the clip brings {p.Part} into {p.Other} at {p.Where}: turn the limb out of it there (by hand in the mesh editor), or try art.exe clip <mesh>:{p.Where.Split(':')[0]} do=\"untwist ...\" if a roll carries it";
                 break;
             default:
                 plan.Why = $"a {p.Kind} ({p.Whose}): by hand; look at it with `{RigDoctor.ShotCommand(scene.Rig, spot)}`";

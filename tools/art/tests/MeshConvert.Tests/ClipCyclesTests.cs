@@ -6,10 +6,8 @@ namespace MeshConvert.Tests;
 
 // A clip's loop flag (Rig/Cycles.cs): the guard's cycles measure as cycles and its one-shots
 // (a blow back to guard, a fall) as one-shots; a clip written with no flag given keeps the
-// flag of the file it replaces, else gets loop=#true when it is a closed cycle; `clip cycles
-// --write 1` sets the flag on the header line only and leaves a header that says alone. A
-// variant's (a kit's) own clips (MeshClip): a layer (over=) resolves by name to the parent clip's
-// keys and is never given a loop line, a clip of its own is measured on the body's bones.
+// flag of the file it replaces, else gets loop=#true when it is a closed cycle. A variant's (a
+// kit's) own clips (MeshClip): a layer (over=) resolves by name to the parent clip's keys.
 public class ClipCyclesTests
 {
     private static string Guard => TestProject.Character("guard");
@@ -110,61 +108,7 @@ public class ClipCyclesTests
     }
 
     [Fact]
-    public void CyclesWriteChangesOnlyTheHeaderLine()
-    {
-        // A copy of the guard and its clips, the flags taken off (and one header saying #false).
-        var mesh = TestPaths.Scratch("guard.mesh");
-        File.Copy(Guard, mesh);
-        var folder = Path.Combine(Path.GetDirectoryName(mesh)!, "guard");
-        Directory.CreateDirectory(folder);
-        foreach (var file in Directory.GetFiles(Path.GetDirectoryName(Anim("idle"))!, "*.anim"))
-        {
-            var text = File.ReadAllText(file).Replace(" loop=#true", "");
-            if (Path.GetFileNameWithoutExtension(file) == "walk") text = RigMath.WithLoopHeader(text, false);
-            File.WriteAllText(Path.Combine(folder, Path.GetFileName(file)), text);
-        }
-        var before = Directory.GetFiles(folder).ToDictionary(f => Path.GetFileName(f), File.ReadAllText);
-
-        var dry = ClipCycles.Run([mesh], write: false, _ => { });
-        Assert.Equal(before, Directory.GetFiles(folder).ToDictionary(f => Path.GetFileName(f), File.ReadAllText));
-        Assert.Empty(dry["flagged"]!.AsArray());
-
-        var result = ClipCycles.Run([mesh], write: true, _ => { });
-        var flagged = result["flagged"]!.AsArray().Select(n => Path.GetFileNameWithoutExtension((string)n!)).OrderBy(n => n).ToArray();
-        // walk says #false: left as it is.
-        Assert.Equal(["idle", "run"], flagged);
-        foreach (var (name, text) in before)
-        {
-            var now = File.ReadAllText(Path.Combine(folder, name));
-            var a = text.Split('\n');
-            var b = now.Split('\n');
-            Assert.Equal(a.Length, b.Length);
-            var changed = Enumerable.Range(0, a.Length).Where(i => a[i] != b[i]).ToArray();
-            if (flagged.Contains(Path.GetFileNameWithoutExtension(name)))
-            {
-                Assert.Equal([1], changed);
-                Assert.Equal(a[1].TrimEnd('\r') + " loop=#true", b[1].TrimEnd('\r'));
-            }
-            else Assert.Empty(changed);
-        }
-
-        // Again: nothing more to do.
-        Assert.Empty(ClipCycles.Run([mesh], write: true, _ => { })["flagged"]!.AsArray());
-    }
-
-    [Fact]
-    public void WithLoopHeaderKeepsEveryOtherByte()
-    {
-        const string text = "version 1\nanim fps=24 end=12 root_speed=0.5\nbone a {\n    r 0 0 0 0\n}\n";
-        Assert.Equal(text.Replace("0.5\n", "0.5 loop=#true\n"), RigMath.WithLoopHeader(text, true));
-        Assert.Equal(text.Replace("0.5\n", "0.5 loop=#false\n"), RigMath.WithLoopHeader(RigMath.WithLoopHeader(text, true), false));
-        var crlf = text.Replace("\n", "\r\n");
-        Assert.Equal(crlf.Replace("0.5\r\n", "0.5 loop=#true\r\n"), RigMath.WithLoopHeader(crlf, true));
-        Assert.Equal("version 1\nanim fps=24 loop=#true // idle\n", RigMath.WithLoopHeader("version 1\nanim fps=24 // idle\n", true));
-    }
-
-    [Fact]
-    public void AVariantsOwnClipsResolveByNameAndALayerGetsNoLoopLine()
+    public void AVariantsOwnClipsResolveByName()
     {
         var mesh = TestPaths.Scratch("guard.mesh");
         var root = Path.GetDirectoryName(mesh)!;
@@ -190,14 +134,5 @@ public class ClipCyclesTests
         // By name: the layer poses as the clip under it, a clip of its own is its file.
         Assert.Equal(Path.Combine(root, "guard", "idle.anim"), MeshConvert.AutoRig.ClipPlayback.Resolve(variant, "idle"));
         Assert.Equal(Path.Combine(root, "variant", "cast.anim"), MeshConvert.AutoRig.ClipPlayback.Resolve(variant, "cast"));
-
-        // `clip cycles --write 1` on the variant: its own clips only; the layer's file untouched.
-        var result = ClipCycles.Run([variant], write: true, _ => { });
-        var rows = result["clips"]!.AsArray();
-        Assert.Equal(["idle", "cast"], rows.Select(r => (string)r!["clip"]!));
-        Assert.Equal("idle", (string)rows[0]!["over"]!);
-        Assert.Equal(layer, File.ReadAllText(Path.Combine(root, "variant", "idle.anim")));
-        Assert.EndsWith(" loop=#true", Header(Path.Combine(root, "variant", "cast.anim")));
-        Assert.Equal([Path.Combine(root, "variant", "cast.anim")], result["flagged"]!.AsArray().Select(n => (string)n!));
     }
 }
