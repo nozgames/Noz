@@ -71,6 +71,21 @@ public sealed class EditTests(TestGame game) : IClassFixture<TestGame>
     }
 
     [Fact]
+    public void Both_goes_by_the_meshs_own_middle()
+    {
+        var mesh = Done(New(), "cut all across=x at=0", "move all by=0.0034,0,0", "move points x>0.1 y>1 by=0.2,0,0 both=on");
+        Assert.Equal((-0.6966f, 0.7034f), (MathF.Round(mesh.Vertices.Min(v => v.X), 4), MathF.Round(mesh.Vertices.Max(v => v.X), 4)));
+    }
+
+    [Fact]
+    public void A_planes_other_side_may_be_made_of_other_faces()
+    {
+        var mesh = Done(New(), "cut x<0 across=y at=1", "plane x>0.4 to=side both=on");
+        Assert.Equal([0.5f, 1f, 1.5f], mesh.Faces.Where(f => f.Plane == "side").Select(f => f.Vertices.Average(v => mesh.Vertices[v].Y)).Order());
+        Assert.ThrowsAny<Exception>(() => Done(New(), "cut x<0 across=y at=1", "delete x>0.4 both=on"));
+    }
+
+    [Fact]
     public void Soft_takes_what_is_near_along_a_little()
     {
         var mesh = Done(New(), "cut all across=y at=1.5", "move points y>1.9 by=0,1,0 soft=1");

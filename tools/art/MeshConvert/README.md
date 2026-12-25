@@ -329,7 +329,7 @@ normal, so an island should be a plane that faces one way. `islands <mesh>` list
 
 - those **bent** over 40 degrees as a whole: they want a line. A hint and no fault: 40 suits a limb, 60 a dome, a palm or hair (`--limit`);
 - planes with **a few faces folded** off, and which: mend those, a line through the plane helps nothing;
-- **seams** on x = 0, where two islands of one colour meet at less than 15 degrees (`--seam`).
+- **seams** down the middle (x = 0, or where the mesh has it), where two islands of one colour meet at less than 15 degrees (`--seam`).
 
 `--split 1` proposes sharp edges for the bent ones, `--mark` and `--unmark` set them by hand. Look before keeping a proposal.
 Where planes have names (docs/MeshFormat.md, "Planes") change the planes, not the edges: closing them again takes the marks inside away.

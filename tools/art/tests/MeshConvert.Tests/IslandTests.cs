@@ -89,18 +89,19 @@ public class IslandTests
     }
 
     [Theory]
-    [InlineData(0.05f, true)]               // 5.7 degrees between the halves
-    [InlineData(0.5f, false)]               // a ridge: meant
-    public void ASeamDownTheMiddleIsNamed(float rise, bool seam)
+    [InlineData(0.05f, true, 0f)]           // 5.7 degrees between the halves
+    [InlineData(0.5f, false, 0f)]           // a ridge: meant
+    [InlineData(0.05f, true, 0.0034f)]      // its middle not at 0
+    public void ASeamDownTheMiddleIsNamed(float rise, bool seam, float x)
     {
-        var at = FormattableString.Invariant($"-1 0 0; 0 {rise} 0; 1 0 0; -1 0 1; 0 {rise} 1; 1 0 1");
+        var at = FormattableString.Invariant($"{x - 1} 0 0; {x} {rise} 0; {x + 1} 0 0; {x - 1} 0 1; {x} {rise} 1; {x + 1} 0 1; {x} -1 0");
         const string Faces = "0 3 4 1; 1 4 5 2";
         var seams = Map(at, Faces, "edges {\n    sharp 1 4\n}\n").Seams(15);
         Assert.Equal(seam ? 1 : 0, seams.Count);
         if (seam) Assert.Equal(1f, seams[0].Length, 3);
         // One island over the middle has none; two that only lie against each other there do.
         Assert.Empty(Map(at, Faces).Seams(15));
-        Assert.Equal(seam ? 1 : 0, Map(at + FormattableString.Invariant($"; 0 {rise} 0; 0 {rise} 1"), "0 3 4 1; 6 7 5 2").Seams(15).Count);
+        Assert.Equal(seam ? 1 : 0, Map(at + FormattableString.Invariant($"; {x} {rise} 0; {x} {rise} 1"), "0 3 4 1; 7 8 5 2").Seams(15).Count);
     }
 
     [Fact]

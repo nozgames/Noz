@@ -14,7 +14,7 @@ public static partial class Program
     private const string IslandsUsage =
         "MeshConvert islands <mesh> [--limit 40] [--least 3] [--seam 15] [--sheet <png>] [--views ..] [--size 480] [--close ..] [--json <file>]   the islands (faces joined through edges that\n" +
         "          aren't sharp) that turn more than --limit degrees from their one normal, over --least cm2 of them seen, the worst first: bent as a whole, or a plane with a few faces folded off;\n" +
-        "          and seams: two that meet on x = 0 at less than --seam degrees. Hints, not faults: 40 suits a limb, 60 a dome, a palm or hair. --sheet: a colour an island, and lit by it\n" +
+        "          and seams: two that meet in the middle at less than --seam degrees. Hints, not faults: 40 suits a limb, 60 a dome, a palm or hair. --sheet: a colour an island, and lit by it\n" +
         "MeshConvert islands <mesh> --split 1 [--at x,y,z] [--most 6] [--line 0.006] [--mirror 0]   `sharp` marks proposed for them (--at: only the island nearest it; --line: more for straighter lines): look, then correct:\n" +
         "MeshConvert islands <mesh> --mark \"a,b,c;d,e\"       sharp along these vertices; --unmark \"a,b,c\" | --unmark box:x0,y0,z0,x1,y1,z1: not sharp";
 
@@ -73,7 +73,7 @@ public static partial class Program
         foreach (var (island, _) in bent) Log.Info("  " + island.Text);
         if (folded.Count > 0) Log.Info("a plane but for a few faces: mend those or put them in the plane beside");
         foreach (var (island, off) in folded) Log.Info("  " + island.Text + "\n      off: " + Few(map, off!));
-        if (seams.Count > 0) Log.Info($"seams on x = 0, two islands under {seam:0} degrees apart: one plane if the form has no edge there");
+        if (seams.Count > 0) Log.Info($"seams at x {map.Middle * 100f:0.##} cm, two islands under {seam:0} degrees apart: one plane if the form has no edge there");
         foreach (var s in seams) Log.Info("  " + s.Text);
         if (json != null) File.WriteAllText(json, new JsonArray([.. map.Islands.Select(i => (JsonNode)new JsonObject
         {
@@ -133,10 +133,10 @@ public static partial class Program
         static (int, int, int) Spot(Vector3 p) => ((int)MathF.Round(p.X * 2000), (int)MathF.Round(p.Y * 2000), (int)MathF.Round(p.Z * 2000));
         var spots = new Dictionary<(int, int, int), int>();
         for (var v = 0; v < map.Mesh.Vertices.Count; v++) spots.TryAdd(Spot(map.Mesh.Vertices[v]), v);
-        int Other(int v) => map.Mesh.Vertices[v] is var p && spots.TryGetValue(Spot(p with { X = -p.X }), out var o) ? o : -1;
+        int Other(int v) => map.Mesh.Vertices[v] is var p && spots.TryGetValue(Spot(p with { X = 2f * map.Middle - p.X }), out var o) ? o : -1;
         foreach (var (a, b) in added)
         {
-            var x = map.Mesh.Vertices[a].X + map.Mesh.Vertices[b].X;
+            var x = map.Mesh.Vertices[a].X + map.Mesh.Vertices[b].X - 2f * map.Middle;
             var twin = MeshIslands.Key(Other(a), Other(b));
             var paired = twin.Item1 >= 0 && map.Edges.ContainsKey(twin);
             if (x > -1e-4f || !paired) breaks.Add((a, b));

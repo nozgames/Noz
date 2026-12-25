@@ -16,7 +16,7 @@
 //
 //  <what> names faces as `close` does (Choice). With the word `points` its places (near:, box:, x>0.1)
 //  and vertices:3,7-9 pick vertices, each by its own place, not faces. `last` is what the step before left.
-//  both=on does the same to the twin on the other side of x = 0.
+//  both=on does the same to the twin on the other side of the middle: x = 0, or where the mesh has it (MeshMiddle).
 //
 
 using System.Numerics;
@@ -145,8 +145,8 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette)
         return used;
     }
 
-    // Faces alone, with their twins when `both`.
-    private bool[] Faces(Words words)
+    // Faces alone, with their twins when `both`. alike: where the halves aren't made of the same faces, the ones that lie there.
+    private bool[] Faces(Words words, bool alike = false)
     {
         if (words.What.Exists(t => t.Equals("points", StringComparison.OrdinalIgnoreCase) || t.StartsWith("vertices:", StringComparison.OrdinalIgnoreCase)))
             throw new ArtException($"`{words.Text}`: {words.Verb} takes faces, not points");
@@ -163,13 +163,40 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette)
             if (all[f].Vertices.All(v => twins[v] >= 0) && byCorners.TryGetValue(string.Join(' ', all[f].Vertices.Select(v => twins[v]).Order()), out var twin)) result[twin] = true;
             else without++;
         }
+        if (without > 0 && alike) return Alike(faces);
         if (without > 0) throw new ArtException($"`{words.Text}`: {without} of {faces.Count(f => f)} faces have no twin on the other side, so not both");
         return result;
     }
 
-    // Each vertex's own twin at the other side of x = 0, -1: none.
+    // These and, on the other side, each face whose middle lies, mirrored, on one of them: within a centimetre, facing its way and of its gradient.
+    private bool[] Alike(bool[] faces)
+    {
+        const float Reach = 0.01f, Off = 1e-4f;
+        var (all, middle, across) = (Mesh.Faces.ToArray(), MeshMiddle.Of(Mesh.Vertices), new Vector3(-1f, 1f, 1f));
+        MeshNormals.FaceNormals(Mesh.Vertices.ToArray(), [.. all.Select(f => f.Vertices)], out _, out var normals);
+        var (corners, of) = (new List<int>(), new List<int>());
+        for (var f = 0; f < all.Length; f++)
+            for (var (v, k) = (all[f].Vertices, 1); k + 1 < v.Length; k++)
+            {
+                corners.AddRange([v[0], v[k], v[k + 1]]);
+                of.Add(f);
+            }
+        var tree = new MeshRayTree(Mesh.Vertices, corners, of);
+        var result = (bool[])faces.Clone();
+        for (var f = 0; f < all.Length; f++)
+        {
+            if (faces[f]) continue;
+            var (at, way, nearest) = (Choice.Middle(Mesh, all[f]) * across + new Vector3(2f * middle, 0f, 0f), normals[f] * across, Reach);
+            foreach (var n in (Vector3[])[way, -way])
+                if (tree.Raycast(at + n * Off, -n, nearest, out var far, out var face) && Vector3.Dot(normals[face], way) > 0.5f && all[face].Gradient == all[f].Gradient) (nearest, result[f]) = (far, faces[face]);
+        }
+        return result;
+    }
+
+    // Each vertex's own twin at the other side of the middle, -1: none.
     private int[] Twins()
     {
+        var middle = MeshMiddle.Of(Mesh.Vertices);
         const float Near = 0.0006f;
         var cells = new Dictionary<(int, int, int), List<int>>();
         static int Cell(float x) => (int)MathF.Floor(x / (Near * 2f));
@@ -183,7 +210,7 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette)
         var twins = new int[Mesh.Vertices.Count];
         for (var v = 0; v < twins.Length; v++)
         {
-            var p = Mesh.Vertices[v] * new Vector3(-1f, 1f, 1f);
+            var p = Mesh.Vertices[v] with { X = 2f * middle - Mesh.Vertices[v].X };
             twins[v] = -1;
             var nearest = Near;
             for (var i = 0; i < 27; i++)
@@ -288,7 +315,7 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette)
         if (words.On("both"))
         {
             var twins = Twins();
-            var flip = new Vector3(-1f, 1f, 1f);
+            var middle = MeshMiddle.Of(Mesh.Vertices);
             var moved = (Vector3[])positions.Clone();
             var without = 0;
             for (var v = 0; v < moved.Length; v++)
@@ -297,7 +324,7 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette)
                 if (twins[v] < 0) { without++; continue; }
                 // One on the middle plane stays on it; one that is moved itself keeps its own.
                 if (twins[v] == v) positions[v] = moved[v] with { X = Mesh.Vertices[v].X };
-                else if (moved[twins[v]] == Mesh.Vertices[twins[v]]) { positions[twins[v]] = moved[v] * flip; count++; }
+                else if (moved[twins[v]] == Mesh.Vertices[twins[v]]) { positions[twins[v]] = moved[v] with { X = 2f * middle - moved[v].X }; count++; }
             }
             if (without > 0) throw new ArtException($"`{words.Text}`: {without} vertices have no twin on the other side, so not both");
         }
@@ -439,7 +466,7 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette)
     // A named plane: the faces and all that follows from it (MeshPlanes.Assign).
     private void Plane(Words words)
     {
-        var faces = Faces(words);
+        var faces = Faces(words, alike: true);
         var gradient = words["gradient"];
         if (gradient != null) CheckGradient(words, gradient);
         var edit = Begin();
@@ -592,6 +619,7 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette)
     {
         var faces = Faces(words);
         var axis = Axis(words, "x");
+        var middle = axis == 0 ? MeshMiddle.Of(Mesh.Vertices) : 0f;
         var edit = Begin();
         var all = Mesh.Faces.ToArray();
         var chosen = Numbers(faces).Where(edit.IsFaceLive).ToArray();
@@ -600,11 +628,11 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette)
         if (words.On("replace"))
         {
             // The other side of the same parts.
-            var side = MathF.Sign(chosen.Sum(f => Choice.Middle(Mesh, all[f])[axis]));
+            var side = MathF.Sign(chosen.Sum(f => Choice.Middle(Mesh, all[f])[axis] - middle));
             var of = chosen.Select(f => parts[f]).ToHashSet();
             if (side == 0) throw new ArtException($"`{words.Text}`: these faces are on both sides, so which is to be replaced? Add {"xyz"[axis]}>0 or {"xyz"[axis]}<0");
             for (var f = 0; f < all.Length; f++)
-                if (!faces[f] && edit.IsFaceLive(f) && of.Contains(parts[f]) && Choice.Middle(Mesh, all[f])[axis] * side < -1e-4f) { edit.RemoveFace(f); gone++; }
+                if (!faces[f] && edit.IsFaceLive(f) && of.Contains(parts[f]) && (Choice.Middle(Mesh, all[f])[axis] - middle) * side < -1e-4f) { edit.RemoveFace(f); gone++; }
         }
         var at = new Dictionary<(int, int, int), int>();
         static (int, int, int) Key(Vector3 p) => ((int)MathF.Round(p.X * 5000f), (int)MathF.Round(p.Y * 5000f), (int)MathF.Round(p.Z * 5000f));
@@ -616,7 +644,7 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette)
         {
             if (twin.TryGetValue(v, out var there)) return there;
             var p = edit.Position(v);
-            p[axis] = -p[axis];
+            p[axis] = 2f * middle - p[axis];
             p = Rounded(p);
             if (!at.TryGetValue(Key(p), out there))
             {

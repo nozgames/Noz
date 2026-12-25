@@ -13,7 +13,7 @@
 //  few faces (Folded: without the FoldedShare of it that is furthest off it stays within the limit): those faces want
 //  mending or another island, a line through it helps nothing.
 //
-//  Seams: two islands of one colour that meet on the middle plane (x = 0) at a small angle. Each half has its own
+//  Seams: two islands of one colour that meet on the middle plane (MeshMiddle: x = 0 or near it) at a small angle. Each half has its own
 //  normal, so a form that should be one plane shows a line down its middle.
 //
 //  Split parts such an island into planes along the edges it has: a proposal to be looked at (README "Islands"),
@@ -56,13 +56,14 @@ public readonly record struct IslandSeam(Island A, Island B, float Angle, float 
 public sealed class IslandMap
 {
     public const float FoldedShare = 0.15f;
-    private const float Middle = 1e-3f;     // m off x = 0 that is still on it
+    private const float Near = 1e-3f;       // m off the middle that is still on it
     private const float SeenShare = 0.2f;   // of a face, in the view that shows most of it
 
     public MeshText Mesh = new();
     public List<MeshFace> Faces = [];
     public int[] Face = [];                 // each face's island, -1 not drawn
     public Vector3[] Areas = [];            // each face's normal, its area long
+    public float Middle;                    // the x its halves meet at
     public bool[] Seen = [];                // each face: some view shows it
     public List<Island> Islands = [];       // by number
     public Dictionary<(int, int), List<int>> Edges = [];
@@ -85,7 +86,7 @@ public sealed class IslandMap
 
     public static IslandMap Of(MeshText mesh)
     {
-        var map = new IslandMap { Mesh = mesh };
+        var map = new IslandMap { Mesh = mesh, Middle = MeshMiddle.Of(mesh.Vertices) };
         var smooth = new List<bool>();
         var angle = new List<float>();
         var usable = new List<bool>();
@@ -190,7 +191,7 @@ public sealed class IslandMap
     public List<IslandSeam> Seams(float angle)
     {
         var rows = new Dictionary<((int, int), (int, int)), List<int>>();
-        (int, int)? At(int v) => Mesh.Vertices[v] is var p && MathF.Abs(p.X) < Middle ? ((int)MathF.Round(p.Y * 5000), (int)MathF.Round(p.Z * 5000)) : null;
+        (int, int)? At(int v) => Mesh.Vertices[v] is var p && MathF.Abs(p.X - Middle) < Near ? ((int)MathF.Round(p.Y * 5000), (int)MathF.Round(p.Z * 5000)) : null;
         for (var f = 0; f < Faces.Count; f++)
             for (var (v, k) = (Faces[f].Vertices, 0); Face[f] >= 0 && k < v.Length; k++)
             {
@@ -204,7 +205,7 @@ public sealed class IslandMap
         {
             if (list.Count != 2 || !Seen[list[0]] || !Seen[list[1]]) continue;
             var (one, two) = (Math.Min(Face[list[0]], Face[list[1]]), Math.Max(Face[list[0]], Face[list[1]]));
-            if (one == two || Centre(list[0]).X * Centre(list[1]).X >= 0f || Faces[list[0]].Gradient != Faces[list[1]].Gradient) continue;
+            if (one == two || (Centre(list[0]).X - Middle) * (Centre(list[1]).X - Middle) >= 0f || Faces[list[0]].Gradient != Faces[list[1]].Gradient) continue;
             var between = Angle(Islands[one].Normal, Islands[two].Normal);
             if (between >= angle) continue;
             var (low, high) = (MathF.Min(a.Item1, b.Item1) / 5000f, MathF.Max(a.Item1, b.Item1) / 5000f);
