@@ -17,7 +17,7 @@ public static class Server
 {
     private static readonly TimeSpan Idle = TimeSpan.FromMinutes(30);
 
-    private sealed record Job(JsonNode Request, TaskCompletionSource<JsonObject> Done);
+    private sealed record Job(JsonNode Request, TaskCompletionSource Begun, TaskCompletionSource<JsonObject> Done);
 
     // home: where its build lies.
     public static int Run(string root, string home)
@@ -37,7 +37,13 @@ public static class Server
             var jobs = new BlockingCollection<Job>();
             _ = Task.Run(() => Listen(root, first, jobs));
             using var studio = new Studio(new Game(root));
-            Work(studio, jobs);
+            try { Work(studio, jobs); }
+            finally
+            {
+                // Who came too late is told by the pipe's end, before anything of his is begun: Front asks another one.
+                jobs.CompleteAdding();
+                while (jobs.TryTake(out var late)) late.Begun.SetCanceled();
+            }
             if (Game.FindRoot(root) != root) Log.Path = null;
             return 0;
         }
@@ -67,6 +73,7 @@ public static class Server
                 continue;
             }
             last = DateTime.UtcNow;
+            job.Begun.SetResult();
             var call = (string)job.Request["call"]!;
             if (call == "stop") { job.Done.SetResult(Front.Write(new Answer())); Thread.Sleep(50); return; }
             var answer = Calls.Run(studio, call, job.Request["args"]!.AsObject(), (string)job.Request["from"]!);
@@ -99,8 +106,14 @@ public static class Server
             using (var reader = new StreamReader(pipe, new UTF8Encoding(false), leaveOpen: true))
             {
                 if (await reader.ReadLineAsync() is not { } line) return;
-                var job = new Job(JsonNode.Parse(line)!, new(TaskCreationOptions.RunContinuationsAsynchronously));
-                jobs.Add(job);
+                var job = new Job(JsonNode.Parse(line)!, new(TaskCreationOptions.RunContinuationsAsynchronously), new(TaskCreationOptions.RunContinuationsAsynchronously));
+                try
+                {
+                    jobs.Add(job);
+                    await job.Begun.Task;
+                }
+                catch (Exception e) when (e is InvalidOperationException or OperationCanceledException) { return; }      // it is ending
+                await pipe.WriteAsync("begun\n"u8.ToArray());
                 await pipe.WriteAsync(Encoding.UTF8.GetBytes((await job.Done.Task).ToJsonString() + "\n"));
                 await pipe.FlushAsync();
             }

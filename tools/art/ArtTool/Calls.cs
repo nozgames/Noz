@@ -39,6 +39,7 @@ public static class Calls
             Log.Error($"{name}: {e}");
             return new Answer { Text = $"{name} failed: {e.Message} ({e.GetType().Name}; .noz/art/log.txt has the rest)", Failed = true, Code = CodeOf(name) };
         }
+        finally { studio.Settle(); }
     }
 
     // When it couldn't be done. A check's 1 says that it found a fault, as `mesh holes` has it.

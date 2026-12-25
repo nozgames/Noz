@@ -26,9 +26,7 @@ public sealed class AwayTests
                 Directory.CreateDirectory(home);
                 File.Copy(file, Path.Combine(home, Path.GetFileName(file)));
             }
-            var engine = new DirectoryInfo(AppContext.BaseDirectory);
-            while (!Directory.Exists(Path.Combine(engine.FullName, "assets", "graphics3d"))) engine = engine.Parent!;
-            game.Write("editor.cfg", $"[editor]\noutput_path = ./artifacts/assets\nsave_path = ./assets\n\n[source]\nassets\n{engine.FullName}/assets/engine\n{engine.FullName}/assets/graphics3d\n");
+            WithShaders(game);
 
             // A picture: the engine is up, and has compiled and read all it draws with.
             var told = Path.Combine(game.Root, "box.png");
@@ -57,6 +55,14 @@ public sealed class AwayTests
             }
             if (Directory.Exists(game.Root)) game.Dispose(); else game.Studio.Dispose();
         }
+    }
+
+    // The engine's, for the program itself: it finds none beside itself here.
+    public static void WithShaders(TestGame game)
+    {
+        var engine = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!Directory.Exists(Path.Combine(engine.FullName, "assets", "graphics3d"))) engine = engine.Parent!;
+        game.Write("editor.cfg", $"[editor]\noutput_path = ./artifacts/assets\nsave_path = ./assets\n\n[source]\nassets\n{engine.FullName}/assets/engine\n{engine.FullName}/assets/graphics3d\n");
     }
 
     private static Process[] Running(string folder) => [.. Process.GetProcessesByName("art").Where(p =>

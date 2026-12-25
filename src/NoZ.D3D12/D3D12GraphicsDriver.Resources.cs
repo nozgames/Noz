@@ -544,6 +544,9 @@ public unsafe partial class D3D12GraphicsDriver
         UploadBuffer(ref buffer, dstOffset, data, size, readState);
     }
 
+    // How many of GraphicsConfig.MaxMeshes are taken.
+    public int MeshCount => _nextMeshId - 1 - _freeMeshIdCount;
+
     private nuint AllocateMeshHandle()
     {
         if (_freeMeshIdCount > 0)

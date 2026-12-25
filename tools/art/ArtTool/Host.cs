@@ -22,6 +22,8 @@ public sealed class Host : IApplication, IDisposable
     private readonly Game _game;
     private readonly Dictionary<string, (Texture Texture, DateTime Time)> _textures = new(StringComparer.Ordinal);
     private readonly List<(IDisposable Resource, int Frames)> _retired = [];
+    private readonly HashSet<IDisposable> _held = [];
+    private readonly D3D12GraphicsDriver _driver = new();
     private Action? _draw;
     private Exception? _failed;
     public Shader Vfx { get; private set; } = null!;
@@ -45,7 +47,7 @@ public sealed class Host : IApplication, IDisposable
             AudioBackend = new NullAudioDriver(),
             AssetPath = game.Work,
             Vtable = this,
-            Graphics = new GraphicsConfig { Driver = new D3D12GraphicsDriver(), Vsync = false, MaxMeshes = 1024 },
+            Graphics = new GraphicsConfig { Driver = _driver, Vsync = false, MaxMeshes = 1024, MaxGlobalSnapshots = 4096 },
         });
     }
 
@@ -66,7 +68,19 @@ public sealed class Host : IApplication, IDisposable
     }
 
     // One frame with these draws in it; what they asked to read is there when this returns.
+    // Where the engine has no room left, what only waits to be freed goes first, and once more.
     public void Frame(Action draw)
+    {
+        try { Once(draw); }
+        catch (InvalidOperationException e) when (e.InnerException?.Message.Contains("budget exhausted", StringComparison.Ordinal) == true)
+        {
+            Log.Warning($"{e.Message} Freed what waited ({_retired.Count}), and drawn again.");
+            Free();
+            Once(draw);
+        }
+    }
+
+    private void Once(Action draw)
     {
         for (var i = _retired.Count - 1; i >= 0; i--)
         {
@@ -97,7 +111,35 @@ public sealed class Host : IApplication, IDisposable
     public void Idle() => Application.Platform.PollEvents();
 
     // A mesh or a target that a frame still under way may draw: freed a few frames on.
-    public void Retire(IDisposable resource) => _retired.Add((resource, 3));
+    public void Retire(IDisposable resource)
+    {
+        _held.Remove(resource);
+        _retired.Add((resource, 3));
+    }
+
+    // One that is some call's: retired at its end at the latest, also when it fails.
+    public T Hold<T>(T resource) where T : IDisposable
+    {
+        _held.Add(resource);
+        return resource;
+    }
+
+    public void Settle()
+    {
+        foreach (var resource in _held) _retired.Add((resource, 3));
+        _held.Clear();
+    }
+
+    // Between frames: all that waits, now. The driver itself keeps what the device still reads.
+    public void Free()
+    {
+        foreach (var (resource, _) in _retired) resource.Dispose();
+        _retired.Clear();
+        foreach (var (target, _, _) in _targets) target.Dispose();
+        _targets.Clear();
+    }
+
+    public int Meshes => _driver.MeshCount;
 
     // A picture to draw into, this frame's alone: to make a new one for each takes longer than to draw it.
     public RenderTexture Target(int width, int height, int samples, bool depth)
@@ -159,10 +201,8 @@ public sealed class Host : IApplication, IDisposable
     public void Dispose()
     {
         Places.Dispose();
-        foreach (var (resource, _) in _retired) resource.Dispose();
-        _retired.Clear();
-        foreach (var (target, _, _) in _targets) target.Dispose();
-        _targets.Clear();
+        Settle();
+        Free();
         Glow3D.Shutdown();
         Shapes3D.Shutdown();
         Application.Shutdown();

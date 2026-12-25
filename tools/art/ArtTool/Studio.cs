@@ -36,6 +36,9 @@ public sealed class Studio(Game game) : IDisposable
     // Between calls.
     public void Idle() => _host?.Idle();
 
+    // After each.
+    public void Settle() => _host?.Settle();
+
     // ---- meshes ----
 
     // `which` is a mesh's name or file, with or without @revision.

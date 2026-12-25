@@ -28,19 +28,7 @@ public sealed class Planes
         All = [.. planes.Select((p, i) => (p.Name, MeshPlanes.ColorOf(i) is var c ? new Vector4(c.R, c.G, c.B, 0.8f) : default))];
     }
 
-    // The surface's triangles by plane; -1 first, the others.
-    public IEnumerable<(int Plane, uint[] Indices)> Split(Surface surface)
-    {
-        var by = new SortedDictionary<int, List<uint>>();
-        for (var t = 0; t < surface.Indices.Length / 3; t++)
-        {
-            var face = surface.Faces![t];
-            var plane = (uint)face < (uint)Of.Length ? Of[face] : -1;
-            if (!by.TryGetValue(plane, out var list)) by[plane] = list = [];
-            list.AddRange(surface.Indices.AsSpan(t * 3, 3));
-        }
-        return by.Select(b => (b.Key, b.Value.ToArray()));
-    }
+    public int PartOf(int face) => (uint)face < (uint)Of.Length ? Of[face] : -1;
 
     // The names on the picture: each on the face nearest the middle of what is seen of its plane.
     public static void Name(Shot shot)

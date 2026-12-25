@@ -63,7 +63,7 @@ public static class Front
             "\n  guide    which call to use when: read it first\n  mcp      the same calls for an MCP client, over its standard input and output\n  stop     end the running program (it ends by itself when idle)";
     }
 
-    // ---- the pipe: a line of JSON there, a line back ----
+    // ---- the pipe: a line of JSON there, `begun` when it is taken up, a line of JSON back ----
 
     public static string PipeName(string root) =>
         "noz-art-" + Convert.ToHexString(SHA256.HashData(Utf8.GetBytes($"{Path.GetFullPath(root).ToUpperInvariant()}|{Away.Home.ToUpperInvariant()}|{typeof(Front).Module.ModuleVersionId}")))[..24];
@@ -83,19 +83,34 @@ public static class Front
     // Null: none runs and none was to be started.
     public static JsonNode? Ask(string root, JsonObject request, bool start)
     {
-        using var pipe = Connect(root, start);
-        if (pipe == null) return null;
         var bytes = Utf8.GetBytes(request.ToJsonString() + "\n");
-        pipe.Write(bytes);
-        pipe.Flush();
-        using var reader = new StreamReader(pipe, Utf8);
-        return reader.ReadLine() is { } line ? JsonNode.Parse(line) : throw new ArtException("the running program ended before it answered; .noz/art/log.txt says why");
+        for (var clock = Stopwatch.StartNew(); clock.Elapsed < TimeSpan.FromSeconds(60); Thread.Sleep(50))
+        {
+            using var pipe = Connect(root, start, out var started);
+            if (pipe == null) return null;
+            var begun = false;
+            try
+            {
+                pipe.Write(bytes);
+                pipe.Flush();
+                using var reader = new StreamReader(pipe, Utf8);
+                begun = reader.ReadLine() != null;
+                if (begun && reader.ReadLine() is { } line) return JsonNode.Parse(line);
+            }
+            catch (IOException) { }
+            if (begun) throw new ArtException("the running program ended before it answered; .noz/art/log.txt says why");
+            // It was ending (`stop`, or idle for long) and never took this up: the next one will.
+            if (!start) return null;
+            if (started != null && started.WaitForExit(500) && started.ExitCode != 0) throw new ArtException($"the program does not start: {LastError(root)}");
+        }
+        throw new ArtException("the running program does not answer");
     }
 
-    private static NamedPipeClientStream? Connect(string root, bool start)
+    // started: the program, where this started one.
+    private static NamedPipeClientStream? Connect(string root, bool start, out Process? started)
     {
         var name = PipeName(root);
-        Process? started = null;
+        started = null;
         for (var clock = Stopwatch.StartNew(); clock.Elapsed < TimeSpan.FromSeconds(60);)
         {
             // Not asked for by File.Exists: that opens the pipe, and is a caller that says nothing.

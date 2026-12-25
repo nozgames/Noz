@@ -250,7 +250,7 @@ public sealed class Effect : Shown, ISource
     {
         if (studio.Game.Source(name, MeshFile.Extension) is not { } path) return null;
         var surface = studio.Made(path, null).Pose()[0];
-        var mesh = Mesh.Create(name, surface.Vertices, surface.Indices, [], surface.Texture);
+        var mesh = studio.Host.Hold(Mesh.Create(name, surface.Vertices, surface.Indices, [], surface.Texture));
         _meshes.Add(mesh);
         return mesh;
     }

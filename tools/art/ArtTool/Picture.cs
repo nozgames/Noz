@@ -175,8 +175,7 @@ public sealed class Photographer(Host host, Game game)
         try { TakeAll(shots, level); }
         finally
         {
-            foreach (var mesh in _meshes.Values) host.Retire(mesh);
-            _meshes.Clear();
+            LetGo([]);
         }
     }
 
@@ -188,7 +187,11 @@ public sealed class Photographer(Host host, Game game)
             Places.Enter(place);
             try
             {
-                for (var i = 0; i < shots.Count; i++) host.Frame(() => reads[i] = Draw(shots[i], place));
+                for (var i = 0; i < shots.Count; i++)
+                {
+                    host.Frame(() => reads[i] = Draw(shots[i], place));
+                    LetGo(shots.Skip(i + 1));
+                }
             }
             finally { Places.Clear(); }
             Finish(shots, reads);
@@ -197,7 +200,8 @@ public sealed class Photographer(Host host, Game game)
         var light = game.Light(level);
         light.Enabled = true;
         // A frame has room for 64 passes, a glow takes nine of a picture's ten.
-        var many = shots.Any(s => s.Game != null) && light.Glow > 0f ? 6 : 8;
+        // Each plane in a colour of its own takes one of its places for a colour: a picture of them has a frame to itself.
+        var many = shots.Any(s => s.Surfaces.Any(f => f.Planes != null)) ? 1 : shots.Any(s => s.Game != null) && light.Glow > 0f ? 6 : 8;
         for (var from = 0; from < shots.Count; from += many)
         {
             var some = shots.Skip(from).Take(many).ToArray();
@@ -207,6 +211,18 @@ public sealed class Photographer(Host host, Game game)
                 for (var i = 0; i < some.Length; i++) reads[i] = Draw(some[i], light);
             });
             Finish(some, reads);
+            LetGo(shots.Skip(from + many));
+        }
+    }
+
+    // The meshes none of these need: a film has hundreds, each in a pose of its own.
+    private void LetGo(IEnumerable<Shot> next)
+    {
+        var needed = next.SelectMany(s => s.Surfaces).Select(s => s.Vertices).ToHashSet();
+        foreach (var (key, known) in _meshes.Where(m => !needed.Contains(m.Key.Vertices)).ToArray())
+        {
+            host.Retire(known.Mesh);
+            _meshes.Remove(key);
         }
     }
 
@@ -253,22 +269,11 @@ public sealed class Photographer(Host host, Game game)
         foreach (var surface in shot.Surfaces)
         {
             var texture = shot.Clay ? host.Clay : host.Palette(surface.Texture);
-            if (shot.Marked != null && surface.Faces != null)
-            {
-                var (marked, rest) = Split(surface, shot.Marked);
-                Submit(surface, rest, texture, stand);
-                Shapes3D.Flash = Mark;
-                Submit(surface, marked, texture, stand);
-                Shapes3D.Flash = default;
-            }
+            if (shot.Marked is { } marked && surface.Faces != null)
+                Submit(surface, texture, stand, marked, face => (uint)face < (uint)marked.Length && marked[face] ? 1 : 0, part => part > 0 ? Mark : default);
             else if (surface.Planes is { } planes && surface.Faces != null)
-                foreach (var (plane, indices) in planes.Split(surface))
-                {
-                    if (plane >= 0) Shapes3D.Flash = planes.All[plane].Tint;
-                    Submit(surface, indices, texture, stand);
-                    Shapes3D.Flash = default;
-                }
-            else Submit(surface, surface.Indices, texture, stand);
+                Submit(surface, texture, stand, planes, planes.PartOf, plane => plane >= 0 ? planes.All[plane].Tint : default);
+            else Submit(surface, texture, stand);
         }
     }
 
@@ -392,7 +397,7 @@ public sealed class Photographer(Host host, Game game)
             for (var i = 0; i < shot.Surfaces.Count; i++)
             {
                 if (i < shot.Painted) Shapes3D.Flash = Mark with { W = 1f };
-                Submit(shot.Surfaces[i], shot.Surfaces[i].Indices, host.Palette(shot.Surfaces[i].Texture), Matrix4x4.Identity);
+                Submit(shot.Surfaces[i], host.Palette(shot.Surfaces[i].Texture), Matrix4x4.Identity);
                 Shapes3D.Flash = default;
             }
             Shapes3D.End();
@@ -469,32 +474,48 @@ public sealed class Photographer(Host host, Game game)
         }
     }
 
-    private readonly Dictionary<MeshVertex3D[], Mesh> _meshes = [];
+    // The same surface in many pictures is one mesh, also where parts of it have a colour of their own: its triangles
+    // lie in it part by part. (A mesh for each part would be more than the engine has room for.)
+    private readonly Dictionary<(MeshVertex3D[] Vertices, uint[] Indices, object? By), (Mesh Mesh, (int Part, int First, int Count)[] Parts)> _meshes = [];
 
-    private void Submit(Surface surface, uint[] indices, Texture? texture, in Matrix4x4 stand)
+    // by: what sorts its faces into parts, as long as it is the same the mesh is.
+    private void Submit(Surface surface, Texture? texture, in Matrix4x4 stand, object? by = null, Func<int, int>? partOf = null, Func<int, Vector4>? colour = null)
     {
-        if (indices.Length == 0) return;
-        // The same surface in many pictures is one mesh.
-        var known = indices == surface.Indices;
-        if (!known || !_meshes.TryGetValue(surface.Vertices, out var mesh))
+        if (surface.Indices.Length == 0) return;
+        if (!_meshes.TryGetValue((surface.Vertices, surface.Indices, by), out var known))
         {
-            mesh = Mesh.Create("art", surface.Vertices, indices, [], surface.Texture);
-            if (known) _meshes[surface.Vertices] = mesh;
-            else host.Retire(mesh);
+            var (indices, parts) = partOf == null ? (surface.Indices, [(0, 0, surface.Indices.Length)]) : Sorted(surface, partOf);
+            known = _meshes[(surface.Vertices, surface.Indices, by)] = (Mesh.Create("art", surface.Vertices, indices, [], surface.Texture), parts);
         }
-        Shapes3D.Mesh(mesh, texture ?? Graphics.WhiteTexture, stand);
+        texture ??= Graphics.WhiteTexture;
+        if (colour == null || Shapes3D.CastOnly) { Shapes3D.Mesh(known.Mesh, texture, stand); return; }
+        try
+        {
+            foreach (var (part, first, count) in known.Parts)
+            {
+                Shapes3D.Flash = colour(part);
+                Shapes3D.Mesh(known.Mesh, texture, stand, default, first, count);
+            }
+        }
+        finally { Shapes3D.Flash = default; }
     }
 
-    private static (uint[] Marked, uint[] Others) Split(Surface surface, bool[] faces)
+    private static (uint[] Indices, (int Part, int First, int Count)[] Parts) Sorted(Surface surface, Func<int, int> partOf)
     {
-        List<uint> marked = [], rest = [];
+        var by = new SortedDictionary<int, List<uint>>();
         for (var t = 0; t < surface.Indices.Length / 3; t++)
         {
-            var face = surface.Faces![t];
-            var to = (uint)face < (uint)faces.Length && faces[face] ? marked : rest;
-            to.AddRange(surface.Indices.AsSpan(t * 3, 3));
+            var part = partOf(surface.Faces![t]);
+            if (!by.TryGetValue(part, out var list)) by[part] = list = [];
+            list.AddRange(surface.Indices.AsSpan(t * 3, 3));
         }
-        return ([.. marked], [.. rest]);
+        var (indices, parts) = (new List<uint>(surface.Indices.Length), new List<(int, int, int)>());
+        foreach (var (part, list) in by)
+        {
+            parts.Add((part, indices.Count, list.Count));
+            indices.AddRange(list);
+        }
+        return ([.. indices], [.. parts]);
     }
 
     private static Image<Rgba32> Halve(byte[] pixels, int width, int height)
