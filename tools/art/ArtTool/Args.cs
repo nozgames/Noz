@@ -52,7 +52,7 @@ public sealed class Args(JsonObject values, string from)
     public bool Has(string name) => values[name] != null;
     public JsonNode? Node(string name) => values[name];
 
-    public Args With(string name, string value)
+    public Args With(string name, JsonNode value)
     {
         var all = values.DeepClone().AsObject();
         all[name] = value;

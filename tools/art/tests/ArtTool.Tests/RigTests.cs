@@ -372,6 +372,23 @@ public sealed class RigTests : IClassFixture<TestGame>
     }
 
     // A body whose parent is in the game and not beside it.
+    [Fact]
+    public void Weights_come_from_a_body_outside_the_game_too()
+    {
+        var folder = Directory.CreateTempSubdirectory("art_out_").FullName;
+        try
+        {
+            var body = Path.Combine(folder, "body.mesh");
+            var text = Tubes(clips: "");
+            File.WriteAllText(body, "version 1\nparent \"tube.mesh\"\npalette paint\n" + text[text.IndexOf("vertices {", StringComparison.Ordinal)..]);
+            _game.Write("assets/lent.mesh", Tubes());
+            var edited = _game.Call("edit", "lent", "do=weights all to=Hips", $"do=weights all from={body.Replace('\\', '/')}", "picture=false");
+            Assert.False(edited.Failed, edited.Text);
+            Has("LeftUpLeg ", edited.Text);
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
     // On a hip with the hand beside it: new corners hang on the hip.
     [Fact]
     public void New_corners_do_not_hang_on_a_hand()

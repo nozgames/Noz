@@ -30,7 +30,7 @@ public static class ClipThrough
         Project.Forget();
         try
         {
-            var scene = ThroughScan.Scene.Load(model.File);
+            var scene = ThroughScan.Scene.Load(model.Settled);
             var clips = motions.Select((m, i) => new ScoreClip { Name = $"{i}", Play = ClipPlayback.Load(scene.Rig, FileOf(m.Take.Reference)) }).ToList();
             var found = motions.ToDictionary(m => m, _ => new List<ClipFault>());
             foreach (var patch in ThroughScan.Run(scene, clips, 1f, apart: true).Patches.Where(p => Much(p) >= 1f))

@@ -50,7 +50,7 @@ public static class Edit
         var which = args.Text("mesh")!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (args.List("also") is { Length: > 0 } also) return which.Length == 1 && !which[0].Contains('*') ? Carried(studio, which[0], also, args) : throw new ArtException("also= goes with one mesh, the one the steps are made on");
         if (which.Length == 1 && !which[0].Contains('*')) return One(studio, which[0], args);
-        var names = which.SelectMany(w => w.Contains('*') ? Fitting(studio, w) : [w]).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var names = which.SelectMany(w => w.Contains('*') ? Fitting(studio, w, args.From) : [w]).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         if (args.Has("out") && args.Has("close") && names.Length > 6) throw new ArtException("one picture shows six meshes at most");
 
         // All or none, what was taken back too; a failed call is every one's, so that `undo` takes no good one of any.
@@ -80,7 +80,7 @@ public static class Edit
     private static Answer Carried(Studio studio, string main, string[] also, Args args)
     {
         var path = studio.Split(main, args.From).Path;
-        var others = also.SelectMany(w => w.Contains('*') ? Fitting(studio, w) : [w]).Select(n => studio.Split(n, args.From).Path).Where(p => !MeshFile.SamePath(p, path)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var others = also.SelectMany(w => w.Contains('*') ? Fitting(studio, w, args.From) : [w]).Select(n => studio.Split(n, args.From).Path).Where(p => !MeshFile.SamePath(p, path)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         if (others.Length == 0) throw new ArtException("also= names no other mesh than the one itself");
         var (steps, undo) = (args.Lines("do"), args.Text("undo") ?? "");
         var (own, drafts) = (studio.Drafts.Of(path), others.Select(studio.Drafts.Of).ToArray());
@@ -134,8 +134,9 @@ public static class Edit
         return answer;
     }
 
-    private static string[] Fitting(Studio studio, string pattern)
+    private static string[] Fitting(Studio studio, string pattern, string from)
     {
+        if (studio.Game.Beside(pattern, from) is { Length: > 0 } beside) return beside;
         var like = "^" + System.Text.RegularExpressions.Regex.Escape(pattern).Replace("\\*", ".*") + "$";
         var found = studio.Game.Meshes().Select(f => Path.GetFileNameWithoutExtension(f)).Where(n => System.Text.RegularExpressions.Regex.IsMatch(n, like, System.Text.RegularExpressions.RegexOptions.IgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
         return found.Length > 0 ? found : throw new ArtException($"no mesh is called `{pattern}`");
@@ -211,7 +212,7 @@ public static class Edit
 
     private static MeshConvert.AutoRig.Rigged Reference(Studio studio, string name, string from)
     {
-        try { return MeshConvert.AutoRig.Rigged.Load(studio.Game.Mesh(name, from)); }
+        try { return MeshConvert.AutoRig.Rigged.Load(studio.Model(name, from) is { Found.Length: > 0 } outside ? outside.Settled : studio.Game.Mesh(name, from)); }
         catch (Exception e) when (e is InvalidDataException or ArgumentException or IOException) { throw new ArtException(e.Message); }
     }
 
@@ -227,7 +228,7 @@ public static class Edit
         if (after.Whole.Drawn == 0) text.Append("! it has no face left\n");
         var broken = after.Whole.Drawn > 0 ? Check.New(before, old, after, Faults.Find(after, [], Cameras.For(after, cameras))).Where(f => f.Fault).ToArray() : [];
         for (var i = 0; i < Math.Min(broken.Length, 4); i++) text.Append($"newly broken: {Check.Describe(after, broken[i])}\n");
-        if (broken.Length > 4) text.Append($"and {broken.Length - 4} more: check {after.Name}\n");
+        if (broken.Length > 4) text.Append($"and {broken.Length - 4} more: check {studio.Game.Again(after.File, after.Name)}\n");
 
         if (thinned is { } place && after.Rigged && before.Rigged && after.Clips.Any()) text.Append(Rig.Newly(studio, before, after, place.Before, args));
 
@@ -237,7 +238,7 @@ public static class Edit
         if (!wanted || difference.Shape || args.Has("view") || args.Has("close")) posed = null;
 
         if (args.Flag("save")) text.Append(SaveOne(studio, draft));
-        else text.Append(draft.Unsaved != null ? $"a draft, not in its file yet: save {after.Name}" : "as its file has it");
+        else text.Append(draft.Unsaved != null ? $"a draft, not in its file yet: save {studio.Game.Again(after.File, after.Name)}" : "as its file has it");
         var answer = new Answer { Text = text.ToString().TrimEnd() };
         if (shown != null)
         {

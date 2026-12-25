@@ -96,7 +96,7 @@ public static class ClipCall
             }
             var drafts = all.Where(d => d.Unsaved != null).ToArray();
             if (args.Flag("save")) foreach (var draft in drafts) text.Append(Save(studio, draft));
-            else if (drafts.Length > 0) text.Append($"{drafts.Length} drafts, not in their files yet: save {model.Name}; to see some: look {model.Name} clip={string.Join(',', names.Take(3))}\n");
+            else if (drafts.Length > 0) text.Append($"{drafts.Length} drafts, not in their files yet: save {studio.Game.Again(model.File, model.Name)}; to see some: look {studio.Game.Again(model.File, model.Name)} clip={string.Join(',', names.Take(3))}\n");
         }
         if (others.Length > 0) text.Append(Plays.Left(model, others));
         foreach (var (name, why) in left) text.Append($"{owner.Name}:{name} {why}: left as it is\n");
@@ -112,7 +112,7 @@ public static class ClipCall
         var measure = ClipCycles.Measure(bones, new GameClip(bones, take.Reference.Path), frames);
         var says = take.File.Loop switch
         {
-            true => measure.Seam > 0.02 * measure.Height ? FormattableString.Invariant($"loops, though its end is {measure.SeamCm:0.#} cm off its start: check {model.Name}:{name}") : "loops",
+            true => measure.Seam > 0.02 * measure.Height ? FormattableString.Invariant($"loops, though its end is {measure.SeamCm:0.#} cm off its start: check {studio.Game.Again(model.File, model.Name)}:{name}") : "loops",
             false => "plays once",
             _ => measure.Cyclic ? $"does not say it, but goes round as it moves: clip {model.Name}:{name} do=\"loop on\"" : "plays once",
         };
@@ -205,7 +205,7 @@ public static class ClipCall
         {
             var (fresh, _) = ClipFaults.Since(studio.Game, motion, before, back, mirrored);
             foreach (var fault in fresh.Take(3)) text.Append($"  newly broken: {fault.What}, {ClipFaults.When(motion, fault)}\n");
-            if (fresh.Count > 3) text.Append($"  and {fresh.Count - 3} more: check {model.Name}:{name}\n");
+            if (fresh.Count > 3) text.Append($"  and {fresh.Count - 3} more: check {studio.Game.Again(model.File, model.Name)}:{name}\n");
         }
         return text;
     }
@@ -351,10 +351,10 @@ public static class ClipCall
             if (fresh.Count > 5) text.Append($"and {fresh.Count - 5} more\n");
             if (kept.Count > 0) text.Append($"was so before: {called}{string.Join("; ", kept.Take(4).Select(f => $"{f.What}, {ClipFaults.When(motion, f)}"))}{(kept.Count > 4 ? $" and {kept.Count - 4} more" : "")}\n");
             if (fresh.Count + kept.Count == 0) text.Append($"{called}nothing broken\n");
-            text.Append($"not known{(several ? $" of {name}" : "")}: {(ClipFaults.ArmsAreTheGames(studio.Game, motion) ? "whether an arm is wrung, whose turn the game shares between its joints; " : "")}{(ClipFaults.FeetAreTheGames(studio.Game, motion) ? "whether the feet slide or sink, which the game puts on the ground itself; " : motion.Feet.Length == 0 ? "whether the feet slide: it has none that are called so; " : "")}whether a limb goes through another (check {model.Name}:{name})\n");
+            text.Append($"not known{(several ? $" of {name}" : "")}: {(ClipFaults.ArmsAreTheGames(studio.Game, motion) ? "whether an arm is wrung, whose turn the game shares between its joints; " : "")}{(ClipFaults.FeetAreTheGames(studio.Game, motion) ? "whether the feet slide or sink, which the game puts on the ground itself; " : motion.Feet.Length == 0 ? "whether the feet slide: it has none that are called so; " : "")}whether a limb goes through another (check {studio.Game.Again(model.File, model.Name)}:{name})\n");
         }
         if (args.Flag("save")) foreach (var (_, draft, _, _, _) in after) text.Append(Save(studio, draft));
-        else if (after.Where(a => a.Draft.Unsaved != null).Select(a => $"{model.Name}:{a.Name}").ToArray() is { Length: > 0 } drafts) text.Append($"a draft, not in its file yet: save {string.Join(' ', drafts)}");
+        else if (after.Where(a => a.Draft.Unsaved != null).Select(a => $"{studio.Game.Again(model.File, model.Name)}:{a.Name}").ToArray() is { Length: > 0 } drafts) text.Append($"a draft, not in its file yet: save {string.Join(' ', drafts)}");
         else text.Append("as its file has it");
         var answer = new Answer { Text = text.ToString().TrimEnd() };
         if (args.Has("picture") && !args.Flag("picture")) return answer;
@@ -371,7 +371,7 @@ public static class ClipCall
         };
         studio.Sheet(answer, stage.Rows(), $"{model.Name}_{after[0].Name}_clip", args,
             width => Timeline.Draw([.. had ? new[] { ("before", before.Course, Look.Times(picks)) } : [], .. shown.Select(s => (several ? s.Name : "after", s.Motion.Course, Look.Times(s.Picks)))], width, words));
-        if (after.Length > shown.Length) answer.Text += $"\nnot in the picture: {string.Join(", ", after.Skip(shown.Length).Select(a => a.Name))} (look {model.Name} clip=...)";
+        if (after.Length > shown.Length) answer.Text += $"\nnot in the picture: {string.Join(", ", after.Skip(shown.Length).Select(a => a.Name))} (look {studio.Game.Again(model.File, model.Name)} clip=...)";
         return answer;
     }
 }

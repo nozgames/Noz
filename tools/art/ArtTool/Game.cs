@@ -157,7 +157,7 @@ public sealed class Game
     }
 
     // In a folder of its sources, or a version of such a file that the tool has laid down (Past).
-    private bool IsOwn(string file) => Sources.Append(Work).Any(s => !Path.GetRelativePath(s, Path.GetFullPath(file)).StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(Path.GetRelativePath(s, Path.GetFullPath(file))));
+    public bool IsOwn(string file) => Sources.Append(Work).Any(s => !Path.GetRelativePath(s, Path.GetFullPath(file)).StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(Path.GetRelativePath(s, Path.GetFullPath(file))));
 
     // A file of the game at the end of whose path this one is, else the one of its name.
     private string? Alike(string path)
@@ -168,9 +168,23 @@ public sealed class Game
         return files.FirstOrDefault(f => f.Replace('\\', '/').EndsWith("/" + path, StringComparison.OrdinalIgnoreCase)) ?? files.FirstOrDefault(f => Path.GetFileName(f).Equals(Path.GetFileName(path), StringComparison.OrdinalIgnoreCase));
     }
 
-    // The meshes whose names fit a pattern with `*`; effects where it ends in .vfx3d or no mesh fits.
-    public string[] Named(string pattern)
+    // The files a pattern with a folder of its own fits, `D:/try/okapi_*`; none when it is a name's.
+    public string[] Beside(string pattern, string? from)
     {
+        pattern = pattern.Replace('\\', '/');
+        if (pattern.LastIndexOf('/') is not (>= 0 and var at) || pattern[..at].Contains('*')) return [];
+        var (folder, name) = (pattern[..(at + 1)], pattern[(at + 1)..]);
+        if (name.EndsWith(MeshFile.Extension, StringComparison.OrdinalIgnoreCase)) name = name[..^MeshFile.Extension.Length];
+        foreach (var root in new[] { from, Root })
+            if (root != null && Path.GetFullPath(Path.Combine(root, folder)) is var there && Directory.Exists(there))
+                return [.. Directory.EnumerateFiles(there, "*" + MeshFile.Extension).Where(f => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(name, Path.GetFileNameWithoutExtension(f))).Order(StringComparer.OrdinalIgnoreCase)];
+        return [];
+    }
+
+    // The meshes whose names fit a pattern with `*`; effects where it ends in .vfx3d or no mesh fits.
+    public string[] Named(string pattern, string? from = null)
+    {
+        if (Beside(pattern, from) is { Length: > 0 } beside) return beside;
         string[] Fit(string extension, string name) => [.. Files(extension).Select(f => Path.GetFileNameWithoutExtension(f)).Where(f => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(name, f)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
         var effects = pattern.EndsWith(Vfx3DDocument.Extension, StringComparison.OrdinalIgnoreCase);
         if (!effects && Fit(MeshFile.Extension, pattern) is { Length: > 0 } names) return names;
@@ -178,6 +192,9 @@ public sealed class Game
         names = [.. Fit(Vfx3DDocument.Extension, effects ? pattern[..^Vfx3DDocument.Extension.Length] : pattern).Select(n => n + Vfx3DDocument.Extension)];
         return names.Length > 0 ? names : throw new ArtException($"no {(effects ? "" : "mesh and no ")}effect is called `{pattern}`");
     }
+
+    // What finds a mesh again in the next call: its name, or its file when it lies outside of the game's folders.
+    public string Again(string path, string name) => Source(name, MeshFile.Extension) is { } own && MeshFile.SamePath(own, path) ? name : Short(path) is var file && file.Contains(' ') ? $"\"{file}\"" : file;
 
     public string Short(string path)
     {

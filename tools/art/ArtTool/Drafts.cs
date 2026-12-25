@@ -241,6 +241,7 @@ public sealed class Drafts(Game game)
     public string[] NotImported => File.Exists(ToImport) ? File.ReadAllLines(ToImport) : [];
     public void Saved(string path)
     {
+        if (!game.IsOwn(path)) return;               // no import takes it
         Directory.CreateDirectory(game.Work);        // `new` may be a game's very first call
         File.WriteAllLines(ToImport, NotImported.Append(Path.GetFullPath(path)).Distinct(StringComparer.OrdinalIgnoreCase));
     }

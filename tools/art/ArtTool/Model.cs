@@ -110,6 +110,22 @@ public sealed class Model
     public MeshFile Body => Assembled ? Whole.Mesh : Source;
     public Vector3[] BodyPoints() => Stage.PointsOf(Pose(props: Assembled));
 
+    // Its file for who reads it by himself (MeshConvert): of one outside the game's folders a copy that names the parent, clips
+    // and props found in the game.
+    public string Settled
+    {
+        get
+        {
+            if (_settled == null) return File;
+            var path = Path.Combine(_game.Work, "settled", Path.GetFileName(File));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            if (!System.IO.File.Exists(path) || System.IO.File.ReadAllText(path) != _settled) System.IO.File.WriteAllText(path, _settled);
+            return path;
+        }
+    }
+
+    private readonly string? _settled;
+
     // text: the mesh as it is meant to be, null: as the file is.
     // at: where a clip's file is as it was at the same revision; null: as they are.
     // parent: whose bones it stands on in place of its own parent's.
@@ -121,6 +137,7 @@ public sealed class Model
         Name = Path.GetFileNameWithoutExtension(file);
         var mesh = text == null ? MeshFile.Load(file) : MeshFile.Parse(text, file);
         Found = game.Settle(mesh, parent, _absent);
+        if (Found.Length > 0) _settled = mesh.Write();
         Source = MeshFile.Resolve(mesh, drafts == null ? null : path => drafts(path) is { } its ? MeshFile.Parse(its, path) : null);
         Whole = new MeshWhole(Source);
         Diagnostics.AddRange(Source.Diagnostics);

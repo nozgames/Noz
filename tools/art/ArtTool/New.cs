@@ -7,6 +7,7 @@
 //
 
 using System.Text;
+using System.Text.Json.Nodes;
 using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
@@ -111,9 +112,11 @@ public static class New
             folder = Path.GetFullPath(Path.Combine(game.Root, where));
             if (!Directory.Exists(folder)) throw new ArtException($"there is no folder {where}");
         }
-        foreach (var name in names)
+        // `from` may lie outside of the game's folders, where no name finds the new one: from here on by its file.
+        string[] paths = [.. names.Select(n => Path.Combine(folder, n + MeshFile.Extension))];
+        foreach (var there in paths.Where(File.Exists)) throw new ArtException($"there is a {Path.GetFileNameWithoutExtension(there)} already: {game.Short(there)}. `edit` changes it");
+        foreach (var path in paths)
         {
-            var path = Path.Combine(folder, name + MeshFile.Extension);
             // What it names relative to its folder (its parent, clips, props) goes with it only there.
             if (mesh != null && !MeshFile.SamePath(folder, Path.GetDirectoryName(mesh.File)!)) throw new ArtException($"in= is for an empty one: {Path.GetFileName(mesh.File)} names its parent and clips from its own folder");
             File.WriteAllText(path, made);
@@ -121,7 +124,7 @@ public static class New
             if (meta.Length > 0) File.WriteAllText(path + ".meta", string.Join('\n', meta.ReplaceLineEndings("\n").Split('\n').Where(l => !l.StartsWith("position", StringComparison.Ordinal))));
             studio.Drafts.Saved(path);
         }
-        text.Insert(0, $"{string.Join(", ", names.Select(n => game.Short(Path.Combine(folder, n + MeshFile.Extension))))}: new\n");
+        text.Insert(0, $"{string.Join(", ", paths.Select(game.Short))}: new\n");
         if (mesh is null or { FaceCount: 0 }) return new Answer { Text = text.Append("`edit` makes its form: tube, corners and planes").ToString() };
 
         var rims = Rim.Of(mesh).Where(r => r.Closed && r.Vertices.Length > 2 && !(r.Vertices.Select(v => mesh.Vertices[v]).ToArray() is var its && before.Exists(b => b.IsSupersetOf(its)))).OrderByDescending(r => r.Vertices.Length).ToArray();
@@ -137,7 +140,7 @@ public static class New
             if (rims.Length > 8) text.Append($"- and {rims.Length - 8} more\n");
         }
         if (args.Has("picture") && !args.Flag("picture")) return new Answer { Text = text.ToString().TrimEnd() };
-        var seen = Look.Run(studio, args.Only("size", "light", "out").With("mesh", names[0]));
+        var seen = Look.Run(studio, args.Only("size", "light", "out").With("mesh", new JsonArray(paths[0])));
         seen.Text = text + seen.Text;
         return seen;
     }

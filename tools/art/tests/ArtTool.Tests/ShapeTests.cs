@@ -51,6 +51,33 @@ public sealed class ShapeTests(TestGame game) : IClassFixture<TestGame>
         Assert.Equal((2, 1, 0.5f), (body.Bones.Count, body.Clips.Count, body.IslandNormals));
     }
 
+    // Beside a mesh outside of the game's folders: the usual answer, and each name it gives finds the mesh.
+    [Fact]
+    public void One_beside_a_file_outside_the_game_is_told_as_any_other()
+    {
+        var folder = Directory.CreateTempSubdirectory("art_out_").FullName;
+        try
+        {
+            var from = Path.Combine(folder, "crate.mesh");
+            File.WriteAllText(from, TestGame.Box());
+            var answer = game.Call("new", "crate_red", $"from={from}", "only=red", "picture=0");
+            Assert.False(answer.Failed, answer.Text);
+            Assert.Contains("left out 5 faces of 6", answer.Text);
+            Assert.Contains("open edges now", answer.Text);
+            var made = Path.Combine(folder, "crate_red.mesh").Replace('\\', '/');
+            Assert.Contains($"{made}: new", answer.Text);
+            // What is there is never written over.
+            answer = game.Call("new", "crate_red", $"from={from}", "picture=0");
+            Assert.True(answer.Failed);
+            Assert.Contains("there is a crate_red already", answer.Text);
+            Assert.Contains($"save {made}", game.Call("edit", made, "do=colour all tone=+0.1", "picture=0").Text);
+            Assert.Contains("saved to", game.Call("save", made).Text);
+            Assert.Contains("crate:", game.Call("edit", $"{folder}/crate*", "do=colour all tone=+0.1", "picture=0").Text);
+            if (TestGame.HasGpu) Assert.Single(game.Call("new", "crate_top", $"from={from}", "only=red").Pictures);
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
     private Answer Edit(string mesh, params string[] steps) => game.Call("edit", [mesh, "picture=0", .. steps.Select(s => "do=" + s)]);
     private (MeshFile Mesh, string Said) Done(string mesh, params string[] steps)
     {

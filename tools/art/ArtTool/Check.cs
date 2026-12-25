@@ -39,7 +39,7 @@ public static class Check
     public static Answer Run(Studio studio, Args args)
     {
         if (args.List("mesh") is var named && named.Any(n => ClipFaults.Parse(n) != null)) return ClipFaults.Run(studio, named, args);
-        var asked = args.List("mesh").SelectMany(n => n.Contains('*') && !Filmed.Means(n) ? studio.Game.Named(n) : [n]).Distinct().ToArray();
+        var asked = args.List("mesh").SelectMany(n => n.Contains('*') && !Filmed.Means(n) ? studio.Game.Named(n, args.From) : [n]).Distinct().ToArray();
         var effects = asked.Where(n => studio.Game.IsEffect(n, args.From)).ToArray();
         if (effects.Length == asked.Length && asked.Length > 0) return EffectCheck.Run(studio, effects, args);
         if (effects.Length > 0) throw new ArtException($"effects and meshes are checked in calls of their own; effects: {Look.Few(effects)}");
@@ -110,7 +110,7 @@ public static class Check
             text.Append(changed).Append(uneven.Describe(several ? ToldOfMany : Told, all));
             if (unlike.Count > 0) text.Append($"unlike {Look.Few(near, 6)}: {string.Join("; ", unlike)}\n");
             else if (near.Length == 0 && !several && !args.Has("since")) text.Append("not known: whether it is like the approved ones, none are named for its kind (beside=, or art.cfg [approved])\n");
-            if (idle > 0) text.Append($"{idle} of its triangles could be quads, which are easier to change by hand and look the same: edit {model.Name} do=\"quads all\"\n");
+            if (idle > 0) text.Append($"{idle} of its triangles could be quads, which are easier to change by hand and look the same: edit {studio.Game.Again(model.File, model.Name)} do=\"quads all\"\n");
             if (aside > 0 && !several) text.Append($"no fault by itself: {string.Join("; ", found.Where(f => !f.Fault).GroupBy(f => f.Note.Length > 0 ? $"{f.What}, {f.Note}" : f.What).Select(g => (g.Count() > 1 ? $"{g.Count()} x " : "") + g.Key))} (all=true)\n");
         }
         if (good.Count > 0) text.Append($"nothing broken{(still ? " (at rest: poses=8 looks at them in their clips too)" : "")}: {Look.Few([.. good], 60)}\n");

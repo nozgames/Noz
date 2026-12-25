@@ -28,7 +28,7 @@ public static class Swap
         var files = new List<string>();
         foreach (var pattern in patterns)
         {
-            var its = pattern.Contains('*') ? studio.Game.ByName(MeshFile.Extension).Where(m => FileSystemName.MatchesSimpleExpression(pattern, m.Key)).Select(m => m.Value).Where(f => !Path.GetFullPath(f).Equals(Path.GetFullPath(model.File), StringComparison.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase).ToArray() : [studio.Game.Mesh(pattern, args.From)];
+            var its = pattern.Contains('*') && studio.Game.Beside(pattern, args.From) is { Length: > 0 } beside ? beside : pattern.Contains('*') ? studio.Game.ByName(MeshFile.Extension).Where(m => FileSystemName.MatchesSimpleExpression(pattern, m.Key)).Select(m => m.Value).Where(f => !Path.GetFullPath(f).Equals(Path.GetFullPath(model.File), StringComparison.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase).ToArray() : [studio.Game.Mesh(pattern, args.From)];
             if (its.Length == 0) throw new ArtException($"each: no mesh is named `{pattern}`; say which, `each={name}:a,b`");
             files.AddRange(its);
         }
