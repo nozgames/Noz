@@ -129,6 +129,11 @@ arms = game                 the game shares an arm's turn about its length betwe
                             not known of a clip alone, in a take it is judged
 feet = game                 the game puts the feet on the ground itself: of a clip alone they are not known, in a take they are judged
 
+[skeleton horse*]           a skeleton that is no person's, once for all meshes that have it (by name, or the parent they stand on; the last that fits)
+poses = assets/horse_poses.anim         its test poses: a clip whose markers name them, a pose every 3 frames; `poses horse draft=<file>` writes the first
+feet = hoof.L, hoof.R       what it stands on, `hips` what carries it, `head`: left out they are guessed, and it is said so
+limits = cannon.L -10..60, tail_0 25    how far a joint goes from rest, degrees: a hinge from..to, or a ball. Else its ragdoll's joints; else not known
+
 [ready]                     what has to be ready before the game's tests pass (`ready kept=true`, by files alone; it ends with 1 when one is
 meshes = zebra, lion*       not): without a line, nothing
 clips = zebra:*
@@ -248,6 +253,7 @@ none of this is named in the answer.
 - `Rig.cs` the call `rig`: where a rig breaks in motion, beside the approved ones. `Strain.cs` what a pose does to each triangle, against rest
   and against those round it; `LimbRows.cs` the row of edges `ring:` means; `Rings.cs` how thin a limb gets at its joints, for `rig` and `check`; `Breaks.cs` which poses are looked at; `Streaks.cs` whether one sees what is drawn out there; `Blame.cs` why, from the weights;
   `Weights.cs` weights as colours, and an edit of them before and after in a pose.
+- `Skeleton.cs` what is known of a skeleton: feet, hips, head, how far its joints go; `TestPoses.cs` the poses it is bent into besides its clips; `Poses.cs` the call `poses`.
 - `Ready.cs` the call `ready`: runs what there is to ask of a mesh (`MeshReady.cs`) or a clip (`ClipReady.cs`), a `ReadyPart` each: a name, the files its answer
   depends on, and its rows. A new check is an entry there. `ReadyRecord.cs` what is kept beside the mesh, the marks of the files, and who made it as git
   knows it; `ReadyGame.cs` the game's own rows, and the check by the kept files alone.

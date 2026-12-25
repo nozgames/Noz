@@ -70,7 +70,12 @@ editor at any time: nothing of theirs is lost.
 - does its rig hold in motion: `rig zebra`: first what is wrong in the weights whatever the pose (corners that hang on a bone of the other side), then,
   every clip measured and the worst poses looked at: pinched joints, and skin that is stretched, squashed or wrung so that one sees it: streaks, or folds
   where another colour begins (cloth of one colour that stretches smoothly shows nothing: `all=true` tells it), a joint that isn't opposite its twin, the largest first, with the step to try; what the approved ones do as
-  well is no fault of the rig: it is named all the same, in full with `all=true`, for then it is the clip's, and `check zebra:run` judges that. Only your own doing `since=HEAD`, only one clip `clip=run`, one bone's weights in colours `view=weights bone=LeftArm`
+  well is no fault of the rig: it is named all the same, in full with `all=true`, for then it is the clip's, and `check zebra:run` judges that. Only your own doing `since=HEAD`, only one clip `clip=run`, one bone's weights in colours `view=weights bone=LeftArm`.
+  Beside its clips it is bent into test poses, elbows and knees to the end, arms up and across, trunk and head turned: what only they show is said to be so,
+  with how far the clips go that way. So one without clips is judged too
+- what is the same for every game: the rules, the poses of a person's skeleton and the list of `ready`. What a game gives: its clips, `[plays]`, `[needs]`, `[mass]`,
+  `[motion]`, `[moments]`, rows of its own, and for a skeleton that is no person's its test poses, feet and limits, once (`poses horse` says what is missing and
+  drafts them, art.cfg `[skeleton horse*]`). What is kept a mesh: the reasons and looks in its `.ready`
 - a state of it, as the game shows it: `check cart without=deck with=worn:torn_deck`, the same in `look`: a joint or prop hidden, another
   mesh's in its stead. Look at every state a player sees: what a plate covers is open only without it.
   `since=whole` tells only what that state adds to the whole mesh's faults

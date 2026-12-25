@@ -2,12 +2,14 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 //  Where a rig breaks: a mesh in the frames its own clips play, what is wrong there (Skin) and how much of it
-//  one sees. Test poses nobody plays are none of it.
+//  one sees.
 //
 //  Every clip is measured roughly at every third frame; then a few dozen poses, the worst of each joint, the
 //  furthest its limbs go and those least alike, are measured whole and looked at from round about, or from
 //  where the game's cameras are. What the body hides is no fault. Faces that lie together are one place, a
 //  place is told in the pose that shows most of it.
+//
+//  Its skeleton's test poses (TestPoses) are measured beside the clips and kept apart: a place that breaks in both is the clip's.
 //
 
 using System.Numerics;
@@ -31,6 +33,7 @@ public sealed class Break
     public Vector3 At, Rest, From;                      // its middle in the pose and at rest, and where it is seen best from
     public List<string> Clips = [];                     // that show it at least half as large
     public float Lines, Folds;                          // new ones across it, as one sees them (Streaks)
+    public bool Test;                                   // in a test pose, which nobody plays
     public bool Seen => Lines >= Streaks.Most || Folds >= Streaks.MostFolds;
 
     public float Pixels => MathF.Sqrt(Share) * 1080f;
@@ -53,14 +56,19 @@ public sealed class Breaks
     public int Clips, Frames, Looked;
     public Blame Blame => _blame ??= new Blame(Model.Name, Model.Source);
     private Blame? _blame;
-    public Played First => new(_takes.Keys.First(), 0f);
+    public Played First => new((_takes.Keys.FirstOrDefault(c => !IsTest(c)) ?? _takes.Keys.First()), 0f);
+    public bool Tested => _test != null;                // its skeleton's test poses were looked at as well
 
     private readonly Rings _rings;
     private readonly Streaks _streaks;
     private readonly Dictionary<string, Take> _takes = new(StringComparer.OrdinalIgnoreCase);
 
-    // only: these of its clips; none: all it plays. poses: these as well. take: where a clip comes from, if not from it.
-    public Breaks(Model model, string[] only, IReadOnlyList<MeshBacks.Sight> sights, IEnumerable<Played>? poses = null, Func<string, Take>? take = null)
+    private readonly Take? _test;
+    private bool IsTest(string clip) => _test != null && clip == TestPoses.Called;
+
+    // only: these of its clips; none: all it plays. poses: these as well. take: where a clip comes from, if not from it. test: its
+    // skeleton's test poses, to be looked at besides.
+    public Breaks(Model model, string[] only, IReadOnlyList<MeshBacks.Sight> sights, IEnumerable<Played>? poses = null, Func<string, Take>? take = null, Take? test = null)
     {
         Model = model;
         (Skin, _rings) = (new Skin(model.Skeleton), Rings.Of(model));
@@ -69,7 +77,13 @@ public sealed class Breaks
             try { _takes[clip] = take?.Invoke(clip) ?? model.Take(clip); }
             catch (ArtException e) { Failed.Add(e.Message); }
         Clips = _takes.Count;
-        var asked = Worst();
+        Frames = _takes.Values.Sum(t => t.Clip.FrameCount);
+        var asked = Worst([.. _takes], 3);
+        if (test != null && _takes.TryAdd(TestPoses.Called, test))
+        {
+            _test = test;
+            asked.AddRange(Worst([new(TestPoses.Called, test)], 1));
+        }
         if (poses != null) asked = [.. asked.Union(poses.Where(p => _takes.ContainsKey(p.Clip)))];
         Looked = asked.Count;
         See(asked, sights);
@@ -93,11 +107,10 @@ public sealed class Breaks
 
     // ---- which poses ----
 
-    private List<Played> Worst()
+    // The worst few of each joint. Of test poses the poses alone, not the way from one to the next.
+    private List<Played> Worst(KeyValuePair<string, Take>[] takes, int few)
     {
-        var takes = _takes.ToArray();
         var count = Skin.Names.Length;
-        Frames = takes.Sum(t => t.Value.Clip.FrameCount);
         var each = new (float Sum, float Frame)[takes.Length][];
         var joints = new Vector3[takes.Length][][];
         var thinnest = new Dictionary<int, (Rings.Thin Thin, float Frame)>[takes.Length];
@@ -121,7 +134,7 @@ public sealed class Breaks
             }
             // Every frame of it: a joint is wrung for a moment.
             var thin = thinnest[c] = [];
-            for (var f = 0; f < take.Clip.FrameCount; f++)
+            for (var f = 0; f < take.Clip.FrameCount; f += takes[c].Key == TestPoses.Called ? TestPoses.Step : 1)
             {
                 take.Sample(f / take.Clip.SampleRate, pose, offsets);
                 take.Mesh.ComputeSkin(pose, world, skin);
@@ -133,9 +146,10 @@ public sealed class Breaks
 
         var asked = new List<Played>();
         for (var j = 0; j < count; j++)
-            foreach (var c in Enumerable.Range(0, takes.Length).Where(c => each[c][j].Sum > 0f).OrderByDescending(c => each[c][j].Sum).Take(3)) asked.Add(new Played(takes[c].Key, MathF.Round(each[c][j].Frame, 2)));
+            foreach (var c in Enumerable.Range(0, takes.Length).Where(c => each[c][j].Sum > 0f).OrderByDescending(c => each[c][j].Sum).Take(few)) asked.Add(new Played(takes[c].Key, MathF.Round(each[c][j].Frame, 2)));
         foreach (var its in thinnest.SelectMany((t, c) => t.Values.Select(v => (v.Thin, At: new Played(takes[c].Key, MathF.Round(v.Frame, 2))))).GroupBy(t => t.Thin.Joint))
-            asked.AddRange(its.OrderByDescending(t => t.Thin.Gone).Take(3).Select(t => t.At));
+            asked.AddRange(its.OrderByDescending(t => t.Thin.Gone).Take(few).Select(t => t.At));
+        if (takes.Any(t => IsTest(t.Key))) return asked.Count > 0 ? [.. asked.Distinct()] : [new Played(TestPoses.Called, TestPoses.Step)];
         Limbs(joints, Of);
         asked.AddRange(Furthest.Select(p => p.At));
         asked.AddRange(Unlike(joints, Of));
@@ -243,7 +257,7 @@ public sealed class Breaks
                     Vector3 Middle(Vector3[] of) => place.Aggregate(Vector3.Zero, (sum, t) => sum + of[Skin.Corners[t * 3]] + of[Skin.Corners[t * 3 + 1]] + of[Skin.Corners[t * 3 + 2]]) / (3f * place.Count);
                     var found = new Break
                     {
-                        What = what, Joint = j, Place = Skin.Names[j], In = pose, Much = much(worst), Area = area, Share = share, From = from[best].From, At = Middle(at), Rest = Middle(Skin.Rest), Clips = [pose.Clip], Why = thin.Ring != null ? _rings.Turned(thin.Joint, skin) : "",
+                        What = what, Joint = j, Place = Skin.Names[j], In = pose, Test = IsTest(pose.Clip), Much = much(worst), Area = area, Share = share, From = from[best].From, At = Middle(at), Rest = Middle(Skin.Rest), Clips = [pose.Clip], Why = thin.Ring != null ? _rings.Turned(thin.Joint, skin) : "",
                         Faces = [.. place.Select(t => surfaces[0].Faces![t]).Where(f => f >= 0).Distinct()],
                     };
                     if (found.Faces.Length == 0) continue;
@@ -264,7 +278,7 @@ public sealed class Breaks
         });
 
         // The same place in other poses, and what is more than half of a larger one's faces, is one: told where one sees it, if anywhere.
-        foreach (var kind in all.OrderByDescending(b => b.Seen).ThenByDescending(b => b.Area).GroupBy(b => b.What))
+        foreach (var kind in all.OrderByDescending(b => b.Seen).ThenByDescending(b => b.Area).GroupBy(b => (b.What, b.Test)))
         {
             var kept = new List<(Break Break, HashSet<int> Faces)>();
             foreach (var b in kind)
@@ -277,6 +291,32 @@ public sealed class Breaks
             Found.AddRange(kept.Select(k => k.Break));
         }
         Found.Sort((a, b) => sights.Count == 0 ? b.Area.CompareTo(a.Area) : b.Share.CompareTo(a.Share));
+    }
+
+    // How far a test pose turns the joint that bends most round that place, and how far its clips turn it that way: degrees.
+    public (string Joint, float Asked, float Gone) Reach(Break its)
+    {
+        var (names, parents, rest) = (Skin.Names, Model.Skeleton.Parents, Model.Skeleton.RestPose);
+        Quaternion Of(JointPose[] pose, int j) => Quaternion.Conjugate(rest[j].Rotation) * pose[j].Rotation;
+        var (pose, offsets) = (new JointPose[names.Length], new JointPose[names.Length]);
+        TakeOf(its.In).Sample(its.In.Frame / TakeOf(its.In).Fps, pose, offsets);
+        static float Angle(Quaternion q) => 2f * MathF.Acos(MathF.Min(MathF.Abs(q.W), 1f)) * (180f / MathF.PI);
+        var joint = Enumerable.Range(0, names.Length).Where(j => j == its.Joint || parents[j] == its.Joint || parents[its.Joint] == j).MaxBy(j => Angle(Of(pose, j)));
+        var asked = Of(pose, joint);
+        if (asked.W < 0f) asked = -asked;
+        if (new Vector3(asked.X, asked.Y, asked.Z) is var way && way.LengthSquared() < 1e-8f) return (names[joint], 0f, 0f);
+        way = Vector3.Normalize(way);
+        var gone = 0f;
+        foreach (var (clip, take) in _takes)
+        {
+            if (IsTest(clip)) continue;
+            for (var f = 0; f < take.Clip.FrameCount; f += Stride)
+            {
+                take.Sample(f / take.Clip.SampleRate, pose, offsets);
+                gone = MathF.Max(gone, TestPoses.About(Of(pose, joint), way));
+            }
+        }
+        return (names[joint], Angle(asked), gone);
     }
 
     // Triangles that touch are one place.

@@ -335,8 +335,7 @@ public sealed class RigTests : IClassFixture<TestGame>
     {
         _game.Write("assets/still.mesh", Tubes(clips: ""));
         var still = _game.Call("rig", "still");
-        Assert.True(still.Failed);
-        Has("still: NOT LOOKED AT: it has no clips", still.Text);
+        Has("still: nothing past the limits; it has no clips, so by the test poses alone", still.Text);
         _game.Write("assets/lost.mesh", Tubes(clips: "    clip gone \"tube/gone.anim\"\n"));
         Assert.True(_game.Call("rig", "lost").Failed);
         _game.Write("assets/half.mesh", Tubes(clips: "    clip bend \"tube/bend.anim\"\n    clip gone \"tube/gone.anim\"\n"));

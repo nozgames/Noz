@@ -12,7 +12,7 @@ public static class Calls
 {
     public static readonly Call[] All =
     [
-        Guide.Call, Brief.Call, Look.Call, Check.Call, Compare.Call, Search.Call, Rig.Call, New.Call, Edit.Call, ClipCall.Call, Edit.SaveCall, Edit.ImportCall,
+        Guide.Call, Brief.Call, Look.Call, Check.Call, Compare.Call, Search.Call, Rig.Call, Poses.Call, New.Call, Edit.Call, ClipCall.Call, Edit.SaveCall, Edit.ImportCall,
         Stands.Call, Unused.Call, Ready.Call,
     ];
 

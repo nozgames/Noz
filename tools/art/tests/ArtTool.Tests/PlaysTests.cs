@@ -41,7 +41,7 @@ public sealed class PlaysTests : IClassFixture<TestGame>
         Has("ann:wave_slow", text);         // its own line goes before the one with `*`
         Assert.DoesNotContain("ann:hop", text);
         Has(left, text);
-        Has("of 2 clips measured", With(plays, () => Call("rig", "ann", "picture=false")));
+        Has("of 2 clips and the test poses measured", With(plays, () => Call("rig", "ann", "picture=false")));
         Has(left, With(plays, () => Call("rig", "ann", "picture=false")));
         Has(left, With(plays, () => Call("check", "ann")));
         Has("left out 1 clip that ann doesn't play (art.cfg [plays]): wave_fast;", With(plays, () => Call("check", "ann:wave_*", "through=false")));
