@@ -40,7 +40,7 @@ internal sealed partial class MeshEditor
             {
                 _cornerEdit = EditorInspector.TextField(WidgetIds.CornerName, _cornerEdit);
                 var its = _document.Source.NameOf(vertex);
-                if (UI.HotExit() && _cornerEdit.Trim() != its && NameCorner(vertex, _cornerEdit.Trim())) return;
+                if (EditorInspector.TextEntered() && _cornerEdit.Trim() != its && NameCorner(vertex, _cornerEdit.Trim())) return;
                 if (!UI.IsHot()) _cornerEdit = its;
             }
             EditorInspector.Tooltip(WidgetIds.CornerName, "The name this corner of the form is moved and built by, `brow_in.L` with .L or .R for a side (empty: none)");

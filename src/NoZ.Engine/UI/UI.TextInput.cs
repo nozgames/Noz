@@ -98,6 +98,7 @@ public static partial class UI
             ElementTree.EndRow();
 
         ElementTree.EndTree();
+        ElementTree.SetLastWidget(id);      // what is asked after it (IsHot, HotExit, WasChanged) is asked of the box
 
         if (state.JustFocused != 0)
             SetHot(id, state.PrevTextHash);

@@ -53,12 +53,23 @@ public static partial class EditorInspector
         return new AutoProperty();
     }
 
+    private static WidgetId _typedInto;
+
     public static string TextField(WidgetId id, string value, Document? undoDocument = null)
     {
         var result = UI.TextInput(id, value, EditorStyle.Inspector.TextBox);
-        RecordChangeStart(undoDocument);
+        // One undo step for the typing, from its first change: a field only clicked into makes none.
+        if (undoDocument != null && result != value && _typedInto != id)
+        {
+            _typedInto = id;
+            Undo.Record(undoDocument);
+        }
+        if (_typedInto == id && !UI.IsHot()) _typedInto = WidgetId.None;
         return result;
     }
+
+    // After a text field that is taken only when it is left: it was now, and not by Escape.
+    public static bool TextEntered() => UI.HotExit() && !Input.WasButtonPressed(InputCode.KeyEscape, InputScope.All);
 
     // hdr: the picker gets an intensity slider (values above 1); fillWidth: the swatch fills the row;
     // clipPreview (hdr): the colour is added to an 8-bit target, the picker shows it clipped too.

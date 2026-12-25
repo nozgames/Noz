@@ -115,7 +115,7 @@ internal sealed partial class LevelEditor
                 if (!ReferenceEquals(_nameEditObject, obj)) { _nameEditObject = obj; _nameEdit = obj.Name; }
                 var text = EditorInspector.TextField(WidgetIds.InspectName, _nameEdit ?? obj.Name);
                 _nameEdit = text;
-                if (UI.HotExit() && text != obj.Name && !Rename(obj, text)) _nameEdit = obj.Name;
+                if (EditorInspector.TextEntered() && text != obj.Name && !Rename(obj, text)) _nameEdit = obj.Name;
                 else if (!UI.IsHot() && _nameEdit != obj.Name) _nameEdit = obj.Name;
             }
             if (obj.Kind is LevelObjectKind.Mesh or LevelObjectKind.Entity)
@@ -341,7 +341,7 @@ internal sealed partial class LevelEditor
             using (EditorInspector.BeginProperty("Add"))
             {
                 _newProp = UI.TextInput(WidgetIds.InspectNewProp, _newProp, EditorStyle.Inspector.TextBox);
-                if (UI.HotExit() && _newProp.Contains('='))
+                if (EditorInspector.TextEntered() && _newProp.Contains('='))
                 {
                     var eq = _newProp.IndexOf('=');
                     var key = _newProp[..eq].Trim();
@@ -421,7 +421,7 @@ internal sealed partial class LevelEditor
             using (EditorInspector.BeginProperty("Add"))
             {
                 _newEnv = UI.TextInput(WidgetIds.InspectNewEnv, _newEnv, EditorStyle.Inspector.TextBox);
-                if (UI.HotExit() && _newEnv.Trim().Contains(' '))
+                if (EditorInspector.TextEntered() && _newEnv.Trim().Contains(' '))
                 {
                     var text = _newEnv.Trim();
                     var space = text.IndexOf(' ');

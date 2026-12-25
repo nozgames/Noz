@@ -108,6 +108,29 @@ public sealed class PadKeyboardTests : IDisposable
         UI.ClearHot();
     }
 
+    // What is drawn after a box asks of the box, not of the widget before it: a name typed is taken when the box is left,
+    // once, with what was typed, by Enter as by a press beside it.
+    [Fact]
+    public void ABoxThatIsLeftSaysSoOnce()
+    {
+        var (hot, left, had) = (0, 0, "");
+        _afterBox = () =>
+        {
+            if (UI.IsHot()) hot++;
+            if (UI.HotExit()) (left, had) = (left + 1, _text);
+        };
+        UI.SetHot(Box);
+        Run(default, 2);
+        _typed = "xy";
+        Run(default, 2);
+        Assert.Equal((4, 0), (hot, left));
+        UI.EnterText();
+        Run(default, 3);
+        Assert.Equal((4, 1), (hot, left));
+        Assert.Contains("xy", had);
+        _afterBox = null;
+    }
+
     // Ctrl+S in a field (the editor's Workspace.Update): entered as with Enter; many lines keep the focus and gain none.
     [Theory]
     [InlineData(false)]

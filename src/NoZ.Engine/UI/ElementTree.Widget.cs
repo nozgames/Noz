@@ -190,6 +190,12 @@ public static unsafe partial class ElementTree
             _hotId = WidgetId.None;
     }
 
+    // In the input, on last frame's widgets: their flags stay as they were, so that this frame sees the widget left (UI.HotExit).
+    private static void LeaveHot(WidgetId id)
+    {
+        if (_hotId == id) _hotId = WidgetId.None;
+    }
+
     public static void SetCapture()
     {
         _captureId = _currentWidget;
@@ -247,7 +253,8 @@ public static unsafe partial class ElementTree
         state.Ptr->StateType = stateType;
 
         // Cleared fresh each frame; reapplied below from current scope state
-        state.Ptr->Flags &= ~(WidgetFlags.Changed | WidgetFlags.Disabled);
+        state.Ptr->Flags &= ~(WidgetFlags.Changed | WidgetFlags.Disabled | WidgetFlags.Hot);
+        if (id != WidgetId.None && _hotId == id) state.Ptr->Flags |= WidgetFlags.Hot;
 
         e.Data = default;
         e.Data.Widget.Id = id;

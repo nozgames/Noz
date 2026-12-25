@@ -282,7 +282,7 @@ public static unsafe partial class ElementTree
             state.FocusExited = 1;
             state.Focused = 0;
             Application.Platform.HideTextbox();
-            ClearHot(widgetId);
+            LeaveHot(widgetId);
             return;
         }
 
@@ -459,7 +459,7 @@ public static unsafe partial class ElementTree
             state.FocusExited = 1;
             state.Focused = 0;
             Application.Platform.HideTextbox();
-            ClearHot(widgetId);
+            LeaveHot(widgetId);
             return;
         }
 
@@ -472,7 +472,7 @@ public static unsafe partial class ElementTree
             Application.Platform.HideTextbox();
             RequestTabNavigation(elementIndex, reverse);
             if (_tabNavigationTarget < 0)
-                ClearHot(widgetId);
+                LeaveHot(widgetId);
             Input.ConsumeButton(InputCode.KeyTab);
             return;
         }
@@ -495,7 +495,7 @@ public static unsafe partial class ElementTree
                 state.FocusExited = 1;
                 state.Focused = 0;
                 Application.Platform.HideTextbox();
-                ClearHot(widgetId);
+                LeaveHot(widgetId);
             }
             return;
         }
