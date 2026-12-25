@@ -265,6 +265,10 @@ public class Asset : IDisposable {
     protected void Register() => _registry[(Def.Type, Name)] = this;
     protected void Unregister() => _registry.Remove((Def.Type, Name));
 
+    // The engine shuts down, and what the assets have on the graphics card goes with it: started again in the same
+    // program, it has to load them anew and not find the old ones.
+    internal static void ForgetAll() => _registry.Clear();
+
     public virtual void PostLoad()
     {
     }

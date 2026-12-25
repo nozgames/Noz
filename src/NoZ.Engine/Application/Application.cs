@@ -345,6 +345,7 @@ public static class Application
         TextRender.Shutdown();
         Graphics.Shutdown();
         Audio.Shutdown();
+        Asset.ForgetAll();
         Input.Shutdown();
         Time.Shutdown();
 
