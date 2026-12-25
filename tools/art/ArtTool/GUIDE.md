@@ -79,7 +79,8 @@ editor at any time: nothing of theirs is lost.
   kind (`beside=lion:run` names others): stoop, stance, arms, chest, stride. Only what is new `since=HEAD`. `picture=true` shows the worst
   where it is seen. A hand that goes in by less than half isn't told: look for it. What it could not know stands there as *not known*: look at that yourself. Of more than 16 at once no limb is looked at
   for being in another, unless `through=true`. *Strained* is advice: past what is usual, or a limb only rolled about its own length. A creature whose joints go further has
-  its own limit, with the reason: art.cfg `[motion zebra] limits = neck.back 120 (a long neck)`; that a clip looks odd is none
+  its own limit, with the reason: art.cfg `[motion zebra] limits = neck.back 120 (a long neck)`; that a clip looks odd is none. Where the game's
+  code shares an arm's turn between its joints, art.cfg `[motion] arms = game`: no clip is called wrung for it, `check zebra:moment:chase` tells
 - is it lifeless: the same `check zebra:cheer` says so as *dull, as advice*, never as broken: a body quite still, joints that go from pose to
   pose and rest between or all arrive in one frame, moves equally long, both arms alike, a fastest move without a wind-up or that stops dead, a turn
   as even as a clock. And does he weigh anything: a jump snatched down, a middle that leaves its arc in the air, a flip about another place than

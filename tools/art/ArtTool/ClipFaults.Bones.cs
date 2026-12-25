@@ -26,6 +26,7 @@ public sealed record Joints(List<ClipFault> Broken, List<ClipFault> Strained, st
 public static partial class ClipFaults
 {
     private static readonly HashSet<string> NotHere = ["pop", "elbow.straight"];     // Pops sees more; a straight arm is a matter of style
+    private static readonly HashSet<string> Shared = [.. NotHere, "elbow.side", "wrist.wring"];     // ... and how an arm's turn lies along it, where the game shares it
     private static readonly HashSet<string> Fingers = ["middle.back", "end.back"];   // the rest of a hand is too small to call broken
 
     public static Joints Bones(Game game, Motion motion)
@@ -48,7 +49,7 @@ public static partial class ClipFaults
         }
         var clip = new HandClip { Name = motion.Name, Fps = Between / motion.Step, World = world };
         var (own, said) = Own(game, motion);
-        var rows = PoseScan.Clip(rig, clip, skip: NotHere, own: own);
+        var rows = PoseScan.Clip(rig, clip, skip: ArmsAreTheGames(game, motion) ? Shared : NotHere, own: own);
         if (rig.Hands.Hands.Count > 0) rows.AddRange(HandScan.Clip(rig.Hands, clip).Where(r => Fingers.Contains(r.Rule)));
         var (broken, strained) = (new List<ClipFault>(), new List<ClipFault>());
         foreach (var row in rows)

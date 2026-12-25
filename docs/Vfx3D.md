@@ -653,6 +653,9 @@ new Moment("reload") { Motion = true, Play = Game.Reload, Owner = () => Game.MyA
   take for each stretch.
 - *He goes over the ground in jerks*, says `check`: a server that ticks on its own clock had no tick in one step of the film and two in the
   next. The step's milliseconds have to begin where the server's do, a tick a step; else neither his feet nor the pictures are the game's.
+- How high the ground is, isn't in it: `check` takes it to be level and as high as his feet stand still (up to 2.5 cm off his origin; a step
+  or a slope it sees and leaves the sinking out). Numbers of the game's own compare with it only when they are of the same film: a simulation
+  without the game, or three points of a sole instead of its skin, say something else.
 - What isn't in it: what a clip has no word for, a joint pulled longer in one direction (the note says how far off it is), and what is
   drawn without a skinned mesh.
 

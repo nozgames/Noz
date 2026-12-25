@@ -164,6 +164,20 @@ public sealed class ClipFaultsTests : IClassFixture<TestGame>
         Has("the left foot slides 12 cm", Check("walker:assets/walker/drag.anim"));
     }
 
+    // The game draws him 1 cm in the ground all the time: what sinks is told from where he stands. In it by more than a
+    // foot may be is no ground of his.
+    [Theory]
+    [InlineData(-0.01f, -0.05f, "the left foot sinks 5 cm into the ground, frames 1")]
+    [InlineData(0.01f, -0.05f, "the left foot sinks 5 cm into the ground, frames 1")]
+    [InlineData(-0.04f, 0f, "the right foot sinks 4 cm into the ground, frames 0 to 39")]
+    public void A_take_has_its_ground_where_his_feet_stand_still(float drawn, float dip, string expected)
+    {
+        // Now one foot is the lower, now the other, by a hair.
+        var breath = string.Join("; ", Enumerable.Range(0, 10).Select(f => $"t {f} 0 {(f % 2 == 0 ? "0.0002" : "-0.0002")} 0"));
+        _game.Write("assets/walker/taken.anim", MotionTests.Clip("fps=30 end=39 travels=#true", ("Hips", FormattableString.Invariant($"t 0 0 {drawn} 0")), ("LeftUpLeg", breath + FormattableString.Invariant($"; t 25 0 {dip} 0; ") + breath.Replace("t ", "t 3", StringComparison.Ordinal))));
+        Has(expected, Check("walker:assets/walker/taken.anim"));
+    }
+
     [Fact]
     public void A_limit_is_the_games_to_set_and_feet_may_be_its_own()
     {

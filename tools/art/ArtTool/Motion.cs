@@ -49,7 +49,8 @@ public sealed class Motion : ISource
     public Course Course { get; } = new();
 
     public readonly int Count;                          // baked frames
-    public readonly float Step, Height, Ground;         // seconds between them; metres
+    public readonly float Step, Height;                 // seconds between them; metres
+    public float Ground { get; private set; }           // how high it is; in a take, where he stands
     public readonly Vector3[][] At;                     // [frame][joint], metres
     public readonly JointPose[][] Poses;                // [frame][joint], each against what carries it
     public readonly Vector3[] Rest;                     // [joint]
@@ -211,6 +212,11 @@ public sealed class Motion : ISource
             Feet[i].Low = [.. places.Select(at => at.Min(p => p.Y) - Ground)];
             Feet[i].Middle = [.. places.Select(at => at.Aggregate(Vector3.Zero, (a, b) => a + b) / at.Length)];
         }
+        if (Taken && Standing() is var over && over != 0f)
+        {
+            Ground += over;
+            foreach (var foot in Feet) for (var f = 0; f < Count; f++) foot.Low[f] -= over;
+        }
         var level = Level(out var uneven);
         for (var i = 0; i < Feet.Length; i++)
         {
@@ -275,6 +281,26 @@ public sealed class Motion : ISource
         return (belt, guessed, uneven);
 
         bool Touches(int f, Vector3 p, Vector3 q) => p.Y - level[f] <= Touch * Height && q.Y - level[f + 1] <= Touch * Height && MathF.Abs(q.Y - p.Y) <= Lift * Height * Step;
+    }
+
+    // How far over its zero the feet of a take stand still: a game may hold its body a little over the ground, or draw it a
+    // little in it, all the time. Never as much as would be a fault of its own.
+    private float Standing()
+    {
+        var still = new List<float>();
+        for (var i = 0; i < Feet.Length; i++)
+        {
+            var foot = Feet[i];
+            for (int f = 0, from = 0; f < Count; f++)
+            {
+                if (f + 1 < Count && foot.Low[f] <= Feet.Min(o => o.Low[f]) + 0.002f * Height && MathF.Abs(foot.Low[f]) < ClipFaults.Sink * MathF.Max(Height / 1.8f, 1f)
+                    && MathF.Abs(foot.Low[f + 1] - foot.Low[f]) <= 0.1f * Lift * Height * Step && Flat(foot.Middle[f + 1] - foot.Middle[f]).Length() < 0.1f * Height * Step) continue;
+                if ((f - from) * Step >= 0.15f) still.AddRange(foot.Low[from..f]);
+                from = f + 1;
+            }
+        }
+        still.Sort();
+        return still.Count == 0 ? 0f : still[still.Count / 2];
     }
 
     // How high the ground is at each frame. A take knows only where he stood first: when a foot stands still well above or

@@ -42,6 +42,7 @@ public static partial class ClipFaults
     //      slide, sink, air    centimetres
     //      dull = still, beat  so far lifeless is meant (ClipFaults.Dull.cs)
     //      limits = neck.back 95 (a long neck)     how far a joint may go here, and why (ClipFaults.Bones.cs)
+    //      arms = game         the game shares an arm's turn about its length between its joints: a clip alone does not show how
     //      feet = game         the game puts the feet on the ground, or moves him, by its own code: a clip alone does not show it
     private static string? Said(Game game, Motion motion, string key)
     {
@@ -53,7 +54,9 @@ public static partial class ClipFaults
 
     private static string NameOf(Motion motion) => $"{motion.Model.Name}:{motion.Take.Reference.Name}";
 
-    public static bool FeetAreTheGames(Game game, Motion motion) => !motion.Taken && Said(game, motion, "feet")?.Equals("game", StringComparison.OrdinalIgnoreCase) == true;
+    public static bool FeetAreTheGames(Game game, Motion motion) => Games(game, motion, "feet");
+    public static bool ArmsAreTheGames(Game game, Motion motion) => Games(game, motion, "arms");
+    private static bool Games(Game game, Motion motion, string key) => !motion.Taken && Said(game, motion, key)?.Equals("game", StringComparison.OrdinalIgnoreCase) == true;
 
     private static float Limit(Game game, Motion motion, string key, float otherwise) =>
         Said(game, motion, key) is not { } text ? otherwise * MathF.Max(motion.Height / Person, 1f)
@@ -71,7 +74,7 @@ public static partial class ClipFaults
         var frames = Frames(motion);
         Pops(motion, frames, found);
         Shakes(motion, frames, found);
-        Thins(motion, found);
+        Thins(game, motion, found);
         found.AddRange(Bones(game, motion).Broken);
         return [.. found.OrderByDescending(f => f.Weight)];
     }

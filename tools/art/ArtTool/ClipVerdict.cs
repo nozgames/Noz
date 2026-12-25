@@ -130,6 +130,7 @@ public static partial class ClipFaults
         private string _knownFrom = "";
         public readonly string? Neighbour;
         private bool FeetSeen { get; }
+        private bool ArmsSeen { get; }
         public readonly List<Dull> Dull = [];
         private readonly List<Dull> _theirs = [], _meant = [];   // ... which approved ones do as well; which art.cfg says is meant
         private readonly Joints _joints;                    // ... past what is usual, no fault; its own limits
@@ -137,7 +138,7 @@ public static partial class ClipFaults
         private readonly List<ClipFault> _crossed;          // the other hand through what one holds, for a moment
         public bool Crossed => _crossed.Count > 0;
         private readonly string _lively = "";               // the measures of dullness that told nothing
-        public string Why => Held + (FeetSeen ? "" : "; the feet not judged") + (_known.Count > 0 ? "; it has faults that are known, told when it is checked alone" : "");
+        public string Why => Held + (FeetSeen ? "" : "; the feet not judged") + (ArmsSeen ? "" : "; an arm's turn not judged") + (_known.Count > 0 ? "; it has faults that are known, told when it is checked alone" : "");
         private string Held => _since ? "that wasn't before" : _approved ? "and approved" : _names.Length > 0 ? "and like the approved ones of its kind" : "but not known whether it is like the approved ones: none of its kind to hold it against";
         public bool Broken => _found.Count > 0;
         public bool Good => _found.Count == 0 && _unlike.Count == 0;
@@ -147,6 +148,7 @@ public static partial class ClipFaults
             _motion = motion;
             _joints = Bones(studio.Game, motion);
             FeetSeen = motion.Feet.Length > 0 && !FeetAreTheGames(studio.Game, motion);
+            ArmsSeen = !ArmsAreTheGames(studio.Game, motion);
             _crossed = [.. (through ?? []).Where(f => f.Advice)];
             _found = [.. Find(studio.Game, motion).Concat((through ?? []).Where(f => !f.Advice)).OrderByDescending(f => f.Weight)];
             if (args.Text("since") is { Length: > 0 } since)
@@ -206,8 +208,9 @@ public static partial class ClipFaults
                 _lively = string.Join(", ", dulls.Where(d => !d.Told).Select(d => $"{d.Kind} {d.Figure}"));
             }
             if (sky is var (up, down)) _unknown.Add($"whether he falls as a body does: from frame {motion.Course.Call(up)} to {motion.Course.Call(down)} he is in the air and the clip leaves going up and down to the game; a take of it shows it");
-            if (motion.Taken) _unknown.Add(motion.Uneven ? "whether a foot sinks or hangs over the ground: it isn't level where he goes" : "how high the ground is under him: it is taken to be level from where he stood first");
+            if (motion.Taken) _unknown.Add(motion.Uneven ? "whether a foot sinks or hangs over the ground: it isn't level where he goes" : "how high the ground is under him: it is taken to be level, and as high as his feet stand still");
             if (Unstood(motion) is var (off, on)) _unknown.Add($"whether his feet slide from frame {motion.Course.Call(off)} to {motion.Course.Call(on)}: he goes, and none is on the ground long enough to measure");
+            if (ArmsAreTheGames(studio.Game, motion)) _unknown.Add("whether an arm is wrung: the game shares its turn between the joints itself (art.cfg [motion] arms); a take of the game shows it");
             if (FeetAreTheGames(studio.Game, motion)) _unknown.Add("whether the feet slide or sink: the game puts them on the ground itself (art.cfg [motion] feet); a take of the game shows it");
             else if (motion.Feet.Length == 0) _unknown.Add("whether the feet slide: it has none that are called so");
             else if (motion.Guessed) _unknown.Add(FormattableString.Invariant($"whether the game moves him as fast as his feet go, {motion.Belt.Length():0.0#} m/s: the clip has no root_speed"));

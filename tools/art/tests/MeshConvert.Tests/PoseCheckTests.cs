@@ -151,6 +151,41 @@ public class PoseCheckTests
         IsALook(Bent(27), "elbow.back", "left");
     }
 
+    // The right arm raised ahead and out, the forearm as given; `wrong`: the elbow went there, not the upper arm's turn.
+    // Then the arm's turn about itself shared: the upper arm keeps so much of it, no joint and no hand moves.
+    private static List<HandRow> Raised(float outward, Vector3 lower, bool wrong, float kept) => Made((rig, w) =>
+    {
+        var l = rig.Right;
+        Vector3 To(Vector3 v) => Vector3.Normalize(rig.RightAxis * l.Out * v.X + rig.Up * v.Y + rig.Forward * v.Z);
+        var upper = To(new(outward, -0.3f, 0.8f));
+        PoseKit.Arm(rig, w, l, upper, wrong ? To(new(0f, 0.8f, 0.5f)) : To(lower));
+        PoseKit.Aim(rig, w, l.Fore, l.Hand, To(lower));
+        var u0 = Vector3.Normalize(rig.Bones[l.Fore].Model.Translation - rig.Bones[l.Upper].Model.Translation);
+        var turn = BodyRig.Turn(w[l.Upper]) * Quaternion.Conjugate(rig.RestTurn[l.Upper]);
+        var twist = MeshConvert.Body.BodyMath.TwistAbout(Quaternion.Conjugate(HandMath.Between(u0, upper)) * turn, u0);
+        PoseKit.Turn(rig, w, l.Upper, upper, -(1f - kept) * twist);
+        PoseKit.Turn(rig, w, l.Fore, upper, (1f - kept) * twist);
+        Assert.True(Vector3.Dot(Dir(w, l.Fore, l.Hand), To(lower)) > 0.9999f);
+    });
+
+    // A forearm that hangs under an elbow held out ahead is how an arm holds a thing at the hip.
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(0.78f)]
+    public void AForearmThatHangsUnderARaisedElbowIsNotBentBackward(float kept) =>
+        Assert.DoesNotContain(Raised(0.53f, new(0.4f, -0.84f, 0.38f), false, kept), r => r.Rule == "elbow.back");
+
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(0.78f)]
+    public void ARaisedArmsElbowBentBackwardFailsHoweverItsTurnIsShared(float kept)
+    {
+        Fails(Raised(0.53f, new(0.4f, -0.84f, 0.38f), true, kept), "elbow.back", "right");
+        // Straight ahead nothing lets the forearm hang back, whichever way the upper arm is turned.
+        Fails(Raised(0f, new(0f, -1f, -0.1f), false, kept), "elbow.back", "right");
+        Fails(Raised(0f, new(0f, -1f, -0.1f), true, kept), "elbow.back", "right");
+    }
+
     [Fact]
     public void AForearmOffTheUpperArmsPlaneIsALook()
     {

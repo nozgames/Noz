@@ -219,7 +219,11 @@ public static class PoseScan
                         var inward = -HandMath.About(neutral, way, u) * o;
                         Angle(side, "shoulder", "roll", inward);
                         // Of an arm that hangs, the forearm points backward past any turn of the upper arm: a hinge the wrong way.
-                        if (MathF.Abs(inward) > 150) Hit(side, "elbow.back", "elbow", elbowBend, $"elbow bent {elbowBend:0} degrees the wrong way");
+                        // Raised ahead it turns further in, by what the swing to there has of it: the forearm hangs under an
+                        // elbow held out. Unless the upper arm's own front is on the other side: then the elbow is what turned.
+                        // By where the joints are, which a turn shared out between shoulder, upper arm and elbow leaves as it was.
+                        var inmost = inward > 0 && Vector3.Dot(way, front) > 0 ? 150 + 20 * Math.Clamp(Vector3.Dot(u, C(rig.Chest, F)) / 0.6f, 0, 1) : 150;
+                        if (MathF.Abs(inward) > inmost) Hit(side, "elbow.back", "elbow", elbowBend, $"elbow bent {elbowBend:0} degrees the wrong way");
                         else Two(side, "shoulder", "shoulder.inward", "shoulder.outward", inward, "upper arm rolled inward", "upper arm rolled outward");
                     }
                 }
