@@ -249,30 +249,6 @@ public sealed class RigTests : IClassFixture<TestGame>
         Has("LeftForeArm pinched to ", First(Rig("round", "clip=wring")));
     }
 
-    // Whether the game shares the turn well only a take shows; a neck is not an arm.
-    [Fact]
-    public void An_arm_whose_turn_the_game_shares_is_judged_in_a_take_alone()
-    {
-        string Check(string clip) => _game.Call("check", clip, "through=false").Text;
-        _game.Write("assets/tube/wring_taken.anim", MotionTests.Clip("fps=30 end=30 travels=#true", ("LeftForeArm", "r 0 0 0 0; r 15 0 85 0; r 30 0 170 0")));
-        _game.Write("assets/tube/wring_neck.anim", MotionTests.Clip("fps=30 end=20", ("Head", "r 0 0 0 0; r 10 0 175 0; r 20 0 0 0")));
-        const string unknown = "not known: whether an arm is wrung: the game shares its turn";
-        Assert.DoesNotContain(unknown, Check("tube:wring"));
-        try
-        {
-            _game.Write("art.cfg", "[motion]\narms = game\n");
-            var text = Check("tube:wring");
-            Has("tube:wring: nothing broken", text);
-            Has(unknown, text);
-            Has("; an arm's turn not judged: tube:", Check("tube:*"));
-            text = Check("tube:assets/tube/wring_taken.anim");
-            Has("LeftForeArm is wrung to ", text);
-            Assert.DoesNotContain(unknown, text);
-            Has("Head is wrung to ", Check("tube:assets/tube/wring_neck.anim"));
-        }
-        finally { File.Delete(Path.Combine(_game.Root, "art.cfg")); }
-    }
-
     [Fact]
     public void One_of_bones_without_a_skin_is_checked_in_its_clip_and_said_to_have_none()
     {

@@ -45,13 +45,16 @@ public readonly record struct Box(Vector3 Min, Vector3 Max)
 
 // A clip as the game plays it, on one mesh. Frames are the .anim's own.
 // Reference: its files, by absolute paths.
-public sealed record Take(SkinnedMesh Mesh, AnimFile File, MeshClipRef Reference)
+// Turns: what the game makes of the arms after it; null: nothing, or it is a take, which was drawn so.
+public sealed record Take(SkinnedMesh Mesh, AnimFile File, MeshClipRef Reference, Turns? Turns)
 {
     public AnimationClip3D Clip => Mesh.Clips[0];
     public float Fps => File.Fps;
     public float Last => File.EndFrame;
 
-    // Every joint's local pose, its props' own clips too.
+    public void Turn(JointPose[] pose) => Turns?.Apply(Mesh, pose);
+
+    // Every joint's local pose, its props' own clips too, the arms as the game turns them.
     public void Sample(float time, JointPose[] pose, JointPose[] offsets)
     {
         Array.Copy(Mesh.RestPose, pose, pose.Length);
@@ -64,6 +67,7 @@ public sealed record Take(SkinnedMesh Mesh, AnimFile File, MeshClipRef Reference
         }
         else Clip.Sample(time, loop: false, pose);
         for (var i = 0; i < Mesh.Props.Length; i++) Mesh.SamplePropClip(i, index, time, pose);
+        Turn(pose);
     }
 }
 
@@ -77,6 +81,8 @@ public sealed class Model
     public readonly List<MeshDiagnostic> Diagnostics = [];
     private readonly List<string> _absent = [];         // ... where those would lie
     public readonly string[] Found;                     // what a draft names and does not lie beside it: the game's own
+
+    public readonly Turns? Turns;                       // art.cfg [turns] as it was when this was made: with another one it is another Model
 
     private readonly Game _game;
     private readonly MeshImportOptions _options;
@@ -134,7 +140,7 @@ public sealed class Model
     // drafts: a mesh file's text as it is meant to be, null: as the file is; for what it holds and stands on.
     public Model(Game game, string file, string? text = null, Func<string, string>? at = null, string? parent = null, Func<string, string?>? drafts = null)
     {
-        (File, _game) = (file, game);
+        (File, _game, Turns) = (file, game, Turns.Of(game.Art));
         _at = at;
         Name = Path.GetFileNameWithoutExtension(file);
         var mesh = text == null ? MeshFile.Load(file) : MeshFile.Parse(text, file);
@@ -292,7 +298,7 @@ public sealed class Model
         try
         {
             var anim = Source.LoadClip(reference);
-            return new Take(Bake([reference], null, anim.Travels ? anim.Fps : 0f), anim, reference);     // a take is each frame as it was drawn
+            return new Take(Bake([reference], null, anim.Travels ? anim.Fps : 0f), anim, reference, anim.Travels ? null : Turns);     // a take is each frame as it was drawn
         }
         catch (Exception e) when (e is KdlException or IOException or InvalidDataException) { throw new ArtException($"clip `{reference.Name}`: {e.Message}"); }
     }

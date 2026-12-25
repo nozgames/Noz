@@ -84,7 +84,7 @@ public static class ClipReady
     private static readonly ConditionalWeakTable<ReadyWork, Asked> _asked = [];
     private static Asked Of(ReadyWork work) => _asked.GetValue(work, w => new Asked(w));
 
-    private static IEnumerable<string> Files(ReadyWork work) => [.. Ready.FilesOf(work), "art.cfg#motion", "art.cfg#skeleton"];
+    private static IEnumerable<string> Files(ReadyWork work) => [.. Ready.FilesOf(work), "art.cfg#motion", "art.cfg#turns", "art.cfg#skeleton"];
     private static IEnumerable<string> Weighed(ReadyWork work) => [.. Files(work), "art.cfg#weight", "art.cfg#mass"];
 
     public static readonly ReadyPart[] Parts =
@@ -371,7 +371,6 @@ public static class ClipReady
         }
         var left = new List<string>();
         if (ClipFaults.FeetAreTheGames(game, motion)) left.Add("the feet on the ground");
-        if (ClipFaults.ArmsAreTheGames(game, motion)) left.Add("an arm's turn along its length");
         if (ClipFaults.Said(game, motion, "apart") != null) left.Add("the blend from pose to pose");
         ClipFaults.Dulls(game, motion, out var sky);
         if (sky != null) left.Add("how he goes up and down");

@@ -18,12 +18,12 @@ public static class MeshReady
 
     private static IEnumerable<string> Body(ReadyWork work) => Ready.FilesOf(work);
 
-    // All it plays, and what art.cfg says of cameras and skeletons.
+    // All it plays, and what art.cfg says of cameras, skeletons and an arm's turn.
     private static IEnumerable<string> Moved(ReadyWork work)
     {
         var (game, model) = (work.Studio.Game, work.Subject.Model);
         foreach (var file in model.Files) yield return file;
-        foreach (var section in new[] { "camera", "plays", "skeleton" }) yield return "art.cfg#" + section;
+        foreach (var section in new[] { "camera", "plays", "skeleton", "turns" }) yield return "art.cfg#" + section;
         if (model.Rigged && TestPoses.Of(game, model) is { } poses && !Skeleton.Of(game, model).Person) yield return Path.GetFullPath(model.Source.ClipPath(poses.Reference));
     }
 

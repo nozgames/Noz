@@ -42,7 +42,6 @@ public static partial class ClipFaults
     //      slide, sink, air    centimetres
     //      dull = still, beat  so far lifeless is meant (ClipFaults.Dull.cs)
     //      limits = neck.back 95 (a long neck)     how far a joint may go here, and why (ClipFaults.Bones.cs)
-    //      arms = game         the game shares an arm's turn about its length between its joints: a clip alone does not show how
     //      apart = 12, contact the game plays what is before and after these frames or markers apart and blends: no jump there is a pop
     //      feet = game         the game puts the feet on the ground, or moves him, by its own code: a clip alone does not show it
     public static string? Said(Game game, Motion motion, string key) => Said(game, motion, key, out _);
@@ -50,17 +49,28 @@ public static partial class ClipFaults
     // section: where it stands.
     public static string? Said(Game game, Motion motion, string key, out string section)
     {
-        var name = NameOf(motion);
-        var own = game.Art.GetGroups().Where(g => g.StartsWith("motion ", StringComparison.OrdinalIgnoreCase) && game.Art.HasKey(g, key))
+        section = Section(game, NameOf(motion), key);
+        return game.Art.HasKey(section, key) ? game.Art.GetString(section, key, "") : null;
+    }
+
+    private static string Section(Game game, string name, string key) =>
+        game.Art.GetGroups().Where(g => g.StartsWith("motion ", StringComparison.OrdinalIgnoreCase) && game.Art.HasKey(g, key))
             .FirstOrDefault(g => g[7..].Trim() is var of && System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(of.Contains(':') ? of : of + ":*", name)) ?? "motion";
-        section = own;
-        return game.Art.HasKey(own, key) ? game.Art.GetString(own, key, "") : null;
+
+    // One that still has `arms = game`, which nothing reads any more: said once, or it doesn't know why its arms are wrung. names: zebra:run.
+    public static string Unread(Game game, IEnumerable<string> names)
+    {
+        const string Key = "arms";
+        string[] its = [.. names.Select(n => Section(game, n, Key)).Distinct().Where(s => game.Art.GetString(s, Key, "").Equals("game", StringComparison.OrdinalIgnoreCase))];
+        if (its.Length == 0) return "";
+        return $"art.cfg {string.Join(", ", its.Select(s => $"[{s}]"))} arms = game is no longer read, [turns] takes its place: "
+            + (game.Art.GetKeys("turns").Any() ? "it is there, so that line can go\n"
+            : "the game's shares of an arm's turn stand there (caps = Cap_L, Cap_R; twist = cap 0.45, arm 0.78; collar and wrist too), and a clip is shown and judged with them. Without it as the clip alone has its arms\n");
     }
 
     private static string NameOf(Motion motion) => $"{motion.Model.Name}:{motion.Take.Reference.Name}";
 
     public static bool FeetAreTheGames(Game game, Motion motion) => Games(game, motion, "feet");
-    public static bool ArmsAreTheGames(Game game, Motion motion) => Games(game, motion, "arms");
     public static bool MassIsTheGames(Game game, Motion motion, out string section) => Said(game, motion, "mass", out section)?.Equals("game", StringComparison.OrdinalIgnoreCase) == true;
     private static bool Games(Game game, Motion motion, string key) => !motion.Taken && Said(game, motion, key)?.Equals("game", StringComparison.OrdinalIgnoreCase) == true;
 
@@ -80,7 +90,7 @@ public static partial class ClipFaults
         var frames = Frames(motion);
         Pops(motion, frames, Apart(game, motion), found);
         Shakes(motion, frames, found);
-        Thins(game, motion, found);
+        Thins(motion, found);
         found.AddRange(Bones(game, motion).Broken);
         return [.. found.OrderByDescending(f => f.Weight)];
     }
@@ -170,7 +180,11 @@ public static partial class ClipFaults
         for (var f = 0; f < count; f++)
         {
             var pose = poses[f] = new JointPose[mesh.JointCount];
-            if (sampler != null) sampler.Evaluate(MathF.Min(f, anim.EndFrame), anim.Edits, pose);
+            if (sampler != null)
+            {
+                sampler.Evaluate(MathF.Min(f, anim.EndFrame), anim.Edits, pose);
+                take.Turn(pose);
+            }
             else take.Sample(f * step, pose, offsets);
             for (var j = 0; j < pose.Length; j++) pose[j].Translation *= size;
         }

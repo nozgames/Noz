@@ -88,7 +88,8 @@ public static partial class Ready
             if (args.Has("since")) throw new ArtException("since= is only asked, nothing of it is kept: accept without it");
             return Said(studio, subjects[0], args);
         }
-        if (subjects.Length == 1) return new Answer { Text = Of(studio, subjects[0], args) is var one ? one.Text() : "", Code = one.IsReady ? 0 : 1 };
+        var unread = ClipFaults.Unread(studio.Game, subjects.SelectMany(s => s.Clip != null ? [s.Name] : s.Model.Played.Select(c => $"{s.Name}:{c}")));
+        if (subjects.Length == 1) return new Answer { Text = Of(studio, subjects[0], args) is var one ? $"{one.Text()}\n{unread}".TrimEnd() : "", Code = one.IsReady ? 0 : 1 };
 
         var all = new List<Report>();
         var (text, missed) = (new StringBuilder(), 0);
@@ -97,7 +98,7 @@ public static partial class Ready
             catch (ArtException e) { text.Append($"{subject.Name}: NOT LOOKED AT: {e.Message}\n"); missed++; }
         text.Insert(0, $"{all.Count(r => r.IsReady)} of {subjects.Length} ready\n");
         foreach (var report in all.OrderBy(r => r.IsReady).ThenByDescending(r => r.Open.Count)) text.Append(report.Line()).Append('\n');
-        text.Append(Owners(studio, subjects));
+        text.Append(Owners(studio, subjects)).Append(unread);
         // Of a shared clip with nothing open on it there is nothing to keep.
         if (!args.Has("since") && all.Count(r => r.IsReady && !r.Beside && r.Shared.Length == 0) is > 0 and var loose) text.Append($"{loose} ready and without a file for the game's tests: the same with keep=on, then commit\n");
         return new Answer { Text = text.ToString().TrimEnd(), Code = missed > 0 || all.Exists(r => !r.IsReady) ? 1 : 0 };

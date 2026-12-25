@@ -353,7 +353,7 @@ public static class ClipCall
             if (fresh.Count > 5) text.Append($"and {fresh.Count - 5} more\n");
             if (kept.Count > 0) text.Append($"was so before: {called}{string.Join("; ", kept.Take(4).Select(f => $"{f.What}, {ClipFaults.When(motion, f)}"))}{(kept.Count > 4 ? $" and {kept.Count - 4} more" : "")}\n");
             if (fresh.Count + kept.Count == 0) text.Append($"{called}nothing broken\n");
-            text.Append($"not known{(several ? $" of {name}" : "")}: {(ClipFaults.ArmsAreTheGames(studio.Game, motion) ? "whether an arm is wrung, whose turn the game shares between its joints; " : "")}{(ClipFaults.FeetAreTheGames(studio.Game, motion) ? "whether the feet slide or sink, which the game puts on the ground itself; " : motion.Feet.Length == 0 ? "whether the feet slide: it has none that are called so; " : "")}whether a limb goes through another (check {studio.Game.Again(model.File, model.Name)}:{name})\n");
+            text.Append($"not known{(several ? $" of {name}" : "")}: {(ClipFaults.FeetAreTheGames(studio.Game, motion) ? "whether the feet slide or sink, which the game puts on the ground itself; " : motion.Feet.Length == 0 ? "whether the feet slide: it has none that are called so; " : "")}whether a limb goes through another (check {studio.Game.Again(model.File, model.Name)}:{name})\n");
         }
         if (args.Flag("save")) foreach (var (_, draft, _, _, _) in after) text.Append(Save(studio, draft));
         else if (after.Where(a => a.Draft.Unsaved != null).Select(a => $"{studio.Game.Again(model.File, model.Name)}:{a.Name}").ToArray() is { Length: > 0 } drafts) text.Append($"a draft, not in its file yet: save {string.Join(' ', drafts)}");

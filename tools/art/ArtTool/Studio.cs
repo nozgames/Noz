@@ -200,7 +200,7 @@ public sealed class Studio(Game game) : IDisposable
         lock (_models) known = _models.Find(m => m.Key == key);
         if (known.Model != null)
         {
-            var same = known.Stamp == Stamp(known.Model);
+            var same = known.Stamp == Stamp(known.Model) && known.Model.Turns?.Said == Turns.SaidIn(Game.Art);
             lock (_models)
             {
                 _models.RemoveAll(m => m.Key == key);

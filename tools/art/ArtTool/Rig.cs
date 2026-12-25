@@ -63,7 +63,23 @@ public static class Rig
         if (asked.Count == 0) throw new ArtException($"rig: `{args.Text("mesh")}` is no mesh");
         if (asked.Exists(a => a.Clips.Count > 0) && args.Has("clip")) throw new ArtException("the clips either behind the mesh, `zebra:run`, or as clip=run");
         Args Of((string Mesh, List<string> Clips) one) => one.Clips.Count > 0 ? args.With("mesh", one.Mesh).With("clip", string.Join(',', one.Clips)) : args.With("mesh", one.Mesh);
-        if (asked.Count == 1) return One(studio, Of(asked[0]));
+        // Of the clips asked for, or of all it plays.
+        string Unread() => args.Has("view") ? "" : ClipFaults.Unread(studio.Game, asked.SelectMany(a =>
+        {
+            try
+            {
+                var model = studio.Model(a.Mesh, args.From, args);
+                string[] clips = [.. a.Clips.Count > 0 ? a.Clips : [.. args.List("clip")]];
+                return (clips.Length > 0 && !clips.Any(c => c.Contains('*')) ? clips : model.Played).Select(c => $"{model.Name}:{c}").ToArray();
+            }
+            catch (ArtException) { return []; }
+        }));
+        if (asked.Count == 1)
+        {
+            var one = One(studio, Of(asked[0]));
+            if (Unread() is { Length: > 0 } unread) one.Text = $"{one.Text}\n{unread.TrimEnd()}";
+            return one;
+        }
         if (args.Has("out") || args.Has("view")) throw new ArtException("`out` and `view` are for one mesh at a time");
         var (all, failed) = (new Answer(), 0);
         foreach (var one in asked)
@@ -75,6 +91,7 @@ public static class Rig
             }
             catch (ArtException e) { (all.Text, failed) = ($"{all.Text}{one.Mesh}: NOT LOOKED AT: {e.Message}\n\n", failed + 1); }
         all.Failed = failed == asked.Count;
+        all.Text += Unread();
         all.Text += args.Has("picture") ? "" : "pictures: one mesh by itself, or picture=true";
         all.Text = all.Text.TrimEnd();
         return all;

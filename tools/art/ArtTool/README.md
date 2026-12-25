@@ -130,8 +130,6 @@ limits = neck.back 120 (a long neck)      how far its joints may go instead of w
                             one it is refused. The names: `pose check <mesh> --limits 1`
 dull = still, stops         what looks lifeless or weightless on purpose: still, stops, together, beat, alike, windup, settle, clock, fall, arc, about, over, landing,
                             support, thrust, hips, crouch, statue, beside
-arms = game                 the game shares an arm's turn about its length between shoulder, upper arm, elbow and wrist itself: whether one is wrung is
-                            not known of a clip alone, in a take it is judged
 apart = 12, contact         the game plays what lies before and after these frames or markers apart and blends over: no jump there is a pop
 length = 1.2                what the game gives a clip, for `ready zebra:cheer`: the seconds,
 speed = 3.2                 the metres a second it moves him at meanwhile,
@@ -160,6 +158,13 @@ hands = run: tools/hands.cmd {mesh}                                     passed w
 
 [ready clip *:throw*]       the same of clips; one that bodies share is asked on the mesh whose clip it is, a command with {mesh} on each
 aim = look: the ball leaves where he aims | look {mesh}:{clip} film=true
+
+[turns]                     what the game makes of the arms after a clip, by the engine's ArmTurns3D (src/NoZ.Graphics3D/Animation): its numbers again. Every
+caps = Cap_L, Cap_R         clip is then drawn, measured and judged so, a take as it is. Without the section, as the clip has them.
+twist = cap 0.45, arm 0.78  caps: the bones on the two arms' joints that take the shoulders' share of a twist, left and right. twist: shares of it
+collar = up 32, aside 18    (raised 45). collar: degrees the collar bone goes along with a lifted or reaching arm (from -40, to 70). wrist: degrees a hand
+wrist = most 40, gives 0.35 is turned on its forearm at most, what of the rest the upper arm takes (middle 50, sure 80, bends 45, folds 125). In
+                            brackets the engine's own; what isn't named is off
 
 [stands]                    what `stands` holds a thing to; a call can say otherwise. Without a limit it tells numbers only
 least = 0.8                 stands off its ground by, at least
@@ -264,7 +269,7 @@ none of this is named in the answer.
 - `Plays.cs` which mesh plays which clip (`[plays]` above).
 - `ClipWords.cs` a clip written out as poses in words (`words=`).
 - `ClipWeight.cs` the step `weight`; `BodyMiddle.cs` where the body's middle is, what each part weighs and where that sits (`[weight]`, `[mass]` above).
-- `ClipFaults.cs` what is broken in a clip (feet, seam, pops, shakes (`ClipFaults.Shake.cs`), limbs wrung thin (`ClipFaults.Thin.cs`), jerks, joints bent backward) and the numbers it is held to the approved ones by;
+- `ClipFaults.cs` what is broken in a clip (feet, seam, pops, shakes (`ClipFaults.Shake.cs`), limbs wrung thin (`ClipFaults.Thin.cs`; `Turns.cs`: the arms as the game turns them), jerks, joints bent backward) and the numbers it is held to the approved ones by;
   `ClipFaults.Dull.cs` what makes it lifeless, as advice, with the numbers of recorded people it was measured against, `ClipFaults.Weight.cs` and `ClipFaults.Forces.cs`
   whether he weighs anything, by what the ground would have to do to him (`ClipForces.cs`); `ClipFaults.Bones.cs` how far joints go, of a skeleton that is no person's by `[skeleton]`; `ClipFits.cs` whether it fits what the game does with it (length to touch above);
   `ClipThrough.cs` a limb in another, by MeshConvert's scan, and the other hand through what a hand holds; `ClipVerdict.cs` which clips are its kind, and the answer of `check zebra:run`.
