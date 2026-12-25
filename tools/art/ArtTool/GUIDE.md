@@ -491,14 +491,14 @@ long as nothing moves by more than 2 mm without them, outlines and borders inclu
 poses; quads stay quads, both sides stay alike. Rows are judged together, so what it says holds for all that went: *6 rows of 14 out, 112 faces are 64, most
 1.7 mm in dive:40*, and what stays, over which bones and in which frame it would have shown. A clip that could not be read is named: it was not looked at.
 How many faces a plane needs is told by how much it bends in motion and how deep it is at rest; the number of different weights in it is a fair first guess,
-how far its bones travel is none. Rows subdivided for soft shading are seen by nobody where a plane has one normal. The border keeps its points; `border=on` lets a row go on through the islands
-beside it, round the limb, and then the points go on both sides. The picture shows the island before and after, at rest and in the frame where it
+how far its bones travel is none. Rows subdivided for soft shading are seen by nobody where a plane has one normal. The border keeps its points; with `border=on` those of
+open edges go too. It never leaves the faces it is given: for a row round a limb name all that lies round it. The picture shows the island before and after, at rest and in the frame where it
 moved most; `undo` takes it back. `thin all keep=joints` does the whole body in one call: the rows in a joint's fade stay, whatever the measure says, for a
 clip nobody has made yet may bend it further.
 
-    edit zebra do="thin plane:shin border=on"         round the leg, the planes beside it too
+    edit zebra do="thin plane:shin_* border=on"       round the leg: every plane of it
     edit zebra do="thin plane:back rows=along"        only rows along its longer side
-    edit zebra do="thin plane:shin border=on to=120"      no further than 120 faces; within=0.001 is stricter
+    edit zebra do="thin plane:shin_* border=on to=120"    no further than 120 faces; within=0.001 is stricter
     edit zebra do="thin all keep=joints"              the whole body, but for where its limbs bend
 
 ## Steps: every step of an edit, with all it takes

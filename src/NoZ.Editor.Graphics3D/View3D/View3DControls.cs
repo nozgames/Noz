@@ -181,7 +181,7 @@ public enum View3DAction
     Dissolve,
     Quads,              // the selected faces' triangles to quads, or all
     Thin,               // rows of quads out of the selected faces
-    ThinBorder,         // ... through their border too
+    ThinBorder,         // ... the points of open edges too
     MergeCenter,
     MergeFirst,
     MergeByDistance,    // the selected vertices on one spot joined (MeshWeld)

@@ -78,11 +78,11 @@ public sealed class QuadTests(TestGame game) : IClassFixture<TestGame>
         var name = Sheet("thinned", red: 2);
         game.Call("edit", name, "picture=0", "do=quads all rows=keep");
         Assert.Contains("thin all keep=joints", game.Call("edit", name, "picture=0", "do=thin all").Text);
-        var answer = game.Call("edit", name, "do=thin red border=on");
+        var answer = game.Call("edit", name, "do=thin part:sheet border=on");
         Assert.False(answer.Failed, answer.Text);
-        Assert.Contains("12 faces are", answer.Text);
+        Assert.Contains("36 faces are 6", answer.Text);
         Assert.Contains("mm at rest", answer.Text);
-        Assert.True(Source(name).FaceCount < 36);
+        Assert.Equal(6, Source(name).FaceCount);
         Assert.All(Source(name).Faces, f => Assert.Equal(4, f.Vertices.Length));
         // Kept at its border, two columns wide, there is nothing to gather: refused, with what would do it.
         game.Call("edit", name, "undo=1", "picture=0");
@@ -122,7 +122,7 @@ public sealed class QuadTests(TestGame game) : IClassFixture<TestGame>
         File.WriteAllText(file, File.ReadAllText(file).Replace("vertices {", "bones {\n    bone root { head 0 0 0; length 1 }\n}\nprops {\n    prop held \"heldbox.mesh\" bone=root\n}\nvertices {"));
         game.Write("assets/heldbox.mesh", File.ReadAllText(game.Studio.Game.Mesh("box", game.Root)));
         game.Call("edit", name, "picture=0", "do=quads all rows=keep");
-        var answer = game.Call("edit", name, "do=thin red border=on");
+        var answer = game.Call("edit", name, "do=thin part:sheet border=on");
         Assert.False(answer.Failed, answer.Text);
         Assert.Single(answer.Pictures);
     }

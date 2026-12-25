@@ -8,9 +8,9 @@
 //    two together         lines side by side, as far as both run over quads: to the island's border, or to where a
 //                         triangle, a mark or a point with other than four edges stops them. At each end the
 //                         three cells become one over four quads (Pair), so what lies there keeps its points.
-//    the border too       (`Border`) one line at a time, through the islands beside it: round the limb, or from
-//                         open edge to open edge. The points on both sides are the same ones, so nothing
-//                         opens. An open edge that another one lies on (a lining) keeps its own.
+//    the border too       (`Border`) one line at a time, from open edge to open edge or all the way round, over the borders
+//                         between the chosen islands. It never leaves the chosen faces: a line that would go on into others
+//                         keeps its points there. An open edge that another one lies on (a lining) keeps its own.
 //
 //  A line may go when nothing moves by more than `Within` without it: every point taken out so far, this line's and those before
 //  it, is held against the surface there is left, at rest and in each frame of each clip (MeshMotion); one of an outline or of a
@@ -40,7 +40,7 @@ public sealed class MeshThinOptions
 {
     public float Within = 0.002f;           // m
     public int To;                          // so many of the chosen faces are to be left, 0: as many as go. `Within` is then the most, too
-    public bool Border;                     // points of the border go as well, on both sides at once
+    public bool Border;                     // points of open edges go as well
     public IReadOnlyList<MeshMotionClip>? Clips;    // what it is seen in, null: every frame of the mesh's own
     public bool[]? Kept;                    // vertices whose rows stay whatever they do
     public MeshThinRows Rows;               // only those that run along the longer side of their island, or across it
@@ -307,7 +307,7 @@ public static class MeshThin
                 var beside = _edges[MeshTopology.Key(from, at)];
                 var others = _around[at].Where(c => !beside.Contains(c)).ToArray();
                 if (others.Length == 0) return _options.Border && !_doubled.Contains(at) ? End.Open : End.Border;
-                if (others.Length != 2 || (!_options.Border && !Array.TrueForAll(others, c => c.Chosen))) return End.Border;
+                if (others.Length != 2 || !Array.TrueForAll(others, c => c.Chosen)) return End.Border;
                 // The edge that the two others share, and each of them one with those beside the line.
                 var next = -1;
                 foreach (var c in others[0].V) if (c != at && _edges.TryGetValue(MeshTopology.Key(at, c), out var its) && its.Count == 2 && its.Contains(others[0]) && its.Contains(others[1])) next = c;

@@ -68,8 +68,8 @@
 //    Quads (Alt+J)       the selected faces' triangles, or all that show with nothing selected, become
 //                        quads as far as that can't be seen (MeshQuads: which, and why the rest stay).
 //    Thin (Shift+J)      rows of quads out of the selected faces, where neither the shape nor a frame of its clips
-//                        needs them (MeshThin); their border keeps its points. ThinBorder (Ctrl+J): its points go as
-//                        well, on both sides at once, through the islands beside it.
+//                        needs them (MeshThin); their border keeps its points. ThinBorder (Ctrl+J): those
+//                        on open edges go as well; where other faces lie beside it they stay.
 //    Weld (auto merge)   a G / R / S's commit (always on, Blender's Auto Merge): the move, then each
 //                        moved vertex that landed on a vertex that didn't move (FindWelds: within
 //                        WeldDistance, visible, not already that close before the move) welded

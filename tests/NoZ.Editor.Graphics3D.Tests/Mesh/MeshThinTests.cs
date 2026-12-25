@@ -14,19 +14,20 @@ namespace NoZ.Editor.Graphics3D.Tests;
 public class MeshThinTests
 {
     // n by n quads, one by one, from x0 on. Bones a and b when there are weights: how much of b at x.
-    private static MeshFile Grid(int n, Func<float, float, float>? rise = null, Func<int, int, string>? paint = null, Func<float, float>? weight = null, string more = "")
+    private static MeshFile Grid(int n, Func<float, float, float>? rise = null, Func<int, int, string>? paint = null, Func<float, float>? weight = null, string more = "", int deep = 0)
     {
+        if (deep == 0) deep = n;
         var text = new StringBuilder("version 1\npalette palette\n");
         if (weight != null) text.Append("bones {\n    bone a { head 0 0 0; rot 0 0 0; length 1 }\n    bone b parent=a { head 4 0 0; rot 0 0 0; length 1 }\n}\n");
         text.Append("vertices {\n");
-        for (var z = 0; z <= n; z++)
+        for (var z = 0; z <= deep; z++)
             for (var x = 0; x <= n; x++)
             {
                 var b = weight?.Invoke(x) ?? 0f;
                 text.Append(FormattableString.Invariant($"    v {x} {rise?.Invoke(x, z) ?? 0f} {z}{(weight == null ? "" : b <= 0f ? " { w a 1 }" : b >= 1f ? " { w b 1 }" : $" {{ w a {1f - b}; w b {b} }}")}\n"));
             }
         text.Append("}\nfaces {\n");
-        for (var z = 0; z < n; z++)
+        for (var z = 0; z < deep; z++)
             for (var x = 0; x < n; x++)
                 text.Append($"    f {z * (n + 1) + x} {(z + 1) * (n + 1) + x} {(z + 1) * (n + 1) + x + 1} {z * (n + 1) + x + 1} {paint?.Invoke(x, z) ?? "gradient=stone tone=0.5"}\n");
         return MeshFile.Parse(text.Append("}\n").Append(more).ToString(), "test.mesh");
@@ -38,16 +39,16 @@ public class MeshThinTests
         Assert.Equal(mesh.Faces.Count(f => f.Vertices.Length != 4), made.Mesh.Faces.Count(f => f.Vertices.Length != 4));
         Assert.Equal(Area(mesh), Area(made.Mesh), Area(mesh) * 0.01f);
         Assert.Equal(made.Mesh.Write(), MeshFile.Parse(made.Mesh.Write(), "test.mesh").Write());
-        // Open edges are where they were: nowhere but on the square's four sides.
+        // Open edges are where they were: nowhere but on its four sides.
         var t = made.Topology;
-        var most = mesh.Vertices.Max(v => v.X);
+        var (most, deepest) = (mesh.Vertices.Max(v => v.X), mesh.Vertices.Max(v => v.Z));
         for (var e = 0; e < t.Edges.Length; e++)
             if (t.EdgeFaces(e).Length == 1)
                 Assert.True(Side(t.Positions[t.Edges[e].A], t.Positions[t.Edges[e].B]), $"open between {t.Positions[t.Edges[e].A]} and {t.Positions[t.Edges[e].B]}");
             else Assert.Equal(2, t.EdgeFaces(e).Length);
         return made;
 
-        bool Side(Vector3 a, Vector3 b) => (a.X == b.X && (a.X == 0f || a.X == most)) || (a.Z == b.Z && (a.Z == 0f || a.Z == most));
+        bool Side(Vector3 a, Vector3 b) => (a.X == b.X && (a.X == 0f || a.X == most)) || (a.Z == b.Z && (a.Z == 0f || a.Z == deepest));
         static float Area(MeshFile mesh) => mesh.Faces.Sum(f => MathF.Abs(MeshNormals.Newell(mesh.Vertices, f.Vertices).Y)) / 2f;
     }
 
@@ -69,28 +70,31 @@ public class MeshThinTests
     }
 
     [Fact]
-    public void TheBorderGoesOnBothSidesWhenAsked()
+    public void ItStopsAtTheChosenFaces()
     {
-        // Two colours, side by side: only the left one is named, and the right one's rows go with its.
+        // Two colours, side by side.
         var mesh = Grid(8, paint: (x, _) => x < 4 ? "gradient=stone tone=0.5" : "gradient=wood tone=0.5");
         var made = Thin(mesh, f => f.Gradient == "stone", new MeshThinOptions { Border = true });
-        // All lines along x go, and those along z within the left one.
-        Assert.Equal((32, 1), (made.Faces, made.FacesAfter));
-        Assert.Equal(4, made.Mesh.Faces.Count(f => f.Gradient == "wood"));
+        // The lines along z within the left one go, from open edge to open edge; those along x would run on into the right one.
+        Assert.Equal((32, 8), (made.Faces, made.FacesAfter));
+        Assert.Equal(Told(mesh, "wood"), Told(made.Mesh, "wood"));
         Assert.Equal([0f, 4f], made.Mesh.Faces.Where(f => f.Gradient == "stone").SelectMany(f => f.Vertices).Select(v => made.Mesh.Vertices[v].X).Distinct().Order());
+        // With both chosen they go, over the border between the two.
+        Assert.Equal(2, Thin(mesh, options: new MeshThinOptions { Border = true }).FacesAfter);
         // No further than asked.
         var some = Thin(mesh, f => f.Gradient == "stone", new MeshThinOptions { Border = true, To = 16 });
-        Assert.InRange(some.FacesAfter, 1, 16);
-        Assert.True(some.FacesAfter > 1);
+        Assert.Equal(16, some.FacesAfter);
+
+        static string[] Told(MeshFile mesh, string of) => [.. mesh.Faces.Where(f => f.Gradient == of).Select(f => string.Join(' ', f.Vertices.Select(v => mesh.Vertices[v]).OrderBy(v => v.X).ThenBy(v => v.Z)))];
     }
 
     [Fact]
     public void OnlyRowsOfOneWay()
     {
-        var mesh = Grid(8, paint: (_, z) => z < 6 ? "gradient=stone tone=0.5" : "gradient=wood tone=0.5");
+        var mesh = Grid(8, deep: 6);
         // 8 wide and 6 deep: along is x.
         foreach (var (rows, left) in ((MeshThinRows, int)[])[(MeshThinRows.Along, 8), (MeshThinRows.Across, 6)])
-            Assert.Equal(left, Thin(mesh, f => f.Gradient == "stone", new MeshThinOptions { Border = true, Rows = rows }).FacesAfter);
+            Assert.Equal(left, Thin(mesh, options: new MeshThinOptions { Border = true, Rows = rows }).FacesAfter);
     }
 
     // The weights go from one bone to the other between x 4 and 8.

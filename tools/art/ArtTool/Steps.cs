@@ -781,7 +781,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         selection.SetModes(MeshSelectModes.Face);
         selection.Apply(MeshElementKind.Face, Numbers(faces), MeshSelectOp.Set);
         var made = MeshThin.Make(Mesh, selection, faces, options);
-        if (!made.Changed) throw Idle(words, $"{made.Say()}{(options.Border ? "" : ". border=on lets the rows go on through the islands beside it, and the border's points go on both sides")}", Numbers(faces));
+        if (!made.Changed) throw Idle(words, $"{made.Say()}{(options.Border ? "" : ". border=on also takes rows that end on an open edge; for those round a limb name all that lies round it, as thin plane:shin_* border=on")}", Numbers(faces));
         Mesh = made.Mesh;
         _last = [.. made.Selection.SelectedFaces()];
         _renumbered = true;
