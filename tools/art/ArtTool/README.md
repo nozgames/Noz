@@ -137,6 +137,9 @@ none of this is named in the answer.
   props through, and every call names, checks, compares and measures by it. The same at a git revision, its props as they were, is the engine's `MeshPast`.
 - `Motion.cs` a clip on a mesh, posed by the engine and measured (feet, speeds); `Stance.cs` its numbers and what is different in words;
   `Clips.cs` which clip a name means, and one of another skeleton put onto this one (MeshConvert's `clip` rule).
+- `ClipCall.cs` the call `clip`: its drafts, its answer, a new clip listed in its mesh. `ClipWork.cs` the clip as every joint's pose at every frame, and the
+  steps that change it, by the engine's own mirror, layers and blends. The user's edits stay keys: what is written under them is whatever base gives
+  the pose wanted. A draft keeps its steps, and they are done again when the file was written meanwhile.
 - `Search.cs` the call `clips`: words and measures, and the sheet. `Library.cs` the clips there are, this PC's and the game's own.
   `Facts.cs` what a clip is, measured from its skeleton alone; kept in `.noz/art/facts.json` until its file changes.
 - `Source.cs` what runs in time: a picture at any time, and its course. From that come the moments a sheet shows, two in step, and the
@@ -155,6 +158,6 @@ none of this is named in the answer.
 - `Rig.cs` the call `rig`: where a rig breaks in motion, beside the approved ones. `Strain.cs` what a pose does to each triangle, against rest
   and against those round it; `Breaks.cs` which poses are looked at, and what one sees of it; `Blame.cs` why, from the weights;
   `Weights.cs` weights as colours, and an edit of them before and after in a pose.
-- `Steps.cs` what an edit can do, `Drafts.cs` what is not saved yet: under `.noz/art/drafts`, put together with what others wrote
+- `Steps.cs` what an edit can do, `Drafts.cs` what is not saved yet, meshes and clips: under `.noz/art/drafts`, put together with what others wrote
   (`MeshMerge`) before it goes into the file.
 - `Brief.cs`, `Look.cs`, `Check.cs`, `Compare.cs`, `Edit.cs` (with save and import) the calls; `Calls.cs` lists them; a new one is an entry there, for the command line, MCP and the help at once.

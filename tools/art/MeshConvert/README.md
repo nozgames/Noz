@@ -213,6 +213,8 @@ clip strip <mesh> <clip> --out png                   frames side by side
 clip cycles <mesh|folder> [--write 1]                which clips are loops
 ```
 
+To cut, split, loop, time, mirror, layer or join one, and to see it: `clip` of the art tool (`../ArtTool/GUIDE.md`, *Clips*).
+
 A clip of any humanoid skeleton goes onto a character by the bones' names (`rigs/names.kdl` knows the
 usual ones) and by what each bone turns from its own rest, so builds may differ (`AutoRig/ClipRule.cs`). A
 clip written keeps the loop flag of the file it replaces; a new one gets it by measurement.

@@ -131,6 +131,8 @@ public sealed class Studio(Game game) : IDisposable
                 return known.Model;
             }
         }
+        // A clip that is a draft is shown as that; `@file` and a revision have none.
+        if (revision.Length == 0) then ??= Drafts.Now;
         Game.Use();
         var model = Read(path, text, then, parent);
         _models.Add((key, Stamp(model), model));
@@ -148,7 +150,11 @@ public sealed class Studio(Game game) : IDisposable
     {
         var stamp = new StringBuilder();
         // What was once never changes.
-        if (!_past.Has(model.File)) foreach (var file in model.Files) stamp.Append(File.GetLastWriteTimeUtc(file).Ticks).Append(' ');
+        if (!_past.Has(model.File)) 
+        {
+            foreach (var file in model.Files) stamp.Append(File.GetLastWriteTimeUtc(file).Ticks).Append(' ');
+            stamp.Append(Drafts.Clips()).Append(' ');
+        }
         if (Game.Source(model.Source.Palette, MeshPaletteDocument.Extension) is { } palette) stamp.Append(File.GetLastWriteTimeUtc(palette).Ticks);
         return stamp.ToString();
     }

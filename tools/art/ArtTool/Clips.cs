@@ -3,7 +3,7 @@
 //
 //  Which clip is meant, on which mesh. Nothing of the game is written for it.
 //
-//      run                 a clip the mesh lists, else one its parent mesh does
+//      run                 a clip the mesh lists, as its draft has it (`clip`), else one its parent mesh does
 //      run@HEAD~3          the same as git has it there
 //      lion:run            another mesh's (also @revision)
 //      drafts/run.anim     a file: from the folder of the call, or the game's
@@ -50,9 +50,10 @@ public static class Clips
         if (colon > 0 || revision.Length > 0)
         {
             var owner = studio.Model((colon > 0 ? name[..colon] : model.File) + revision, from);
-            var reference = owner.Listed(name[(colon + 1)..]) ?? throw new ArtException($"`{owner.Name}{revision}` has no clip `{name[(colon + 1)..]}`; it has {string.Join(", ", owner.Clips)}");
+            var reference = owner.Listed(name[(colon + 1)..]) ?? (revision.Length == 0 ? Drafted(studio, owner, name[(colon + 1)..]) : null) ?? throw new ArtException($"`{owner.Name}{revision}` has no clip `{name[(colon + 1)..]}`; it has {string.Join(", ", owner.Clips)}");
             return Onto(studio, model, owner, owner.Read(reference), out note);
         }
+        if (colon < 0 && revision.Length == 0 && Drafted(studio, model, clip) is { } drafted) return model.Take(drafted);
         for (var parent = model.Source.ParentPath; parent != null;)
         {
             var owner = studio.Made(parent, null);
@@ -64,6 +65,16 @@ public static class Clips
             parent = owner.Source.ParentPath;
         }
         throw new ArtException($"`{model.Name}` has no clip `{clip}`; it has {(model.Clips.Any() ? Look.Few([.. model.Clips], 60) : "none")}. Another mesh's is `lion:run`, a file `drafts/run.anim`");
+    }
+
+    // One `clip` has made that the mesh doesn't list yet: its draft, else its file.
+    private static MeshClipRef? Drafted(Studio studio, Model model, string name)
+    {
+        string path;
+        try { path = ClipCall.FileOf(model, name); }
+        catch (ArtException) { return null; }
+        path = studio.Drafts.Now(path);
+        return File.Exists(path) ? new MeshClipRef { Name = name, Path = path } : null;
     }
 
     private static string Full(Studio studio, string file, string from)
@@ -138,5 +149,5 @@ public static class Clips
     }
 
     // The file that has the bones: a variant's are its parent's.
-    private static string BonesOf(Model model) => model.Source.ParentPath ?? model.File;
+    public static string BonesOf(Model model) => model.Source.ParentPath ?? model.File;
 }

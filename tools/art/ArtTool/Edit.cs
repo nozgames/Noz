@@ -33,9 +33,9 @@ public static class Edit
         ], Run);
 
     public static readonly Call SaveCall = new("save",
-        "Writes drafts to their .mesh files. What the user or another program wrote there meanwhile is kept and put together with it; when that can't be done nothing is written and it says why. The game sees it after `import`.",
+        "Writes drafts to their .mesh and .anim files; a new clip is listed in its mesh. What the user or another program wrote there meanwhile is kept and put together with it; when that can't be done nothing is written and it says why. The game sees it after `import`.",
         [
-            new("mesh", ParamKind.List, "which, by name or file (default: every draft)", Main: true),
+            new("mesh", ParamKind.List, "which, by name or file, or `zebra:run` for a clip (default: every draft)", Main: true),
             new("import", ParamKind.Flag, "import afterwards"),
         ], Save);
 
@@ -127,6 +127,7 @@ public static class Edit
 
     private static string SaveOne(Studio studio, Draft draft)
     {
+        if (draft.IsClip) return ClipCall.Save(studio, draft);
         var name = Path.GetFileNameWithoutExtension(draft.Path);
         var clashes = draft.Follow();
         if (draft.Unsaved == null) return $"{name}: nothing to save\n";
@@ -138,17 +139,32 @@ public static class Edit
     private static Answer Save(Studio studio, Args args)
     {
         var names = args.List("mesh");
-        var drafts = names.Length > 0 ? [.. names.Select(n => studio.Drafts.Of(studio.Game.Mesh(n, args.From)))] : studio.Drafts.Unsaved().ToArray();
+        var drafts = names.Length > 0 ? [.. names.SelectMany(n => Named(studio, n, args.From))] : studio.Drafts.Unsaved().ToArray();
         if (drafts.Length == 0 && args.Flag("import")) return Import(studio, args);
         if (drafts.Length == 0) return new Answer { Text = "nothing to save" + Waiting(studio) };
         var text = new StringBuilder();
         var failed = false;
         foreach (var draft in drafts)
-            try { text.Append(draft.Last < 0 ? $"{Path.GetFileNameWithoutExtension(draft.Path)}: nothing to save\n" : SaveOne(studio, draft)); }
+            try { text.Append(draft.Last < 0 ? $"{Called(draft)}: nothing to save\n" : SaveOne(studio, draft)); }
             catch (ArtException e) { text.Append(e.Message).Append('\n'); failed = true; }
         if (args.Flag("import") && !failed) return new Answer { Text = text + Import(studio, args).Text };
         return new Answer { Text = text.ToString().TrimEnd() + Waiting(studio), Failed = failed };
     }
+
+    // `zebra`: the mesh's, with those of its clips; `zebra:run`: that clip's.
+    private static IEnumerable<Draft> Named(Studio studio, string name, string from)
+    {
+        if (name.LastIndexOf(':') > 1)
+        {
+            var (mesh, clip) = ClipCall.Split(name);
+            return [studio.Drafts.Of(ClipCall.FileOf(studio.Model(mesh, from), clip))];
+        }
+        var path = studio.Game.Mesh(name, from);
+        var clips = studio.Drafts.Unsaved().Where(d => d.IsClip && d.Recipe is { } recipe && MeshFile.SamePath((string)recipe["mesh"]!, path)).ToArray();
+        return clips.Length > 0 && studio.Drafts.Of(path).Unsaved == null ? clips : [studio.Drafts.Of(path), .. clips];
+    }
+
+    private static string Called(Draft draft) => draft.IsClip ? ClipCall.Called(draft) : Path.GetFileNameWithoutExtension(draft.Path);
 
     private static string Waiting(Studio studio) =>
         studio.Drafts.NotImported is { Length: > 0 } waiting ? $"\nnot imported yet, so not in the game: {Look.Few([.. waiting.Select(f => Path.GetFileNameWithoutExtension(f)!)])} (`import` when all is done)" : "";
@@ -173,7 +189,7 @@ public static class Edit
         foreach (var line in wrong.OrderByDescending(l => names.Any(n => l.Contains(n, StringComparison.OrdinalIgnoreCase))).Take(8)) text.Append(line).Append('\n');
         if (wrong.Length > 8) text.Append($"and {wrong.Length - 8} more\n");
         if (ended.Code == 0) studio.Drafts.Imported(waiting);
-        var drafts = studio.Drafts.Unsaved().Select(d => Path.GetFileNameWithoutExtension(d.Path)).ToArray();
+        var drafts = studio.Drafts.Unsaved().Select(Called).ToArray();
         if (drafts.Length > 0) text.Append($"not in it, only drafts so far: {string.Join(", ", drafts)} (`save`)\n");
         return new Answer { Text = text.ToString().TrimEnd(), Failed = ended.Code != 0 };
     }

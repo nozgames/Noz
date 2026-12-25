@@ -1,0 +1,259 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  clip: what its steps do to how a clip is played, that the user's own edits come along, what is said to be
+//  broken by it, and the draft on its way into the file. The clips are written here, key by key.
+//
+
+using System.Numerics;
+using NoZ;
+using NoZ.Art;
+using NoZ.Editor.Graphics3D;
+using SixLabors.ImageSharp;
+using Xunit;
+
+namespace ArtTool.Tests;
+
+public sealed class ClipTests : IDisposable
+{
+    private const string Listed = "    clip wave \"doll/wave.anim\"\n    clip go \"doll/go.anim\"\n    clip sway \"doll/sway.anim\"\n    clip bow \"doll/bow.anim\"\n";
+    // The right hand goes up, with a marker at its top; the user has bent the head and lifted the hips.
+    private const string Edits = "edits {\n    bone Head {\n        r 10 0 0 0\n        r 20 30 0 0\n    }\n    bone RightHand {\n        r 12 0 40 0\n    }\n}\n";
+    private readonly TestGame _game = new();
+
+    public ClipTests()
+    {
+        _game.Write("assets/doll.mesh", MotionTests.Figure(Listed));
+        _game.Write("assets/doll/wave.anim", MotionTests.Clip("fps=30 end=30", ("RightArm", "r 0 0 0 0; r 8 0 0 0; r 16 -150 0 0; r 30 -20 0 0"), ("LeftUpLeg", "r 0 0 0 0; r 30 20 0 10"))
+            .Replace("bone RightArm", "markers {\n    marker top 16\n    marker right_hand 20\n}\nbone RightArm", StringComparison.Ordinal) + Edits);
+        _game.Write("assets/doll/go.anim", MotionTests.Clip("fps=30 end=30", ("Hips", "t 0 0 0 0; t 30 0 0 3")));
+        // Round and round once in 24 frames, and a little further.
+        _game.Write("assets/doll/sway.anim", MotionTests.Clip("fps=30 end=33", ("Spine", string.Join("; ", Enumerable.Range(0, 34).Select(f => FormattableString.Invariant($"r {f} {20f * MathF.Sin(f * MathF.Tau / 24f):0.###} 0 {12f * MathF.Cos(f * MathF.Tau / 24f):0.###}"))))));
+        _game.Write("assets/doll/bow.anim", MotionTests.Clip("fps=30 end=20 loop=#true", ("Spine", "r 0 0 0 0; r 10 40 0 0; r 20 0 0 0"), ("LeftUpLeg", "r 0 -30 0 0")));
+        _game.Git("add", ".");
+        _game.Git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "a doll");
+    }
+
+    public void Dispose() => _game.Dispose();
+
+    private Answer Clip(string clip, string steps, params string[] more) => Done(_game.Call("clip", [clip, "do=" + steps, "picture=false", .. more]));
+    private static Answer Done(Answer answer) { Assert.False(answer.Failed, answer.Text); return answer; }
+    private string File_(string name) => Path.Combine(_game.Root, "assets", "doll", name + ".anim");
+
+    private Model Doll(string at = "") => _game.Studio.Model("doll" + at, _game.Root);
+
+    // Where every joint is at a time, in model space.
+    private static Vector3[] At(Model model, string clip, float time)
+    {
+        var take = model.Take(clip);
+        var pose = new JointPose[take.Mesh.JointCount];
+        take.Sample(time, pose, new JointPose[pose.Length]);
+        var (world, skin) = (new Matrix4x4[pose.Length], new Matrix4x4[pose.Length]);
+        take.Mesh.ComputeSkin(pose, world, skin);
+        return [.. world.Select(m => Vector3.Transform(new Vector3(0.05f, 0.1f, 0.02f), m))];
+    }
+
+    private static void Same(Vector3[] a, Vector3[] b, float within = 0.002f)
+    {
+        for (var j = 0; j < a.Length; j++) Assert.True(Vector3.Distance(a[j], b[j]) < within, $"joint {j}: {a[j]} and {b[j]}");
+    }
+
+    [Fact]
+    public void A_cut_is_played_as_it_was_and_the_users_keys_come_along()
+    {
+        var file = File.ReadAllText(File_("wave"));
+        var answer = Clip("doll:wave", "cut 6..22");
+        Assert.Contains("a draft", answer.Text);
+        Assert.Equal(file, File.ReadAllText(File_("wave")));
+        var (was, now) = (Doll("@file"), Doll());
+        Assert.Equal(16f, now.Take("wave").File.EndFrame);
+        for (var f = 0; f <= 16; f++) Same(At(was, "wave", (f + 6) / 30f), At(now, "wave", f / 30f));
+        var edits = now.Take("wave").File.Edits;
+        Assert.Equal([4f, 14f], edits.Find("Head")!.Rotation.Select(k => k.Frame));
+        Assert.Equal(new Vector3(30, 0, 0), edits.Find("Head")!.Rotation[1].Value);
+        Assert.Equal([10f, 14f], now.Take("wave").File.Markers.Select(m => m.Frame));
+
+        // A key outside goes, what it did inside stays; places by marker and in seconds.
+        answer = Clip("doll:wave", "cut start..0.4s", "undo=1");
+        Assert.Contains("1 of the 3 keys edited by hand lay outside", answer.Text);
+        Assert.Contains("without the markers", answer.Text);
+        for (var f = 0; f <= 12; f++) Same(At(was, "wave", f / 30f), At(Doll(), "wave", f / 30f));
+
+        Assert.Contains("0 to 12", _game.Call("clip", "doll:wave", "do=cut 5..40").Text);
+        Assert.Contains("no marker `nowhere`", _game.Call("clip", "doll:wave", "do=cut nowhere..end").Text);
+        Assert.Contains("None of the steps", _game.Call("clip", "doll:wave", "do=mirror", "do=fly").Text);
+        Done(_game.Call("clip", "doll:wave", "undo=all"));
+        Same(At(was, "wave", 0.7f), At(Doll(), "wave", 0.7f), 1e-5f);
+    }
+
+    [Fact]
+    public void A_loop_finds_its_end_and_closes()
+    {
+        var answer = Clip("doll:sway", "loop");
+        Assert.Contains("ends at frame 24 of 33", answer.Text);
+        Assert.DoesNotContain("newly broken", answer.Text);
+        var model = Doll();
+        var take = model.Take("sway");
+        Assert.True(take.Clip.Loop);
+        Same(At(model, "sway", 0f), At(model, "sway", take.Clip.Duration), 1e-4f);
+
+        // Kept as long as it is, it closes over the frames given.
+        Clip("doll:sway", "loop end=keep over=10", "undo=1");
+        model = Doll();
+        Assert.Equal(33f, model.Take("sway").File.EndFrame);
+        Same(At(model, "sway", 0f), At(model, "sway", 1.1f), 1e-4f);
+        Same(At(Doll("@file"), "sway", 23f / 30f), At(model, "sway", 23f / 30f));
+        Assert.Contains("loops now", _game.Call("compare", "doll", "clip=sway", "words=true").Text);
+
+        // With the user's keys on it: they stay, and it closes all the same.
+        Clip("doll:wave", "loop end=keep");
+        model = Doll();
+        Assert.Equal(3, model.Take("wave").File.Edits.KeyCount);
+        Same(At(model, "wave", 0f), At(model, "wave", 1f), 1e-4f);
+    }
+
+    [Fact]
+    public void Its_length_changes_without_a_new_key_or_marker_by_marker()
+    {
+        Clip("doll:wave", "length 0.5s");
+        var (was, now) = (Doll("@file"), Doll());
+        Assert.Equal(60f, now.Take("wave").Fps);
+        Assert.Equal(was.Take("wave").File.Bones.Select(b => b.Rotation.Count), now.Take("wave").File.Bones.Select(b => b.Rotation.Count));
+        Same(At(was, "wave", 0.8f), At(now, "wave", 0.4f));
+
+        Clip("doll:wave", "length top=0.2s end=0.8s", "undo=1");
+        now = Doll();
+        var file = now.Take("wave").File;
+        Assert.Equal(0.8f, file.Duration, 3);
+        Assert.Equal(0.2f, file.Markers.Single(m => m.Name == "top").Frame / file.Fps, 2);
+        Same(At(was, "wave", 16f / 30f), At(now, "wave", 0.2f), 0.01f);
+        Same(At(was, "wave", 1f), At(now, "wave", 0.8f));
+        Assert.Contains("stay in their order", _game.Call("clip", "doll:wave", "do=length top=0.5s end=0.4s").Text);
+    }
+
+    [Fact]
+    public void Mirrored_the_users_keys_are_on_the_other_side_and_twice_is_nothing()
+    {
+        Assert.Contains("left and right changed over", Clip("doll:wave", "mirror").Text);
+        var (was, now) = (Doll("@file"), Doll());
+        var file = now.Take("wave").File;
+        Assert.Equal(new Vector3(0, -40, 0), file.Edits.Find("LeftHand")!.Rotation.Single().Value);
+        Assert.Null(file.Edits.Find("RightHand"));
+        Assert.Contains(file.Markers, m => m.Name == "left_hand");
+        var (left, right) = (now.Take("wave").Mesh.FindJoint("LeftHand"), now.Take("wave").Mesh.FindJoint("RightHand"));
+        var (a, b) = (new Motion(was, was.Take("wave"), "").At[16][right], new Motion(now, now.Take("wave"), "").At[16][left]);
+        Assert.True(Vector3.Distance(a with { X = -a.X }, b) < 0.002f);
+        Clip("doll:wave", "mirror");
+        for (var f = 0; f <= 30; f += 3) Same(At(was, "wave", f / 30f), At(Doll(), "wave", f / 30f), 0.004f);
+    }
+
+    [Fact]
+    public void It_stands_or_travels()
+    {
+        Assert.Contains("root_speed, 3.0 m/s", Clip("doll:go", "in_place").Text);
+        var motion = new Motion(Doll(), Doll().Take("go"), "");
+        Assert.True(Vector3.Distance(motion.At[0][0], motion.At[^1][0]) < 0.001f);
+        Assert.Equal(3f, Doll().Take("go").File.RootSpeed, 2);
+        Clip("doll:go", "travel");
+        Same(At(Doll("@file"), "go", 0.5f), At(Doll(), "go", 0.5f));
+        Assert.Equal(0f, Doll().Take("go").File.RootSpeed);
+        Assert.Contains("in_place first", _game.Call("clip", "doll:go", "do=travel 2").Text);
+    }
+
+    [Fact]
+    public void A_layer_takes_the_bones_above_a_joint()
+    {
+        // Over a bow that goes round: the arms are the wave's, held at its end.
+        var answer = Clip("doll:both", "layer wave from=Spine2", "from=bow");
+        Assert.Contains("from Spine2 upward", answer.Text);
+        var model = Doll();
+        var take = Clips.Find(_game.Studio, model, "both", _game.Root, out _);
+        var (bow, wave) = (model.Take("bow"), model.Take("wave"));
+        JointPose Local(Take of, string joint, int frame) => of.Clip.GetFrame(frame)[of.Mesh.FindJoint(joint)];
+        Assert.True(Quaternion.Dot(Local(take, "Spine", 10).Rotation, Local(bow, "Spine", 10).Rotation) > 0.99999f);
+        Assert.True(Quaternion.Dot(Local(take, "RightArm", 14).Rotation, Local(wave, "RightArm", 14).Rotation) > 0.99999f);
+        Assert.True(Quaternion.Dot(Local(take, "LeftUpLeg", 14).Rotation, Local(bow, "LeftUpLeg", 14).Rotation) > 0.99999f);
+        Assert.Contains("no bone `Tail`", _game.Call("clip", "doll:both", "do=layer wave from=Tail").Text);
+
+        // The user's keys on what is replaced are told to be gone.
+        Assert.Contains("3 keys edited by hand on those bones are gone", Clip("doll:wave", "layer bow from=Spine2").Text);
+    }
+
+    [Fact]
+    public void Two_are_joined_and_a_hard_join_is_found()
+    {
+        var answer = Clip("doll:wave", "join bow over=0.2s");
+        var file = Doll().Take("wave").File;
+        Assert.Equal(44f, file.EndFrame);
+        Assert.Equal(3, file.Edits.KeyCount);
+        Same(At(Doll("@file"), "wave", 0.5f), At(Doll(), "wave", 0.5f));
+        Same(At(Doll(), "bow", 0.4f), At(Doll(), "wave", 24f / 30f + 0.4f));
+        Assert.DoesNotContain("pops", answer.Text);
+        answer = Clip("doll:wave", "join bow over=0", "undo=1");
+        Assert.Contains("newly broken: LeftUpLeg pops", answer.Text);
+
+        // On from where the first one stands.
+        Assert.Contains("goes on where the first one is", Clip("doll:go", "join bow over=2").Text);
+        Assert.InRange(new Motion(Doll(), Doll().Take("go"), "").At[^1][0].Z, 2.7f, 3.1f);
+    }
+
+    [Fact]
+    public void A_split_makes_clips_that_save_lists()
+    {
+        var answer = Clip("doll:wave", "split raise=0..16 lower=16..30");
+        Assert.Contains("save doll:raise doll:lower", answer.Text);
+        Same(At(Doll("@file"), "wave", 0.8f), Played("lower", 0.8f - 16f / 30f));
+        Assert.Contains("doll:raise saved", Done(_game.Call("save", "doll")).Text);
+        var mesh = File.ReadAllText(Path.Combine(_game.Root, "assets/doll.mesh"));
+        Assert.Equal(MotionTests.Figure(Listed + "    clip lower \"doll/lower.anim\"\n    clip raise \"doll/raise.anim\"\n"), mesh);
+        Assert.Contains("lower", Doll().Clips);
+        Assert.Empty(_game.Studio.Drafts.Unsaved());
+        Assert.Contains("split comes last", _game.Call("clip", "doll:wave", "do=split a=0..5 b=5..9", "do=mirror").Text);
+
+        Vector3[] Played(string clip, float time)
+        {
+            var take = Clips.Find(_game.Studio, Doll(), clip, _game.Root, out _);
+            var pose = new JointPose[take.Mesh.JointCount];
+            take.Sample(time, pose, new JointPose[pose.Length]);
+            var (world, skin) = (new Matrix4x4[pose.Length], new Matrix4x4[pose.Length]);
+            take.Mesh.ComputeSkin(pose, world, skin);
+            return [.. world.Select(m => Vector3.Transform(new Vector3(0.05f, 0.1f, 0.02f), m))];
+        }
+    }
+
+    [Fact]
+    public void A_key_the_user_sets_meanwhile_goes_where_it_belongs()
+    {
+        Clip("doll:wave", "cut 6..22");
+        Clip("doll:wave", "mirror");
+        // In the editor, on the whole clip: another key at 18.
+        File.WriteAllText(File_("wave"), File.ReadAllText(File_("wave")).Replace("r 20 30 0 0", "r 18 0 0 50\n        r 20 30 0 0", StringComparison.Ordinal));
+        var answer = Done(_game.Call("save", "doll:wave"));
+        Assert.Contains("done again", answer.Text);
+        var saved = AnimFile.Load(File_("wave"));
+        Assert.Equal(16f, saved.EndFrame);
+        Assert.Equal([4f, 12f, 14f], saved.Edits.Find("Head")!.Rotation.Select(k => k.Frame));
+        Assert.Equal(-50f, saved.Edits.Find("Head")!.Rotation[1].Value.Z, 2);
+
+        // Saved, they are not done a second time.
+        File.WriteAllText(File_("wave"), File.ReadAllText(File_("wave")).Replace("fps=30", "fps=24", StringComparison.Ordinal));
+        Clip("doll:wave", "speed 2");
+        Assert.Equal((48f, 16f), (Doll().Take("wave").Fps, Doll().Take("wave").File.EndFrame));
+
+        // Another clip in its place: what the user made on it stays on top.
+        answer = Clip("doll:wave", "speed 1", "from=bow", "undo=all");
+        Assert.Contains("stay on top", answer.Text);
+        Assert.NotNull(Doll().Take("wave").File.Edits.Find("Head"));
+    }
+
+    [PictureFact]
+    public void Before_and_after_are_seen()
+    {
+        var answer = _game.Call("clip", "doll:wave", "do=cut 6..22; loop");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.True(Image.Load(Assert.Single(answer.Pictures)).Width > 500);
+        Assert.Contains("saved to assets/doll/wave.anim", _game.Call("clip", "doll:wave", "do=speed 2", "save=true").Text);
+        Assert.Contains("needs `from`", _game.Call("clip", "doll:wave").Text);
+        Assert.Contains("has no clip `new` yet", _game.Call("clip", "doll:new", "do=mirror").Text);
+    }
+}

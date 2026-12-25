@@ -25,6 +25,7 @@ editor at any time: nothing of theirs is lost.
   with its measures. Measures can be asked for: `clips run loop speed>4`, `clips turn>70`, `clips getting up`. The user says which is right:
   show the sheet, and look at one whole before you take it
 - would that clip suit it: `look zebra clip=lion:run`, `clip=run/sprint.fbx` (the library's, as `clips` names it), `clip=drafts/run.anim`, `clip=D:/clips/run.fbx`: put onto it, nothing is written
+- make it, or change one: `clip zebra:cheer from=life/jump.fbx do="cut 0.4s..2.1s; loop"`, see *Clips* below
 - does it belong with the others: `look zebra lion giraffe`: one scale, one ground
 - its tones: every answer ends with `light: ...`, whose light it stands in. *As the game lights it*: what you see is what the game shows,
   the back dark when the sun is ahead. *No tone can be judged*: the game names no level; add `light=<level>`, and never set a colour by
@@ -113,6 +114,26 @@ at twice it. More yellow after than before: `undo=1`. A smoothing takes one plac
 A `.mesh` made or changed by a script of your own is as good: write the file, then `look` and `check` it. It need not lie in the game's
 folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in the game when they are not beside it, and says so;
 `compare D:/try/zebra.mesh with=zebra` holds it against the game's. `parent=horse`: for this call on another one's bones and clips.
+
+## Clips
+
+`clips` finds one, `clip` makes the mesh's own of it, and changes those there are. The steps go in one call, all or none; the answer is the
+motion sheet before and after with what was newly broken. A draft like an edit's: `look zebra clip=cheer` and `compare` show it, `save zebra`
+writes it and lists a new one in the mesh, `undo=1` takes a call back.
+
+    clip zebra:cheer from=life/jump.fbx do="cut 0.4s..2.1s; loop"
+    clip zebra:run_cheer from=run do="layer cheer from=Spine1"             the run's legs, the other one's back, head and arms
+    clip zebra:throw do="split raise=start..release follow=release..end"   by markers, seconds or frames
+    clip zebra:throw do="length release=0.25s end=0.6s"                    a marker to its time, the rest goes smoothly along
+    clip zebra:rise do="join idle over=0.2s"
+
+- `loop` looks for the end that is most like the start and spreads what is left over the last part. *closed: ... was 40 cm off* is too much to
+  hide: take the `cut` it names, or another start. `in_place` first when it travels
+- `layer` over a loop takes as many rounds of both as fit. A hard line at the waist: grade it, `from=Spine:0.3,Spine1:0.6,Spine2`
+- a shorter or faster clip has the same keys; `mirror` changes the markers' names as well; `travel` and `in_place` turn into each other
+- keys the user set on the clip in the editor stay and move along with what is under them, also when they set another one before you save;
+  the answer says which had to go
+- *no jump, no pop, no sliding foot measured* is not *it looks good*: see the sheet, above all the moments called `closing` and `joined`
 
 ## Reading a motion sheet
 
