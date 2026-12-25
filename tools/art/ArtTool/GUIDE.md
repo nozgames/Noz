@@ -4,7 +4,7 @@ It draws a `.mesh` or a `.vfx3d` as the game does, from the file as it is now. N
 names or files; `name@HEAD~3` is the mesh as git has it there, `name@file` as it is on disk. The user may work on the same mesh in the
 editor at any time: nothing of theirs is lost.
 
-## The way of a job
+## Job: the way of a job
 
 1. `brief zebra`, or `brief animals` for something new: the rules, the approved neighbours, their sizes and colours. Before anything else.
 2. `edit zebra do=...`: several steps in one call; it answers with what changed, what that broke, and a picture before and after.
@@ -12,7 +12,7 @@ editor at any time: nothing of theirs is lost.
 4. `check zebra since=HEAD`: what you broke. Then `save zebra`.
 5. `import` once, when all of the work is done: only then the game has it.
 
-## Which call
+## Look: which picture answers which question
 
 - what does it look like: `look zebra`: four sides and, with bones, the face
 - one place of it: `look zebra close=Head`, `close=jacket`, `close=near:0,1.7,0.1,0.1`
@@ -36,17 +36,6 @@ editor at any time: nothing of theirs is lost.
   and all: `look zebra clip=moment:flip`, a take the running game made (docs/Vfx3D.md, "Takes")
 - the faces it can make, or whatever else takes a prop's place: `look zebra each=face`, `each=face:zebra_*`, `each=hand:sword,axe`: all on one sheet,
   from ahead and from three quarters, and below as small as from afar. Faces are told from each other by brows and mouth there, or not at all
-- does it move well: `look zebra clip=run neighbour=lion:run`: always from ahead and from the side, beside an approved clip of its kind
-- one frame of it: `look zebra clip=run frame=12 close=LeftHand`; two clips: `clip=walk,run`
-- how it is timed: `look zebra clip=run,lion:run film=true`, `compare zebra clip=cheer with=HEAD film=true`: a sheet with a dot on the paths of hands,
-  hips and head for every thirtieth of a second, wide apart is fast, close together slow: a move that starts and ends softly has its dots
-  closing up at both ends, one that stops dead has not; and a page for a person that plays both side by side, at full speed and slow, in any browser.
-  A long one shows its fastest second and a half, `frame=20,65` another stretch. `clip=moment:flip` films a take of the game
-- which clip is there for a motion: `clips catch high on=zebra`: of this PC's clip library and the game's own the best dozen on one sheet, each
-  with its measures. Measures can be asked for: `clips run loop speed>4`, `clips turn>70`, `clips getting up`. The user says which is right:
-  show the sheet, and look at one whole before you take it
-- would that clip suit it: `look zebra clip=lion:run`, `clip=run/sprint.fbx` (the library's, as `clips` names it), `clip=drafts/run.anim`, `clip=D:/clips/run.fbx`: put onto it, nothing is written
-- make it, or change one: `clip zebra:cheer from=life/jump.fbx do="cut 0.4s..2.1s; loop"`, see *Clips* below
 - does it belong with the others: `look zebra lion giraffe`: one scale, one ground
 - its tones: every answer ends with `light: ...`, whose light it stands in. *As the game lights it*: what you see is what the game shows,
   the back dark when the sun is ahead. *No tone can be judged*: the game names no level; add `light=<level>`, and never set a colour by
@@ -59,6 +48,10 @@ editor at any time: nothing of theirs is lost.
   Look before an `add`, a `weld` or a `join`, not after it. Most steps renumber: look again then
 - its named planes, each in a colour with its name: add `planes=true`
 - its faces' edges, the triangles tinted, with the number of quads and the longest rows: add `edges=true`
+- a setting tried, nothing written: `look zebra set=island_normals=1`, beside the last commit `compare zebra set=island_normals=1`
+
+## Check: what is broken, what changed, does the rig hold, take it back
+
 - what did I, or somebody else, change: `compare zebra` (since the last commit), `compare zebra with=HEAD~3`, `with=<hash>`,
   two states of then `compare zebra@HEAD~1 with=HEAD~3` (a clip and an effect too),
   `with=other_mesh`, `with=file` (your draft against what is saved). Made anew by a generator (*made anew*): its faces are paired by
@@ -73,6 +66,30 @@ editor at any time: nothing of theirs is lost.
   and it is held against the heads the approved bodies wear, not against bodies. On another: `on=zebra`. Only at rest: in motion `check okapi` sees it
 - a new body made out of another: `check okapi since=zebra` tells only what the zebra hasn't
 - what a new one still lacks for the game: `check okapi` says it, where the game names what it needs (art.cfg `[needs ...]`)
+- does its rig hold in motion: `rig zebra`: every clip measured, the worst poses looked at: pinched joints, wrung skin, faces that stretch too
+  far or unlike those round them, a joint that isn't opposite its twin, the largest first, with what is wrong in the weights and the step to try; what the approved ones do as
+  well is no fault of the rig: it is named all the same, in full with `all=true`, for then it is the clip's, and `check zebra:run` judges that. Only your own doing `since=HEAD`, only one clip `clip=run`, one bone's weights in colours `view=weights bone=LeftArm`
+- a state of it, as the game shows it: `check cart without=deck with=worn:torn_deck`, the same in `look`: a joint or prop hidden, another
+  mesh's in its stead. Look at every state a player sees: what a plate covers is open only without it.
+  `since=whole` tells only what that state adds to the whole mesh's faults
+- as the game's camera sees it: that is what `check` goes by, where the game says its cameras; `camera=any` for every side, or
+  `camera="pitch 30 distance 18 fov 46"`. px is how large a fault is on the screen
+- take it back: `edit zebra undo=1`, everything not saved `edit zebra undo=all`. It names the steps it took back. A call that failed did nothing:
+  `undo=1` after it says so and leaves the good one before it alone
+
+## Motion: is a clip there, is it good, how a motion sheet is read
+
+- does it move well: `look zebra clip=run neighbour=lion:run`: always from ahead and from the side, beside an approved clip of its kind
+- one frame of it: `look zebra clip=run frame=12 close=LeftHand`; two clips: `clip=walk,run`
+- how it is timed: `look zebra clip=run,lion:run film=true`, `compare zebra clip=cheer with=HEAD film=true`: a sheet with a dot on the paths of hands,
+  hips and head for every thirtieth of a second, wide apart is fast, close together slow: a move that starts and ends softly has its dots
+  closing up at both ends, one that stops dead has not; and a page for a person that plays both side by side, at full speed and slow, in any browser.
+  A long one shows its fastest second and a half, `frame=20,65` another stretch. `clip=moment:flip` films a take of the game
+- which clip is there for a motion: `clips catch high on=zebra`: of this PC's clip library and the game's own the best dozen on one sheet, each
+  with its measures. Measures can be asked for: `clips run loop speed>4`, `clips turn>70`, `clips getting up`. The user says which is right:
+  show the sheet, and look at one whole before you take it
+- would that clip suit it: `look zebra clip=lion:run`, `clip=run/sprint.fbx` (the library's, as `clips` names it), `clip=drafts/run.anim`, `clip=D:/clips/run.fbx`: put onto it, nothing is written
+- make it, or change one: `clip zebra:cheer from=life/jump.fbx do="cut 0.4s..2.1s; loop"`, see *Clips* below
 - is a clip broken: `check zebra:run`, all it plays (art.cfg `[plays]`) `check zebra:*`, a file `check zebra:drafts/run.anim`: feet that slide, sink or hang over
   the ground, a loop that doesn't close, joints that jump or are folded further than any body folds them (a knee the wrong way, a hand back on its forearm, a
   whole turn of the head in one joint: which way, how far, the limit, when), a limb wrung to a thread or in another; then what is unlike the approved clips of its
@@ -91,24 +108,27 @@ editor at any time: nothing of theirs is lost.
   clip=moment:chase`, `compare zebra clip=moment:chase` (with the film of the build before). The game films the moment, and how he was drawn
   in it is a clip like any other, also on another mesh: `clip=lion:moment:chase`. No such moment yet: the game has to name it,
   `docs/Vfx3D.md`, "Takes". One moment for many meshes: `{mesh}` in art.cfg `[moments] run`
-- does its rig hold in motion: `rig zebra`: every clip measured, the worst poses looked at: pinched joints, wrung skin, faces that stretch too
-  far or unlike those round them, a joint that isn't opposite its twin, the largest first, with what is wrong in the weights and the step to try; what the approved ones do as
-  well is no fault of the rig: it is named all the same, in full with `all=true`, for then it is the clip's, and `check zebra:run` judges that. Only your own doing `since=HEAD`, only one clip `clip=run`, one bone's weights in colours `view=weights bone=LeftArm`
-- a state of it, as the game shows it: `check cart without=deck with=worn:torn_deck`, the same in `look`: a joint or prop hidden, another
-  mesh's in its stead. Look at every state a player sees: what a plate covers is open only without it.
-  `since=whole` tells only what that state adds to the whole mesh's faults
-- as the game's camera sees it: that is what `check` goes by, where the game says its cameras; `camera=any` for every side, or
-  `camera="pitch 30 distance 18 fov 46"`. px is how large a fault is on the screen
-- take it back: `edit zebra undo=1`, everything not saved `edit zebra undo=all`. It names the steps it took back. A call that failed did nothing:
-  `undo=1` after it says so and leaves the good one before it alone
-- a setting tried, nothing written: `look zebra set=island_normals=1`, beside the last commit `compare zebra set=island_normals=1`
 - a change in motion: `compare zebra clip=run` (since the last commit), `with=HEAD~3`, or two clips `with=walk`: in step, and what is different in words.
   A joint turned where no place tells it, a hand rolled about its forearm, is named with degrees and frames and shown close. *no difference one would see* names what is other all the same
 
-- an effect, a `.vfx3d`: `look frost_burst`; beside an approved one `neighbour=ice_hit`; several, one scale: `look small medium large`
-- is it stronger or weaker than before: `compare frost_burst` (since the last commit), `with=<hash>`, `with=ice_hit`, `with=approved`
-- what may it be, and what is there already: `brief frost_burst`, `brief hits` (a group of the game's guide), `brief effects`
-- is it as the guide and the approved version ask: `check frost_burst`, all of them `check *.vfx3d`
+
+The pictures are the moments that matter, named by the clip's own frames. The dots over the first and the last are the way of hands, feet,
+hips and head, a dot a frame: close together is slow. `= ...` at the end of a row is the neighbour. Below, a bar while a foot stands, red
+where it slides; what stands also stays on the lines of the floor. The numbers are the whole clip's, the neighbour's in brackets.
+
+No number is wrong by itself. Say first how he holds himself, back, chest, head, arms, legs, from the front row and from the side row,
+without a verdict: "back rounded, head pushed ahead". Then put it beside the user's words and the neighbour. Whether that is a menace or
+an old man is a matter of taste: asked for a verdict at once, one finds a reason why it fits. A clip can be clean here and slide in the
+game: blends, turning and speed are not in it, but in a take of it (`zebra:moment:chase`). `check` can't say whether it is good, only that nothing is broken and what is unlike.
+
+Four things nobody measures, so look for them:
+
+- a blow or a throw: the hips turn before the hand gets there, not with it or after it;
+- after a blow: the body goes on with it for a moment, and doesn't stop dead where it hit;
+- a raised arm: from the front the shoulder isn't hidden behind the head;
+- a raised arm: the elbow isn't locked straight.
+
+## Game: does it stand out, does anybody use it
 
 - does it stand out where it is, in the running game: `stands with=a.png bare=empty.png painted=a-runner.png against=a-crates.png`. The game takes
   the pictures, all of one still moment from one place: as it is, without the things, and with one thing at a time painted in a colour it
@@ -118,7 +138,13 @@ editor at any time: nothing of theirs is lost.
   puts a name together, and whatever fits is perhaps in use. One like `$"{a}_{b}"` fits nearly everything; what no word near such a line
   speaks for is told apart as probably not in use, and is still to be looked up, or loaded or not in a run of the game
 
-## Effects
+## Effects: a `.vfx3d` and a moment of the running game
+
+- an effect, a `.vfx3d`: `look frost_burst`; beside an approved one `neighbour=ice_hit`; several, one scale: `look small medium large`
+- is it stronger or weaker than before: `compare frost_burst` (since the last commit), `with=<hash>`, `with=ice_hit`, `with=approved`
+- what may it be, and what is there already: `brief frost_burst`, `brief hits` (a group of the game's guide), `brief effects`
+- is it as the guide and the approved version ask: `check frost_burst`, all of them `check *.vfx3d`
+
 
 `brief` first: how one is made, the palette, how large and how long, the approved ones in a picture, the file to start a copy from.
 Write or change the `.vfx3d` itself, then `look`: no build, no import. A row is one place it is seen from, a cell a part of the game's own
@@ -151,7 +177,7 @@ the moments it names itself and ends; a game someone plays is not touched. The a
   zebra:moment:goal`; there `check zebra:moment:goal` judges how he moves, and `look` says what is wrong with the effects
 - `check` judges the files a moment plays and how strong all of it is; what code draws it names as not known: look at that yourself
 
-## From a drawing
+## Drawing: a head or a character from its concept sheet
 
 A head, or all of a character, from its concept sheet. The sheet leads: every look tells what is still unlike and where.
 
@@ -179,7 +205,7 @@ A head, or all of a character, from its concept sheet. The sheet leads: every lo
    all of them have (the head's, for `also=`), then what is only one's. It gives the `[sheet faces]` for `art.cfg`, with `faces = calm, glad, sad`;
    then `look okapi each=face sheet=faces.png` is enough.
 
-## Naming faces
+## Naming: which faces and corners a step means, a line drawn in a view, several meshes at once
 
 In `close`, `mark` and an edit's steps: a part, a prop, a bone (with all that hangs from it: `bone:Spine` has the arms and the head), a gradient or a plane by its name (`plane:thigh` when the name is another's too; several with commas, `bone:LeftArm,LeftHand`, are any of them), `not:bone:Head,LeftArm` (none of these), `near:x,y,z,radius` (faces with their middle in it, and always the one the place lies on), `patch:x,y,z` (all joined
 in one colour to the face there: what was drawn as one plane), `tone:0.4`, `box:x,y,z,x,y,z`,
@@ -199,16 +225,6 @@ An edit takes also what is hidden inside: read what each step says it took, and 
     edit zebra do="join bone:LeftEar to bone:Head skin* both=on"              a piece that only sticks in or on another, made one with it
     edit zebra do="fill near:0.1,0.4,0.2,0.05"                                closes the hole these faces border
 
-**Joining.** Something "looks stuck on": it is a piece of its own with an open edge, a ring. `join <piece> to <the other's faces>` puts the ring
-on the other's edges, takes away what is under it, and says who moved, how far, and what is still open. The first one named comes, the other stays
-as it is (`moves=to` the other way, `moves=both` half way); the seam is a sharp edge (`seam=soft`), its weights lie between the two (`weights=first`,
-`weights=to`). Name of the other only what is meant, `bone:Head skin*` and not the hat beside it. What is further than `within` stays open: the answer
-has the `add` that closes it, with `both=on` for the other side as well, if it is seen. After it look at the place in a clip, and `weights points near:... smooth=2` where it creases. Vertices that lie at one
-place already: `weld`.
-
-`both=on` where the two sides are cut otherwise: `delete`, `colour`, `shade` and `part` take the faces there that lie wholly on yours and name those
-that reach past; the other steps say so and do nothing.
-
 **A line drawn in a view.** `box:` and `x>` leave a jagged border where a plane should end on a slant. Draw it: places from one end to the other,
 taken from `look ... numbers=true` or `what=`, and from where you look. `cut` puts edges along it, with its bends inside the faces; ended where it began
 it cuts a piece out. After it `side:<line>@front` is what lies to the left of who walks along the line as you see it (the places the other way round:
@@ -220,8 +236,22 @@ the other side), `inside:<line>@front` what it goes round. Only what faces you i
 
 **Several meshes by the same steps:** `edit zebra,lion do=...` or `edit zebra_* do=...`, all or none.
 
+## Joining: two pieces made one
+
+**Joining.** Something "looks stuck on": it is a piece of its own with an open edge, a ring. `join <piece> to <the other's faces>` puts the ring
+on the other's edges, takes away what is under it, and says who moved, how far, and what is still open. The first one named comes, the other stays
+as it is (`moves=to` the other way, `moves=both` half way); the seam is a sharp edge (`seam=soft`), its weights lie between the two (`weights=first`,
+`weights=to`). Name of the other only what is meant, `bone:Head skin*` and not the hat beside it. What is further than `within` stays open: the answer
+has the `add` that closes it, with `both=on` for the other side as well, if it is seen. After it look at the place in a clip, and `weights points near:... smooth=2` where it creases. Vertices that lie at one
+place already: `weld`.
+
+`both=on` where the two sides are cut otherwise: `delete`, `colour`, `shade` and `part` take the faces there that lie wholly on yours and name those
+that reach past; the other steps say so and do nothing.
+
 **Bridging.** Two open edges that go round and lie apart, or differ much in their corners (a head of planes, a neck of 48): `bridge part:head to bone:Neck`
 puts a band between them and moves neither. `name=` makes it a plane, its colour is the first one's.
+
+## Faces: the moods of a head, and whether a head is its own mesh
 
 **One head, several faces.** Make the calm one first, then `new okapi_glad,okapi_sad from=okapi_calm` and give each its look by moving corners and
 colouring. Is the head changed later, change the calm one and carry it over: `also=` puts what the steps did onto the others, on top of what is
@@ -239,6 +269,8 @@ ears and hair on the body, the head mesh is only the face laid on it: end its ri
 open at the neck, the mesh is the whole head with its neck, down into the collar; a body made from another then loses its own: `new okapi from=zebra without=bone:Head,mane hold=face:okapi_calm`.
 Two skulls in one place shine through each other. Set the eyes, nose and neck where those of the approved heads are (`look okapi_calm zebra_calm` from the side): a drawing's
 depth is not the skeleton's.
+
+## Form: faces, corners and planes, a body's proportions, a tube, a cloth, what sits askew
 
 **Making faces.** `add` with the corners in order round the face, from `look ... numbers=true`: it faces as its neighbours do, whichever way round
 you wrote it, and `both=on` makes the other side's. Four corners not in one plane are cut by a diagonal, and the answer says which: near
@@ -307,6 +339,8 @@ It is the part `vest`; where the skin has planes it has them too (`vest_chest`),
 
     edit zebra do="cloth bone:Spine not:bone:Neck,LeftArm,RightArm off=0.015 edge=0.008 to=vest gradient=cloth tone=0.55 lining=cloth/0.2"
 
+## New: a character from nothing to the game, what the game asks of it
+
 **A new character, from nothing to the game**, in this order:
 
     brief animals                                                  the rules; then look at the one it is to begin as, `look zebra`, and at the drawing
@@ -346,6 +380,25 @@ then `new okapi from=zebra hold=face:okapi_calm`: else it wears the zebra's.
 Without `from=` it is empty, its planes lit as the approved meshes' are: `new crate`, then a `tube` or `corners`. `new okapi_calm from=zebra_calm without=zebra_calm`
 (all its parts) is as empty and has the shading, colours and import of that one, a body its bones and clips as well.
 
+## Planes: planes, their colours, quads, fewer rows
+
+**Planes.** A form of few faces reads as planes, one tone each; with `island_normals` each is lit as one. Say which faces are one plane, never which
+edges are sharp: `plane` names them, makes the border sharp, clears what is marked inside and gives them one colour. `look zebra planes=true`
+lists what is in none yet by its patches of one colour, each as the words a step takes, and shows the planes: move faces from one to the
+other by naming them again. After steps that cut or move a border: `plane all`. The list is cut short on a large mesh: `all=true`.
+`plane <faces> like=<mesh>` takes the planes of another mesh where it has the same faces (hands that two figures share), also moved or turned as a
+whole, and says which faces found no like; a mesh without names gives those between its sharp lines, named by bone and number.
+
+    edit zebra do="plane bone:LeftUpLeg x>0.1 to=thigh_side tone=0.55 both=on" do="plane bone:LeftUpLeg facing:front to=thigh_front tone=0.7 both=on"
+
+A paint that wavers inside its planes: `colour all tone=mean except=eyes,bone:Jaw` gives every plane, and where none is named every island of light,
+its own mean tone, each colour of the palette for itself. `plane all by=island tone=mean` names every island there is in no plane yet as well, by the bone it hangs
+on or `to=name`, twins alike. `look zebra islands=true` lists them, each with its faces as a step takes them (`all=true`: the small ones too). `colour <faces> gradient=other tone=match`: another colour, each face as bright as it was. `except=` leaves parts out (names with commas between); the answer names faces that were far
+from the rest, a painted mark perhaps.
+
+Weights changed are shown before and after in the pose where it is seen most, in the colours of `rig`: grey is well, yellow at the limit, red
+at twice it. More yellow after than before: `undo=1`. A smoothing takes one place's fault to the next: `rig zebra since=file` after it.
+
 **Quads.** The user changes meshes by hand: selects a loop, moves an edge, extrudes a row. So leave quads in rows that run on, not triangles, and end
 the work on a mesh with `quads all`: it joins triangles where nobody sees it, never over a border of colour, plane or part or a sharp edge, never
 where a joint would fold the quad, the same on both sides, and takes out the edges and points nothing needs any more; a named corner stays, here and in `thin`. The answer says what was left and
@@ -365,22 +418,7 @@ moved most; `undo` takes it back.
     edit zebra do="thin plane:back rows=along"        only rows along its longer side
     edit zebra do="thin plane:shin border=on to=120"  no further than 120 faces; within=0.001 is stricter
 
-**Planes.** A form of few faces reads as planes, one tone each; with `island_normals` each is lit as one. Say which faces are one plane, never which
-edges are sharp: `plane` names them, makes the border sharp, clears what is marked inside and gives them one colour. `look zebra planes=true`
-lists what is in none yet by its patches of one colour, each as the words a step takes, and shows the planes: move faces from one to the
-other by naming them again. After steps that cut or move a border: `plane all`. The list is cut short on a large mesh: `all=true`.
-`plane <faces> like=<mesh>` takes the planes of another mesh where it has the same faces (hands that two figures share), also moved or turned as a
-whole, and says which faces found no like; a mesh without names gives those between its sharp lines, named by bone and number.
-
-    edit zebra do="plane bone:LeftUpLeg x>0.1 to=thigh_side tone=0.55 both=on" do="plane bone:LeftUpLeg facing:front to=thigh_front tone=0.7 both=on"
-
-A paint that wavers inside its planes: `colour all tone=mean except=eyes,bone:Jaw` gives every plane, and where none is named every island of light,
-its own mean tone, each colour of the palette for itself. `plane all by=island tone=mean` names every island there is in no plane yet as well, by the bone it hangs
-on or `to=name`, twins alike. `look zebra islands=true` lists them, each with its faces as a step takes them (`all=true`: the small ones too). `colour <faces> gradient=other tone=match`: another colour, each face as bright as it was. `except=` leaves parts out (names with commas between); the answer names faces that were far
-from the rest, a painted mark perhaps.
-
-Weights changed are shown before and after in the pose where it is seen most, in the colours of `rig`: grey is well, yellow at the limit, red
-at twice it. More yellow after than before: `undo=1`. A smoothing takes one place's fault to the next: `rig zebra since=file` after it.
+## Steps: every step of an edit, with all it takes
 
 **Every step of an edit**, with all it takes. In brackets what may be left out; `both=on` does the other side as well, on all but `mirror`, `weld` and `set`.
 
@@ -414,7 +452,7 @@ A `.mesh` made or changed by a script of your own is as good: write the file, th
 folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in the game when they are not beside it, and says so;
 `compare D:/try/zebra.mesh with=zebra` holds it against the game's. `parent=horse`: for this call on another one's bones and clips.
 
-## Clips
+## Clips: finding, making and changing one
 
 `clips` finds one, `clip` makes the mesh's own of it, and changes those there are. The steps go in one call, all or none; the answer is the
 motion sheet before and after with what was newly broken. A draft like an edit's: `look zebra clip=cheer` and `compare` show it, `save zebra`
@@ -442,6 +480,8 @@ writes it and lists a new one in the mesh, `undo=1` takes a call back.
 - keys the user set on the clip in the editor stay and move along with what is under them, also when they set another one before you save;
   the answer says which had to go
 - *newly broken* is what `check` finds in it and not in the one before. *nothing broken* is not *it looks good*: see the sheet, above all the moments called `closing` and `joined`
+
+## Poses: poses in words
 
 **Poses in words.** `pose` sets a few joints at a few moments; everything it does not name goes on as the clip has it. Copy the one that is nearest:
 
@@ -476,6 +516,8 @@ writes it and lists a new one in the mesh, `undo=1` takes a call back.
   from=rest the clip is as long as its last moment. To hold one longer, put as much onto every later `at`. A stretch of many moments a little higher: leave the text and lay
   a second one over it, `pose higher: at 0.4s | hand_r by 0 0.05 0 | at 0.8s hold | at 0.9s off`. Beside the old clip: `compare zebra clip=cheer2 with=cheer`
 
+## Lively: a clip that is dull or weighs nothing
+
 **Dull though nothing is broken.** Typed poses, everything arriving at once, stopping dead. Two or three of these, in this order; look after each at every second
 frame of what changed (`frame=10,12,14,16`), for the sheet shows only a few moments:
 
@@ -498,25 +540,7 @@ measure from it too. A big heavy man out of anybody's hop: `do="push by=0.75; we
 high as `push` made it. It names what it took for a hop: one so low that he might be on his toes needs its own `weight off=7 land=15` first. Arms still over his head, or two
 hops with no time between them: `pose` last, `hands by 0 -0.3 0` in the air, `hips by 0 -0.07 0` between, then `plant`. Then the steps for a dull clip, `pose` after them.
 
-## Reading a motion sheet
-
-The pictures are the moments that matter, named by the clip's own frames. The dots over the first and the last are the way of hands, feet,
-hips and head, a dot a frame: close together is slow. `= ...` at the end of a row is the neighbour. Below, a bar while a foot stands, red
-where it slides; what stands also stays on the lines of the floor. The numbers are the whole clip's, the neighbour's in brackets.
-
-No number is wrong by itself. Say first how he holds himself, back, chest, head, arms, legs, from the front row and from the side row,
-without a verdict: "back rounded, head pushed ahead". Then put it beside the user's words and the neighbour. Whether that is a menace or
-an old man is a matter of taste: asked for a verdict at once, one finds a reason why it fits. A clip can be clean here and slide in the
-game: blends, turning and speed are not in it, but in a take of it (`zebra:moment:chase`). `check` can't say whether it is good, only that nothing is broken and what is unlike.
-
-Four things nobody measures, so look for them:
-
-- a blow or a throw: the hips turn before the hand gets there, not with it or after it;
-- after a blow: the body goes on with it for a moment, and doesn't stop dead where it hit;
-- a raised arm: from the front the shoulder isn't hidden behind the head;
-- a raised arm: the elbow isn't locked straight.
-
-## Before you show it to the user
+## Show: before you show it to the user
 
 1. `check` it: what is broken in any style, and what is unlike the approved ones of its kind. A place it names goes into `look` as it
    is: `close=near:...`. Unlike is no fault, but know why. What was there before and is accepted: leave it.
