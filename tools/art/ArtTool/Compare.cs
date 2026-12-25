@@ -33,12 +33,12 @@ public static class Compare
         var answer = new Answer();
         if (!difference.Any)
         {
-            var moved = ClipsChanged(after, with);
-            answer.Text = $"{name}: no difference to {against}" + (moved.Length > 0 ? $" but in its clips: {Look.Few(moved)} (clip={moved[0]} shows one)" : Last(after.File));
+            var moved = ClipsChanged(studio, after, with);
+            answer.Text = $"{name}: no difference to {against}" + (moved.Length > 0 ? $" but in its clips: {Look.Few(moved)} (clip={moved[0]} shows one)" : Last(studio, after.File));
             return answer;
         }
         answer.Text = $"{name} against {against}:\n- " + string.Join("\n- ", [.. difference.Lines, .. difference.Left]);
-        if (ClipsChanged(after, with) is { Length: > 0 } changed) answer.Text += $"\n- clips changed: {Look.Few(changed)} (clip={changed[0]} shows one)";
+        if (ClipsChanged(studio, after, with) is { Length: > 0 } changed) answer.Text += $"\n- clips changed: {Look.Few(changed)} (clip={changed[0]} shows one)";
         if (!args.Flag("words")) studio.Sheet(answer, Rows(before, after, difference, args), $"{after.Name}_compare", args);
         return answer;
     }
@@ -49,24 +49,26 @@ public static class Compare
         if (with.Contains(".mesh", StringComparison.OrdinalIgnoreCase) || with.Contains('@') || studio.Game.Source(with, ".mesh") != null) return (studio.Model(with, args.From), with);
         var old = studio.At(after.File, with);
         if (with == "file") return (old, "the file");
-        return (old, Named(after.File, with));
+        return (old, Named(studio, after.File, with));
     }
 
-    public static string Named(string file, string with)
+    public static string Named(Studio studio, string file, string with)
     {
+        file = studio.Own(file).Path;
         var (code, line, _) = Studio.Git(Path.GetDirectoryName(file)!, "log", "-1", "--date=short", "--format=%h of %ad, \"%s\"", with, "--", Path.GetFileName(file));
         return code == 0 && line.Trim().Length > 0 ? $"{with} (last changed in {line.Trim()})" : with;
     }
 
-    // Its clips whose files are not as they were at a revision.
-    private static string[] ClipsChanged(Model mesh, string with)
+    // Its clips whose files are not as they were at a revision; a mesh of a revision itself has those of then.
+    private static string[] ClipsChanged(Studio studio, Model mesh, string with)
     {
         if (mesh.Source.Clips.Count == 0 || with == "file" || with.StartsWith('-')) return [];
-        var folder = Path.GetDirectoryName(mesh.File)!;
-        var (code, text, _) = Studio.Git(folder, "diff", "--name-only", "--relative", with, "--", ".");
+        var (file, hash) = studio.Own(mesh.File);
+        var folder = Path.GetDirectoryName(file)!;
+        var (code, text, _) = Studio.Git(folder, ["diff", "--name-only", "--relative", with, .. hash.Length > 0 ? [hash] : Array.Empty<string>(), "--", "."]);
         if (code != 0) return [];
         var files = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(f => Path.GetFullPath(Path.Combine(folder, f))).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return [.. mesh.Source.Clips.Where(c => mesh.Source.ClipFiles(c).Any(f => files.Contains(Path.GetFullPath(f)))).Select(c => c.Name)];
+        return [.. mesh.Source.Clips.Where(c => mesh.Source.ClipFiles(c).Any(f => files.Contains(Path.GetFullPath(studio.Own(f).Path)))).Select(c => c.Name)];
     }
 
     // ---- one by one ----
@@ -160,12 +162,12 @@ public static class Compare
             try
             {
                 var before = studio.At(after.File, with);
-                return (Motion.Of(studio, before, clip, args), after.Listed(clip) is { } listed && with != "file" ? Named(after.Source.ClipPath(listed), with) : with, new Difference(before, after));
+                return (Motion.Of(studio, before, clip, args), after.Listed(clip) is { } listed && with != "file" ? Named(studio, after.Source.ClipPath(listed), with) : with, new Difference(before, after));
             }
             catch (ArtException e) when (after.Listed(clip) != null && !e.Message.StartsWith('`'))
             {
-                // The mesh of then can not be read here (a prop it held is gone): its clip on today's.
-                return (Motion.Of(studio, after, $"{clip}@{with}", args), $"{with}, on today's mesh", null);
+                // The mesh of then can not be read here (a prop it held is gone, it lay elsewhere): its clip on the later one.
+                return (Motion.Of(studio, after, $"{clip}@{with}", args), $"{with}, on {(studio.Own(after.File).Hash.Length > 0 ? "the later" : "today's")} mesh", null);
             }
         }
         var path = new[] { args.From, studio.Game.Root }.Select(f => Path.GetFullPath(Path.Combine(f, clip))).FirstOrDefault(File.Exists) ?? throw new ArtException($"no clip file `{clip}`");
@@ -173,9 +175,10 @@ public static class Compare
     }
 
     // Where to look next when nothing is different.
-    public static string Last(string file)
+    public static string Last(Studio studio, string file)
     {
-        var (code, lines, _) = Studio.Git(Path.GetDirectoryName(file)!, "log", "-3", "--date=short", "--format=%h of %ad, \"%s\"", "--", Path.GetFileName(file));
+        (file, var hash) = studio.Own(file);
+        var (code, lines, _) = Studio.Git(Path.GetDirectoryName(file)!, "log", "-3", "--date=short", "--format=%h of %ad, \"%s\"", hash.Length > 0 ? hash : "HEAD", "--", Path.GetFileName(file));
         var changes = code == 0 ? lines.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : [];
         return changes.Length == 0 ? "" : $"\nit changed in:\n- {string.Join("\n- ", changes)}\nwith={changes[0].Split(' ')[0]}~1 shows the last of them";
     }

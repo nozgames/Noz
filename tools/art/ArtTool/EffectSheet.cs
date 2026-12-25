@@ -63,7 +63,7 @@ public static class EffectSheet
     {
         if (args.Has(Ask.Param.Name)) throw new ArtException("`shots` is for meshes; an effect's moments are `frame`, its places `seen`");
         var (before, now, against) = Filmed.Means(name) || Filmed.Means(args.Text("with") ?? "") ? Moments(studio, name, args) : Files(studio, name, args);
-        if (before is Effect old && now is Effect today && old.Source.ToText() == today.Source.ToText()) return new Answer { Text = $"{name}: no difference to {against}{NoZ.Art.Compare.Last(today.File)}" };
+        if (before is Effect old && now is Effect today && old.Source.ToText() == today.Source.ToText()) return new Answer { Text = $"{name}: no difference to {against}{NoZ.Art.Compare.Last(studio, today.File)}" };
         if (before is Filmed earlier && now is Filmed later && earlier.Reel.Folder == later.Reel.Folder && earlier.Moment == later.Moment) throw new ArtException($"{name}: both are the same film. with=before is the last one of another build, with=<folder> any other");
 
         var films = Strength.Films(studio, [before, now], args.Text("light"));
@@ -115,7 +115,7 @@ public static class EffectSheet
         var with = args.Text("with") is { Length: > 0 } given ? given : "HEAD";
         // Another effect, when it names one; a revision of this one otherwise.
         var other = with.Contains('@') || with.EndsWith(".vfx3d", StringComparison.OrdinalIgnoreCase) || studio.Game.Source(with, ".vfx3d") != null;
-        return (studio.Effect(other ? with : now.File + "@" + with, args), now, other ? with : NoZ.Art.Compare.Named(now.File, with == "approved" ? studio.ApprovedAt(now.File)! : with));
+        return (studio.Effect(other ? with : now.File + "@" + with, args), now, other ? with : NoZ.Art.Compare.Named(studio, now.File, with == "approved" ? studio.ApprovedAt(now.File)! : with));
     }
 
     // One of them a moment of the game; the other an effect, another moment, or an earlier film of the same.

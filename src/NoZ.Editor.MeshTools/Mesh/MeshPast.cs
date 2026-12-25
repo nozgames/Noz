@@ -18,8 +18,18 @@ public sealed class MeshPast(string folder)
     private const int KeptTrees = 24;
 
     private readonly Dictionary<string, string> _roots = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _trees = new(StringComparer.OrdinalIgnoreCase);     // whose files a tree has: its root
     private readonly HashSet<string> _swept = [];
     public bool Has(string path) => path.StartsWith(folder, StringComparison.OrdinalIgnoreCase);
+
+    // The file one of here is an earlier state of, and the commit it is of; any other path as it is, without one.
+    public (string Path, string Hash) Own(string path)
+    {
+        if (!Has(path)) return (path, "");
+        var its = Path.GetRelativePath(folder, path);
+        var tree = its.Split(Path.DirectorySeparatorChar, 2)[0];
+        return _trees.TryGetValue(tree, out var root) ? (Path.Combine(root, its[(tree.Length + 1)..]), tree) : (path, "");
+    }
 
     // Where this file is as it was then. hash: a commit's (HashOf).
     public string Mesh(string path, string hash)
@@ -27,6 +37,9 @@ public sealed class MeshPast(string folder)
         path = Path.GetFullPath(path);
         var root = RootOf(path);
         var tree = Path.Combine(folder, hash[..16]);
+        _trees[hash[..16]] = root;
+        // In use again: the oldest go, and not this one with the next revision.
+        if (Directory.Exists(tree)) Directory.SetLastWriteTimeUtc(tree, DateTime.UtcNow);
         if (_swept.Add(hash) && Directory.Exists(folder))
             foreach (var old in new DirectoryInfo(folder).GetDirectories().Where(d => d.Name != hash[..16]).OrderByDescending(d => d.LastWriteTimeUtc).Skip(KeptTrees - 1)) old.Delete(recursive: true);
         Fetch(root, tree, path, hash, needed: true);
@@ -67,8 +80,8 @@ public sealed class MeshPast(string folder)
     // reads the mesh says which one is missing.
     private static string? TextOf(string path, string hash, bool needed)
     {
-        try { return TextAt(path, hash); }
-        catch (InvalidDataException) when (!needed) { return File.Exists(path) && !path.EndsWith(".meta", StringComparison.OrdinalIgnoreCase) ? File.ReadAllText(path) : null; }
+        if (needed) return TextAt(path, hash);
+        return Show(path, hash) ?? (File.Exists(path) && !path.EndsWith(".meta", StringComparison.OrdinalIgnoreCase) ? File.ReadAllText(path) : null);
     }
 
     private static void Write(string path, string text)
@@ -101,9 +114,44 @@ public sealed class MeshPast(string folder)
     // A file's text at a git revision.
     public static string TextAt(string path, string revision)
     {
+        if (Show(path, revision) is { } text) return text;
+        HashOf(path, revision);
+        var then = PlaceAt(path, revision);
+        throw new InvalidDataException($"git has no {Path.GetFileName(path)} at `{revision}`: " + (then == null ? "it did not exist then" : $"it was {then} then"));
+    }
+
+    // null: git has none there.
+    private static string? Show(string path, string revision)
+    {
         if (revision.StartsWith('-')) throw new InvalidDataException($"`{revision}` is no revision");
-        var (code, text, error) = Git(Path.GetDirectoryName(Path.GetFullPath(path))!, "show", $"{revision}:./{Path.GetFileName(path)}");
-        return code == 0 ? text : throw new InvalidDataException($"git has no {Path.GetFileName(path)} at `{revision}`: {error.Trim().Split('\n')[0]}");
+        var folder = Folder(path);
+        var (code, text, _) = Git(folder, "show", $"{revision}:./{Path.GetRelativePath(folder, Path.GetFullPath(path)).Replace('\\', '/')}");
+        return code == 0 ? text : null;
+    }
+
+    // Where git can be asked about a file: its folder may be gone since.
+    private static string Folder(string path)
+    {
+        var folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        while (!Directory.Exists(folder) && Path.GetDirectoryName(folder) is { } above) folder = above;
+        return folder;
+    }
+
+    // Where a file that is not in its place at a revision was then, from the repository's root: as the commits since say
+    // it was moved, or, when the move is in none yet, the one file of its name that is gone today. null: nowhere.
+    private static string? PlaceAt(string path, string revision)
+    {
+        var folder = Folder(path);
+        var (code, top, _) = Git(folder, "rev-parse", "--show-toplevel");
+        if (code != 0) return null;
+        top = top.Trim();
+        var all = Lines("ls-tree", "-r", "--name-only", "--full-tree", revision);
+        var moved = Lines("log", "--follow", "--name-status", "--format=", $"{revision}..HEAD", "--", Path.GetFullPath(path)).Where(l => l.StartsWith('R')).Select(l => l.Split('\t')[1]).LastOrDefault();
+        if (moved != null && all.Contains(moved)) return moved;
+        var named = all.Where(f => Path.GetFileName(f).Equals(Path.GetFileName(path), StringComparison.OrdinalIgnoreCase) && !File.Exists(Path.Combine(top, f))).ToArray();
+        return named.Length == 1 ? named[0] : null;
+
+        string[] Lines(params string[] arguments) => Git(folder, ["-c", "core.quotepath=false", .. arguments]) is (0, var text, _) ? text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : [];
     }
 
     public static (int Code, string Output, string Error) Git(string folder, params string[] arguments)

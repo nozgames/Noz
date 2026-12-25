@@ -57,6 +57,7 @@ editor at any time: nothing of theirs is lost.
 - its named planes, each in a colour with its name: add `planes=true`
 - its faces' edges, the triangles tinted, with the number of quads and the longest rows: add `edges=true`
 - what did I, or somebody else, change: `compare zebra` (since the last commit), `compare zebra with=HEAD~3`, `with=<hash>`,
+  two states of then `compare zebra@HEAD~1 with=HEAD~3` (a clip and an effect too),
   `with=other_mesh`, `with=file` (your draft against what is saved). Made anew by a generator (*made anew*): its faces are paired by
   their corners, a millimetre is the same; what is left over is told with bone, colour, tone and place
 - is anything broken: `check zebra`, with pictures `picture=true`, only your own doing `since=HEAD`, all of a kind `check horse_*`;

@@ -82,6 +82,10 @@ public sealed class Studio(Game game) : IDisposable
 
     public static readonly Param Parent = new("parent", ParamKind.Text, "for this call: the mesh stands on this one's bones and clips, not on the parent it names. A draft outside the game's folders finds its parent there by itself");
 
+    // The asset's own file, also of a mesh as it was at a revision, which lies in the tool's folder: what git is asked
+    // about. Hash: that revision, "" for one as it is now.
+    public (string Path, string Hash) Own(string path) => _past.Own(path);
+
     // A revision by its hash: HEAD is another one after a commit.
     public static string HashOf(string path, string revision)
     {
@@ -93,14 +97,15 @@ public sealed class Studio(Game game) : IDisposable
     // The mesh as it was at a git revision, with all it is made from (MeshPast) and its clips.
     public Model At(string path, string revision)
     {
+        path = Own(path).Path;
         if (revision == "file") return Made(path, File.ReadAllText(path), revision);
         var hash = HashOf(path, revision);
         return Made(Then(() => _past.Mesh(path, hash)), null, hash, clip => Then(() => _past.Other(clip, path, hash)));
 
-        static string Then(Func<string> file)
+        string Then(Func<string> file)
         {
             try { return file(); }
-            catch (InvalidDataException e) { throw new ArtException(e.Message); }
+            catch (InvalidDataException e) { throw new ArtException(e.Message.Replace(hash, revision)); }
         }
     }
 
@@ -207,7 +212,7 @@ public sealed class Studio(Game game) : IDisposable
         var at = which.LastIndexOf('@');
         var path = Game.Effect(at > 0 ? which[..at] : which, args.From);
         if (at > 0 && which[at..] == "@approved") which = which[..(at + 1)] + (ApprovedAt(path) ?? throw new ArtException($"{which[..at]}: no approved version is named, in the guide's row of its group (art.cfg [vfx] guide, [vfx <name>] group)"));
-        return new Effect(this, which, path, at > 0 ? TextAt(path, HashOf(path, which[(at + 1)..])) : File.ReadAllText(path), args, like);
+        return new Effect(this, which, path, at > 0 && HashOf(path, which[(at + 1)..]).Length > 0 ? TextAt(path, which[(at + 1)..]) : File.ReadAllText(path), args, like);
     }
 
     // The commit in which the user approved it, as the guide says.

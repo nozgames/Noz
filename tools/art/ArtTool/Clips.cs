@@ -78,9 +78,9 @@ public static class Clips
         {
             // Its file there: the mesh of then need not be read, and may no longer be whole.
             if (listed.Base != null) return studio.Model(model.File + revision, from).Take(name);
-            var hash = Studio.HashOf(model.File, revision[1..]);
-            var path = model.Source.ClipPath(listed);
-            return model.Take(new MeshClipRef { Name = listed.Name, Path = studio.Kept(path, Studio.TextAt(path, hash)) });
+            Studio.HashOf(studio.Own(model.File).Path, revision[1..]);
+            var path = studio.Own(model.Source.ClipPath(listed)).Path;
+            return model.Take(new MeshClipRef { Name = listed.Name, Path = studio.Kept(path, Studio.TextAt(path, revision[1..])) });
         }
         if (colon > 0 || revision.Length > 0)
         {

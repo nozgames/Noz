@@ -288,6 +288,30 @@ public sealed class MotionTests : IClassFixture<TestGame>
         Assert.Contains("no difference", _game.Call("compare", "doll", "clip=wide").Text);
     }
 
+    [Fact]
+    public void A_clip_of_two_revisions_is_compared()
+    {
+        void Commit() { _game.Git("add", "-A", "assets"); _game.Git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "a step"); }
+        string Compared(string mesh, params string[] words) => _game.Call("compare", [mesh, .. words, "words=1"]).Text;
+        string Bow(int by) => Clip("fps=30 end=30 loop=#true", ("Spine", $"r 0 {by} 0 0"));
+        _game.Write("assets/twin/bow.anim", Bow(5));
+        Commit();
+        _game.Write("assets/twin.mesh", Figure("    clip bow \"twin/bow.anim\"\n"));
+        Commit();
+        _game.Write("assets/twin/bow.anim", Bow(40));
+        Commit();
+        _game.Write("assets/twin/bow.anim", Bow(5));
+        var bow = Compared("twin@HEAD", "clip=bow", "with=HEAD~1");
+        Assert.StartsWith("twin@HEAD bow against HEAD~1 (last changed in ", bow);
+        Assert.Contains("leans further forward", bow);
+        Assert.Contains("leans further forward", Compared("twin@HEAD", "shots=bow:3 left", "with=HEAD~1"));
+        Assert.Contains("no difference to HEAD~1", Compared("twin", "clip=bow", "with=HEAD~1"));
+        Assert.Contains("its clips: bow", Compared("twin@HEAD", "with=HEAD~1"));
+        // The clip was there before the mesh was.
+        Assert.Contains("against HEAD~2, on the later mesh", Compared("twin@HEAD", "clip=bow", "with=HEAD~2"));
+        Assert.Contains("git has no bow.anim at `HEAD~3`: it did not exist then", Compared("twin@HEAD", "clip=bow", "with=HEAD~3"));
+    }
+
     [PictureFact]
     public void Moments_of_several_clips_stand_on_one_sheet()
     {

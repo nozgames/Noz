@@ -86,6 +86,11 @@ public sealed class EffectTests : IClassFixture<TestGame>
         Assert.True(weaker.Text.Split("clearly weaker").Length == 3, weaker.Text);
         Assert.Single(weaker.Pictures);
         Assert.Contains("clearly stronger", Call("compare", "pop_shot@HEAD", "with=pop_shot@file", "seen=10", "words=1").Text);
+        _game.Git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-am", "a weaker shot");
+        Assert.Contains("clearly weaker", Call("compare", "pop_shot@HEAD", "with=HEAD~1", "seen=10", "words=1").Text);
+        Assert.Contains("git has no pop_shot.vfx3d at `HEAD~2`: it did not exist then", Call("compare", "pop_shot@HEAD", "with=HEAD~2").Text);
+        _game.Write("assets/pop_shot.vfx3d", Pop(1f, 0.6f));
+        _game.Git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-am", "the shot again");
         _game.Write("assets/pop_shot.vfx3d", Pop(1.05f, 0.6f));
         Assert.Contains("about as strong", Call("compare", "pop_shot", "seen=10", "words=1").Text);
         _game.Write("assets/pop_shot.vfx3d", Pop(0.6f, 2f));

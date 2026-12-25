@@ -101,6 +101,46 @@ public sealed class CheckTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("prop near: held elsewhere: 2,0,2 -> 2,0.5,2", game.Call("compare", "wagon", "words=1").Text);
     }
 
+    // Both as git has them, today's another one still; and one that lay elsewhere then, or nowhere.
+    [Fact]
+    public void Two_revisions_are_compared_with_each_other()
+    {
+        void Commit() { game.Git("add", "-A", "assets"); game.Git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "a step"); }
+        string Compared(string mesh, string with) => game.Call("compare", mesh, "with=" + with, "words=1").Text;
+        game.Write("assets/mill/bed.mesh", TestGame.Box());
+        game.Write("assets/mill/wheel.mesh", TestGame.Box());
+        game.Write("assets/mill/mill.mesh", TestGame.Cart());
+        Commit();
+        game.Write("assets/mill/wheel.mesh", Open());
+        Commit();
+        game.Write("assets/mill/mill.mesh", TestGame.Cart().Replace("position 2 0 0", "position 2 0.5 0"));
+        var parts = Compared("mill@HEAD", "HEAD~1");
+        Assert.StartsWith("mill@HEAD against HEAD~1 (last changed in ", parts);
+        Assert.Contains("props near, far: faces 6 -> 4", parts);
+        Assert.DoesNotContain("held elsewhere", parts);
+        Assert.Contains("faces 4 -> 6", Compared("mill@HEAD~1", "HEAD"));
+        Assert.StartsWith("mill@HEAD: no difference to HEAD", Compared("mill@HEAD", "HEAD"));
+        Assert.Contains("held elsewhere: 2,0,2 -> 2,0.5,2", Compared("mill", "HEAD"));
+        Assert.Contains("held elsewhere: 2,0.5,2 -> 2,0,2", Compared("mill@HEAD", "file"));
+
+        Commit();
+        Directory.Move(Path.Combine(game.Root, "assets", "mill"), Path.Combine(game.Root, "assets", "yard"));
+        // Not committed yet, then committed.
+        for (var i = 0; i < 2; i++)
+        {
+            var moved = game.Call("compare", "mill@HEAD~1", $"with=HEAD~{i + 1}");
+            Assert.True(moved.Failed);
+            Assert.Contains("git has no mill.mesh at `HEAD~1`: it was assets/mill/mill.mesh then", moved.Text);
+            if (i == 0) Commit();
+        }
+        Assert.Contains("at `HEAD~1`: it was assets/mill/mill.mesh then", Compared("mill@HEAD", "HEAD~1"));
+        game.Write("assets/late.mesh", TestGame.Box());
+        Commit();
+        Assert.Contains("git has no late.mesh at `HEAD~1`: it did not exist then", Compared("late@HEAD", "HEAD~1"));
+        Assert.Contains("git has no late.mesh at `HEAD~1`: it did not exist then", Compared("late@HEAD~1", "HEAD"));
+        Assert.Contains("`nothing` is no revision here", Compared("late@HEAD", "nothing"));
+    }
+
     // ---- states ----
 
     // A post with a plate before its open front: the plate gone, one sees into it.
