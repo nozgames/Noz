@@ -54,6 +54,7 @@ public static class Outside
             }
             catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
             process.StandardInput.Close();
+            using var waits = Doing.For($"`{Path.GetFileName(start.FileName)} {start.Arguments}{string.Join(' ', start.ArgumentList)}`, a program it started", outside: true);
             var (output, error) = (process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
             var late = !process.WaitForExit(seconds > 0f ? (int)(seconds * 1000f) : -1);
             if (late)

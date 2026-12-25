@@ -46,15 +46,23 @@ public sealed class BusyTests(TestGame game) : IClassFixture<TestGame>
         });
     }
 
-    [Fact]
-    public void Calls_against_a_revision_end_on_few_threads()
+    // A mesh of many clips, each of which a revision of it asks git for.
+    private void Crowd()
     {
+        if (File.Exists(Path.Combine(game.Root, "assets", "crowd.mesh"))) return;
         const int Clips = 16;
         var listed = string.Concat(Enumerable.Range(0, Clips).Select(i => $"    clip c{i} \"crowd/c{i}.anim\"\n"));
         game.Write("assets/crowd.mesh", RigTests.Tubes(clips: listed));
         for (var i = 0; i < Clips; i++) game.Write($"assets/crowd/c{i}.anim", MotionTests.Clip("fps=30 end=30", ("LeftForeArm", $"r 0 0 0 0; r 15 {-20 - i} 0 0; r 30 0 0 0")));
         game.Git("add", ".");
         game.Git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "a crowd");
+        File.AppendAllText(Path.Combine(game.Root, "assets", "crowd.mesh"), "\n");         // another one than that of HEAD
+    }
+
+    [Fact]
+    public void Calls_against_a_revision_end_on_few_threads()
+    {
+        Crowd();
         OnFewThreads(() =>
         {
             string[][] calls = [["rig", "crowd", "since=HEAD", "picture=false"], ["check", "crowd", "since=HEAD", "picture=false"], ["rig", "crowd@HEAD", "picture=false"]];
@@ -103,6 +111,21 @@ public sealed class BusyTests(TestGame game) : IClassFixture<TestGame>
         for (var i = 0; i < 3; i++) game.Write($"assets/fresh{i}.mesh", TestGame.Rigged());
         game.Write("assets/nod.anim", "version 1\nanim fps=30 end=30\nbone Head {\n    r 0 0 0 0; r 30 0 0 40\n}\n");
         AtOnce(5, afresh: true, ["check", "fresh0", "picture=false"], ["check", "fresh1", "picture=false"], ["check", "fresh2", "picture=false"]);
+    }
+
+    // What stood for good: two of these asked git for the same mesh. Cold: a new program with nothing kept; then the same once more.
+    [PictureFact, Trait("Binds", "loopback")]
+    public void A_mesh_checked_beside_itself_against_a_revision()
+    {
+        AwayTests.WithShaders(game);
+        Crowd();
+        string[][] calls = [["check", "crowd", "picture=false"], ["rig", "crowd", "since=HEAD", "picture=false"], ["ready", "crowd"]];
+        for (var i = 0; i < 3; i++)
+        {
+            var kept = Path.Combine(game.Root, ".noz", "art");
+            if (Directory.Exists(kept)) Upkeep.Delete(kept);
+            AtOnce(2, afresh: false, calls);
+        }
     }
 
     // What stood for good: a sheet laid on another, by itself and beside two meshes held against one.

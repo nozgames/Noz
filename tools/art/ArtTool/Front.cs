@@ -47,7 +47,7 @@ public static class Front
                 (kept.Code == 0 ? Console.Out : Console.Error).WriteLine(kept.Text);
                 return kept.Code;
             }
-            var answer = Read(Ask(root, Request(command, Args.FromWords(Calls.Find(command), args.Skip(1)), from), start: true)!);
+            var answer = Read(Ask(root, Request(command, Args.FromWords(Calls.Find(command), args.Skip(1)), from), start: true, Console.Error.WriteLine)!);
             var writer = answer.Failed ? Console.Error : Console.Out;
             if (answer.Text.Length > 0) writer.WriteLine(answer.Text);
             foreach (var picture in answer.Pictures) writer.WriteLine(picture);
@@ -72,6 +72,9 @@ public static class Front
     }
 
     // ---- the pipe: a line of JSON there, `begun` when it is taken up, a line of JSON back ----
+    // Before the answer a line of words where it takes long (Meanwhile), and an empty one in its place where the next program is to do it.
+
+    public const string Meanwhile = "meanwhile ";
 
     public static string PipeName(string root) =>
         "noz-art-" + Convert.ToHexString(SHA256.HashData(Utf8.GetBytes($"{Path.GetFullPath(root).ToUpperInvariant()}|{Away.Home.ToUpperInvariant()}|{typeof(Front).Module.ModuleVersionId}")))[..24];
@@ -89,10 +92,11 @@ public static class Front
     }
 
     // Null: none runs and none was to be started.
-    public static JsonNode? Ask(string root, JsonObject request, bool start)
+    public static JsonNode? Ask(string root, JsonObject request, bool start, Action<string>? meanwhile = null)
     {
         var bytes = Utf8.GetBytes(request.ToJsonString() + "\n");
-        for (var clock = Stopwatch.StartNew(); clock.Elapsed < TimeSpan.FromSeconds(60); Thread.Sleep(50))
+        var clock = Stopwatch.StartNew();
+        for (; clock.Elapsed < TimeSpan.FromSeconds(60); Thread.Sleep(50))
         {
             using var pipe = Connect(root, start, out var started);
             if (pipe == null) return null;
@@ -102,8 +106,12 @@ public static class Front
                 pipe.Write(bytes);
                 pipe.Flush();
                 using var reader = new StreamReader(pipe, Utf8);
-                begun = reader.ReadLine() != null;
-                if (begun && reader.ReadLine() is { } line) return JsonNode.Parse(line);
+                begun = Heard(reader, meanwhile) != null;
+                if (begun && Heard(reader, meanwhile) is { } line)
+                {
+                    if (line.Length > 0) return JsonNode.Parse(line);
+                    (begun, clock) = (false, Stopwatch.StartNew());
+                }
             }
             catch (IOException) { }
             if (begun) throw new ArtException("the running program ended before it answered; .noz/art/log.txt says why");
@@ -112,6 +120,15 @@ public static class Front
             if (started != null && started.WaitForExit(500) && started.ExitCode != 0) throw new ArtException($"the program does not start: {LastError(root)}");
         }
         throw new ArtException("the running program does not answer");
+    }
+
+    // The answer's line. What comes before it is for whoever waits.
+    public static string? Heard(TextReader reader, Action<string>? meanwhile)
+    {
+        while (reader.ReadLine() is { } line)
+            if (line.StartsWith(Meanwhile, StringComparison.Ordinal)) meanwhile?.Invoke(line[Meanwhile.Length..]);
+            else return line;
+        return null;
     }
 
     // started: the program, where this started one.

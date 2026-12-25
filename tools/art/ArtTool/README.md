@@ -18,7 +18,7 @@ tool is built, and starts it again when it has built itself anew:
 `<engine>/.noz/art/app/<n>`. The first call starts a program that stays (`Server.cs`): one for each game folder and build, with a window
 that is never shown, ended by `art stop`, by half an hour without a call and when its game's folder is gone. It runs from a copy of the
 build in the user's local app data (`Away.cs`) and keeps no file of the game open, so a worktree can be removed while it runs. A character of 20,000 faces then takes about 0.3 s a sheet, 1 to
-2 s when its file has changed. Calls that only read run side by side in it, three at a time on about six cores, and their pictures are drawn one after
+2 s when its file has changed. Calls that only read run side by side in it, three at a time on no more than eight cores (loops go through `Parallel`, which here is the kernel's `Share`: a few threads help all calls, nobody waits for one to come free), and their pictures are drawn one after
 the other on the thread that has the engine (`Studio.Take`); every other call, and one with an effect or a film, runs alone (`Calls.Beside`). Before a call it looks whether the shaders or `editor.cfg` have changed (`Studio.Fresh`): the engine is then started anew. What it writes is in `<game>/.noz/art`: compiled shaders and palettes, `pictures/`, what `ready` worked out, `log.txt`.
 
 ## What a game says
@@ -251,6 +251,8 @@ none of this is named in the answer.
 - `Shown.cs` what both an effect and a moment of the game are to the sheets and to `check`. `Filmed.cs` a moment, read from its film (facts.json and
   pictures), and its takes, which are clips for every other call (`Clips.cs`: `moment:chase`); `Cinema.cs` makes the films, under `.noz/art/moments`, the last 24 of each mesh kept, and reuses one as long as nothing of the game is newer.
   `Outside.cs` starts the game's own programs.
+  `Stalled.cs` tells of a call without an answer after a minute, what it waits for and since when: to who asked (a progress line), with the next answer, in the log; what stands
+  still for five, or works for thirty, is given up and the program started anew. Whatever waits for somebody else says so (`Doing.For`).
 - `Place.cs` a spot in a level, with all of the light the game has there.
 - `Stage.cs` every sheet is lanes (meshes or versions) at some moments (rest, a clip's frames) from some views. `Picture.cs` takes the
   pictures, `Sheet.cs` puts them together. `Shots.cs`: pictures asked for one by one, on one sheet. `Choice.cs` names faces by words. `Difference.cs` says what changed: by the vertices, or by the faces where a mesh was made anew. `MotionChange.cs` the same of two motions: places, turns, sizes, the file's header.

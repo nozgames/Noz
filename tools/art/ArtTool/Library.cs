@@ -179,7 +179,7 @@ public sealed class Library(Game game)
             catch (JsonException) { _kept = []; }
         var known = _kept;
         var bones = clips.Where(c => c.Mesh != null).Select(c => c.Mesh!).Distinct().ToDictionary(m => m, m => new Lazy<List<RigBone>>(() => RigMath.ReadBones(m)));
-        var measured = clips.AsParallel().WithDegreeOfParallelism(Math.Clamp(Environment.ProcessorCount / 4, 1, 8)).Select(clip =>
+        var measured = Parallel.Select([.. clips], clip =>
         {
             var stamp = Stamp(clip);
             if (known.TryGetValue(clip.Name + "|" + clip.Path, out var kept) && kept.Stamp == stamp) return new Measured(clip, stamp, kept.Facts);
@@ -197,7 +197,7 @@ public sealed class Library(Game game)
             }
             // Another's file can be broken in any way; the search goes on, and says so.
             catch (Exception e) when (e is not OutOfMemoryException) { return new Measured(clip, stamp, null, e.Message); }
-        }).ToArray();
+        }, most: Math.Clamp(Environment.ProcessorCount / 4, 1, 8));
         foreach (var m in measured.Where(m => m.New)) known[m.Clip.Name + "|" + m.Clip.Path] = new Kept(m.Stamp, m.Facts!);
         if (measured.Any(m => m.New))
         {

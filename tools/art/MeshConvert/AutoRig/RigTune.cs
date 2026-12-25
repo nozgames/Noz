@@ -424,7 +424,7 @@ public static class RigTune
                         var tried = Candidates(knob, name, from).Where(c => set.GetValueOrDefault(c.Key) != c.Value).Chunk(Beside).SelectMany(few =>
                         {
                             if (result.Cut |= watch.Elapsed.TotalSeconds > o.Seconds) return [];
-                            return few.AsParallel().AsOrdered().WithDegreeOfParallelism(Beside).Select(c =>
+                            return Parallel.Select(few, c =>
                             {
                                 var recipe = Clone(from.Recipe);
                                 c.Change(recipe);
@@ -433,7 +433,7 @@ public static class RigTune
                                 try { state = Evaluate(recipe, [.. from.Commands.Where(x => x.Key != c.Key), .. c.Commands.Select(x => (c.Key, x))], all); }
                                 catch (Exception e) when (e is InvalidDataException or ArgumentException) { wrong = e.Message; }
                                 return (c.Value, c.Key, c.Moves, State: state, Wrong: wrong);
-                            }).ToArray();
+                            }, most: Beside);
                         });
                         foreach (var (value, key, moved, state, wrong) in tried)
                         {

@@ -81,7 +81,7 @@ public sealed class Studio(Game game) : IDisposable
             try { Current(); work(); done.SetResult(); }
             catch (Exception e) { done.SetException(e); }
         });
-        done.Task.GetAwaiter().GetResult();
+        using (Doing.For("the engine's thread, which draws and does one thing after the other")) done.Task.GetAwaiter().GetResult();
     }
 
     // These shots' pictures.
@@ -152,7 +152,7 @@ public sealed class Studio(Game game) : IDisposable
 
         string Then(Func<string> file)
         {
-            try { lock (_past) return file(); }
+            try { using (Doing.For("the files of a revision, out of git")) lock (_past) return file(); }
             catch (InvalidDataException e) { throw new ArtException(e.Message.Replace(hash, revision)); }
         }
     }

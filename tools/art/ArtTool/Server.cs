@@ -5,13 +5,17 @@
 //  out side by side, a few at a time, and their pictures are drawn on the thread that has the engine; every
 //  other one has that thread and the program to itself. Each begins after all that came before it have: a
 //  look after an edit shows the edit. It runs from a copy (Away) and leaves no file of the game open between
-//  calls, so that the game's folder can be removed while it runs; then it ends.
+//  calls, so that the game's folder can be removed while it runs; then it ends. How many cores its loops take is
+//  limited where they are shared out (Share), never by a cap on the system's threads: what waits for all its parts
+//  would stand for good. A call without an answer for long is told of and at last given up: Stalled.
 //
 
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json.Nodes;
+using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
 
@@ -19,10 +23,10 @@ public static class Server
 {
     private static readonly TimeSpan Idle = TimeSpan.FromMinutes(30);
 
-    // One agent's calls leave the PC to the others: so many at once, and this many threads at once that help all of them (more come slowly).
+    // One agent's calls leave the PC to the others: so many at once, and this many threads that help all of them (Share).
     private const int Most = 3, Helpers = 5;
 
-    private sealed record Job(JsonNode Request, bool Beside, TaskCompletionSource Begun, TaskCompletionSource<JsonObject> Done);
+    private sealed record Job(JsonNode Request, bool Beside, TaskCompletionSource Begun, TaskCompletionSource<JsonObject?> Done, Doing Doing);
 
     // home: where its build lies.
     public static int Run(string root, string home)
@@ -37,13 +41,16 @@ public static class Server
         try
         {
             MeshConvert.Project.Fixed = MeshConvert.Project.Load(root);      // which it would look for from the working folder
-            // No most: a PLINQ query begins only when each of its parts has a thread, and calls side by side stood for good for want of one.
-            ThreadPool.SetMinThreads(Math.Min(Helpers, Environment.ProcessorCount), 1);
+            Share.Waits = what => Doing.For(what);
+            Share.Helpers = Math.Min(Helpers, Math.Max(Environment.ProcessorCount / 2 - 1, 1));
+            SixLabors.ImageSharp.Configuration.Default.MaxDegreeOfParallelism = 2;       // it shares out by itself
             Log.ConsoleOutput = false;
             Log.Path = Path.Combine(work, "log.txt");
             var (todo, waiting) = (new BlockingCollection<object>(), new Queue<Job>());
             using var studio = new Studio(new Game(root));
             _ = Task.Run(() => Listen(root, studio.Game, first, todo));
+            // What the last ones asked for is on its way before it ends.
+            Stalled.Watch(() => { Thread.Sleep(500); Process.GetCurrentProcess().Kill(); }, () => _ends = true);
             try { Work(studio, todo, waiting); }
             finally
             {
@@ -73,7 +80,7 @@ public static class Server
         studio.Post = todo.Add;
         while (running > 0 || waiting.Count > 0 || DateTime.UtcNow - last < Idle)
         {
-            if (waiting.TryPeek(out var job) && (job.Beside ? running < Most : running == 0))
+            if (!_ends && waiting.TryPeek(out var job) && (job.Beside ? running < Most : running == 0))
             {
                 waiting.Dequeue();
                 job.Begun.SetResult();
@@ -87,7 +94,7 @@ public static class Server
                     }) { IsBackground = true }.Start();
                     continue;
                 }
-                if ((string)job.Request["call"]! == "stop") { job.Done.SetResult(Front.Write(new Answer())); Thread.Sleep(50); return; }
+                if ((string)job.Request["call"]! == "stop") { job.Done.TrySetResult(Front.Write(new Answer())); Thread.Sleep(50); return; }
                 Do(studio, job);
                 last = DateTime.UtcNow;
                 continue;
@@ -107,14 +114,26 @@ public static class Server
         }
     }
 
+    private static readonly Stalled Stalled = new();
+    private static volatile bool _ends;
+
     private static void Do(Studio studio, Job job)
+    {
+        Doing.Its = job.Doing;
+        job.Doing.Begun = DateTime.UtcNow;
+        try { Answered(studio, job); }
+        finally { Doing.Its = null; Stalled.End(job.Doing); }
+    }
+
+    private static void Answered(Studio studio, Job job)
     {
         var begun = DateTime.UtcNow;
         var (call, args) = ((string)job.Request["call"]!, job.Request["args"]!.AsObject());
         var said = args.ToJsonString();
         var answer = Calls.Run(studio, call, args, (string)job.Request["from"]!);
         Log.Info(FormattableString.Invariant($"{call} {said}: {(DateTime.UtcNow - begun).TotalMilliseconds:0} ms{(answer.Failed ? ", " + answer.Text : "")}"));
-        job.Done.SetResult(Front.Write(answer));
+        answer.Text += Stalled.Others(job.Doing, DateTime.UtcNow);
+        job.Done.TrySetResult(Front.Write(answer));
     }
 
     private static NamedPipeServerStream Pipe(string root, PipeOptions options) =>
@@ -141,16 +160,30 @@ public static class Server
             {
                 if (await reader.ReadLineAsync() is not { } line) return;
                 var request = JsonNode.Parse(line)!;
-                var job = new Job(request, Calls.Beside(game, (string)request["call"]!, request["args"]!.AsObject(), (string)request["from"]!), new(TaskCreationOptions.RunContinuationsAsynchronously), new(TaskCreationOptions.RunContinuationsAsynchronously));
+                var job = new Job(request, Calls.Beside(game, (string)request["call"]!, request["args"]!.AsObject(), (string)request["from"]!), new(TaskCreationOptions.RunContinuationsAsynchronously), new(TaskCreationOptions.RunContinuationsAsynchronously), new(Stalled.NameOf(request), DateTime.UtcNow));
+                job.Doing.GiveUp = why => job.Done.TrySetResult(Front.Write(new Answer { Text = why, Failed = true, Code = Calls.CodeOf((string)request["call"]!) }));
+                job.Doing.Again = () => job.Done.TrySetResult(null);
+                var said = new ConcurrentQueue<string>();
+                job.Doing.Tell = said.Enqueue;
                 try
                 {
+                    if (_ends) return;
+                    Stalled.Begin(job.Doing);
                     todo.Add(job);
+                    await Until(job.Begun.Task);
                     await job.Begun.Task;
                 }
                 catch (Exception e) when (e is InvalidOperationException or OperationCanceledException) { return; }      // it is ending
                 await pipe.WriteAsync("begun\n"u8.ToArray());
-                await pipe.WriteAsync(Encoding.UTF8.GetBytes((await job.Done.Task).ToJsonString() + "\n"));
+                await Until(job.Done.Task);
+                await pipe.WriteAsync(Encoding.UTF8.GetBytes((await job.Done.Task)?.ToJsonString() + "\n"));
                 await pipe.FlushAsync();
+
+                async Task Until(Task done)
+                {
+                    while (await Task.WhenAny(done, Task.Delay(1000)) != done)
+                        while (said.TryDequeue(out var word)) { await pipe.WriteAsync(Encoding.UTF8.GetBytes(Front.Meanwhile + word + "\n")); await pipe.FlushAsync(); }
+                }
             }
         }
         catch (Exception e) when (e is IOException or System.Text.Json.JsonException) { Log.Warning($"a caller went away: {e.Message}"); }

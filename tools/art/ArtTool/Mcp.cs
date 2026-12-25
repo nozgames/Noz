@@ -77,17 +77,29 @@ public static class Mcp
             var message = JsonNode.Parse(line)!;
             id = message["id"]?.DeepClone();
             if (id == null) return;               // a notification
-            answer = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = Answer((string?)message["method"] ?? "", message["params"], root, from) };
+            answer = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = Answer((string?)message["method"] ?? "", message["params"], root, from, output) };
         }
         catch (NotSupportedException e) { answer = Error(id, -32601, e.Message); }
         catch (Exception e) { answer = Error(id, -32603, e.Message); }
         lock (output) output.WriteLine(answer.ToJsonString());
     }
 
+    // A client that wants to know how far it is gives a token, and hears of a call that takes long.
+    public static Action<string>? Meanwhile(JsonNode? token, TextWriter output)
+    {
+        if (token == null) return null;
+        var told = 0;
+        return word =>
+        {
+            var line = new JsonObject { ["jsonrpc"] = "2.0", ["method"] = "notifications/progress", ["params"] = new JsonObject { ["progressToken"] = token.DeepClone(), ["progress"] = ++told, ["message"] = word } }.ToJsonString();
+            lock (output) output.WriteLine(line);
+        };
+    }
+
     private static JsonObject Error(JsonNode? id, int code, string message) =>
         new() { ["jsonrpc"] = "2.0", ["id"] = id?.DeepClone(), ["error"] = new JsonObject { ["code"] = code, ["message"] = message } };
 
-    private static JsonObject Answer(string method, JsonNode? values, string root, string from)
+    private static JsonObject Answer(string method, JsonNode? values, string root, string from, TextWriter output)
     {
         switch (method)
         {
@@ -105,7 +117,7 @@ public static class Mcp
             case "tools/call":
             {
                 Answer answer;
-                try { answer = Front.Read(Front.Ask(root, Front.Request((string)values!["name"]!, values["arguments"]?.DeepClone().AsObject() ?? [], from), start: true)!); }
+                try { answer = Front.Read(Front.Ask(root, Front.Request((string)values!["name"]!, values["arguments"]?.DeepClone().AsObject() ?? [], from), start: true, Meanwhile(values["_meta"]?["progressToken"], output))!); }
                 catch (ArtException e) { answer = new Answer { Text = e.Message, Failed = true }; }
                 var content = new JsonArray { new JsonObject { ["type"] = "text", ["text"] = string.Join("\n", answer.Pictures.Prepend(answer.Text)) } };
                 foreach (var picture in answer.Pictures)

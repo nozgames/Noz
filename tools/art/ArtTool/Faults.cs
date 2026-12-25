@@ -465,8 +465,17 @@ public static class Faults
         var some = flats.Where(f => f.Face >= 0 && which[f.Face]).ToArray();
         // Of many a few hundred, spread, are enough to say it.
         var step = Math.Max(1, some.Length / 300);
-        return some.Length == 0 || Enumerable.Range(0, some.Length / step).AsParallel().WithDegreeOfParallelism(Half.MaxDegreeOfParallelism)
-            .Any(i => some[i * step] is var f && InSight(flats, (f.A + f.B + f.C) / 3f, f.Normal, f.Face, f.Face));
+        return some.Length == 0 || Any();
+
+        bool Any()
+        {
+            var seen = false;
+            Parallel.For(0, some.Length / step, Half, i =>
+            {
+                if (!Volatile.Read(ref seen) && some[i * step] is var f && InSight(flats, (f.A + f.B + f.C) / 3f, f.Normal, f.Face, f.Face)) Volatile.Write(ref seen, true);
+            });
+            return seen;
+        }
     }
 
     // Is a place seen from this side: straight on or aslant, with nothing before it.

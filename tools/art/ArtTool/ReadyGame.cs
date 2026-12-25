@@ -66,6 +66,7 @@ public static partial class Ready
         if (!OperatingSystem.IsWindows()) { start.FileName = "/bin/sh"; start.ArgumentList.Add("-c"); start.ArgumentList.Add(command); }
         using var process = Process.Start(start)!;
         process.StandardInput.Close();
+        using var waits = Doing.For($"`{command}`, the game's own", outside: true);
         var (last, all) = ("", new object());
         void Heard(object _, DataReceivedEventArgs e) { if (!string.IsNullOrWhiteSpace(e.Data)) lock (all) last = e.Data.Trim(); }
         process.OutputDataReceived += Heard;

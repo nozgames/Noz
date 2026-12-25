@@ -990,7 +990,7 @@ public static class Project
     private static void RunPrefetch(List<(Action<string> Prefetch, string Path)> work)
     {
         if (work.Count == 0) return;
-        Parallel.ForEach(Partitioner.Create(work, loadBalance: true), item =>
+        Parallel.Each(work, item =>
         {
             try { item.Prefetch(item.Path); }
             catch (Exception) { }
