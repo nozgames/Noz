@@ -19,7 +19,7 @@ public static class Server
 {
     private static readonly TimeSpan Idle = TimeSpan.FromMinutes(30);
 
-    // One agent's calls leave the PC to the others: so many at once, and this many threads that help all of them.
+    // One agent's calls leave the PC to the others: so many at once, and this many threads at once that help all of them (more come slowly).
     private const int Most = 3, Helpers = 5;
 
     private sealed record Job(JsonNode Request, bool Beside, TaskCompletionSource Begun, TaskCompletionSource<JsonObject> Done);
@@ -37,8 +37,8 @@ public static class Server
         try
         {
             MeshConvert.Project.Fixed = MeshConvert.Project.Load(root);      // which it would look for from the working folder
+            // No most: a PLINQ query begins only when each of its parts has a thread, and calls side by side stood for good for want of one.
             ThreadPool.SetMinThreads(Math.Min(Helpers, Environment.ProcessorCount), 1);
-            ThreadPool.SetMaxThreads(Helpers, 1000);
             Log.ConsoleOutput = false;
             Log.Path = Path.Combine(work, "log.txt");
             var (todo, waiting) = (new BlockingCollection<object>(), new Queue<Job>());
