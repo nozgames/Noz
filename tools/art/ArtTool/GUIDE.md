@@ -71,7 +71,9 @@ editor at any time: nothing of theirs is lost.
 - does it stand out where it is, in the running game: `stands with=a.png bare=empty.png painted=a-runner.png against=a-crates.png`. The game takes
   the pictures, all of one still moment from one place: as it is, without the things, and with one thing at a time painted in a colour it
   doesn't have. The limits are the game's (`least`, `lost`, `ahead`)
-- which assets nobody uses: `unused`, one kind `unused wav`. What it calls unused no name leads to; read what it only suspects
+- which assets nobody uses: `unused`, one kind `unused wav`. Before deleting, read the line of code it names: it
+  puts a name together, and whatever fits is perhaps in use. One like `$"{a}_{b}"` fits nearly everything; what no word near such a line
+  speaks for is told apart as probably not in use, and is still to be looked up, or loaded or not in a run of the game
 
 ## Effects
 

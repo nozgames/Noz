@@ -173,5 +173,6 @@ none of this is named in the answer.
 - `Steps.cs` what an edit can do, with `Join.cs` (two pieces made one, on the editor's `MeshEdit`), `Make.cs` (a face, what closes a hole, a sheet's thickness), `Lines.cs` (cuts and borders by a line drawn in a view, `Drawn.cs`), `Like.cs` (another mesh's planes), `Drafts.cs` what is not saved yet, meshes and clips: under `.noz/art/drafts`, put together with what others wrote
   (`MeshMerge`) before it goes into the file.
 - `Stands.cs` whether a thing stands out in a running game's pictures: the measure is the engine's `StandOut` (`src/NoZ.Diagnostics`), which a
-  game's own check calls as well. `Unused.cs` which assets nobody uses, followed from the code through the assets as text.
+  game's own check calls as well. `Unused.cs` which assets nobody uses, followed from the code through the assets as text;
+  `CodeNames.cs` reads the C# for it: the strings, and the names put together with holes in them.
 - `Brief.cs`, `Look.cs`, `Check.cs`, `Compare.cs`, `Edit.cs` (with save and import) the calls; `Calls.cs` lists them; a new one is an entry there, for the command line, MCP and the help at once.
