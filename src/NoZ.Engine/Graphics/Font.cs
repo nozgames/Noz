@@ -98,8 +98,7 @@ public class Font : Asset
     // uploading its atlas (AtlasTexture stays null), for tools and tests. atlas: its RGBA texels.
     public static Font Read(Stream stream, string name, out byte[] atlas)
     {
-        if (GetDef(AssetType.Font) == null)
-            RegisterDef();
+        RegisterDef();
         if (!ValidateAssetHeader(stream, AssetType.Font))
             throw new InvalidDataException($"{name} is not a Font asset.");
         var font = new Font(name);
@@ -287,7 +286,7 @@ public class Font : Asset
 
     internal static void RegisterDef()
     {
-        RegisterDef(new AssetDef(AssetType.Font, "Font", typeof(Font), Load, Version));
+        RegisterOnce(new AssetDef(AssetType.Font, "Font", typeof(Font), Load, Version));
     }
 
     public override void Dispose()

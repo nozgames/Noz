@@ -210,18 +210,7 @@ public sealed partial class SkinnedMesh : Asset
     {
     }
 
-    public static void RegisterDef()
-    {
-        var existing = Asset.GetDef(Type);
-        if (existing != null)
-        {
-            if (existing.RuntimeType != typeof(SkinnedMesh))
-                throw new InvalidOperationException($"Asset type {Type} is already registered by {existing.RuntimeType.FullName}.");
-            return;
-        }
-
-        RegisterDef(new AssetDef(Type, "SkinnedMesh", typeof(SkinnedMesh), LoadAsset, Version));
-    }
+    public static void RegisterDef() => RegisterOnce(new AssetDef(Type, "SkinnedMesh", typeof(SkinnedMesh), LoadAsset, Version));
 
     public override void Reload() => Reload(dispose: false);
 

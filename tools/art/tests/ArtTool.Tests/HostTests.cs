@@ -5,7 +5,6 @@
 //  never full for good, and one that is told to stop loses nobody's call.
 //
 
-using System.Diagnostics;
 using System.Collections.Concurrent;
 using System.Text;
 using NoZ;
@@ -164,30 +163,22 @@ public sealed class HostTests : IDisposable
     public void A_call_right_after_stop_is_done_by_another_one()
     {
         AwayTests.WithShaders(_game);
-        (int Code, string Text) Art(params string[] words)
-        {
-            using var call = Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "art.exe"), words) { WorkingDirectory = _game.Root, UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true })!;
-            var error = call.StandardError.ReadToEndAsync();
-            var text = call.StandardOutput.ReadToEnd();
-            call.WaitForExit();
-            return (call.ExitCode, text + error.Result);
-        }
         try
         {
             for (var i = 0; i < 3; i++)
             {
                 var told = Path.Combine(_game.Root, $"{i}.png");
-                var look = Art("look", "box", "size=64", "out=" + told);
+                var look = _game.Art("look", "box", "size=64", "out=" + told);
                 Assert.True(look.Code == 0 && File.Exists(told), look.Text);
-                Assert.Contains("stopped", Art("stop").Text);
+                Assert.Contains("stopped", _game.Art("stop").Text);
             }
-            Assert.Equal(0, Art("look", "box", "size=64", "out=last.png").Code);
+            Assert.Equal(0, _game.Art("look", "box", "size=64", "out=last.png").Code);
             // Asked while it is told to stop: whichever it takes first.
-            var asked = Enumerable.Range(0, 4).Select(i => Task.Run(() => Art("look", "box", "size=64", $"out=many{i}.png"))).ToArray();
-            Art("stop");
+            var asked = Enumerable.Range(0, 4).Select(i => Task.Run(() => _game.Art("look", "box", "size=64", $"out=many{i}.png"))).ToArray();
+            _game.Art("stop");
             Task.WaitAll(asked);
             Assert.All(asked, a => Assert.True(a.Result.Code == 0, a.Result.Text));
         }
-        finally { Art("stop"); }
+        finally { _game.Art("stop"); }
     }
 }

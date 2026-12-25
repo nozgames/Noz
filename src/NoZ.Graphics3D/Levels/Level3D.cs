@@ -354,17 +354,7 @@ public sealed class Level3D : Asset
     {
     }
 
-    public static void RegisterDef()
-    {
-        var existing = Asset.GetDef(Type);
-        if (existing != null)
-        {
-            if (existing.RuntimeType != typeof(Level3D))
-                throw new InvalidOperationException($"Asset type {Type} is already registered by {existing.RuntimeType.FullName}.");
-            return;
-        }
-        RegisterDef(new AssetDef(Type, "Level", typeof(Level3D), LoadAsset, Version, oldestCurrentVersion: 6));     // 6: no shot mesh
-    }
+    public static void RegisterDef() => RegisterOnce(new AssetDef(Type, "Level", typeof(Level3D), LoadAsset, Version, oldestCurrentVersion: 6));     // 6: no shot mesh
 
     // Reads a whole level file (asset header included) without the asset registry, e.g. from a
     // test or a tool: the caller's alone, freed once it lets go of it. Throws on a malformed file.

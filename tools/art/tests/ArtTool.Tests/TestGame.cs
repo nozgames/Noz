@@ -4,6 +4,7 @@
 //  A game of its own in a scratch folder: a palette, boxes and a rigged figure of two boxes, in git.
 //
 
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -85,6 +86,16 @@ public sealed class TestGame : IDisposable
     }
 
     public Answer Call(string name, params string[] words) => Calls.Run(Studio, name, Args.FromWords(Calls.Find(name), words), Root);
+
+    // The program itself, as somebody calls it: the first call starts the one that stays, `stop` ends it.
+    public (int Code, string Text) Art(params string[] words)
+    {
+        using var call = Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "art.exe"), words) { WorkingDirectory = Root, UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true })!;
+        var error = call.StandardError.ReadToEndAsync();
+        var text = call.StandardOutput.ReadToEnd();
+        call.WaitForExit();
+        return (call.ExitCode, text + error.Result);
+    }
 
     public Image<Rgba32> Picture(string name, params string[] words)
     {

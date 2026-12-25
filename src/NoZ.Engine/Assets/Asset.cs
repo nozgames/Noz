@@ -2,6 +2,7 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 
+using System.Collections.Concurrent;
 using System.Diagnostics;
 
 namespace NoZ;
@@ -35,7 +36,7 @@ public class Asset : IDisposable {
         }
     }
     private int _index;
-    private static readonly Dictionary<AssetType, AssetDef> Defs = new();
+    private static readonly ConcurrentDictionary<AssetType, AssetDef> Defs = new();      // tools read assets on many threads, and the first of a kind registers it
     private static readonly Dictionary<(AssetType, string), Asset> _registry = new();
     private static readonly List<Asset> _handled = new(128) { null! };
     /// <summary>Changes after a compiled asset is reloaded or becomes available.</summary>
@@ -255,6 +256,13 @@ public class Asset : IDisposable {
     {
         Debug.Assert(!Defs.ContainsKey(def.Type));
         Defs[def.Type] = def;
+    }
+
+    // The same for a kind that whoever needs it first registers, on any thread: the one there stays.
+    public static void RegisterOnce(AssetDef def)
+    {
+        if (Defs.GetOrAdd(def.Type, def) is var known && known.RuntimeType != def.RuntimeType)
+            throw new InvalidOperationException($"Asset type {def.Type} is already registered by {known.RuntimeType.FullName}.");
     }
 
     public static AssetDef? GetDef(AssetType type)

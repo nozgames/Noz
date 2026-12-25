@@ -162,10 +162,15 @@ public sealed class MeshPast(string folder)
         {
             using var process = Process.Start(start)!;
             process.StandardInput.Close();
-            var error = process.StandardError.ReadToEndAsync();
+            // By a thread of its own: one of the pool's would have to come free first, and all of those may be waiting for what
+            // whoever asks holds a lock on meanwhile (many clips of a revision, read at once).
+            var error = "";
+            var errors = new Thread(() => { try { error = process.StandardError.ReadToEnd(); } catch (IOException) { } }) { IsBackground = true, Name = "git's errors" };
+            errors.Start();
             var output = process.StandardOutput.ReadToEnd();
+            errors.Join();
             process.WaitForExit();
-            return (process.ExitCode, output, error.Result);
+            return (process.ExitCode, output, error);
         }
         catch (System.ComponentModel.Win32Exception e) { throw new InvalidDataException($"git does not start: {e.Message}"); }
     }

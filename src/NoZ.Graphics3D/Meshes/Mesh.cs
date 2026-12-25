@@ -125,18 +125,7 @@ public sealed class Mesh : Asset
     /// <summary>
     /// Registers this optional asset type with NoZ. Safe to call more than once.
     /// </summary>
-    public static void RegisterDef()
-    {
-        var existing = Asset.GetDef(Type);
-        if (existing != null)
-        {
-            if (existing.RuntimeType != typeof(Mesh))
-                throw new InvalidOperationException($"Asset type {Type} is already registered by {existing.RuntimeType.FullName}.");
-            return;
-        }
-
-        RegisterDef(new AssetDef(Type, "Mesh", typeof(Mesh), LoadAsset, Version));
-    }
+    public static void RegisterDef() => RegisterOnce(new AssetDef(Type, "Mesh", typeof(Mesh), LoadAsset, Version));
 
     public override void Reload() => Reload(dispose: false);
 

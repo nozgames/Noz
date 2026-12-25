@@ -315,16 +315,7 @@ public sealed class Vfx3D : Asset
     public Vfx3D() : base(Type) { }
     private Vfx3D(string name) : base(Type, name) { }
 
-    public static void RegisterDef()
-    {
-        if (Asset.GetDef(Type) is { } existing)
-        {
-            if (existing.RuntimeType != typeof(Vfx3D))
-                throw new InvalidOperationException($"Asset type {Type} is already registered.");
-            return;
-        }
-        RegisterDef(new AssetDef(Type, "Vfx3D", typeof(Vfx3D), LoadAsset, Version));
-    }
+    public static void RegisterDef() => RegisterOnce(new AssetDef(Type, "Vfx3D", typeof(Vfx3D), LoadAsset, Version));
 
     // An effect built in memory (the editor preview, tests): validated like a loaded one.
     public static Vfx3D Create(string name, VfxEmitter3D[] emitters, string[] emitterNames, string[] textures, string[] meshes,
