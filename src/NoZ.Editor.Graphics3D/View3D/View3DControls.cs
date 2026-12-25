@@ -66,7 +66,7 @@
 //  wheel (up: larger), BrushSmaller / BrushLarger ([ / ]) and Page Down / Page Up change its size.
 //
 //  Mesh operators (MeshOps, MeshEditor.Ops.cs; Blender's keys, one direct key per job, no
-//  menus): Delete (X, Delete), Dissolve (Shift+X, Ctrl+X), MergeCenter (M), MergeFirst
+//  menus): Delete (X, Delete), Dissolve (Shift+X, Ctrl+X), Quads (Alt+J, Blender's Tris to Quads), Thin (Shift+J), ThinBorder (Ctrl+J), MergeCenter (M), MergeFirst
 //  (Shift+M), MergeByDistance (Alt+M), RotateEdge (Ctrl+E), MakeFace (Shift+F: F is FrameSelected), MarkSharp
 //  (Shift+E: Blender's Mark Sharp, there in the Ctrl+E menu; Shift+E is Blender's crease key, the
 //  nearest familiar spot); inert outside the select modes (paint, weight paint, Animate, Ragdoll,
@@ -152,6 +152,8 @@ public enum View3DAction
     SelectBoxSubtract,  // drag
     SelectAll,
     SelectLinked,       // the selection's colour joined to it, again every island it touches (Blender's Select Linked)
+    SelectLoop,         // the selected edges on along their loops, a face's row of quads
+    SelectRing,         // ... over the quads to their opposite sides; the row across
     DeselectAll,
     InvertSelection,
     SelectVertexMode,
@@ -177,6 +179,9 @@ public enum View3DAction
     ToggleProportional, // proportional editing on / off (also during a transform)
     Delete,             // mesh operators (MeshOps): by the select mode
     Dissolve,
+    Quads,              // the selected faces' triangles to quads, or all
+    Thin,               // rows of quads out of the selected faces
+    ThinBorder,         // ... through their border too
     MergeCenter,
     MergeFirst,
     MergeByDistance,    // the selected vertices on one spot joined (MeshWeld)
@@ -390,6 +395,8 @@ public static class View3DControls
         Bind(View3DAction.SelectAll, InputCode.KeyA);
         // Blender's Select Linked is Ctrl+L; here Ctrl+A, beside A (the left hand's cluster).
         Bind(View3DAction.SelectLinked, InputCode.KeyA, ctrl: true);
+        Bind(View3DAction.SelectLoop, InputCode.KeyL, shift: true);
+        Bind(View3DAction.SelectRing, InputCode.KeyL, alt: true);
         Bind(View3DAction.DeselectAll, InputCode.KeyA, alt: true);
         Bind(View3DAction.InvertSelection, InputCode.KeyI, ctrl: true);
         Bind(View3DAction.SelectVertexMode, InputCode.Key1);
@@ -422,12 +429,15 @@ public static class View3DControls
         // during a transform the wheel, [ / ] and Page Up / Page Down change its size.
         Bind(View3DAction.ToggleProportional, InputCode.KeyW);
         // Mesh operators, one direct key each (no menus): X / Delete delete, Shift+X (and
-        // Blender's Ctrl+X) dissolve, M / Shift+M / Alt+M merge at the centre / the first selected / by distance,
+        // Blender's Ctrl+X) dissolve, Alt+J triangles to quads, Shift+J / Ctrl+J rows out, M / Shift+M / Alt+M merge at the centre / the first selected / by distance,
         // Ctrl+E rotate edge, Shift+F make face (F frames the selection), Shift+E mark / clear sharp.
         Bind(View3DAction.Delete, InputCode.KeyX);
         Bind(View3DAction.Delete, InputCode.KeyDelete);
         Bind(View3DAction.Dissolve, InputCode.KeyX, shift: true);
         Bind(View3DAction.Dissolve, InputCode.KeyX, ctrl: true);
+        Bind(View3DAction.Quads, InputCode.KeyJ, alt: true);
+        Bind(View3DAction.Thin, InputCode.KeyJ, shift: true);
+        Bind(View3DAction.ThinBorder, InputCode.KeyJ, ctrl: true);
         Bind(View3DAction.MergeCenter, InputCode.KeyM);
         Bind(View3DAction.MergeFirst, InputCode.KeyM, shift: true);
         Bind(View3DAction.MergeByDistance, InputCode.KeyM, alt: true);

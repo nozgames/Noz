@@ -67,6 +67,7 @@ public sealed class ConvertOptions
     public bool Clips = true;               // character: write the GLB's animations as clips
     public string Paint = "";               // --paint: gradients given to places and connected parts by rule (Paint.cs)
     public string Cut = "";                 // --cut: faces deleted by rule before the colours (Cut.cs: caps, spikes, places, parts)
+    public bool Quads = true;               // --quads 0: the faces as they came; else triangles joined to quads where it can't be seen (MeshQuads)
     public string View = "front";           // --view: the side of the character the model's one picture showed (front | left | back | right)
 }
 
@@ -471,17 +472,28 @@ public static class Converter
         if (planarCut > 0) Info($"{planarCut} polygons with a corner over {Geometry.NonPlanarTolerance:P0} of their size off their plane (the editor's `face is not planar`) cut into {planarPieces} planar faces (a quad along its flatter diagonal)");
         if (nonPlanar > 0) Info($"{nonPlanar} polygons are still not planar: the editor imports them with a `face is not planar` warning each");
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(o.Out))!);
-        File.WriteAllText(o.Out, WeldFile.Fresh(text.Write(), o.Out, Info));
+        var fileText = WeldFile.Fresh(text.Write(), o.Out, Info);
+        var (vertexCount, faceCount, sharpCount, joined) = (text.Vertices.Count, group.Faces.Count, text.SharpEdges.Count, 0);
+        if (o.Quads && NoZ.Editor.Graphics3D.MeshQuads.Make(NoZ.Editor.Graphics3D.MeshFile.Parse(fileText, o.Out)) is { Changed: true } quads)
+        {
+            var made = quads.Mesh;
+            fileText = made.Write();
+            (vertexCount, faceCount, sharpCount, joined) = (made.Vertices.Count, made.FaceCount, made.SharpEdges.Count, quads.Joined);
+            (outTriangles, outQuads) = (made.Faces.Count(f => f.Vertices.Length == 3), made.Faces.Count(f => f.Vertices.Length == 4));
+            (outNgons, triangles) = (faceCount - outTriangles - outQuads, made.Faces.Sum(f => f.Vertices.Length - 2));
+            Info($"{joined * 2} triangles joined to {joined} quads where it can't be seen, {quads.Edges} edges and {quads.Points} points gone that nothing needed; triangles left: {(quads.Left.Count > 0 ? quads.Why() : "none")} (--quads 0: as they came)");
+        }
+        File.WriteAllText(o.Out, fileText);
         File.WriteAllText(o.Out + ".meta", o.Kind == "character" ? Rig.Character.Meta : Meta);
-        Info($"wrote {o.Out} (" + (mesh.Triangles ? $"{group.Faces.Count} triangles"
-                 : $"{group.Faces.Count} faces: {outQuads} quads, {outTriangles} triangles, {outNgons} n-gons; {triangles} triangles drawn") +
-             $", {text.Vertices.Count} vertices, {text.SharpEdges.Count} sharp edges): " +
+        Info($"wrote {o.Out} (" + (mesh.Triangles && joined == 0 ? $"{faceCount} triangles"
+                 : $"{faceCount} faces: {outQuads} quads, {outTriangles} triangles, {outNgons} n-gons; {triangles} triangles drawn") +
+             $", {vertexCount} vertices, {sharpCount} sharp edges): " +
              string.Join(", ", gradients.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {kv.Value}")));
 
         var result = new JsonObject
         {
             ["mesh"] = Path.GetFullPath(o.Out), [fbx ? "fbx" : "glb"] = Path.GetFullPath(fbx ? o.Fbx : o.Glb), ["kind"] = o.Kind, ["triangles"] = triangles,
-            ["vertices"] = text.Vertices.Count, ["sharpEdges"] = text.SharpEdges.Count, ["scale"] = Math.Round(scale, 5),
+            ["vertices"] = vertexCount, ["sharpEdges"] = sharpCount, ["joined"] = joined, ["scale"] = Math.Round(scale, 5),
             ["boundsMin"] = new JsonArray(Math.Round(lo.X, 4), Math.Round(lo.Y, 4), Math.Round(lo.Z, 4)),
             ["boundsMax"] = new JsonArray(Math.Round(hi.X, 4), Math.Round(hi.Y, 4), Math.Round(hi.Z, 4)),
             ["weld"] = new JsonObject
@@ -507,7 +519,7 @@ public static class Converter
         {
             // A model with polygons: the faces as written (`triangles` above is what they draw as),
             // as the file had them, and what the weld did to polygons.
-            result["faces"] = group.Faces.Count;
+            result["faces"] = faceCount;
             result["polygons"] = new JsonObject { ["triangles"] = outTriangles, ["quads"] = outQuads, ["ngons"] = outNgons };
             result["source"] = new JsonObject
             {

@@ -17,6 +17,7 @@ namespace NoZ.Art;
 public sealed record Surface(string Name, MeshVertex3D[] Vertices, uint[] Indices, string Texture, int[]? Faces)
 {
     public Planes? Planes;                              // drawn in its planes' colours, with their names
+    public bool Edges;                                  // drawn with its faces' edges (Wires.cs)
     public Numbers? Numbers;                            // drawn with its vertices' and faces' numbers
     public int[]? Corners;                              // each drawn vertex's number in the mesh itself, for them
 
@@ -84,6 +85,7 @@ public sealed class Model
     private readonly Dictionary<string, Take> _clips = new(StringComparer.OrdinalIgnoreCase);
     private readonly Func<string, string>? _at;         // where a file is as it was at this mesh's revision
     private readonly string? _effectsFault;
+    private bool _edges;
     private Planes? _planes;
     private Numbers? _numbers;
     private IReadOnlyList<Model> _others = [];          // what stands with it in its state (Whole.Others)
@@ -158,6 +160,14 @@ public sealed class Model
         return model;
     }
 
+    // The same, its faces' edges shown (Wires.cs).
+    public Model InEdges()
+    {
+        var model = (Model)MemberwiseClone();
+        model._edges = true;
+        return model;
+    }
+
     // The same, with the numbers of these of its faces, and of their vertices (Numbers.cs).
     public Model InNumbers(Numbers numbers)
     {
@@ -169,6 +179,7 @@ public sealed class Model
     private List<Surface> Shown(List<Surface> surfaces)
     {
         if (_numbers != null) surfaces[0] = surfaces[0] with { Numbers = _numbers, Corners = _corners };
+        if (_edges) surfaces = [.. surfaces.Select(s => s with { Edges = true })];
         if (_planes != null) surfaces = [.. surfaces.Select(s => s with { Planes = _planes })];
         for (var i = 0; i < _others.Count; i++)
             surfaces.AddRange(_others[i].Pose().Select(s => s with { Faces = Array.ConvertAll(s.Faces!, f => f < 0 ? f : f + Whole.Others[i].First) }));

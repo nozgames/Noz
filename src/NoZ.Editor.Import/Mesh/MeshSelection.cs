@@ -44,6 +44,8 @@
 //  whole, by visible edges (vertex and edge modes) or faces sharing a visible edge (face mode);
 //  hidden elements are neither crossed nor selected.
 //
+//  Loops, rings and rows: MeshSelectionLoops.cs.
+//
 //  Select history (Blender's select_history, vertices only): the selected vertices in the order
 //  they were selected. A click appends what it selects (a vertex, an edge's two ends, a face's
 //  corners; a click on one already selected moves it to the end), an index list (the script)
@@ -228,7 +230,7 @@ public sealed class MeshTopology
     }
 }
 
-public sealed class MeshSelection
+public sealed partial class MeshSelection
 {
     private bool[] _vertices = [];
     private bool[] _edges = [];

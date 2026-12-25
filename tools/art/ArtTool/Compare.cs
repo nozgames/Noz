@@ -180,7 +180,7 @@ public static class Compare
         return changes.Length == 0 ? "" : $"\nit changed in:\n- {string.Join("\n- ", changes)}\nwith={changes[0].Split(' ')[0]}~1 shows the last of them";
     }
 
-    public static List<List<Cell>> Rows(Model before, Model after, Difference difference, Args args, string[]? views = null)
+    public static List<List<Cell>> Rows(Model before, Model after, Difference difference, Args args, string[]? views = null, bool changes = true)
     {
         var now = Stage.LaneOf(after, "after", args);
         Lane old;
@@ -197,7 +197,7 @@ public static class Compare
             Views = Stage.ViewsOf(args, views ?? (after.Rigged ? ["front34", "front", "right", "back34"] : ["front34", "back34"])),
         };
         var share = difference.Changed.Count(c => c) / (float)Math.Max(difference.Changed.Length, 1);
-        if (share is > 0f and < 0.7f) Changes(stage, old, now, difference.Changed, close);
+        if (changes && share is > 0f and < 0.7f) Changes(stage, old, now, difference.Changed, close);
         return stage.Rows();
     }
 

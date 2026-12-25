@@ -8,6 +8,7 @@
 //    character: --strip-prefix 1 (mixamorig:Hips -> Hips) --fps 24 --clips 0 (no .anim files)
 //    --materials 6 --merge 7 --cavity 0.4 --hints row,row --reference a.png,b.png --project 0|1
 //    --prefer row,row --penalty 5 --over 14 --over-min-share 0.004 --passes 3 --min-region 0.003
+//    --quads 1 (triangles joined to quads where it can't be seen; 0: the faces as they came)
 //    --median 1 --texture-cap 512 --smooth-angle 30 --report <json> --work <dir>
 //    --rows <rows.json> --palette <palette.palette> (default: art.cfg's [paths])
 //
@@ -105,7 +106,7 @@ public static partial class Program
 
     private static void Usage() => Log.Info(
         "MeshConvert glb <in.glb> <out.mesh> [--name n] [--kind prop|weapon|character] [--height m | --length m --grip 0.25] [--materials 6] " +
-        "[--merge 7] [--cavity 0.4] [--hints rows] [--large-accents 0|1] [--reference pngs] [--project 0|1] [--report json] ...\n" +
+        "[--merge 7] [--cavity 0.4] [--hints rows] [--large-accents 0|1] [--reference pngs] [--project 0|1] [--quads 0|1] [--report json] ...\n" +
         "MeshConvert fbx <in.fbx> <out.mesh> [glb's options]   (a static FBX model, its polygons kept; render takes an .fbx and --modes wire too)\n" +
         "    glb, fbx: " + Paint.Usage + " | --paint @<file> (a rule a line)\n" +
         "    glb, fbx: " + Cut.Usage + "; --view front|left|back|right (the side of the character its one picture showed)\n" +
@@ -223,6 +224,7 @@ public static partial class Program
         o.Paint = PaintRules(Take(opts, "paint") ?? "");
         o.Cut = RuleFile(Take(opts, "cut") ?? "", "--cut");
         o.View = Take(opts, "view") ?? o.View;
+        o.Quads = Num(opts, "quads", 1) != 0;
         var replace = Num(opts, "replace", 0) != 0;
         o.Rows = Take(opts, "rows") ?? Project.Current.PaletteRows ?? "";
         o.Palette = Take(opts, "palette") ?? Project.Current.Palette;

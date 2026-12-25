@@ -12,6 +12,9 @@
 //                                  of mine or leaving a hole or a double face: both cut the same
 //                                  face up, or theirs took away what mine moved or painted
 //
+//    given back                 faces one side only joined (triangles to quads), where the other changed
+//                                  what lay there (MeshMergeJoins.cs)
+//
 //  The surface: most vertices have no name, only their place in the list, and an edit renumbers them. So each
 //  side's vertices are matched with the base's first (Match: the ones left where they were, in
 //  order, then what lies between them by nearness), and faces are compared by the vertices they
@@ -24,7 +27,7 @@ using System.Text;
 
 namespace NoZ.Editor.Graphics3D;
 
-public static class MeshMerge
+public static partial class MeshMerge
 {
     public sealed record Result(string? Text, List<string> Clashes, string Why = "")
     {
@@ -33,7 +36,7 @@ public static class MeshMerge
 
     private sealed class Refusal(string why) : Exception(why);
 
-    private sealed class Face
+    private sealed record Face
     {
         public required int[] Corners;      // merged vertex ids, the lowest first
         public required int First;          // which of them its line begins with
@@ -43,6 +46,8 @@ public static class MeshMerge
         public required string Tones;       // one number, or one a corner
         public required string Smooth;
         public required string Plane { get; set; }
+        public int[] Written() => [.. Corners[First..], .. Corners[..First]];
+        public string Tone(int corner) => Tones.Split(' ') is { Length: > 1 } each ? each[corner] : Tones;
         public bool SameLook(Face other) => Plane == other.Plane && Group == other.Group && Gradient == other.Gradient && Tones == other.Tones && Smooth == other.Smooth;
     }
 
@@ -257,6 +262,7 @@ public static class MeshMerge
 
     private static void MergeSurface(KdlDocument document, Side b, Side m, Side t, List<string> clashes, Moved? carried)
     {
+        GiveWay(b, m, t, carried != null, clashes);
         RefuseTwoCuts(b, m, t);
 
         var faces = new List<Face>();
@@ -405,6 +411,7 @@ public static class MeshMerge
     // The look of three, on the corners theirs has: a face cut by theirs takes the paint mine gave the whole one.
     private static Face Look(Face old, Face mine, Face other, List<string> clashes)
     {
+        mine = other.Key == mine.Key && mine.First == old.First && other.First != old.First ? mine with { First = other.First } : mine;
         if (other.Key == mine.Key && (other.SameLook(old) || other.SameLook(mine))) return mine;
         var clash = false;
         var face = new Face { Corners = other.Corners, First = other.Key == mine.Key ? mine.First : other.First, Key = other.Key, Group = Pick(old.Group, mine.Group, other.Group), Gradient = Pick(old.Gradient, mine.Gradient, other.Gradient),

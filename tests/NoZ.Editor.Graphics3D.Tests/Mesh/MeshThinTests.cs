@@ -1,0 +1,186 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  Rows taken out of one island (MeshThin.cs): quads stay quads, nothing opens, the border keeps its points or
+//  loses them on both sides at once, and what a joint or the shape needs stays and is named.
+//
+
+using System.Numerics;
+using System.Text;
+using Xunit;
+
+namespace NoZ.Editor.Graphics3D.Tests;
+
+public class MeshThinTests
+{
+    // n by n quads, one by one, from x0 on. Bones a and b when there are weights: how much of b at x.
+    private static MeshFile Grid(int n, Func<float, float, float>? rise = null, Func<int, int, string>? paint = null, Func<float, float>? weight = null, string more = "")
+    {
+        var text = new StringBuilder("version 1\npalette palette\n");
+        if (weight != null) text.Append("bones {\n    bone a { head 0 0 0; rot 0 0 0; length 1 }\n    bone b parent=a { head 4 0 0; rot 0 0 0; length 1 }\n}\n");
+        text.Append("vertices {\n");
+        for (var z = 0; z <= n; z++)
+            for (var x = 0; x <= n; x++)
+            {
+                var b = weight?.Invoke(x) ?? 0f;
+                text.Append(FormattableString.Invariant($"    v {x} {rise?.Invoke(x, z) ?? 0f} {z}{(weight == null ? "" : b <= 0f ? " { w a 1 }" : b >= 1f ? " { w b 1 }" : $" {{ w a {1f - b}; w b {b} }}")}\n"));
+            }
+        text.Append("}\nfaces {\n");
+        for (var z = 0; z < n; z++)
+            for (var x = 0; x < n; x++)
+                text.Append($"    f {z * (n + 1) + x} {(z + 1) * (n + 1) + x} {(z + 1) * (n + 1) + x + 1} {z * (n + 1) + x + 1} {paint?.Invoke(x, z) ?? "gradient=stone tone=0.5"}\n");
+        return MeshFile.Parse(text.Append("}\n").Append(more).ToString(), "test.mesh");
+    }
+
+    private static MeshThinResult Thin(MeshFile mesh, Func<MeshFace, bool>? which = null, MeshThinOptions? options = null)
+    {
+        var made = MeshThin.Make(mesh, new MeshSelection(MeshTopology.Build(mesh)), [.. mesh.Faces.Select(which ?? (_ => true))], options);
+        Assert.Equal(mesh.Faces.Count(f => f.Vertices.Length != 4), made.Mesh.Faces.Count(f => f.Vertices.Length != 4));
+        Assert.Equal(Area(mesh), Area(made.Mesh), Area(mesh) * 0.01f);
+        Assert.Equal(made.Mesh.Write(), MeshFile.Parse(made.Mesh.Write(), "test.mesh").Write());
+        // Open edges are where they were: nowhere but on the square's four sides.
+        var t = made.Topology;
+        var most = mesh.Vertices.Max(v => v.X);
+        for (var e = 0; e < t.Edges.Length; e++)
+            if (t.EdgeFaces(e).Length == 1)
+                Assert.True(Side(t.Positions[t.Edges[e].A], t.Positions[t.Edges[e].B]), $"open between {t.Positions[t.Edges[e].A]} and {t.Positions[t.Edges[e].B]}");
+            else Assert.Equal(2, t.EdgeFaces(e).Length);
+        return made;
+
+        bool Side(Vector3 a, Vector3 b) => (a.X == b.X && (a.X == 0f || a.X == most)) || (a.Z == b.Z && (a.Z == 0f || a.Z == most));
+        static float Area(MeshFile mesh) => mesh.Faces.Sum(f => MathF.Abs(MeshNormals.Newell(mesh.Vertices, f.Vertices).Y)) / 2f;
+    }
+
+    private static bool OnSide(Vector3 v, float n) => v.X == 0f || v.Z == 0f || v.X == n || v.Z == n;
+
+    [Fact]
+    public void TheBorderKeepsItsPoints()
+    {
+        var mesh = Grid(12);
+        var made = Thin(mesh);
+        Assert.True(made.Changed && made.FacesAfter < 100, $"{made.FacesAfter} faces are left");
+        Assert.Equal((144, made.FacesAfter), (made.Faces, made.Mesh.FaceCount));
+        Assert.Equal(mesh.Vertices.Where(v => OnSide(v, 12)).ToHashSet(), made.Mesh.Vertices.Where(v => OnSide(v, 12)).ToHashSet());
+        Assert.True(made.Furthest < 1e-4f);
+        // Along one way only: the other lines are all there still.
+        var some = Thin(Grid(12, (x, _) => MathF.Abs(x - 6f) * 0.5f));
+        Assert.True(some.Changed && some.Left[MeshThinLeft.Shape] > 0);
+        Assert.Contains(some.Mesh.Vertices, v => v.X == 6f && v.Y == 0f);
+    }
+
+    [Fact]
+    public void TheBorderGoesOnBothSidesWhenAsked()
+    {
+        // Two colours, side by side: only the left one is named, and the right one's rows go with its.
+        var mesh = Grid(8, paint: (x, _) => x < 4 ? "gradient=stone tone=0.5" : "gradient=wood tone=0.5");
+        var made = Thin(mesh, f => f.Gradient == "stone", new MeshThinOptions { Border = true });
+        // All lines along x go, and those along z within the left one.
+        Assert.Equal((32, 1), (made.Faces, made.FacesAfter));
+        Assert.Equal(4, made.Mesh.Faces.Count(f => f.Gradient == "wood"));
+        Assert.Equal([0f, 4f], made.Mesh.Faces.Where(f => f.Gradient == "stone").SelectMany(f => f.Vertices).Select(v => made.Mesh.Vertices[v].X).Distinct().Order());
+        // No further than asked.
+        var some = Thin(mesh, f => f.Gradient == "stone", new MeshThinOptions { Border = true, To = 16 });
+        Assert.InRange(some.FacesAfter, 1, 16);
+        Assert.True(some.FacesAfter > 1);
+    }
+
+    [Fact]
+    public void OnlyRowsOfOneWay()
+    {
+        var mesh = Grid(8, paint: (_, z) => z < 6 ? "gradient=stone tone=0.5" : "gradient=wood tone=0.5");
+        // 8 wide and 6 deep: along is x.
+        foreach (var (rows, left) in ((MeshThinRows, int)[])[(MeshThinRows.Along, 8), (MeshThinRows.Across, 6)])
+            Assert.Equal(left, Thin(mesh, f => f.Gradient == "stone", new MeshThinOptions { Border = true, Rows = rows }).FacesAfter);
+    }
+
+    // The weights go from one bone to the other between x 4 and 8.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RowsThatAJointStretchesStay(bool border)
+    {
+        var made = Thin(Grid(12, weight: x => Math.Clamp((x - 4f) / 4f, 0f, 1f)), options: new MeshThinOptions { Border = border });
+        Assert.True(made.Changed);
+        // Each of its lines is there from end to end; only what runs over the bend, along the limb, goes.
+        for (var x = 4; x <= 8; x++)
+        {
+            var line = made.Mesh.Vertices.Where(v => v.X == x).Select(v => v.Z).Order().ToArray();
+            Assert.Equal((0f, 12f), (line[0], line[^1]));
+            Assert.Equal(made.Mesh.Vertices.Count(v => v.X == 6f), line.Length);
+        }
+        Assert.True(made.Left[MeshThinLeft.Joint] >= 3);
+        Assert.All(made.Joints.Keys, j => Assert.True(j is "a" or "b"));
+        Assert.Contains("held by a joint: ", made.Say());
+        Assert.True(made.Shifted < 0.02f);
+        // Weights are on every vertex still, one in sum.
+        for (var v = 0; v < made.Mesh.Vertices.Count; v++) Assert.Equal(1f, made.Mesh.WeightsOf(v)!.Sum(w => w.Weight), 1e-3f);
+    }
+
+    [Fact]
+    public void NothingGoesOverAMarkOrUnevenPaintAndItSaysWhy()
+    {
+        var marks = "edges {\n" + string.Concat(Enumerable.Range(0, 8).Select(z => $"    sharp {z * 9 + 4} {(z + 1) * 9 + 4}\n")) + "}\n";
+        var made = Thin(Grid(8, more: marks), options: new MeshThinOptions { Border = true });
+        Assert.Equal(2, made.Mesh.FaceCount);
+        var edge = Assert.Single(made.Mesh.SharpEdges);
+        Assert.Equal((4f, 4f), (made.Mesh.Vertices[edge.A].X, made.Mesh.Vertices[edge.B].X));
+        // A corner of another tone in the middle.
+        var spot = Grid(8, paint: (x, z) => (x, z) switch { (3, 3) => "gradient=stone { tone 0.5 0.5 0.9 0.5 }", _ => "gradient=stone tone=0.5" });
+        made = Thin(spot, options: new MeshThinOptions { Border = true });
+        Assert.Contains(made.Mesh.Vertices, v => v is { X: 4f, Z: 4f });
+        Assert.True(made.Left[MeshThinLeft.Paint] > 0);
+    }
+
+    // A second layer that ends on the same open edge: thinned alone, light would come through between the two.
+    [Fact]
+    public void AnOpenEdgeWithALiningKeepsItsPoints()
+    {
+        var text = Grid(6).Write();
+        var mesh = MeshFile.Parse(text, "test.mesh");
+        var first = mesh.Vertices.Count;
+        for (var x = 0; x <= 6; x++) mesh.Vertices.Add(new Vector3(x, 0f, 0f));
+        for (var x = 0; x <= 6; x++) mesh.Vertices.Add(new Vector3(x, -1f, 0f));
+        for (var x = 0; x < 6; x++) mesh.Groups[0].Faces.Add(MeshFile.Parse(text, "test.mesh").Faces.First() is var face ? With(face, [first + x, first + x + 1, first + 8 + x, first + 7 + x]) : null!);
+        var made = MeshThin.Make(mesh, new MeshSelection(MeshTopology.Build(mesh)), [.. mesh.Faces.Select((_, f) => f < 36)], new MeshThinOptions { Border = true });
+        for (var x = 0; x <= 6; x++) Assert.Equal(2, made.Mesh.Vertices.Count(v => v == new Vector3(x, 0f, 0f)));
+
+        static MeshFace With(MeshFace face, int[] vertices)
+        {
+            face.Vertices = vertices;
+            return face;
+        }
+    }
+
+    [Fact]
+    public void ANamedCornerHoldsItsRows()
+    {
+        var mesh = Grid(12).WithNames(new Dictionary<int, string> { [6 * 13 + 6] = "brow" });
+        foreach (var border in (bool[])[false, true])
+        {
+            var made = Thin(mesh, options: new MeshThinOptions { Border = border });
+            Assert.True(made.Changed && made.Left.ContainsKey(MeshThinLeft.Named), $"border {border}: {made.Say()}");
+            Assert.Equal(new Vector3(6f, 0f, 6f), made.Mesh.Vertices[MeshCorners.Find(made.Mesh, "brow")]);
+        }
+    }
+
+    [Fact]
+    public void TheEditorsCommandTakesSelectedFacesOnly()
+    {
+        var mesh = Grid(12);
+        var selection = new MeshSelection(MeshTopology.Build(mesh));
+        Assert.False(MeshOps.Thin(mesh, selection).Changed);
+        selection.SetModes(MeshSelectModes.Face);
+        selection.Apply(MeshElementKind.Face, Enumerable.Range(0, 72), MeshSelectOp.Set);
+        foreach (var made in (MeshOpResult[])[MeshOps.Thin(mesh, selection), MeshOps.ThinBorder(mesh, selection)])
+        {
+            Assert.True(made.Changed);
+            Assert.InRange(made.Selection!.FaceCount, 1, 71);
+            Assert.All(made.Selection.SelectedFaces(), f => Assert.True(made.Topology!.FaceCenter(f).Z < 6f));
+        }
+        // Triangles have no rows, and that is what it says.
+        var uncut = MeshFile.Parse("version 1\npalette palette\nvertices {\n    v 0 0 0\n    v 0 0 1\n    v 1 0 1\n}\nfaces {\n    f 0 1 2 gradient=stone tone=0.5\n}\n", "test.mesh");
+        Assert.Contains("make quads of them first", Thin1(uncut).Say());
+
+        static MeshThinResult Thin1(MeshFile mesh) => MeshThin.Make(mesh, new MeshSelection(MeshTopology.Build(mesh)), [true]);
+    }
+}

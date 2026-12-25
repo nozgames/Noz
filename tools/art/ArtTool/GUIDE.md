@@ -55,6 +55,7 @@ editor at any time: nothing of theirs is lost.
   `look zebra close=near:0.2,1.1,0,0.06 numbers=true`, from where most is seen; yellow is a face, blue an open edge, whose vertices are listed in order.
   Look before an `add`, a `weld` or a `join`, not after it. Most steps renumber: look again then
 - its named planes, each in a colour with its name: add `planes=true`
+- its faces' edges, the triangles tinted, with the number of quads and the longest rows: add `edges=true`
 - what did I, or somebody else, change: `compare zebra` (since the last commit), `compare zebra with=HEAD~3`, `with=<hash>`,
   `with=other_mesh`, `with=file` (your draft against what is saved). Made anew by a generator (*made anew*): its faces are paired by
   their corners, a millimetre is the same; what is left over is told with bone, colour, tone and place
@@ -275,6 +276,25 @@ Take the names from the code and from a character that is finished: `check zebra
 answer names the open edges that are left, for the `bridge` or `join` of what you make. `only=head` takes nothing else, `new okapi_calm,okapi_glad from=zebra_calm` makes several. Is the head a mesh of its own that the body holds, make that first,
 then `new okapi from=zebra hold=face:okapi_calm`: else it wears the zebra's.
 Without `from=` it is empty, for a prop: `new crate`, then a `tube` or `corners`.
+
+**Quads.** The user changes meshes by hand: selects a loop, moves an edge, extrudes a row. So leave quads in rows that run on, not triangles, and end
+the work on a mesh with `quads all`: it joins triangles where nobody sees it, never over a border of colour, plane or part or a sharp edge, never
+where a joint would fold the quad, the same on both sides, and takes out the edges and points nothing needs any more; a named corner stays, here and in `thin`. The answer says what was left and
+why; a triangle beside a slanted border of colour stays. `check` says when many could be quads.
+
+    edit zebra do="quads all"
+    edit zebra do="quads part:saddle bend=15"         also pairs bent so far, though it shows
+    edit zebra do="quads part:crate flat=0.001"       points may move a millimetre so that the quads are flat; it says how many did
+
+**Fewer rows in an island**, only where the user asks for it, never as a habit and never the whole mesh: rows are what a joint stretches. `thin` takes
+whole rows out of what it is given, as long as the surface stays within 2 mm of where it was, at rest and in every clip, and quads stay quads. The rows a
+joint needs stay by themselves; it says which joint, in which clip. The border keeps its points; `border=on` lets a row go on through the islands
+beside it, round the limb, and then the points go on both sides. The picture shows the island before and after, at rest and in the frame where it
+moved most; `undo` takes it back.
+
+    edit zebra do="thin plane:shin border=on"         round the leg, the planes beside it too
+    edit zebra do="thin plane:back rows=along"        only rows along its longer side
+    edit zebra do="thin plane:shin border=on to=120"  no further than 120 faces; within=0.001 is stricter
 
 **Planes.** A form of few faces reads as planes, one tone each; with `island_normals` each is lit as one. Say which faces are one plane, never which
 edges are sharp: `plane` names them, makes the border sharp, clears what is marked inside and gives them one colour. `look zebra planes=true`

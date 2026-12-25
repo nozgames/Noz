@@ -351,13 +351,15 @@ an edge two faces share counted once, in the order the loops meet them) and `Mes
 | Ctrl + left drag | Box select, subtracted (`SelectBoxSubtract`) |
 | A / Alt+A / Ctrl+I | Select all / deselect all / invert |
 | Ctrl+A | Select linked (Blender's Ctrl+L), in two steps: first the faces joined to the selection in its colour (the same gradient, whatever the tone, `MeshColour.Same`, as the face the walk started from; no face selected: from the faces round the selected vertices), never across another colour; pressed again, once the colour adds nothing, every island the selection touches, whole; vertex and edge modes walk visible edges from the selected vertices, face mode the faces sharing a visible edge; hidden elements are neither crossed nor selected; one undo step |
+| Shift+L | Select loop, as far as the quads run on (`MeshSelectionLoops.cs`). Vertex and edge modes: each selected edge on at both ends, at a vertex of four edges into the opposite one, along an open border into the next border edge, along a sharp line where that is the only one going on. Face mode: the row the way two selected neighbours point; from one face its longer row, pressed again the other |
+| Alt+L | Select ring: from each selected edge over the quads to their opposite sides, as a loop cut would run; in face mode the active face's other row |
 | ` (grave / tilde) | View mode, and back (above, "Mesh View mode"; the toolbar's eye button) |
 | 1 / 2 / 3 | Vertex / edge / face select mode (also the toolbar's three buttons) |
 | Shift + 1 / 2 / 3 | That mode added to or taken from the others (Shift+click on a toolbar button too) |
 | H / Shift+H / Alt+H | Hide selected / hide unselected / reveal hidden (selected) |
 | Alt+Z | X-ray (the toolbar's button left of the shading modes) |
 | F, numpad . | Frame Selected (the selection, or everything without one); Home frames everything |
-| X / Delete, Shift+X / Ctrl+X, M / Shift+M / Alt+M, Ctrl+E, Shift+F, Shift+E | Delete, dissolve, merge, rotate edge, make face, mark / clear sharp ("Mesh operators" below) |
+| X / Delete, Shift+X / Ctrl+X, Alt+J, Shift+J / Ctrl+J, M / Shift+M / Alt+M, Ctrl+E, Shift+F, Shift+E | Delete, dissolve, triangles to quads, rows out, merge, rotate edge, make face, mark / clear sharp ("Mesh operators" below) |
 | P, Shift+P | The selected faces a new plane, or into the active face's (MeshEditor.Planes.cs, `meshplane`; docs/MeshFormat.md "Planes") |
 | K | The knife ("Mesh knife: K" below) |
 | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) | Undo / redo, selection steps included |
@@ -372,6 +374,7 @@ meshselect expect mode|return <mode>             view|select|paint|weight: the m
 meshselect vertex|edge|face <i,j,...> [add|sub]  by index (the last one active)
 meshselect active vertex|edge|face <i>           the active element (it must be selected)
 meshselect all|none|invert|linked                linked: Ctrl+A (colour first, again the island)
+meshselect loop | ring                           Shift+L / Alt+L
 meshselect hide [unselected] | reveal            H / Shift+H / Alt+H
 meshselect click <x> <y> [shift|ctrl]            a click there, picked as the mouse's
 meshselect clickon vertex|edge|face <i> [shift]  a click where that element shows
@@ -383,7 +386,7 @@ meshselect expect vertices|edges|faces <n>       fails the script otherwise (als
 meshselect info                                  modes, counts, hidden counts, active, index lists, picks, modified
 ```
 
-### Mesh operators: X, Shift+X, M, Ctrl+E, Shift+F, Shift+E
+### Mesh operators: X, Shift+X, Alt+J, Shift+J, M, Ctrl+E, Shift+F, Shift+E
 
 One direct key per job, Blender's keys without its menus, option panels or F9 (the action is
 chosen by the select mode, never asked). The operators are plain functions over a `MeshFile`
@@ -404,6 +407,8 @@ nothing there; F frames the selection everywhere).
 |-----|----------|
 | X / Delete | Delete by the select mode. Vertex: the vertices and every face using them. Edge: the edges' faces and the vertices left with no face. Face: the faces and the vertices only they used (Blender's Delete Faces) |
 | Shift+X / Ctrl+X | Dissolve by the select mode. Vertex: each vertex's faces join into one without it (a boundary vertex too; a vertex between two edges just leaves its faces). Edge: faces join across the selected edges only, one edge at a time; a join that would leave an unselected edge inside the face, close a ring (round a cylinder) or a hole, or touch itself is skipped and that edge stays (the log says how many); the dissolved edges' ends left between two edges go. Face: each connected region of selected faces becomes one face, its inner vertices go |
+| Alt+J | Triangles to quads (Blender's Tris to Quads key, but made to be edited: `MeshQuads.cs`), the selected faces', or with nothing selected all that show. Quads in rows that run on count for more than the most quads, in line with the quads beside them and with borders, limbs and the mirrored side. It looks as before: the same triangles are drawn, and a pair whose bend would turn a drawn normal by more than 1.5 degrees stays. Never across a change of gradient, tone, smooth, plane or part, a sharp edge or an open one; nor where a joint's turn would fold the quad (judged by the weights, so it holds for clips not made yet). Between quads made at once the edges and points nothing needs go, a flat strip is one quad; rows that were there before stay. The log says how many triangles stayed and why |
+| Shift+J, Ctrl+J | Rows of quads out of the selected faces (`MeshThin.cs`), as many as go without the surface leaving its old place by more than 2 mm, at rest or in any of the mesh's clips; quads stay quads, and what is selected stays. Shift+J keeps the border with all its points: rows go two by two, and where they end three cells become one over four quads. Ctrl+J takes the border's points too: a row goes on through the islands beside it, round a limb or from open edge to open edge, so nothing opens. Rows that a joint stretches stay (the weights change over them), as does what makes the shape; the log says how many for which joint and in which clip. Never the whole mesh by itself: faces have to be selected |
 | M | Merge the selected vertices at their centre: faces left with fewer than 3 different corners go, repeated corners collapse, edges that meet merge |
 | Shift+M | Merge at the first vertex selected (the select history: clicks and index selections in order, deselecting forgets; a box adds in no order), else at the active vertex; else refused |
 | Alt+M | Merge by distance: the selected vertices lying on one spot (within 0.01 mm) joined along their seams, where two open edges lie on each other; A then Alt+M makes a mesh that came in split whole. Left as they are, counted by reason in the log: weights that differ by more than 0.02, other parts, an edge that would have a third face, faces doubled, back to back or wound against each other, surfaces that only touch. The rules are `MeshWeld` (`anim/MeshWeld.cs`), shared with a game's `MeshConvert weld`; a joined edge over 30 degrees between `smooth=#true` faces, hard while it was open, is marked sharp. `meshop merge distance <mm>` takes a distance |

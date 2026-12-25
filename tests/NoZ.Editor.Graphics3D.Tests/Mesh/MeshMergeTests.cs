@@ -244,6 +244,139 @@ public class MeshMergeTests : IDisposable
         Assert.True(merged > 20 && refused > 20, $"{merged} merged, {refused} refused: too one-sided to judge");
     }
 
+    // ---- one of the two makes quads of it ----
+
+    // Triangles, bent a little along x, so that rows go one way only.
+    private static string Triangles(int n)
+    {
+        var text = new StringBuilder("version 1\npalette palette\nvertices {\n");
+        for (var z = 0; z <= n; z++)
+            for (var x = 0; x <= n; x++) text.Append(FormattableString.Invariant($"    v {x} {x * x * 0.1f} {z}\n"));
+        text.Append("}\nfaces {\n");
+        for (var z = 0; z < n; z++)
+            for (var x = 0; x < n; x++)
+            {
+                int V(int vx, int vz) => vz * (n + 1) + vx;
+                text.Append($"    f {V(x, z + 1)} {V(x + 1, z + 1)} {V(x + 1, z)} gradient=stone tone=0.5\n");
+                text.Append($"    f {V(x, z + 1)} {V(x + 1, z)} {V(x, z)} gradient=stone tone=0.5\n");
+            }
+        return MeshFile.Parse(text.Append("}\n").ToString(), File0).Write();
+    }
+
+    private static string Quads(string text, bool rows = false) => MeshQuads.Make(Parse(text), null, new MeshQuadOptions { Rows = rows }).Mesh.Write();
+
+    private static int Corners(string text, int corners) => Parse(text).Groups.Sum(g => g.Faces.Count(f => f.Vertices.Length == corners));
+
+    [Fact]
+    public void QuadsKeepTheCornerTheyAreCutFrom()
+    {
+        var b = Triangles(4);
+        var quads = Quads(b);
+        Assert.Equal((0, 16), (Corners(quads, 3), Corners(quads, 4)));
+        // Moved and painted by one, joined by the other: in any order the file has each quad as it was written.
+        var mine = Move(b, 7, new Vector3(0, 0.02f, 0));
+        foreach (var result in (MeshMerge.Result[])[Merge(b, mine, quads), Merge(b, quads, mine)])
+        {
+            Assert.Empty(result.Clashes);
+            Assert.Equal(Written(Move(quads, 7, new Vector3(0, 0.02f, 0))), Written(result.Text!));
+        }
+        // A quad that one side only cuts from another corner.
+        var turned = ReplaceFace(quads, 3, line =>
+        {
+            var w = line.Trim().Split(' ');
+            return $"    f {w[2]} {w[3]} {w[4]} {w[1]} {string.Join(' ', w[5..])}";
+        });
+        Assert.Equal(Written(Paint(turned, 3, "wood", "0.5")), Written(Merge(quads, Paint(quads, 3, "wood", "0.5"), turned).Text!));
+
+        static List<string> Written(string text) => [.. Parse(text).Groups.SelectMany(g => g.Faces).Select(f => string.Join(' ', f.Vertices) + f.Gradient).Order(StringComparer.Ordinal)];
+    }
+
+    // Another face of the same head, longer and with a spot of its own: it gets the quads, but for where the spot is.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void QuadsAreCarriedToWhatIsMovedAndPainted(bool rows)
+    {
+        var b = Triangles(4);
+        var longer = Parse(b);
+        for (var v = 0; v < longer.Vertices.Count; v++) longer.Vertices[v] *= new Vector3(1f, 1f, 1.1f);
+        var (quads, moved) = (Quads(b, rows), longer.Write());
+        var result = MeshMerge.Carry(b, moved, quads, File0);
+        Assert.True(result.Merged, result.Why);
+        Assert.Equal((0, rows ? 4 : 16), (Corners(result.Text!, 3), Corners(result.Text!, 4)));
+        Assert.Equal(4.4f, Parse(result.Text!).Vertices.Max(v => v.Z), 0.001f);
+        // Its paint, and a bump where the quads have no point.
+        result = MeshMerge.Carry(b, Paint(moved, 10, "wood", "0.8"), quads, File0);
+        Assert.Equal(1, Parse(result.Text!).Faces.Count(f => f.Gradient == "wood" && f.Vertices.Length == 3));
+        result = MeshMerge.Carry(b, Move(moved, 12, new Vector3(0f, 0.5f, 0f)), quads, File0);
+        Assert.Contains(Parse(result.Text!).Vertices, v => MathF.Abs(v.Y - 0.9f) < 0.001f);
+    }
+
+    // The point that one names is one the other's rows need no more; another had its name before.
+    [Fact]
+    public void AJoinGivesWayToANameAndNamesStayWithTheirPoints()
+    {
+        var b = Parse(Triangles(4)).WithNames(new Dictionary<int, string> { [24] = "chin" }).Write();
+        var (quads, named) = (Quads(b, true), Parse(b).WithNames(new Dictionary<int, string> { [12] = "brow" }).Write());
+        foreach (var result in (MeshMerge.Result[])[Merge(b, named, quads), Merge(b, quads, named)])
+        {
+            Assert.True(result.Merged, result.Why);
+            var made = Parse(result.Text!);
+            foreach (var (name, v) in ((string, int)[])[("brow", 12), ("chin", 24)])
+                Assert.Equal(Parse(b).Vertices[v], made.Vertices[MeshCorners.Find(made, name)]);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AJoinGivesWayToWhatTheOtherSideDid(bool rows)
+    {
+        var b = Triangles(4);
+        var quads = Quads(b, rows);
+        Assert.Equal(rows ? 4 : 16, Corners(quads, 4));
+        var painted = Paint(b, 10, "wood", "0.8");
+        var cut = Op(b, MeshElementKind.Face, [10], MeshOps.Delete);
+        var moved = Move(b, 12, new Vector3(0, 0.5f, 0));
+        foreach (var (edit, name) in ((string, string)[])[(painted, "painted"), (cut, "cut"), (moved, "moved")])
+            foreach (var result in (MeshMerge.Result[])[Merge(b, edit, quads), Merge(b, quads, edit)])
+            {
+                Assert.True(result.Merged, $"{name}: {result.Why}");
+                Assert.Contains("apart again", Assert.Single(result.Clashes));
+                // Rows that share points that are gone come apart together: all of these do.
+                Assert.Equal(!rows, Corners(result.Text!, 4) > 0);
+                var (faces, places) = (Parse(result.Text!), Parse(edit));
+                // All of the edit is there: its paint, its hole, its point.
+                Assert.Equal(places.Groups.SelectMany(g => g.Faces).Count(f => f.Gradient == "wood"), faces.Groups.SelectMany(g => g.Faces).Count(f => f.Gradient == "wood"));
+                Assert.Equal(Area(places), Area(faces), 0.001f);
+                if (name == "moved") Assert.Contains(places.Vertices[12], faces.Vertices);
+            }
+
+        static float Area(MeshFile mesh) => mesh.Groups.SelectMany(g => g.Faces).Sum(f => MathF.Abs(MeshNormals.Newell(mesh.Vertices, f.Vertices).Y)) / 2f;
+    }
+
+    // Any edits beside quads made of the whole: never refused, and nothing of the edits is lost.
+    [Fact]
+    public void QuadsGoWithAnyEdit()
+    {
+        for (var seed = 0; seed < 120; seed++)
+        {
+            var b = Triangles(6);
+            var quads = Quads(b, seed % 2 == 0);
+            var edit = Edit(b, new Random(seed), _ => true);
+            var result = seed % 3 == 0 ? Merge(b, quads, edit) : Merge(b, edit, quads);
+            Assert.True(result.Merged, $"seed {seed}: {result.Why}");
+            var (made, wanted) = (Parse(result.Text!), Parse(edit));
+            var places = made.Vertices.ToHashSet();
+            var old = Parse(b).Vertices.ToHashSet();
+            foreach (var place in wanted.Vertices) Assert.True(old.Contains(place) || places.Contains(place), $"seed {seed}: the vertex at {place} is gone");
+            Assert.Equal(Newell(wanted), Newell(made), 0.01f);
+        }
+
+        // The surface seen from above, whatever its faces are.
+        static float Newell(MeshFile mesh) => mesh.Groups.SelectMany(g => g.Faces).Sum(f => MeshNormals.Newell(mesh.Vertices, f.Vertices).Y) / 2f;
+    }
+
     // ---- the document ----
 
     private MeshDocument Open(string text)

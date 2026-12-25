@@ -31,7 +31,8 @@
 //                Picks queue and run one at a time, in order.
 //    keys        A select all, Ctrl+A select linked: first the faces joined to the selection in
 //                its gradient (any tone, MeshSelection.SelectLinkedWhere), again the whole
-//                islands it touches (MeshSelection.SelectLinked), Alt+A deselect all, Ctrl+I invert, 1 / 2 / 3 the select mode
+//                islands it touches (MeshSelection.SelectLinked), Shift+L the loop or row on from the selection, Alt+L the
+//                ring or the row across (MeshSelectionLoops.cs), Alt+A deselect all, Ctrl+I invert, 1 / 2 / 3 the select mode
 //                (Shift: added to or taken from the others), the toolbar's buttons the same
 //                (Shift+click toggles); H hides the selection, Shift+H everything else, Alt+H
 //                reveals everything hidden, selected (MeshSelection.Hide / Reveal: hidden
@@ -45,7 +46,7 @@
 //    meshselect expect mode|return view|select|paint|weight   the editor's mode, View's way back
 //    meshselect vertex|edge|face <i,j,...> [add|sub]  by index (the last one active)
 //    meshselect active vertex|edge|face <i>           the active element (it must be selected)
-//    meshselect all|none|invert|linked
+//    meshselect all|none|invert|linked|loop|ring
 //    meshselect click <x> <y> [shift|ctrl]            a click there, as the mouse's
 //    meshselect box <x0> <y0> <x1> <y1> [shift|ctrl]  a box
 //    meshselect clickon vertex|edge|face <i> [shift]  a click where that element shows (edge middle,
@@ -100,6 +101,8 @@ internal sealed partial class MeshEditor
         // On a kit A / Alt+A / H / Shift+H / Alt+H are its parts' (MeshEditor.KitParts.cs).
         new("Select All", () => { if (!KitSelectAll()) ChangeSelection(s => s.SelectAll()); }, View3DControls.Shortcuts(View3DAction.SelectAll)),
         new("Select Linked", () => SelectLinked(), View3DControls.Shortcuts(View3DAction.SelectLinked)),
+        new("Select Loop", () => ChangeSelection(s => s.SelectLoop()), View3DControls.Shortcuts(View3DAction.SelectLoop)),
+        new("Select Ring", () => ChangeSelection(s => s.SelectRing()), View3DControls.Shortcuts(View3DAction.SelectRing)),
         // In View also what is placed (an effect, prop, socket or camera: MeshEditor.Placed.cs).
         new("Deselect All", () => { if (IsViewing) ClearPicked(); if (!KitDeselect() && !IsViewing) ChangeSelection(s => s.DeselectAll()); }, View3DControls.Shortcuts(View3DAction.DeselectAll)),
         new("Invert Selection", () => ChangeSelection(s => s.Invert()), View3DControls.Shortcuts(View3DAction.InvertSelection)),
@@ -444,7 +447,7 @@ internal sealed partial class MeshEditor
         EditorAutomation.RegisterVerb("meshselect", RunSelectVerb);
     }
 
-    private const string SelectUsage = "meshselect: mode <view|return|vertex|edge|face[+..]> | expect mode|return view|select|paint|weight | toggle <mode> | vertex|edge|face <i,j,..> [add|sub] | active <kind> <i> | all | none | invert | linked (colour, then island) | hide [unselected] | reveal | click <x> <y> [shift|ctrl] | box <x0> <y0> <x1> <y1> [shift|ctrl] | waitpick | where <kind> <i> | clickon <kind> <i> [shift] | facedots 0|1 | expect vertices|edges|faces <n> | expect active <kind> <i>|none | info";
+    private const string SelectUsage = "meshselect: mode <view|return|vertex|edge|face[+..]> | expect mode|return view|select|paint|weight | toggle <mode> | vertex|edge|face <i,j,..> [add|sub] | active <kind> <i> | all | none | invert | linked (colour, then island) | loop | ring | hide [unselected] | reveal | click <x> <y> [shift|ctrl] | box <x0> <y0> <x1> <y1> [shift|ctrl] | waitpick | where <kind> <i> | clickon <kind> <i> [shift] | facedots 0|1 | expect vertices|edges|faces <n> | expect active <kind> <i>|none | info";
 
     private static string? RunSelectVerb(string[] args)
     {
@@ -507,6 +510,12 @@ internal sealed partial class MeshEditor
             case "linked":
                 if (editor._painting || editor._weighting) return "meshselect: linked does nothing in the paint modes (1 / 2 / 3)";
                 editor.SelectLinked();
+                return null;
+            case "loop":
+                editor.ChangeSelection(s => s.SelectLoop());
+                return null;
+            case "ring":
+                editor.ChangeSelection(s => s.SelectRing());
                 return null;
             case "hide":
                 if (args.Length > 2 && !args[2].Equals("unselected", StringComparison.OrdinalIgnoreCase)) return "meshselect: hide [unselected]";

@@ -208,7 +208,7 @@ public class ItemToolsTests
         Assert.Equal(0.6, (double)json["boundsMax"]![1]!, 3);
         Assert.Equal(3 * Sides, MeshText.Read(mesh).Groups.Single().Faces.Count);
         // Without --cut: the openings and caps are still listed, nothing taken.
-        Assert.Equal(0, Program.Main(["fbx", fbx, mesh, "--report", report]));
+        Assert.Equal(0, Program.Main(["fbx", fbx, mesh, "--quads", "0", "--report", report]));
         json = JsonNode.Parse(File.ReadAllText(report))!;
         Assert.Single(json["cut"]!["before"]!["fans"]!.AsArray());
         Assert.Null(json["cut"]!["after"]);

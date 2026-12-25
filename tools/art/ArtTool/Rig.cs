@@ -74,7 +74,7 @@ public static class Rig
             var old = new Breaks(older, clips, Cameras.For(older, Cameras.Of(studio.Game, args)), found.Select(f => f.In), c => model.Listed(c) is { } listed ? older.Take(model.Read(listed)) : Clips.Find(studio, older, c, args.From, out _, args));
             Missed(text, old, $" at {since}");
             var count = found.Count;
-            found.RemoveAll(f => old.Found.Exists(o => o.What == f.What && Vector3.Distance(o.Rest, f.Rest) < 0.08f * breaks.Skin.Height && AsBad(o, f, 1.1f) && f.Area <= o.Area * 1.3f));
+            found.RemoveAll(f => WasThere(old, breaks, f));
             before = count - found.Count;
         }
 
@@ -158,6 +158,32 @@ public static class Rig
         if (model.Skeleton.Vertices.Length == 0) return [];
         var breaks = new Breaks(model, [take.Reference.Name], Cameras.For(model, Cameras.Of(studio.Game, args)), null, _ => take);
         return [.. Placed(breaks.Found.Where(f => f.What != Breaks.Pinched && Shows(breaks, f))).Select(p => Short(p.Break))];
+    }
+
+    private static bool WasThere(Breaks old, Breaks breaks, Break f) =>
+        old.Found.Exists(o => o.What == f.What && Vector3.Distance(o.Rest, f.Rest) < 0.08f * breaks.Skin.Height && AsBad(o, f, 1.1f) && f.Area <= o.Area * 1.3f);
+
+    // What an edit of these faces put past the limits there, over all clips, in lines.
+    public static string Newly(Studio studio, Model before, Model after, bool[] faces, Args args)
+    {
+        const float Round = 0.05f;
+        var breaks = Of(studio, after, [], args);
+        if (breaks.Looked == 0) return "";
+        var box = Box.Empty;
+        foreach (var t in Surface.Triangles(before.Pose())) if (t.Face < faces.Length && faces[t.Face]) box = box.With(t.A.Position).With(t.B.Position).With(t.C.Position);
+        bool There(Vector3 p) => Vector3.Distance(p, Vector3.Clamp(p, box.Min, box.Max)) < Round;
+        var found = breaks.Found.Where(f => Shows(breaks, f) && There(f.Rest)).ToList();
+        if (found.Count > 0)
+        {
+            var old = new Breaks(before, [.. found.Select(f => f.In.Clip).Distinct()], Cameras.For(before, Cameras.Of(studio.Game, args)), found.Select(f => f.In), c => before.Take(after.Read(after.Listed(c)!)));
+            found.RemoveAll(f => WasThere(old, breaks, f));
+        }
+        var text = new StringBuilder();
+        Missed(text, breaks);
+        var fresh = Placed(found);
+        foreach (var f in fresh.Take(3)) text.Append($"rig, newly past the limits there: {Short(f.Break)}\n");
+        if (fresh.Count > 3) text.Append($"and {fresh.Count - 3} more: rig {after.Name} since=file\n");
+        return fresh.Count > 0 ? text.ToString() : text.Append($"rig: nothing newly past the limits there in {breaks.Clips} clips\n").ToString();
     }
 
     private static Breaks Of(Studio studio, Model model, string[] clips, Args args)

@@ -6,6 +6,8 @@
 //
 //    X / Delete          Delete, by the select mode
 //    Shift+X / Ctrl+X    Dissolve, by the select mode
+//    Alt+J               Triangles to quads: the selected faces, or all with nothing selected
+//    Shift+J, Ctrl+J     Thin rows: rows of quads out of the selected faces, their border kept, or with it
 //    M                   Merge the selected vertices at their centre
 //    Shift+M             Merge at the first vertex selected (the select history; else the active)
 //    Alt+M               Merge by distance: the selected vertices on one spot joined
@@ -23,7 +25,7 @@
 //  (a clip shown is held: MeshEditorModes.ShowsPose), so the operators always see rest positions.
 //
 //  Script verb (agents, tests; the same handlers the keys run):
-//    meshop delete | dissolve | merge [center|first|distance [mm]] | rotate | face | sharp
+//    meshop delete | dissolve | quads | thin [border] | merge [center|first|distance [mm]] | rotate | face | sharp
 //    meshop expect faces|vertices|edges <n> | expect refused|changed   the mesh's counts, the last operator
 //    meshop expect sharp|notsharp <a> <b> | expect sharpcount <n>      an edge's mark (by its ends), the sharp edges
 //    meshop info                                                       counts, the last operator and its time
@@ -44,6 +46,9 @@ internal sealed partial class MeshEditor
     [
         OpCommand("Delete", View3DAction.Delete),
         OpCommand("Dissolve", View3DAction.Dissolve),
+        OpCommand("Triangles to Quads", View3DAction.Quads),
+        OpCommand("Thin Rows", View3DAction.Thin),
+        OpCommand("Thin Rows, Border Too", View3DAction.ThinBorder),
         OpCommand("Merge at Center", View3DAction.MergeCenter),
         OpCommand("Merge at First", View3DAction.MergeFirst),
         OpCommand("Merge by Distance", View3DAction.MergeByDistance),
@@ -59,6 +64,9 @@ internal sealed partial class MeshEditor
     {
         View3DAction.Delete => RunOp("delete", MeshOps.Delete),
         View3DAction.Dissolve => RunOp("dissolve", MeshOps.Dissolve),
+        View3DAction.Quads => RunOp("quads", MeshOps.Quads),
+        View3DAction.Thin => RunOp("thin", MeshOps.Thin),
+        View3DAction.ThinBorder => RunOp("thin border", MeshOps.ThinBorder),
         View3DAction.MergeCenter => RunOp("merge", (m, s) => MeshOps.Merge(m, s, MeshMergeAt.Center)),
         View3DAction.MergeFirst => RunOp("merge at first", (m, s) => MeshOps.Merge(m, s, MeshMergeAt.First)),
         View3DAction.MergeByDistance => RunOp("merge by distance", (m, s) => MeshOps.MergeByDistance(m, s)),
@@ -104,7 +112,7 @@ internal sealed partial class MeshEditor
         EditorAutomation.RegisterVerb("meshop", RunOpVerb);
     }
 
-    private const string OpUsage = "meshop: delete | dissolve | merge [center|first|distance [mm]] | rotate | face | sharp | expect faces|vertices|edges|sharpcount <n> | expect sharp|notsharp <a> <b> | expect refused|changed | info";
+    private const string OpUsage = "meshop: delete | dissolve | quads | thin [border] | merge [center|first|distance [mm]] | rotate | face | sharp | expect faces|vertices|edges|sharpcount <n> | expect sharp|notsharp <a> <b> | expect refused|changed | info";
 
     private static string? RunOpVerb(string[] args)
     {
@@ -115,6 +123,7 @@ internal sealed partial class MeshEditor
         {
             "delete" or "x" => View3DAction.Delete,
             "dissolve" => View3DAction.Dissolve,
+            "quads" => View3DAction.Quads,
             "merge" when args.Length < 3 || args[2].Equals("center", StringComparison.OrdinalIgnoreCase) => View3DAction.MergeCenter,
             "merge" when args[2].Equals("first", StringComparison.OrdinalIgnoreCase) => View3DAction.MergeFirst,
             "merge" when args[2].Equals("distance", StringComparison.OrdinalIgnoreCase) => View3DAction.MergeByDistance,

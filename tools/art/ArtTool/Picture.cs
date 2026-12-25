@@ -244,6 +244,7 @@ public sealed class Photographer(Host host, Game game)
             some[i].Image = Halve(reads[i].Result, some[i].Width, some[i].Height);
             if (some[i].Glow is { } glow) Add(some[i], glow.Result);
             foreach (var path in some[i].Paths) Trace(some[i], path);
+            Wires.Write(some[i]);
             Planes.Name(some[i]);
             Numbers.Write(some[i]);
         });

@@ -82,7 +82,7 @@ public static class Brief
             var (code, log, _) = Studio.Git(Path.GetDirectoryName(file)!, "log", "-6", "--date=short", "--format=%h %ad %s", "--", Path.GetFileName(file));
             if (code == 0 && log.Trim().Length > 0) text.Append($"- changed before: {string.Join("; ", log.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))}\n");
         }
-        text.Append($"\nThen: `edit`{(own == null ? " a copy of the nearest approved one" : "")}, `look` it beside {(names.Length > 0 ? string.Join(' ', names.Take(3)) : "its neighbours")}, `check` it, and show it.");
+        text.Append($"\nThen: leave quads in rows, not triangles (`edit do=\"quads all\"` last), they are what the user can change by hand. `edit`{(own == null ? " a copy of the nearest approved one" : "")}, `look` it beside {(names.Length > 0 ? string.Join(' ', names.Take(3)) : "its neighbours")}, `check` it, and show it.");
 
         var answer = new Answer { Text = CutOff(cut) + text };
         Model[] shown = [.. approved.Take(MostShown), .. own != null ? new[] { own } : []];

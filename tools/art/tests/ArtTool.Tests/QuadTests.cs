@@ -1,0 +1,140 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  Triangles to quads as an agent asks for it: the step, what it answers, the hint of `check` and the edges on
+//  the picture. What becomes a quad and what doesn't is MeshQuadsTests'.
+//
+
+using System.Text;
+using NoZ.Art;
+using NoZ.Editor.Graphics3D;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
+using Xunit;
+
+namespace ArtTool.Tests;
+
+public sealed class QuadTests(TestGame game) : IClassFixture<TestGame>
+{
+    // A sheet bent along x, six by six squares of two triangles each, the first `red` columns of them red.
+    private string Sheet(string name, int red = 0)
+    {
+        var text = new StringBuilder("version 1\npalette paint\nvertices {\n");
+        for (var y = 0; y <= 6; y++)
+            for (var x = 0; x <= 6; x++) text.Append(FormattableString.Invariant($"    v {x * 0.1f} {y * 0.1f} {-x * x * 0.004f}\n"));
+        text.Append("}\nfaces part=sheet {\n");
+        for (var y = 0; y < 6; y++)
+            for (var x = 0; x < 6; x++)
+            {
+                var (v, color) = (y * 7 + x, x < red ? "red" : "green");
+                text.Append($"    f {v} {v + 1} {v + 8} gradient={color}\n    f {v} {v + 8} {v + 7} gradient={color}\n");
+            }
+        game.Write($"assets/{name}.mesh", text.Append("}\n").ToString());
+        return name;
+    }
+
+    private MeshFile Source(string name) => game.Studio.Model(name, game.Root).Source;
+
+    [Fact]
+    public void The_step_makes_rows_and_says_what_it_left()
+    {
+        var name = Sheet("rows", red: 2);
+        var answer = game.Call("edit", name, "picture=0", "do=quads all rows=keep");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Contains("72 triangles are 36 quads", answer.Text);
+        Assert.Contains("longest rows 0 -> 6/6/6", answer.Text);
+        Assert.Equal(36, Source(name).Faces.Count(f => f.Vertices.Length == 4));
+        // Again there is nothing to do, and that is said, not done.
+        Assert.True(game.Call("edit", name, "picture=0", "do=quads all").Failed);
+        // Edges nothing needs go only between quads made at once, unless all are meant.
+        answer = game.Call("edit", name, "picture=0", "do=quads all rows=all");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Equal(6, Source(name).FaceCount);
+        game.Call("edit", name, "undo=all", "picture=0");
+        answer = game.Call("edit", name, "picture=0", "do=quads red; colour last tone=0.9");
+        Assert.False(answer.Failed, answer.Text);
+        // Its edges end at points that the green triangles beside it need.
+        Assert.Equal((12, 48), (Source(name).Faces.Count(f => f.Tone == 0.9f && f.Vertices.Length == 4), Source(name).Faces.Count(f => f.Vertices.Length == 3)));
+        Assert.True(game.Call("edit", name, "picture=0", "do=quads all flat=1").Failed);
+    }
+
+    [Fact]
+    public void Check_hints_at_triangles_that_could_be_quads_and_calls_it_no_fault()
+    {
+        var name = Sheet("hinted");
+        game.Call("edit", name, "picture=0", "do=thicken all by=0.02");
+        var before = game.Call("check", name);
+        Assert.Contains("could be quads", before.Text);
+        Assert.Contains($"edit {name} do=\"quads all\"", before.Text);
+        Assert.Equal(0, before.Code);
+        game.Call("edit", name, "picture=0", "do=quads all");
+        Assert.DoesNotContain("could be quads", game.Call("check", name).Text);
+        Assert.DoesNotContain("could be quads", game.Call("check", "box").Text);
+    }
+
+    [Fact]
+    public void Thin_takes_rows_out_of_what_is_named_and_never_of_everything()
+    {
+        var name = Sheet("thinned", red: 2);
+        game.Call("edit", name, "picture=0", "do=quads all rows=keep");
+        Assert.Contains("name the island", game.Call("edit", name, "picture=0", "do=thin all").Text);
+        var answer = game.Call("edit", name, "do=thin red border=on");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Contains("12 faces are", answer.Text);
+        Assert.Contains("mm at rest", answer.Text);
+        Assert.True(Source(name).FaceCount < 36);
+        Assert.All(Source(name).Faces, f => Assert.Equal(4, f.Vertices.Length));
+        // Kept at its border, two columns wide, there is nothing to gather: refused, with what would do it.
+        game.Call("edit", name, "undo=1", "picture=0");
+        answer = game.Call("edit", name, "picture=0", "do=thin red");
+        Assert.True(answer.Failed);
+        Assert.Contains("border=on", answer.Text);
+        Assert.DoesNotContain("thin", game.Call("check", name).Text.Replace(name, ""));
+    }
+
+    // What it holds is drawn with it, and has faces of its own behind the mesh's.
+    [PictureFact]
+    public void Thin_shows_the_place_of_one_that_holds_something()
+    {
+        var name = Sheet("holder", red: 2);
+        var file = Path.Combine(game.Root, "assets", name + ".mesh");
+        File.WriteAllText(file, File.ReadAllText(file).Replace("vertices {", "bones {\n    bone root { head 0 0 0; length 1 }\n}\nprops {\n    prop held \"heldbox.mesh\" bone=root\n}\nvertices {"));
+        game.Write("assets/heldbox.mesh", File.ReadAllText(game.Studio.Game.Mesh("box", game.Root)));
+        game.Call("edit", name, "picture=0", "do=quads all rows=keep");
+        var answer = game.Call("edit", name, "do=thin red border=on");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Single(answer.Pictures);
+    }
+
+    [PictureFact]
+    public void Edges_are_on_the_picture_and_triangles_tinted()
+    {
+        var name = Sheet("wired");
+        var three = Seen(game.Call("look", name, "edges=true", "view=front", "size=600"), "0 quads, 72 triangles");
+        game.Call("edit", name, "picture=0", "do=quads all rows=keep");
+        var four = Seen(game.Call("look", name, "edges=true", "view=front", "size=600"), "36 quads, 0 triangles; longest rows of quads 6, 6, 6");
+        var bare = Seen(game.Call("look", name, "view=front", "size=600"), "36 faces");
+        Assert.True(three.Tinted > 20000 && four.Tinted == 0 && bare.Tinted == 0, $"{three.Tinted} {four.Tinted} {bare.Tinted} tinted");
+        // The diagonals are gone, the squares' edges are there.
+        Assert.True(three.Dark > four.Dark + 800 && four.Dark > bare.Dark + 3000, $"{three.Dark} {four.Dark} {bare.Dark} dark");
+        // An edit of quads shows them by itself.
+        Sheet("wired2");
+        Assert.True(Seen(game.Call("edit", "wired2", "do=quads all"), "quads").Tinted > 5000);
+
+        static (int Tinted, int Dark) Seen(Answer answer, string says)
+        {
+            Assert.False(answer.Failed, answer.Text);
+            Assert.Contains(says, answer.Text);
+            using var image = Image.Load<Rgba32>(answer.Pictures[0]);
+            var (tinted, dark) = (0, 0);
+            for (var y = 0; y < image.Height; y++)
+                for (var x = 0; x < image.Width; x++)
+                {
+                    var p = image[x, y];
+                    if (p.G > 20 && p.R > p.B + 60 && p.R > 90) tinted++;
+                    if (p.G < 70 && p.R < 60 && p.B < 60) dark++;
+                }
+            return (tinted, dark);
+        }
+    }
+}

@@ -435,6 +435,8 @@ A person in the mesh editor and an agent writing the file can work on one mesh a
 - **Unsaved edits:** the two are put together and stay unsaved. What only one side changed is that
   side's. What both changed (one vertex moved by both, one face painted by both or put in two planes) is the editor's,
   and it is named. The selection stays on its vertices.
+- **Faces that one side only joined** (triangles to quads, a dissolve) are apart again where the other
+  painted, cut, moved or marked them, and that is named; everywhere else they stay joined (`MeshMergeJoins.cs`).
 - **They don't fit** (both cut up one face, or the file took away what was moved or painted in the
   editor), or the file doesn't read: the editor's stays as it is and the inspector's Status says so.
   A save then writes the editor's and keeps the other version beside it as `<name>.mesh.theirs`.
@@ -490,7 +492,7 @@ mesh, so those behind the surface are hidden (`MeshEditOverlay`: one GPU instanc
 vertex, a selection's colour one instance rewritten). It selects as Blender's edit mode: vertex,
 edge and face select modes (1 / 2 / 3, Shift adds one; the toolbar's three buttons), click
 (Shift toggles and makes active), box (left drag; Shift adds, Ctrl subtracts), A / Alt+A /
-Ctrl+I, Ctrl+A select linked (first the faces joined to the selection in its colour, again every island it touches), Frame Selected (F or numpad .); selected elements orange, the active one white,
+Ctrl+I, Ctrl+A select linked (first the faces joined to the selection in its colour, again every island it touches), Shift+L the loop or the row of quads on from the selection, Alt+L the ring across, Frame Selected (F or numpad .); selected elements orange, the active one white,
 selected faces tinted, face dots in face mode. Picking sees what the view shows: in Solid and
 Material Preview only what isn't hidden behind the surface, in Wireframe (X-ray) everything.
 Selection is editor state, undoable but never written to the file (details, the controls table
@@ -503,7 +505,9 @@ alone, and so are two vertices without a bone in common); the moved positions ar
 written to 0.1 mm; W turns on Blender's proportional editing: the unselected vertices within its
 size of a selected one follow, less with distance; src/NoZ.Editor.Graphics3D README, "Mesh
 transform: G / R / S"), edits
-the topology with one key per job: X / Delete deletes, Shift+X dissolves, M / Shift+M merge
+the topology with one key per job: X / Delete deletes, Shift+X dissolves, Alt+J makes quads in rows
+of triangles where nobody sees it (the selected faces', or all), Shift+J takes rows out of the
+selected faces where neither the shape nor a joint needs them (Ctrl+J: out of their border too), M / Shift+M merge
 vertices at their centre / the first selected, Alt+M joins the selected ones that lie on one spot, Ctrl+E rotates an edge, Shift+F makes a face, Shift+E
 marks the selected edges sharp (or clears them when all are; `edges { sharp ... }`), K cuts
 with the knife (points on vertices and edges, each cut across a face; one undo step each; faces
@@ -555,6 +559,8 @@ unreal|blender` (the commands Navigation: Unreal / Navigation: Blender, `view3d 
 | Frame all | Home |
 | Frame selected (all without a selection) | F, numeric pad . |
 | Delete / dissolve (by the select mode) | X or Delete / Shift + X or Ctrl + X |
+| Triangles to quads, of the selected faces or all | Alt + J |
+| Rows out of the selected faces, their border kept / too | Shift + J / Ctrl + J |
 | Merge at centre / at first selected / by distance (twins on one spot) | M / Shift + M / Alt + M |
 | Rotate edge (clockwise) / make face | Ctrl + E / Shift + F |
 | The selected faces a new plane / into the active face's plane | P / Shift + P |
@@ -564,6 +570,7 @@ unreal|blender` (the commands Navigation: Unreal / Navigation: Blender, `view3d 
 | Box select: new / add / subtract | left drag / Shift + left drag / Ctrl + left drag |
 | Select all / none / invert | A / Alt + A / Ctrl + I |
 | Select linked: the selection's colour, again the island | Ctrl + A, Ctrl + A |
+| Select loop, or the row of quads / the ring, or the row across | Shift + L / Alt + L |
 | Vertex / edge / face select mode | 1 / 2 / 3 (Shift: add or remove that mode) |
 | UV paint mode (1 / 2 / 3 go back to selecting) | 4 |
 | Weight paint mode, a rigged mesh (1 / 2 / 3 / 4 leave it) | 5 |

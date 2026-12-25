@@ -9,6 +9,8 @@
 //      colour <faces> tone=mean [except=<faces>,<faces>]               each plane, or island of light, in one tone a gradient
 //      shade <faces> smooth=on|off|angle      sharp <faces> (their rim)      soften <faces> (every mark)
 //      cut <faces> across=x|y|z at=n          fill <faces> (the holes they border)     join, weld: Join.cs
+//      quads <faces> [bend=degrees] [flat=m] [rows=keep|all] [polygons=on]      their triangles to quads in rows (MeshQuads)
+//      thin <faces> [border=on] [to=n] [within=m] [rows=along|across]           rows of quads out of an island (MeshThin)
 //      mirror <faces> [across=x] [replace=on]                          part <faces> to=name
 //      add <corner> <corner> <corner> ... [gradient=] [tone=] [part=]  a corner: x,y,z, v12 or its name
 //      tube along= rows= to=, cloth <faces> off= to=                     two more forms: Shapes.cs
@@ -84,6 +86,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         ["weld"] = (["within", "weights"], (s, w) => s.Weld(w)),
         ["join"] = (["to", "within", "moves", "weights", "seam", "both"], (s, w) => s.Join(w)),
         ["bridge"] = (["to", "gradient", "tone", "name", "both"], (s, w) => s.Bridge(w)),
+        ["quads"] = (["bend", "flat", "rows", "polygons", "both"], (s, w) => s.Quads(w)),
+        ["thin"] = (["border", "to", "within", "rows", "both"], (s, w) => s.Thin(w)),
         ["mirror"] = (["across", "replace"], (s, w) => s.Mirror(w)),
         ["part"] = (["to", "both"], (s, w) => s.Part(w)),
         ["plane"] = (["to", "gradient", "tone", "like", "by", "within", "both"], (s, w) => { if (w["like"] != null) s.PlaneLike(w); else if (w["by"] != null) s.PlaneIslands(w); else s.Plane(w); }),
@@ -537,6 +541,64 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         Change(faces, face => Copy(face, face.Vertices, face.CornerTones, smooth));
         var flat = MeshNormals.ForceFlat && !Mesh.OwnShading ? ", but the game draws every face flat (editor.cfg flat_normals; `set shading=own` keeps this mesh its own marks)" : "";
         Done(faces, smooth == null ? "smooth by the angle" + flat : smooth.Value ? "smooth" + flat : "flat");
+    }
+
+    // What the last `thin` was made of, for the picture: its faces, and the pose it shows most in.
+    public (bool[] Before, string Clip, float Frame)? Thinned { get; private set; }
+
+    // Rows out of one island or some faces, where neither the shape nor a joint needs them: never of all at once.
+    private void Thin(Words words)
+    {
+        var faces = Faces(words, alike: true);
+        if (words.What.Contains("all", StringComparer.OrdinalIgnoreCase)) throw new ArtException($"`{words.Text}`: not the whole mesh. Many rows are there for what moves: name the island, as thin plane:shin");
+        var options = new MeshThinOptions
+        {
+            Border = words.On("border"), Within = words.Number("within") ?? 0.002f, To = (int)(words.Number("to") ?? 0f),
+            Rows = words["rows"] switch { null => MeshThinRows.All, "along" => MeshThinRows.Along, "across" => MeshThinRows.Across, _ => throw new ArtException($"`{words.Text}`: rows=along takes only those that run along the island's longer side, rows=across those across it") },
+        };
+        if (options.Within is <= 0f or > 0.05f) throw new ArtException($"`{words.Text}`: within is metres the surface may be off, 0.002 for two millimetres, 0.05 at most");
+        if (options.To < 0) throw new ArtException($"`{words.Text}`: to is how many faces are to be left");
+        var selection = new MeshSelection(MeshTopology.Build(Mesh));
+        selection.SetModes(MeshSelectModes.Face);
+        selection.Apply(MeshElementKind.Face, Numbers(faces), MeshSelectOp.Set);
+        var made = MeshThin.Make(Mesh, selection, faces, options);
+        if (!made.Changed) throw new ArtException($"`{words.Text}`: {made.Say()}{(options.Border ? "" : ". border=on lets the rows go on through the islands beside it, and the border's points go on both sides")}");
+        Mesh = made.Mesh;
+        _last = [.. made.Selection.SelectedFaces()];
+        _renumbered = true;
+        Thinned = (faces, made.Clip, made.Frame);
+        Said.Add($"thin: {made.Say()}{(options.To > 0 && made.FacesAfter > options.To ? $"; not down to {options.To}: more would show" : "")}");
+    }
+
+    // Triangles to quads in rows, and the edges between those that nothing needs gone: as far as it can't be seen.
+    private void Quads(Words words)
+    {
+        var faces = Faces(words, alike: true);
+        var options = new MeshQuadOptions
+        {
+            Bent = words.Number("bend") ?? 0f, Flat = words.Number("flat") ?? 0f, Polygons = words.On("polygons"),
+            Rows = words["rows"] switch { null or "all" => true, "keep" => false, _ => throw new ArtException($"`{words.Text}`: rows=keep leaves every edge between quads, rows=all takes those out too that were there before and nothing needs") },
+            OldRows = words["rows"] == "all",
+        };
+        if (options.Bent is < 0f or > 60f) throw new ArtException($"`{words.Text}`: bend is 0 to 60 degrees");
+        if (options.Flat is < 0f or > 0.01f) throw new ArtException($"`{words.Text}`: flat is metres a point may move, 0.001 for a millimetre, 0.01 at most");
+        var selection = new MeshSelection(MeshTopology.Build(Mesh));
+        selection.SetModes(MeshSelectModes.Face);
+        selection.Apply(MeshElementKind.Face, Numbers(faces), MeshSelectOp.Set);
+        var (rows, before) = (Longest(Mesh), Mesh.Faces.Count(f => f.Vertices.Length == 3));
+        var made = MeshQuads.Make(Mesh, selection, faces, options);
+        var left = made.Triangles - made.Joined * 2;
+        if (!made.Changed) throw new ArtException($"`{words.Text}`: {(made.Triangles == 0 ? "no triangles there" : $"nothing to join: of {made.Triangles} triangles {made.Why()}")}");
+        Mesh = made.Mesh;
+        _last = [.. made.Selection.SelectedFaces()];
+        _renumbered = true;
+        var said = $"quads: {made.Triangles} triangles are {made.Joined} quads{(left > 0 ? $" and {left} triangles ({made.Why()})" : "")}";
+        if (made.Edges + made.Points > 0) said += $"; {made.Edges} edges and {made.Points} points that nothing needed are gone";
+        if (made.Polygons > 0) said += $"; {Of(made.Polygons, "faces")} of more corners";
+        if (made.Moved > 0) said += FormattableString.Invariant($"; {Of(made.Moved, "points")} moved by at most {made.Furthest * 1000f:0.0#} mm");
+        Said.Add(said + $"; longest rows {rows} -> {Longest(Mesh)}; triangles in the whole mesh {before} -> {Mesh.Faces.Count(f => f.Vertices.Length == 3)}");
+
+        static string Longest(MeshFile mesh) => string.Join("/", MeshQuads.RowsOf(mesh).Take(3).Select(r => r.Length).DefaultIfEmpty(0));
     }
 
     private void Flip(Words words)

@@ -84,6 +84,7 @@ public static class Check
             var told = all ? shown.Count : several ? ToldOfMany : Told;
             var aside = found.Count - shown.Count;
             var where = poses.Count > 0 ? $"at rest and in {(over > 0 ? "the worst " : "")}{poses.Count}{(over > 0 ? $" of {over}" : "")} poses of {poses.Select(p => p.Clip).Distinct().Count()} clips" : model.Clips.Any() ? "at rest only" : "";
+            var idle = several || args.Has("since") ? 0 : Wires.Idle(model.Source);
             var near = Approved.For(studio, model.File, args.List("beside"));
             var unlike = args.Has("since") ? [] : Approved.Unlike(Measures.Of(model), [.. near.Select(n => Measures.Of(studio.Model(n, args.From)))]);
             if (shown.Count == 0 && unlike.Count == 0 && lacks.Count == 0 && several) { good.Add(name); still |= poses.Count == 0 && model.Clips.Any(); continue; }
@@ -100,6 +101,7 @@ public static class Check
             if (shown.Count > told) text.Append($"and {shown.Count - told} more, smaller (all=true)\n");
             if (unlike.Count > 0) text.Append($"unlike {Look.Few(near, 6)}: {string.Join("; ", unlike)}\n");
             else if (near.Length == 0 && !several && !args.Has("since")) text.Append("not known: whether it is like the approved ones, none are named for its kind (beside=, or art.cfg [approved])\n");
+            if (idle > 0) text.Append($"{idle} of its triangles could be quads, which are easier to change by hand and look the same: edit {model.Name} do=\"quads all\"\n");
             if (aside > 0 && !several) text.Append($"no fault by itself: {string.Join("; ", found.Where(f => !f.Fault).GroupBy(f => f.Note.Length > 0 ? $"{f.What}, {f.Note}" : f.What).Select(g => (g.Count() > 1 ? $"{g.Count()} x " : "") + g.Key))} (all=true)\n");
         }
         if (good.Count > 0) text.Append($"nothing broken{(still ? " (at rest: poses=8 looks at them in their clips too)" : "")}: {Look.Few([.. good], 60)}\n");

@@ -20,7 +20,7 @@ public static class Look
             new("mark", ParamKind.Text, "faces to paint magenta, named as in `close`"),
             new("together", ParamKind.Flag, "several meshes at one place, as the game draws a thing of parts, not side by side"),
             new("props", ParamKind.Flag, "false: without what it holds or wears as a prop"),
-            Flipbook.Param, Planes.Param, Islands.Param, new("all", ParamKind.Flag, "with `planes` or `islands`: every one in the words, however small"), Numbers.Param, Numbers.What, .. SheetLook.Params, Bend.Param, Swap.Param,
+            Flipbook.Param, Planes.Param, Islands.Param, Wires.Param, new("all", ParamKind.Flag, "with `planes` or `islands`: every one in the words, however small"), Numbers.Param, Numbers.What, .. SheetLook.Params, Bend.Param, Swap.Param,
             State.Without, State.With, Studio.Parent, Studio.Set,
         ], Run);
 
@@ -57,6 +57,7 @@ public static class Look
         if (args.Has("sheet") && (args.Has("tall") || args.Has("palette") || args.Has("whole"))) throw new ArtException("`tall`, `whole` and `palette` are for a sheet without a mesh");
         if (args.Has("sheet")) return SheetLook.Run(studio, models, names, args);
         foreach (var its in new[] { "least", "colours", "tall", "palette", "whole" }) if (args.Has(its)) throw new ArtException($"`{its}` belongs to `sheet`");
+        if (args.Flag("edges")) models = [.. models.Select(m => m.InEdges())];
         var several = models.Length > 1;
         var spots = args.Lines("what").Select(w => Steps.Three(w) ?? throw new ArtException($"what: `{w}` is no place, x,y,z")).ToArray();
         var wanted = args.Has("numbers") && args.Text("numbers") is not ("false" or "off" or "0" or "no") ? args.Text("numbers")! : "";
@@ -82,7 +83,7 @@ public static class Look
             studio.Sheet(told, Ask.Rows(asks, rows, several, args, Stage.HeightOf(args, 620)), string.Join("_", each.Take(3).Select(m => m.Name)) + "_shots", args);
             return told;
         }
-        string Told() => string.Join("\n", each.Zip(names, (m, n) => Describe(m, n, !several) + (args.Flag("planes") ? "\n" + Planes.Describe(m.Body, args.Flag("all")) : "") + (args.Flag("islands") ? "\n" + Islands.Describe(m.Body, args.Flag("all")) : ""))) + string.Concat(spots.Select(s => "\n" + Numbers.At(models[0], s))) + (numbers != null ? "\n" + numbers.Describe() : "");
+        string Told() => string.Join("\n", each.Zip(names, (m, n) => Describe(m, n, !several) + (args.Flag("planes") ? "\n" + Planes.Describe(m.Body, args.Flag("all")) : "") + (args.Flag("islands") ? "\n" + Islands.Describe(m.Body, args.Flag("all")) : "") + (args.Flag("edges") ? "\n" + Wires.Describe(m.Body) : ""))) + string.Concat(spots.Select(s => "\n" + Numbers.At(models[0], s))) + (numbers != null ? "\n" + numbers.Describe() : "");
         bool[]? Marks(Model m) => args.Text("mark") is { Length: > 0 } mark && numbers == null ? new Choice(m.Whole, mark).Faces : null;
         if (args.Flag("film") && args.List("clip").Length == 0) throw new ArtException("`film` needs a `clip`");
         if (args.Has("each")) return several ? throw new ArtException("`each` is for one mesh at a time") : Swap.Run(studio, models[0], args);

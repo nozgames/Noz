@@ -122,7 +122,8 @@ GLB with `--kind character`: its bones, weights and animations are kept (`Rig/Ch
    row of the palette; every face gets that row's gradient and its tone. `--hints` names the rows meant,
    `--prefer` likes some. A rows file (`PaletteMatch.cs` has its format) gives each row its colours, its
    gradient, and the kinds of model it is for.
-3. **Welded**, its edges over `--smooth-angle` marked sharp, and written.
+3. **Welded**, its edges over `--smooth-angle` marked sharp, its triangles joined to quads in rows where that can't be seen (the editor's own
+   operation, `MeshQuads`; `--quads 0` leaves them as they came), and written.
 
 **Colours by rule** (`--paint "<gradient> <what> ...; ..."` or `@<file>`, `Paint.cs`), for what a texture
 can't tell apart: `--paint "metal_iron part 0.1 0.8 0; glow_eye colour #ffc824 mirror"`.

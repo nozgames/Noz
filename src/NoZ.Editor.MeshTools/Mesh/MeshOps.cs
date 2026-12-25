@@ -63,6 +63,11 @@
 //                        with both ends selected, in face mode the selected faces' edges) marked
 //                        sharp, or cleared when every one of them already is (a mixed selection is
 //                        marked). Only the marks change; the selection stays as it was.
+//    Quads (Alt+J)       the selected faces' triangles, or all that show with nothing selected, become
+//                        quads as far as that can't be seen (MeshQuads: which, and why the rest stay).
+//    Thin (Shift+J)      rows of quads out of the selected faces, where neither the shape nor a joint needs
+//                        them (MeshThin); their border keeps its points. ThinBorder (Ctrl+J): its points go as
+//                        well, on both sides at once, through the islands beside it.
 //    Weld (auto merge)   a G / R / S's commit (always on, Blender's Auto Merge): the move, then each
 //                        moved vertex that landed on a vertex that didn't move (FindWelds: within
 //                        WeldDistance, visible, not already that close before the move) welded
@@ -160,6 +165,35 @@ public static class MeshOps
                 }
         return $"deleted {removeVertices.Count + loose} vertices, {faces.Count} faces";
     });
+
+    // ---- quads ----
+
+    public static MeshOpResult Thin(MeshFile mesh, MeshSelection selection) => Thin(mesh, selection, null);
+    public static MeshOpResult ThinBorder(MeshFile mesh, MeshSelection selection) => Thin(mesh, selection, new MeshThinOptions { Border = true });
+
+    public static MeshOpResult Thin(MeshFile mesh, MeshSelection selection, MeshThinOptions? options)
+    {
+        if (selection.FaceCount == 0) return MeshOpResult.Refused("thin: no faces selected");
+        var faces = new bool[selection.Topology.FaceCount];
+        for (var f = 0; f < faces.Length; f++) faces[f] = !selection.IsFaceHidden(f) && selection.IsFaceSelected(f);
+        var made = MeshThin.Make(mesh, selection, faces, options);
+        return made.Changed ? new MeshOpResult(true, made.Say(), made.Mesh, made.Topology, made.Selection) : MeshOpResult.Refused($"thin: {made.Say()}");
+    }
+
+    public static MeshOpResult Quads(MeshFile mesh, MeshSelection selection) => Quads(mesh, selection, null);
+
+    public static MeshOpResult Quads(MeshFile mesh, MeshSelection selection, MeshQuadOptions? options)
+    {
+        var all = selection.VertexCount == 0;
+        if (!all && selection.FaceCount == 0) return MeshOpResult.Refused("quads: no faces selected (nothing selected: the whole mesh)");
+        var faces = new bool[selection.Topology.FaceCount];
+        for (var f = 0; f < faces.Length; f++) faces[f] = !selection.IsFaceHidden(f) && (all || selection.IsFaceSelected(f));
+        var made = MeshQuads.Make(mesh, selection, faces, options);
+        var left = made.Triangles - made.Joined * 2;
+        var why = left > 0 ? $"; {left} triangles stay: {made.Why()}" : "";
+        if (!made.Changed) return MeshOpResult.Refused(made.Triangles == 0 ? "quads: no triangles there" : $"quads: nothing to join{why}");
+        return new MeshOpResult(true, $"{made.Joined * 2} triangles joined to {made.Joined} quads{(made.Points + made.Edges > 0 ? $", {made.Edges} edges and {made.Points} points that nothing needed gone" : "")}{why}", made.Mesh, made.Topology, made.Selection);
+    }
 
     // ---- dissolve ----
 

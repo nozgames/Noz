@@ -30,6 +30,8 @@
     <!-- The editor's ray tree (optimized in every configuration, no references): what a level's
          players see of its pieces (Surface/SurfaceLevel.cs). -->
     <ProjectReference Include="..\..\..\src\NoZ.Editor.Graphics3D.Kernel\NoZ.Editor.Graphics3D.Kernel.csproj" />
+    <!-- The editor's mesh operations without the editor: a conversion ends with its triangles joined to quads. -->
+    <ProjectReference Include="..\..\..\src\NoZ.Editor.MeshTools\NoZ.Editor.MeshTools.csproj" />
     <PackageReference Include="SixLabors.ImageSharp" />
   </ItemGroup>
 
