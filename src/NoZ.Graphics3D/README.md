@@ -415,7 +415,9 @@ extents, yaw, `key=value` properties).
 Loading parses into arrays and touches no GPU, so a server or a test can load a level for its
 collision and markers headless (`Asset.Load(Level3D.Type, name)`, or `Level3D.Read(stream,
 name)` without the asset system). A client calls `CreateRenderMesh()` once and draws it with
-`Shapes3D.Mesh(level.RenderMesh, level.Indices.Length, Matrix4x4.Identity)`. Collision goes
+`Shapes3D.Level(level)`, which leaves out what lies outside the view: its triangles are cut at load
+into runs of at most 1024 with their own bounds (`DrawRuns`), and `Ssao3D` gets the same
+(`Shapes3D.LevelCulling = false` draws it whole, `LastLevelTriangles` counts). Collision goes
 in with `CollisionWorld.AddMesh(part.Positions, part.Indices, Matrix4x4.Identity, id, contents)`.
 `Mesh.Read(stream, name)` and `SkinnedMesh.Read(stream, name)` parse those assets the same way
 without uploading them (any thread; their `RenderMesh` stays empty), e.g. for editor thumbnails.

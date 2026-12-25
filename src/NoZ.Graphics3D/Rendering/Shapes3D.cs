@@ -970,9 +970,43 @@ public static unsafe class Shapes3D
     public static LevelGloss LevelGloss { get; set; }
 
     // A level's render mesh where it stands, under its own baked light when it has any
-    // (BakedLight3D). Casts nothing: the caller records the casters (ShadowCaster).
+    // (BakedLight3D), the runs of it that lie in the view (Level3D.DrawRuns). Casts nothing: the
+    // caller records the casters (ShadowCaster).
     public static void Level(Level3D level) =>
         DrawMesh(level.RenderMesh, level.Indices.Length, Matrix4x4.Identity, default, 0, level);
+
+    // Off: a level is drawn whole (comparisons).
+    public static bool LevelCulling { get; set; } = true;
+    // The triangles of the levels drawn last, of how many.
+    public static int LastLevelTriangles { get; private set; }
+
+    // From run i on: the next runs of a level that lie in the view one after another (a single run
+    // outside between two is drawn along: a draw costs more than it).
+    internal static bool NextInView(LevelDrawRun[] runs, ref int i, out int firstIndex, out int indexCount)
+    {
+        (firstIndex, indexCount) = (0, 0);
+        while (i < runs.Length && !InView(runs[i])) i++;
+        if (i == runs.Length) return false;
+        firstIndex = runs[i].FirstIndex;
+        var last = i;
+        for (i++; i < runs.Length && i <= last + 2; i++)
+            if (InView(runs[i])) last = i;
+        i = last + 1;
+        indexCount = runs[last].FirstIndex + runs[last].IndexCount - firstIndex;
+        return true;
+    }
+
+    private static bool InView(in LevelDrawRun run)
+    {
+        if (!LevelCulling) return true;
+        var center = (run.BoundsMin + run.BoundsMax) * 0.5f;
+        var half = run.BoundsMax - center;
+        return BoxInside(_cullLeft, center, half) && BoxInside(_cullRight, center, half) && BoxInside(_cullBottom, center, half) && BoxInside(_cullTop, center, half);
+    }
+
+    // Some of the box lies on the plane's inner side, a millimetre off counting as in.
+    private static bool BoxInside(in Vector4 plane, in Vector3 center, in Vector3 half) =>
+        !(Vector4.Dot(plane, new Vector4(center, 1f)) < -(MathF.Abs(plane.X) * half.X + MathF.Abs(plane.Y) * half.Y + MathF.Abs(plane.Z) * half.Z) - 0.001f);
 
     // Any uploaded MeshVertex3D mesh, lit with vertex colors.
     // shadowIndexCount: only the first that many indices cast sun shadows (-1: all of them, 0:
@@ -1048,10 +1082,20 @@ public static unsafe class Shapes3D
             Graphics.SetDrawParameters(p);
             Graphics.SetViewProjection(model * _viewProjection);
             Graphics.SetMesh(mesh);
-            Graphics.DrawElements(indexCount, firstIndex);
+            if (level == null) Graphics.DrawElements(indexCount, firstIndex);
+            else
+            {
+                LastLevelTriangles = 0;
+                for (var i = 0; NextInView(level.DrawRuns, ref i, out var first, out var count);)
+                {
+                    Graphics.DrawElements(count, first);
+                    if (Ssao3D.Recording) Ssao3D.Add(mesh, first, count, model, -1);
+                    LastLevelTriangles += count / 3;
+                }
+            }
         }
         if (Glow3D.Recording) Glow3D.Add(mesh, firstIndex, indexCount, model);
-        if (Ssao3D.Recording) Ssao3D.Add(mesh, firstIndex, indexCount, model, -1);
+        if (Ssao3D.Recording && level == null) Ssao3D.Add(mesh, firstIndex, indexCount, model, -1);
         if (Ids3D.Recording) Ids3D.Add(mesh, firstIndex, indexCount, model, -1);
         if (SunShafts3D.Recording) SunShafts3D.Add(mesh, firstIndex, indexCount, model, -1);
         return true;
@@ -1306,7 +1350,7 @@ public static unsafe class Shapes3D
 
     private static Vector4 _cullLeft, _cullRight, _cullBottom, _cullTop;
 
-    private static void SetCullPlanes(in Matrix4x4 m)
+    internal static void SetCullPlanes(in Matrix4x4 m)
     {
         // Row vectors: clip = (p, 1) * m, so each clip coordinate is p against a column.
         var cx = new Vector4(m.M11, m.M21, m.M31, m.M41);

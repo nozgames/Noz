@@ -110,6 +110,7 @@ Shapes3D.CastShadows = False
 Shapes3D.Dissolve = NoZ.Dissolve3D
 Shapes3D.Flash = 0 0 0 0
 Shapes3D.Gloss = 0
+Shapes3D.LevelCulling = True
 Shapes3D.LevelGloss = LevelGloss { Strength = 0, Floor = <0, 0, 0>, Level = <0, 0, 0>, Above = <0, 0, 0>, Gleam = 0, LampA = <0, 0, 0>, LampB = <0, 0, 0>, LampLight = <0, 0, 0> }
 Shapes3D.LevelGrid = 0
 Shapes3D.LevelUpper = 0 0 0 0

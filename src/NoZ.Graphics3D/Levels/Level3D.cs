@@ -94,7 +94,7 @@
 //  spot lights, LevelLighting.cs); a server reads past them.
 //
 //  Render geometry is one vertex-colored triangle list (material colors baked in), drawn in
-//  one call. Collision is one closed-or-open triangle mesh per object, so each closed object
+//  one call for what lies in the view side by side (DrawRuns). Collision is one closed-or-open triangle mesh per object, so each closed object
 //  keeps an inside (CollisionWorld.TestBox / PointContents).
 //
 
@@ -123,6 +123,16 @@ public struct LevelShadowChunk
     public Vector3 BoundsMin;
     public Vector3 BoundsMax;
     public bool Live;
+}
+
+// A run of a level's render indices as it is drawn, with its triangles' world bounds (cloth's
+// swing with them): Shapes3D.Level leaves out what lies outside the view.
+public struct LevelDrawRun
+{
+    public int FirstIndex;
+    public int IndexCount;
+    public Vector3 BoundsMin;
+    public Vector3 BoundsMax;
 }
 
 public struct LevelCollisionPart
@@ -296,6 +306,8 @@ public sealed class Level3D : Asset
     // cells. Same indices, same order: runs that both pass merge back into one draw.
     public LevelShadowChunk[] ShadowRuns { get; private set; } = [];
     public const int ShadowRunTriangles = 1024;
+    // All the render indices in order, cut the same way: what is drawn of it is chosen by these.
+    public LevelDrawRun[] DrawRuns { get; private set; } = [];
     public int ShadowIndexCount { get; private set; }
     public int StaticShadowIndexCount { get; private set; }
     public Vector3 BoundsMin { get; private set; }
@@ -566,6 +578,7 @@ public sealed class Level3D : Asset
         Lights = lights;
         ShadowChunks = chunks;
         ShadowRuns = MakeShadowRuns(chunks, vertices, indices, ShadowRunTriangles);
+        DrawRuns = MakeDrawRuns(chunks, vertices, indices, ShadowRunTriangles);
         ShadowIndexCount = shadowIndexCount;
         StaticShadowIndexCount = staticShadowIndexCount;
         Flags = flags;
@@ -619,6 +632,41 @@ public sealed class Level3D : Asset
         }
         return runs;
     }
+
+    // DrawRuns: the chunks' triangles, then those that cast nothing, cut into runs of at most
+    // runTriangles that never reach over a chunk's end.
+    public static LevelDrawRun[] MakeDrawRuns(LevelShadowChunk[] chunks, MeshVertex3D[] vertices, uint[] indices, int runTriangles)
+    {
+        var runs = new List<LevelDrawRun>();
+        var from = 0;
+        foreach (var chunk in chunks)
+        {
+            Cut(from, chunk.FirstIndex + chunk.IndexCount);
+            from = chunk.FirstIndex + chunk.IndexCount;
+        }
+        Cut(from, indices.Length);
+        return runs.ToArray();
+
+        void Cut(int first, int end)
+        {
+            for (; first < end; first += runTriangles * 3)
+            {
+                var run = new LevelDrawRun { FirstIndex = first, IndexCount = Math.Min(end - first, runTriangles * 3), BoundsMin = new Vector3(float.MaxValue), BoundsMax = new Vector3(float.MinValue) };
+                for (var i = first; i < first + run.IndexCount; i++)
+                {
+                    ref readonly var v = ref vertices[indices[i]];
+                    var swing = new Vector3(ClothSwing(v));
+                    run.BoundsMin = Vector3.Min(run.BoundsMin, v.Position - swing);
+                    run.BoundsMax = Vector3.Max(run.BoundsMax, v.Position + swing);
+                }
+                runs.Add(run);
+            }
+        }
+    }
+
+    // How far cloth3d.hlsli's cloth_position can carry a vertex: 0.036 of its drop along the normal, 0.013 across.
+    private static float ClothSwing(in MeshVertex3D v) =>
+        v.TexCoord0.Y == -65536f ? MathF.Abs(v.TexCoord0.X) * 0.05f * MathF.Max(v.Normal.Length(), 1f) : 0f;
 
     // Chunks must tile [0, n) in order, in whole triangles, within the index count, the static ones
     // before the live ones; returns n, and where the live ones start.

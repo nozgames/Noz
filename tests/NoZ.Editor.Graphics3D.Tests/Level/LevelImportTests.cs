@@ -160,6 +160,71 @@ public class LevelImportTests
         Assert.Equal(new Vector3(41, 2, 0), runs[2].BoundsMax);
     }
 
+    // What is drawn of a level is chosen by them: every triangle once, in order, inside its run's box
+    // wherever the cloth swings.
+    [Fact]
+    public void DrawRuns_HoldEveryTriangleAndItsSwing()
+    {
+        var vertices = new List<MeshVertex3D>();
+        var indices = new List<uint>();
+        for (var t = 0; t < 7; t++)
+        {
+            var start = (uint)vertices.Count;
+            var cloth = t == 3 ? new Vector2(2f, -65536f) : default;     // two metres of drop
+            vertices.Add(new MeshVertex3D(new Vector3(t * 10, 0, 0), Vector3.UnitX, default, cloth, Vector4.One));
+            vertices.Add(new MeshVertex3D(new Vector3(t * 10 + 1, 0, 0), Vector3.UnitX, default, cloth, Vector4.One));
+            vertices.Add(new MeshVertex3D(new Vector3(t * 10, 2, -1), Vector3.UnitX, default, cloth, Vector4.One));
+            indices.AddRange([start, start + 1, start + 2]);
+        }
+        // Five triangles cast, the last two cast nothing.
+        var runs = Level3D.MakeDrawRuns([new LevelShadowChunk { FirstIndex = 0, IndexCount = 9 }, new LevelShadowChunk { FirstIndex = 9, IndexCount = 6 }], vertices.ToArray(), indices.ToArray(), 2);
+        Assert.Equal([0, 6, 9, 15], runs.Select(r => r.FirstIndex));
+        Assert.Equal([6, 3, 6, 6], runs.Select(r => r.IndexCount));
+        Assert.Equal((new Vector3(0, 0, -1), new Vector3(11, 2, 0)), (runs[0].BoundsMin, runs[0].BoundsMax));
+        // The most cloth3d.hlsli's cloth_position moves it: 0.036 of the drop along the normal, 0.013 across.
+        Assert.True(runs[2].BoundsMin.X <= 30f - 2f * 0.036f && runs[2].BoundsMin.Z <= -1f - 2f * 0.013f, $"{runs[2].BoundsMin}");
+        Assert.True(runs[2].BoundsMax.X >= 41f && runs[2].BoundsMax.Z >= 2f * 0.013f, $"{runs[2].BoundsMax}");
+    }
+
+    // Whatever lies in the view is drawn, once and in order, and what lies far outside is not.
+    [Fact]
+    public void ALevelsRunsInTheViewAreDrawn()
+    {
+        var random = new Random(5);
+        var runs = new LevelDrawRun[400];
+        for (var i = 0; i < runs.Length; i++)
+        {
+            var at = new Vector3(random.Next(-60, 60), random.Next(-3, 6), random.Next(-60, 60));
+            runs[i] = new LevelDrawRun { FirstIndex = i * 3, IndexCount = 3, BoundsMin = at, BoundsMax = at + new Vector3(random.Next(1, 9), random.Next(1, 9), random.Next(1, 9)) };
+        }
+        var (drawn, all) = (0, 0);
+        for (var turn = 0; turn < 64; turn++)
+        {
+            var toClip = Matrix4x4.CreateRotationY(turn * 0.1f) * Matrix4x4.CreateRotationX(turn % 5 * 0.3f - 0.6f) * Matrix4x4.CreatePerspectiveFieldOfView(1f, 16f / 9f, 0.1f, 1000f);
+            Shapes3D.SetCullPlanes(toClip);
+            var shown = new bool[runs.Length];
+            var next = 0;
+            for (var i = 0; Shapes3D.NextInView(runs, ref i, out var first, out var count);)
+            {
+                Assert.True(first >= next && count > 0 && count % 3 == 0);
+                next = first + count;
+                Array.Fill(shown, true, first / 3, count / 3);
+            }
+            drawn += shown.Count(s => s);
+            all += runs.Length;
+            for (var i = 0; i < runs.Length; i++)
+            {
+                if (shown[i]) continue;
+                for (var k = 0; k < 125; k++)       // no point of a box left out is on the picture
+                {
+                    var p = Vector4.Transform(new Vector4(runs[i].BoundsMin + (runs[i].BoundsMax - runs[i].BoundsMin) * new Vector3(k % 5, k / 5 % 5, k / 25) / 4f, 1f), toClip);
+                    Assert.False(p.W > 0f && MathF.Abs(p.X) < p.W && MathF.Abs(p.Y) < p.W, $"view {turn}: run {i} is left out");
+                }
+            }
+        }
+        Assert.InRange(drawn, all / 20, all / 2);
+    }
+
     [Fact]
     public void SortIntoShadowChunks_GroupsTrianglesByArea()
     {
