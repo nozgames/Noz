@@ -5,7 +5,7 @@
 //
 //  Anywhere: held against the .hlsl as text (ShaderTwin.cs): bindings, the bytes of the parameters, vertex inputs.
 //  On a Mac also compiled, as the engine's driver does it (MetalGraphicsDriver.Shaders.cs): the source as the import
-//  stores it, the same options, the same functions. Then a pipeline of each vertex function with the fragment's, which
+//  stores it, the same options, the same functions, with fast math (its default) and with safe (NOZ_METAL_SAFE_MATH). Then a pipeline of each vertex function with the fragment's, which
 //  the driver makes at the first draw: only there Metal finds that what one hands over isn't what the other takes.
 //  Not checked: that a twin does what its .hlsl does.
 //
@@ -42,29 +42,32 @@ foreach (var hlsl in shaders)
     var wrong = ShaderTwin.Check(hlsl);
     if (device != 0 && File.Exists(Msl.SourcePath(hlsl)))
     {
-        if (Compiled(hlsl, out var warnings) is { } said) wrong.Add(said);
+        // Both at once: each is a whole compile.
+        var (fast, safe) = (Task.Run(() => Compiled(hlsl, fast: true)), Task.Run(() => Compiled(hlsl, fast: false)));
+        Task.WaitAll(fast, safe);
+        if (fast.Result.Fault is { } said) wrong.Add(said);
+        if (safe.Result.Fault is { } other && other != fast.Result.Fault) wrong.Add($"with safe math: {other}");
+        var warnings = string.Join('\n', new[] { fast.Result.Warnings, safe.Result.Warnings }.Where(w => w.Length > 0).Distinct());
         if (warnings.Length > 0) Console.WriteLine($"{path}: warnings\n{warnings}\n");
     }
     if (wrong.Count == 0) continue;
     failed++;
     Console.WriteLine($"{path}: FAILED\n  {string.Join("\n  ", wrong)}\n");
 }
-var how = device != 0 ? $"held against the .hlsl and compiled by {Metal.Name(device)}" : "held against the .hlsl; compiled only on a Mac";
+var how = device != 0 ? $"held against the .hlsl and compiled by {Metal.Name(device)}, with fast and with safe math" : "held against the .hlsl; compiled only on a Mac";
 Console.WriteLine($"{(failed > 0 ? "Failed! " : "Passed! ")} - Failed: {failed}, Passed: {shaders.Length - failed}, Total: {shaders.Length} - .metal twins, {how}");
 return failed > 0 ? 1 : 0;
 
-string? Compiled(string hlsl, out string warnings)
+(string? Fault, string Warnings) Compiled(string hlsl, bool fast)
 {
-    warnings = "";
-    var library = Compile(Msl.Pack(hlsl), out var said);
+    var library = Compile(Msl.Pack(hlsl), fast, out var said);
     if (library == 0)
     {
         // Once more with lines that say which file each piece is from, so that the errors name it.
-        var placed = Compile(Encoding.UTF8.GetBytes(WithPlaces(Msl.SourcePath(hlsl), [])), out var saidWhere);
+        var placed = Compile(Encoding.UTF8.GetBytes(WithPlaces(Msl.SourcePath(hlsl), [])), fast, out var saidWhere);
         if (placed != 0) Metal.Release(placed);
-        return placed == 0 ? saidWhere : said;
+        return (placed == 0 ? saidWhere : said, "");
     }
-    warnings = said;
 
     // What the .hlsl writes is what the engine draws it into: colour, or the numbers of a selection or a mask.
     var target = Regex.IsMatch(Dxc.Preprocess(hlsl), @"\buint\s+fs_main\s*\(") ? Metal.PixelFormatR32Uint : Metal.PixelFormatRGBA16Float;
@@ -78,12 +81,12 @@ string? Compiled(string hlsl, out string warnings)
     }
     foreach (var made in new[] { vertex, instanced, fragment, library })
         if (made != 0) Metal.Release(made);
-    return wrong.Count > 0 ? string.Join("\n  ", wrong) : null;
+    return (wrong.Count > 0 ? string.Join("\n  ", wrong) : null, said);
 }
 
-unsafe nint Compile(byte[] source, out string said)
+unsafe nint Compile(byte[] source, bool fast, out string said)
 {
-    var options = Metal.NewCompileOptions(fast: true);      // the driver's default (FastMath)
+    var options = Metal.NewCompileOptions(fast);
     nint library;
     fixed (byte* text = (byte[])[.. source, 0]) library = Metal.NewLibrary(device, text, options, out said);
     Metal.Release(options);
