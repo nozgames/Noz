@@ -62,13 +62,15 @@ float4 fs_main(VertexOutput input) : SV_Target
         c += (tap(uv, 0, -2) + tap(uv, -2, 0) + tap(uv, 2, 0) + tap(uv, 0, 2)) * 0.0625;
         return float4(c, 1.0);
     }
-    if (blur.z > 1.5)       // every pixel of the picture: two reads, the tent is in source already
+    if (blur.z > 1.5)       // every pixel of the picture: the tent is in source already
     {
+        float3 light = tap(uv, 0, 0) * blur.w;
+        if (max(light.r, max(light.g, light.b)) <= 0.0)     // most of the picture: nothing to add
+            discard;
         // Keep the interior's colour. Fade the mask in over the lit side of the softened edge.
         float3 own = add_texture().SampleLevel(add_sampler(), uv, 0.0).rgb;
         float there = max(own.r, max(own.g, own.b));
         // A large light (a portal filling the view) rolls off instead of flooding the picture.
-        float3 light = tap(uv, 0, 0) * blur.w;
         light /= 1.0 + 0.9 * max(light.r, max(light.g, light.b));
         return float4(light * (1.0 - 0.8 * there), 1.0);
     }

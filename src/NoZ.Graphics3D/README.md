@@ -672,7 +672,10 @@ banners for lamps; this one draws the lights themselves into a small picture of 
 hides what is behind it, then the unlit particles that add or are painted brighter than 1
 (`VfxSystem3D.DrawGlow`: an alpha-blended flame glows with a `startColor` above 1, smoke never does).
 Four halvings and back, then one additive draw after the 3D scene and before the UI. That draw covers the whole
-picture, so it reads twice a pixel: what can be blurred at the small size is.
+picture, so it reads twice a pixel at most, and once where no light is, which it then leaves alone: what can be
+blurred at the small size is. It is what the glow costs: on an M6 at 2560 x 1440 0.12 of its 0.17 ms, and all the
+surfaces drawn into the small picture 0.05. Tried and slower: that draw in squares, those without light dropped by
+the vertex shader. It reads the blurred picture, so the scene's vertices wait until that is done.
 
 `Glow3D.Init(glow3d, glow_blur3d)`; each frame `Begin()` before the world's draws, `Render(view)` after
 them and `VfxSystem3D.Draw`, `Composite(order)` last in the scene pass. It holds still as the camera
