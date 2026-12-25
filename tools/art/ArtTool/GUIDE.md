@@ -207,6 +207,17 @@ their own (a corner that the smile has moved goes along and stays moved, a face 
 
     edit okapi_calm also=okapi_* do="corners both=on brow=0.05,1.82,0.1" do="colour plane:cheek tone=0.6"
 
+A mood whose eyes or mouth are other planes and not only moved ones (shut lids, teeth) keeps the corners' names and changes what lies between them, in one
+call: the old planes away, the new ones on the same corners, and new corners only where there are none.
+
+    edit okapi_glad do="delete plane:mouth*" do="corners new both=on tooth=0.02,1.665,0.128" do="planes both=on mouth_dark=lip,mouth,tooth:dark/0.1 mouth_teeth=lip,tooth,mouth_low:bone/0.9"
+
+**A whole head or a face?** Look at what the approved bodies do before the first corner: `look zebra_calm zebra`, and `look zebra without=face`. Is there a skull with
+ears and hair on the body, the head mesh is only the face laid on it: end its rim a little inside the skull and give every mood the same rim. Is the body
+open at the neck, the mesh is the whole head with its neck, down into the collar; a body made from another then loses its own: `new okapi from=zebra without=bone:Head,mane hold=face:okapi_calm`.
+Two skulls in one place shine through each other. Set the eyes, nose and neck where those of the approved heads are (`look okapi_calm zebra_calm` from the side): a drawing's
+depth is not the skeleton's.
+
 **Making faces.** `add` with the corners in order round the face, from `look ... numbers=true`: it faces as its neighbours do, whichever way round
 you wrote it, and `both=on` makes the other side's. Four corners not in one plane are cut by a diagonal, and the answer says which: near
 another layer choose it (`diagonal=2-4`) or the two cross. Where no neighbour has an open edge the answer says "facing as told": then the corners run
