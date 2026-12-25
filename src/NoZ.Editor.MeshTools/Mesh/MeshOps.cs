@@ -581,7 +581,8 @@ public static class MeshOps
         return $"merged {vertices.Count} vertices{(removedFaces > 0 ? $", {removedFaces} faces collapsed" : "")}";
     });
 
-    public static MeshOpResult MergeByDistance(MeshFile mesh, MeshSelection selection, float distance = WeldDistance) => Run(mesh, selection, m =>
+    // weights: what vertices that become one are weighted then; none: those that differ are refused.
+    public static MeshOpResult MergeByDistance(MeshFile mesh, MeshSelection selection, float distance = WeldDistance, Func<IReadOnlyList<int>, MeshWeight[]?>? weights = null) => Run(mesh, selection, m =>
     {
         // The faces the operators work on, with what MeshWeld needs of each.
         var smooth = new bool[mesh.FaceCount];
@@ -618,7 +619,7 @@ public static class MeshOps
         var plan = MeshWeld.Plan(new MeshWeldInput
         {
             Positions = mesh.Vertices, Faces = [.. faces.Select(m.FaceVertices)], Body = body, Fused = fused, Allowed = allowed, Distance = distance,
-            Weights = mesh.IsRigged || mesh.Weights.Count > 0 ? v => m.Weights(v) is { } w ? [.. w.Select(x => (x.Bone, x.Weight))] : [] : null,
+            Weights = weights == null && (mesh.IsRigged || mesh.Weights.Count > 0) ? v => m.Weights(v) is { } w ? [.. w.Select(x => (x.Bone, x.Weight))] : [] : null,
         });
         var left = plan.Refused.Count == 0 ? "" : $"; {plan.Refused.Count} places left: " +
             string.Join(", ", plan.Refused.GroupBy(r => r.Reason).OrderBy(g => g.Key).Select(g => $"{g.Count()} {MeshWeld.Describe(g.Key)}"));
@@ -630,6 +631,13 @@ public static class MeshOps
             {
                 into[v] = plan.Into[v];
                 m.SetWeights(v, m.Weights(plan.Into[v]));       // the kept one's, not an average
+            }
+        if (weights != null)
+            foreach (var joined in into.GroupBy(i => i.Value).Select(g => (int[])[g.Key, .. g.Select(i => i.Key)]).ToArray())
+            {
+                // All of them: a commit gives the kept one the average.
+                var its = weights(joined);
+                foreach (var v in joined) m.SetWeights(v, its);
             }
         var loose = plan.Vanished.SelectMany(f => m.FaceVertices(faces[f])).ToHashSet();
         var removedFaces = WeldVertices(m, into);
@@ -662,7 +670,7 @@ public static class MeshOps
     // pinched in two becomes the two faces, one left under 3 corners goes), the merged vertices
     // removed into their targets (what named them names the target), then faces on the same
     // corners as another one go (the later). The faces removed.
-    private static int WeldVertices(MeshEdit m, IReadOnlyDictionary<int, int> into)
+    public static int WeldVertices(MeshEdit m, IReadOnlyDictionary<int, int> into)
     {
         var faces = new SortedSet<int>();
         foreach (var v in into.Keys)

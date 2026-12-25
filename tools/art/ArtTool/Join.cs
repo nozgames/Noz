@@ -1,0 +1,433 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  Two pieces of a mesh made one:
+//
+//      join <faces of a piece> to <faces>      the piece's open edge onto edges of the other, open or not: which vertex of the
+//           [within=m] [moves=first|to|both]   ring goes to which of the other's is found for the whole ring at once (Fit), where
+//           [weights=mean|first|to]            the other has none its edge is cut, where the ring has fewer its faces take
+//           [seam=sharp|soft] [both=on]        the other's. The faces under it go. What is too far away stays open.
+//      weld <what> [within=m] [weights=...]    vertices that are at one place already
+//
+
+using System.Numerics;
+using NoZ.Editor.Graphics3D;
+
+namespace NoZ.Art;
+
+public sealed partial class Steps
+{
+    private const int Tried = 5;                        // places of the other side looked at for each vertex of a ring
+
+    // Where a ring's vertex may go: a vertex of the other side (B -1), or a place on its edge A B. Off: it stays.
+    private readonly record struct Landing(int A, int B, float T, Vector3 At, float Cost)
+    {
+        public bool Stays => A < 0;
+        public bool Is(Landing other) => A == other.A && B == other.B && T == other.T;
+    }
+
+    private void Join(Words words)
+    {
+        var split = words.What.FindIndex(w => w.Equals("to", StringComparison.OrdinalIgnoreCase));
+        var there = split >= 0 ? string.Join(' ', words.What.Skip(split + 1)) : (words["to"] ?? "").Replace('+', ' ');
+        if (split >= 0) words.What.RemoveRange(split, words.What.Count - split);
+        if (words.What.Count == 0 || there.Length == 0) throw new ArtException($"`{words.Text}`: join <faces of the piece that comes> to <faces of what it is joined to>, as `join bone:LeftEar to bone:Head skin*`");
+        var moves = OneOf(words, "moves", "first", "to", "both");
+        var weights = OneOf(words, "weights", "mean", "first", "to");
+        var sharp = OneOf(words, "seam", "sharp", "soft") == "sharp";
+        var chosen = Meant(words, words.What);
+        var took = (_took, _points);
+        var to = Meant(words, there.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        (_took, _points) = took;
+
+        var pieces = Pieces();
+        var its = Numbers(chosen).Select(f => pieces[f]).ToHashSet();
+        // A piece is all that hangs together; of one piece only what is named.
+        bool Comes(int f, HashSet<int> of) => of.Contains(pieces[f]);
+        var whole = Enumerable.Range(0, to.Length).Any(f => to[f] && !Comes(f, its));
+        var onto = whole ? [.. to.Select((t, f) => t && !Comes(f, its))] : to.Select((t, f) => t && !chosen[f]).ToArray();
+        if (!onto.Contains(true)) throw new ArtException($"`{words.Text}`: `{there}` names nothing beside the piece itself");
+        var all = Rim.Of(Mesh);
+        var rims = all.Where(r => r.Faces.Count(f => whole ? Comes(f, its) : chosen[f]) * 2 > r.Faces.Length).ToArray();
+        if (rims.Length == 0) throw new ArtException($"`{words.Text}`: these faces have no open edge to join; `extrude` or `delete` makes one");
+
+        var edit = Begin();
+        var (left, said) = (new HashSet<int>(), new List<string>());
+        var first = Nearest(rims, onto);
+        One(first, onto);
+        if (words.On("both"))
+        {
+            var middle = MeshMiddle.Of(Mesh.Vertices);
+            var mirrored = first.Vertices.Select(v => Mesh.Vertices[v] with { X = 2f * middle - Mesh.Vertices[v].X }).ToArray();
+            float Off(Rim rim) => mirrored.Average(p => rim.Vertices.Min(v => Vector3.Distance(Mesh.Vertices[v], p)));
+            var twin = all.Where(r => r != first && r.Vertices.Intersect(first.Vertices).Count() == 0).OrderBy(Off).FirstOrDefault();
+            if (twin == null || Off(twin) > SizeOf(first) * 0.2f) throw new ArtException($"`{words.Text}`: no open edge on the other side is like this one, so not both");
+            var beside = twin.Faces.Select(f => pieces[f]).ToHashSet();
+            var other = Alike(onto);
+            One(twin, [.. other.Select((t, f) => t && !(whole ? Comes(f, beside) : twin.Faces.Contains(f)))]);
+        }
+        Commit(edit, left, string.Join("; the other side: ", said));
+
+        Rim Nearest(Rim[] of, bool[] target)
+        {
+            var points = Used(target).Select((u, v) => (u, v)).Where(x => x.u).Select(x => Mesh.Vertices[x.v]).ToArray();
+            return of.MinBy(r => r.Vertices.Select(v => points.Min(p => Vector3.DistanceSquared(p, Mesh.Vertices[v]))).Order().Take(Math.Max(r.Vertices.Length / 2, 2)).Sum())!;
+        }
+
+        void One(Rim rim, bool[] target)
+        {
+            var within = words.Number("within") ?? SizeOf(rim) * 0.22f;
+            // Tried first: a ring over the middle of the other side has to close there, else only that one's open edges are
+            // meant, or one of its vertices was a little too far.
+            (float Within, bool Open)[] ways = words["within"] != null ? [(within, false), (within, true)] : [(within, false), (within * 1.5f, false), (within, true)];
+            var found = ways.FirstOrDefault(w => Fit(edit, rim, target, w.Within, w.Open) is var tried && tried.Count(l => !l.Stays) > 1 && Closes(Begin(), rim, target, tried));
+            if (found == default && Fit(edit, rim, target, within, false).Count(l => !l.Stays) > 1)
+                throw new ArtException($"`{words.Text}`: its open edge would lie across the other side's faces without closing there; `look` at both with numbers=true, then name less of the other side, or cut an edge there first");
+            var fit = Fit(edit, rim, target, found == default ? within : found.Within, found.Open);
+            var landed = fit.Where(l => !l.Stays).ToArray();
+            if (landed.Length < 2)
+            {
+                var near = rim.Vertices.Min(v => Enumerable.Range(0, target.Length).Where(f => target[f] && edit.IsFaceLive(f)).SelectMany(edit.FaceVertices).Min(o => Vector3.Distance(edit.Position(o), edit.Position(v))));
+                throw new ArtException(FormattableString.Invariant($"`{words.Text}`: the open edge ({Where.Of(Mesh, rim.Vertices)}) does not come within {within * 1000f:0} mm of an edge of `{there}`; the nearest vertex is {near * 1000f:0} mm away. Move it there, or say within="));
+            }
+            said.Add(Sew(edit, rim, target, fit, moves, weights, sharp, left, out _));
+        }
+
+        bool Closes(MeshEdit trial, Rim rim, bool[] target, Landing[] fit)
+        {
+            try { Sew(trial, rim, target, fit, moves, weights, sharp, [], out var enclosed); return enclosed; }
+            catch (ArtException) { return false; }
+        }
+    }
+
+    private bool[] Meant(Words words, IEnumerable<string> what)
+    {
+        var its = new Words { Text = words.Text, Verb = words.Verb };
+        its.What.AddRange(what);
+        return Faces(its);
+    }
+
+    private static string OneOf(Words words, string option, params string[] allowed) =>
+        words[option] is not { } given ? allowed[0] : allowed.FirstOrDefault(a => a.Equals(given, StringComparison.OrdinalIgnoreCase)) ?? throw new ArtException($"`{words.Text}`: {option} is {string.Join(", ", allowed[..^1])} or {allowed[^1]}");
+
+    private float SizeOf(Rim rim) => rim.Vertices.Aggregate(Box.Empty, (box, v) => box.With(Mesh.Vertices[v])).Size.Length();
+
+    // Which piece each face is of: all that hangs together by a vertex.
+    private int[] Pieces()
+    {
+        var root = Enumerable.Range(0, Mesh.Vertices.Count).ToArray();
+        int Root(int v) { while (root[v] != v) v = root[v] = root[root[v]]; return v; }
+        var faces = Mesh.Faces.ToArray();
+        foreach (var face in faces.Where(f => MeshFile.IsFaceUsable(f, root.Length))) foreach (var v in face.Vertices) root[Root(v)] = Root(face.Vertices[0]);
+        return [.. faces.Select(f => MeshFile.IsFaceUsable(f, root.Length) ? Root(f.Vertices[0]) : -1)];
+    }
+
+    // ---- which goes where ----
+
+    // For each of the ring's vertices its place on the other side: near, and so that an edge of the ring lies along the edges
+    // between its two ends' places. The best for the whole ring, not one by one: else two cross, or go back on themselves.
+    private static Landing[] Fit(MeshEdit edit, Rim rim, bool[] target, float within, bool openOnly)
+    {
+        var ring = rim.Vertices.Select(edit.Position).ToArray();
+        var own = rim.Vertices.ToHashSet();
+        var near = new Dictionary<int, List<int>>();
+        var faces = Enumerable.Range(0, target.Length).Where(f => target[f] && edit.IsFaceLive(f)).ToArray();
+        foreach (var f in faces)
+            for (var (v, k) = (edit.FaceVertices(f), 0); k < v.Length; k++)
+            {
+                var (a, b) = (v[k], v[(k + 1) % v.Length]);
+                if (own.Contains(a) || own.Contains(b) || openOnly && edit.EdgeFaceCount(a, b) != 1) continue;
+                foreach (var (from, to) in new[] { (a, b), (b, a) })
+                {
+                    if (!near.TryGetValue(from, out var list)) near[from] = list = [];
+                    if (!list.Contains(to)) list.Add(to);
+                }
+            }
+        var stays = new Landing(-1, -1, 0f, default, within * 1.5f);
+        var may = ring.Select(p =>
+        {
+            var vertices = near.Keys.Select(v => new Landing(v, -1, 0f, edit.Position(v), Vector3.Distance(edit.Position(v), p))).Where(l => l.Cost <= within).OrderBy(l => l.Cost).Take(Tried);
+            var places = near.SelectMany(n => n.Value.Where(o => o > n.Key).Select(o => (A: n.Key, B: o))).Select(e =>
+            {
+                var (a, b) = (edit.Position(e.A), edit.Position(e.B));
+                var t = MathF.Round(Vector3.Dot(p - a, b - a) / MathF.Max(Vector3.DistanceSquared(a, b), 1e-12f), 3);
+                var at = Vector3.Lerp(a, b, t);
+                // Beside a vertex a cut would leave a sliver. A cut is worth more than a little way.
+                var long_ = Vector3.Distance(a, b);
+                return t * long_ > MathF.Max(0.002f, long_ * 0.12f) && (1f - t) * long_ > MathF.Max(0.002f, long_ * 0.12f) ? new Landing(e.A, e.B, t, Rounded(at), Vector3.Distance(at, p) + within * 0.3f) : stays with { Cost = float.MaxValue };
+            }).Where(l => l.Cost <= within).OrderBy(l => l.Cost).Take(Tried - 2);
+            return (Landing[])[.. vertices, .. places, stays];
+        }).ToArray();
+
+        var edges = rim.Closed ? ring.Length : ring.Length - 1;
+        var ways = new float[edges][,];
+        for (var i = 0; i < edges; i++)
+        {
+            var (from, to, a, b) = (may[i], may[(i + 1) % ring.Length], ring[i], ring[(i + 1) % ring.Length]);
+            ways[i] = new float[from.Length, to.Length];
+            for (var x = 0; x < from.Length; x++)
+            {
+                if (from[x].Stays)
+                {
+                    // Where it begins to be joined and where it ends: seldom, not at every second vertex.
+                    for (var y = 0; y < to.Length; y++) ways[i][x, y] = to[y].Stays ? 0f : within;
+                    continue;
+                }
+                var lengths = Ways(edit, near, from[x], to, a, b, within);
+                for (var y = 0; y < to.Length; y++)
+                    ways[i][x, y] = to[y].Stays ? 0f : from[x].Is(to[y]) ? Vector3.Distance(a, b) : lengths[y] is { } way ? way.Cost : Across(edit, faces, from[x], to[y]) >= 0 ? within * 0.3f : within * 2f;
+            }
+        }
+
+        var (best, cost) = (new int[ring.Length], float.MaxValue);
+        for (var start = 0; start < (rim.Closed ? may[0].Length : 1); start++)
+        {
+            var sums = may[0].Select((l, x) => rim.Closed && x != start ? float.MaxValue : l.Cost).ToArray();
+            var back = new int[ring.Length][];
+            for (var i = 1; i < ring.Length; i++)
+            {
+                (var next, back[i]) = (new float[may[i].Length], new int[may[i].Length]);
+                for (var y = 0; y < next.Length; y++)
+                {
+                    next[y] = float.MaxValue;
+                    for (var x = 0; x < sums.Length; x++)
+                        if (sums[x] < float.MaxValue && sums[x] + ways[i - 1][x, y] + may[i][y].Cost is var sum && sum < next[y]) (next[y], back[i][y]) = (sum, x);
+                }
+                sums = next;
+            }
+            for (var x = 0; rim.Closed && x < sums.Length; x++) if (sums[x] < float.MaxValue) sums[x] += ways[^1][x, start];
+            var last = Array.IndexOf(sums, sums.Min());
+            if (sums[last] >= cost) continue;
+            cost = sums[last];
+            for (var i = ring.Length - 1; i >= 0; last = i > 0 ? back[i][last] : 0, i--) best[i] = last;
+        }
+        return [.. best.Select((x, i) => may[i][x])];
+    }
+
+    // The shortest way along the other side's edges to each place, and what it costs: how much further than straight, and how far
+    // from the ring's edge a b its vertices are. Null: none that is worth it.
+    private static (float Cost, int[] Over)?[] Ways(MeshEdit edit, Dictionary<int, List<int>> near, Landing from, Landing[] to, Vector3 a, Vector3 b, float within)
+    {
+        var most = Vector3.Distance(a, b) * 2f + within * 4f;
+        var (far, before, open) = (new Dictionary<int, float>(), new Dictionary<int, int>(), new PriorityQueue<int, float>());
+        float Step(Vector3 p, int v) => Vector3.Distance(p, edit.Position(v)) + Vector3.Distance(Choice.OnLine(edit.Position(v), a, b), edit.Position(v));
+        void Reach(int v, float cost, int by)
+        {
+            if (cost > most || far.TryGetValue(v, out var known) && known <= cost) return;
+            (far[v], before[v]) = (cost, by);
+            open.Enqueue(v, cost);
+        }
+        if (from.B < 0) Reach(from.A, 0f, -1);
+        else foreach (var end in new[] { from.A, from.B }) Reach(end, Step(from.At, end), -1);
+        while (open.TryDequeue(out var v, out var cost))
+        {
+            if (cost > far[v]) continue;
+            foreach (var next in near[v]) Reach(next, cost + Step(edit.Position(v), next), v);
+        }
+        return [.. to.Select(place =>
+        {
+            if (place.Stays || place.Is(from)) return null;
+            var straight = Vector3.Distance(from.At, place.At);
+            if (from.B >= 0 && place.B >= 0 && from.A == place.A && from.B == place.B) return (0f, Array.Empty<int>());
+            // The end's own distance from the ring is in its landing's cost.
+            var ends = place.B < 0 ? [(V: place.A, Cost: far.GetValueOrDefault(place.A, float.MaxValue) - Vector3.Distance(Choice.OnLine(place.At, a, b), place.At))]
+                : new[] { place.A, place.B }.Select(e => (V: e, Cost: far.TryGetValue(e, out var c) ? c + Vector3.Distance(edit.Position(e), place.At) : float.MaxValue)).ToArray();
+            var end = ends.MinBy(e => e.Cost);
+            if (end.Cost > most) return ((float, int[])?)null;
+            var over = new List<int>();
+            for (var v = end.V; v >= 0; v = before[v]) over.Insert(0, v);
+            if (from.B < 0) over.RemoveAt(0);
+            if (place.B < 0 && over.Count > 0) over.RemoveAt(over.Count - 1);
+            return (MathF.Max(end.Cost - straight, 0f), [.. over]);
+        })];
+    }
+
+    // A face with both places on its rim, that can be cut from one to the other.
+    private static int Across(MeshEdit edit, int[] faces, Landing from, Landing to)
+    {
+        static bool On(int[] corners, Landing l) => corners.Contains(l.A) && (l.B < 0 || corners.Contains(l.B));
+        foreach (var f in faces) if (edit.IsFaceLive(f) && edit.FaceVertices(f) is var corners && On(corners, from) && On(corners, to)) return f;
+        return -1;
+    }
+
+    // ---- made one ----
+
+    // Vertices put on an edge of all its faces, from a to b.
+    private static void Insert(MeshEdit edit, int a, int b, IReadOnlyList<int> between)
+    {
+        var (sides, sharp) = (new List<int>(), edit.IsSharp(a, b));
+        edit.EdgeFaces(a, b, sides);
+        foreach (var f in sides.ToArray())
+        {
+            var (old, corners, tones) = (edit.FaceVertices(f), new List<int>(), new List<float>());
+            for (var i = 0; i < old.Length; i++)
+            {
+                var (from, to) = (old[i], old[(i + 1) % old.Length]);
+                corners.Add(from);
+                tones.Add(edit.CornerTone(f, i));
+                if (!(from == a && to == b || from == b && to == a)) continue;
+                foreach (var v in from == a ? between : between.Reverse())
+                {
+                    var t = Vector3.Distance(edit.Position(from), edit.Position(v)) / MathF.Max(Vector3.Distance(edit.Position(from), edit.Position(v)) + Vector3.Distance(edit.Position(v), edit.Position(to)), 1e-9f);
+                    corners.Add(v);
+                    tones.Add(MeshFile.RoundTone(edit.CornerTone(f, i) + (edit.CornerTone(f, (i + 1) % old.Length) - edit.CornerTone(f, i)) * t));
+                }
+            }
+            edit.SetFace(f, [.. corners], [.. tones]);
+        }
+        if (!sharp) return;
+        int[] line = [a, .. between, b];
+        for (var i = 0; i + 1 < line.Length; i++) edit.SetSharp(line[i], line[i + 1], true);
+    }
+
+    // left: takes the faces along the seam.
+    private string Sew(MeshEdit edit, Rim rim, bool[] target, Landing[] fit, string moves, string weights, bool sharp, HashSet<int> left, out bool enclosed)
+    {
+        var count = rim.Vertices.Length;
+        // The other side's edges are cut where the ring needs a vertex.
+        var on = new int[count];
+        foreach (var edge in fit.Where(l => l.B >= 0).Distinct().GroupBy(l => (l.A, l.B)))
+        {
+            var made = edge.OrderBy(l => l.T).Select(l => (l.T, V: edit.AddVertexBetween(l.A, l.B, l.T, l.At))).ToArray();
+            Insert(edit, edge.Key.A, edge.Key.B, [.. made.Select(m => m.V)]);
+            for (var i = 0; i < count; i++) if (fit[i].A == edge.Key.A && fit[i].B == edge.Key.B) on[i] = made.First(m => m.T == fit[i].T).V;
+        }
+        for (var i = 0; i < count; i++) if (fit[i].B < 0) on[i] = fit[i].A;
+        var cut = fit.Where(l => l.B >= 0).Distinct().Count();
+
+        // Along the seam: the ring's face runs from a to b there.
+        var targets = Enumerable.Range(0, edit.FaceCount).Where(f => f < target.Length && target[f]).ToHashSet();
+        var near = new Dictionary<int, List<int>>();
+        foreach (var f in targets.Where(edit.IsFaceLive))
+            for (var (v, k) = (edit.FaceVertices(f), 0); k < v.Length; k++)
+                foreach (var (from, to) in new[] { (v[k], v[(k + 1) % v.Length]), (v[(k + 1) % v.Length], v[k]) })
+                {
+                    if (!near.TryGetValue(from, out var list)) near[from] = list = [];
+                    if (!list.Contains(to)) list.Add(to);
+                }
+        var (seam, open, taken) = (new List<(int A, int B)>(), new List<int>(), 0);
+        var blended = new Dictionary<int, (Vector3 At, MeshWeight[]? Weights)>();     // what the ring has where the other's vertex is
+        void Blend(int v, Vector3 at, MeshWeight[]? its) => blended.TryAdd(v, (at, its));
+        for (var i = 0; i < (rim.Closed ? count : count - 1); i++)
+        {
+            var next = (i + 1) % count;
+            var (a, b) = (on[i], on[next]);
+            if (a < 0 || b < 0) { open.Add(i); continue; }
+            if (a == b) continue;
+            var (pa, pb) = (edit.Position(rim.Vertices[i]), edit.Position(rim.Vertices[next]));
+            var way = Ways(edit, near, new Landing(a, -1, 0f, edit.Position(a), 0f), [new Landing(b, -1, 0f, edit.Position(b), 0f)], pa, pb, Vector3.Distance(pa, pb))[0]?.Over;
+            if (way == null || way.Length > 0)
+            {
+                // Straight over a face, when the way round it is further from the ring than that.
+                var face = Across(edit, [.. targets.Where(f => edit.IsFaceLive(f)).Order()], new Landing(a, -1, 0f, default, 0f), new Landing(b, -1, 0f, default, 0f));
+                var round = way == null ? float.MaxValue : way.Max(v => Vector3.Distance(Choice.OnLine(edit.Position(v), pa, pb), edit.Position(v)));
+                if (face >= 0 && round > Vector3.Distance(pa, pb) * 0.35f) { targets.Add(Halve(edit, face, a, b)); way = []; }
+            }
+            if (way == null) { open.Add(i); continue; }
+            foreach (var v in way)
+            {
+                var t = Vector3.Distance(pa, edit.Position(v)) / MathF.Max(Vector3.Distance(pa, edit.Position(v)) + Vector3.Distance(edit.Position(v), pb), 1e-9f);
+                Blend(v, Vector3.Lerp(pa, pb, t), MeshFile.LerpWeights(edit.Weights(rim.Vertices[i]), edit.Weights(rim.Vertices[next]), t));
+            }
+            if (way.Length > 0) Insert(edit, rim.Vertices[i], rim.Vertices[next], way);
+            taken += way.Length;
+            int[] line = [a, .. way, b];
+            for (var k = 0; k + 1 < line.Length; k++) seam.Add((line[k], line[k + 1]));
+        }
+        if (seam.Count == 0) throw new ArtException("join: the places found for the ring's vertices are not along one edge of the other side: cut an edge there first");
+        if (seam.Select(s => MeshTopology.Key(s.A, s.B)).Distinct().Count() < seam.Count) throw new ArtException("join: the ring would lie folded on the other side's edges: say within= smaller, or name less of the other side");
+
+        var moved = Enumerable.Range(0, count).Where(i => on[i] >= 0).Select(i => (I: i, Far: Vector3.Distance(edit.Position(rim.Vertices[i]), edit.Position(on[i])))).ToArray();
+        for (var i = 0; i < count; i++) if (on[i] >= 0) Blend(on[i], edit.Position(rim.Vertices[i]), edit.Weights(rim.Vertices[i]));
+
+        // Under the piece: what lies on the seam's side where the piece's own faces are now, as far as the seam and open edges go.
+        var line_ = seam.Select(s => MeshTopology.Key(s.A, s.B)).ToHashSet();
+        var (covered, outside, sides) = (new HashSet<int>(), new HashSet<int>(), new List<int>());
+        foreach (var (a, b) in seam)
+        {
+            edit.EdgeFaces(a, b, sides);
+            foreach (var f in sides.Where(targets.Contains)) (edit.HasDirectedEdge(f, a, b) ? covered : outside).Add(f);
+        }
+        var queue = new Queue<int>(covered);
+        while (queue.TryDequeue(out var f))
+            for (var (v, k) = (edit.FaceVertices(f), 0); k < v.Length; k++)
+            {
+                if (line_.Contains(MeshTopology.Key(v[k], v[(k + 1) % v.Length]))) continue;
+                edit.EdgeFaces(v[k], v[(k + 1) % v.Length], sides);
+                foreach (var other in sides) if (covered.Add(other)) queue.Enqueue(other);
+            }
+        enclosed = !covered.Overlaps(outside);
+
+        var into = new Dictionary<int, int>();
+        for (var i = 0; i < count; i++) if (on[i] >= 0) into[rim.Vertices[i]] = on[i];
+        var stay = Enumerable.Range(0, count).Where(i => on[i] < 0).Select(i => edit.Position(rim.Vertices[i])).ToArray();
+        if (enclosed) foreach (var f in covered) edit.RemoveFace(f);
+        MeshOps.WeldVertices(edit, into);
+        foreach (var (v, (at, its)) in blended)
+        {
+            if (moves != "first") edit.SetPosition(v, moves == "to" ? at : (at + edit.Position(v)) / 2f);
+            if (weights != "to" && (its != null || edit.Weights(v) != null)) edit.SetWeights(v, weights == "first" ? its : MeshFile.MergeWeights([edit.Weights(v), its]));
+        }
+        // A commit gives a vertex the average of those that became it.
+        foreach (var (v, kept) in into) edit.SetWeights(v, edit.Weights(kept));
+        foreach (var (a, b) in seam)
+        {
+            if (edit.EdgeFaceCount(a, b) > 0) edit.SetSharp(a, b, sharp);
+            edit.EdgeFaces(a, b, sides);
+            left.UnionWith(sides);
+        }
+
+        var most = moved.Max(m => m.Far);
+        var text = FormattableString.Invariant($"{Where.Of(Mesh, rim.Vertices)} joined to {Where.Of(Mesh, [.. on.Where(v => v >= 0 && v < Mesh.Vertices.Count)])}: {moved.Length} of its {count} vertices {(moves == "first" ? "went there, at most" : moves == "to" ? "stayed and the other side came, at most" : "and the other side met half way, apart at most")} {most * 1000f:0.#} mm");
+        if (cut > 0) text += $", {cut} made on the other side's edges";
+        if (taken > 0) text += $", {taken} of the other side taken into its faces";
+        if (enclosed && covered.Count > 0) text += $", {Of(covered.Count, "faces")} under it gone";
+        text += $"; {Of(seam.Count, "edges")} {(sharp ? "sharp" : "soft")}, weights {(weights == "mean" ? "between the two" : weights == "first" ? "its own" : "the other's")}";
+        if (open.Count > 0) text += $"; still open: {Of(open.Count, "edges")}{(stay.Length > 0 ? " at " + string.Join("  ", stay.Take(8).Select(p => FormattableString.Invariant($"{p.X:0.####},{p.Y:0.####},{p.Z:0.####}"))) : "")}";
+        return text;
+    }
+
+    // A face cut from one of its corners to another; answers with the new one.
+    private static int Halve(MeshEdit edit, int f, int a, int b)
+    {
+        var (corners, tones) = (edit.FaceVertices(f), edit.CornerTones(f));
+        var (i, j) = (Array.IndexOf(corners, a), Array.IndexOf(corners, b));
+        if (i > j) (i, j) = (j, i);
+        edit.SetFace(f, corners[i..(j + 1)], tones[i..(j + 1)]);
+        return edit.AddFace(f, [.. corners[j..], .. corners[..(i + 1)]], [.. tones[j..], .. tones[..(i + 1)]]);
+    }
+
+    // ---- at one place already ----
+
+    private void Weld(Words words)
+    {
+        Faces(words, out var vertices);
+        var within = words.Number("within") ?? 0.0005f;
+        var selection = new MeshSelection(MeshTopology.Build(Mesh));
+        selection.SetModes(MeshSelectModes.Vertex);
+        selection.Apply(MeshElementKind.Vertex, vertices, MeshSelectOp.Set);
+        var before = Mesh.Vertices.Count;
+        Func<IReadOnlyList<int>, MeshWeight[]?>? blend = null;
+        if (words["weights"] is { Length: > 0 } how)
+        {
+            // Of a layer named: its own where it has a vertex there.
+            var its = how is "mean" or "first" ? [] : Used(Only(words, how));
+            blend = how is "first" ? at => Mesh.WeightsOf(at.Min())
+                : at => MeshFile.MergeWeights(at.Where(v => its.Length > 0 && its[v]).DefaultIfEmpty(-1).ToArray() is [>= 0, ..] named ? named.Select(Mesh.WeightsOf) : at.Select(Mesh.WeightsOf));
+        }
+        var result = MeshOps.MergeByDistance(Mesh, selection, within, blend);
+        var differ = blend == null && result.Message.Contains(MeshWeld.Describe(MeshWeldReason.Weights), StringComparison.Ordinal) ? "; weights=mean joins those too, or weights=first (the lower number's), or weights=<a part or gradient> (that one's)" : "";
+        if (!result.Changed) throw new ArtException($"`{words.Text}`: {result.Message}{differ}");
+        Mesh = result.Mesh!;
+        _renumbered = true;
+        _last = [];
+        Said.Add($"{before - Mesh.Vertices.Count} vertices welded into others{(result.Message.IndexOf("places left", StringComparison.Ordinal) is > 0 and var at_ ? "; " + result.Message[(result.Message.LastIndexOf(';', at_) + 2)..] : "")}{differ}");
+    }
+
+    // Faces by an option's words, + between them.
+    private bool[] Only(Words words, string text)
+    {
+        try { return new Choice(Named(), text.StartsWith("patch:", StringComparison.OrdinalIgnoreCase) ? text : text.Replace('+', ' ')).Faces; }
+        catch (ArtException e) { throw new ArtException($"`{words.Text}`: {e.Message}"); }
+    }
+}

@@ -116,7 +116,16 @@ An edit takes also what is hidden inside: read what each step says it took, and 
     edit zebra do="move points near:0.2,1.5,0,0.05 by=0.01,0,0 soft=0.08 both=on"
     edit zebra do="cut all across=x at=0" do="mirror x>0 replace=on"          the right side from the left
     edit zebra do="weights points near:0.2,1.4,0,0.06 smooth=3"               toward their neighbours; or mirror=on, from=lion
+    edit zebra do="weights lining like=coat"                                  as the coat is weighted there; to=Head, to=Head:0.7,LeftEar:0.3
+    edit zebra do="join bone:LeftEar to bone:Head skin* both=on"              a piece that only sticks in or on another, made one with it
     edit zebra do="fill near:0.1,0.4,0.2,0.05"                                closes the hole these faces border
+
+**Joining.** Something "looks stuck on": it is a piece of its own with an open edge, a ring. `join <piece> to <the other's faces>` puts the ring
+on the other's edges, takes away what is under it, and says who moved, how far, and what is still open. The first one named comes, the other stays
+as it is (`moves=to` the other way, `moves=both` half way); the seam is a sharp edge (`seam=soft`), its weights lie between the two (`weights=first`,
+`weights=to`). Name of the other only what is meant, `bone:Head skin*` and not the hat beside it. What is further than `within` stays open: close it
+with `add` or `fill` if it is seen. After it look at the place in a clip, and `weights points near:... smooth=2` where it creases. Vertices that lie at one
+place already: `weld`.
 
 **Planes.** A form of few faces reads as planes, one tone each; with `island_normals` each is lit as one. Say which faces are one plane, never which
 edges are sharp: `plane` names them, makes the border sharp, clears what is marked inside and gives them one colour. `look zebra planes=true`

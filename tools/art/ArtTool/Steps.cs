@@ -7,13 +7,14 @@
 //      scale <what> by=n | by=x,y,z [about=x,y,z]                      extrude <faces> by=n | by=x,y,z
 //      colour <faces> [gradient=name] [tone=0.4 | tone=+0.1]           delete, flip <faces>
 //      shade <faces> smooth=on|off|angle      sharp <faces> (their rim)      soften <faces> (every mark)
-//      cut <faces> across=x|y|z at=n          fill <faces> (the holes they border)     weld <what> [within=m]
+//      cut <faces> across=x|y|z at=n          fill <faces> (the holes they border)     join, weld: Join.cs
 //      mirror <faces> [across=x] [replace=on]                          part <faces> to=name
 //      add <corner> <corner> <corner> ... [gradient=] [tone=] [part=]  a corner: x,y,z or v12
 //      plane <faces> to=name|none [gradient=] [tone=0.4|+0.1|mean]     its border sharp, inside it nothing, one colour
 //      plane <faces>              the borders of the planes these are in closed again
 //      set island_normals=1 | smooth_angle=30 | shading=own
-//      weights <what> smooth=n (toward their neighbours) | mirror=on (their twins') | from=mesh  [share=0..1]
+//      weights <what> smooth=n (toward their neighbours) | mirror=on (their twins') | from=mesh | like=<faces of this one>
+//              | to=Bone or to=Bone:0.7,Other:0.3  [share=0..1]
 //
 //  <what> names faces as `close` does (Choice). With the word `points` its places (near:, box:, x>0.1)
 //  and vertices:3,7-9 pick vertices, each by its own place, not faces. `last` is what the step before left.
@@ -28,11 +29,20 @@ namespace NoZ.Art;
 
 // bones: the skeleton it stands on where that is not its own (a variant's parent's). read: another mesh by its
 // name, for its weights.
-public sealed class Steps(MeshFile mesh, MeshPalette? palette, List<MeshBone>? bones = null, Func<string, Rigged>? read = null)
+public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<MeshBone>? bones = null, Func<string, Rigged>? read = null)
 {
     public MeshFile Mesh = mesh;
     public readonly List<string> Said = [];
     private List<MeshBone> Bones => bones ?? Mesh.Bones;
+    // As words name its faces: `bone:` on a variant too, whose bones are its parent's.
+    private MeshFile Named()
+    {
+        if (Mesh.Bones.Count > 0 || Bones.Count == 0) return Mesh;
+        var mesh = Mesh.Copy();
+        mesh.Bones = Bones;
+        return mesh;
+    }
+
     private int[] _last = [];
     public IReadOnlyList<int> Last => _last;            // what `last` would name now
     private bool _renumbered;
@@ -67,12 +77,13 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette, List<MeshBone>? b
         ["soften"] = (["both"], (s, w) => s.Soften(w)),
         ["cut"] = (["across", "at", "both"], (s, w) => s.Cut(w)),
         ["fill"] = (["both"], (s, w) => s.Fill(w)),
-        ["weld"] = (["within"], (s, w) => s.Weld(w)),
+        ["weld"] = (["within", "weights"], (s, w) => s.Weld(w)),
+        ["join"] = (["to", "within", "moves", "weights", "seam", "both"], (s, w) => s.Join(w)),
         ["mirror"] = (["across", "replace"], (s, w) => s.Mirror(w)),
         ["part"] = (["to", "both"], (s, w) => s.Part(w)),
         ["plane"] = (["to", "gradient", "tone", "both"], (s, w) => s.Plane(w)),
         ["add"] = (["gradient", "tone", "part"], (s, w) => s.Add(w)),
-        ["weights"] = (["smooth", "mirror", "from", "share", "both"], (s, w) => s.Weigh(w)),
+        ["weights"] = (["smooth", "mirror", "from", "to", "like", "share", "both"], (s, w) => s.Weigh(w)),
         ["set"] = (["island_normals", "smooth_angle", "shading"], (s, w) => s.Set(w)),
     };
 
@@ -116,7 +127,7 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette, List<MeshBone>? b
         {
             var places = points ? terms.Where(Choice.IsPlace).ToArray() : [];
             var rest = terms.Except(places).ToArray();
-            var faces = new Choice(Mesh, rest.Length > 0 ? string.Join(' ', rest) : "all").Faces;
+            var faces = new Choice(Named(), rest.Length > 0 ? string.Join(' ', rest) : "all").Faces;
             var used = Used(faces);
             foreach (var term in places)
             {
@@ -697,8 +708,8 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette, List<MeshBone>? b
     {
         var faces = Faces(words, out var vertices);
         if (Bones.Count == 0) throw new ArtException($"`{words.Text}`: it has no bones");
-        var (smooth, from, mirror, share) = (words.Number("smooth"), words["from"], words.On("mirror"), Math.Clamp(words.Number("share") ?? 1f, 0f, 1f));
-        if ((smooth != null ? 1 : 0) + (from != null ? 1 : 0) + (mirror ? 1 : 0) != 1) throw new ArtException($"`{words.Text}`: weights needs one of smooth=3 (times), mirror=on or from=<mesh>");
+        var (smooth, from, like, to, mirror, share) = (words.Number("smooth"), words["from"], words["like"], words["to"], words.On("mirror"), Math.Clamp(words.Number("share") ?? 1f, 0f, 1f));
+        if ((smooth != null ? 1 : 0) + (from != null ? 1 : 0) + (like != null ? 1 : 0) + (to != null ? 1 : 0) + (mirror ? 1 : 0) != 1) throw new ArtException($"`{words.Text}`: weights needs one of smooth=3 (times), mirror=on, from=<mesh>, like=<faces of this mesh> or to=<bone>, to=<bone>:0.7,<bone>:0.3");
         if (smooth is < 1f or > 50f) throw new ArtException($"`{words.Text}`: smooth is 1 to 50 times");
         var at = new List<List<int>>();
         var place = Blame.Weld(Mesh, at);
@@ -729,6 +740,13 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette, List<MeshBone>? b
             }
             said = "weighted as their twins on the other side";
         }
+        else if (to != null)
+        {
+            var set = Given(words, to);
+            foreach (var p in taken) changed[p] = MeshFile.LerpWeights(Mesh.WeightsOf(at[p][0]), set, share);
+            said = $"weighted {string.Join(" ", set.Select(w => FormattableString.Invariant($"{MeshWhole.LastOf(w.Bone)} {w.Weight:0.##}")))}{(share < 1f ? FormattableString.Invariant($" by {share:0.##}") : "")}";
+        }
+        else if (like != null) said = Alike(words, like, faces, taken, at, share, changed);
         else said = Copied(words, from!, taken, at, share, changed);
 
         if (words.On("both"))
@@ -742,6 +760,55 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette, List<MeshBone>? b
         Mesh = Mesh.WithWeights(changed.SelectMany(c => at[c.Key].Select(v => (v, c.Value))).ToDictionary(c => c.v, c => c.Value));
         _last = Numbers(faces);
         Said.Add($"{Of(changed.Count, "vertices")} {said}");
+    }
+
+    // Head, or Head:0.7,LeftEar:0.3: bones by name, the last word of it is enough.
+    private MeshWeight[] Given(Words words, string text)
+    {
+        var given = text.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(one =>
+        {
+            var colon = one.LastIndexOf(':');
+            var (name, much) = colon > 0 && Text.Number(one[(colon + 1)..], out var n) ? (one[..colon], n) : (one, 1f);
+            var bone = Bones.Find(b => b.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? Bones.Find(b => MeshWhole.LastOf(b.Name).Equals(name, StringComparison.OrdinalIgnoreCase))
+                ?? throw new ArtException($"`{words.Text}`: no bone `{name}`: {Look.Few([.. Bones.Select(b => MeshWhole.LastOf(b.Name))], 40)}");
+            return much > 0f ? new MeshWeight(bone.Name, much) : throw new ArtException($"`{words.Text}`: a weight is more than 0");
+        }).ToArray();
+        return MeshFile.NormaliseWeights(given) ?? throw new ArtException($"`{words.Text}`: to= needs a bone");
+    }
+
+    // As the nearest place on other faces of this mesh is weighted: a lining as its cloth.
+    private string Alike(Words words, string like, bool[] faces, int[] taken, List<List<int>> at, float share, Dictionary<int, MeshWeight[]?> changed)
+    {
+        var (from, all, far) = (Only(words, like), Mesh.Faces.ToArray(), 0f);
+        var its = Enumerable.Range(0, all.Length).Where(f => from[f] && !faces[f]).ToArray();
+        if (its.Length == 0) throw new ArtException($"`{words.Text}`: like={like} names only the faces that are to be changed");
+        var others = its.Select(f => all[f]).ToArray();
+        foreach (var p in taken)
+        {
+            var here = Mesh.Vertices[at[p][0]];
+            var (f, off) = Choice.Nearest(Mesh, others, here);
+            if (f < 0) continue;
+            far = MathF.Max(far, off);
+            changed[p] = MeshFile.LerpWeights(Mesh.WeightsOf(at[p][0]), WeightsAt(others[f], here), share);
+        }
+        return FormattableString.Invariant($"weighted as {like} is there, at most {far * 1000f:0.#} mm away");
+    }
+
+    private MeshWeight[]? WeightsAt(MeshFace face, Vector3 at)
+    {
+        var best = (Far: float.MaxValue, Weights: (MeshWeight[]?)null);
+        foreach (var (i, j, k) in MeshImporter.Triangulate(Mesh.Vertices, face.Vertices, Choice.Normal(Mesh, face)))
+        {
+            var (a, b, c) = (Mesh.Vertices[face.Vertices[i]], Mesh.Vertices[face.Vertices[j]], Mesh.Vertices[face.Vertices[k]]);
+            var on = Choice.OnTriangle(at, a, b, c);
+            if (Vector3.Distance(on, at) is var far && far >= best.Far) continue;
+            var normal = Vector3.Cross(b - a, c - a);
+            var size = MathF.Max(normal.LengthSquared(), 1e-24f);
+            var (u, v) = (Math.Clamp(Vector3.Dot(Vector3.Cross(c - b, on - b), normal) / size, 0f, 1f), Math.Clamp(Vector3.Dot(Vector3.Cross(a - c, on - c), normal) / size, 0f, 1f));
+            var two = MeshFile.LerpWeights(Mesh.WeightsOf(face.Vertices[i]), Mesh.WeightsOf(face.Vertices[j]), u + v > 1e-6f ? v / (u + v) : 0f);
+            best = (far, MeshFile.LerpWeights(two, Mesh.WeightsOf(face.Vertices[k]), Math.Clamp(1f - u - v, 0f, 1f)));
+        }
+        return best.Weights;
     }
 
     private MeshWeight[]? Turned(MeshWeight[]? weights) => weights == null ? null : [.. weights.Select(w => w with { Bone = Blame.OtherSide(w.Bone, Bones) })];
@@ -902,22 +969,6 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette, List<MeshBone>? b
         }
         if (made.Count == 0) throw new ArtException($"`{words.Text}`: these faces border no hole that has a closed rim");
         Commit(edit, made, $"{Of(made.Count, "faces")} made to close {(holes == 1 ? "a hole" : $"{holes} holes")}");
-    }
-
-    private void Weld(Words words)
-    {
-        Faces(words, out var vertices);
-        var within = words.Number("within") ?? 0.0005f;
-        var selection = new MeshSelection(MeshTopology.Build(Mesh));
-        selection.SetModes(MeshSelectModes.Vertex);
-        selection.Apply(MeshElementKind.Vertex, vertices, MeshSelectOp.Set);
-        var before = Mesh.Vertices.Count;
-        var result = MeshOps.MergeByDistance(Mesh, selection, within);
-        if (!result.Changed) throw new ArtException($"`{words.Text}`: {result.Message}");
-        Mesh = result.Mesh!;
-        _renumbered = true;
-        _last = [];
-        Said.Add($"{before - Mesh.Vertices.Count} vertices welded into others");
     }
 
     private void Add(Words words)

@@ -169,7 +169,7 @@ none of this is named in the answer.
 - `Rig.cs` the call `rig`: where a rig breaks in motion, beside the approved ones. `Strain.cs` what a pose does to each triangle, against rest
   and against those round it; `Breaks.cs` which poses are looked at, and what one sees of it; `Blame.cs` why, from the weights;
   `Weights.cs` weights as colours, and an edit of them before and after in a pose.
-- `Steps.cs` what an edit can do, `Drafts.cs` what is not saved yet, meshes and clips: under `.noz/art/drafts`, put together with what others wrote
+- `Steps.cs` what an edit can do, with `Join.cs` (two pieces made one, on the editor's `MeshEdit`), `Drafts.cs` what is not saved yet, meshes and clips: under `.noz/art/drafts`, put together with what others wrote
   (`MeshMerge`) before it goes into the file.
 - `Stands.cs` whether a thing stands out in a running game's pictures: the measure is the engine's `StandOut` (`src/NoZ.Diagnostics`), which a
   game's own check calls as well. `Unused.cs` which assets nobody uses, followed from the code through the assets as text.
