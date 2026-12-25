@@ -40,6 +40,7 @@ public sealed record ReadySaid(string Id, bool Seen, string Words, string By)
 public sealed class ReadyRecord
 {
     public const string Extension = ".ready";
+    private const string NoMore = "look.game";          // a row older tools asked of every mesh, and what was said of it: read and left out
 
     public string Subject = "", Wrong = "";             // Wrong: a line nobody wrote so, as a merge leaves them
     public readonly SortedDictionary<string, string> Parts = new(StringComparer.Ordinal);
@@ -90,7 +91,8 @@ public sealed class ReadyRecord
             try { record.Read(line); }
             catch (Exception e) when (e is FormatException or IndexOutOfRangeException or ArgumentException or KeyNotFoundException) { record.Wrong = line.Length > 60 ? line[..60] + "..." : line; }
         }
-        record.Rows.RemoveAll(r => !record.Parts.ContainsKey(r.Part));
+        record.Rows.RemoveAll(r => !record.Parts.ContainsKey(r.Part) || r.Row.Id == NoMore);
+        record.Said.RemoveAll(s => s.Id == NoMore);
         foreach (var said in record.Said) record.Older(said);
         return record;
     }

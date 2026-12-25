@@ -48,7 +48,7 @@ public static class MeshReady
         new("light", Ready.Mesh, "planes that are not one even tone at rest", w => [.. Body(w), "art.cfg#camera"], Uneven, Rule: 4),
         new("smears", Ready.Mesh, "light that runs over a plane in its clips", Moved, Smeared, Rule: 2, Turned: true),
         new("unlike", Ready.Mesh, "what is unlike the approved ones of its kind", w => [.. Body(w), "art.cfg#approved", .. Near(w).Select(n => w.Studio.Game.Mesh(n))], Unlike),
-        new("look", Ready.Mesh, "what no number tells", w => [.. Body(w), "art.cfg#approved", "art.cfg#dress", "art.cfg#sheet", "art.cfg#moments", "art.cfg#needs", "art.cfg#skeleton"], Looks, Turned: true),
+        new("look", Ready.Mesh, "what no number tells", w => [.. Body(w), "art.cfg#approved", "art.cfg#dress", "art.cfg#sheet", "art.cfg#needs", "art.cfg#skeleton"], Looks, Turned: true),
         new("quads", Ready.Mesh, "triangles that could be quads, and then how many faces could go: rows that neither its form nor any frame of its clips needs", Moved, Quads, Rule: 3),
     ];
 
@@ -314,7 +314,6 @@ public static class MeshReady
         if (own.Length > 0) yield return Turning(Row("clips", $"in motion, its own clips above all: {Look.Few(own, 6)}", $"look {name} clip={own[0]} film=true"));
         string[] swings = [.. model.Skeleton.JointNames.Where(n => !n.Contains('/') && n.Contains("swing", StringComparison.OrdinalIgnoreCase)).Select(MeshWhole.LastOf)];
         if (swings.Length > 0) yield return Row("swings", $"what swings, bent each way: does it take along what it shouldn't? {Look.Few(swings, 8)}", $"look {name} bend={swings[0]}:30");
-        if (game.Art.GetKeys("moments").Any(k => k == "run")) yield return Turning(Row("game", "in the running game, in a moment of it", $"look {name} clip=moment:<one>", "moments"));
     }
 
     // By the step `quads` itself, tried and thrown away: what it would leave is meant to be a triangle.

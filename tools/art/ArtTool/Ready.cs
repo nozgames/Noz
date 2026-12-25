@@ -23,7 +23,7 @@ public enum ReadyState { Passed, Open, Look }
 
 public sealed class ReadyRow
 {
-    public required string Id;                          // the same at each run, no spaces: `slide`, `look.game`. Two alike in a part are numbered: `slide:2`
+    public required string Id;                          // the same at each run, no spaces: `slide`, `look.far`. Two alike in a part are numbered: `slide:2`
     public ReadyState State = ReadyState.Open;
     public string Says = "";                            // one sentence
     public float Past;                                  // how far past its limit, 1: at it. The largest is told first

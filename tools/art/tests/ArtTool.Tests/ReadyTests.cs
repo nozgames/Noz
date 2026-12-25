@@ -101,6 +101,28 @@ public sealed class ReadyTests : IDisposable
         Has("out of date", Kept().Text);
     }
 
+    // Older tools asked every mesh of a game with moments for a look in the running game.
+    [Fact]
+    public void A_mesh_is_judged_in_poses_and_the_row_that_sent_to_the_running_game_is_read_and_dropped()
+    {
+        Rules("\n[moments]\nrun = game.exe\n");
+        _game.Write("assets/figure.mesh", TestGame.Rigged().Replace("clips {\n    clip nod \"nod.anim\"\n}\n", ""));
+        Assert.DoesNotContain("moment:", Ready("figure").Text);
+        Ready("box", "accept=needs.socket", "by=Ada", Reason);
+        Looked("box");
+        Assert.Equal(0, Kept().Code);
+        var kept = File.ReadAllText(Record);
+        var row = "row look.game part=look state=look says=\"in the running game, in a moment of it\" picture=\"look box clip=moment:<one>\"\n";
+        foreach (var said in new[] { "", "seen look.game saw=\"He stands there as in the pose\" picture=\"a.png 0123\" by=\"Ada\" from=\"\" on=2026-12-25 asked=1 of=\"assets/box.mesh 0123\"\n" })
+        {
+            File.WriteAllText(Record, kept + row + said);
+            Assert.Equal(0, Kept().Code);
+            var text = Ready("box").Text;
+            Has("box: READY: 1 accepted, 3 seen", text);
+            Assert.DoesNotContain("look.game", text);
+        }
+    }
+
     [Fact]
     public void Whoever_only_looks_changes_no_source()
     {

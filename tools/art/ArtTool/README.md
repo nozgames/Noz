@@ -154,7 +154,7 @@ meshes = zebra, lion*       not): without a line, nothing
 clips = zebra:*
 
 [ready mesh zebra*]         what the game asks besides, a row a line; every section that fits holds, several names with commas
-menu = look: he stands well in the menu | look {mesh} light=menu         somebody has to see it; after `|` the call for the picture
+bat = look: he holds the bat by its grip | look {mesh} clip=hold         somebody has to see it; after `|` the call for the picture
 hands = run: tools/hands.cmd {mesh}                                     passed when it ends with 0; its last line is what is told
 
 [ready clip *:throw*]       the same of clips; one that bodies share is asked on the mesh whose clip it is, a command with {mesh} on each

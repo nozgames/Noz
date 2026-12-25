@@ -8,7 +8,7 @@
 //      clips = zebra:*
 //
 //      [ready mesh zebra*]                 rows of the game's own, for what has such a name; every section that fits holds
-//      menu = look: he stands well in the menu | look {mesh} light=menu
+//      bat = look: he holds the bat by its grip | look {mesh} clip=hold
 //      hands = run: tools/hands.cmd {mesh}
 //
 //      [ready clip *:throw*]

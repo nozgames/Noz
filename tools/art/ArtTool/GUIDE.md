@@ -37,8 +37,7 @@ editor at any time: nothing of theirs is lost.
   the `edit` for it. A proposal: a plane with a shadow painted into it comes out too dark
 - how a bone's share falls: `look zebra weights=LeftArm close=LeftArm`: grey none, blue a little, green half, red all, the key in the picture; `weights=LeftArm,LeftShoulder,Spine2` each a colour of its own; at rest, `clip=`, `bend=` or `shots=`
 - does a new part swing well: `look zebra bend=LeftEar:30`: at rest, then the bone's end 30 degrees ahead, back, to its left and to its right;
-  `bend=LeftEar:30:back` one way, `bend=LeftUpLeg:40:ahead,LeftLeg:60:back` a pose, `close=LeftEar` its root. As the game itself swings it, springs
-  and all: `look zebra clip=moment:flip`, a take the running game made (docs/Vfx3D.md, "Takes")
+  `bend=LeftEar:30:back` one way, `bend=LeftUpLeg:40:ahead,LeftLeg:60:back` a pose, `close=LeftEar` its root
 - the faces it can make, or whatever else takes a prop's place: `look zebra each=face`, `each=face:zebra_*`, `each=hand:sword,axe`: all on one sheet,
   from ahead and from three quarters, and below as small as from afar. Faces are told from each other by brows and mouth there, or not at all
 - does it belong with the others: `look zebra lion giraffe`: one scale, one ground
@@ -688,8 +687,9 @@ A draft is asked as it stands, before `save`.
 
 **In the game's own tests**: art.cfg `[ready] meshes = zebra, lion*` names what has to be ready, `clips = zebra:*` the clips; begin with one that is, and add the next when it is.
 `art.cmd ready kept=true` then goes by the kept files alone, in a fraction of a second and without a picture: exit code 0 when all are, 1 with a line for each that
-isn't, has no file (with the call that writes it: `ready zebra keep=on`), or has changed since. What only this game can ask are rows of its own: `[ready mesh zebra*] menu = look: he stands well in the menu | look {mesh} light=menu`,
-`hands = run: tools/hands.cmd {mesh}` (README).
+isn't, has no file (with the call that writes it: `ready zebra keep=on`), or has changed since. What only this game can ask are rows of its own: `[ready mesh zebra*] bat = look: he holds the bat by its grip | look {mesh} clip=hold`,
+`hands = run: tools/hands.cmd {mesh}` (README). A mesh is judged in poses, by `look`;
+a row that needs the running game is looked at once, at the end.
 
 ## Word: whose word closes a row of `ready`, and what was let stand of the light
 
