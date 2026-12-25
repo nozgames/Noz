@@ -231,6 +231,49 @@ public sealed class SkinShadowTests(TestGame game) : IClassFixture<TestGame>
         finally { LetGo(); }
     }
 
+    // The same in a level's fixed map, by the art tool.
+    [PictureFact]
+    public void In_a_levels_fixed_map_a_plane_is_one_tone_too()
+    {
+        var (without, with) = (InALevel(1.8f, "own_skin = 0"), InALevel(1.8f, ""));
+        Assert.True(without > 25f, $"its ripples cast nothing on it to begin with: {without}");
+        Assert.True(with < 3f, $"{without} of 255 apart without it, still {with}");
+    }
+
+    // A game that sets another value says so in art.cfg: ripples too deep for the engine's are even with twice as much.
+    [PictureFact]
+    public void The_art_tool_takes_the_games_own_value()
+    {
+        var (engines, own) = (InALevel(4f, ""), InALevel(4f, "own_skin = 0.1"));
+        Assert.True(engines > 25f, $"they are even without it: {engines}");
+        Assert.True(own < 3f, $"{engines} of 255 apart with the engine's, still {own}");
+    }
+
+    // How far apart the tones are down the middle of the ripples, so many times as deep, 5 cm of them as 10.
+    private float InALevel(float deep, string look)
+    {
+        var (points, indices) = Ripples();
+        var text = new System.Text.StringBuilder("version 1\npalette paint\nsmooth_angle 180\nisland_normals 1\nvertices {\n");
+        foreach (var p in points) text.Append(FormattableString.Invariant($"    v {p.X * 2f} {p.Y * 2f} {p.Z * deep}\n"));
+        text.Append("}\nfaces part=body {\n");
+        foreach (var f in indices.Chunk(3)) text.Append($"    f {f[0]} {f[1]} {f[2]} gradient=green tone=0.4\n");
+        game.Write("assets/ripples.mesh", text.Append("}\n").ToString());
+        // A higher sun, and only a floor in the level: the map's texels are small.
+        game.Write("assets/skin.level", LightTests.Yard(wall: 1f).Replace("position 23 0 0; scale 1 1 12", "position 0 -1 0; scale 8 0.25 8").Replace("sun_direction -1 -1 0", "sun_direction -1 -1.6 0"));
+        game.Write("art.cfg", $"[look]\n{look}\n");
+        try
+        {
+            using var image = game.Picture("look", "ripples", "size=500", "view=front", "light=skin");
+            Assert.True(Shadows3D.StaticActive);
+            return Spread(Enumerable.Range(image.Height / 4, image.Height / 2).Select(y => (float)image[image.Width / 2, y].G));
+        }
+        finally
+        {
+            File.Delete(Path.Combine(game.Root, "art.cfg"));
+            Shadows3D.OwnSkin = Shadows3D.DefaultOwnSkin;
+        }
+    }
+
     // At 0 a character's shadow is the world's, to the bit.
     [PictureTheory]
     [InlineData(By.Plain)]
