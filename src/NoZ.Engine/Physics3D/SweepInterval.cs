@@ -16,9 +16,10 @@ namespace NoZ;
 //
 // The times are for a mover that stops Pad short of a surface: in is Pad early, and out is early
 // too, by what the caller gives (Pad, or less for a slab thinner than two pads, which would else be
-// left before it is entered). So a move that only cuts a solid's corner on its way out misses it: a
-// box's own size covers that, a point's doesn't, and what a point went through that way is found by
-// ThinCrossing. The times themselves stay as they are: recorded moves depend on them.
+// left before it is entered). So a move that only cuts a solid's corner on its way out misses it:
+// what a point went through that way is found by ThinCrossing, and what a box touches by SweepEdge,
+// which also says what stops a mover that is in the pads of two sides of an edge. The times
+// themselves stay as they are: recorded moves depend on them.
 public struct SweepInterval
 {
     public const float Pad = 1f / 256f;     // m
@@ -94,9 +95,17 @@ public struct SweepInterval
         return true;
     }
 
+    // When the solid is come to, and whether it is left (early) by then.
+    public readonly float In => _in;
+    public readonly bool Left => _in >= _out;
+
     // The solid is hit, sooner than anything the trace has hit yet.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public readonly bool Shortens(in TraceResult tr) => _in >= 0f && _in < _out && _in < tr.Fraction;
+
+    // Not hit, but it may be by SweepEdge's rules: left early, or as soon as an unsure hit.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly bool MayTouch(in TraceResult tr) => _in >= 0f && (_in < tr.Fraction || tr.Sure < HitSure.Yes);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public readonly void Stop(ref TraceResult tr, int id, uint contents)
@@ -105,5 +114,6 @@ public struct SweepInterval
         tr.Normal = Normal;
         tr.HitId = id;
         tr.Contents = contents;
+        tr.Sure = HitSure.Yes;
     }
 }

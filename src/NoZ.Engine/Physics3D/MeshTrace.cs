@@ -4,6 +4,7 @@
 
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.Intrinsics;
 
 namespace NoZ;
 
@@ -26,6 +27,10 @@ namespace NoZ;
 // is not a contact. Real edges (ledges, wall ends, convex and concave creases) still clip,
 // because there the mover is not in front of that face, and the face itself keeps its
 // padding, so movers still stop SurfaceEpsilon short of it.
+//
+// The same from the other side, and between two solids whose faces are flush: a mover in front of a
+// wall is within the padding of the hidden side of the next solid in it, whose own face that side is.
+// SweepEdge sorts out what is hit at a triangle's edges.
 //
 // Thin traces (a point, no box): the padded slabs leave a strip along a triangle's edges where
 // they miss it (SweepInterval), and rounding opens a seam in the exact ray tests. So a triangle
@@ -114,10 +119,18 @@ public static unsafe class MeshTrace
         if (!PrepareAxis(ref axis, t, out var pmin, out var pmax))
         {
             d.Parallel |= 1 << i;
+            d.Repeats |= 1 << i;
             return;
         }
         d.Axes[i] = new TriangleAxis { Axis = axis, Min = pmin, Max = pmax };
+        var same = SameLine(axis, t.Normal) || SameLine(axis, Vector3.UnitX) || SameLine(axis, Vector3.UnitY) || SameLine(axis, Vector3.UnitZ);
+        for (var k = 0; k < i && !same; k++)
+            same = (d.Parallel & (1 << k)) == 0 && SameLine(axis, d.Axes[k].Axis);
+        if (same)
+            d.Repeats |= 1 << i;
     }
+
+    private static bool SameLine(in Vector3 a, in Vector3 b) => MathF.Abs(Vector3.Dot(a, b)) > 0.999999f;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool CheckEdge(ref SweepInterval c, in Vector3 e, in CollisionTriangle t, in Vector3 start, in Vector3 end, in Vector3 half)
@@ -155,22 +168,80 @@ public static unsafe class MeshTrace
         if (!CheckEdge(ref c, t.V2 - t.V1, t, start, end, half)) return;
         if (!CheckEdge(ref c, t.V0 - t.V2, t, start, end, half)) return;
 
-        if (!c.StartsInside(ref tr, id, contents) && c.Shortens(tr))
-        {
-            if (c.Slab != Face)
-            {
-                // Internal-edge filter: the mover stays strictly in front of one face of the
-                // triangle, so it never touches it; only the epsilon padding made this a hit.
-                var front1 = s1 - (plane + rn);
-                var front2 = s2 - (plane + rn);
-                var back1 = (plane - rn) - s1;
-                var back2 = (plane - rn) - s2;
-                if ((front1 > 0f && front2 > 0f) || (back1 > 0f && back2 > 0f))
-                    return;
-            }
+        if (c.StartsInside(ref tr, id, contents) || !c.MayTouch(tr))
+            return;
+        Prepare(t, out var d);
+        StopAt(ref tr, c, t, d, s1, s2, start, end, half, id, contents);
+    }
 
-            c.Stop(ref tr, id, contents);
+    // What is left when a move comes to all slabs of a triangle. True when the trace is shorter for it.
+    // s1, s2: the mover center's projections on the normal.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool StopAt(ref TraceResult tr, in SweepInterval c, in CollisionTriangle t, in CollisionTriangleData d, float s1, float s2, in Vector3 start, in Vector3 end, in Vector3 half, int id, uint contents)
+    {
+        var hit = c.Shortens(tr);
+        var thin = half == Vector3.Zero;
+        if (!hit && (thin || (c.In >= tr.Fraction && !SweepEdge.AsSoon(tr, c, end - start))))
+            return false;
+        var n = t.Normal;
+        if (c.Slab != Face)
+        {
+            // Internal-edge filter: the mover stays strictly in front of one face of the
+            // triangle, so it never touches it; only the epsilon padding made this a hit.
+            var rn = MathF.Abs(n.X) * half.X + MathF.Abs(n.Y) * half.Y + MathF.Abs(n.Z) * half.Z;
+            var front1 = s1 - (d.Plane + rn);
+            var front2 = s2 - (d.Plane + rn);
+            var back1 = (d.Plane - rn) - s1;
+            var back2 = (d.Plane - rn) - s2;
+            if ((front1 > 0f && front2 > 0f) || (back1 > 0f && back2 > 0f))
+                return false;
         }
+        // Not at an edge: a line that comes from farther off than the pad, or a box over the triangle.
+        if (hit && ((thin && c.In > 0f) || (c.Slab == Face && Over(t, s1 < d.Plane, start + (end - start) * c.In, half))))
+        {
+            c.Stop(ref tr, id, contents);
+            return true;
+        }
+        return StopAtEdge(ref tr, c, t, d, start, end, half, id, contents);
+    }
+
+    // The box's corner next to the triangle's plane (or the middle, where a side lies along it) is
+    // over the triangle.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool Over(in CollisionTriangle t, bool behind, in Vector3 center, in Vector3 half)
+    {
+        var n = t.Normal;
+        var way = behind ? n : -n;
+        var p = center + new Vector3(Toward(way.X, half.X), Toward(way.Y, half.Y), Toward(way.Z, half.Z));
+        return Vector3.Dot(Vector3.Cross(t.V1 - t.V0, p - t.V0), n) >= 0f &&
+            Vector3.Dot(Vector3.Cross(t.V2 - t.V1, p - t.V1), n) >= 0f &&
+            Vector3.Dot(Vector3.Cross(t.V0 - t.V2, p - t.V2), n) >= 0f;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float Toward(float n, float half) => MathF.Abs(n) < 1e-3f ? 0f : MathF.CopySign(half, n);
+
+    // A hit that may be at the triangle's edge, or a triangle left early (SweepEdge). True when the
+    // trace is shorter for it.
+    private static bool StopAtEdge(ref TraceResult tr, in SweepInterval c, in CollisionTriangle t, in CollisionTriangleData d, in Vector3 start, in Vector3 end, in Vector3 half, int id, uint contents)
+    {
+        var edge = new SweepEdge(c);
+        var n = t.Normal;
+        var rn = MathF.Abs(n.X) * half.X + MathF.Abs(n.Y) * half.Y + MathF.Abs(n.Z) * half.Z;
+        if (!edge.Cross(n, Vector3.Dot(n, start), Vector3.Dot(n, end), d.Plane - rn, d.Plane + rn) ||
+            !edge.Cross(Vector3.UnitX, start.X, end.X, d.Min.X - half.X, d.Max.X + half.X) ||
+            !edge.Cross(Vector3.UnitY, start.Y, end.Y, d.Min.Y - half.Y, d.Max.Y + half.Y) ||
+            !edge.Cross(Vector3.UnitZ, start.Z, end.Z, d.Min.Z - half.Z, d.Max.Z + half.Z))
+            return false;
+        for (var left = ~d.Repeats & 0x1FF; left != 0; left &= left - 1)
+        {
+            ref readonly var a = ref d.Axes[BitOperations.TrailingZeroCount(left)];
+            var axis = a.Axis;
+            var r = MathF.Abs(axis.X) * half.X + MathF.Abs(axis.Y) * half.Y + MathF.Abs(axis.Z) * half.Z;
+            if (!edge.Cross(axis, Vector3.Dot(axis, start), Vector3.Dot(axis, end), a.Min - r, a.Max + r))
+                return false;
+        }
+        return edge.Stop(ref tr, end - start, half == Vector3.Zero, c.Slab == Face, id, contents);
     }
 
     // Of a point trace that never came within the epsilon of a slab, or moved away from it: it
@@ -203,22 +274,7 @@ public static unsafe class MeshTrace
 
         if (c.StartsInside(ref tr, id, contents))
             return false;
-        if (c.Shortens(tr))
-        {
-            if (c.Slab != Face)
-            {
-                var front1 = s1 - (plane + rn);
-                var front2 = s2 - (plane + rn);
-                var back1 = (plane - rn) - s1;
-                var back2 = (plane - rn) - s2;
-                if ((front1 > 0f && front2 > 0f) || (back1 > 0f && back2 > 0f))
-                    return true;
-            }
-
-            c.Stop(ref tr, id, contents);
-            return false;
-        }
-        return true;
+        return !c.MayTouch(tr) || !StopAt(ref tr, c, t, d, s1, s2, start, end, half, id, contents);
     }
 
     // A line (no box) against one triangle of a compact mesh (CollisionMesh.BuildCompact): where
@@ -258,6 +314,7 @@ public static unsafe class MeshTrace
         tr.Normal = n;
         tr.HitId = id;
         tr.Contents = contents;
+        tr.Sure = HitSure.Yes;
         return false;
     }
 
@@ -294,7 +351,7 @@ public static unsafe class MeshTrace
     // Stops the trace at a crossing it would end past, where the face's own slab stops it.
     private static void StopAtMissed(ref TraceResult tr, in Missed missed, in CollisionMesh mesh, in Vector3 start, in Vector3 end, int id, uint contents)
     {
-        if (missed.At > 1f || !ThinCrossing.GoesPast(tr, missed.At))
+        if (missed.At > 1f)
             return;
         ref var t = ref mesh.Triangles[missed.Triangle];
         var n = t.Normal;
@@ -310,39 +367,35 @@ public static unsafe class MeshTrace
         var fraction = missed.At;
         if (d1 > d2)
             fraction = MathF.Min(fraction, MathF.Max((d1 - Eps) / (d1 - d2), 0f));
-        tr.Fraction = MathF.Min(fraction, MathF.BitDecrement(1f));
+        var atStart = d1 <= Eps + SweepEdge.Slack;
+        if (!ThinCrossing.GoesPast(tr, missed.At, atStart))
+            return;
+        tr.Fraction = MathF.Min(fraction, atStart ? tr.Fraction : MathF.BitDecrement(1f));
         tr.Normal = n;
         tr.HitId = id;
         tr.Contents = contents;
+        tr.Sure = atStart ? HitSure.Touches : HitSure.Yes;
+        tr.Touch = missed.At;
     }
 
     // Entry parameter of the segment origin + t * delta (t in [0, limit]) into [min, max], or
-    // -1 when it misses.
+    // -1 when it misses. inv: Inverse(delta), infinite along an axis the segment doesn't move on. The
+    // fourth lane doesn't count.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static float SegmentEnter(in Vector3 origin, in Vector3 inv, in Vector3 min, in Vector3 max, float limit)
+    private static float SegmentEnter(Vector128<float> origin, Vector128<float> inv, Vector128<float> min, Vector128<float> max, float limit)
     {
-        float t0 = 0f, t1 = limit;
-        for (var axis = 0; axis < 3; axis++)
-        {
-            var o = CollisionMesh.Component(origin, axis);
-            var lo = CollisionMesh.Component(min, axis);
-            var hi = CollisionMesh.Component(max, axis);
-            var iv = CollisionMesh.Component(inv, axis);
-            if (float.IsInfinity(iv))
-            {
-                if (o < lo || o > hi)
-                    return -1f;
-                continue;
-            }
-            var a = (lo - o) * iv;
-            var b = (hi - o) * iv;
-            if (a > b) (a, b) = (b, a);
-            if (a > t0) t0 = a;
-            if (b < t1) t1 = b;
-            if (t0 > t1)
-                return -1f;
-        }
-        return t0;
+        var still = Vector128.Equals(Vector128.Abs(inv), Vector128.Create(float.PositiveInfinity));
+        var outside = (Vector128.LessThan(origin, min) | Vector128.GreaterThan(origin, max)) & still;
+        if ((outside.ExtractMostSignificantBits() & 7) != 0)
+            return -1f;
+        var a = (min - origin) * inv;
+        var b = (max - origin) * inv;
+        var turned = Vector128.GreaterThan(a, b);
+        var near = Vector128.AndNot(Vector128.ConditionalSelect(turned, b, a), still);
+        var far = Vector128.ConditionalSelect(still, Vector128.Create(limit), Vector128.ConditionalSelect(turned, a, b));
+        var t0 = MathF.Max(MathF.Max(0f, near.GetElement(0)), MathF.Max(near.GetElement(1), near.GetElement(2)));
+        var t1 = MathF.Min(MathF.Min(limit, far.GetElement(0)), MathF.Min(far.GetElement(1), far.GetElement(2)));
+        return t0 > t1 ? -1f : t0;
     }
 
     private static Vector3 Inverse(in Vector3 d) => new(
@@ -371,6 +424,12 @@ public static unsafe class MeshTrace
         var ray = mesh.Data == null && half == Vector3.Zero;
         var missed = new Missed { At = 2f };
 
+        var from = start.AsVector128();
+        var inverse = inv.AsVector128();
+        var wide = grow.AsVector128();
+        var sweepMin = q.SweepMin.AsVector128();
+        var sweepMax = q.SweepMax.AsVector128();
+
         var nodes = mesh.Nodes;
         var stack = stackalloc int[StackSize];
         var sp = 0;
@@ -378,9 +437,11 @@ public static unsafe class MeshTrace
         while (sp > 0)
         {
             ref var node = ref nodes[stack[--sp]];
-            if (!BoxTrace.Overlaps(q.SweepMin, q.SweepMax, node.Min, node.Max))
+            var nodeMin = node.Low;
+            var nodeMax = node.High;
+            if (!BoxTrace.Overlaps(sweepMin, sweepMax, nodeMin, nodeMax))
                 continue;
-            if (SegmentEnter(start, inv, node.Min - grow, node.Max + grow, tr.Fraction) < 0f)
+            if (SegmentEnter(from, inverse, nodeMin - wide, nodeMax + wide, tr.Fraction) < 0f)
                 continue;
 
             if (node.IsLeaf)
@@ -404,7 +465,7 @@ public static unsafe class MeshTrace
                     for (var i = 0; i < node.Count; i++)
                     {
                         ref var d = ref data[i];
-                        if (!BoxTrace.Overlaps(q.SweepMin, q.SweepMax, d.Min, d.Max))
+                        if (!BoxTrace.Overlaps(sweepMin, sweepMax, d.Low, d.High))
                             continue;
                         var asks = ClipTriangle(ref tr, tris[i], d, start, end, half, id, contents);
                         if (tr.AllSolid || (anyHit && tr.Fraction < 1f))
@@ -429,8 +490,8 @@ public static unsafe class MeshTrace
             // Visit the child the sweep enters first first (push it last).
             ref var a = ref nodes[node.Start];
             ref var b = ref nodes[node.Start + 1];
-            var ta = SegmentEnter(start, inv, a.Min - grow, a.Max + grow, tr.Fraction);
-            var tb = SegmentEnter(start, inv, b.Min - grow, b.Max + grow, tr.Fraction);
+            var ta = SegmentEnter(from, inverse, a.Low - wide, a.High + wide, tr.Fraction);
+            var tb = SegmentEnter(from, inverse, b.Low - wide, b.High + wide, tr.Fraction);
             if (ta < 0f && tb < 0f)
                 continue;
             if (ta < 0f)
@@ -474,7 +535,9 @@ public static unsafe class MeshTrace
         var inv = Inverse(dir);
         var lengthSq = dir.LengthSquared();
         var missed = new Missed { At = float.PositiveInfinity };
-        var grow = new Vector3(Eps * 2f);
+        var from = origin.AsVector128();
+        var inverse = inv.AsVector128();
+        var wide = new Vector3(Eps * 2f).AsVector128();
         var nodes = mesh.Nodes;
         var stack = stackalloc int[StackSize];
         var sp = 0;
@@ -482,7 +545,7 @@ public static unsafe class MeshTrace
         while (sp > 0)
         {
             ref var node = ref nodes[stack[--sp]];
-            if (SegmentEnter(origin, inv, node.Min - grow, node.Max + grow, distance) < 0f)
+            if (SegmentEnter(from, inverse, node.Low - wide, node.High + wide, distance) < 0f)
                 continue;
             if (!node.IsLeaf)
             {
@@ -490,7 +553,7 @@ public static unsafe class MeshTrace
                 stack[sp++] = node.Start;
                 continue;
             }
-            var inNode = SegmentEnter(origin, inv, node.Min, node.Max, distance) >= 0f;
+            var inNode = SegmentEnter(from, inverse, node.Low, node.High, distance) >= 0f;
             for (var i = node.Start; i < node.Start + node.Count; i++)
             {
                 ref var t = ref mesh.Triangles[i];

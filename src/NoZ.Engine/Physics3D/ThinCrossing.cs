@@ -21,8 +21,10 @@ namespace NoZ;
 // can, which breaks the symmetry, and a server and its clients must get the same bits.
 internal static class ThinCrossing
 {
-    // The trace, as it stands, ends beyond a crossing at `at` (0..1 along it).
-    public static bool GoesPast(in TraceResult tr, float at) => at < tr.Fraction || !tr.Hit;
+    // The trace, as it stands, ends beyond a crossing at `at` (0..1 along it). atStart: the line
+    // starts within the pad of it and is stopped there, maybe as soon as by a later crossing.
+    public static bool GoesPast(in TraceResult tr, float at, bool atStart) => at < tr.Fraction || !tr.Hit ||
+        (atStart && tr.Sure == HitSure.Touches && at < tr.Touch);
 
     // at: where the line start + at * delta crosses, more than 0; it can be past the line's end.
     public static bool Triangle(in Vector3 start, in Vector3 delta, in Vector3 v0, in Vector3 v1, in Vector3 v2, out float at)
@@ -78,5 +80,26 @@ internal static class ThinCrossing
         }
         at = (float)enter;
         return enter <= leave;
+    }
+
+    // The normal of the side by which such a line enters the box.
+    public static Vector3 BoxSide(in Vector3 start, in Vector3 end, in Vector3 min, in Vector3 max)
+    {
+        var enter = 0.0;
+        var side = Vector3.Zero;
+        for (var axis = 0; axis < 3; axis++)
+        {
+            double from = CollisionMesh.Component(start, axis), to = CollisionMesh.Component(end, axis);
+            double low = CollisionMesh.Component(min, axis), high = CollisionMesh.Component(max, axis);
+            if (from >= low && from <= high)
+                continue;
+            var time = from < low ? (low - from) / (to - from) : (from - high) / (from - to);
+            if (time <= enter)
+                continue;
+            enter = time;
+            var way = from < low ? -1f : 1f;
+            side = new Vector3(axis == 0 ? way : 0f, axis == 1 ? way : 0f, axis == 2 ? way : 0f);
+        }
+        return side;
     }
 }

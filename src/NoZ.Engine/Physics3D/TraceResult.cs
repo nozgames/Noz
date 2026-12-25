@@ -28,6 +28,10 @@ public struct TraceResult
     // The box started inside something and never left it; Fraction is 0.
     public bool AllSolid;
 
+    // How sure the hit is (SweepEdge), and where the move touches what it hit (HitSure.Touches).
+    internal HitSure Sure;
+    internal float Touch;
+
     // Caller-defined id of the shape that was hit (entity number in the game), NoHit otherwise.
     public int HitId;
 
@@ -41,5 +45,6 @@ public struct TraceResult
         Fraction = 1f,
         EndPos = end,
         HitId = NoHit,
+        Sure = HitSure.Yes,
     };
 }

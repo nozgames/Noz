@@ -3,6 +3,8 @@
 //
 
 using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.Intrinsics;
 
 namespace NoZ;
 
@@ -58,6 +60,11 @@ public static class BoxTrace
         aMin.Y <= bMax.Y && aMax.Y >= bMin.Y &&
         aMin.Z <= bMax.Z && aMax.Z >= bMin.Z;
 
+    // The same on vectors whose fourth lane doesn't count.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool Overlaps(Vector128<float> aMin, Vector128<float> aMax, Vector128<float> bMin, Vector128<float> bMax) =>
+        ((Vector128.LessThanOrEqual(aMin, bMax) & Vector128.GreaterThanOrEqual(aMax, bMin)).ExtractMostSignificantBits() & 7) == 7;
+
     // Clips the running trace against one shape. Only shortens the trace (or marks it solid).
     public static void ClipShape(ref TraceResult tr, in TraceQuery q, in CollisionShape shape)
     {
@@ -100,9 +107,71 @@ public static class BoxTrace
             return;
         if (sweep.StartsInside(ref tr, id, contents))
             return;
-        if (sweep.Shortens(tr) ||
-            (q.Mins == q.Maxs && ThinCrossing.Box(q.Start, q.End, low, high, out var at) && ThinCrossing.GoesPast(tr, at)))
+        // A line starts at an edge only when it is within the pad of all it comes to.
+        var line = q.Mins == q.Maxs;
+        if (sweep.Shortens(tr) && (line ? sweep.In > 0f : !AtEdge(q, sweep, low, high)))
             sweep.Stop(ref tr, id, contents);
+        else if (line ? sweep.In != 0f : !sweep.MayTouch(tr))
+        {
+            if (line && ThinCrossing.Box(q.Start, q.End, low, high, out var at) && ThinCrossing.GoesPast(tr, at, true))
+                StopAtCrossing(ref tr, q, sweep, low, high, at, id, contents);
+        }
+        else
+            StopNear(ref tr, q, sweep, low, high, id, contents);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void StopNear(ref TraceResult tr, in TraceQuery q, in SweepInterval sweep, in Vector3 low, in Vector3 high, int id, uint contents)
+    {
+        var soon = sweep.In < tr.Fraction;
+        if (q.Mins != q.Maxs)
+        {
+            if (soon || SweepEdge.AsSoon(tr, sweep, q.End - q.Start))
+                StopAtEdge(ref tr, q, sweep, low, high, id, contents);
+            return;
+        }
+        if (soon && !sweep.Left && StopAtEdge(ref tr, q, sweep, low, high, id, contents))
+            return;
+        if (ThinCrossing.Box(q.Start, q.End, low, high, out var at) && ThinCrossing.GoesPast(tr, at, true))
+            StopAtCrossing(ref tr, q, sweep, low, high, at, id, contents);
+    }
+
+    private static bool StopAtEdge(ref TraceResult tr, in TraceQuery q, in SweepInterval sweep, in Vector3 low, in Vector3 high, int id, uint contents)
+    {
+        var edge = new SweepEdge(sweep);
+        return edge.Cross(Vector3.UnitX, q.Start.X, q.End.X, low.X, high.X) &&
+            edge.Cross(Vector3.UnitY, q.Start.Y, q.End.Y, low.Y, high.Y) &&
+            edge.Cross(Vector3.UnitZ, q.Start.Z, q.End.Z, low.Z, high.Z) &&
+            edge.Stop(ref tr, q.End - q.Start, q.Mins == q.Maxs, true, id, contents);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void StopAtCrossing(ref TraceResult tr, in TraceQuery q, in SweepInterval sweep, in Vector3 low, in Vector3 high, float at, int id, uint contents)
+    {
+        var side = ThinCrossing.BoxSide(q.Start, q.End, low, high);
+        var gap = Vector3.Dot(side, q.Start) - Vector3.Dot(side, side.X + side.Y + side.Z > 0f ? high : low);
+        var atStart = gap <= SurfaceEpsilon + SweepEdge.Slack;
+        if (!ThinCrossing.GoesPast(tr, at, atStart))
+            return;
+        var fraction = atStart ? MathF.Min(sweep.In, tr.Fraction) : sweep.In;
+        sweep.Stop(ref tr, id, contents);
+        if (!atStart)
+            return;
+        tr.Fraction = fraction;
+        tr.Normal = side;
+        tr.Sure = HitSure.Touches;
+        tr.Touch = at;
+    }
+
+    // At an edge where the sweep stops it: in front of another side than the one it is stopped by.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool AtEdge(in TraceQuery q, in SweepInterval sweep, in Vector3 low, in Vector3 high)
+    {
+        var at = q.Start + (q.End - q.Start) * sweep.In;
+        var x = at.X < low.X || at.X > high.X;
+        var y = at.Y < low.Y || at.Y > high.Y;
+        var z = at.Z < low.Z || at.Z > high.Z;
+        return (x && y) || (z && (x || y));
     }
 
     public static bool ContainsPoint(in CollisionShape shape, in Vector3 point) => shape.Type switch

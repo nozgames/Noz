@@ -5,6 +5,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace NoZ;
 
@@ -38,7 +39,12 @@ public struct CollisionTriangleData
     public Vector3 Max;
     public float Plane;             // Dot(Normal, V0)
     public int Parallel;            // bit i: edge axis i has no plane (skipped)
+    public int Repeats;             // bit i: it has none, or that of the face, a box axis or an edge axis before it
     public TriangleAxes Axes;
+
+    // Min and Max with the number behind them in the fourth lane.
+    internal readonly Vector128<float> Low => Unsafe.As<Vector3, Vector128<float>>(ref Unsafe.AsRef(in Min));
+    internal readonly Vector128<float> High => Unsafe.As<Vector3, Vector128<float>>(ref Unsafe.AsRef(in Max));
 }
 
 // Flat BVH node. Interior nodes (Count == 0) have their children at Start and Start + 1;
@@ -51,6 +57,10 @@ public struct CollisionBvhNode
     public int Count;
 
     public readonly bool IsLeaf => Count > 0;
+
+    // Min and Max with the int beside them in the fourth lane.
+    internal readonly Vector128<float> Low => Unsafe.As<Vector3, Vector128<float>>(ref Unsafe.AsRef(in Min));
+    internal readonly Vector128<float> High => Unsafe.As<Vector3, Vector128<float>>(ref Unsafe.AsRef(in Max));
 }
 
 // Static triangle soup for collision: world-space triangles reordered into the leaves of an
