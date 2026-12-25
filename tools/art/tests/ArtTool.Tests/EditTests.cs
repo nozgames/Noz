@@ -71,6 +71,20 @@ public sealed class EditTests(TestGame game) : IClassFixture<TestGame>
     }
 
     [Fact]
+    public void A_patch_is_all_that_is_joined_in_one_colour()
+    {
+        // Two of the four green sides toned, over a corner of the box; the tone alone finds them too.
+        var mesh = Done(New(), "cut all across=y at=1", "colour x>0.4 tone=0.3", "colour z<-0.4 tone=0.3");
+        Assert.Equal(4, new Choice(mesh, "patch:0.5,0.5,0").Count);
+        Assert.Equal(4, new Choice(mesh, "tone:0.3").Count);
+        var told = Planes.Describe(mesh);
+        Assert.Contains("red 0.5, 20000 cm2, faces front", told);
+        foreach (var line in told.Split('\n').Where(l => l.Contains("patch:"))) Assert.True(new Choice(mesh, line.Trim().Split(' ')[0]).Count > 0);
+        Assert.Equal(2, new Choice(mesh, "patch:0,0.5,0.5").Count);
+        Assert.Equal(6, new Choice(mesh, "patch:0,0.5,0.5+0.5,0.5,0").Count);
+    }
+
+    [Fact]
     public void Both_goes_by_the_meshs_own_middle()
     {
         var mesh = Done(New(), "cut all across=x at=0", "move all by=0.0034,0,0", "move points x>0.1 y>1 by=0.2,0,0 both=on");

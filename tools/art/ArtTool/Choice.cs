@@ -9,6 +9,8 @@
 //      near:0,1.7,0.1,0.05         a face with its middle within 5 cm of a place (without the radius: the nearest)
 //      box:-0.1,1.5,0,0.1,1.8,0.3  its middle in a box
 //      x>0.1  y<=0.5  z>0          its middle on one side of a plane
+//      tone:0.4                    of this tone (what is drawn in one tone is mostly one plane)
+//      patch:0,1.2,0.2             the face nearest there and all joined to it in one gradient, the tone going on over the edge; more places with + between
 //      facing:up                   its normal within 45 degrees of up, down, front, back, left, right
 //      faces:12,30-41              by number, as `check` and `compare` name them
 //      all
@@ -65,6 +67,18 @@ public sealed class Choice
             if (term.Equals("all", StringComparison.OrdinalIgnoreCase)) fits = _ => true;
             else if (kind == "vertices") throw new ArtException($"`{term}`: vertices are for an edit's move, rotate, scale and weld; here faces are named");
             else if (IsPlace(term)) fits = PlaceOf(term, middles);
+            else if (kind == "tone")
+            {
+                var tone = Numbers(term, value, 1, 1)[0];
+                fits = f => faces[f].CornerTones == null && MathF.Abs(faces[f].Tone - tone) < 0.0051f;
+            }
+            else if (kind == "patch")
+            {
+                var (edges, patch) = (Edges(faces), new HashSet<int>());
+                foreach (var n in value.Split('+').Select(p => Numbers(term, p, 3, 3)))
+                    patch.UnionWith(Patch(faces, edges, Enumerable.Range(0, faces.Length).MinBy(f => Vector3.DistanceSquared(middles[f], new Vector3(n[0], n[1], n[2])))));
+                fits = patch.Contains;
+            }
             else if (kind == "facing")
             {
                 var direction = Direction(term, value);
@@ -82,11 +96,44 @@ public sealed class Choice
                 if (fits == null && kind is "" or "plane" && faces.Any(f => MeshWhole.Fits(f.Plane, value))) fits = f => MeshWhole.Fits(faces[f].Plane, value);
                 if (fits == null) throw new ArtException($"nothing called `{term}`: {Names(mesh, parts, [.. held.Select(p => p.Name)], faces)}");
             }
-            else throw new ArtException($"`{term}`: a term is a name, part:, prop:, bone:, gradient:, plane:, near:x,y,z[,r], box:x,y,z,x,y,z, facing:, faces:, x>n or all");
+            else throw new ArtException($"`{term}`: a term is a name, part:, prop:, bone:, gradient:, plane:, near:x,y,z[,r], patch:x,y,z, box:x,y,z,x,y,z, tone:, facing:, faces:, x>n or all");
             for (var f = 0; f < Faces.Length; f++) Faces[f] &= fits(f);
         }
         for (var f = 0; whole?.Hidden != null && f < Faces.Length; f++) Faces[f] &= !whole.Hidden[f];
         if (Count == 0) throw new ArtException($"no face fits `{text}`");
+    }
+
+    public static string Facing(Vector3 way) => Directions.MaxBy(d => Vector3.Dot(Direction(d, d), way))!;
+
+    public static Dictionary<(int, int), List<int>> Edges(MeshFace[] faces)
+    {
+        var edges = new Dictionary<(int, int), List<int>>();
+        for (var f = 0; f < faces.Length; f++)
+            for (var (v, k) = (faces[f].Vertices, 0); k < v.Length; k++)
+            {
+                var (a, b) = (v[k], v[(k + 1) % v.Length]);
+                if (!edges.TryGetValue(a < b ? (a, b) : (b, a), out var list)) edges[a < b ? (a, b) : (b, a)] = list = [];
+                list.Add(f);
+            }
+        return edges;
+    }
+
+    // The faces of one colour round this one, whatever is marked sharp between them.
+    public static List<int> Patch(MeshFace[] faces, Dictionary<(int, int), List<int>> edges, int first)
+    {
+        static float ToneAt(MeshFace face, int vertex) => face.CornerTone(Array.IndexOf(face.Vertices, vertex));
+        static bool Same(MeshFace a, MeshFace b, int from, int to) =>
+            a.Gradient == b.Gradient && MathF.Abs(ToneAt(a, from) - ToneAt(b, from)) < 2e-3f && MathF.Abs(ToneAt(a, to) - ToneAt(b, to)) < 2e-3f;
+        var patch = new List<int> { first };
+        var taken = new HashSet<int> { first };
+        for (var i = 0; i < patch.Count; i++)
+            for (var (v, k) = (faces[patch[i]].Vertices, 0); k < v.Length; k++)
+            {
+                var (a, b) = (v[k], v[(k + 1) % v.Length]);
+                foreach (var other in edges[a < b ? (a, b) : (b, a)])
+                    if (!taken.Contains(other) && Same(faces[patch[i]], faces[other], a, b)) { taken.Add(other); patch.Add(other); }
+            }
+        return patch;
     }
 
     private static Match AsPlane(string term) => Regex.Match(term, "^([xyz])(<=|>=|<|>)(-?[0-9.]+)$");

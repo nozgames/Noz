@@ -79,7 +79,8 @@ the moments it names itself and ends; a game someone plays is not touched. The a
 
 ## Naming faces
 
-In `close`, `mark` and an edit's steps: a part, a prop, a bone, a gradient or a plane by its name (`plane:thigh` when the name is another's too), `near:x,y,z,radius`, `box:x,y,z,x,y,z`,
+In `close`, `mark` and an edit's steps: a part, a prop, a bone, a gradient or a plane by its name (`plane:thigh` when the name is another's too), `near:x,y,z,radius`, `patch:x,y,z` (all joined
+in one colour to the face there: what was drawn as one plane), `tone:0.4`, `box:x,y,z,x,y,z`,
 `x>0.1`, `facing:up`, `faces:12,30-41`; several with a space between them have to hold together. Places are the file's: metres,
 up +Y. Front is +Z and its left +X, unless the game says otherwise (art.cfg `[look] front`): `front`, `left` and the views follow it,
 x, y and z never do. `check` and `compare` name places in these words. In an edit also `last` (what the step before left) and
@@ -93,8 +94,9 @@ An edit takes also what is hidden inside: read what each step says it took, and 
     edit zebra do="fill near:0.1,0.4,0.2,0.05"                                closes the hole these faces border
 
 **Planes.** A form of few faces reads as planes, one tone each; with `island_normals` each is lit as one. Say which faces are one plane, never which
-edges are sharp: `plane` names them, makes the border sharp, clears what is marked inside and gives them one colour. Then look with
-`planes=true`, and move faces from one to the other by naming them again. After steps that cut or move a border: `plane all`.
+edges are sharp: `plane` names them, makes the border sharp, clears what is marked inside and gives them one colour. `look zebra planes=true`
+lists what is in none yet by its patches of one colour, each as the words a step takes, and shows the planes: move faces from one to the
+other by naming them again. After steps that cut or move a border: `plane all`.
 
     edit zebra do="plane bone:LeftUpLeg x>0.1 to=thigh_side tone=0.55 both=on" do="plane bone:LeftUpLeg facing:front to=thigh_front tone=0.7 both=on"
 
