@@ -1,25 +1,9 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
-//  An edit's steps, each a line of words on a mesh in memory:
-//
-//      move <what> by=x,y,z | by=n (outward) | to=x,y,z  [soft=r]     rotate <what> by=x,y,z [about=x,y,z]
-//      scale <what> by=n | by=x,y,z [about=x,y,z]                      extrude <faces> by=n | by=x,y,z
-//      colour <faces> [gradient=name] [tone=0.4|+0.1]                  delete, flip <faces>
-//      colour <faces> tone=mean [except=<faces>,<faces>]               each plane, or island of light, in one tone a gradient
-//      shade <faces> smooth=on|off|angle      sharp <faces> (their rim)      soften <faces> (every mark)
-//      cut <faces> across=x|y|z at=n          fill <faces> (the holes they border)     join, weld: Join.cs
-//      quads <faces> [bend=degrees] [flat=m] [rows=keep|all] [polygons=on]      their triangles to quads in rows (MeshQuads)
-//      thin <faces> [border=on] [to=n] [within=m] [rows=along|across]           rows of quads out of an island (MeshThin)
-//      mirror <faces> [across=x] [replace=on]                          part <faces> to=name
-//      add <corner> <corner> <corner> ... [gradient=] [tone=] [part=]  a corner: x,y,z, v12 or its name
-//      tube along= rows= to=, cloth <faces> off= to=                     two more forms: Shapes.cs
-//      corners name=x,y,z ... , planes name=corner,corner,corner:gradient/tone ...     a form out of named corners: Form.cs
-//      plane <faces> to=name|none [gradient=] [tone=0.4|+0.1|mean]     its border sharp, inside it nothing, one colour
-//      plane <faces>              the borders of the planes these are in closed again
-//      set island_normals=1 | smooth_angle=30 | shading=own
-//      weights <what> smooth=n (toward their neighbours) | mirror=on (their twins') | from=mesh | like=<faces of this one>
-//              | to=Bone or to=Bone:0.7,Other:0.3  [share=0..1]
+//  An edit's steps, each a line of words on a mesh in memory: Verbs has them all, what each is in a line and what it
+//  takes; the guide's *Every step of an edit* has the rest of its words. Two more forms: Shapes.cs, Form.cs;
+//  join, weld: Join.cs.
 //
 //  <what> names faces as `close` does (Choice). With the word `points` its places (near:, box:, x>0.1)
 //  and vertices:3,7-9 or corner:brow_in pick vertices, each by its own place, not faces. `last` is what the step before left.
@@ -67,40 +51,79 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         public float? Number(string name) => this[name] is { } v ? Art.Text.Number(v, out var n) ? n : throw new ArtException($"`{Text}`: {name}={v} is not a number") : null;
     }
 
-    private static readonly Dictionary<string, (string[] Options, Action<Steps, Words> Run)> Verbs = new(StringComparer.OrdinalIgnoreCase)
+    // About: what follows the verb, one short line that every maker reads before the first edit. A new step is an entry of its own
+    // here and a line in the guide, nothing else.
+    private sealed record Verb(string About, string[] Options, Action<Steps, Words> Run);
+
+    private static readonly Dictionary<string, Verb> Verbs = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["move"] = (["by", "to", "soft", "both"], (s, w) => s.Move(w)),
-        ["rotate"] = (["by", "about", "both"], (s, w) => s.Rotate(w)),
-        ["scale"] = (["by", "about", "both"], (s, w) => s.Scale(w)),
-        ["extrude"] = (["by", "both"], (s, w) => s.Extrude(w)),
-        ["colour"] = (["gradient", "tone", "both", "except"], (s, w) => s.Colour(w)),
-        ["color"] = (["gradient", "tone", "both", "except"], (s, w) => s.Colour(w)),
-        ["delete"] = (["both"], (s, w) => s.Delete(w)),
-        ["flip"] = (["both"], (s, w) => s.Flip(w)),
-        ["shade"] = (["smooth", "both"], (s, w) => s.Shade(w)),
-        ["sharp"] = (["both"], (s, w) => s.Sharp(w)),
-        ["soften"] = (["both"], (s, w) => s.Soften(w)),
-        ["cut"] = (["across", "at", "line", "view", "through", "snap", "both"], (s, w) => { if (w["line"] != null) s.CutLine(w); else s.Cut(w); }),
-        ["straight"] = (["corners", "view", "both"], (s, w) => s.Straight(w)),
-        ["fill"] = (["buried", "both"], (s, w) => s.Fill(w)),
-        ["weld"] = (["within", "weights"], (s, w) => s.Weld(w)),
-        ["join"] = (["to", "within", "moves", "weights", "seam", "both"], (s, w) => s.Join(w)),
-        ["bridge"] = (["to", "gradient", "tone", "name", "both"], (s, w) => s.Bridge(w)),
-        ["quads"] = (["bend", "flat", "rows", "polygons", "both"], (s, w) => s.Quads(w)),
-        ["thin"] = (["border", "to", "within", "rows", "both"], (s, w) => s.Thin(w)),
-        ["mirror"] = (["across", "replace"], (s, w) => s.Mirror(w)),
-        ["part"] = (["to", "both"], (s, w) => s.Part(w)),
-        ["plane"] = (["to", "gradient", "tone", "like", "by", "within", "both"], (s, w) => { if (w["like"] != null) s.PlaneLike(w); else if (w["by"] != null) s.PlaneIslands(w); else s.Plane(w); }),
-        ["add"] = (["gradient", "tone", "part", "turn", "diagonal", "both"], (s, w) => s.Add(w)),
-        ["corners"] = (["on", "both"], (s, w) => s.Corners(w)),
-        ["planes"] = (["both", "gradient", "part"], (s, w) => s.Planes(w)),
-        ["tube"] = (["along", "rows", "sides", "ends", "to", "gradient", "tone", "on", "part", "turn", "both"], (s, w) => s.Tube(w)),
-        ["cloth"] = (["off", "edge", "to", "gradient", "tone", "lining", "part", "both"], (s, w) => s.Cloth(w)),
-        ["thicken"] = (["by", "gradient", "tone", "both"], (s, w) => s.Thicken(w)),
-        ["weights"] = (["smooth", "mirror", "from", "to", "like", "fade", "over", "share", "both"], (s, w) => s.Weigh(w)),
-        ["bone"] = (["on", "at", "to", "both"], (s, w) => s.Bone(w)),
-        ["set"] = (["island_normals", "smooth_angle", "shading"], (s, w) => s.Set(w)),
+        ["move"] = new("<what> by=x,y,z | by=n (outward) | to=x,y,z [soft=radius]",
+            ["by", "to", "soft", "both"], (s, w) => s.Move(w)),
+        ["rotate"] = new("<what> by=x,y,z (degrees) [about=x,y,z]",
+            ["by", "about", "both"], (s, w) => s.Rotate(w)),
+        ["scale"] = new("<what> by=n|x,y,z [about=x,y,z]",
+            ["by", "about", "both"], (s, w) => s.Scale(w)),
+        ["extrude"] = new("<faces> by=n|x,y,z",
+            ["by", "both"], (s, w) => s.Extrude(w)),
+        ["colour"] = new("<faces> gradient=name tone=0..1|+0.1 (lighter)|mean|match [except=<faces>]",
+            ["gradient", "tone", "both", "except"], (s, w) => s.Colour(w)),
+        ["color"] = new("", ["gradient", "tone", "both", "except"], (s, w) => s.Colour(w)),
+        ["delete"] = new("<faces>",
+            ["both"], (s, w) => s.Delete(w)),
+        ["flip"] = new("<faces>: their other side out",
+            ["both"], (s, w) => s.Flip(w)),
+        ["shade"] = new("<faces> smooth=on|off|angle",
+            ["smooth", "both"], (s, w) => s.Shade(w)),
+        ["sharp"] = new("<faces>: marks their rim",
+            ["both"], (s, w) => s.Sharp(w)),
+        ["soften"] = new("<faces>: takes the marks off their edges",
+            ["both"], (s, w) => s.Soften(w)),
+        ["cut"] = new("<faces> across=x at=0.1 | line=x,y,z:x,y,z.. view=front: edges along a plane or a drawn line",
+            ["across", "at", "line", "view", "through", "snap", "both"], (s, w) => { if (w["line"] != null) s.CutLine(w); else s.Cut(w); }),
+        ["straight"] = new("<faces> corners=x,y,z:x,y,z [view=]: their border laid straight between these places",
+            ["corners", "view", "both"], (s, w) => s.Straight(w)),
+        ["fill"] = new("<faces>: closes the hole they border",
+            ["buried", "both"], (s, w) => s.Fill(w)),
+        ["weld"] = new("<what> [within=0.0005]: vertices at one place become one",
+            ["within", "weights"], (s, w) => s.Weld(w)),
+        ["join"] = new("<faces of a piece> to <faces>: its open edge onto theirs, an ear to a head",
+            ["to", "within", "moves", "weights", "seam", "both"], (s, w) => s.Join(w)),
+        ["bridge"] = new("<faces> to <faces>: a band between their two open edges, a head to a neck",
+            ["to", "gradient", "tone", "name", "both"], (s, w) => s.Bridge(w)),
+        ["quads"] = new("<faces|all>: triangles become quads in rows, where it can't be seen",
+            ["bend", "flat", "rows", "polygons", "both"], (s, w) => s.Quads(w)),
+        ["thin"] = new("<island|faces>: rows of quads out of it; for whoever asked for fewer, never of itself",
+            ["border", "to", "within", "rows", "both"], (s, w) => s.Thin(w)),
+        ["mirror"] = new("<faces> [replace=on]: their copy on the other side",
+            ["across", "replace"], (s, w) => s.Mirror(w)),
+        ["part"] = new("<faces> to=name",
+            ["to", "both"], (s, w) => s.Part(w)),
+        ["plane"] = new("<faces> to=name [gradient=] [tone=] | by=island | like=mesh: one plane, its border sharp, one colour",
+            ["to", "gradient", "tone", "like", "by", "within", "both"], (s, w) => { if (w["like"] != null) s.PlaneLike(w); else if (w["by"] != null) s.PlaneIslands(w); else s.Plane(w); }),
+        ["add"] = new("<corner> <corner> <corner>..: a face; a corner is x,y,z, v12 or its name",
+            ["gradient", "tone", "part", "turn", "diagonal", "both"], (s, w) => s.Add(w)),
+        ["corners"] = new("[on=Bone] [both=on] name=x,y,z ..: the named corners of a form, made or moved",
+            ["on", "both"], (s, w) => s.Corners(w)),
+        ["planes"] = new("[both=on] [part=] name=corner,corner,corner:gradient/tone ..: the faces between them, in the same call",
+            ["both", "gradient", "part"], (s, w) => s.Planes(w)),
+        ["tube"] = new("along=x,y,z:x,y,z|Bone,Bone rows=0.1x0.08,0.09 to=name gradient=: a sleeve, a lock; sides=4 a box",
+            ["along", "rows", "sides", "ends", "to", "gradient", "tone", "on", "part", "turn", "both"], (s, w) => s.Tube(w)),
+        ["cloth"] = new("<faces> off=0.015 to=name [edge=0.008] [gradient=]: a garment off the skin",
+            ["off", "edge", "to", "gradient", "tone", "lining", "part", "both"], (s, w) => s.Cloth(w)),
+        ["thicken"] = new("<faces> by=0.01: a sheet gets a back and walls",
+            ["by", "gradient", "tone", "both"], (s, w) => s.Thicken(w)),
+        ["weights"] = new("<what> smooth=n | mirror=on | from=mesh | like=<faces> | to=Bone | fade=Bone,Bone",
+            ["smooth", "mirror", "from", "to", "like", "fade", "over", "share", "both"], (s, w) => s.Weigh(w)),
+        ["bone"] = new("name on=Head at=x,y,z to=x,y,z: a bone of its own for what swings",
+            ["on", "at", "to", "both"], (s, w) => s.Bone(w)),
+        ["set"] = new("island_normals=1 smooth_angle=30 shading=own",
+            ["island_normals", "smooth_angle", "shading"], (s, w) => s.Set(w)),
     };
+
+    // Every step in a line, for the call's own text.
+    public static string InLines { get; } = string.Join('\n', Verbs.Where(v => v.Value.About.Length > 0).Select(v => $"- {v.Key} {v.Value.About}"));
+    // What each is and takes, for whoever holds the guide to it.
+    public static IEnumerable<(string Name, string About, string[] Options)> All => Verbs.Where(v => v.Value.About.Length > 0).Select(v => (v.Key, v.Value.About, v.Value.Options));
 
     public void Do(string text)
     {
@@ -108,7 +131,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         var all = text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (all.Length == 0) throw new ArtException("a step without words");
         words.Verb = all[0].ToLowerInvariant();
-        if (!Verbs.TryGetValue(words.Verb, out var verb)) throw new ArtException($"no step `{all[0]}`: {string.Join(", ", Verbs.Keys.Where(v => v != "color"))}");
+        if (!Verbs.TryGetValue(words.Verb, out var verb)) throw new ArtException($"no step `{all[0]}`: {string.Join(", ", All.Select(v => v.Name))}");
         foreach (var word in all[1..])
         {
             var equals = word.IndexOf('=');

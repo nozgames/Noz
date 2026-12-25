@@ -316,6 +316,33 @@ from the rest, a painted mark perhaps.
 Weights changed are shown before and after in the pose where it is seen most, in the colours of `rig`: grey is well, yellow at the limit, red
 at twice it. More yellow after than before: `undo=1`. A smoothing takes one place's fault to the next: `rig zebra since=file` after it.
 
+**Every step of an edit**, with all it takes. In brackets what may be left out; `both=on` does the other side as well, on all but `mirror`, `weld` and `set`.
+
+- `move <what> by=x,y,z`, `by=0.01` (outward), `to=x,y,z`; `[soft=0.08]` takes what lies so near along with it, less with the way
+- `rotate <what> by=x,y,z` in degrees, `scale <what> by=1.1` or `by=x,y,z`; `[about=x,y,z]` the place it goes round, else its own middle
+- `extrude <faces> by=0.02` outward or `by=x,y,z`
+- `colour <faces> [gradient=name] [tone=0..1]`; `tone=+0.1` lighter, `tone=mean` each plane in its own mean tone, `tone=match` with `gradient=` as bright as it was; `[except=eyes,bone:Jaw]`
+- `delete <faces>`, `flip <faces>`, `shade <faces> smooth=on|off|angle`, `sharp <faces>` (their rim), `soften <faces>`, `part <faces> to=name`
+- `cut <faces> across=x at=0.1`, or `line=x,y,z:x,y,z:x,y,z [view=front|40/10]`; `[through=on]` also what is turned away, `[snap=0.001]` a corner so near the line is taken for on it
+- `straight <faces> corners=x,y,z:x,y,z [view=]`
+- `fill <faces>`; a hole nobody sees whose edge would draw a line on another surface stays open and is told, `[buried=on]` closes it too
+- `weld <what> [within=0.0005] [weights=mean|first|<a part or gradient>]`
+- `join <faces of a piece> to <faces> [within=] [moves=first|to|both] [weights=mean|first|to] [seam=sharp|soft]`
+- `bridge <faces> to <faces> [name=] [gradient=] [tone=]`
+- `quads <faces|all> [bend=20]` degrees between the two, though it shows, `[flat=0.001]` metres its points may move, `[rows=keep|all]` leaves every edge between quads there or takes those out too, `[polygons=on]` faces of more than four corners
+- `thin <island|faces> [border=on] [to=120]` faces left, `[within=0.002] [rows=along|across]`
+- `mirror <faces> [across=x] [replace=on]` takes away what is there
+- `plane <faces> to=name [gradient=] [tone=0.6|+0.1|mean]`; without `to=` closes their planes' borders again; `by=island [to=name] [tone=mean]`; `like=<mesh> [within=0.001] [tone=keep]`
+- `add <corner> <corner> <corner>.. [gradient=] [tone=] [part=] [turn=keep]` as told and not as its neighbours face, `[diagonal=1-3|2-4]`
+- `corners [on=Bone] name=x,y,z ..`, `planes [part=] [gradient=]` for all that name none, `name=corner,corner,corner:gradient/tone ..`
+- `tube along=x,y,z:x,y,z|LeftArm,LeftForeArm rows=0.1x0.08,0.09,0 to=name gradient= [sides=6] [tone=] [ends=open|closed|start|end] [on=Bone] [turn=degrees] [part=]`
+- `cloth <faces> off=0.015 to=name [edge=0.008] [gradient=] [tone=] [lining=dark/0.2] [part=]`
+- `thicken <faces> by=0.01` a back so far behind it, `by=-0.01` grows forward; `[gradient=] [tone=]` the back's
+- `weights <what>` one of `smooth=3` toward their neighbours so many times, `mirror=on` as their twins on the other side, `from=mesh` as an approved one is weighted there, `like=<faces of this mesh>`
+  as a lining is as its cloth (`+` between words), `fade=Head,Lock.L [over=0.05]` metres from a bone onto the next, `to=Head`, `to=Head:0.7,LeftEar:0.3`; `[share=0..1]` only so far
+- `bone name on=Head at=x,y,z to=x,y,z`; the same name again moves it
+- `set [island_normals=1] [smooth_angle=30] [shading=own]`
+
 A `.mesh` made or changed by a script of your own is as good: write the file, then `look` and `check` it. It need not lie in the game's
 folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in the game when they are not beside it, and says so;
 `compare D:/try/zebra.mesh with=zebra` holds it against the game's. `parent=horse`: for this call on another one's bones and clips.

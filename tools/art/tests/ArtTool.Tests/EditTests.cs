@@ -36,6 +36,23 @@ public sealed class EditTests(TestGame game) : IClassFixture<TestGame>
     private MeshFile Now(string mesh) => game.Studio.Model(mesh, game.Root).Source;
     private string File(string mesh) => System.IO.File.ReadAllText(Path.Combine(game.Root, "assets", mesh + ".mesh"));
 
+    // Every maker reads the call's text at every start: a step is one short line there, and all it takes is in the guide.
+    [Fact]
+    public void Every_step_is_one_line_in_the_call_and_the_guide_has_all_its_words()
+    {
+        var guide = Calls.Guide;
+        var from = guide.IndexOf("**Every step of an edit**", StringComparison.Ordinal);
+        var lines = guide[from..guide.IndexOf("\n\nA `.mesh` made", from, StringComparison.Ordinal)].Replace("\n  ", " ").Split('\n').Where(l => l.StartsWith("- ", StringComparison.Ordinal)).ToArray();
+        foreach (var (name, about, options) in Steps.All)
+        {
+            Assert.True(about.Length <= 110 && !about.Contains('\n'), $"{name}: a line of 110 letters at most, the rest belongs into the guide");
+            Assert.Contains($"\n- {name} {about}\n", global::NoZ.Art.Edit.Call.About);
+            var its = Assert.Single(lines, l => l.Contains($"`{name} ", StringComparison.Ordinal));
+            foreach (var option in options) Assert.True(option == "both" || its.Contains(option + "=", StringComparison.Ordinal) || its.Contains($"> {option} <", StringComparison.Ordinal), $"the guide's line of {name} has no {option}=");
+        }
+        Assert.InRange(global::NoZ.Art.Edit.Call.About.Length, 1000, 4500);
+    }
+
     private static Vector3 Size(MeshFile mesh)
     {
         var box = Box.Empty;
