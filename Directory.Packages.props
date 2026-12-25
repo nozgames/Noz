@@ -9,6 +9,7 @@
     <PackageVersion Include="Clipper2" Version="2.0.0" />
     <PackageVersion Include="CrypticWizard.RandomWordGenerator" Version="0.9.5" />
     <PackageVersion Include="LibTessDotNet" Version="1.1.15" />
+    <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.0" />
     <!-- NuGetAudit.props says why this one stays. -->
     <PackageVersion Include="SixLabors.ImageSharp" Version="3.1.12" />
 

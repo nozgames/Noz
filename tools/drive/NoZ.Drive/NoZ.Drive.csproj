@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What drives a running game, for a game's own small program (../README.md). References nothing of the engine: it
+       talks to games over their diagnostics pipes only, and no game's build builds it. -->
+  <PropertyGroup>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="NoteReview.html" LogicalName="NoteReview.html" />
+    <PackageReference Include="ModelContextProtocol.Core" />
+    <!-- Pictures in answers are made smaller and put on a sheet here. -->
+    <PackageReference Include="SixLabors.ImageSharp" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,26 @@
+<Project>
+
+  <!-- For a game's program (import it at the end of its csproj): a Release build leaves a copy of itself in
+       <artifacts>/temp/<program>/run/<stamp>, named in run/current. run.cmd runs that copy and never the build's
+       output, so a build never has to overwrite what a running server holds. A build with nothing changed makes no
+       copy; RunCopies.cs removes old ones. DriveArtifacts: the game's artifacts folder, with its last slash. -->
+  <Target Name="RunCopy" AfterTargets="Build" Condition="'$(Configuration)' == 'Release' and '$(DriveArtifacts)' != ''">
+    <PropertyGroup>
+      <_RunRoot>$(DriveArtifacts)temp\$(AssemblyName)\run\</_RunRoot>
+    </PropertyGroup>
+    <ItemGroup>
+      <_RunFile Include="$(OutDir)**\*" />
+    </ItemGroup>
+    <PropertyGroup>
+      <!-- The newer of the two: a change in the library alone may leave the program's own file as it was. -->
+      <_RunStamp>$([System.IO.File]::GetLastWriteTime('$(TargetPath)').Ticks)</_RunStamp>
+      <_LibraryStamp>$([System.IO.File]::GetLastWriteTime('$(OutDir)NoZ.Drive.dll').Ticks)</_LibraryStamp>
+      <_RunStamp Condition="$(_LibraryStamp) &gt; $(_RunStamp)">$(_LibraryStamp)</_RunStamp>
+      <_RunTo>$(_RunRoot)$(_RunStamp)\</_RunTo>
+    </PropertyGroup>
+    <Copy SourceFiles="@(_RunFile)" DestinationFiles="@(_RunFile->'$(_RunTo)%(RecursiveDir)%(Filename)%(Extension)')" Condition="!Exists('$(_RunTo)made')" />
+    <WriteLinesToFile File="$(_RunTo)made" Lines="$(_RunStamp)" Overwrite="true" Condition="!Exists('$(_RunTo)made')" />
+    <WriteLinesToFile File="$(_RunRoot)current" Lines="$(_RunStamp)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+
+</Project>

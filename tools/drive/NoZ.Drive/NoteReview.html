@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#14161a">
+<meta name="description" content="Explore the {{GAME}} level review. Compare scenes and inspect close-ups.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; img-src 'self' file: data:; media-src 'self' file:; style-src 'unsafe-inline'; frame-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta property="og:title" content="{{GAME}} · {{LEVEL}}">
+<meta property="og:description" content="Compare the original and updated views in this interactive level review.">
+<title>{{LEVEL}} · {{GAME}}</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2022%2026%22%20fill%3D%22%23ffbe6a%22%3E%3Cpath%20d%3D%22M1%201h5v4h3V1h4v4h3V1h5v16l-10%208L1%2017zm5%208v6l5%204%205-4V9z%22%20fill-rule%3D%22evenodd%22%2F%3E%3C%2Fsvg%3E">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--paper:#f5f2e9;--muted:#a8afba;--line:#333740;--gold:#ffbe6a;--panel:#1a1d23;--top:4.3rem}
+body{margin:0;color:var(--paper);background:#111318;font:1rem/1.5 "Segoe UI",system-ui,sans-serif}
+button,select,input{font:inherit;color:inherit}
+button,select{border:1px solid transparent;cursor:pointer;background:transparent;border-radius:7px;padding:.48rem .85rem;font-size:.9rem;font-weight:500}
+button:hover:not(:disabled),#list a:hover{background-color:#292e37;color:white}
+button:disabled{opacity:.38;cursor:default}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button:active:not(:disabled){transform:translateY(1px)}
+button svg{display:block;width:1.15rem;height:1.15rem;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+h1,h2,p,figure{margin:0}
+a{color:inherit}
+[hidden],.jump{display:none!important}
+header,.wordmark,#share,.section,.toolbar,#modes,.numbers,footer,.dialogbar{display:flex;align-items:center}
+header,.toolbar,footer,.section,.dialogbar{justify-content:space-between}
+header{height:var(--top);background:#191c22;border-bottom:1px solid var(--line);padding:0 2.1vw;gap:1.3rem}
+.wordmark,.section,.tag{font:650 .79rem/1.35 ui-monospace,Consolas,monospace;letter-spacing:.115em;text-transform:uppercase}
+.wordmark{gap:.62rem;color:var(--gold);font-size:.92rem;letter-spacing:.14em}
+h1{flex:1;font-size:1.12rem;line-height:1.35;border-left:1px solid #3b3f46;padding-left:1.3rem;letter-spacing:.005em}
+h1 #chapter{font-weight:400;color:#bcc1ca}
+#share{justify-content:center;min-width:7.5rem;gap:.5rem;background:var(--gold);color:#241b13;font-weight:650}
+#share:hover{color:#19150f;background:#ffd295}
+main{display:grid;grid-template-columns:clamp(17.5rem,21vw,20.5rem) minmax(0,1fr);max-width:125rem;margin:0 auto}
+aside{height:calc(100dvh - var(--top));display:flex;flex-direction:column;position:sticky;top:0;background:#15181e;border-right:1px solid var(--line)}
+.section{color:var(--gold)}
+aside .section{padding:1.15rem 1.35rem .9rem;color:var(--muted)}
+aside h2{font:inherit}
+#list{padding:0 .65rem .85rem .8rem;overflow:auto;scrollbar-width:thin;scrollbar-color:#42464f transparent;scroll-padding-block:.4rem}
+#list a{display:flex;align-items:center;text-decoration:none;padding:.44rem .55rem;gap:.72rem;color:#d4d8df;border-radius:7px;border:1px solid transparent}
+#list span{font: .8rem/1 ui-monospace,Consolas,monospace;color:#969fae}
+#list b{min-width:0;overflow-wrap:anywhere;font-size:.91rem;font-weight:500;line-height:1.3}
+#list img{width:3.3rem;aspect-ratio:1.6;object-fit:cover;height:auto;border-radius:4px;background:#272a30;opacity:.85}
+#list a[aria-current=true]{background:#342b22;color:#ffd298;border-color:#805c37}
+#list a[aria-current=true] img,#list a:hover img{opacity:1}
+#list a[aria-current=true] span{color:var(--gold)}
+article{width:100%;max-width:clamp(48rem,calc((100dvh - 22.75rem)*16/9 + 6vw),94rem);min-width:0;padding:1.3rem 3vw;justify-self:center}
+.toolbar{margin-bottom:1rem;gap:.6rem;flex-wrap:wrap}
+#modes{background:#1b1e25;border:1px solid #3a404a;border-radius:9px;padding:3px;gap:2px}
+#modes button{padding:.4rem .85rem;color:#cbd0db}
+#modes button[aria-pressed=true]{color:#1c1e22;background:var(--paper);font-weight:600}
+#gallery{display:flex;flex-wrap:wrap;gap:.35rem;margin:.8rem 0 0}
+#gallery button{padding:.4rem .65rem;border-color:var(--line);font-size:.86rem;overflow-wrap:anywhere;max-width:100%}
+#gallery button[aria-pressed=true]{background:#342b22;color:#ffd298;border-color:#805c37}
+.numbers{gap:.9rem}
+.numbers button,.dialogbar button,#retry{border-color:#444b57}
+#num{font: .89rem/1.4 ui-monospace,Consolas,monospace;letter-spacing:.035em}
+figure{position:relative;aspect-ratio:16/9;background:#0b0d10;box-shadow:0 10px 24px #0002;border-radius:9px;isolation:isolate;overflow:hidden;--split:50%}
+figure img{position:absolute;inset:0;width:100%;height:100%;user-select:none;object-fit:contain}
+#left{clip-path:inset(0 calc(100% - var(--split)) 0 0);background:#0b0d10}
+figure.loading img{visibility:hidden}
+figure.loading::before{content:"Loading view…";position:absolute;inset:0;display:grid;place-content:center;color:var(--muted);font-size:.9rem}
+.tag,#expand{position:absolute;right:.85rem;top:.85rem;border-radius:5px;background:#0e1016e0;color:#fff}
+.tag{padding:.35rem .65rem;pointer-events:none;font-size:.75rem}
+#beforeLabel{left:.85rem;right:auto}
+#expand{top:auto;bottom:.85rem;padding:.6rem;border-color:#ffffff33}
+#expand:hover{background:#121419}
+#bar{position:absolute;inset:0 auto 0 var(--split);width:2px;background:var(--paper);box-shadow:0 0 5px #000}
+#bar::after{content:"";position:absolute;top:50%;left:1px;transform:translate(-50%,-50%);width:2.5rem;height:2.5rem;border-radius:50%;background:linear-gradient(90deg,#333 2px,transparent 2px 5px,#333 5px 7px,transparent 7px 10px,#333 10px) center / 12px 14px no-repeat var(--paper);box-shadow:0 1px 8px #0007}
+#slider{margin:0;position:absolute;inset:0;height:100%;width:100%;opacity:0;cursor:ew-resize;touch-action:pan-y}
+figure:has(#slider:focus-visible){outline:2px solid var(--gold);outline-offset:3px}
+#error{position:absolute;inset:0;display:grid;gap:.75rem;place-content:center;background:#111318}
+.description{margin-top:1.25rem}
+#mix{width:min(100%,31rem);height:40px;margin-top:10px}
+#title{overflow-wrap:anywhere;font-size:clamp(1.55rem,2.05vw,2.05rem);letter-spacing:-.02em;line-height:1.2;margin:.32rem 0 .46rem}
+#summary{white-space:pre-line;overflow-wrap:anywhere;max-width:82ch;color:#d2d6de;text-wrap:pretty}
+footer{margin-top:1.05rem;border-top:1px solid var(--line);padding:.85rem 0 .5rem;gap:.9rem;color:var(--muted);font-size:.875rem}
+kbd{font: .8rem ui-monospace,Consolas,monospace;border-radius:4px;padding:.1rem .3rem;color:#c5cad2;background:var(--panel);border:1px solid var(--line)}
+footer a{color:var(--paper);text-underline-offset:4px;text-decoration-color:#666e7e}
+footer a:hover{color:var(--gold)}
+dialog{width:min(94vw,34rem);padding:1.1rem;border:1px solid var(--line);background:var(--panel);border-radius:10px}
+dialog::backdrop{background:#06080bf7}
+.dialogbar{margin-bottom:.8rem;gap:1rem}
+.dialogbar h2{font-size:1.12rem}
+#url{width:100%;padding:.65rem;border-radius:6px;background:#111318;border:1px solid var(--line)}
+#zoom{width:min(97vw,calc((100dvh - 5rem)*var(--ratio,1.77778)));max-width:100vw;max-height:100dvh;border:none;padding:0;background:transparent}
+#zoom #expand{display:none}
+body:has(dialog[open]){overflow:hidden}
+@media(max-width:65rem){
+ main{display:block}
+ aside{display:none}
+ article{padding:1rem 4vw;max-width:100%}
+ .jump{display:block!important;position:relative;margin-bottom:.8rem}
+ .jump:after{content:"";pointer-events:none;position:absolute;top:40%;right:1.1rem;width:.43rem;height:.43rem;transform:rotate(45deg);border:solid var(--paper);border-width:0 2px 2px 0}
+ #jump{font-size:1rem;padding:.65rem 2rem .65rem .8rem;width:100%;appearance:none;background:var(--panel);border-color:var(--line)}
+ header{padding:0 4vw}
+}
+@media(max-width:46rem){
+ :root{--top:3.8rem}
+ header{gap:.75rem}
+ h1{font-size:1rem;padding:0;border:0}
+ h1 #chapter,.wordmark span,#keys{display:none}
+ #share{min-width:0;gap:.3rem;padding:.5rem .65rem;font-size:.875rem}
+ #share svg{width:1rem}
+ .toolbar{margin-bottom:.85rem;gap:.8rem}
+ #modes{flex:1 1 100%}
+ #modes button{flex:auto;padding:.52rem .2rem;font-size:.875rem}
+ .numbers{width:100%;justify-content:space-between}
+ .numbers button{padding:.45rem 1.3rem}
+ #modes{order:2}
+ .description{margin-top:1.1rem}
+ .tag,#expand{right:.5rem;top:.5rem}
+ .tag{padding:.25rem .45rem;font-size:.75rem}
+ #expand{top:auto;bottom:.5rem;padding:.5rem}
+ #beforeLabel{left:.5rem}
+ #bar::after{width:2rem;height:2rem}
+ footer{padding-top:.9rem}
+}
+@media(max-width:23rem){
+ .wordmark svg{width:1.12rem}
+ #share svg{display:none}
+ #modes{gap:0}
+ #modes button{padding-inline:0}
+}
+@media(prefers-reduced-motion:no-preference){
+ #modes button,#share,#list a{transition:background-color .12s}
+}
+</style>
+</head>
+<body>
+<header>
+ <div class="wordmark"><span>{{GAME}}</span></div>
+ <h1><span id="chapter"></span><span id="room"></span></h1>
+ <button id="share" title="Copy a link to this exact view">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15l6-6m-4.2-2.5 2-2a4.7 4.7 0 0 1 6.7 6.7l-2 2m-6.3 6.3a4.7 4.7 0 0 1-6.7-6.7l2-2m4.7 8.7 2-2"/></svg>
+  <span aria-live="polite">Copy link</span>
+ </button>
+</header>
+<main>
+ <aside>
+  <div class="section"><h2>Review notes</h2><span id="count"></span></div>
+  <nav id="list" aria-label="Review notes"></nav>
+ </aside>
+ <article>
+  <div class="jump"><select aria-label="Choose a note" id="jump"></select></div>
+  <div class="toolbar">
+   <div id="modes" role="group" aria-label="Image view">
+    <button data-mode="before" title="Before (B)">Before</button>
+    <button data-mode="after" title="After (A)">After</button>
+    <button data-mode="compare" title="Drag to compare (C)">Compare</button>
+    <button data-mode="marked" title="Original annotation (M)">Mark</button>
+    <button data-mode="detail" title="Close-up (D)">Detail</button>
+   </div>
+   <div class="numbers">
+    <button id="prev" aria-label="Previous note" title="Previous note (Left)">Prev</button>
+    <span id="num"></span>
+    <button id="next" aria-label="Next note" title="Next note (Right)">Next</button>
+   </div>
+  </div>
+  <div id="home">
+   <figure id="frame">
+    <img id="photo" alt="" draggable="false" fetchpriority="high">
+    <img id="left" alt="" draggable="false" hidden>
+    <span id="bar" hidden></span>
+    <span class="tag" id="beforeLabel" hidden>Before</span>
+    <span class="tag" id="label"></span>
+    <input type="range" min="0" max="100" value="50" id="slider" aria-label="Before image width" hidden>
+    <p id="error" hidden>This image could not load. <button id="retry">Try again</button></p>
+    <button id="expand" title="Expand view (F)" aria-label="Expand view">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6"/></svg>
+    </button>
+   </figure>
+  </div>
+  <div id="gallery" role="group" aria-label="Additional views" hidden></div>
+  <div class="description" aria-live="polite" aria-atomic="true">
+   <div id="index" class="section"></div>
+   <h2 id="title"></h2>
+   <p id="summary"></p>
+   <audio id="mix" aria-label="Game audio for this note" controls preload="metadata" hidden></audio>
+  </div>
+  <footer>
+   <span id="keys"><kbd>←</kbd> <kbd>→</kbd> Notes &ensp; <kbd>B</kbd> Before &ensp; <kbd>A</kbd> After &ensp; <kbd>C</kbd> Compare</span>
+   <a id="full" target="_blank" rel="noopener noreferrer">Open full image</a>
+  </footer>
+ </article>
+</main>
+<dialog id="zoom" aria-labelledby="zoomTitle">
+ <div class="dialogbar"><h2 id="zoomTitle"></h2><button id="close" autofocus>Close</button></div>
+</dialog>
+<dialog id="manual" aria-labelledby="linkTitle">
+ <div class="dialogbar"><h2 id="linkTitle">Link to this view</h2><button id="done">Close</button></div>
+ <input id="url" aria-label="Link to this view" readonly>
+</dialog>
+<noscript>Enable JavaScript to explore the review.</noscript>
+<script type="application/json" id="report">{{REPORT}}</script>
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+const { level, views: notes } = JSON.parse($('report').textContent)
+function showRoom(name) {
+ const chapter = /^ch(\d+)_/i.exec(name)
+ $('chapter').textContent = chapter ? 'Chapter ' + chapter[1] + '  /  ' : ''
+ const room = name.slice(chapter?.[0].length || 0).replaceAll('_',' ').replace(/\b[a-z]/g,s => s.toUpperCase())
+ $('room').textContent = room
+ return room
+}
+$('count').textContent = notes.length
+$('share').hidden = !['https:', 'http:'].includes(location.protocol)
+const pad = n => String(n).padStart(2,'0')
+const source = (n,key) => notes[n-1][key]
+const available = (v,key) => !!v[key === 'compare' ? 'before' : key]
+notes.forEach((v,i) => {v.title = v.title?.trim() || 'Note ' + pad(i+1)})
+const labels = {before:'Before', after:'After', compare:'Compare', marked:'Original note', detail:'Detail'}
+const modes = Array.from(document.querySelectorAll('[data-mode]'))
+let current = 1, mode = 'detail', reset, version = 0, variant = 0
+const links = notes.map(({title},i) => {
+ const a = document.createElement('a')
+ const img = document.createElement('img')
+ const item = document.createElement('b')
+ const num = document.createElement('span')
+ num.textContent = pad(i+1)
+ img.src = source(i+1,'thumb') || source(i+1,'detail') || source(i+1,'after')
+ img.width = 128
+ img.height = 80
+ img.alt = ''
+ img.fetchPriority = 'low'
+ item.textContent = title
+ a.href = '#' + (i+1) + '-after'
+ a.append(num,img,item)
+ $('list').append(a)
+ $('jump').add(new Option(pad(i+1) + '   ' + title, i+1))
+ return a
+})
+function hash() {
+ const pct = Number($('slider').value)
+ if(mode === 'detail' && variant > 0)return '#' + current + '-detail-' + (variant + 1)
+ return '#' + current + '-' + mode + (mode === 'compare' && pct !== 50 ? '-' + pct : '')
+}
+function rememberView() {
+ const target = hash()
+ if(location.hash === target)return
+ // Some local file viewers don't allow History API changes, even to a
+ // fragment. A regular fragment link still works and keeps the view usable.
+ try {history.replaceState(null,'',target)}
+ catch(error) {
+  if(location.protocol !== 'file:' || error.name !== 'SecurityError')throw error
+  location.replace(target)
+ }
+}
+function setPosition(value) {
+ if($('slider').valueAsNumber!==value)$('slider').value = String(value)
+ $('slider').setAttribute('aria-valuetext',value + '% before, ' + (100-value) + '% after')
+ $('frame').style.setProperty('--split', value + '%')
+ $('beforeLabel').hidden = mode !== 'compare' || value < 24
+ $('label').hidden = mode === 'compare' && value > 76
+}
+function display(n,key,pct=50,choice=0) {
+ if(!Number.isInteger(n) || n<1 || n>notes.length)return
+ const v = notes[n-1]
+ const room = showRoom(v.level || level)
+ const gallery = $('gallery')
+ if(gallery.dataset.note !== String(n)){
+  gallery.replaceChildren()
+  gallery.dataset.note = String(n)
+  v.gallery?.forEach(({label},index) => {
+   const button = document.createElement('button')
+   button.textContent = label
+   button.onclick = () => display(n,'detail',50,index)
+   gallery.append(button)
+  })
+ }
+ gallery.hidden = !v.gallery?.length
+ const mix = $('mix')
+ if(current !== n || mix.hidden && v.audio){
+  mix.pause()
+  mix.hidden = !v.audio
+  if(v.audio)mix.setAttribute('src',v.audio)
+  else mix.removeAttribute('src')
+ }
+ current = n
+ mode = Object.hasOwn(labels,key) && available(v,key) ? key : 'after'
+ const comparing = mode === 'compare'
+ const marked = mode === 'marked'
+ variant = mode === 'detail' && v.gallery?.[choice] ? choice : 0
+ const picked = mode === 'detail' && v.gallery?.[variant]
+ const viewLabel = picked?.label || labels[mode]
+ Array.from(gallery.children).forEach((button,i) => button.setAttribute('aria-pressed',String(mode === 'detail' && i === variant)))
+ const src = picked?.image || source(n, comparing?'after':mode)
+ $('share').querySelector('span').textContent = 'Copy link'
+ $('jump').value = String(n)
+ $('num').textContent = pad(n)+' / '+notes.length
+ $('title').textContent = v.title
+ $('index').textContent = (marked?'Original note ':'Note ') + pad(n) + ' of ' + notes.length + (v.id ? ' · ' + v.id : '')
+ $('summary').textContent = marked && v.text && v.text !== v.title ? '“' + v.text + '”' : v.summary || ''
+ $('prev').disabled = n === 1
+ $('next').disabled = n === notes.length
+ $('zoomTitle').textContent = v.title+' · '+viewLabel
+ document.title = v.title + ' · ' + room + ' · {{GAME}}'
+ links.forEach((a,i) => {
+  a.setAttribute('aria-current',String(n===i+1))
+  const use = available(notes[i],mode) && (mode !== 'detail' || n === i+1)
+  a.href = '#' + (i+1) + '-' + (use ? mode : 'after')
+ })
+ scrollToNote()
+ for(const button of modes){
+  button.hidden = !available(v,button.dataset.mode)
+  button.setAttribute('aria-pressed',String(mode === button.dataset.mode))
+ }
+ for (const id of ['left','bar','slider'])$(id).hidden = !comparing
+ $('label').textContent = comparing ? 'After' : viewLabel
+ $('photo').alt = v.title + ' · ' + (comparing ? 'Before on the left and after on the right' : viewLabel)
+ $('full').href = src
+ $('full').textContent = comparing ? 'Open after image' : 'Open full image'
+ setPosition(pct)
+ rememberView()
+ const render = ++version
+ $('error').hidden = true
+ $('frame').classList.add('loading')
+ const images = [[$('photo'),src]]
+ if(comparing)images.push([$('left'),source(n,'before')])
+ Promise.all(images.map(([img,path]) => {
+  if(img.getAttribute('src')!==path || (img.complete && !img.naturalWidth))img.src=path
+  return img.decode()
+ })).then(() => {
+  if(render!==version)return
+  const photo = $('photo')
+  const ratio = photo.naturalWidth / photo.naturalHeight
+  $('frame').style.aspectRatio = ratio
+  $('zoom').style.setProperty('--ratio',ratio)
+  $('frame').classList.remove('loading')
+ }).catch(() => {
+  if(render===version){
+   $('frame').classList.remove('loading')
+   $('error').hidden=false
+  }
+ })
+}
+function restore() {
+ const parsed = /^#(\d+)(?:-(before|after|compare|marked|detail))?(?:-(\d{1,3}))?$/.exec(location.hash)
+ if(!parsed || parsed[1]<1 || parsed[1]>notes.length)display(1,'detail')
+ else if(parsed[2]==='detail')display(Number(parsed[1]),'detail',50,Number(parsed[3] || 1)-1)
+ else display(Number(parsed[1]),parsed[2] || 'after',Math.min(Number(parsed[3] ?? 50),100))
+}
+function jump(n) {
+ if(n<1 || n>notes.length || n===current)return
+ location.hash = '#' + n + '-' + (mode==='detail' ? 'after' : mode)
+}
+$('prev').onclick = () => jump(current-1)
+$('next').onclick = () => jump(current+1)
+$('jump').onchange = e => jump(Number(e.target.value))
+$('retry').onclick = restore
+$('slider').oninput = e => {
+ setPosition(e.target.valueAsNumber)
+ $('share').querySelector('span').textContent = 'Copy link'
+}
+$('slider').onchange = rememberView
+for(const button of modes)button.onclick = () => {
+ if(mode!==button.dataset.mode)display(current,button.dataset.mode)
+}
+function expand(){
+ if($('zoom').open){$('zoom').close();return}
+ $('zoom').append($('frame'))
+ $('zoom').showModal()
+}
+$('expand').onclick = expand
+$('close').onclick = () => $('zoom').close()
+$('zoom').onclose = () => {
+ $('home').append($('frame'))
+ $('expand').focus({preventScroll:true})
+}
+$('share').onclick = async () => {
+ const address = location.origin + location.pathname + hash()
+ try {
+  await navigator.clipboard.writeText(address)
+  clearTimeout(reset)
+  $('share').querySelector('span').textContent = 'Copied!'
+  reset = setTimeout(() => { $('share').querySelector('span').textContent = 'Copy link' },1800)
+ }catch{
+  $('url').value = address
+  $('manual').showModal()
+  $('url').focus()
+  $('url').select()
+ }
+}
+$('url').onclick = () => $('url').select()
+$('done').onclick = () => $('manual').close()
+window.addEventListener('hashchange',restore)
+function scrollToNote() {
+ const nav = $('list'), row = links[current-1]
+ if(!nav.clientHeight)return
+ const top = row.getBoundingClientRect().top - nav.getBoundingClientRect().top
+ if(top<0 || top+row.clientHeight>nav.clientHeight)nav.scrollTop += top - (nav.clientHeight-row.clientHeight)/2
+}
+new ResizeObserver(scrollToNote).observe($('list'))
+document.addEventListener('keydown',e => {
+ if(e.altKey || e.ctrlKey || e.metaKey || $('manual').open || e.target.matches('select,audio'))return
+ const key=e.key.toLowerCase()
+ const target={a:'after',b:'before',c:'compare',m:'marked',d:'detail'}[key]
+ if(e.repeat && key==='f')return
+ if(key==='f')expand()
+ else if(target && available(notes[current-1],target))display(current,target)
+ else if(e.target.matches('input'))return
+ else if(key==='arrowleft')jump(current-1)
+ else if(key==='arrowright')jump(current+1)
+ else return
+ e.preventDefault()
+})
+restore()
+</script>
+</body>
+</html>

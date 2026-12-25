@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A game's program as small as it can be: what a game writes for itself (../../README.md). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\NoZ.Drive\NoZ.Drive.csproj" />
+  </ItemGroup>
+
+  <Import Project="..\..\NoZ.Drive\NoZ.Drive.targets" />
+
+</Project>
