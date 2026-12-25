@@ -51,14 +51,16 @@ public static partial class ClipFaults
         {
             var model = studio.Model(group.Key, args.From, args);
             var motions = new List<(string Clip, Motion Motion)>();
+            if (several) model.Bake(group.Select(c => c.Clip));
             foreach (var (_, clip) in group)
                 try { motions.Add((clip, Motion.Of(studio, model, clip, args))); }
                 catch (ArtException e) when (several) { text.Append($"{group.Key}:{clip}: NOT LOOKED AT: {e.Message}\n"); missed++; }
             var (scan, unseen) = Scan(studio, model, [.. motions.Select(m => m.Motion)], args, through);
-            foreach (var (clip, motion) in motions)
+            var verdicts = Together.Of(motions.Count, i => new Verdict(studio, motions[i].Motion, args, scan?[motions[i].Motion], unseen));
+            for (var i = 0; i < motions.Count; i++)
             {
+                var ((clip, motion), verdict) = (motions[i], verdicts[i]);
                 var name = $"{group.Key}:{clip}";
-                var verdict = new Verdict(studio, motion, args, scan?[motion], unseen);
                 if (several && verdict.Dull is { Count: > 0 } its) dull.Add($"{name} ({string.Join(", ", its.Select(d => d.Kind))})");
                 if (several && verdict.Strained > 0) strained.Add($"{name} ({verdict.Strained})");
                 if (several && verdict.Crossed) crossed.Add(name);

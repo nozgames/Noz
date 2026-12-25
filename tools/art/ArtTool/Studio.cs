@@ -7,10 +7,12 @@
 //  it is on disk.
 //
 
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using NoZ.Editor.Graphics3D;
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats.Png;
 using SixLabors.ImageSharp.PixelFormats;
 
 namespace NoZ.Art;
@@ -26,18 +28,43 @@ public sealed class Studio(Game game) : IDisposable
     private readonly MeshPast _past = new(Path.Combine(game.Work, "past"));
     private Host? _host;
     private readonly List<(string Key, string Stamp, Model Model)> _models = [];
+    private readonly object[] _making = [.. Enumerable.Range(0, 32).Select(_ => new object())];      // a mesh is made once, whoever asks for it at the same time
+    private readonly object _files = new();             // the numbers and folders of what this writes
+    private readonly int _thread = Environment.CurrentManagedThreadId;
     private int _picture;
     private bool _swept;
 
-    public Host Host => _host ??= new Host(Game);
+    // The engine's, which is this one thread's alone. Another one asks for a picture with Drawn.
+    public Host Host => OnThread ? _host ??= new Host(Game) : throw new InvalidOperationException("the engine is another thread's");
     public Player Player { get; } = new();
     public Cinema Cinema { get; } = new(game);
 
     // Between calls.
     public void Idle() => _host?.Idle();
 
-    // After each.
-    public void Settle() => _host?.Settle();
+    // After each. A call beside others holds nothing of the engine's.
+    public void Settle() { if (OnThread) _host?.Settle(); }
+
+    // ---- calls side by side (Server) ----
+
+    // How work comes to the engine's thread; null: every call is on it.
+    public Action<Action>? Post;
+    private bool OnThread => Environment.CurrentManagedThreadId == _thread;
+
+    private void Drawn(Action work)
+    {
+        if (OnThread) { work(); return; }
+        var done = new TaskCompletionSource();
+        Post!(() =>
+        {
+            try { work(); done.SetResult(); }
+            catch (Exception e) { done.SetException(e); }
+        });
+        done.Task.GetAwaiter().GetResult();
+    }
+
+    // These shots' pictures.
+    public void Take(IReadOnlyList<Shot> shots, string? light) => Drawn(() => new Photographer(Host, Game).Take(shots, light));
 
     // ---- meshes ----
 
@@ -84,7 +111,7 @@ public sealed class Studio(Game game) : IDisposable
 
     // The asset's own file, also of a mesh as it was at a revision, which lies in the tool's folder: what git is asked
     // about. Hash: that revision, "" for one as it is now.
-    public (string Path, string Hash) Own(string path) => _past.Own(path);
+    public (string Path, string Hash) Own(string path) { lock (_past) return _past.Own(path); }
 
     // A revision by its hash: HEAD is another one after a commit.
     public static string HashOf(string path, string revision)
@@ -104,7 +131,7 @@ public sealed class Studio(Game game) : IDisposable
 
         string Then(Func<string> file)
         {
-            try { return file(); }
+            try { lock (_past) return file(); }
             catch (InvalidDataException e) { throw new ArtException(e.Message.Replace(hash, revision)); }
         }
     }
@@ -123,10 +150,13 @@ public sealed class Studio(Game game) : IDisposable
     {
         var folder = Path.Combine(Game.Work, "clips");
         // Not what another call may be writing or reading right now.
-        if (!_swept && Directory.Exists(folder))
-            foreach (var old in new DirectoryInfo(folder).GetDirectories().OrderByDescending(d => d.CreationTimeUtc).Skip(KeptPictures).Where(d => d.CreationTimeUtc < DateTime.UtcNow.AddHours(-1)))
-                try { old.Delete(recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-        _swept = true;
+        lock (_files)
+        {
+            if (!_swept && Directory.Exists(folder))
+                foreach (var old in new DirectoryInfo(folder).GetDirectories().OrderByDescending(d => d.CreationTimeUtc).Skip(KeptPictures).Where(d => d.CreationTimeUtc < DateTime.UtcNow.AddHours(-1)))
+                    try { old.Delete(recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            _swept = true;
+        }
         return Path.Combine(folder, Hash(key), Path.GetFileNameWithoutExtension(name) + ".anim");
     }
 
@@ -140,23 +170,33 @@ public sealed class Studio(Game game) : IDisposable
     {
         var key = path + "|" + (text == null ? "" : Hash(text)) + "|" + revision + "|" + parent;
         NoZ.Art.Model.Front = Game.Front;
-        var at = _models.FindIndex(m => m.Key == key);
-        if (at >= 0)
+        lock (_making[(uint)key.GetHashCode() % _making.Length]) return Made(key, path, text, revision, then, parent);
+    }
+
+    private Model Made(string key, string path, string? text, string revision, Func<string, string>? then, string? parent)
+    {
+        (string Key, string Stamp, Model Model) known;
+        lock (_models) known = _models.Find(m => m.Key == key);
+        if (known.Model != null)
         {
-            var known = _models[at];
-            _models.RemoveAt(at);
-            if (known.Stamp == Stamp(known.Model))
+            var same = known.Stamp == Stamp(known.Model);
+            lock (_models)
             {
-                _models.Add(known);
-                return known.Model;
+                _models.RemoveAll(m => m.Key == key);
+                if (same) _models.Add(known);
             }
+            if (same) return known.Model;
         }
         // A clip that is a draft is shown as that; `@file` and a revision have none.
         if (revision.Length == 0) then ??= Drafts.Now;
         Game.Use();
         var model = Read(path, text, then, parent, revision.Length == 0);
-        _models.Add((key, Stamp(model), model));
-        if (_models.Count > KeptModels) _models.RemoveAt(0);
+        var stamp = Stamp(model);
+        lock (_models)
+        {
+            _models.Add((key, stamp, model));
+            if (_models.Count > KeptModels) _models.RemoveAt(0);
+        }
         return model;
     }
 
@@ -182,13 +222,20 @@ public sealed class Studio(Game game) : IDisposable
 
     private static string Hash(string text) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
 
+    private readonly ConcurrentDictionary<string, (string Mark, string? Said)> _forms = new(StringComparer.OrdinalIgnoreCase);
+
     // What is to say of the file's form (MeshFileFormat); null when it is as the editor writes it.
     public string? Form(string which, string from)
     {
         var (path, revision) = Split(which, from);
         if (revision != null || !File.Exists(path)) return null;
-        try { return MeshFileFormat.Canonical(File.ReadAllText(path), path) == null ? null : "not written as the editor would"; }
-        catch (Exception e) when (e is KdlException or InvalidDataException) { return null; }
+        var mark = MeshConvert.FileMark.Of(path);
+        if (_forms.TryGetValue(path, out var known) && known.Mark == mark) return known.Said;
+        string? said = null;
+        try { said = MeshFileFormat.Canonical(File.ReadAllText(path), path) == null ? null : "not written as the editor would"; }
+        catch (Exception e) when (e is KdlException or InvalidDataException) { }
+        _forms[path] = (mark, said);
+        return said;
     }
 
     // A file's text at a git revision.
@@ -227,8 +274,9 @@ public sealed class Studio(Game game) : IDisposable
     public void Sheet(Answer answer, IReadOnlyList<IReadOnlyList<Cell>> rows, string name, Args args, Func<int, Image<Rgba32>>? under = null)
     {
         answer.Pictures.Add(Sheet(rows, name, args, under));
-        var (place, why) = Host.Places.Of(args.Text("light"));
-        answer.Text = answer.Text.TrimEnd() + "\nlight: " + (args.Flag("leaks") ? LeakSight.Words : place != null ? Host.Places.Words(place) : why);
+        var light = LeakSight.Words;
+        if (!args.Flag("leaks")) Drawn(() => light = Host.Places.Of(args.Text("light")) is var (place, why) && place != null ? Host.Places.Words(place) : why);
+        answer.Text = answer.Text.TrimEnd() + "\nlight: " + light;
     }
 
     // Takes every cell's picture and puts them on one sheet, in the call's `out` or the tool's own folder.
@@ -236,7 +284,7 @@ public sealed class Studio(Game game) : IDisposable
     public string Sheet(IReadOnlyList<IReadOnlyList<Cell>> rows, string name, Args args, Func<int, Image<Rgba32>>? under = null)
     {
         // A film's pictures are there: the engine isn't started for them.
-        if (rows.Any(r => r.Any(c => c.Shot.Image == null))) foreach (var lit in rows.SelectMany(r => r).Select(c => c.Shot).GroupBy(s => s.Light)) new Photographer(Host, Game).Take([.. lit], lit.Key ?? args.Text("light"));
+        if (rows.Any(r => r.Any(c => c.Shot.Image == null))) foreach (var lit in rows.SelectMany(r => r).Select(c => c.Shot).GroupBy(s => s.Light)) Take([.. lit], lit.Key ?? args.Text("light"));
         using var sheet = Art.Sheet.Compose(rows, under);
         return Save(sheet, name, args);
     }
@@ -253,15 +301,18 @@ public sealed class Studio(Game game) : IDisposable
         else
         {
             var folder = Directory.CreateDirectory(Path.Combine(Game.Work, "pictures"));
-            if (_picture == 0)
+            lock (_files)
             {
-                var old = folder.GetFiles("*.png").OrderBy(f => f.LastWriteTimeUtc).ToArray();
-                _picture = old.Select(f => int.TryParse(Path.GetFileNameWithoutExtension(f.Name).Split('_')[0], out var n) ? n : 0).DefaultIfEmpty(0).Max();
-                foreach (var file in old.Take(Math.Max(old.Length - KeptPictures, 0))) file.Delete();
+                if (_picture == 0)
+                {
+                    var old = folder.GetFiles("*.png").OrderBy(f => f.LastWriteTimeUtc).ToArray();
+                    _picture = old.Select(f => int.TryParse(Path.GetFileNameWithoutExtension(f.Name).Split('_')[0], out var n) ? n : 0).DefaultIfEmpty(0).Max();
+                    foreach (var file in old.Take(Math.Max(old.Length - KeptPictures, 0))) file.Delete();
+                }
+                path = Path.Combine(folder.FullName, $"{++_picture:0000}_{name}.png");
             }
-            path = Path.Combine(folder.FullName, $"{++_picture:0000}_{name}.png");
         }
-        image.SaveAsPng(path);
+        image.SaveAsPng(path, new PngEncoder { CompressionLevel = PngCompressionLevel.BestSpeed });     // a third of the time, a little larger
         return path;
     }
 

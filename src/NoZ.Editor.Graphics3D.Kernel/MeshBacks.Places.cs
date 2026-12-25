@@ -101,11 +101,12 @@ public sealed partial class MeshBacks
     {
         var most = new float[_faceCount];
         var here = new int[_faceCount];
+        var scratch = new Scratch();
         foreach (var eye in eyes)
         {
-            if (Look(eye, size) is not { } p) continue;
+            if (Look(eye, size, scratch: scratch) is not { } p) continue;
             Array.Clear(here);
-            for (var i = 0; i < p.Face.Length; i++) if (p.Back[i] && p.Face[i] >= 0) here[p.Face[i]]++;
+            for (var i = 0; i < p.Width * p.Height; i++) if (p.Back[i] && p.Face[i] >= 0) here[p.Face[i]]++;
             for (var f = 0; f < here.Length; f++) most[f] = MathF.Max(most[f], here[f] * p.Pixel * p.Pixel);
         }
         return most;

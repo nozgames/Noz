@@ -596,17 +596,17 @@ public static partial class RigImporter
     // applied: MeshImportOptions.Apply does that). rest: the static import
     // at rest it is made from and each of its vertices' source vertex (the document keeps it);
     // triangleFaces: each of its triangles' source face (MeshImporter.Import), filled before
-    // rest is called.
+    // rest is called. made: what an earlier import of the same surface gave rest, which only other clips are baked for.
     public static ImportedSkinnedMesh Import(MeshFile mesh, MeshPalette? palette, string name, float sampleRate, List<MeshDiagnostic> diagnostics,
-        Action<ImportedMesh, List<int>>? rest = null, List<int>? triangleFaces = null)
+        Action<ImportedMesh, List<int>>? rest = null, List<int>? triangleFaces = null, (ImportedMesh Mesh, List<int> Sources)? made = null)
     {
         mesh = MeshFile.Resolve(mesh);
         var rig = BuildRig(mesh, diagnostics);
-        var sources = new List<int>();
+        var sources = made?.Sources ?? [];
         var sockets = BuildSockets(mesh, rig);
         var props = BuildProps(mesh, rig, diagnostics);
         var cameras = BuildCameras(mesh, rig);
-        var imported = MeshImporter.Import(mesh, palette, name, diagnostics, sources, triangleFaces: triangleFaces);
+        var imported = made?.Mesh ?? MeshImporter.Import(mesh, palette, name, diagnostics, sources, triangleFaces: triangleFaces);
         rest?.Invoke(imported, sources);
 
         // The faces' vertices and indices (a rigged mesh's import has no socket primitives).

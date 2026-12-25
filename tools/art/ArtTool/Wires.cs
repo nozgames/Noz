@@ -123,7 +123,11 @@ public static class Wires
     }
 
     // How many of its triangles would be quads, 0 where that is not worth a word.
-    public static int Idle(MeshFile mesh)
+    // mesh: a Model's, which never changes: it is asked at every check, and is worked out once.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<MeshFile, object> Known = [];
+    public static int Idle(MeshFile mesh) => (int)Known.GetValue(mesh, m => Joined(m));
+
+    private static int Joined(MeshFile mesh)
     {
         var three = mesh.Faces.Count(f => f.Vertices.Length == 3);
         if (three < 12 || three * 5 < mesh.FaceCount) return 0;

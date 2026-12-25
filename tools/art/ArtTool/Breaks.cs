@@ -71,6 +71,7 @@ public sealed class Breaks
     public Breaks(Model model, string[] only, IReadOnlyList<MeshBacks.Sight> sights, IEnumerable<Played>? poses = null, Func<string, Take>? take = null, Take? test = null)
     {
         Model = model;
+        model.Bake(only.Length > 0 ? only : model.Played);
         (Skin, _rings) = (new Skin(model.Skeleton), Rings.Of(model));
         _streaks = new Streaks(Skin, model);
         foreach (var clip in only.Length > 0 ? only : [.. model.Played])
@@ -235,6 +236,8 @@ public sealed class Breaks
             var flat = Flat(surfaces);
             var pictures = from.Select(s => flat.Draw(s.From, Size)).ToArray();
             var (lines, folds, shown) = (_streaks.New(surfaces[0], at), _streaks.Folds(at), new HashSet<int>?[pictures.Length]);
+            // Counted once: a pose has hundreds of places, each asked of every picture.
+            var fronts = pictures.Select(p => p?.Fronts(surfaces.Sum(s => s.Indices.Length / 3))).ToArray();
             void Add(string what, Func<int, float> much, IEnumerable<int> which, Rings.Thin thin = default)
             {
                 foreach (var place in Together(which))
@@ -244,7 +247,7 @@ public sealed class Breaks
                     for (var e = 0; e < from.Length; e++)
                     {
                         if (pictures[e] is not { } p) continue;
-                        var seen = p.Pixel * p.Pixel * p.Face.Where((t, i) => t >= 0 && !p.Back[i] && its.Contains(t)).Count();
+                        var seen = p.Pixel * p.Pixel * place.Sum(t => fronts[e]![t]);
                         var worth = sights.Count == 0 ? seen : seen * from[e].Scale * from[e].Scale;
                         if (worth <= most) continue;
                         (area, share, best, most) = (seen, sights.Count == 0 ? 0f : worth, e, worth);

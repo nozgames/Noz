@@ -6,6 +6,7 @@
 //
 
 using System.Diagnostics;
+using System.Collections.Concurrent;
 using System.Text;
 using NoZ;
 using NoZ.Art;
@@ -83,6 +84,44 @@ public sealed class HostTests : IDisposable
         Assert.Contains("budget exhausted", full.Message);
         Call("look", "box", "out=second.png");
         Assert.Equal(File.ReadAllBytes(Path.Combine(_game.Root, "first.png")), File.ReadAllBytes(Path.Combine(_game.Root, "second.png")));
+    }
+
+    // Each from a thread of its own, its picture drawn on this one: the same words and pictures as one after the other.
+    [PictureFact]
+    public void Calls_beside_each_other_answer_as_alone()
+    {
+        _game.Write("assets/figure.mesh", TestGame.Rigged());
+        _game.Write("assets/nod.anim", "version 1\nanim fps=30 end=30\nbone Head {\n    r 0 0 0 0; r 30 0 0 40\n}\n");
+        string[][] calls = [["look", "figure", "view=front", "size=64", "out=a.png"], ["look", "box", "view=back", "size=64", "out=b.png"], ["look", "figure", "clip=nod", "size=64", "out=c.png"],
+            ["check", "figure", "picture=false"], ["rig", "figure", "picture=false"], ["look", "box@HEAD", "view=front", "size=64", "out=d.png"]];
+        (string, string) Told(string[] call)
+        {
+            var answer = _game.Call(call[0], call[1..]);
+            Assert.False(answer.Failed, answer.Text);
+            return (answer.Text, answer.Pictures.Count > 0 ? Convert.ToBase64String(File.ReadAllBytes(answer.Pictures[0])) : "");
+        }
+        var alone = Array.ConvertAll(calls, Told);
+        for (var round = 0; round < 3; round++)
+        {
+            // Nothing is kept: all of them want the same mesh made anew.
+            File.AppendAllText(Path.Combine(_game.Root, "assets", "figure.mesh"), "\n");
+            using var posted = new BlockingCollection<Action>();
+            _game.Studio.Post = posted.Add;
+            var beside = calls.Select(c => Task.Factory.StartNew(() => Told(c), TaskCreationOptions.LongRunning)).ToArray();
+            var all = Task.WhenAll(beside);
+            while (!all.IsCompleted) if (posted.TryTake(out var work, 5)) work();
+            _game.Studio.Post = null;
+            Assert.Equal(alone, all.GetAwaiter().GetResult());
+        }
+    }
+
+    [Fact]
+    public void Only_calls_that_read_go_beside_others()
+    {
+        _game.Write("assets/pop.vfx3d", "version 1\n");
+        bool Beside(string name, params string[] words) => Calls.Beside(_game.Studio.Game, name, Args.FromWords(Calls.Find(name), words), _game.Root);
+        Assert.True(Beside("look", "box") && Beside("check", "box,box@HEAD") && Beside("rig", "box") && Beside("compare", "box") && Beside("look", "not_there"));
+        Assert.False(Beside("look", "pop") || Beside("look", "moment:goal") || Beside("check", "box", "clip=moment:goal") || Beside("edit", "box", "do=quads") || Beside("save") || Beside("import"));
     }
 
     // `stop` has answered while the program is still ending.

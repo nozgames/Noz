@@ -25,7 +25,29 @@ public static class Mcp
 
     public static void Serve(TextReader input, TextWriter output, string root, string from)
     {
-        while (input.ReadLine() is { } line) Serve(line, output, root, from);
+        // Calls that only read go on side by side, as many as the client sends; another one waits for all before it, and
+        // holds up all after it.
+        var (game, beside) = ((Game?)null, new List<Task>());
+        while (input.ReadLine() is { } line)
+        {
+            if (Reading(line) is { } call && Calls.Beside(game ??= new Game(root), (string)call["name"]!, call["arguments"]?.AsObject() ?? [], from))
+            {
+                beside.RemoveAll(t => t.IsCompleted);
+                beside.Add(Task.Factory.StartNew(() => Serve(line, output, root, from), TaskCreationOptions.LongRunning));
+                continue;
+            }
+            Task.WaitAll([.. beside]);
+            beside.Clear();
+            Serve(line, output, root, from);
+        }
+        Task.WaitAll([.. beside]);
+    }
+
+    // What a line calls, when that may only read; what is wrong with it is told where it is answered.
+    private static JsonNode? Reading(string line)
+    {
+        try { return JsonNode.Parse(line) is JsonObject message && (string?)message["method"] == "tools/call" && message["params"] is JsonObject call && Calls.Reads((string)call["name"]!) ? call : null; }
+        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException or ArgumentNullException) { return null; }
     }
 
     // The client's first message, answered before the tool builds itself anew: it waits half a minute for that and
@@ -52,7 +74,7 @@ public static class Mcp
         }
         catch (NotSupportedException e) { answer = Error(id, -32601, e.Message); }
         catch (Exception e) { answer = Error(id, -32603, e.Message); }
-        output.WriteLine(answer.ToJsonString());
+        lock (output) output.WriteLine(answer.ToJsonString());
     }
 
     private static JsonObject Error(JsonNode? id, int code, string message) =>
@@ -72,7 +94,7 @@ public static class Mcp
                 };
             case "ping": return [];
             case "tools/list":
-                return new JsonObject { ["tools"] = new JsonArray([.. Calls.All.Select(c => (JsonNode)new JsonObject { ["name"] = c.Name, ["description"] = c.About, ["inputSchema"] = Args.SchemaOf(c) })]) };
+                return new JsonObject { ["tools"] = new JsonArray([.. Calls.All.Select(c => (JsonNode)new JsonObject { ["name"] = c.Name, ["description"] = c.About, ["inputSchema"] = Args.SchemaOf(c), ["annotations"] = new JsonObject { ["readOnlyHint"] = Calls.Reads(c.Name) } })]) };
             case "tools/call":
             {
                 Answer answer;

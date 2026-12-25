@@ -200,6 +200,7 @@ public static class Clips
     }
 
     // Put onto the mesh's bones by MeshConvert's rule, kept in the tool's folder until a file of it changes.
+    private static readonly object Bringing = new();    // one at a time: two calls may want the same
     private static Take Brought(Studio studio, Model model, string path, string? sourceMesh, string fit, out string note)
     {
         var mesh = BonesOf(model);
@@ -207,8 +208,8 @@ public static class Clips
         var stamp = string.Join("|", new[] { path, mesh, sourceMesh }.Where(f => f != null).Select(f => $"{f} {MeshConvert.FileMark.Of(f!)}")) + "|" + fit + "|" + typeof(ClipPose).Module.ModuleVersionId;
         var kept = studio.KeptPath("brought|" + stamp, path);
         var about = Path.ChangeExtension(kept, ".txt");
-        if (!File.Exists(kept) || !File.Exists(about))
-            try
+        lock (Bringing)
+            if (!File.Exists(kept) || !File.Exists(about)) try
             {
                 var run = Put(mesh, path, sourceMesh, fit);
                 Directory.CreateDirectory(Path.GetDirectoryName(kept)!);

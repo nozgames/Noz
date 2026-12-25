@@ -26,6 +26,7 @@
 //
 
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
@@ -45,6 +46,7 @@ public sealed class Finding
     public bool Hidden;                                 // no camera of the game shows it
 
     public float Pixels => MathF.Sqrt(Share) * 1080f;   // so many by so many, on a screen 1080 high
+    public Finding Copy() => (Finding)MemberwiseClone();
 }
 
 public static class Faults
@@ -54,9 +56,28 @@ public static class Faults
     private const float OnePlane = 3e-4f;               // m
     private const float LeastOver = 2e-5f;              // of two faces over each other, m2
 
+    // What a mesh was asked before: it never changes, one that does is another Model. Whoever asks gets his own, to change as he likes.
+    private sealed class Asked
+    {
+        public readonly Dictionary<string, List<Finding>> Found = [];
+        public readonly Dictionary<string, (List<(string Clip, float Frame)> Poses, int Looked)> Poses = [];
+    }
+
+    private static readonly ConditionalWeakTable<Model, Asked> Known = [];
+
     public static List<Finding> Find(Model model, IReadOnlyList<(string Clip, float Frame)> poses, IReadOnlyList<MeshBacks.Sight>? sights = null)
     {
-        sights ??= [];
+        var known = Known.GetOrCreateValue(model).Found;
+        var key = string.Join('|', poses.Select(p => FormattableString.Invariant($"{p.Clip} {p.Frame:R}"))) + "||" + string.Join('|', sights ?? []);
+        lock (known)
+        {
+            if (!known.TryGetValue(key, out var found)) known[key] = found = Look(model, poses, sights ?? []);
+            return [.. found.Select(f => f.Copy())];
+        }
+    }
+
+    private static List<Finding> Look(Model model, IReadOnlyList<(string Clip, float Frame)> poses, IReadOnlyList<MeshBacks.Sight> sights)
+    {
         if (model.Whole.Drawn == 0) throw new ArtException($"`{model.Name}` has no face, and holds nothing that has one: nothing was looked at");
         var found = new List<Finding>();
         var rest = model.Pose();
@@ -121,9 +142,15 @@ public static class Faults
     // looked over from a few sides, small. looked: how many. only: of these clips alone.
     public static List<(string Clip, float Frame)> Poses(Model model, int count, IReadOnlyList<MeshBacks.Sight> sights, out int looked, string[]? only = null)
     {
-        var chosen = Scan(model, count, sights, only ?? [.. model.Played], Scanned, out var scan);
-        looked = scan.Moments.Count;
-        return chosen;
+        string[] clips = only ?? [.. model.Played];
+        var known = Known.GetOrCreateValue(model).Poses;
+        var key = $"{count}|{string.Join('|', clips)}||{string.Join('|', sights)}";
+        lock (known)
+        {
+            if (!known.TryGetValue(key, out var its)) known[key] = its = (Scan(model, count, sights, clips, Scanned, out var scan), scan.Moments.Count);
+            looked = its.Looked;
+            return [.. its.Poses];
+        }
     }
 
     // Every clip by itself, five moments each or more: so many poses that each place that shows is in one of them, where it shows most.
@@ -148,6 +175,7 @@ public static class Faults
     {
         scan = new([], []);
         if (count <= 0 || clips.Length == 0) return [];
+        model.Bake(clips);
         var each = Math.Max(1, scanned / clips.Length);
         var moments = new List<(string Clip, float Frame)>();
         for (var c = 0; c < clips.Length; c++)

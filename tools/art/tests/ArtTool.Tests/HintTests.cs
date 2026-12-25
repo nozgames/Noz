@@ -38,6 +38,21 @@ public sealed class HintTests(TestGame game) : IClassFixture<TestGame>
         Assert.DoesNotContain("hint:", Look(name));
     }
 
+    // Calls that only read run side by side.
+    [Fact]
+    public void Of_many_at_once_a_change_is_said_by_one()
+    {
+        var names = Enumerable.Range(0, 80).Select(_ => New()).ToArray();
+        var hints = new Hints(game.Studio.Game);
+        for (var round = 0; round < 5; round++) Parallel.For(0, 400, i => hints.Outside(Path(names[i % names.Length])));
+        var name = names[0];
+        hints.Outside(Path(name));
+        File.WriteAllText(Path(name), File.ReadAllText(Path(name)).Replace("gradient=red", "gradient=green"));
+        var said = 0;
+        Parallel.For(0, 64, _ => { if (hints.Outside(Path(name)) != null) Interlocked.Increment(ref said); });
+        Assert.Equal(1, said);
+    }
+
     [PictureFact]
     public void What_the_tool_or_git_wrote_and_a_change_of_nothing_are_no_hint()
     {

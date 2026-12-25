@@ -55,6 +55,23 @@ public static class Calls
         }
     }
 
+    // Those that change nothing of the game's.
+    public static bool Reads(string name) => name == Guide.Call.Name || name == Look.Call.Name || name == Check.Call.Name || name == Rig.Call.Name || name == Compare.Call.Name;
+
+    // Whether others may run at the same time: it only reads, and has pictures of meshes at most. Effects and films of
+    // the game play on the engine's own thread.
+    public static bool Beside(Game game, string name, JsonObject values, string from)
+    {
+        if (!Reads(name)) return false;
+        try
+        {
+            var args = new Args(values, from);
+            var said = Find(name).Params.SelectMany(p => args.List(p.Name)).ToArray();
+            return !said.Any(s => s.Contains(Filmed.Prefix, StringComparison.Ordinal)) && !args.List(Find(name).Params.First(p => p.Main).Name).Any(m => game.IsEffect(m, from));
+        }
+        catch (Exception e) when (e is ArtException or InvalidOperationException or IOException) { return false; }      // the call itself says what is wrong
+    }
+
     // When it couldn't be done. A check's 1 says that it found a fault, as `mesh holes` has it.
     public static int CodeOf(string name) => name == Check.Call.Name ? 2 : 1;
 

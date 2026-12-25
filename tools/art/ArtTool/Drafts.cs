@@ -51,12 +51,14 @@ public sealed class Draft(string folder, string path)
         .Select(f => int.TryParse(System.IO.Path.GetFileNameWithoutExtension(f), out var n) ? n : int.MaxValue).DefaultIfEmpty(0).Min();
 
     // The file that has it as it is meant to be.
-    public string Current => Unsaved != null ? At(Last) : Path;
+    public string Current => IsUnsaved ? At(Last) : Path;
     // What made it as it is now.
     public JsonObject? Recipe => Last is > 0 and var n && File.Exists(RecipeOf(n)) ? JsonNode.Parse(File.ReadAllText(RecipeOf(n)))!.AsObject() : null;
 
     // The mesh as it is meant to be, null when the file is that.
     public string? Unsaved => Last is >= 0 and var n && File.ReadAllText(At(n)) is var now && now != File.ReadAllText(Base) ? now : null;
+    // The same without a word of it: two of another length are not read.
+    public bool IsUnsaved => Last is >= 0 and var n && (new FileInfo(At(n)).Length != new FileInfo(Base).Length || Unsaved != null);
 
     // Takes up the file as it is now. Answers with what the two of us both changed.
     public List<string> Follow()
@@ -221,11 +223,12 @@ public sealed class Drafts(Game game)
         return new Draft(Path.Combine(Folder, $"{Path.GetFileNameWithoutExtension(path)}_{hash}"), path);
     }
 
-    public IEnumerable<Draft> Unsaved()
+    // its: only of these files, and clips; null: all.
+    public IEnumerable<Draft> Unsaved(HashSet<string>? its = null)
     {
         if (!Directory.Exists(Folder)) yield break;
         foreach (var folder in Directory.EnumerateDirectories(Folder))
-            if (Path.Combine(folder, "path.txt") is var name && File.Exists(name) && new Draft(folder, File.ReadAllText(name)) is var draft && (draft.IsClip || File.Exists(draft.Path)) && draft.Unsaved != null)
+            if (Path.Combine(folder, "path.txt") is var name && File.Exists(name) && new Draft(folder, File.ReadAllText(name)) is var draft && (its == null || draft.IsClip || its.Contains(draft.Path)) && (draft.IsClip || File.Exists(draft.Path)) && draft.IsUnsaved)
                 yield return draft;
     }
 
@@ -236,7 +239,7 @@ public sealed class Drafts(Game game)
     public string Stamp(IEnumerable<string> files)
     {
         var its = files.Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return Said(Unsaved().Where(d => d.IsClip || its.Contains(d.Path)));
+        return Said(Unsaved(its));
     }
 
     private static string Said(IEnumerable<Draft> drafts) => string.Join(' ', drafts.Select(d => $"{d.Current} {MeshConvert.FileMark.Of(d.Current)}"));

@@ -7,6 +7,7 @@
 //  or a place, and a fault found in the picture has a face.
 //
 
+using System.Collections.Concurrent;
 using System.Numerics;
 using NoZ.Editor.Graphics3D;
 
@@ -84,7 +85,8 @@ public sealed class Model
     private readonly SkinnedMesh? _rest;
     private readonly int[] _faces;
     private readonly int[]? _corners;                   // each drawn vertex's number in Source; null: not known, the import crops it
-    private readonly Dictionary<string, Take> _clips = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Lazy<Take>> _clips = new(StringComparer.OrdinalIgnoreCase);
+    private (ImportedMesh Mesh, List<int> Sources)? _made;      // the surface at rest: a clip needs it, and changes nothing on it
     private readonly Func<string, string>? _at;         // where a file is as it was at this mesh's revision
     private readonly string? _effectsFault;
     private bool _edges;
@@ -240,7 +242,7 @@ public sealed class Model
     {
         var source = Source.Copy();
         source.Clips = clips;
-        var imported = _options.Apply(RigImporter.Import(source, _palette, Name, MathF.Max(_options.AnimationRate, rate), faces != null ? Diagnostics : [], corners != null ? (_, sources) => corners.AddRange(sources) : null, faces));
+        var imported = _options.Apply(RigImporter.Import(source, _palette, Name, MathF.Max(_options.AnimationRate, rate), faces != null ? Diagnostics : [], corners != null ? (made, sources) => { corners.AddRange(sources); _made = (made, sources); } : null, faces, corners != null ? null : _made));
         using var stream = new MemoryStream();
         SkinnedMesh.Write(stream, imported.Vertices, imported.Indices, imported.JointNames, imported.Parents,
             imported.InverseBindMatrices, imported.RestPose, imported.RootTransform, imported.Clips,
@@ -251,18 +253,36 @@ public sealed class Model
 
     public Take Take(string clip)
     {
-        if (_clips.TryGetValue(clip, out var known)) return known;
+        if (_clips.TryGetValue(clip, out var known)) return known.Value;
         if (!Rigged) throw new ArtException($"`{Name}` has no bones, so no clip `{clip}`");
         if (Listed(clip) == null && clip == TestPoses.Called && TestPoses.Of(_game, this) is { } poses) return poses;
         var reference = Listed(clip) ?? throw new ArtException($"`{Name}` has no clip `{clip}`; it has {(Source.Clips.Count == 0 ? "none" : string.Join(", ", Clips))}");
-        return _clips[clip] = Baked(Read(reference));
+        return Kept(clip, Read(reference));
     }
 
     // A clip it doesn't list (Clips.cs): its files, as they are.
     public Take Take(MeshClipRef reference)
     {
         var key = string.Join("|", Source.ClipFiles(reference).Select(f => $"{f} {MeshConvert.FileMark.Of(f)}"));
-        return _clips.TryGetValue(key, out var known) ? known : _clips[key] = Baked(reference);
+        return Kept(key, reference);
+    }
+
+    // Baked once, whoever asks first; one that can't be is tried again.
+    private Take Kept(string key, MeshClipRef reference)
+    {
+        var its = _clips.GetOrAdd(key, _ => new Lazy<Take>(() => Baked(reference)));
+        try { return its.Value; }
+        catch { _clips.TryRemove(new(key, its)); throw; }
+    }
+
+    // Many of its clips at once, side by side, before one after the other is asked for. What is wrong with one is told then.
+    public void Bake(IEnumerable<string> clips)
+    {
+        if (Rigged) Parallel.ForEach(clips.Where(c => Listed(c) != null && !_clips.ContainsKey(c)).ToArray(), Art.Skin.Quarter, clip =>
+        {
+            try { Take(clip); }
+            catch { }
+        });
     }
 
     public MeshClipRef? Listed(string clip) => Source.Clips.Find(c => c.Name.Equals(clip, StringComparison.OrdinalIgnoreCase));

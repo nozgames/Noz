@@ -18,7 +18,8 @@ connect again (`/mcp`).
 `<engine>/.noz/art/app/<n>`. The first call starts a program that stays (`Server.cs`): one for each game folder and build, with a window
 that is never shown, ended by `art stop`, by half an hour without a call and when its game's folder is gone. It runs from a copy of the
 build in the user's local app data (`Away.cs`) and keeps no file of the game open, so a worktree can be removed while it runs. A character of 20,000 faces then takes about 0.3 s a sheet, 1 to
-2 s when its file has changed. What it writes is in `<game>/.noz/art`: compiled shaders and palettes, `pictures/`, `log.txt`.
+2 s when its file has changed. Calls that only read run side by side in it, three at a time on about six cores, and their pictures are drawn one after
+the other on the thread that has the engine (`Studio.Take`); every other call, and one with an effect or a film, runs alone (`Calls.Beside`). What it writes is in `<game>/.noz/art`: compiled shaders and palettes, `pictures/`, `log.txt`.
 
 ## What a game says
 
@@ -220,7 +221,7 @@ none of this is named in the answer.
 ## The code
 
 - What is kept of a file (art.cfg, palettes, meshes, clips, levels) goes by what is in it, never by its time alone: `FileMark` (`../MeshConvert/FileMark.cs`).
-- `Game.cs` the project: names to files (`Settle`: those of a draft outside its folders), palettes, light. `Host.cs` the engine without an editor. `Model.cs` a `.mesh` made in memory
+- `Game.cs` the project: names to files (`Settle`: those of a draft outside its folders), palettes, light. `Host.cs` the engine without an editor. `Together.cs` many of a kind at once, told in their order. `Model.cs` a `.mesh` made in memory
   into what the game draws, posed, with all it holds: `Whole` (the engine's `MeshWhole`) numbers the faces of a mesh and of its
   props through, and every call names, checks, compares and measures by it. The same at a git revision, its props as they were, is the engine's `MeshPast`.
 - `Motion.cs` a clip on a mesh, posed by the engine and measured (feet, speeds); `Stance.cs` its numbers and what is different in words;

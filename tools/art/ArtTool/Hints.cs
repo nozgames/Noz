@@ -51,16 +51,23 @@ public sealed class Hints(Game game)
 
     // ---- the file changed outside ----
 
-    private readonly List<(string Path, string Text)> _known = [];
+    private readonly List<(string Path, string Text)> _known = [];     // under its own lock: calls that read run side by side
 
     // The file is as this tool wrote it.
     public void Wrote(string path) { if (File.Exists(path)) Know(path, File.ReadAllText(path)); }
 
-    private void Know(string path, string text)
+    // Answers with what was known of it.
+    private string? Know(string path, string text)
     {
-        _known.RemoveAll(k => MeshFile.SamePath(k.Path, path));
-        _known.Add((path, text));
-        if (_known.Count > Kept) _known.RemoveAt(0);
+        lock (_known)
+        {
+            var at = _known.FindIndex(k => MeshFile.SamePath(k.Path, path));
+            var before = at >= 0 ? _known[at].Text : null;
+            if (at >= 0) _known.RemoveAt(at);
+            _known.Add((path, text));
+            if (_known.Count > Kept) _known.RemoveAt(0);
+            return before;
+        }
     }
 
     // A call was about this mesh: what is to say of its file, null: nothing.
@@ -68,11 +75,8 @@ public sealed class Hints(Game game)
     {
         if (!File.Exists(path) || !path.EndsWith(".mesh", StringComparison.OrdinalIgnoreCase)) return null;
         var now = File.ReadAllText(path);
-        var at = _known.FindIndex(k => MeshFile.SamePath(k.Path, path));
-        var before = at >= 0 ? _known[at].Text : null;
-        if (before == now) return null;
-        Know(path, now);
-        if (before == null || InGit(path, now)) return null;
+        var before = Know(path, now);
+        if (before == null || before == now || InGit(path, now)) return null;
         try { return Said(MeshFile.Parse(before, path), MeshFile.Parse(now, path)) is { } said ? $"hint: {game.Short(path)} was written outside this tool since its last answer: {said}" : null; }
         catch (Exception e) when (e is KdlException or InvalidDataException) { return null; }
     }

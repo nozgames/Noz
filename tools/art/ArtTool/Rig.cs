@@ -282,7 +282,7 @@ public static class Rig
         var known = Known.GetOrCreateValue(model);
         var test = clips.Length == 0 ? TestPoses.Of(studio.Game, model) : null;
         var key = string.Join("|", args.List(Cameras.Param.Name)) + "||" + (clips.Length > 0 ? "" : string.Join("|", model.Played)) + "||" + string.Join("|", clips.Select(c => model.Listed(c) != null ? c : Clips.Find(studio, model, c, args.From, out _, args).Reference.Path is var path ? $"{path} {MeshConvert.FileMark.Of(path)}" : "")) + "||" + (test == null ? "" : test.Reference.Path + MeshConvert.FileMark.Of(test.Reference.Path)) + "||" + string.Join("|", studio.Game.Art.GetKeys("camera").Select(k => studio.Game.Art.GetString("camera", k, "")));
-        return known.TryGetValue(key, out var its) ? its : known[key] = new Breaks(model, clips, Cameras.For(model, Cameras.Of(studio.Game, args)), null, c => Clips.Find(studio, model, c, args.From, out _, args), test);
+        lock (known) return known.TryGetValue(key, out var its) ? its : known[key] = new Breaks(model, clips, Cameras.For(model, Cameras.Of(studio.Game, args)), null, c => Clips.Find(studio, model, c, args.From, out _, args), test);
     }
 
     private static void Missed(StringBuilder text, Breaks breaks, string when = "")

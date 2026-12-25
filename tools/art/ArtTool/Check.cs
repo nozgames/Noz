@@ -60,8 +60,10 @@ public static class Check
         var pictured = new List<(Model Model, Finding Finding, string Label)>();
         var all = args.Flag("all");
         var cameras = Cameras.Of(studio.Game, args);
-        foreach (var name in names)
+        for (var n = 0; n < names.Length; n++)
         {
+            if (several && n % Ahead == 0) Prepare(studio, names.AsSpan(n, Math.Min(Ahead, names.Length - n)).ToArray(), args, cameras);
+            var name = names[n];
             Model model;
             List<(string Clip, float Frame)> poses;
             List<Finding> found;
@@ -132,6 +134,20 @@ public static class Check
         if (args.Flag("picture") && pictured.Count > 0) studio.Sheet(answer, Rows(pictured, args), (several ? "several" : pictured[0].Model.Name) + "_check", args);
         return answer;
     }
+
+    // Of many the next few at once: what takes long is found then, and what is wrong with one is told in its turn.
+    private const int Ahead = 12;
+    private static void Prepare(Studio studio, string[] names, Args args, MeshSight[] cameras) => Together.Of(names.Length, i =>
+    {
+        try
+        {
+            var model = State.Of(studio, studio.Model(names[i], args.From, args), args);
+            var sights = Cameras.For(model, cameras);
+            Faults.Find(model, PosesOf(model, args, true, sights, out _), sights);
+        }
+        catch (ArtException) { }
+        return true;
+    });
 
     public static Model Then(Studio studio, Model model, string since)
     {

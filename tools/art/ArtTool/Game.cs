@@ -39,8 +39,11 @@ public sealed class Game
         {
             var file = Path.Combine(Root, "art.cfg");
             var mark = MeshConvert.FileMark.Now(file);
-            if (_art == null || mark != _artMark) (_art, _artMark) = (PropertySet.LoadFile(file) ?? new PropertySet(), mark);
-            return _art;
+            lock (_palettes)
+            {
+                if (_art == null || mark != _artMark) (_art, _artMark) = (PropertySet.LoadFile(file) ?? new PropertySet(), mark);
+                return _art;
+            }
         }
     }
 

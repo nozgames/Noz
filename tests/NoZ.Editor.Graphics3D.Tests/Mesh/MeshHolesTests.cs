@@ -61,6 +61,50 @@ public class MeshHolesTests
         return new MeshBacks(at, [.. kept.SelectMany(s => new[] { sides[s][0], sides[s][1], sides[s][2], sides[s][0], sides[s][2], sides[s][3] })], [.. kept.SelectMany(s => new[] { s, s })]);
     }
 
+    // Eight pixels are drawn at a time, and arrays used again: every pixel has the nearest face over its middle all the same.
+    [Theory]
+    [InlineData(37)]
+    [InlineData(200)]
+    public void APictureHasTheNearestFaceAtEveryPixel(int size)
+    {
+        var random = new Random(5);
+        var at = Enumerable.Range(0, 120).Select(_ => new Vector3(random.NextSingle(), random.NextSingle(), random.NextSingle())).ToArray();
+        var backs = new MeshBacks(at, [.. Enumerable.Range(0, 120)], [.. Enumerable.Range(0, 40)]);
+        foreach (var eye in new[] { Vector3.UnitZ, Vector3.Normalize(new Vector3(1f, 0.4f, -0.7f)) })
+        {
+            var p = backs.Draw(eye, size)!;
+            var (seen, fronts) = (0, new int[40]);
+            for (var y = 0; y < p.Height; y++)
+                for (var x = 0; x < p.Width; x++)
+                {
+                    var i = y * p.Width + x;
+                    if (p.Face[i] >= 0 && !p.Back[i]) fronts[p.Face[i]]++;
+                    var from = p.Place(x, y, 0f);
+                    var (face, far, back, edge) = (-1, float.MinValue, false, false);
+                    for (var t = 0; t < 40; t++)
+                    {
+                        var (a, b, c) = (at[t * 3], at[t * 3 + 1], at[t * 3 + 2]);
+                        var normal = Vector3.Cross(b - a, c - a);
+                        var along = Vector3.Dot(normal, p.Eye);
+                        var depth = Vector3.Dot(normal, a - from) / along;
+                        var hit = from + p.Eye * depth;
+                        var whole = normal.LengthSquared();
+                        var least = MathF.Min(Vector3.Dot(Vector3.Cross(b - a, hit - a), normal), MathF.Min(Vector3.Dot(Vector3.Cross(c - b, hit - b), normal), Vector3.Dot(Vector3.Cross(a - c, hit - c), normal))) / whole;
+                        edge |= MathF.Abs(least) < 0.02f || MathF.Abs(along) < 0.02f * normal.Length();
+                        if (least < 0f) continue;
+                        edge |= MathF.Abs(depth - far) < 0.002f;
+                        if (depth > far) (face, far, back) = (t, depth, along < 0f);
+                    }
+                    if (edge) continue;
+                    seen++;
+                    Assert.Equal(face, p.Face[i]);
+                    if (face >= 0) Assert.Equal(back, p.Back[i]);
+                }
+            Assert.True(seen > p.Width * p.Height / 20, $"{seen} of {p.Width} x {p.Height}");
+            Assert.Equal(fronts, p.Fronts(40));
+        }
+    }
+
     [Fact]
     public void APlaceLookedAtCloselySaysWhetherSomethingIsOpen()
     {

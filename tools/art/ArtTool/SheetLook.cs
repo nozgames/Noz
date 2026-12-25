@@ -126,7 +126,7 @@ public static class SheetLook
         if (args.Number("size") is { } size) px = MathF.Min(px, size / (top - bottom));
 
         var shots = fit.Views.Select((v, i) => ShotOf(models[0], v, rects[i], px)).ToArray();
-        new Photographer(studio.Host, studio.Game).Take(shots, args.Text("light") ?? Places.Studio);
+        studio.Take(shots, args.Text("light") ?? Places.Studio);
         var over = new List<Cell>();
         var (theirs, ours) = (new List<Cell>(), new List<Cell>());
         for (var i = 0; i < shots.Length; i++)
@@ -144,7 +144,7 @@ public static class SheetLook
         {
             px = MathF.Min((Sheet.Side - 16f * rects.Length) / rects.Sum(r => r.X1 - r.X0) * 0.5f, (Sheet.Side - 40f) / (top - bottom));
             shots = [.. fit.Views.Select((v, i) => ShotOf(models[0], v, rects[i], px))];
-            new Photographer(studio.Host, studio.Game).Take(shots, args.Text("light") ?? Places.Studio);
+            studio.Take(shots, args.Text("light") ?? Places.Studio);
             answer.Pictures.Add(studio.Sheet([[.. shots.SelectMany((s, i) => new[] { new Cell($"{fit.Views[i].Name}: the sheet", Of(Cut(sheet, fit.Views[i], rects[i], px, s.Width, s.Height))), new Cell("the mesh", s) })]], models[0].Name + "_beside", args));
         }
         return answer;
@@ -179,7 +179,7 @@ public static class SheetLook
         var px = MathF.Min((Sheet.Side - 8f * across) / across / (all.X1 - all.X0), (Sheet.Side - 40f * lines) / (3 * lines) / (all.Y1 - all.Y0));
         if (args.Number("size") is { } size) px = MathF.Min(px, size / (all.Y1 - all.Y0));
         var shots = judged.Select((j, i) => ShotOf(models[i], j.Fit.Views[0], all, px)).ToArray();
-        new Photographer(studio.Host, studio.Game).Take(shots, args.Text("light") ?? Places.Studio);
+        studio.Take(shots, args.Text("light") ?? Places.Studio);
         var rows = new List<List<Cell>>();
         for (var from = 0; from < judged.Length; from += across)
         {
@@ -221,20 +221,16 @@ public static class SheetLook
 
     private static Image<Rgba32> Cut(SheetPicture sheet, SheetView view, RectM rect, float px, int w, int h)
     {
-        var image = new Image<Rgba32>(w, h);
-        image.ProcessPixelRows(rows =>
+        var pixels = new Rgba32[w * h];
+        Parallel.For(0, h, Skin.Quarter, y =>
         {
-            for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++)
             {
-                var row = rows.GetRowSpan(y);
-                for (var x = 0; x < w; x++)
-                {
-                    var c = sheet.Rgb(view.ToPixel(new Vector2(rect.X0 + (x + 0.5f) / px, rect.Y1 - (y + 0.5f) / px)));
-                    row[x] = new Rgba32((byte)c.X, (byte)c.Y, (byte)c.Z);
-                }
+                var c = sheet.Rgb(view.ToPixel(new Vector2(rect.X0 + (x + 0.5f) / px, rect.Y1 - (y + 0.5f) / px)));
+                pixels[y * w + x] = new Rgba32((byte)c.X, (byte)c.Y, (byte)c.Z);
             }
         });
-        return image;
+        return Image.LoadPixelData<Rgba32>(pixels, w, h);
     }
 
     private static Image<Rgba32> Mixed(Image<Rgba32> mesh, Image<Rgba32> sheet)

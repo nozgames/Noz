@@ -483,10 +483,9 @@ public sealed class SheetUnlike
         var here = Alike(sheet, view, borders, default);
         const float Range = 0.04f;
         var steps = (int)(Range * view.Px);
-        var tries = new List<(Vector2 By, float Is)>();
-        for (var j = -steps; j <= steps; j++)
-            for (var i = -steps; i <= steps; i++)
-                if (new Vector2(i, j) * pixel is var by && by.Length() <= Range) tries.Add((by, Alike(sheet, view, borders, by)));
+        var bys = Enumerable.Range(-steps, 2 * steps + 1).SelectMany(j => Enumerable.Range(-steps, 2 * steps + 1).Select(i => new Vector2(i, j) * pixel)).Where(by => by.Length() <= Range).ToArray();
+        var tries = new (Vector2 By, float Is)[bys.Length];
+        Parallel.For(0, bys.Length, Skin.Quarter, i => tries[i] = (bys[i], Alike(sheet, view, borders, bys[i])));
         // The nearer of two alike: a stripe is not its neighbour.
         var best = tries.MaxBy(t => t.Is - t.By.Length() * 3f);
         for (var step = 0.5f; step > 0.05f; step *= 0.5f)
@@ -547,25 +546,25 @@ public sealed class SheetUnlike
     // How far from here, along its normal, the sheet has each border.
     private static List<(Border Border, float D)> Off(SheetPicture sheet, SheetView view, List<Border> borders, Vector2 by, float range)
     {
-        var found = new List<(Border, float)>();
+        var found = new float?[borders.Count];
         var step = 0.25f / view.Px;
-        var most = Math.Max((int)(range / step), 4);
-        Span<float> alike = stackalloc float[2 * Math.Min(most, 200) + 1];
-        most = Math.Min(most, 200);
-        foreach (var b in borders)
+        var most = Math.Clamp((int)(range / step), 4, 200);
+        Parallel.For(0, borders.Count, Skin.Quarter, n =>
         {
+            var b = borders[n];
+            Span<float> alike = stackalloc float[2 * most + 1];
             for (var i = -most; i <= most; i++) alike[i + most] = Alike(sheet, view, b, by + b.N * (i * step));
             var (best, score) = (-1, 0f);
             for (var i = 1; i < alike.Length - 1; i++)
                 if (alike[i] >= 0.4f && alike[i] >= alike[i - 1] && alike[i] >= alike[i + 1] && alike[i] * (1f - 0.5f * Math.Abs(i - most) / most) is var s && s > score) (best, score) = (i, s);
-            if (best < 0) continue;
+            if (best < 0) return;
             // The middle of a flat top.
             var (from, to) = (best, best);
             while (from > 0 && alike[from - 1] >= alike[best] - 0.02f) from--;
             while (to < alike.Length - 1 && alike[to + 1] >= alike[best] - 0.02f) to++;
-            found.Add((b, ((from + to) * 0.5f - most) * step));
-        }
-        return found;
+            found[n] = ((from + to) * 0.5f - most) * step;
+        });
+        return [.. borders.Zip(found).Where(f => f.Second != null).Select(f => (f.First, f.Second!.Value))];
     }
 
     // A long border: a hem, a collar, where a sleeve ends. Told in stretches, like the outline.

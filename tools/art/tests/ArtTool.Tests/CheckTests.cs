@@ -69,6 +69,32 @@ public sealed class CheckTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("14 faces", Look.Describe(model, "cart", true));
     }
 
+    // What was found is kept for as long as the mesh is the same, and nobody's change to his answer is another's.
+    [Fact]
+    public void Asked_again_a_mesh_has_the_same_faults()
+    {
+        game.Write("assets/open.mesh", Open());
+        var text = Text("open");
+        Assert.Equal(text, Text("open"));
+        var model = game.Studio.Model("open", game.Root);
+        foreach (var f in Faults.Find(model, [], [])) (f.Fault, f.Note) = (false, "changed");
+        Assert.Contains(Faults.Find(model, [], []), f => f.Fault && f.Note != "changed");
+        Assert.Equal(text, Text("open"));
+        game.Write("assets/open.mesh", TestGame.Box());
+        Assert.Contains("nothing broken", Text("open"));
+    }
+
+    // Worked out side by side, told in their order; one that can't be looked at in its place.
+    [Fact]
+    public void Many_meshes_are_told_in_their_order()
+    {
+        var names = Enumerable.Range(0, 15).Select(i => $"m{i:00}").ToArray();
+        foreach (var name in names) game.Write($"assets/{name}.mesh", name == "m03" ? "version 1\npalette paint\nbones {\n    bone root { head 0 0 0; length 1 }\n}\n" : Open());
+        var lines = Text(names).Split('\n').Where(l => l.StartsWith('m')).Select(l => l[..3]).ToArray();
+        Assert.Equal(names, lines);
+        Assert.Contains("m03: NOT LOOKED AT", Text(names));
+    }
+
     [Fact]
     public void What_has_no_face_is_an_error_and_never_sound()
     {
