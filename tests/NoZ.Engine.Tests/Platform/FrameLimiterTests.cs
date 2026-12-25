@@ -3,6 +3,8 @@
 //
 
 using System.Diagnostics;
+using System.IO.Pipes;
+using NoZ.Diagnostics;
 using Xunit;
 
 namespace NoZ.Tests;
@@ -36,6 +38,20 @@ public class FrameLimiterTests : IDisposable
     {
         (FrameLimiter.UnwatchedFps, Graphics.PaceOccluded) = (60, false);
         Assert.Equal(0, FrameLimiter.TargetFps);
+    }
+
+    // A game that a test or a script starts has no pipe, or none that could be made: the cap holds all the same.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("a/bad/name")]
+    [InlineData("taken")]
+    public void AToolsCapNeedsNoPipe(string? pipe)
+    {
+        if (pipe == "taken") pipe = $"noz-taken-{Environment.ProcessId}";
+        using var taken = pipe != null && !pipe.Contains('/') ? new NamedPipeServerStream(pipe, PipeDirection.InOut, 1) : null;
+        Diag.Init(pipe == null ? ["--diag-fps", "60"] : ["--diag", pipe, "--diag-fps", "60"]);
+        Assert.False(Diag.IsAttached);
+        Assert.Equal(60, FrameLimiter.TargetFps);
     }
 
     [Fact]

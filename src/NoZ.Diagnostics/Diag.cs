@@ -1,7 +1,7 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
-//  Agent diagnostics (README.md). Inert unless the process was started with
+//  Agent diagnostics (README.md). Inert (but for --diag-fps) unless the process was started with
 //  --diag <pipeName>: then one background thread serves the named pipe \\.\pipe\<pipeName>
 //  (current user only, one client at a time) and queues requests, which run on the main thread
 //  at DiagHooks.FrameEnd. Being attached changes nothing about the game by itself.
@@ -9,7 +9,8 @@
 //    --diag <pipeName>       attach
 //    --diag-idle <seconds>   quit when no request has arrived for that long
 //    --diag-parent <pid>     quit when that process exits
-//    --diag-fps <n>          at most n frames a second (FrameLimiter.UnwatchedFps): the card is shared
+//    --diag-fps <n>          at most n frames a second (FrameLimiter.UnwatchedFps): the card is shared.
+//                            Holds without a pipe too: a test or a script that only starts the game
 //
 
 using System.Collections.Concurrent;
@@ -60,7 +61,6 @@ public static unsafe class Diag
 
         string? pipe = null;
         int parentPid = 0;
-        double fps = 0;
         for (var i = 0; i < args.Length; i++)
         {
             var hasValue = i + 1 < args.Length;
@@ -76,7 +76,8 @@ public static unsafe class Diag
                     int.TryParse(args[++i], out parentPid);
                     break;
                 case "--diag-fps" when hasValue:
-                    double.TryParse(args[++i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out fps);
+                    double.TryParse(args[++i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var fps);
+                    FrameLimiter.UnwatchedFps = fps;     // here: it holds also when no pipe comes of it
                     break;
             }
         }
@@ -104,7 +105,6 @@ public static unsafe class Diag
 
         PipeName = pipe;
         IsAttached = true;
-        FrameLimiter.UnwatchedFps = fps;
         DiagBuiltins.Register();
         SetFeature("inputInjection", false);
         SetFeature("fixedDt", false);

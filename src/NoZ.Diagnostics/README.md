@@ -10,6 +10,8 @@ nothing.
 
 - **The pipe** (`Diag.cs`): `--diag <name>` serves a named pipe with commands as lines of JSON.
   `Diag.AddCommand` adds a game's own; `help` lists them all. The engine's: `DiagBuiltins.cs`.
+- **At most so many frames a second** (`Diag.cs`): `--diag-fps <n>`, with a pipe or without one, for a game that
+  a script or a test starts in the background: the graphics card is shared.
 - **Notes with F11** (`Annotate/`): [docs/Annotate.md](../../docs/Annotate.md).
 - **Allocations** (`DiagAllocs.cs`): `--alloc-check` warns of every frame after the first five
   seconds that allocated managed memory on the main thread, with the bytes and the phase of the

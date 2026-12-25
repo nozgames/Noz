@@ -75,7 +75,8 @@ Each worktree has pipes, a UDP port and records of its own (`%TEMP%\<game>-mcp`)
 the server that started it or after 10 minutes without a question.
 
 **At most 60 frames a second.** A game in the background shares the graphics card with whoever plays on it, so `game_start` holds it to
-60, here and on the Mac, whatever the game's own settings say (`--diag-fps`, which `NoZ.Diagnostics` reads). `game_start --fps 0` takes
+60, here and on the Mac, whatever the game's own settings say (`--diag-fps`, which `NoZ.Diagnostics` reads, also
+without a `--diag` pipe: a script or a test that starts a game by itself gives it `--diag-fps 60`). `game_start --fps 0` takes
 the cap off: only for measuring a frame rate (`perf` says `frameCap`). What counts frames, not time, then lasts as long as on a 60 Hz
 screen: `cmd --frames 60` a second, and so the `frames` of `sound_take`'s inputs and `query perf --args {"frames":120}`. A film in steps of
 its own should not wait: it sets `Graphics.PaceOccluded` off while it runs, as `--moments` does, and the cap doesn't hold it. The kept
