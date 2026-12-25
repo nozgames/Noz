@@ -110,6 +110,7 @@ public static class Rig
             return view.Equals("weights", StringComparison.OrdinalIgnoreCase) ? Weights.Shown(studio, model, args) : throw new ArtException($"rig has no view `{view}`, only weights");
         if (args.Has("drag")) return Reach.Shown(studio, model, args);
         if (args.Has("bone") || args.Has("frame")) throw new ArtException("bone= and frame= are for view=weights; clip= takes whole clips");
+        if (StiffParts.Of(studio.Game, model) is { } parts) return parts.Answer(model);
         var left = new StringBuilder();
         if (args.List("clip") is { Length: > 0 } named && named.Any(c => c.Contains('*'))) args = args.With("clip", string.Join(',', named.SelectMany(c => Clips.Fitting(studio, model, c, args, left)).Distinct()));
         foreach (var clip in args.List("clip")) Clips.Find(studio, model, clip, args.From, out _, args);        // says which there are
@@ -225,7 +226,7 @@ public static class Rig
     {
         var (studio, model, args) = (work.Studio, work.Subject.Model, work.Args.Only("since", Cameras.Param.Name));
         if (!model.Rigged || model.Skeleton.Vertices.Length == 0) return [new ReadyRow { Id = "rig", State = ReadyState.Passed, Says = "it has no bones of its own that move a skin" }];
-        if (Skeleton.Of(studio.Game, model).Stiff) return [new ReadyRow { Id = "rig", State = ReadyState.Passed, Says = "stiff parts on bones, no skin bends (art.cfg [skeleton] stiff)" }];
+        if (StiffParts.Of(studio.Game, model) is { } parts) return [parts.Row(model)];
         // That there is nothing to bend it by is the row skeleton.poses.
         if (!model.Played.Any() && TestPoses.Of(studio.Game, model) == null) return [new ReadyRow { Id = "rig", State = ReadyState.Passed, Says = "nothing bends it: no clips and no test poses" }];
         var (breaks, rows) = (Of(studio, model, [], args), new List<ReadyRow>());

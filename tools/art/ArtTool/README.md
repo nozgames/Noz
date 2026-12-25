@@ -147,7 +147,7 @@ poses = assets/horse_poses.anim         its test poses: a clip whose markers nam
 feet = hoof.L, hoof.R       what it stands on, `hips` what carries it, `head`: left out they are guessed, and it is said so
 limits = cannon.L -10..60, tail_0 25    how far a joint goes from rest, degrees: a hinge from..to, or a ball. Else its ragdoll's joints; else not known.
                                         A mesh without clips or test poses is bent to these
-stiff = on                  its bones carry stiff parts, a turret or plates: nothing is asked of how a skin bends, `ready` leaves out those rows
+stiff = on                  its bones carry stiff parts, a turret or plates: nothing is asked of how a skin bends; `rig`, `poses` and `ready` say so, or which faces hang on two bones all the same
 
 [ready]                     what has to be ready before the game's tests pass (`ready kept=true`, by files alone; it ends with 1 when one is
 meshes = zebra, lion*       not): without a line, nothing
@@ -284,6 +284,7 @@ none of this is named in the answer.
 - `Rough.cs` borders that aren't clean, stairs, teeth and points off their line, with the step that was tried for each, for `check` and `ready`.
 - `Folds.cs` an elbow or a knee that folds beside its joint, by its weights, for `ready`'s part `creases`.
 - `Reach.cs` `rig drag=`: the shares of an arm and its collar bone on the trunk by distance from the joint, as a table.
+- `StiffParts.cs` whether a mesh called stiff is so, for `rig`, `poses` and `ready`.
 - `Patches.cs` faces that lie among another plane than the one whose name they have, for `ready`.
 - `Loose.cs` points of two open edges that lie on each other and part in motion, for `ready`.
 - `Ready.cs` the call `ready`: runs what there is to ask of a mesh (`MeshReady.cs`) or a clip (`ClipReady.cs`), a `ReadyPart` each: a name, the files its answer

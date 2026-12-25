@@ -99,7 +99,7 @@ editor at any time: nothing of theirs is lost.
   Not by giving the arm more of the chest: that draws it along
 - what is the same for every game: the rules, the poses of a person's skeleton and the list of `ready`. What a game gives: its clips, `[plays]`, `[needs]`, `[mass]`,
   `[motion]`, `[moments]`, rows of its own, and for a skeleton that is no person's its test poses, feet and limits, once (`poses horse` says what is missing and
-  drafts them, art.cfg `[skeleton horse*]`; until then one without clips is bent to its limits alone), or `stiff = on` there, where bones carry stiff parts and no skin bends. What is kept a mesh: the reasons and looks in its `.ready`
+  drafts them, art.cfg `[skeleton horse*]`; until then one without clips is bent to its limits alone), or `stiff = on` there, where bones carry stiff parts and no skin bends (`rig` names faces that hang on two all the same). What is kept a mesh: the reasons and looks in its `.ready`
 - a state of it, as the game shows it: `check cart without=deck with=worn:torn_deck`, the same in `look`: a joint or prop hidden, another
   mesh's in its stead. Look at every state a player sees: what a plate covers is open only without it.
   `since=whole` tells only what that state adds to the whole mesh's faults

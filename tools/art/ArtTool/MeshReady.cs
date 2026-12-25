@@ -40,7 +40,7 @@ public static class MeshReady
         new("needs", Ready.Mesh, "what the game needs of it (art.cfg [needs])", w => [.. Body(w), "art.cfg#needs", .. w.Subject.Model.Files.Where(f => f.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase))], Needed),
         new("broken", Ready.Mesh, "holes, turned and doubled faces, flicker, what lies under a cloth and comes through: at rest, in the moments of its clips that show most, and in test poses", Moved, Broken, Rule: 4),
         new("faces", Ready.Mesh, "the same of the meshes that belong to it (art.cfg [needs] meshes), as it wears them", w => [.. Body(w), "art.cfg#needs", "art.cfg#camera", .. Needs.Meshes(w.Studio.Game, w.Subject.Name).Select(m => w.Studio.Game.Mesh(m))], Faces, Rule: 4),
-        new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows, Rule: 6),
+        new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows, Rule: 7),
         new("creases", Ready.Mesh, "whether an elbow or a knee folds at its joint, and the crease drawn there where it folds", w => [.. Body(w), "art.cfg#skeleton"], Creased, Rule: 2),
         new("patches", Ready.Mesh, "faces that lie among another plane than the one whose name they have", w => [w.Subject.Model.File], Patched),
         new("borders", Ready.Mesh, "borders that go in stairs, have a tooth or a point off their line", Body, w => [new RoughRows(w.Subject.Model, w.Args.Text("since") is { Length: > 0 } since ? Check.Then(w.Studio, w.Subject.Model, since) : null).Row()]),
@@ -242,7 +242,7 @@ public static class MeshReady
         var model = work.Subject.Model;
         if (!model.Rigged || model.Skeleton.Vertices.Length == 0) yield break;
         var its = Skeleton.Of(work.Studio.Game, model);
-        if (its.Stiff) { yield return new ReadyRow { Id = "skeleton", State = ReadyState.Passed, Says = "stiff parts on bones" }; yield break; }
+        if (its.Stiff) { yield return new ReadyRow { Id = "skeleton", State = ReadyState.Passed, Says = "stiff parts on bones" }; yield break; }      // whether it is so: Rig.Rows
         // Which it is only the game knows: a figure of blocks hangs so too.
         var stiff = !its.Person && Skeleton.Parted(model.Skeleton) ? $". Each corner hangs on one bone alone: if its bones carry stiff parts, art.cfg [skeleton {model.Name}*] stiff = on" : "";
         var limits = TestPoses.ByLimits(work.Studio.Game, model);

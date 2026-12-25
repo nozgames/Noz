@@ -33,6 +33,7 @@ public static class Poses
         var (mesh, text) = (model.Skeleton, new StringBuilder());
         string Name(int joint) => joint >= 0 ? mesh.JointNames[joint] : "none";
         text.Append($"{model.Name}: {its.Said}; hips {Name(its.Hips)}, head {Name(its.Head)}, feet {(its.Feet.Length > 0 ? string.Join(", ", its.Feet.Select(f => Name(f.Joint))) : "none")}\n");
+        if (StiffParts.Of(game, model) is { } parts) return text.Append(parts.Says).ToString();
         var take = TestPoses.Of(game, model);
         if (take == null) text.Append($"test poses: NONE, so it is judged only as its clips bend it. A first draft: poses {model.Name} draft=<file.anim>\n");
         else

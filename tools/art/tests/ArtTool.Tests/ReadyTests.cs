@@ -432,6 +432,14 @@ public sealed class ReadyTests : IDisposable
             Has("rig (stiff parts on bones", said);
             foreach (var row in new[] { "skeleton.", "rig.", "creases.", "look.bent", "NOT LOOKED AT" }) Assert.DoesNotContain(row, said.Replace("art.cfg [skeleton]", ""));
         }
+        // `rig` and `poses` by themselves read the same line and say the same, and name what hangs on two bones though it is called stiff.
+        foreach (var call in new[] { "rig", "poses" }) Has("stiff parts on bones, no skin bends (art.cfg [skeleton] stiff): each vertex hangs on one bone", _game.Call(call, "turret").Text);
+        _game.Write("assets/turret.mesh", Bare(TestGame.Rigged()).Replace("-0.2 1 0.2 { w Head 1 }", "-0.2 1 0.2 { w Head 0.7; w Hips 0.3 }"));
+        foreach (var call in new[] { "rig", "poses", "ready" }) Has("calls it stiff parts on bones, but 3 faces hang on two bones and bend: faces:", _game.Call(call, "turret").Text);
+        var parted = System.Text.RegularExpressions.Regex.Match(_game.Call("rig", "turret").Text, "do=\"(weights vertices:[^\"]+ to=Head)\"");
+        Assert.True(parted.Success);
+        Assert.False(_game.Call("edit", "turret", "do=" + parted.Groups[1].Value, "picture=false").Failed);
+        Has("each vertex hangs on one bone", _game.Call("rig", "turret").Text);
         Assert.DoesNotContain("bones.limits", _game.Call("ready", "mast:nod").Text);
         _game.Write("art.cfg", "[skeleton turret]\nstiff = perhaps\n");
         Has("neither on nor off", _game.Call("ready", "turret").Text);
