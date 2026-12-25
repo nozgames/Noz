@@ -34,12 +34,12 @@ public sealed partial class Steps
         var most = MathF.Min(Snap, Mesh.Vertices.Aggregate(Box.Empty, (box, v) => box.With(v)).Size.Length() * 0.002f);
         var edit = Begin();
         var chosen = Enumerable.Range(0, one.Length).Where(f => one[f]).ToHashSet();
-        var (left, bends, loose, away) = (new List<int>(), 0, 0, 0);
+        var (left, bends, loose, away, slid) = (new List<int>(), 0, 0, 0, 0);
         Slice(line, chosen);
         if (words.On("both")) Slice(line.Mirrored(MeshMiddle.Of(Mesh.Vertices)), [.. Enumerable.Range(0, faces.Length).Where(f => faces[f]), .. left]);
         if (left.Count == 0) throw new ArtException($"`{words.Text}`: the line crosses none of these faces from one edge to another{(away > 0 ? $"; {away} are turned away from that view (through=on cuts them too)" : "")}");
         Slivers(edit, left);
-        Commit(edit, left.Distinct(), $"{Of(left.Distinct().Count(), "faces")} on both sides of the line{(bends > 0 ? $", {Of(bends, "corners")} of it inside a face" : "")}{(loose > 0 ? "; an end of it lies inside a face: the cut stops at that face's edge before it" : "")}");
+        Commit(edit, left.Distinct(), $"{Of(left.Distinct().Count(), "faces")} on both sides of the line{(bends > 0 ? $", {Of(bends, "corners")} of it inside a face" : "")}{(loose > 0 ? "; an end of it lies inside a face: the cut stops at that face's edge before it" : "")}{(slid > 0 ? $"; {Of(slid, "corners")} close to it moved onto it" : "")}");
 
         void Slice(Drawn line, HashSet<int> of)
         {
@@ -53,6 +53,7 @@ public sealed partial class Steps
             // Each edge once, so that both its faces meet in the same point: a corner when it is as near as that.
             var points = new Dictionary<(int, int), List<(float S, float T, int Node)>>();
             var nodes = new List<(int A, int B, float T)>();                        // the points on edges, numbered -1, -2 ...
+            var took = new Dictionary<int, (float Far, int To, float T)>();       // the corners taken for on it, and where on an edge of theirs it passes
             foreach (var (_, corners) in its)
                 for (var i = 0; i < corners.Length; i++)
                 {
@@ -63,12 +64,17 @@ public sealed partial class Steps
                     var near = snap ?? MathF.Min(most, size * 0.15f);
                     points[key] = [.. line.Crosses(a, b).Select(c =>
                     {
-                        if (c.T * size <= near) return (c.S, 0f, key.Item1);
-                        if ((1f - c.T) * size <= near) return (c.S, 1f, key.Item2);
+                        if (c.T * size <= near) { Passes(key.Item1, key.Item2, c.T); return (c.S, 0f, key.Item1); }
+                        if ((1f - c.T) * size <= near) { Passes(key.Item2, key.Item1, 1f - c.T); return (c.S, 1f, key.Item2); }
                         nodes.Add((key.Item1, key.Item2, c.T));
                         return (c.S, c.T, -nodes.Count);
                     })];
                 }
+            void Passes(int corner, int to, float t)
+            {
+                var far = t * Vector3.Distance(edit.Position(corner), edit.Position(to));
+                if (!took.TryGetValue(corner, out var had) || far < had.Far) took[corner] = (far, to, t);
+            }
             // In each face the line's ways from edge to edge.
             var ways = new List<(int Face, List<(float S, int Node)> Hits)>();
             foreach (var (f, corners) in its)
@@ -165,6 +171,35 @@ public sealed partial class Steps
                 foreach (var (corners, tones) in pieces.Skip(1)) left.Add(edit.AddFace(f, [.. corners], [.. tones]));
             }
 
+            // A corner taken for on the line would make it waver: inside a plane it goes along its edge onto the line. One on a border,
+            // a sharp or an open edge, or with a name, stays: that is somebody's.
+            foreach (var corner in cuts.SelectMany(c => new[] { c.From, c.To }).Where(took.ContainsKey).Distinct().ToArray())
+            {
+                var (far, to, t) = took[corner];
+                if (far < 0.0001f || edit.Name(corner).Length > 0 || !Within(corner)) continue;
+                var (was, around) = (edit.Position(corner), edit.VertexFaces(corner).ToArray());
+                var normals = around.Select(f => Normal(edit, edit.FaceVertices(f))).ToArray();
+                edit.SetPosition(corner, Rounded(Vector3.Lerp(was, edit.Position(to), t)));
+                if (around.Where((f, i) => Vector3.Dot(Normal(edit, edit.FaceVertices(f)), normals[i]) < 0.9f).Any()) { edit.SetPosition(corner, was); continue; }
+                edit.SetWeights(corner, MeshFile.LerpWeights(edit.Weights(corner), edit.Weights(to), t));
+                slid++;
+            }
+
+            bool Within(int v)
+            {
+                var around = edit.VertexFaces(v);
+                var (plane, gradient, tone) = (edit.FacePlane(around[0]), edit.FaceGradient(around[0]), edit.FaceTone(around[0]));
+                foreach (var f in around)
+                {
+                    if (edit.FacePlane(f) != plane || edit.FaceGradient(f) != gradient || !edit.HasCornerTones(f) && MathF.Abs(edit.FaceTone(f) - tone) > 0.005f) return false;
+                    var c = edit.FaceVertices(f);
+                    var k = Array.IndexOf(c, v);
+                    foreach (var other in new[] { c[(k + 1) % c.Length], c[(k + c.Length - 1) % c.Length] })
+                        if (edit.IsSharp(v, other) || edit.EdgeFaceCount(v, other) != 2) return false;
+                }
+                return true;
+            }
+
             // Where a point of the picture lies on a face.
             Vector3 On(int[] corners, Vector2 p)
             {
@@ -187,12 +222,16 @@ public sealed partial class Steps
 
     // ---- straight ----
 
-    // The border of these faces between places laid straight, as seen from there: its points go along the surface.
+    // The border of these faces, or with border= the one between two planes and no other, between places laid straight, as seen
+    // from there: its points go along the surface.
     private void Straight(Words words)
     {
+        var pairs = words["border"] is { Length: > 0 } two ? PairsOf(words, two, Mesh.Faces.Select(f => f.Plane).Where(p => p.Length > 0).ToHashSet(StringComparer.Ordinal)).ToArray() : null;
+        var alone = words["moves"];
+        if (alone != null && (pairs == null || !pairs.Any(p => p.A == alone || p.B == alone))) throw new ArtException($"`{words.Text}`: moves= is one of the two planes of border=, whose points alone go");
+        if (pairs != null && words.What.Count == 0) words.What.Add("all");
         var faces = Faces(words, alike: true);
         var text = words["corners"] ?? throw new ArtException($"`{words.Text}`: straight needs corners=x,y,z:x,y,z, the places between which the border is laid straight");
-        var line = Drawn.Parse(words.Text, text, words["view"] ?? "front");
         var all = Mesh.Faces.ToArray();
         // By place: what lies at one place goes together.
         var at = new List<List<int>>();
@@ -215,20 +254,45 @@ public sealed partial class Steps
                 (next.TryGetValue(a, out var x) ? x : next[a] = []).Add(b);
                 (next.TryGetValue(b, out var y) ? y : next[b] = []).Add(a);
             }
-        if (next.Count == 0) throw new ArtException($"`{words.Text}`: these faces have no border");
+        if (pairs != null)
+        {
+            // Where a face of the one meets a face of the other, and nothing else.
+            next.Clear();
+            var sides = new Dictionary<(int, int), HashSet<string>>();
+            for (var f = 0; f < all.Length; f++)
+                if (faces[f] && MeshFile.IsFaceUsable(all[f], Mesh.Vertices.Count))
+                    for (var k = 0; k < all[f].Vertices.Length; k++)
+                    {
+                        var key = MeshTopology.Key(place[all[f].Vertices[k]], place[all[f].Vertices[(k + 1) % all[f].Vertices.Length]]);
+                        (sides.TryGetValue(key, out var its) ? its : sides[key] = []).Add(all[f].Plane);
+                    }
+            foreach (var ((a, b), its) in sides)
+                if (a != b && pairs.Any(p => its.Contains(p.A) && its.Contains(p.B)))
+                {
+                    (next.TryGetValue(a, out var x) ? x : next[a] = []).Add(b);
+                    (next.TryGetValue(b, out var y) ? y : next[b] = []).Add(a);
+                }
+            _took = [.. Enumerable.Range(0, all.Length).Where(f => pairs.Any(p => all[f].Plane == p.A || all[f].Plane == p.B) && all[f].Vertices.Any(v => next.ContainsKey(place[v])))];
+        }
+        if (next.Count == 0) throw new ArtException(pairs != null ? $"`{words.Text}`: {string.Join(", ", pairs.Select(p => $"{p.A} and {p.B}"))} meet at no edge: is it welded? `weld along={words["border"]} within=0.002`" : $"`{words.Text}`: these faces have no border");
+        // From where it lies when nobody says: seen from the front as a line is drawn, a border at the side from the side.
+        var line = Drawn.Parse(words.Text, text, words["view"] ?? Facing());
         var tree = Tree(all);
         var moved = new Dictionary<int, (Vector3 To, int Face)>();
         var (furthest, corner) = (0f, 0f);
+        const float Off = 0.02f;
         Lay(line);
         if (words.On("both")) Lay(line.Mirrored(MeshMiddle.Of(Mesh.Vertices)));
         if (moved.Count == 0) throw new ArtException($"`{words.Text}`: between these places the border has no point of its own: it is straight, or a `cut` with line= gives it points");
 
+        var own = alone == null ? null : Used([.. all.Select(f => f.Plane == alone)]);
         var edit = Begin();
         foreach (var (p, (to, face)) in moved)
         {
             var weights = WeightsAt(all[face], to);
             foreach (var v in at[p])
             {
+                if (own != null && !own[v]) continue;
                 if (weights != null && edit.Weights(v) != null) edit.SetWeights(v, weights);
                 edit.SetPosition(v, to);
             }
@@ -236,21 +300,53 @@ public sealed partial class Steps
         var over = Enumerable.Range(0, all.Length).Count(f => edit.IsFaceLive(f) && Choice.Normal(Mesh, all[f]) is var was && was != Vector3.Zero && Vector3.Dot(Normal(edit, all[f].Vertices), was) < 0.1f);
         if (over > 0) throw new ArtException($"`{words.Text}`: that would turn {Of(over, "faces")} over, the border is too far from that line ({furthest * 1000f:0} mm): cut along it (`cut ... line=`) and name the planes again");
         Mesh = edit.Commit().Mesh;
-        _last = Numbers(faces);
+        _last = pairs != null ? _took : Numbers(faces);
+        if (own != null && moved.Keys.Any(p => at[p].Any(v => own[v] && all.Any(f => f.Plane != alone && f.Vertices.Contains(v))))) _besides += $"; {alone} shares points with what lies beside it, so that went with them";
         Said.Add(FormattableString.Invariant($"{Of(moved.Count, "points")} of the border on straight lines, moved by {furthest * 1000f:0.#} mm at most{(corner > 0.005f ? $"; its nearest corner is {corner * 1000f:0} mm from a place you gave and stays where it is" : "")}"));
+
+        string Facing()
+        {
+            var way = Vector3.Zero;
+            foreach (var p in text.Split('@')[0].Split(':').Select(Three).OfType<Vector3>())
+            {
+                var v = next.Keys.MinBy(v => Vector3.DistanceSquared(Mesh.Vertices[at[v][0]], p));
+                if (Vector3.Distance(Mesh.Vertices[at[v][0]], p) > Off) return "front";
+                foreach (var f in all) if (f.Vertices.Any(c => place[c] == v)) way += Choice.Normal(Mesh, f);
+            }
+            if (way.LengthSquared() < 1e-6f) return "front";
+            way = Vector3.Normalize(way);
+            if (MathF.Abs(Vector3.Dot(way, Choice.Direction("front", "front"))) > 0.5f) return "front";
+            return FormattableString.Invariant($"{MathF.Atan2(way.X, way.Z) * (180f / MathF.PI) - Model.Front:0.##}/{MathF.Asin(Math.Clamp(way.Y, -1f, 1f)) * (180f / MathF.PI):0.##}");
+        }
+
+        // The point of the border a place means. One that lies off it was written as a line is drawn, whatever its depth: then
+        // it is the nearest as seen from there, of two behind one another the one in front.
+        int Meant(Drawn line, Vector3 p)
+        {
+            var v = next.Keys.MinBy(v => Vector3.DistanceSquared(Mesh.Vertices[at[v][0]], p));
+            var far = Vector3.Distance(Mesh.Vertices[at[v][0]], p);
+            if (far > Off)
+            {
+                v = next.Keys.MinBy(v => Vector2.Distance(line.Of(Mesh.Vertices[at[v][0]]), line.Of(p)) - 0.05f * Vector3.Dot(Mesh.Vertices[at[v][0]], line.ToEye));
+                far = Vector2.Distance(line.Of(Mesh.Vertices[at[v][0]]), line.Of(p));
+            }
+            corner = MathF.Max(corner, far);
+            return v;
+        }
 
         void Lay(Drawn line)
         {
-            var corners = line.Places.Select(p => next.Keys.MinBy(v => Vector3.DistanceSquared(Mesh.Vertices[at[v][0]], p))).ToArray();
-            for (var i = 0; i < corners.Length; i++) corner = MathF.Max(corner, Vector3.Distance(Mesh.Vertices[at[corners[i]][0]], line.Places[i]));
+            var corners = line.Places.Select(p => Meant(line, p)).ToArray();
             for (var i = 0; i + 1 < corners.Length; i++)
             {
                 if (corners[i] == corners[i + 1]) throw new ArtException($"`{words.Text}`: corners {i + 1} and {i + 2} are nearest to one and the same point of the border");
                 var (a, b) = (Mesh.Vertices[at[corners[i]][0]], Mesh.Vertices[at[corners[i + 1]][0]]);
                 var path = Way(corners[i], corners[i + 1], a, b) ?? throw new ArtException($"`{words.Text}`: the border does not go from corner {i + 1} to corner {i + 2}");
                 if (path.Count < 3) continue;
-                var way = (b - a) / Vector3.DistanceSquared(a, b);
-                float[] t = [.. path.Select(v => Vector3.Dot(Mesh.Vertices[at[v][0]] - a, way))];
+                // As seen: a point that lies on the line already stays, however the surface bulges below it.
+                var (start, way) = (line.Of(a), line.Of(b) - line.Of(a));
+                way /= MathF.Max(way.LengthSquared(), 1e-12f);
+                float[] t = [.. path.Select(v => Vector2.Dot(line.Of(Mesh.Vertices[at[v][0]]) - start, way))];
                 if (Enumerable.Range(1, t.Length - 1).Any(k => t[k] <= t[k - 1] + 1e-3f)) for (var k = 0; k < t.Length; k++) t[k] = k / (t.Length - 1f);
                 for (var k = 1; k + 1 < path.Count; k++)
                 {

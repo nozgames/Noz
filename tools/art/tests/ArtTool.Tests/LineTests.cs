@@ -166,6 +166,81 @@ public sealed class LineTests(TestGame game) : IClassFixture<TestGame>
         Assert.Equal([0, 7, 8], mesh.Faces.Select((f, i) => (f.Plane, i)).Where(f => f.Plane == "strip").Select(f => f.i));
     }
 
+    // A drawn V: a corner so near the line that it is taken for on it goes there too, along its edge; on a border it stays.
+    [Fact]
+    public void A_drawn_line_does_not_waver_from_corner_to_corner()
+    {
+        const string Line = "0.05,0.497,0:0.5,0.103,0:0.95,0.497,0";
+        var name = New(Sheet(10, 6, 0.06f));
+        var said = Edit(name, $"cut all line={Line} snap=0.012");
+        Assert.False(said.Failed, said.Text);
+        Assert.Contains("close to it moved onto it", said.Text);
+        var mesh = Now(name);
+        var drawn = Drawn.Parse("", Line, "front");
+        var on = Border(mesh, f => drawn.Left(Choice.Middle(mesh, f)));
+        Assert.True(on.Length > 8, $"{on.Length}");
+        Assert.All(on.Where(v => mesh.Vertices[v].Y < 0.49f), v => Assert.InRange(MathF.Abs(MathF.Abs(mesh.Vertices[v].X - 0.5f) * (0.394f / 0.45f) + 0.103f - mesh.Vertices[v].Y), 0f, 0.0003f));
+        // The same where that corner is on a border of planes.
+        name = New(Sheet(10, 6, 0.06f));
+        Edit(name, "plane y<0.2 to=low", $"cut all line=0,0.203,0:1,0.203,0 snap=0.012");
+        Assert.All(Border(Now(name), f => f.Plane == "low"), v => Assert.Equal(0.2f, Now(name).Vertices[v].Y, 4));
+    }
+
+    private static int[] Border(MeshFile mesh, Func<MeshFace, bool> one) => [.. mesh.Faces.Where(one).SelectMany(f => f.Vertices).Intersect(mesh.Faces.Where(f => !one(f)).SelectMany(f => f.Vertices))];
+
+    // Between two planes and no other: the faces' own outline goes elsewhere, and a third plane's border lies near.
+    [Fact]
+    public void One_border_between_two_planes_is_laid_straight_and_no_other()
+    {
+        var name = New(Sheet(6, 6, 0.06f));
+        string[] planes = ["plane y<0.3 to=vest", "plane y>0.3 x<0.4 to=coat", "plane y>0.3 x>0.4 to=arm", "move points y>0.29 y<0.31 x>0.09 x<0.11 by=0,0.03,0", "move points y>0.29 y<0.31 x>0.49 x<0.51 by=0,0.03,0"];
+        var before = Done(name, planes);
+        var answer = Edit(name, "straight border=vest/coat corners=0,0.3,0:0.4,0.3,0");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Contains("1 point of the border on straight lines, moved by 30 mm", answer.Text);
+        var mesh = Now(name);
+        Assert.All(Enumerable.Range(0, 49), v => Assert.Equal(v == 22 ? 0.3f : before.Vertices[v].Y, mesh.Vertices[v].Y, 3));
+        Assert.Contains("meet at no edge", Edit(name, "plane y>0.5 to=top", "straight border=vest/top corners=0,0.3,0:0.4,0.3,0").Text);
+        Assert.Contains("no plane `hat`", Edit(name, "straight border=vest/hat corners=0,0.3,0:0.4,0.3,0").Text);
+        Assert.Contains("moves= is one of the two", Edit(name, "straight border=vest/coat corners=0,0.3,0:0.4,0.3,0 moves=arm").Text);
+    }
+
+    // Places written as for a line of `cut`, at no depth in particular: the border's points are the nearest as seen, not those
+    // of a slope that comes nearer to that depth.
+    [Fact]
+    public void The_corners_of_a_border_are_found_as_seen_when_their_depth_is_not_its_own()
+    {
+        var name = New(Sheet(6, 6));
+        Done(name, "plane y<0.3 to=vest", "plane y>0.3 to=coat", "move points y>0.29 y<0.31 x>0.29 x<0.31 by=0,0.03,0", "rotate all by=0,50,0 about=0,0,0");
+        var before = Now(name).Vertices[24];
+        var answer = Edit(name, "straight border=vest/coat corners=0,0.3,0:0.2571,0.3,0");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Equal((0.33f, 0.3f), (MathF.Round(before.Y, 3), MathF.Round(Now(name).Vertices[24].Y, 3)));
+        Assert.DoesNotContain("stays where it is", answer.Text);
+    }
+
+    // Two planes with points of their own at one place: both go, or the one asked for alone. And a border at the side is laid from there.
+    [Theory]
+    [InlineData("", 2)]
+    [InlineData(" moves=coat", 1)]
+    public void A_border_of_two_pieces_moves_on_both_or_on_the_one_asked_for(string moves, int moved)
+    {
+        // A sheet in x = 0.1 that looks to the left: y up, z back; the lower and the upper row have points of their own between them.
+        var text = new StringBuilder("version 1\npalette paint\nvertices {\n");
+        foreach (var y in new[] { 0f, 0.1f, 0.1f, 0.2f })
+            for (var z = 0; z < 3; z++) text.Append(FormattableString.Invariant($"    v 0.1 {(y == 0.1f && z == 1 ? 0.12f : y):0.00} {-0.1f * z:0.0}\n"));
+        text.Append("}\nfaces part=body {\n");
+        foreach (var (row, plane) in new[] { (0, "vest"), (6, "coat") })
+            for (var z = 0; z < 2; z++) text.Append($"    f {row + z} {row + z + 1} {row + z + 4} {row + z + 3} gradient=green plane={plane}\n");
+        var name = New(text.Append("}\n").ToString());
+        var answer = Edit(name, "straight border=vest/coat corners=0.1,0.1,0:0.1,0.1,-0.2" + moves);
+        Assert.False(answer.Failed, answer.Text);
+        var mesh = Now(name);
+        Assert.Equal(moved, new[] { 4, 7 }.Count(v => MathF.Abs(mesh.Vertices[v].Y - 0.1f) < 1e-4f));
+        Assert.Equal(0.1f, mesh.Vertices[7].Y, 4);
+        Assert.DoesNotContain("shares points", answer.Text);
+    }
+
     // An uneven, closed little thing, turned and moved as a whole, its faces in another order.
     private static string Lump(Matrix4x4 at, bool planes, int from = 0)
     {
