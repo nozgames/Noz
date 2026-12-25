@@ -1,0 +1,124 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  Which islands of light became one from one version of a mesh to the next, and which fell apart, however small the
+//  bend between them: an edge that lost its mark is no other shape, and nothing else tells it. Of meshes lit by their
+//  islands (`island_normals`). Faces are paired by their corners' places, those cut or put together anew by where they lie.
+//
+
+using System.Numerics;
+using System.Text;
+using NoZ.Editor.Graphics3D;
+
+namespace NoZ.Art;
+
+public sealed class IslandChange
+{
+    private const float Most = 0.5f;                    // of an island's area: where that went, it went
+
+    // Edges: those to mark to have them apart again; Angle: degrees between the ways they looked.
+    public sealed record Joining(int[] Were, (int A, int B)[] Edges, float Angle, float Area);
+
+    public readonly List<Joining> Joined = [];
+    public readonly List<(int Was, int[] Are, float Area)> Parted = [];
+    private readonly Leaks _before, _after;
+
+    public IslandChange(MeshFile before, MeshFile after)
+    {
+        (_before, _after) = (new Leaks(before), new Leaks(after));
+        if (!_after.Strength.Any(s => s > 0f) || !_before.Strength.Any(s => s > 0f)) return;
+        var was = Pairs(_before, _after);
+        Vector3[] old = [.. _before.Faces.Select(f => Area(before, f))], now = [.. _after.Faces.Select(f => Area(after, f))];
+        float[] size = [.. _before.Islands.Select(its => its.Sum(f => old[f].Length()))], sizes = [.. _after.Islands.Select(its => its.Sum(f => now[f].Length()))];
+        // How much of each earlier island is in each later one.
+        var share = new Dictionary<(int Was, int Is), float>();
+        int Of(int face) => was[face] >= 0 ? _before.Of[was[face]] : -1;
+        for (var f = 0; f < was.Length; f++)
+            if (Of(f) >= 0 && _after.Of[f] >= 0) share[(Of(f), _after.Of[f])] = share.GetValueOrDefault((Of(f), _after.Of[f])) + now[f].Length();
+
+        foreach (var its in share.Where(s => s.Value > size[s.Key.Was] * Most).GroupBy(s => s.Key.Is).Where(g => g.Count() > 1))
+        {
+            if (!(_after.Strength[its.Key] > 0f)) continue;
+            int[] were = [.. its.OrderByDescending(s => s.Value).Select(s => s.Key.Was)];
+            var small = were.Skip(1).ToHashSet();
+            (int, int)[] edges = [.. _after.Edges.Where(e => e.Value.Count == 2 && _after.Of[e.Value[0]] == its.Key && _after.Of[e.Value[1]] == its.Key && Of(e.Value[0]) != Of(e.Value[1]) && (small.Contains(Of(e.Value[0])) || small.Contains(Of(e.Value[1])))).Select(e => e.Key)];
+            if (edges.Length == 0) continue;            // two faces that are one now
+            Vector3[] ways = [.. were.Select(w => MeshIslands.Normal((_before.Islands[w].Aggregate(Vector3.Zero, (s, f) => s + old[f]), size[w])))];
+            var angle = ways.Any(w => w == Vector3.Zero) ? 180f : ways.Max(a => ways.Max(b => Leaks.Angle(a, b)));
+            Joined.Add(new Joining(were, edges, angle, were.Sum(w => size[w])));
+        }
+        foreach (var its in share.Where(s => s.Value > sizes[s.Key.Is] * Most).GroupBy(s => s.Key.Was).Where(g => g.Count() > 1))
+            if (_before.Strength[its.Key] > 0f) Parted.Add((its.Key, [.. its.OrderByDescending(s => s.Value).Select(s => s.Key.Is)], size[its.Key]));
+        Joined.Sort((a, b) => b.Area.CompareTo(a.Area));
+        Parted.Sort((a, b) => b.Area.CompareTo(a.Area));
+    }
+
+    public string Names(Joining one) => And([.. one.Were.Select(w => Name(_before, w))]);
+    public string Through(Joining one) => Through(_after, one.Edges);
+
+    // ours: how many of the vertices are the file's own, so that its edges can be named.
+    public string Describe(string mesh, int ours, int most)
+    {
+        var text = new StringBuilder();
+        foreach (var one in Joined.Take(most))
+        {
+            text.Append(FormattableString.Invariant($"now one island, lit as one: {Names(one)}, {one.Angle:0} degrees between them, {Through(one)}"));
+            if (one.Edges.All(e => e.A < ours && e.B < ours)) text.Append($"; to part them again: edit {mesh} do=\"sharp edges={EdgeLines.Write(one.Edges)}\"");
+            text.Append('\n');
+        }
+        if (Joined.Count > most) text.Append($"and {Joined.Count - most} more islands that became one (all=true)\n");
+        foreach (var (was, are, _) in Parted.Take(most)) text.Append($"fell apart, no longer lit as one: {Name(_before, was)}, now {are.Length} islands: {And([.. are.Take(4).Select(i => $"{Name(_after, i)} ({Steps.Of(_after.Islands[i].Length, "faces")})")])}\n");
+        if (Parted.Count > most) text.Append($"and {Parted.Count - most} more islands that fell apart (all=true)\n");
+        return text.ToString();
+    }
+
+    internal static string And(string[] names)
+    {
+        var its = names.GroupBy(n => n).Select(g => (g.Count() > 1 ? $"{g.Count()} x " : "") + (g.Key.Contains(',') ? $"({g.Key})" : g.Key)).ToArray();
+        return its.Length > 5 ? $"{string.Join(", ", its.Take(4))} and {its.Length - 4} more" : its.Length > 1 ? $"{string.Join(", ", its[..^1])} and {its[^1]}" : its[0];
+    }
+
+    private static string Name(Leaks its, int island) => its.Islands[island].Select(f => its.Faces[f].Plane).Where(p => p.Length > 0).GroupBy(p => p).MaxBy(g => g.Count())?.Key ?? Where.OfFaces(its.Mesh, its.Islands[island]);
+
+    private static string Through(Leaks its, (int A, int B)[] edges)
+    {
+        var at = edges.Aggregate(Vector3.Zero, (s, e) => s + (its.Mesh.Vertices[e.A] + its.Mesh.Vertices[e.B]) * 0.5f) / edges.Length;
+        return FormattableString.Invariant($"through {Steps.Of(edges.Length, "edges")} at {at.X:0.##},{at.Y:0.##},{at.Z:0.##}");
+    }
+
+    private static Vector3 Area(MeshFile mesh, MeshFace face) => MeshFile.IsFaceUsable(face, mesh.Vertices.Count) ? Choice.Area(mesh, face) * 0.5f : Vector3.Zero;
+
+    // For each later face the earlier one it is, or lies on; -1: new.
+    private static int[] Pairs(Leaks before, Leaks after)
+    {
+        var (old, now) = (before.Faces, after.Faces);
+        // Only moved: every face has its number.
+        if (old.Length == now.Length && Enumerable.Range(0, old.Length).All(f => old[f].Vertices.AsSpan().SequenceEqual(now[f].Vertices))) return [.. Enumerable.Range(0, now.Length)];
+        var by = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var f = 0; f < old.Length; f++) by.TryAdd(Key(before.Mesh, old[f]), f);
+        var was = new int[now.Length];
+        for (var f = 0; f < was.Length; f++) was[f] = by.GetValueOrDefault(Key(after.Mesh, now[f]), -1);
+        if (!was.Contains(-1)) return was;
+        const float Reach = 0.004f, Off = 1e-4f;
+        var (corners, of) = (new List<int>(), new List<int>());
+        for (var f = 0; f < old.Length; f++)
+            for (var (v, k) = (old[f].Vertices, 1); before.Of[f] >= 0 && k + 1 < v.Length; k++)
+            {
+                corners.AddRange([v[0], v[k], v[k + 1]]);
+                of.Add(f);
+            }
+        if (of.Count == 0) return was;
+        var tree = new MeshRayTree(before.Mesh.Vertices, corners, of);
+        for (var f = 0; f < was.Length; f++)
+        {
+            if (was[f] >= 0 || after.Of[f] < 0) continue;
+            var (at, way, nearest) = (Choice.Middle(after.Mesh, now[f]), Choice.Normal(after.Mesh, now[f]), Reach);
+            foreach (var n in (Vector3[])[way, -way])
+                if (tree.Raycast(at + n * Off, -n, nearest, out var far, out var face) && Vector3.Dot(Choice.Normal(before.Mesh, old[face]), way) > 0.7f) (nearest, was[f]) = (far, face);
+        }
+        return was;
+
+        static string Key(MeshFile mesh, MeshFace face) =>
+            string.Join(' ', face.Vertices.Where(v => (uint)v < (uint)mesh.Vertices.Count).Select(v => mesh.Vertices[v]).Select(p => (X: MathF.Round(p.X * 5000f), Y: MathF.Round(p.Y * 5000f), Z: MathF.Round(p.Z * 5000f))).Order().Select(p => FormattableString.Invariant($"{p.X},{p.Y},{p.Z}")));
+    }
+}

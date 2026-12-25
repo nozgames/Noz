@@ -226,7 +226,7 @@ public sealed class Studio(Game game) : IDisposable
     {
         answer.Pictures.Add(Sheet(rows, name, args, under));
         var (place, why) = Host.Places.Of(args.Text("light"));
-        answer.Text = answer.Text.TrimEnd() + "\nlight: " + (place != null ? Host.Places.Words(place) : why);
+        answer.Text = answer.Text.TrimEnd() + "\nlight: " + (args.Flag("leaks") ? LeakSight.Words : place != null ? Host.Places.Words(place) : why);
     }
 
     // Takes every cell's picture and puts them on one sheet, in the call's `out` or the tool's own folder.

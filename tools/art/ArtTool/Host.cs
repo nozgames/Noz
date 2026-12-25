@@ -179,6 +179,8 @@ public sealed class Host : IApplication, IDisposable
     // What a mesh without its colours is made of: light enough to show its shading, dark enough not to burn out.
     public Texture Clay => _clay ??= Texture.Create(1, 1, [176, 176, 176, 255], name: "clay");
     private Texture? _clay;
+    public Texture Leaks => _leaks ??= LeakSight.Paint();
+    private Texture? _leaks;
 
     // A palette's texture, again when its source is newer. Its export writes a .png beside the source,
     // so it works on a copy.

@@ -19,7 +19,8 @@ public sealed record Surface(string Name, MeshVertex3D[] Vertices, uint[] Indice
     public Planes? Planes;                              // drawn in its planes' colours, with their names
     public bool Edges;                                  // drawn with its faces' edges (Wires.cs)
     public Numbers? Numbers;                            // drawn with its vertices' and faces' numbers
-    public int[]? Corners;                              // each drawn vertex's number in the mesh itself, for them
+    public int[]? Corners;                              // each drawn vertex's number in the model's whole; null: not known
+    public Leaks? Leaks;                                // drawn by how even its planes are lit (LeakSight.cs)
 
     // The triangles of all that have a face in the model.
     public static IEnumerable<(int Face, MeshVertex3D A, MeshVertex3D B, MeshVertex3D C)> Triangles(IEnumerable<Surface> surfaces)
@@ -87,6 +88,7 @@ public sealed class Model
     private readonly Func<string, string>? _at;         // where a file is as it was at this mesh's revision
     private readonly string? _effectsFault;
     private bool _edges;
+    private Leaks? _leaks;
     private Planes? _planes;
     private Func<string, string>? _dress;
     private Numbers? _numbers;
@@ -170,6 +172,14 @@ public sealed class Model
         return model;
     }
 
+    // The same, only how even its planes are lit shown (LeakSight.cs).
+    public Model InLeaks()
+    {
+        var model = (Model)MemberwiseClone();
+        model._leaks = new Leaks(Whole.Mesh);
+        return model;
+    }
+
     // The same, with the numbers of these of its faces, and of their vertices (Numbers.cs).
     public Model InNumbers(Numbers numbers)
     {
@@ -186,11 +196,16 @@ public sealed class Model
         return model;
     }
 
-    private List<Surface> Shown(List<Surface> surfaces) => _dress == null ? InState(surfaces) : Dress.In(InState(surfaces), _dress, n => _game.Palette(n));
+    private List<Surface> Shown(List<Surface> surfaces)
+    {
+        surfaces = InState(surfaces);
+        if (_dress != null) surfaces = Dress.In(surfaces, _dress, n => _game.Palette(n));
+        return _leaks != null ? LeakSight.Show(_leaks, surfaces) : surfaces;
+    }
 
     private List<Surface> InState(List<Surface> surfaces)
     {
-        if (_numbers != null) surfaces[0] = surfaces[0] with { Numbers = _numbers, Corners = _corners };
+        if (_numbers != null) surfaces[0] = surfaces[0] with { Numbers = _numbers };
         if (_edges) surfaces = [.. surfaces.Select(s => s with { Edges = true })];
         if (_planes != null) surfaces = [.. surfaces.Select(s => s with { Planes = _planes })];
         for (var i = 0; i < _others.Count; i++)
@@ -285,7 +300,7 @@ public sealed class Model
     public List<Surface> Pose(string? clip = null, float frame = 0, bool props = true)
     {
         if (!string.IsNullOrEmpty(clip) && !Rigged) throw new ArtException($"`{Name}` has no bones, so no clip `{clip}`");
-        if (_still != null) return Shown([new Surface(Name, _still.Vertices, _still.Indices, _still.Texture, _faces)]);
+        if (_still != null) return Shown([new Surface(Name, _still.Vertices, _still.Indices, _still.Texture, _faces) { Corners = _corners }]);
 
         if (!string.IsNullOrEmpty(clip) && Take(clip) is var take) return Pose(take, frame / take.Fps, props);
         var pose = new JointPose[_rest!.JointCount];
@@ -338,20 +353,23 @@ public sealed class Model
         var skin = new Matrix4x4[pose.Length];
         mesh.ComputeSkin(pose, world, skin);
 
-        var surfaces = new List<Surface> { new(Name, Skin(mesh.Vertices, skin), mesh.Indices, mesh.Texture ?? "", _faces) };
+        var surfaces = new List<Surface> { new(Name, Skin(mesh.Vertices, skin), mesh.Indices, mesh.Texture ?? "", _faces) { Corners = _corners } };
         if (!props) return Shown(surfaces);
+        var first = Source.Vertices.Count;              // of the prop's vertices in the whole
         for (var i = 0; i < mesh.Props.Length; i++)
         {
             var prop = mesh.Props[i];
             var held = _props[Source.PropBindings[i].File];
+            var corners = held._corners is { } own ? Array.ConvertAll(own, v => v + first) : null;
+            first += Source.PropBindings[i].Mesh.Vertices.Count;
             var faces = Array.ConvertAll(held._faces, f => f < 0 ? f : f + Whole.Props[i].First);
             if (held._rest != null)
             {
                 var propSkin = new Matrix4x4[prop.JointCount];
                 mesh.ComputePropSkin(i, world, held._rest, propSkin);
-                surfaces.Add(new Surface(prop.Name, Skin(held._rest.Vertices, propSkin), held._rest.Indices, held._rest.Texture ?? "", faces));
+                surfaces.Add(new Surface(prop.Name, Skin(held._rest.Vertices, propSkin), held._rest.Indices, held._rest.Texture ?? "", faces) { Corners = corners });
             }
-            else surfaces.Add(new Surface(prop.Name, Moved(held._still!.Vertices, mesh.PropMatrix(i, world)), held._still.Indices, held._still.Texture, faces));
+            else surfaces.Add(new Surface(prop.Name, Moved(held._still!.Vertices, mesh.PropMatrix(i, world)), held._still.Indices, held._still.Texture, faces) { Corners = corners });
         }
         return Shown(surfaces);
     }

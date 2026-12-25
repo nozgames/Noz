@@ -42,6 +42,7 @@ public static class Swap
             Model its;
             try { its = studio.Holding(model, held, f); }
             catch (ArtException) when (patterns.Any(p => p.Contains('*'))) { left.Add(Path.GetFileNameWithoutExtension(f)); files.Remove(f); continue; }
+            if (args.Flag("leaks")) its = its.InLeaks();
             held_.Add(its);
             var mark = args.Text("mark") is { Length: > 0 } marked ? new Choice(its.Whole, marked).Faces : null;
             lane.Add(new Lane(its.Name, its.Yaw, [Stage.MomentOf(its, close, args)], mark));

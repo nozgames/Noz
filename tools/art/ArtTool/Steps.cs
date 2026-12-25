@@ -79,10 +79,10 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             ["both"], (s, w) => s.Flip(w)),
         ["shade"] = new("<faces> smooth=on|off|angle",
             ["smooth", "both"], (s, w) => s.Shade(w)),
-        ["sharp"] = new("<faces>: marks their rim",
-            ["both"], (s, w) => s.Sharp(w)),
-        ["soften"] = new("<faces>: takes the marks off their edges",
-            ["both"], (s, w) => s.Soften(w)),
+        ["sharp"] = new("<faces>: marks their rim | edges=3-4-5,8-9: these, by their vertices",
+            ["edges", "both"], (s, w) => s.Sharp(w)),
+        ["soften"] = new("<faces>: takes the marks off their edges | edges=3-4-5",
+            ["edges", "both"], (s, w) => s.Soften(w)),
         ["cut"] = new("<faces> across=x at=0.1 | line=x,y,z:x,y,z.. view=front: edges along a plane or a drawn line",
             ["across", "at", "line", "view", "through", "snap", "both"], (s, w) => { if (w["line"] != null) s.CutLine(w); else s.Cut(w); }),
         ["straight"] = new("<faces> corners=x,y,z:x,y,z [view=]: their border laid straight between these places",
@@ -154,6 +154,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         var (count, mesh) = (Said.Count, Mesh);
         _besides = "";
         verb.Run(this, words);
+        KeepIslands(mesh, words);
         if (_besides.Length > 0 && Said.Count > count) Said[^1] += _besides;
         // What the words took, so that a wrong pick is seen at once.
         if (_took.Length > 0 && Said.Count > count) Said[^1] += $" ({Named(mesh, _took, _points)})";
@@ -739,6 +740,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
 
     private void Sharp(Words words)
     {
+        if (words["edges"] != null) { MarkEdges(words, true); return; }
         var faces = Faces(words);
         var rim = new List<(int A, int B)>();
         foreach (var ((a, b), sides) in Edges())
@@ -754,6 +756,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
 
     private void Soften(Words words)
     {
+        if (words["edges"] != null) { MarkEdges(words, false); return; }
         var faces = Faces(words);
         var edit = Begin();
         var made = 0;

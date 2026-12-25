@@ -16,7 +16,7 @@ namespace NoZ.Art;
 public static class Check
 {
     public static readonly Call Call = new("check",
-        "What is broken in a mesh or an effect, all at once: holes and backwards faces one can see from any side, at rest and in poses of its clips, colours that flicker in one plane, as far as the game's cameras see them (art.cfg [camera]) and the largest on the screen first, faces that are double, empty or wound against their neighbours, the importer's warnings. Each with its place, ready for `look close=`. And what is unlike the approved ones of its kind, with both numbers. With `picture` each place is seen whole and close. An effect: whether its shapes, colours, size and time are what the game's guide and the approved version ask for, too weak as well as too strong. A clip, `zebra:run`: feet that slide, sink or walk on air, a loop that does not close, a joint that pops or is folded further than a body can, a limb wrung to a thread or inside another, each with its frames; and how he holds himself, moves and goes, unlike the approved clips of its kind. Several: a few words each. Nothing broken does not mean it looks good: look at it.",
+        "What is broken in a mesh or an effect, all at once: holes and backwards faces one can see from any side, at rest and in poses of its clips, colours that flicker in one plane, as far as the game's cameras see them (art.cfg [camera]) and the largest on the screen first, faces that are double, empty or wound against their neighbours, planes that are not one even tone (`island_normals`), at rest and in its clips, the importer's warnings. Each with its place, ready for `look close=`. And what is unlike the approved ones of its kind, with both numbers. With `picture` each place is seen whole and close. An effect: whether its shapes, colours, size and time are what the game's guide and the approved version ask for, too weak as well as too strong. A clip, `zebra:run`: feet that slide, sink or walk on air, a loop that does not close, a joint that pops or is folded further than a body can, a limb wrung to a thread or inside another, each with its frames; and how he holds himself, moves and goes, unlike the approved clips of its kind. Several: a few words each. Nothing broken does not mean it looks good: look at it.",
         [
             new("mesh", ParamKind.List, "one or more meshes or effects, by name or file, or moments of the game (moment:goal), `*` for any part of a name (tank_*, *.vfx3d, moment:hit_*); name@revision as git has it. Or clips: `zebra:run`, `zebra:run_*`, `zebra:drafts/run.anim`", Main: true, Needed: true),
             State.Without, State.With, Worn.Param, Studio.Parent,
@@ -68,9 +68,12 @@ public static class Check
             // Of a state the whole, of one that git doesn't have yet the mesh it began as.
             var other = args.Text("since") is { Length: > 0 } than ? (than == "whole" ? "the whole mesh" : studio.Game.Source(than, MeshFile.Extension) != null ? than : null) : null;
             var before = 0;
+            var uneven = LeakRows.Of(model, Cameras.For(model, cameras), args, several);
+            var changed = "";
             if (args.Text("since") is { Length: > 0 } since)
             {
                 var older = since == "whole" ? studio.Model(name, args.From, args) : other != null ? State.Of(studio, studio.Model(other, args.From), args) : State.Of(studio, Then(studio, model, since), args, since);
+                (uneven, changed) = LeakRows.Since(older, model, uneven, Cameras.For(older, cameras), args, several, since == "whole");
                 var old = older.Whole.Drawn == 0 ? [] : Faults.Find(older, [.. poses.Where(p => older.Clips.Contains(p.Clip, StringComparer.OrdinalIgnoreCase))], Cameras.For(older, cameras));
                 var were = found.Count;
                 found = New(older, old, model, found);
@@ -92,7 +95,7 @@ public static class Check
             var where = poses.Count > 0 ? $"at rest and in {(over > 0 ? "the worst " : "")}{poses.Count}{(over > 0 ? $" of {over}" : "")} poses of {poses.Select(p => p.Clip).Distinct().Count()} clips" : model.Clips.Any() ? "at rest only" : "";
             var idle = several || args.Has("since") ? 0 : Wires.Idle(model.Source);
             var unlike = args.Has("since") ? [] : Approved.Unlike(Measures.Of(model), [.. near.Select(n => Measures.Of(studio.Model(n, args.From)))]);
-            if (shown.Count == 0 && unlike.Count == 0 && lacks.Count == 0 && several) { good.Add(name); still |= poses.Count == 0 && model.Clips.Any(); continue; }
+            if (shown.Count == 0 && unlike.Count == 0 && lacks.Count == 0 && several && uneven.Told.Count == 0 && changed.Length == 0) { good.Add(name); still |= poses.Count == 0 && model.Clips.Any(); continue; }
             text.Append($"{name}: {(faults == 0 ? "nothing broken" : faults == 1 ? "broken in 1 place" : $"broken in {faults} places")}{(before > 0 ? $" {(other != null ? $"that {other} doesn't have" : "that wasn't before")} ({before} {(other != null ? "it has too" : "there already")})" : "")}{(model.Found.Length > 0 ? $" (from the game's folders: {Look.Few(model.Found, 6)})" : "")}");
             if (where.Length > 0 && !several) text.Append($", {where}");
             if (cameras.Length > 0 && !several) text.Append($", as the game's camera sees it ({string.Join(", ", cameras.Select(c => c.Name.Length > 0 ? c.Name : "the one named"))}; px on a screen 1080 high)");
@@ -104,6 +107,7 @@ public static class Check
                 if (shown[i].Faces.Length > 0) pictured.Add((model, shown[i], several ? $"{model.Name} {i + 1}" : $"{i + 1}"));
             }
             if (shown.Count > told) text.Append($"and {shown.Count - told} more, smaller (all=true)\n");
+            text.Append(changed).Append(uneven.Describe(several ? ToldOfMany : Told, all));
             if (unlike.Count > 0) text.Append($"unlike {Look.Few(near, 6)}: {string.Join("; ", unlike)}\n");
             else if (near.Length == 0 && !several && !args.Has("since")) text.Append("not known: whether it is like the approved ones, none are named for its kind (beside=, or art.cfg [approved])\n");
             if (idle > 0) text.Append($"{idle} of its triangles could be quads, which are easier to change by hand and look the same: edit {model.Name} do=\"quads all\"\n");

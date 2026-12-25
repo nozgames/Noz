@@ -47,6 +47,7 @@ editor at any time: nothing of theirs is lost.
   `look zebra close=near:0.2,1.1,0,0.06 numbers=true`, from where most is seen; yellow is a face, blue an open edge, whose vertices are listed in order.
   Look before an `add`, a `weld` or a `join`, not after it. Most steps renumber: look again then
 - its named planes, each in a colour with its name: add `planes=true`
+- whether each plane is one even tone: add `leaks=true` (*Planes*)
 - its faces' edges, the triangles tinted, with the number of quads and the longest rows: add `edges=true`
 - a setting tried, nothing written: `look zebra set=island_normals=1`, beside the last commit `compare zebra set=island_normals=1`
 
@@ -385,6 +386,17 @@ its own mean tone, each colour of the palette for itself. `plane all by=island t
 on or `to=name`, twins alike. `look zebra islands=true` lists them, each with its faces as a step takes them (`all=true`: the small ones too). `colour <faces> gradient=other tone=match`: another colour, each face as bright as it was. `except=` leaves parts out (names with commas between); the answer names faces that were far
 from the rest, a painted mark perhaps.
 
+**One even tone each.** With `island_normals` an island, the faces between sharp edges, gets one light. It is wrong where that is no one plane, and hard
+to see under paint and shadow. `look zebra leaks=true` leaves both away: a grey an island, **orange** where a face looks elsewhere than it is lit (two
+planes in one, or one bent too far), **magenta** where the light changes inside an island, a **yellow** line where a sharp edge stops half way. Also in
+motion: `shots="run:12 front34"`, `clip=run`, `each=face`. `check zebra` has the same as rows, the largest on the screen first, each with the step that parts it,
+tried before it is told: copy it, then look again. `check since=HEAD` tells every island that became one or fell apart, however flat. A weld, a join or
+a bridge marks the new edge itself where planes meet that look different ways, and says so.
+
+A dark patch that `leaks=true` does not show is a shadow something throws, or paint: no edge helps. Magenta only in a clip is the weights: the corners of
+one plane go with different joints. An edge does not help there either; the fade belongs on the line between two planes, or the plane whole to one joint
+(`weights <faces> to=Bone`), and `rig` says whether it still bends well. At a joint a little of it is always there.
+
 Weights changed are shown before and after in the pose where it is seen most, in the colours of `rig`: grey is well, yellow at the limit, red
 at twice it. More yellow after than before: `undo=1`. A smoothing takes one place's fault to the next: `rig zebra since=file` after it.
 
@@ -416,7 +428,7 @@ moved most; `undo` takes it back.
 - `scale <what> by=1.1` or `by=x,y,z`, `[about=x,y,z]`, `[soft=0.15]` takes what lies so near along with it, less with the way
 - `extrude <faces> by=0.02` outward or `by=x,y,z`
 - `colour <faces> [gradient=name] [tone=0..1]`; `tone=+0.1` lighter, `tone=mean` each plane in its own mean tone, `tone=match` with `gradient=` as bright as it was; `[except=eyes,bone:Jaw]`; `sheet=concept.png` each plane as that sheet has it
-- `delete <faces>`, `flip <faces>`, `shade <faces> smooth=on|off|angle`, `sharp <faces>` (their rim), `soften <faces>`, `part <faces> to=name`
+- `delete <faces>`, `flip <faces>`, `shade <faces> smooth=on|off|angle`, `sharp <faces>` (their rim), `soften <faces>`, both also `edges=3-4-5,8-9` (these edges, by their vertices' numbers), `part <faces> to=name`
 - `cut <faces> across=x at=0.1`, or `line=x,y,z:x,y,z:x,y,z [view=front|40/10]`; `[through=on]` also what is turned away, `[snap=0.001]` a corner so near the line is taken for on it
 - `straight <faces> corners=x,y,z:x,y,z [view=]`
 - `fill <faces>`; a hole nobody sees whose edge would draw a line on another surface stays open and is told, `[buried=on]` closes it too

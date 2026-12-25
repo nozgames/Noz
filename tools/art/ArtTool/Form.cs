@@ -63,6 +63,7 @@ public sealed partial class Steps
             Mesh = edit.Commit().Mesh;
             (_had, _moved) = (null, true);
         }
+        TellIslands();
         if (Bones.Count == 0) return;
         foreach (var bone in _lone.Order(StringComparer.Ordinal))
             Doubts.Add($"which bone is {MeshWhole.LastOf(bone)}'s pair on the other side cannot be told: {(Opposite(bone) is var stands && stands != bone ? $"what hangs on it hangs on {MeshWhole.LastOf(stands)} there" : "there it hangs on the same one")}");

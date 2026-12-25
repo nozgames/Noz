@@ -49,42 +49,45 @@ public static class Wires
         var depths = new Depths(shot, 1, (surface, face) => triangles.Contains((surface, face)) ? 1 : -1);
         for (var y = 0; y < image.Height; y++)
             for (var x = 0; x < image.Width; x++)
-                if (depths.Tag[y * depths.Wide + x] == 1) Blend(x, y, Triangle, Tint);
+                if (depths.Tag[y * depths.Wide + x] == 1) Blend(image, x, y, Triangle, Tint);
 
         // Fainter where they are closer than can be told apart.
         var wide = shot.Height >= 560 ? 1.5f : 1f;
-        foreach (var (from, to) in edges)
-        {
-            var (a, b) = (depths.On(from), depths.On(to));
-            var (dx, dy) = (b.X - a.X, b.Y - a.Y);
-            var length = MathF.Sqrt(dx * dx + dy * dy);
-            var steps = (int)Math.Clamp(MathF.Ceiling(MathF.Max(MathF.Abs(dx), MathF.Abs(dy))), 1f, 4096f);
-            var ink = Dark * Math.Clamp(length / 5f, 0.25f, 1f);
-            var along = MathF.Abs(dx) >= MathF.Abs(dy);
-            for (var i = 0; i < steps; i++)
-            {
-                var t = (i + 0.5f) / steps;
-                var p = new Vector3(a.X + dx * t, a.Y + dy * t, 1f / ((1f - t) / a.Z + t / b.Z));
-                if (!depths.Sees(p)) continue;
-                // A line of its width across the way it goes, by how much of each pixel it covers.
-                var (main, across) = along ? ((int)MathF.Floor(p.X), p.Y) : ((int)MathF.Floor(p.Y), p.X);
-                for (var n = (int)MathF.Floor(across - wide * 0.5f); n <= (int)MathF.Floor(across + wide * 0.5f); n++)
-                {
-                    var covered = MathF.Min(n + 1f, across + wide * 0.5f) - MathF.Max(n, across - wide * 0.5f);
-                    if (covered > 0f) Blend(along ? main : n, along ? n : main, Ink, ink * covered);
-                }
-            }
-        }
-
-        void Blend(int x, int y, Vector3 color, float share)
-        {
-            if ((uint)x >= (uint)image.Width || (uint)y >= (uint)image.Height) return;
-            var was = image[x, y];
-            var now = Vector3.Lerp(new Vector3(was.R, was.G, was.B), color, share);
-            image[x, y] = new Rgba32((byte)(now.X + 0.5f), (byte)(now.Y + 0.5f), (byte)(now.Z + 0.5f), was.A);
-        }
+        foreach (var (from, to) in edges) Stroke(image, depths, from, to, wide, Ink, Dark);
 
         static (int, Vector3, Vector3) Side(int face, Vector3 a, Vector3 b) => (a.X, a.Y, a.Z).CompareTo((b.X, b.Y, b.Z)) <= 0 ? (face, a, b) : (face, b, a);
+    }
+
+    // A line of the mesh on its picture, where it is seen; fainter where it is hardly longer than a pixel.
+    internal static void Stroke(Image<Rgba32> image, Depths depths, Vector3 from, Vector3 to, float wide, Vector3 colour, float strong)
+    {
+        var (a, b) = (depths.On(from), depths.On(to));
+        var (dx, dy) = (b.X - a.X, b.Y - a.Y);
+        var length = MathF.Sqrt(dx * dx + dy * dy);
+        var steps = (int)Math.Clamp(MathF.Ceiling(MathF.Max(MathF.Abs(dx), MathF.Abs(dy))), 1f, 4096f);
+        var ink = strong * Math.Clamp(length / 5f, 0.25f, 1f);
+        var along = MathF.Abs(dx) >= MathF.Abs(dy);
+        for (var i = 0; i < steps; i++)
+        {
+            var t = (i + 0.5f) / steps;
+            var p = new Vector3(a.X + dx * t, a.Y + dy * t, 1f / ((1f - t) / a.Z + t / b.Z));
+            if (!depths.Sees(p)) continue;
+            // A line of its width across the way it goes, by how much of each pixel it covers.
+            var (main, across) = along ? ((int)MathF.Floor(p.X), p.Y) : ((int)MathF.Floor(p.Y), p.X);
+            for (var n = (int)MathF.Floor(across - wide * 0.5f); n <= (int)MathF.Floor(across + wide * 0.5f); n++)
+            {
+                var covered = MathF.Min(n + 1f, across + wide * 0.5f) - MathF.Max(n, across - wide * 0.5f);
+                if (covered > 0f) Blend(image, along ? main : n, along ? n : main, colour, ink * covered);
+            }
+        }
+    }
+
+    private static void Blend(Image<Rgba32> image, int x, int y, Vector3 color, float share)
+    {
+        if ((uint)x >= (uint)image.Width || (uint)y >= (uint)image.Height) return;
+        var was = image[x, y];
+        var now = Vector3.Lerp(new Vector3(was.R, was.G, was.B), color, share);
+        image[x, y] = new Rgba32((byte)(now.X + 0.5f), (byte)(now.Y + 0.5f), (byte)(now.Z + 0.5f), was.A);
     }
 
     // Close on some faces before and after, at rest and in the pose of a clip where they changed most.

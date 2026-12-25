@@ -164,7 +164,7 @@ public static class Faults
     private const float OneTone = 0.06f;
     private const string FromBelow = "from below only", Hardly = "hardly seen";
 
-    private static MeshBacks MeshOf(Model model, List<Surface> surfaces)
+    internal static MeshBacks MeshOf(Model model, List<Surface> surfaces)
     {
         var (positions, corners, faces) = (new List<Vector3>(), new List<int>(), new List<int>());
         var count = model.Whole.Mesh.FaceCount;

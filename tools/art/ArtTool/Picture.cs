@@ -193,7 +193,9 @@ public sealed class Photographer(Host host, Game game)
 
     private void TakeAll(IReadOnlyList<Shot> shots, string? level)
     {
-        if (shots.All(s => s.Game == null) && host.Places.Of(level).Place is { } place)
+        // How even planes are is seen in a light of its own, whatever the game's is.
+        var bare = shots.All(s => s.Surfaces.Any(f => f.Leaks != null));
+        if (!bare && shots.All(s => s.Game == null) && host.Places.Of(level).Place is { } place)
         {
             var reads = new Task<byte[]>[shots.Count];
             Places.Enter(place);
@@ -209,7 +211,7 @@ public sealed class Photographer(Host host, Game game)
             Finish(shots, reads);
             return;
         }
-        var light = game.Light(level);
+        var light = bare ? LeakSight.Light() : game.Light(level);
         light.Enabled = true;
         // A frame has room for 64 passes, a glow takes nine of a picture's ten.
         // Each plane in a colour of its own takes one of its places for a colour: a picture of them has a frame to itself.
@@ -246,6 +248,7 @@ public sealed class Photographer(Host host, Game game)
             if (some[i].Glow is { } glow) Add(some[i], glow.Result);
             foreach (var path in some[i].Paths) Trace(some[i], path);
             Wires.Write(some[i]);
+            LeakSight.Write(some[i]);
             Planes.Name(some[i]);
             Numbers.Write(some[i]);
         });
@@ -281,7 +284,7 @@ public sealed class Photographer(Host host, Game game)
     {
         foreach (var surface in shot.Surfaces)
         {
-            var texture = shot.Clay ? host.Clay : host.Palette(surface.Texture);
+            var texture = surface.Leaks != null ? host.Leaks : shot.Clay ? host.Clay : host.Palette(surface.Texture);
             if (shot.Marked is { } marked && surface.Faces != null)
                 Submit(surface, texture, stand, marked, face => (uint)face < (uint)marked.Length && marked[face] ? 1 : 0, part => part > 0 ? Mark : default);
             else if (surface.Planes is { } planes && surface.Faces != null)
@@ -359,6 +362,7 @@ public sealed class Photographer(Host host, Game game)
         constants.Clusters.W = 0f;                      // no lamps, no shadow map: the thing alone
         constants.Ssao.X = 0f;
         constants.Shadow = Vector4.Zero;
+        var bare = shot.Surfaces.Any(s => s.Leaks != null);
 
         var target = host.Target(shot.Width * Finer, shot.Height * Finer, Samples, depth: true);
         Graphics.BeginPass(target, Paper);
@@ -367,8 +371,8 @@ public sealed class Photographer(Host host, Game game)
             Graphics.SetTransform(Matrix3x2.Identity);
             Graphics.OverrideUniform(Environment3D.UniformName, constants);
             Shapes3D.Lighting = Shapes3D.EnvironmentLighting();       // the level's light alone
-            Shapes3D.Gloss = game.Art.GetFloat("look", "gloss", 0f);
-            Shapes3D.Rim = game.Art.GetFloat("look", "rim", 1f);
+            Shapes3D.Gloss = bare ? 0f : game.Art.GetFloat("look", "gloss", 0f);
+            Shapes3D.Rim = bare ? 0f : game.Art.GetFloat("look", "rim", 1f);
             Shapes3D.Begin(view * projection);
             Submit(shot, Matrix4x4.Identity);
             Shapes3D.End();

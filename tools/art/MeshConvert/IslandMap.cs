@@ -261,16 +261,22 @@ public sealed class IslandMap
         }
         var unit = faces.Select(f => Vector3.Normalize(Areas[f])).ToArray();
         var area = faces.Select(f => Areas[f].Length()).ToArray();
+        return Split(unit, area, beside, limit, least, most, lineCost, plane => Enumerable.Range(0, plane.Max() + 1).Max(p => PlaneTurn(p, plane, faces)));
+    }
+
+    // Of any faces: which way each looks, its size, what it touches (how long, at what angle). turned: how far the worst of the planes turns.
+    public static int[] Split(Vector3[] unit, float[] area, List<(int To, float Length, float Turn)>[] beside, float limit, float least, int most, float lineCost, Func<int[], float> turned)
+    {
         // Straight lines first; where they join planes past the limit, ones that cost less, then as they fell.
-        var best = new int[faces.Length];
+        var best = new int[unit.Length];
         var bestTurn = float.MaxValue;
-        for (var k = 2; k <= Math.Min(most, faces.Length) && bestTurn > limit; k++)
+        for (var k = 2; k <= Math.Min(most, unit.Length) && bestTurn > limit; k++)
             foreach (var cost in (float[])[lineCost, lineCost / 4, 0])
             {
                 var plane = Grow(k, unit, area, beside);
                 Straighten(plane, k, limit, cost, unit, area, beside);
                 Gather(plane, area, least, limit, unit, beside);
-                var turn = Enumerable.Range(0, plane.Max() + 1).Max(p => PlaneTurn(p, plane, faces));
+                var turn = turned(plane);
                 if (turn >= bestTurn) continue;
                 (best, bestTurn) = (plane, turn);
                 if (turn <= limit) break;

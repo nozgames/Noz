@@ -156,6 +156,7 @@ editor they follow a drag as it goes, and a mark made or cleared at once. The ma
 
 - `MeshConvert islands <mesh>` lists the islands that turn more than 40 degrees from their normal and seams down the middle, proposes the
   sharp edges and draws a colour an island (tools/art/MeshConvert/README.md "Islands").
+- `art look <mesh> leaks=true` shows where a plane is not one even tone, `art check` lists it with the step that mends it (tools/art/ArtTool/GUIDE.md "Planes").
 - The islands are found at rest. In the game a corner's normal follows its own weights, so an island across a joint
   shades a little apart when the joint bends; the editor's surface averages them again in each pose.
 

@@ -224,6 +224,9 @@ none of this is named in the answer.
   sheet without a mesh, under a grid, in numbers. `Bend.cs` a bone turned. `Swap.cs` all that can stand in a prop's place: a character's faces. `SheetFaces.cs` each of them against its own drawing, `SheetNames.cs` the named corners.
 - `Cameras.cs` where the game sees its things from, and the state a mesh is in (`without`, `with`).
 - `Faults.cs` what is broken in a mesh, `Needs.cs` what the game needs and it lacks, `Approved.cs` what is unlike the approved ones, `Worn.cs` which body wears a head and covers where it is open.
+- `Leaks.cs` whether each plane is one even tone, measured on the normals the import made and the pose turned; `LeakSight.cs` draws it (`look leaks=true`),
+  `LeakRows.cs` says it (`check`), each with the step of `LeakMend.cs` that parts it; `IslandChange.cs` which islands became one or fell apart (`check since=`),
+  `IslandKeep.cs` the same after a step that puts faces together; `EdgeLines.cs` edges by their vertices' numbers.
 - `Flipbook.cs` `film=true` of look and compare: the page that plays clips (`Flipbook.html`) and the sheet with the spacing on their paths.
 - `Plays.cs` which mesh plays which clip (`[plays]` above).
 - `ClipWords.cs` a clip written out as poses in words (`words=`).

@@ -30,7 +30,7 @@ you wished for. A step's words: `guide tube`, any step by its name.
    `weights points near:0.2,1.4,0,0.14 smooth=40 both=on`, not sixty points by hand. When `rig` falls silent, look whether the cloth still goes with the limb.
 7. `look okapi bend=Lock:30` for each bone that swings. `quads all` when the form is done.
 8. `check okapi` and each face; `check okapi:*`, every clip it plays.
-9. Look, all of it: `look okapi zebra`, `look okapi shots=card`, `look okapi clay=true`, from below, `look okapi each=face`, in clips (`shots="run:6 left34; jump:8 front"`),
+9. Look, all of it: `look okapi zebra`, `look okapi shots=card`, `look okapi leaks=true` (each plane one tone?), from below, `look okapi each=face`, in clips (`shots="run:6 left34; jump:8 front"`),
    and in the running game, `look okapi clip=moment:chase`. `guide show` before anybody else sees it.
 10. `save okapi`, once `import`, then `ready okapi`: every check in one list.
 
@@ -52,6 +52,7 @@ A step's words: `guide plane`, any step by its name.
 | a border that wavers | `straight plane:brow corners=0,1.9,0.1:0.1,1.9,0.08 view=front` |
 | a border where there is no edge | `cut bone:Head line=0,1.9,0.1:0.05,1.86,0.12 view=front`, then `plane last side:0,1.9,0.1:0.05,1.86,0.12@front to=brow` |
 | borders sharp again after a cut or a move | `plane all` |
+| a plane not one even tone | `look zebra leaks=true` shows it, `check zebra` gives the step |
 | the other side alike | `mirror x>0 replace=on`; weights only: `weights x<0 mirror=on` |
 | holes, faces turned round | what `check` names: `fill near:0.1,0.4,0.2,0.05`, `flip faces:12` |
 | a sheet seen from both sides | `thicken cape by=0.008` |

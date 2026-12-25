@@ -45,6 +45,7 @@ public sealed class MeshWhole
         var weights = new List<MeshWeight[]?>(holder.Weights.Take(vertices.Count));
         while (weights.Count < vertices.Count) weights.Add(null);
         var groups = new List<MeshFaceGroup>(holder.Groups);
+        var sharp = new List<MeshEdge>(holder.SharpEdges);
         var face = holder.FaceCount;
         for (var i = 0; i < Props.Length; i++)
         {
@@ -61,9 +62,10 @@ public sealed class MeshWhole
                     : binding.Bone != null ? [new MeshWeight(binding.Bone, 1f)] : null);
             }
             foreach (var group in prop.Groups) groups.Add(Moved(prop, group, first));
+            foreach (var edge in prop.SharpEdges) sharp.Add(edge with { A = edge.A + first, B = edge.B + first });
         }
         Mesh = holder.Copy();
-        (Mesh.Vertices, Mesh.Weights, Mesh.Groups) = (vertices, weights, groups);
+        (Mesh.Vertices, Mesh.Weights, Mesh.Groups, Mesh.SharpEdges) = (vertices, weights, groups, sharp);
     }
 
     // In a state. without: joints or props that are hidden, with what hangs on them. Throws ArgumentException
@@ -196,7 +198,7 @@ public sealed class MeshWhole
         copy.SmoothAngle = mesh.GroupSmoothAngle(group);
         copy.MarkedSmoothAngle = mesh.GroupMarkedSmoothAngle(group);
         copy.OwnShading |= mesh.OwnShading;
-        copy.IslandNormals ??= mesh.IslandNormals;
+        copy.IslandNormals = mesh.IslandNormals ?? group.IslandNormals ?? 0f;     // its own, never the holder's
         copy.Faces = [.. group.Faces.Select(f => new MeshFace
         {
             Vertices = [.. f.Vertices.Select(v => v + first)], Gradient = f.Gradient, Tone = f.Tone, CornerTones = f.CornerTones,
