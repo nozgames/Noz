@@ -133,6 +133,39 @@ public sealed class LineTests(TestGame game) : IClassFixture<TestGame>
         Assert.All(border, v => Assert.True(Choice.Nearest(before, [.. before.Faces], after.Vertices[v]).Distance < 0.0003f));
     }
 
+    // A row and a column of a grid by their two ends, by number or by a place on each.
+    [Theory]
+    [InlineData("row:12..17", "12 13 14 15 16 17")]
+    [InlineData("row:17..14", "14 15 16 17")]
+    [InlineData("row:2..32", "2 8 14 20 26 32")]
+    [InlineData("row:0.25,0.05,0:0.25,0.35,0", "2 8 14 20")]
+    [InlineData("row:12..14+row:30..31", "12 13 14 30 31")]
+    [InlineData("row:12..17 not:faces:13", "12 14 15 16 17")]
+    [InlineData("row:7..7", "7")]
+    public void A_row_of_faces_is_named_by_its_ends(string words, string faces)
+    {
+        var mesh = Done(New(Sheet(6, 6, 0.05f)), $"plane {words} to=strip");
+        Assert.Equal(faces, string.Join(' ', mesh.Faces.Select((f, i) => (f.Plane, i)).Where(f => f.Plane == "strip").Select(f => f.i)));
+    }
+
+    [Fact]
+    public void A_row_that_is_none_says_where_it_ends_and_round_a_limb_it_goes_the_shorter_way()
+    {
+        var name = New(Sheet(6, 6));
+        var said = Edit(name, "plane row:12..20 to=strip").Text;
+        Assert.Contains("face 20 is in no row of quads with face 12", said);
+        Assert.Contains("17, an open edge", said);
+        Assert.Contains("the last face is 35", Edit(name, "plane row:12..99 to=strip").Text);
+        Assert.Contains("from one face to another", Edit(name, "plane row:12 to=strip").Text);
+        // A face of three corners ends it, and a step before it has changed the numbers.
+        Assert.Contains("has changed the numbers", Edit(name, "cut all across=x at=0.05", "plane row:12..17 to=strip").Text);
+        Done(name, "delete faces:14", "add 0.2,0.2,0 0.3,0.2,0 0.3,0.3,0", "add 0.2,0.2,0 0.3,0.3,0 0.2,0.3,0");
+        Assert.Contains("which has 3 corners", Edit(name, "plane row:0.05,0.25,0:0.55,0.25,0 to=strip").Text);
+        // Nine quads round: from 0 to 7 over 8.
+        var mesh = Done(New(Lump(Matrix4x4.Identity, false)), "plane row:0..7 to=strip");
+        Assert.Equal([0, 7, 8], mesh.Faces.Select((f, i) => (f.Plane, i)).Where(f => f.Plane == "strip").Select(f => f.i));
+    }
+
     // An uneven, closed little thing, turned and moved as a whole, its faces in another order.
     private static string Lump(Matrix4x4 at, bool planes, int from = 0)
     {

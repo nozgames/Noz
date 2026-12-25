@@ -182,7 +182,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     private bool[] Faces(Words words, out int[] vertices)
     {
         if (words.What.Count == 0) throw new ArtException($"`{words.Text}`: what? Name a part, a gradient, a place, or `all`");
-        if (_renumbered && words.What.Exists(t => t.StartsWith("faces:", StringComparison.OrdinalIgnoreCase)) || _moved && words.What.Exists(t => t.StartsWith("vertices:", StringComparison.OrdinalIgnoreCase)))
+        if (_renumbered && words.What.Exists(t => t.StartsWith("faces:", StringComparison.OrdinalIgnoreCase) || FaceRow.IsNumbered(t)) || _moved && words.What.Exists(t => t.StartsWith("vertices:", StringComparison.OrdinalIgnoreCase)))
             throw new ArtException($"`{words.Text}`: a step before it has changed the numbers; name them by part or place, or by `last`");
         var points = words.What.Exists(IsPoints);
         var terms = words.What.Where(t => !t.Equals("points", StringComparison.OrdinalIgnoreCase)).ToArray();
