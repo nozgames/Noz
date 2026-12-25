@@ -118,7 +118,7 @@ public sealed class ReadyRecord
                 Rows.Add((Of("part"), new ReadyRow
                 {
                     Id = words[1], State = Enum.Parse<ReadyState>(Of("state"), true), Says = Of("says"), Past = Of("past") is { Length: > 0 } past ? Number(past) : 0f, Size = size, Unit = unit, At = Place(Of("at")),
-                    Try = Of("try").Replace('`', '"'), Picture = Of("picture").Replace('`', '"'), Asked = Of("asked") is { Length: > 0 } asked ? int.Parse(asked, CultureInfo.InvariantCulture) : 1, Since = Of("since"), Firm = Of("firm") == "yes", Fresh = Of("fresh") == "yes", Held = Of("held").Split(',', StringSplitOptions.RemoveEmptyEntries),
+                    Try = Of("try").Replace('`', '"'), Picture = Of("picture").Replace('`', '"'), Shots = Of("shots"), Asked = Of("asked") is { Length: > 0 } asked ? int.Parse(asked, CultureInfo.InvariantCulture) : 1, Since = Of("since"), Firm = Of("firm") == "yes", Fresh = Of("fresh") == "yes", Held = Of("held").Split(',', StringSplitOptions.RemoveEmptyEntries),
                 }));
                 break;
             case "accept" or "seen":
@@ -147,6 +147,7 @@ public sealed class ReadyRecord
             Put("says", Ready.One(row.Says));
             Put("try", row.Try.Replace('"', '`'));
             Put("picture", row.Picture.Replace('"', '`'));
+            Put("shots", row.Shots);
             Put("held", string.Join(',', row.Held));
             if (row.Asked > 1) text.Append($" asked={row.Asked}");
             Put("since", row.Since);

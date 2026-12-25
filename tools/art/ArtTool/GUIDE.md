@@ -649,6 +649,7 @@ It goes through every clip by itself, where `check zebra` looks at the eight pos
   gets every reason (MeshConvert `judge`). It comes back when the fault has grown by a quarter or its clip has changed.
   Not every row is its maker's to accept: `guide word`
 - a look: make the picture, look at it whole and close, and say what is to be seen: `ready zebra seen=look.far saw="known at 35 m by the two buns" picture=far.png by=Bea`.
+  Several that one picture can show, a clip's three, stand under the list with one call for it: one answer for all, `seen=look.tells,look.heavy,look.small`.
   A look ends when what it is about has changed, the mesh, for `look.teams` the dresses, for `look.sheet` the drawing's lines; not because the tool asks more by now or by
   another rule. Only where it asks something else is it to be made again, and the row says so: *asked otherwise since*. Whoever made it is no good witness: it is written down when maker and witness are the same as far as git knows it
   (the branch the mesh was changed on); two names in one checkout it can't tell apart. Have it looked at by somebody who didn't make it

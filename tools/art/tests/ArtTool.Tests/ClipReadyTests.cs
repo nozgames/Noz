@@ -8,6 +8,7 @@
 
 using System.Numerics;
 using NoZ.Art;
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace ArtTool.Tests;
@@ -55,8 +56,20 @@ public sealed class ClipReadyTests : IClassFixture<TestGame>
         Not("OPEN", text);
         Has("look sprinter clip=sways view=front", text);
         var picture = _game.Write("seen.png", "a picture");
-        foreach (var row in new[] { "look.tells", "look.heavy", "look.small", "take" })
-            Assert.False(Ready("sprinter:sways", "seen=" + row, $"saw=He stands and breathes, as {row} asks to see", "picture=" + picture, "by=Ada").Failed);
+        Assert.False(Ready("sprinter:sways", "seen=take", "saw=He stands and breathes, as the running game has it", "picture=" + picture, "by=Ada").Failed);
+        // Its three looks by one picture and one answer; all of them or none; and one that is seen is asked no more.
+        Has("look.tells, look.heavy, look.small by one picture: look sprinter shots=\"sways:", text);
+        Has("then ready sprinter:sways seen=look.tells,look.heavy,look.small saw=", text);
+        var one = Regex.Match(text, "by one picture: look sprinter shots=\"([^\"]+)\"").Groups[1].Value;
+        Assert.Matches("^sways:[^ ]+ front; sways:[^ ]+ left; sways:[^ ]+ front34 [0-9]+m$", one);
+        if (TestGame.HasGpu) Assert.False(_game.Call("look", "sprinter", "shots=" + one).Failed);
+        Has("there is no row `look.none`", Ready("sprinter:sways", "seen=look.tells,look.none", "saw=He stands and breathes, slowly", "picture=" + picture, "by=Ada").Text);
+        Has("look.tells, look.heavy, look.small by one picture", Ready("sprinter:sways").Text);
+        Has("look.tells, look.heavy: seen by Ada", Ready("sprinter:sways", "seen=look.tells,look.heavy", "saw=He stands and breathes, slowly, the head last", "picture=" + picture, "by=Ada").Text);
+        text = Ready("sprinter:sways").Text;
+        Not("by one picture", text);
+        Has("1. look.small:", text);
+        Assert.False(Ready("sprinter:sways", "seen=1", "saw=The arms stand out from him in each of them", "picture=" + picture, "by=Ada").Failed);
         Has("sprinter:sways: READY", Ready("sprinter:sways").Text);
         Has("11 of them as kept", Ready("sprinter:sways").Text);
     }

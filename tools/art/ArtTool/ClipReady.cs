@@ -381,6 +381,8 @@ public static class ClipReady
 
     // ---- eyes ----
 
+    private const int Moments = 6;                      // of a picture for all three looks
+
     private static IEnumerable<ReadyRow> Looks(ReadyWork work)
     {
         var (motion, mesh, clip) = (Of(work).Now.Motion, work.Subject.Model.Name, work.Subject.Clip);
@@ -393,11 +395,13 @@ public static class ClipReady
         }
         var far = Far(work.Studio.Game);
         string At(float share) => motion.Course.Call(MathF.Round(share * (motion.Count - 1)) * motion.Step);
-        ReadyRow Look(string id, string says, string picture, float past) => new() { Id = id, State = ReadyState.Look, Says = says, Picture = picture, Past = past };
-        yield return Look("look.tells", "from ahead: does one see in a second what he does, and what he feels? Say it before you read the clip's name; then where his weight is, what leads, what comes last", $"look {mesh} clip={clip} view=front", 0.4f);
-        yield return Look("look.heavy", "from his side, as a film at full speed and at a quarter: does he weigh something? He pushes before he goes, sinks where he lands, the heavy parts come later than the light, and nothing stops dead", $"look {mesh} clip={clip} view=left film=true", 0.3f);
+        // The three by one picture as well: the same moments, evenly in time, from ahead, from his side and small.
+        string All(string from) => $"{clip}:{string.Join(',', Enumerable.Range(0, Moments).Select(i => At((i + 0.5f) / Moments)).Distinct())} {from}";
+        ReadyRow Look(string id, string says, string picture, float past, string from) => new() { Id = id, State = ReadyState.Look, Says = says, Picture = picture, Past = past, Shots = All(from) };
+        yield return Look("look.tells", "from ahead: does one see in a second what he does, and what he feels? Say it before you read the clip's name; then where his weight is, what leads, what comes last", $"look {mesh} clip={clip} view=front", 0.4f, "front");
+        yield return Look("look.heavy", "from his side, as a film at full speed and at a quarter: does he weigh something? He pushes before he goes, sinks where he lands, the heavy parts come later than the light, and nothing stops dead", $"look {mesh} clip={clip} view=left film=true", 0.3f, "left");
         yield return Look("look.small", FormattableString.Invariant($"as small as the game shows it, {far:0} m off: is the outline a different one in each picture, and does an arm get lost before the body?"),
-            $"look {mesh} shots=\"{string.Join("; ", new[] { 0.15f, 0.4f, 0.65f, 0.9f }.Select(s => FormattableString.Invariant($"{clip}:{At(s)} front34 {far:0}m")))}\"", 0.2f);
+            $"look {mesh} shots=\"{string.Join("; ", new[] { 0.15f, 0.4f, 0.65f, 0.9f }.Select(s => FormattableString.Invariant($"{clip}:{At(s)} front34 {far:0}m")))}\"", 0.2f, FormattableString.Invariant($"front34 {far:0}m"));
     }
 
     // Where the game's camera stands, the first of art.cfg [camera] with a distance.

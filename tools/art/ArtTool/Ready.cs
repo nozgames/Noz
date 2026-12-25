@@ -31,6 +31,7 @@ public sealed class ReadyRow
     public string Unit = "";
     public Vector3? At;                                 // on the body, where it has a place
     public string Try = "", Picture = "";               // calls to copy, without `art`
+    public string Shots = "";                           // of a look that may share a picture with others of its part: its views as `shots=` takes them
     public string[] Held = [];                          // files whose change ends what was said of it: an acceptance, of the same size too, or a look. Without: Size, and of a look all files of its part
     public bool Firm;                                   // the test of the project's meshes refuses it: mended, never accepted
     public bool Fresh;                                  // a plane off its light that wasn't so, or less, in the last commit (ReadyMaker.Before): its maker's word doesn't close it
@@ -66,7 +67,7 @@ public static partial class Ready
             new("mend", ParamKind.List, "a kind of open rows (light, quads, rig), or rows by number or name: does the steps they name, as one draft with one undo, says what was open before and after and what got worse. What its step doesn't mend is put back and named; nothing is accepted"),
             new("accept", ParamKind.Text, "one open row, by its number or name, that stays as it is: with why= and by="),
             new("why", ParamKind.Text, "the reason, in a sentence that is true of this place alone: whoever judges it reads it"),
-            new("seen", ParamKind.Text, "one row to look at, by its number or name: with saw=, picture= and by="),
+            new("seen", ParamKind.List, "rows to look at that one picture shows, by number or name, several with commas: with saw=, picture= and by="),
             new("saw", ParamKind.Text, "what is to be seen there, in a sentence"),
             new("picture", ParamKind.Text, "with seen: the picture's file that was looked at"),
             new("by", ParamKind.Text, "with accept, seen: whose word it is"),
@@ -293,11 +294,11 @@ public static partial class Ready
     {
         if (args.Has("accept") && args.Has("seen")) throw new ArtException("accept= or seen=, one at a time");
         var seen = args.Has("seen");
-        var which = args.Text(seen ? "seen" : "accept")!.Trim();
+        string[] asked = seen ? [.. args.List("seen").Distinct()] : [args.Text("accept")!.Trim()];
         // A number is one of the list that was shown.
         var before = new Report(subject.Name, Last(studio.Game, subject.Record, new ReadyMarks(studio.Game, studio.Drafts), PartsOf(studio.Game, subject.Kind, subject.Name, subject.Owner)));
         before.Take(before.Record);
-        var id = int.TryParse(which, out var number) ? before.Numbered.ElementAtOrDefault(number - 1).Row?.Id ?? throw new ArtException($"there is no row {number} in the list of the last run: `ready {subject.Name}`") : which;
+        string[] ids = [.. asked.Select(which => int.TryParse(which, out var number) ? before.Numbered.ElementAtOrDefault(number - 1).Row?.Id ?? throw new ArtException($"there is no row {number} in the list of the last run: `ready {subject.Name}`") : which)];
         var by = args.Text("by")?.Trim() ?? "";
         if (by.Length < 2) throw new ArtException($"by= is missing: whose word it is, a name{(seen ? "" : ". A reason is not yours alone when you made it: say whose it is")}");
         var words = One(args.Text(seen ? "saw" : "why") ?? "");
@@ -306,32 +307,44 @@ public static partial class Ready
 
         var report = Of(studio, subject, args.Only("mesh"));
         var record = report.Record;
-        if (record.Rows.Find(r => r.Row.Id == id) is not { Row: { } row } found)
-            throw new ArtException(which.Contains('*') || which == "all" ? "one row at a time: each has its own reason" : before.Record.Rows.Exists(r => r.Row.Id == id) ? $"`{id}` is no more: nothing to say of it" : $"there is no row `{id}`; there is {string.Join(", ", report.Numbered.Select(r => r.Row.Id))}{(report.Shared.Length > 0 ? $"; {report.Shared}" : "")}");
-        if (row.State == ReadyState.Passed) throw new ArtException($"`{id}` has passed");
-        if (IsFailed(row)) throw new ArtException($"`{id}` is a fault of the tool itself, nothing of {subject.Name} to accept: whoever keeps the tool mends it, and the next run asks it again");
-        if (row.Firm) throw new ArtException($"`{id}` is not to be accepted: {Refused}. Mend it{(row.Try.Length > 0 ? $": {row.Try}" : "")}");
-        if (seen && row.State != ReadyState.Look) throw new ArtException($"`{id}` is measured, not looked at: mend it, or accept={id}");
-        if (record.Said.Exists(s => s.Id != id && s.Words.Equals(words, StringComparison.OrdinalIgnoreCase))) throw new ArtException("the same words stand at another row already: what is it at this one?");
+        // All of them or none.
+        var its = ids.Select((id, i) => Its(id, asked[i])).ToArray();
         var picture = "";
         if (seen)
         {
-            if (args.Text("picture") is not { Length: > 0 } file) throw new ArtException($"picture= is missing: the file that was looked at{(row.Picture.Length > 0 ? $"; `{row.Picture}` makes one" : "")}");
+            if (args.Text("picture") is not { Length: > 0 } file) throw new ArtException($"picture= is missing: the file that was looked at{(its[0].Row.Picture.Length > 0 ? $"; `{its[0].Row.Picture}` makes one" : "")}");
             var path = new[] { args.From, studio.Game.Root }.Select(f => Path.GetFullPath(Path.Combine(f, file))).FirstOrDefault(File.Exists) ?? throw new ArtException($"there is no picture {file}");
             picture = $"{Path.GetFileName(path)} {ReadyMarks.OfFile(path)}";
         }
-        var (branch, maker) = ReadyMaker.Who(studio.Game.Root, subject.Record, record.Paths(found.Part).Select(p => Path.Combine(studio.Game.Root, p)));
-        if (row.Fresh && maker) throw new ArtException($"`{id}` is not yours to accept: {News}. Mend it{(row.Try.Length > 0 ? $": {row.Try}" : "")}; or commit, and somebody who didn't make it looks at it and accepts it in a checkout of their own");
-        record.Said.RemoveAll(s => s.Id == id);
-        record.Said.Add(new ReadySaid(id, seen, words, by)
+        var made = false;
+        foreach (var (part, row) in its)
         {
-            From = branch, Maker = maker, On = DateTime.Now.ToString("yyyy-MM-dd"), Picture = picture, Size = seen ? 0f : row.Size, Unit = row.Unit, At = row.At,
-            Asked = row.Asked, Of = record.About(found.Part, row, seen),
-        });
+            var (branch, maker) = ReadyMaker.Who(studio.Game.Root, subject.Record, record.Paths(part).Select(p => Path.Combine(studio.Game.Root, p)));
+            if (row.Fresh && maker) throw new ArtException($"`{row.Id}` is not yours to accept: {News}. Mend it{(row.Try.Length > 0 ? $": {row.Try}" : "")}; or commit, and somebody who didn't make it looks at it and accepts it in a checkout of their own");
+            made |= maker;
+            record.Said.RemoveAll(s => s.Id == row.Id);
+            record.Said.Add(new ReadySaid(row.Id, seen, words, by)
+            {
+                From = branch, Maker = maker, On = DateTime.Now.ToString("yyyy-MM-dd"), Picture = picture, Size = seen ? 0f : row.Size, Unit = row.Unit, At = row.At,
+                Asked = row.Asked, Of = record.About(part, row, seen),
+            });
+        }
         record.Save(subject.Record);
         report.Beside = true;
         report.Take(record);
-        return new Answer { Text = $"{id}: {(seen ? "seen" : "accepted")} by {by}{(maker ? ", who made it or works where it was made: whoever reads the list sees that" : "")}. {report.Line()}", Code = report.IsReady ? 0 : 1 };
+        return new Answer { Text = $"{string.Join(", ", ids)}: {(seen ? "seen" : "accepted")} by {by}{(made ? ", who made it or works where it was made: whoever reads the list sees that" : "")}. {report.Line()}", Code = report.IsReady ? 0 : 1 };
+
+        (string Part, ReadyRow Row) Its(string id, string which)
+        {
+            if (record.Rows.Find(r => r.Row.Id == id) is not { Row: { } row } found)
+                throw new ArtException(which.Contains('*') || which == "all" ? "one row at a time: each has its own reason" : before.Record.Rows.Exists(r => r.Row.Id == id) ? $"`{id}` is no more: nothing to say of it" : $"there is no row `{id}`; there is {string.Join(", ", report.Numbered.Select(r => r.Row.Id))}{(report.Shared.Length > 0 ? $"; {report.Shared}" : "")}");
+            if (row.State == ReadyState.Passed) throw new ArtException($"`{id}` has passed");
+            if (IsFailed(row)) throw new ArtException($"`{id}` is a fault of the tool itself, nothing of {subject.Name} to accept: whoever keeps the tool mends it, and the next run asks it again");
+            if (row.Firm) throw new ArtException($"`{id}` is not to be accepted: {Refused}. Mend it{(row.Try.Length > 0 ? $": {row.Try}" : "")}");
+            if (seen && row.State != ReadyState.Look) throw new ArtException($"`{id}` is measured, not looked at: mend it, or accept={id}");
+            if (record.Said.Exists(s => !ids.Contains(s.Id) && s.Words.Equals(words, StringComparison.OrdinalIgnoreCase))) throw new ArtException("the same words stand at another row already: what is it at this one?");
+            return found;
+        }
     }
 
     public static string One(string text) => Regex.Replace(text.Replace('"', '\''), @"\s+", " ").Trim();
@@ -379,6 +392,8 @@ public static partial class Ready
             var n = 0;
             Rows("OPEN", Open);
             Rows("TO LOOK AT", Look);
+            foreach (var some in Look.Where(l => l.Row.Shots.Length > 0).GroupBy(l => l.Part).Where(g => g.Count() > 1))
+                text.Append($"   {string.Join(", ", some.Select(l => l.Row.Id))} by one picture: look {name.Split(':')[0]} shots=\"{string.Join("; ", some.Select(l => l.Row.Shots))}\"; then ready {name} seen={string.Join(',', some.Select(l => l.Row.Id))} saw=\"...\" picture=<file> by=<who looked>\n");
             Told("ACCEPTED, for whoever judges it", Accepted);
             Told("SEEN", Seen);
             var busy = Open.Concat(Look).Select(r => r.Part).ToHashSet();

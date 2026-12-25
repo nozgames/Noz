@@ -298,10 +298,12 @@ public static class MeshReady
         string[] body = [.. Body(work)];
         ReadyRow Row(string id, string says, string picture, params string[] about) => new() { Id = "look." + id, State = ReadyState.Look, Says = says, Picture = picture, Held = [.. body, .. about.Select(a => "art.cfg#" + a)] };
         ReadyRow Turning(ReadyRow row) { row.Turned = true; return row; }
+        // One picture can show them together.
+        ReadyRow Sharing(ReadyRow row) { row.Shots = Regex.Match(row.Picture, "shots=\"([^\"]+)\"").Groups[1].Value; return row; }
 
-        yield return Row("near", "from all sides and from below, close: does each form read, does any border or shade stand where nothing is?", $"look {name} shots=\"front; right; back; left; below\"");
+        yield return Sharing(Row("near", "from all sides and from below, close: does each form read, does any border or shade stand where nothing is?", $"look {name} shots=\"front; right; back; left; below\""));
         yield return Row("form", "in clay, without its colours: does the form hold by itself?", $"look {name} clay=true");
-        yield return Row("far", "as small as the game shows it: is it known at once for what it is?", $"look {name} shots=\"front 3m; front 12m; front 35m; back 12m\"");
+        yield return Sharing(Row("far", "as small as the game shows it: is it known at once for what it is?", $"look {name} shots=\"front 3m; front 12m; front 35m; back 12m\""));
         if (near.Length > 0) yield return Row("beside", $"beside the approved ones, at one scale: is it one of them, and is it itself?", $"look {name} {string.Join(' ', near.Take(2))}", "approved");
         string[] dresses = [.. game.Art.GetGroups().Where(g => g.StartsWith("dress ", StringComparison.OrdinalIgnoreCase)).Select(g => g[6..].Trim())];
         if (dresses.Length > 0) yield return Row("teams", $"in the colours of each team: does every part take them, and nothing else?", $"look {name} dress=own,{string.Join(',', dresses)}", "dress");

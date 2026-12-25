@@ -566,6 +566,7 @@ public sealed class ReadyTests : IDisposable
         var said = _game.Call("check", "arm").Text;
         Assert.Matches("mix LeftForeArm\\.\\. \\| LeftArm within 0.05 of LeftForeArm: [0-9]+ vertices hang on both and lie up to 0\\.[01][0-9]* from it\\. Each to what it hangs on most: `weights vertices:[0-9,]+ without=", said);
         Has("needs.mix: ", Ready("arm").Text);
+        Has("look.far, look.near by one picture: look arm shots=\"front 3m; front 12m; front 35m; back 12m; front; right; back; left; below\"; then ready arm seen=look.far,look.near", Ready("arm").Text);
         Assert.False(_game.Call("edit", "arm", "do=" + System.Text.RegularExpressions.Regex.Match(said, "hangs on most: `([^`]+)`").Groups[1].Value, "picture=false").Failed);
         Assert.DoesNotContain("mix ", _game.Call("check", "arm").Text);
         _game.Write("art.cfg", "[needs arm]\nmix = LeftForeArm.. | LeftArm within 0.2 of LeftForeArm\n");
