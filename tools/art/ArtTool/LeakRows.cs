@@ -104,11 +104,12 @@ public sealed class LeakRows
     public string Verdict()
     {
         string Count(int n, string one, string many) => n == 0 ? "" : $"{Steps.Of(n, "planes")} {(n == 1 ? one : many)}";
+        static string Runs(int news, int more) => news + more == 0 ? "" : "in its clips the light runs " + string.Join(" and ", new[] { news > 0 ? $"over {Steps.Of(news, "planes")} where it didn't" : "", more > 0 ? $"further over {Steps.Of(more, "planes")} than before" : "" }.Where(s => s.Length > 0));
         var (rest, runs) = (Told.Where(l => l.Kind != LeakKind.Runs).ToArray(), Told.Where(l => l.Kind == LeakKind.Runs).ToArray());
         return string.Join(", ", (_held ? new[]
         {
             Count(rest.Count(l => !l.Worse), "goes round a corner that didn't", "go round a corner that didn't"), Count(rest.Count(l => l.Worse), "goes further round one than before", "go further round one than before"),
-            Count(runs.Count(l => !l.Worse), "runs in its clips that didn't", "run in its clips that didn't"), Count(runs.Count(l => l.Worse), "runs further than before", "run further than before"),
+            Runs(runs.Count(l => !l.Worse), runs.Count(l => l.Worse)),
         } : [Count(rest.Length, "is not one even tone", "are not one even tone") + (rest.Length > 0 && _model.Rigged ? " at rest" : ""), rest.Length > 0 && runs.Length > 0 ? $"{runs.Length} in its clips" : Count(runs.Length, "is not one even tone in its clips", "are not one even tone in its clips")]).Where(s => s.Length > 0));
     }
 

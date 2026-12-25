@@ -95,7 +95,7 @@ public static class Check
                 var older = since == "whole" ? studio.Model(name, args.From, args) : other != null ? State.Of(studio, studio.Model(other, args.From), args) : State.Of(studio, Then(studio, model, since), args, since);
                 (uneven, changed) = LeakRows.Since(older, model, uneven, Cameras.For(older, cameras), args, several, since == "whole");
                 var old = older.Whole.Drawn == 0 ? [] : Faults.Find(older, [.. poses.Where(p => older.Clips.Contains(p.Clip, StringComparer.OrdinalIgnoreCase))], Cameras.For(older, cameras));
-                if (older.Whole.Drawn > 0) old.AddRange(Under.In(studio.Game, older, Cameras.For(older, cameras), args.List("clip"), model, still: poses.Count == 0));
+                if (older.Whole.Drawn > 0 && found.Exists(f => f.What == Under.What)) old.AddRange(Under.In(studio.Game, older, Cameras.For(older, cameras), args.List("clip"), model, still: poses.Count == 0));
                 var were = found.Count;
                 found = New(older, old, model, found);
                 before = were - found.Count;
@@ -123,7 +123,7 @@ public static class Check
             // The first line is the verdict on all below it: "nothing broken" stands before nothing that one sees.
             var places = faults == 0 ? "" : faults == 1 ? "broken in 1 place" : $"broken in {faults} places";
             string[] first = [.. held ? light : [], .. faults > 0 ? new[] { places } : [], .. held ? [] : light, .. lacks.Count > 0 ? new[] { $"the game needs {Steps.Of(lacks.Count, "things")} it has not" } : [], .. unlike.Count > 0 ? new[] { $"unlike the approved ones in {Steps.Of(unlike.Count, "things")}" } : []];
-            text.Append($"{name}: {(first.Length == 0 ? "nothing broken" : string.Join("; ", first) + (faults == 0 ? "; no other fault" : ""))}{(before > 0 ? $" {(other != null ? $"that {other} doesn't have" : "that wasn't before")} ({before} {(other != null ? "it has too" : "there already")})" : "")}{(model.Found.Length > 0 ? $" (from the game's folders: {Look.Few(model.Found, 6)})" : "")}");
+            text.Append($"{name}: {(held && light.Length > 0 ? "worse than before: " : "")}{(first.Length == 0 ? "nothing broken" : string.Join("; ", first) + (faults == 0 ? "; no other fault" : ""))}{(before > 0 ? $" {(other != null ? $"that {other} doesn't have" : "that wasn't before")} ({before} {(other != null ? "it has too" : "there already")})" : "")}{(model.Found.Length > 0 ? $" (from the game's folders: {Look.Few(model.Found, 6)})" : "")}");
             if (where.Length > 0 && !several) text.Append($", {where}");
             if (cameras.Length > 0 && !several) text.Append($", as the game's camera sees it ({string.Join(", ", cameras.Select(c => c.Name.Length > 0 ? c.Name : "the one named"))}; px on a screen 1080 high)");
             text.Append('\n');
@@ -254,12 +254,13 @@ public static class Check
         return "faces:" + string.Join(',', runs.Take(most).Select(r => r.From == r.To ? $"{r.From}" : $"{r.From}-{r.To}")) + (runs.Count > most ? $" ... {sorted.Length} in all" : "");
     }
 
-    internal static List<List<Cell>> Rows(List<(Model Model, Finding Finding, string Label)> found, Args args)
+    // own: a fourth beside them, each face in its own light, for what a plane's shading makes of the form.
+    internal static List<List<Cell>> Rows(List<(Model Model, Finding Finding, string Label)> found, Args args, bool own = false)
     {
         var rows = new List<List<Cell>>();
         var shown = found.Take(Pictured).ToArray();
-        var across = shown.Length > 2 ? 2 : 1;
-        var height = Sheet.CellHeight([.. shown.Chunk(across).Select(c => (IReadOnlyList<float>)[.. c.SelectMany(_ => new[] { 1f, 1f, 1f })])], Stage.HeightOf(args, 500));
+        var across = shown.Length > 2 && !own ? 2 : 1;
+        var height = Sheet.CellHeight([.. shown.Chunk(across).Select(c => (IReadOnlyList<float>)[.. c.SelectMany(_ => Enumerable.Repeat(1f, own ? 4 : 3))])], Stage.HeightOf(args, 500));
         foreach (var row in shown.Chunk(across))
         {
             var cells = new List<Cell>();
@@ -292,6 +293,7 @@ public static class Check
                 Add(label + pose, far, marked, 1f);
                 Add(label + " close", near, marked, zoom);
                 Add(label + " as it is", near, null, zoom);
+                if (own) cells.Add(new Cell(label + " each face by itself", new Shot { Surfaces = [.. surfaces.Select(Faceted)], From = near, Width = height, Height = height, Zoom = zoom }));
 
                 void Add(string name, Viewpoint camera, bool[]? mark, float closer) =>
                     cells.Add(new Cell(name, new Shot { Surfaces = surfaces, From = camera, Width = height, Height = height, Marked = mark, Zoom = closer }));
@@ -299,5 +301,20 @@ public static class Check
             rows.Add(cells);
         }
         return rows;
+    }
+
+    // The same with every face shaded flat, whatever its plane is.
+    private static Surface Faceted(Surface surface)
+    {
+        var (vertices, ways) = (new MeshVertex3D[surface.Indices.Length], new Dictionary<int, Vector3>());
+        int Of(int t) => surface.Faces is { } faces && t < faces.Length && faces[t] >= 0 ? faces[t] : -1 - t;
+        Vector3 Way(int t) => Vector3.Cross(surface.Vertices[surface.Indices[t * 3 + 1]].Position - surface.Vertices[surface.Indices[t * 3]].Position, surface.Vertices[surface.Indices[t * 3 + 2]].Position - surface.Vertices[surface.Indices[t * 3]].Position);
+        for (var t = 0; t < surface.Indices.Length / 3; t++) ways[Of(t)] = ways.GetValueOrDefault(Of(t)) + Way(t);
+        for (var i = 0; i < vertices.Length; i++)
+        {
+            var (v, way) = (surface.Vertices[surface.Indices[i]], ways[Of(i / 3)]);
+            vertices[i] = new MeshVertex3D(v.Position, way.LengthSquared() > 1e-16f ? Vector3.Normalize(way) : v.Normal, v.Tangent, v.TexCoord0, v.Color0, v.TexCoord1, v.TexCoord2, v.EmissionStrength);
+        }
+        return surface with { Vertices = vertices, Indices = [.. Enumerable.Range(0, vertices.Length).Select(i => (uint)i)], Corners = null };
     }
 }

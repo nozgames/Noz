@@ -267,13 +267,13 @@ public sealed class LeakTests : IDisposable
 
         game.Write("assets/shoulder.mesh", Body("", false));
         var (said, first) = (Since("shoulder"), Since("shoulder").Text.Split('\n')[0]);
-        Assert.Matches("^shoulder: 1 plane goes round a corner that didn't; 1 island is one now with what lies beside, up to [0-9]+ degrees apart; no other fault that wasn't before", first);
+        Assert.Matches("^shoulder: worse than before: 1 plane goes round a corner that didn't; 1 island is one now with what lies beside, up to [0-9]+ degrees apart; no other fault that wasn't before", first);
         Assert.Equal(1, said.Code);
         Assert.StartsWith("now one island, lit as one", said.Text.Split('\n')[1]);
         Assert.Contains("\n~ chest is one island where its form is 2 planes", said.Text);
 
         game.Write("assets/sleeve.mesh", Sheet(true));
-        Assert.StartsWith("sleeve: 1 plane runs in its clips that didn't; no other fault that wasn't before", Since("sleeve").Text);
+        Assert.StartsWith("sleeve: worse than before: in its clips the light runs over 1 plane where it didn't; no other fault that wasn't before", Since("sleeve").Text);
         Assert.Equal(1, Since("sleeve").Code);
 
         // What was so and is no worse is no news, and said apart, below.
@@ -326,6 +326,13 @@ public sealed class LeakTests : IDisposable
         Assert.Matches("roof " + row + ": up to [0-9]+ degrees, [0-9.]+ px\\. .*\n +\"The ridge is worn[^\n]*accepted by Eve on [0-9-]+\n +to take it back: ready roof back=" + row, list);
         Assert.Matches("by Ada on [0-9-]+, ITS MAKER\n +to take it back: ready hut back=", list);
         Assert.StartsWith("1 row of planes", game.Call("ready", "ro*", "accepted=light", "picture=false").Text);
+        // What of a changed mesh still stands only another run knows.
+        Assert.DoesNotContain("has changed since it", list);
+        var roof = File.ReadAllText(Path.Combine(game.Root, "assets/roof.mesh"));
+        game.Write("assets/roof.mesh", roof + "\n");
+        list = game.Call("ready", "accepted=light", "picture=false").Text;
+        Assert.Contains("\nroof or what it goes by has changed since it was asked: `ready roof` first", list);
+        game.Write("assets/roof.mesh", roof);
         Assert.Contains("what Eve said of it is taken back. roof: NOT READY", game.Call("ready", "roof", "back=" + row).Text);
         Assert.StartsWith("1 row of planes", game.Call("ready", "accepted=light", "picture=false").Text);
         Assert.Contains("nobody said anything of", game.Call("ready", "roof", "back=" + row).Text);
