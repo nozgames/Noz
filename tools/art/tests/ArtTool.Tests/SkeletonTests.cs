@@ -123,4 +123,25 @@ public sealed class SkeletonTests : IDisposable
         _game.Write("art.cfg", "[skeleton beast*]\nposes = assets/none.anim\n");
         Has("there is no assets/none.anim", _game.Call("rig", "beast", "picture=false").Text);
     }
+
+    // What the game says of a skeleton is a rule, its ragdoll is made for falling down, and where nobody says anything it is named.
+    // His thighs and shins, called as a person's, make no person of him.
+    [Fact]
+    public void A_clip_bends_the_games_own_joints_as_far_as_the_game_says()
+    {
+        _game.Write("assets/kicks.anim", MotionTests.Clip("fps=30 end=30", ("shin.L", "r 0 0 0 0; r 15 60 0 0; r 30 0 0 0"), ("shin.R", "r 0 0 0 0; r 15 -40 0 0; r 30 0 0 0"), ("neck", "r 0 0 0 0; r 15 20 0 0; r 30 0 0 0")));
+        _game.Write("assets/beast.mesh", Beast(Ragdoll.Replace("max=80", "max=30"), "    clip kicks \"kicks.anim\"\n").Replace("shank", "shin").Replace("haunch", "thigh"));
+        var text = _game.Call("ready", "beast:kicks").Text;
+        Assert.DoesNotContain("1. limit:", text);
+        Has("shin.L is bent 60 degrees from rest, and its ragdoll lets it go to 30", text);
+        Has("not judged: no limits for neck, shin.R", text);
+        Has("feet = shin.L, shin.R", text);
+
+        _game.Write("art.cfg", "[skeleton beast*]\nfeet = shin.L, shin.R\nlimits = shin.L -5..70, shin.R -10..70, neck 25\n");
+        text = _game.Call("ready", "beast:kicks").Text;
+        Has("1. limit: shin.R is bent -40 degrees from rest, and art.cfg lets it go to -10", text);
+        Assert.DoesNotContain("shin.L is bent", text);
+        Assert.DoesNotContain("not judged: no limits", text);
+        Assert.DoesNotContain("not judged whether he slides", text);
+    }
 }

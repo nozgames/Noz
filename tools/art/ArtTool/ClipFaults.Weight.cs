@@ -33,7 +33,7 @@ public static partial class ClipFaults
     {
         unseen = null;
         int left = motion.Joint("leftupleg"), knee = motion.Joint("leftleg"), foot = motion.Joint("leftfoot");
-        if (motion.Uneven || motion.Feet.Length < 2 || motion.Count < 6 || left < 0 || knee < 0 || foot < 0) return;
+        if (motion.Uneven || motion.Feet.Length < 2 || motion.Count < 6) return;
         var rig = RigImporter.BuildRig(motion.Model.Source, []);
         var middle = new BodyMiddle(game, motion.Model, new PoseBody(motion.Model, motion.Take.Mesh, rig));
         var models = motion.Poses.Select(pose => { var model = new JointPose[pose.Length]; AnimSampler.ModelPoses(rig.Parents, pose, model); return model; }).ToArray();
@@ -60,14 +60,14 @@ public static partial class ClipFaults
                 found.Add(new Dull("about", FormattableString.Invariant($"in the air he turns about a place {Percent(beside):0} % of his height beside his middle"), "a recorded one 1 %", beside / height, 0.1f, false, Time(air.From), Time(air.To), "weight"));
             // How far the hips go on down in the time a landing takes.
             var last = Math.Min(motion.Count - 1, air.To + (int)(0.7f / step));
-            if (air.Rise < 0.1f || (last - air.To) * step < 0.25f || motion.Feet.Min(o => o.Low[air.To]) > 0.03f * height) continue;
+            if (left < 0 || knee < 0 || foot < 0 || air.Rise < 0.1f || (last - air.To) * step < 0.25f || motion.Feet.Min(o => o.Low[air.To]) > 0.03f * height) continue;
             var leg = Vector3.Distance(motion.Rest[left], motion.Rest[knee]) + Vector3.Distance(motion.Rest[knee], motion.Rest[foot]);
             var gives = (motion.At[air.To][motion.Hips].Y - Enumerable.Range(air.To, last - air.To + 1).Min(f => motion.At[f][motion.Hips].Y)) / leg;
             found.Add(new Dull("landing", FormattableString.Invariant($"he lands and his legs give by {gives * 100f:0} % of their length"), "recorded ones 16 % or more", gives, 0.08f, true, Time(air.To), Time(last), "weight"));
         }
 
         // Who goes somewhere is allowed to fall that way.
-        if (motion.Travels || motion.Course.Loop || motion.Belt.Length() > 0f) return;
+        if (motion.Feet.Length != 2 || motion.Travels || motion.Course.Loop || motion.Belt.Length() > 0f) return;
         var worst = (Far: -1f, From: 0, To: 0, Name: "");
         foreach (var on in motion.Feet)
         {

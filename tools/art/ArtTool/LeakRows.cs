@@ -105,9 +105,21 @@ public sealed class LeakRows
         var found = new List<Leak>();
         if (!Any) return found;
         AtRest(found);
-        InMotion(found, clips ?? [.. _model.Played]);
+        InMotion(found, [.. (clips ?? [.. _model.Played]).Select(_model.Take)]);
         return [.. found.OrderByDescending(l => l.Rank)];
     }
+
+    // Of one motion, whatever it is of (a draft, an older version, a take): only the light that runs in it.
+    public List<Leak> InMotion(Motion motion)
+    {
+        var found = new List<Leak>();
+        if (!Any) return found;
+        AtRest(found);
+        InMotion(found, [motion.Take]);
+        return [.. found.Where(l => l.Kind == LeakKind.Runs).OrderByDescending(l => l.Rank)];
+    }
+
+    public static string PlaneOf(Leak leak) => leak.Key[(leak.Key.IndexOf(':') + 1)..];
 
     // ---- at rest ----
 
@@ -188,32 +200,33 @@ public sealed class LeakRows
 
     // ---- in motion ----
 
-    private void InMotion(List<Leak> found, IReadOnlyList<string> clips)
+    private void InMotion(List<Leak> found, IReadOnlyList<Take> clips)
     {
         if (!_model.Rigged || clips.Count == 0) return;
         var each = Math.Max(1, Moments / clips.Count);
-        var moments = new List<(string Clip, float Frame)>();
+        var moments = new List<(Take Clip, float Frame)>();
         for (var c = 0; c < clips.Count; c++)
         {
-            var last = _model.Take(clips[c]).Last;
+            var last = clips[c].Last;
             var n = Math.Clamp((int)(last / 3f) + 1, 1, each);
             for (var i = 0; i < n; i++) moments.Add((clips[c], MathF.Round(last * (n == 1 ? 0.25f + 0.5f * (c * 0.618f % 1f) : i / (n - 1f)))));
         }
         moments = [.. moments.Distinct()];
         var off = new float[moments.Count][];
-        Parallel.For(0, moments.Count, Skin.Quarter, m => off[m] = Runs(_model.Pose(moments[m].Clip, moments[m].Frame), out _));
+        Parallel.For(0, moments.Count, Skin.Quarter, m => off[m] = Runs(_model.Pose(moments[m].Clip, moments[m].Frame / moments[m].Clip.Fps), out _));
         for (var i = 0; i < _leaks.Count; i++)
         {
             if (!_lit[i] || found.Exists(f => f.Island == i)) continue;
             var worst = Enumerable.Range(0, moments.Count).MaxBy(m => off[m][i]);
             if (off[worst][i] <= 0f) continue;
             var often = off.Count(o => o[i] > off[worst][i] * 0.3f) / (float)off.Length;
-            found.Add(new Leak { Kind = LeakKind.Runs, Rank = MathF.Sqrt(often), Island = i, Key = $"runs:{Name(i)}", Says = "", Clip = moments[worst].Clip, Frame = moments[worst].Frame, Area = off[worst][i], Faces = _leaks.Islands[i] });
+            found.Add(new Leak { Kind = LeakKind.Runs, Rank = MathF.Sqrt(often), Island = i, Key = $"runs:{Name(i)}", Says = "", Clip = moments[worst].Clip.Reference.Name, Frame = moments[worst].Frame, Area = off[worst][i], Faces = _leaks.Islands[i] });
         }
         // Each at its own worst moment: how large it is there, and what of it.
         foreach (var pose in found.Where(l => l.Kind == LeakKind.Runs).GroupBy(l => (l.Clip, l.Frame)).ToArray())
         {
-            var surfaces = _model.Pose(pose.Key.Clip, pose.Key.Frame);
+            var take = clips.First(c => c.Reference.Name == pose.Key.Clip);
+            var surfaces = _model.Pose(take, pose.Key.Frame / take.Fps);
             Runs(surfaces, out var where);
             var seen = See(surfaces);
             foreach (var leak in pose)
@@ -222,6 +235,7 @@ public sealed class LeakRows
                 leak.Faces = [.. its.Select(w => w.Of.Face).Distinct()];
                 (leak.Pixels, leak.From) = seen(leak.Faces);
                 leak.Degrees = its.Max(w => w.Degrees);
+                leak.Area = its.Sum(w => w.Of.Area);
                 leak.Rank *= leak.Pixels * MathF.Min(leak.Degrees / 45f, 1f);
                 leak.At = Middle(leak.Faces);
             }
@@ -229,7 +243,7 @@ public sealed class LeakRows
         found.RemoveAll(l => l.Pixels < Least);
     }
 
-    // Of each island, how much of it is lit otherwise than most of it: m2.
+    // Of each island, how much of it is lit otherwise than most of it: m2, less of what is off by less than a right angle.
     private float[] Runs(List<Surface> surfaces, out List<(Leaks.Lit Of, float Degrees)> where)
     {
         var lit = _leaks.In(surfaces);
@@ -240,7 +254,7 @@ public sealed class LeakRows
         {
             var degrees = MathF.Max(Leaks.Angle(t.LitA, main[t.Island]), MathF.Max(Leaks.Angle(t.LitB, main[t.Island]), Leaks.Angle(t.LitC, main[t.Island])));
             if (degrees <= RunsMost) continue;
-            off[t.Island] += t.Area;
+            off[t.Island] += t.Area * MathF.Min(degrees / 90f, 1f);
             where.Add((t, degrees));
         }
         return off;

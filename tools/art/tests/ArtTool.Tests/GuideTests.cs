@@ -23,7 +23,7 @@ public sealed class GuideTests
         Assert.InRange(Guide.Of("").Length, 1000, 5000);
         Assert.Empty(Guide.Pages.Concat(Guide.Parts).GroupBy(p => p.Name).Where(g => g.Count() > 1).Select(g => g.Key));
         foreach (var part in Guide.Pages.Concat(Guide.Parts).Where(p => p.Name != "job")) Assert.Contains($"  guide {part.Name} ", Guide.Of(null));
-        foreach (var page in Guide.Pages) Assert.Matches(@"`ready \w+`[^\n]*$", page.Text);
+        foreach (var page in Guide.Pages) Assert.Matches(@"`ready [\w:]+`[^\n]*$", page.Text);
     }
 
     [Fact]

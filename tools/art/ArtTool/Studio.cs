@@ -122,8 +122,10 @@ public sealed class Studio(Game game) : IDisposable
     public string KeptPath(string key, string name)
     {
         var folder = Path.Combine(Game.Work, "clips");
+        // Not what another call may be writing or reading right now.
         if (!_swept && Directory.Exists(folder))
-            foreach (var old in new DirectoryInfo(folder).GetDirectories().OrderByDescending(d => d.CreationTimeUtc).Skip(KeptPictures)) old.Delete(recursive: true);
+            foreach (var old in new DirectoryInfo(folder).GetDirectories().OrderByDescending(d => d.CreationTimeUtc).Skip(KeptPictures).Where(d => d.CreationTimeUtc < DateTime.UtcNow.AddHours(-1)))
+                try { old.Delete(recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         _swept = true;
         return Path.Combine(folder, Hash(key), Path.GetFileNameWithoutExtension(name) + ".anim");
     }

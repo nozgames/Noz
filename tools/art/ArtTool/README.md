@@ -125,9 +125,18 @@ sink = 2.5                  how far it may go into the ground
 air = 3                     how far over the ground it may stand
 limits = neck.back 120 (a long neck)      how far its joints may go instead of what a body's can, each with the reason in brackets: without
                             one it is refused. The names: `pose check <mesh> --limits 1`
-dull = still, stops         what looks lifeless or weightless on purpose: still, stops, together, beat, alike, windup, settle, clock, fall, arc, about, over, landing
+dull = still, stops         what looks lifeless or weightless on purpose: still, stops, together, beat, alike, windup, settle, clock, fall, arc, about, over, landing,
+                            support, thrust, hips, crouch, statue, beside
 arms = game                 the game shares an arm's turn about its length between shoulder, upper arm, elbow and wrist itself: whether one is wrung is
                             not known of a clip alone, in a take it is judged
+apart = 12, contact         the game plays what lies before and after these frames or markers apart and blends over: no jump there is a pop
+length = 1.2                what the game gives a clip, for `ready zebra:cheer`: the seconds,
+speed = 3.2                 the metres a second it moves him at meanwhile,
+from = idle, run 0.15       what plays before it and after it, and over how long the game blends (0.2 s),
+to = idle
+touch = hand_r Head 0.6s..1.2s     where a hand or a foot has to be, all that time or at one moment (0.6s), on every body that plays it; several with `;`
+holds = ball 0.22           what the game's code puts in his hand: the bone it hangs on and how wide it is, in metres; is it in his body?
+take = moment:chase         a take of the game in which he plays it, or a file: what is wrong in it is told as well
 feet = game                 the game puts the feet on the ground itself: of a clip alone they are not known, in a take they are judged
 
 [skeleton horse*]           a skeleton that is no person's, once for all meshes that have it (by name, or the parent they stand on; the last that fits)
@@ -249,7 +258,8 @@ none of this is named in the answer.
 - `ClipWords.cs` a clip written out as poses in words (`words=`).
 - `ClipWeight.cs` the step `weight`; `BodyMiddle.cs` where the body's middle is, what each part weighs and where that sits (`[weight]`, `[mass]` above).
 - `ClipFaults.cs` what is broken in a clip (feet, seam, pops, shakes (`ClipFaults.Shake.cs`), limbs wrung thin (`ClipFaults.Thin.cs`), jerks, joints bent backward) and the numbers it is held to the approved ones by;
-  `ClipFaults.Dull.cs` what makes it lifeless, as advice, with the numbers of recorded people it was measured against;
+  `ClipFaults.Dull.cs` what makes it lifeless, as advice, with the numbers of recorded people it was measured against, `ClipFaults.Weight.cs` and `ClipFaults.Forces.cs`
+  whether he weighs anything, by what the ground would have to do to him (`ClipForces.cs`); `ClipFaults.Bones.cs` how far joints go, of a skeleton that is no person's by `[skeleton]`; `ClipFits.cs` whether it fits what the game does with it (length to touch above);
   `ClipThrough.cs` a limb in another, by MeshConvert's scan, and the other hand through what a hand holds; `ClipVerdict.cs` which clips are its kind, and the answer of `check zebra:run`.
 - `Rig.cs` the call `rig`: where a rig breaks in motion, beside the approved ones. `Strain.cs` what a pose does to each triangle, against rest
   and against those round it; `LimbRows.cs` the row of edges `ring:` means; `Rings.cs` how thin a limb gets at its joints, for `rig` and `check`; `Breaks.cs` which poses are looked at; `Streaks.cs` whether one sees what is drawn out there; `Blame.cs` why, from the weights;

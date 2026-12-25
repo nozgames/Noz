@@ -57,6 +57,9 @@ public sealed class BodyMiddle
             Leads(limb.Leg ? "shin" : "forearm", limb.Mid);
             Leads(limb.Leg ? "foot" : "hand", limb.End);
         }
+        // Another skeleton than a person's: its flesh is as heavy everywhere, so each bone weighs what room its skin takes.
+        var other = body.Limbs.Length == 0;
+        if (other) for (var j = 0; j < count; j++) (Part[j], lead[j], Weight[j]) = (rig.BoneNames[j], j, 0f);
         // A bone with a line of its own; one no line and no part names goes along with what it hangs on.
         for (var j = 0; j < count; j++)
         {
@@ -68,9 +71,6 @@ public sealed class BodyMiddle
             var with = neck.Contains(j) ? neck[^1] : rig.Parents[j] >= 0 ? lead[rig.Parents[j]] : Math.Max(body.Hips, 0);
             (lead[j], Part[j]) = (with, Part[with] ?? "hips");
         }
-        var all = MathF.Max(Weight.Sum(), 1e-6f);
-        for (var j = 0; j < count; j++) Weight[j] /= all;
-
         // A part's middle is that of the surface on it.
         var (sums, areas) = (new Vector3[count], new float[count]);
         var mesh = model.Body;
@@ -86,6 +86,19 @@ public sealed class BodyMiddle
                 sums[its[p]] += (a + b + c) / 3f * area;
                 areas[its[p]] += area;
             }
+        if (other)
+        {
+            var room = new float[count];
+            foreach (var face in mesh.Groups.Where(g => g.Drawn).SelectMany(g => g.Faces))
+                for (var i = 1; i + 1 < face.Vertices.Length; i++)
+                    if (its[face.Vertices[0]] is >= 0 and var j && areas[j] > 0f && sums[j] / areas[j] is var c)
+                        room[j] += Vector3.Dot(mesh.Vertices[face.Vertices[0]] - c, Vector3.Cross(mesh.Vertices[face.Vertices[i]] - c, mesh.Vertices[face.Vertices[i + 1]] - c));
+            // What the game has said of some is hundredths, the others share the rest.
+            var (rest, whole) = (MathF.Max(100f - Weight.Sum(), 0f), MathF.Max(room.Where((_, j) => Weight[j] <= 0f).Sum(MathF.Abs), 1e-9f));
+            for (var j = 0; j < count; j++) if (Weight[j] <= 0f) Weight[j] = rest * MathF.Abs(room[j]) / whole;
+        }
+        var all = MathF.Max(Weight.Sum(), 1e-6f);
+        for (var j = 0; j < count; j++) Weight[j] /= all;
         for (var j = 0; j < count; j++)
         {
             if (Weight[j] <= 0f) continue;

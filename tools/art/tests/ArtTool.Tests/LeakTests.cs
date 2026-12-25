@@ -123,6 +123,11 @@ public sealed class LeakTests : IDisposable
         Assert.Contains("the light runs inside", said);
         Assert.Contains("in nod frame", said);
         Assert.DoesNotContain("even tone", Check("all"));
+        // `ready` of the clip tells what one surely sees of it.
+        Assert.DoesNotContain("light:", game.Call("ready", "half:nod").Text);
+        game.Write("assets/nod.anim", "version 1\nanim fps=30 end=30\nbone Head {\n    r 0 0 0 0; r 30 0 0 120\n}\n");
+        Assert.True(game.Call("ready", "half:nod").Text is var ready && ready.Contains("light: planes that are one tone at rest run in it", StringComparison.Ordinal), Check("half") + ready);
+        Assert.DoesNotContain("light:", game.Call("ready", "all:nod").Text);
     }
 
     [Fact]

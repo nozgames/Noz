@@ -839,5 +839,5 @@ public sealed partial class ClipWork
     }
 
     // As it is played on the mesh, from a file of the tool's own.
-    public Motion Made(string name) => new(_model, _model.Take(new MeshClipRef { Name = name, Path = _studio.Kept(name, Write(name)) }), name);
+    public Motion Made(string name) => new(_studio.Game, _model, _model.Take(new MeshClipRef { Name = name, Path = _studio.Kept(name, Write(name)) }), name);
 }

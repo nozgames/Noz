@@ -11,6 +11,9 @@
 //  A mesh or a clip whose joints go further on purpose has its own limit in art.cfg, with the reason:
 //  `[motion giraffe] limits = neck.back 120 (a long neck), neck.link 110 (few joints in it)`.
 //
+//  Another skeleton than a person's goes by what the game says of it (Skeleton.cs): past what art.cfg says a joint can do it is
+//  broken; past its ragdoll's, which is made for falling down, advice. A joint nobody gave a limit is named and not passed over.
+//
 
 using System.Numerics;
 using System.Text.RegularExpressions;
@@ -20,8 +23,8 @@ using MeshConvert.Rig;
 
 namespace NoZ.Art;
 
-// Why: nothing was looked at, and why. Own: the limits art.cfg gives it, as they stand there.
-public sealed record Joints(List<ClipFault> Broken, List<ClipFault> Strained, string Own, string Why);
+// Why: nothing was looked at, and why. Own: the limits art.cfg gives it, as they stand there. Unknown: the joints that move and have no limit.
+public sealed record Joints(List<ClipFault> Broken, List<ClipFault> Strained, string Own, string Why, string[] Unknown);
 
 public static partial class ClipFaults
 {
@@ -37,7 +40,8 @@ public static partial class ClipFaults
         mesh.ComputeSkin(mesh.RestPose, rest, skin);
         RigBone[] bones = [.. Enumerable.Range(0, count).Select(j => new RigBone { Name = mesh.JointNames[j], ParentIndex = mesh.Parents[j], Model = rest[j] })];
         var rig = BodyRig.Find(bones);
-        if (rig.Why.Length > 0) return new([], [], "", "its bones are no person's");
+        // Thighs and shins alone are any animal's.
+        if (rig.Why.Length > 0 || !NoZ.Art.Skeleton.Of(game, motion.Model).Person) return Other(game, motion);
 
         const int Between = 2;
         var world = new Matrix4x4[(motion.Count - 1) * Between + 1][];
@@ -64,7 +68,40 @@ public static partial class ClipFaults
             var what = $"the {(row.Hand.Length > 0 ? row.Hand + " " : "")}{text}, {limit}{(row.Unit == "%" ? " %" : "")}{most}{Mend(row, motion.Course.Call(Time(row.First)), motion.Course.Call(Time(row.Last)))}";
             (fails ? broken : strained).Add(new ClipFault(row.Rule, what, Time(row.First), Time(row.Last), joint, row.Value / MathF.Max(fails ? row.Fail : row.Look, 1f), Time(row.Frame)));
         }
-        return new(broken, [.. strained.OrderByDescending(f => f.Weight)], said, "");
+        return new(broken, [.. strained.OrderByDescending(f => f.Weight)], said, "", []);
+    }
+
+    private const float Slack = 3f, Bends = 5f;     // degrees past a limit that nobody sees; and that a joint has to turn to be asked for one
+
+    private static Joints Other(Game game, Motion motion)
+    {
+        var (its, mesh) = (NoZ.Art.Skeleton.Of(game, motion.Model), motion.Take.Mesh);
+        var names = motion.Model.Skeleton.JointNames;
+        var (broken, strained, unknown, known) = (new List<ClipFault>(), new List<ClipFault>(), new List<string>(), 0);
+        for (var own = 0; own < names.Length; own++)
+        {
+            var j = Array.IndexOf(mesh.JointNames, names[own]);
+            if (j < 0 || own == its.Hips || mesh.Parents[j] < 0 || names[own].Contains('/')) continue;
+            var turns = Enumerable.Range(0, motion.Count).Select(f => Quaternion.Normalize(Quaternion.Conjugate(mesh.RestPose[j].Rotation) * motion.Poses[f][j].Rotation)).ToArray();
+            if (its.LimitOf(own) is not { } limit)
+            {
+                if (turns.Any(t => Between(t, Quaternion.Identity) > Bends)) unknown.Add(names[own]);
+                continue;
+            }
+            known++;
+            var hinge = limit.Axis != Vector3.Zero;
+            var angles = turns.Select(t => hinge ? TestPoses.About(t, limit.Axis) : Between(t, Quaternion.Identity)).ToArray();
+            float Over(int f) => hinge ? MathF.Max(angles[f] - limit.Max, limit.Min - angles[f]) : angles[f] - limit.Swing;
+            foreach (var (from, to) in Runs(motion.Count, f => Over(f) > Slack))
+            {
+                var most = Enumerable.Range(from, to - from + 1).MaxBy(Over);
+                var end = !hinge ? limit.Swing : angles[most] > limit.Max ? limit.Max : limit.Min;
+                var sure = its.FromOf(own) == "art.cfg";
+                (sure ? broken : strained).Add(new ClipFault("limit", FormattableString.Invariant($"{names[own]} is bent {angles[most]:0} degrees from rest, and {its.FromOf(own)} lets it go to {end:0}"), from * motion.Step, to * motion.Step, names[own],
+                    1f + Over(most) / MathF.Max(MathF.Abs(end), 30f), most * motion.Step));
+            }
+        }
+        return new(broken, [.. strained.OrderByDescending(f => f.Weight)], "", known > 0 ? "" : "its bones are no person's and nobody says how far they go", [.. unknown]);
     }
 
     // The step of `clip` that turns it right, where there is one.

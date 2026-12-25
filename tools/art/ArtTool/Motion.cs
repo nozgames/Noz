@@ -71,7 +71,7 @@ public sealed class Motion : ISource
     private readonly Quaternion[] _rested;              // [joint] from where it rests in the game to the file: the import may turn it
     private readonly Dictionary<string, int> _joints = new(StringComparer.Ordinal);
 
-    public Motion(Model model, Take take, string name)
+    public Motion(Game game, Model model, Take take, string name)
     {
         (Model, Take, Name) = (model, take, name);
         var mesh = take.Mesh;
@@ -99,7 +99,17 @@ public sealed class Motion : ISource
         var box = Box.Empty;
         foreach (ref readonly var v in mesh.Vertices.AsSpan()) box = box.With(v.Position);
         Height = MathF.Max(box.Size.Y, 1e-3f);
-        Feet = FeetOf(mesh);
+        // A skeleton with other names than these: what the game says of it.
+        string[] told = [];
+        if (Joint("hips") < 0 && take.Mesh.JointCount > 0)
+        {
+            var its = Skeleton.Of(game, model);
+            var names = model.Skeleton.JointNames;
+            if (its.Hips >= 0) _hips = Math.Max(Array.IndexOf(mesh.JointNames, names[its.Hips]), 0);
+            // Those it guesses are no more than that: `ready` names them, and measures none.
+            if (its.Named.Length > 0 && game.Art.GetString(its.Named, "feet", "").Length > 0) told = [.. its.Feet.Select(f => names[f.Joint])];
+        }
+        Feet = FeetOf(mesh, told);
         Ground = Feet.Length == 0 ? box.Min.Y : Feet.Min(f => f.Sole.Min(v => mesh.Vertices[v].Position.Y));
 
         var most = 0f;
@@ -117,7 +127,7 @@ public sealed class Motion : ISource
     public static Motion Of(Studio studio, Model model, string clip, Args args, string? name = null)
     {
         var take = Clips.Find(studio, model, clip, args.From, out var note, args);
-        return new Motion(model, take, name ?? clip)
+        return new Motion(studio.Game, model, take, name ?? clip)
         {
             Note = note, Props = !args.Has("props") || args.Flag("props"), Alone = args.Flag("alone"),
             Close = args.Text("close") is { Length: > 0 } close ? new Choice(model.Whole, close) : null,
@@ -148,15 +158,16 @@ public sealed class Motion : ISource
     public Matrix4x4[] SkinAt(int frame) => _skins[frame];
     public Quaternion Turned(int frame, int joint) => Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(_skins[frame][joint])) * _rested[joint];
 
-    public int Hips => Math.Max(Joint("hips"), 0);
+    private readonly int _hips;
+    public int Hips => Joint("hips") is >= 0 and var hips ? hips : _hips;
     public int Joint(string canonical) => _joints.GetValueOrDefault(canonical, -1);
     public static Vector3 Flat(Vector3 v) => new(v.X, 0f, v.Z);
 
     // ---- feet ----
 
-    private Foot[] FeetOf(SkinnedMesh mesh)
+    private Foot[] FeetOf(SkinnedMesh mesh, string[] told)
     {
-        static bool Is(string name) => name.Contains("foot", StringComparison.Ordinal) || name.Contains("paw", StringComparison.Ordinal) || name.Contains("hoof", StringComparison.Ordinal);
+        bool Is(int j, string name) => told.Length > 0 ? told.Contains(mesh.JointNames[j]) : name.Contains("foot", StringComparison.Ordinal) || name.Contains("paw", StringComparison.Ordinal) || name.Contains("hoof", StringComparison.Ordinal);
         var foot = new int[mesh.JointCount];
         Array.Fill(foot, -1);
         var feet = new List<Foot>();
@@ -164,10 +175,10 @@ public sealed class Motion : ISource
         {
             var name = ClipNames.Canonical(mesh.JointNames[j]);
             if (mesh.Parents[j] is >= 0 and var parent && foot[parent] >= 0) foot[j] = foot[parent];
-            else if (Is(name) && !name.Contains('/'))
+            else if (Is(j, name) && !name.Contains('/'))
             {
                 foot[j] = feet.Count;
-                var side = name.Contains("left", StringComparison.Ordinal) ? 1 : name.Contains("right", StringComparison.Ordinal) ? -1 : 0;
+                var side = BoneSides.Side(mesh.JointNames[j]);
                 feet.Add(new Foot(name is "leftfoot" ? "L foot" : name is "rightfoot" ? "R foot" : mesh.JointNames[j][(mesh.JointNames[j].LastIndexOf(':') + 1)..], j, side));
             }
         }

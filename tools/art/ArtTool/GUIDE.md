@@ -108,13 +108,16 @@ editor at any time: nothing of theirs is lost.
 - is it lifeless: the same `check zebra:cheer` says so as *dull, as advice*, never as broken: a body quite still, joints that go from pose to
   pose and rest between or all arrive in one frame, moves equally long, both arms alike, a fastest move without a wind-up or that stops dead, a turn
   as even as a clock. And does he weigh anything: a jump snatched down, a middle that leaves its arc in the air, a flip about another place than
-  the middle, one foot he isn't over, a landing the legs don't give under (`weight` mends most of it). Each with its frames, its number beside that of recorded people, and the step of `clip` that mends it. A robot may be
+  the middle, one foot he isn't over, a landing the legs don't give under, a leap without a push before it, a stand he would fall out of (`weight` mends most of it), a body shoved or stopped faster than any ground can, a quick hand over hips that do nothing, a pose that hangs in the air like a statue. Each with its frames, its number beside that of recorded people, and the step of `clip` that mends it. A robot may be
   meant so: art.cfg `[motion robot:*] dull = still, stops` says it for good. Told by none is not lively yet: look at it. What the game's code turns or moves is not in the clip:
   film it, `check zebra:moment:flip`
 - does he move well in the game itself, where he turns, blends and has the game's speed: `check zebra:moment:chase`, `look zebra
   clip=moment:chase`, `compare zebra clip=moment:chase` (with the film of the build before). The game films the moment, and how he was drawn
   in it is a clip like any other, also on another mesh: `clip=lion:moment:chase`. No such moment yet: the game has to name it,
   `docs/Vfx3D.md`, "Takes". One moment for many meshes: `{mesh}` in art.cfg `[moments] run`
+- is it done: `ready zebra:cheer`, all of the above in one list; of one that many play at the mesh whose clip it is, `on.slide` names on whom it breaks, `ready *:cheer`
+  asks each of them for all. What was meant goes by a word. What nobody can know from the clip art.cfg says once: `[motion zebra:cheer] length=`, `speed=`, `from=`, `to=`,
+  `touch = hand_r Head 0.6s..1.2s`, `take = moment:cheer`; `holds = ball 0.22` for what the code puts in his hand; `apart = 12` where the game plays the poses before and after apart and blends
 - a change in motion: `compare zebra clip=run` (since the last commit), `with=HEAD~3`, or two clips `with=walk`: in step, and what is different in words.
   A joint turned where no place tells it, a hand rolled about its forearm, is named with degrees and frames and shown close. *no difference one would see* names what is other all the same
 

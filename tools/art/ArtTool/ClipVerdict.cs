@@ -196,10 +196,12 @@ public static partial class ClipFaults
             else if (rings.Unseen is { Length: > 0 } bare) _unknown.Add($"whether it is wrung thin at {string.Join(", ", bare)}: no ring of skin there");
             if (motion.Stance == null) _unknown.Add("how he holds himself: its bones are no person's");
             if (_joints.Why.Length > 0) _unknown.Add($"whether a joint is folded further than a body's can be: {_joints.Why}");
+            else if (_joints.Unknown.Length > 0) _unknown.Add($"how far {Look.Few(_joints.Unknown, 6)} may be bent: no limits are known (art.cfg [skeleton {motion.Model.Name}*] limits)");
             if (Dulls(studio.Game, motion, out var sky) is not { } dulls) _unknown.Add("whether he moves lifelessly: its bones are no person's");
             else
             {
                 // The approved ones may be meant so, or be as dull: said, not silent.
+                if (!IsPerson(motion)) _unknown.Add("whether he moves lifelessly: its bones are no person's; whether he weighs anything is measured");
                 var theirs = them.SelectMany(t => Dulls(studio.Game, t) ?? []).ToArray();
                 var meant = Meant(studio.Game, motion);
                 _meant = [.. dulls.Where(d => d.Told && meant.Contains(d.Kind))];
@@ -299,9 +301,10 @@ public static partial class ClipFaults
             return ("beside=", [.. beside.SelectMany(b => kinds.FirstOrDefault(k => k.Key.Equals(b, StringComparison.OrdinalIgnoreCase)) is { Key: not null } kind ? kind.Clips
                 : b.Contains(':') ? [b] : throw new ArtException($"beside: `{b}` is no clip as `lion:run` and no kind of clips in art.cfg [approved]"))]);
         if (kinds.FirstOrDefault(k => k.Clips.Any(c => Approved.Fits(c, name))) is { Key: not null } own) return (own.Key, own.Clips);
-        // Not what says only which way.
+        // Not what says only which way, or whose it is: a wait of one character is no rest of the same.
+        var whose = game.Meshes().Select(m => Path.GetFileNameWithoutExtension(m).ToLowerInvariant()).ToHashSet();
         string[] ways = ["back", "backward", "forward", "front", "left", "right", "side", "small", "high", "low", "down", "air", "start", "end", "loop", "anim", "fbx", "glb"];
-        HashSet<string> Words(string clip) => [.. Approved.Split(clip).Clip[(clip.IndexOf(':') + 1)..].Split('_', '*', '.', ' ', '/', '\\').Select(w => w.ToLowerInvariant()).Where(w => w.Length > 2 && !ways.Contains(w))];
+        HashSet<string> Words(string clip) => [.. Approved.Split(clip).Clip[(clip.IndexOf(':') + 1)..].Split('_', '*', '.', ' ', '/', '\\').Select(w => w.ToLowerInvariant()).Where(w => w.Length > 2 && !ways.Contains(w) && !whose.Contains(w))];
         var its = Words(name);
         var alike = kinds.Select(k => (k.Key, k.Clips, Most: Math.Max(k.Clips.Max(c => Words(c).Count(its.Contains)), its.Any(w => k.Key.StartsWith(w, StringComparison.OrdinalIgnoreCase)) ? 1 : 0))).Where(k => k.Most > 0).OrderByDescending(k => k.Most).FirstOrDefault();
         return alike.Key == null ? (null, []) : (alike.Key, alike.Clips);

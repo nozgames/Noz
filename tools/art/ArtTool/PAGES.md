@@ -96,4 +96,4 @@ A clip's steps go in one call, all or none; a draft until `save`, `clip zebra:ch
    `look zebra clip=cheer film=true`. A changed one: `compare zebra clip=cheer`.
 5. Does the skin hold in it: `rig zebra clip=cheer`.
 6. `save zebra`, once `import`. In the running game, where he turns and blends: `check zebra:moment:chase`, `look zebra clip=moment:chase`.
-7. At the end `ready zebra`: every check in one list.
+7. At the end `ready zebra:cheer`, of one that many play `ready *:cheer`: every check in one list.

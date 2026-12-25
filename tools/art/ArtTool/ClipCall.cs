@@ -213,7 +213,7 @@ public static class ClipCall
     private static string[] Called(string source, string[] steps) => source.Length > 0 ? [$"from={source}", .. steps] : steps;
 
     private static Motion Motion(Studio studio, Model model, string name, string text, Args args) =>
-        new(model, model.Take(new MeshClipRef { Name = name, Path = studio.Kept(name, text) }), name) { Props = true, Close = args.Text("close") is { Length: > 0 } close ? new Choice(model.Whole, close) : null };
+        new(studio.Game, model, model.Take(new MeshClipRef { Name = name, Path = studio.Kept(name, text) }), name) { Props = true, Close = args.Text("close") is { Length: > 0 } close ? new Choice(model.Whole, close) : null };
 
     // What it is now: the draft, else the file; empty when there is neither.
     private static string TextOf(Draft draft) => draft.Unsaved ?? FileText(draft);
@@ -256,7 +256,7 @@ public static class ClipCall
         else if (fit.Length > 0) throw new ArtException("fit says how the clip of `from` is put on, and there is no `from`");
         else if (text.Length > 0) take = model.Take(new MeshClipRef { Name = name, Path = studio.Kept(name, text) });
         else throw new ArtException($"`{model.Name}` has no clip `{name}` yet: from=<clip> says what it is made of; it has {(model.Clips.Any() ? Look.Few([.. model.Clips], 60) : "none")}");
-        before = new Motion(model, take, source.Length > 0 ? source : name);
+        before = new Motion(studio.Game, model, take, source.Length > 0 ? source : name);
         // An older version of itself comes with the edits it had; another clip is made its own.
         var other = source.Length > 0 && !source.Split('@')[0].Equals(name, StringComparison.OrdinalIgnoreCase);
         var work = new ClipWork(studio, model, take, from, bake: other);

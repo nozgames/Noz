@@ -43,8 +43,9 @@ public static partial class ClipFaults
     //      dull = still, beat  so far lifeless is meant (ClipFaults.Dull.cs)
     //      limits = neck.back 95 (a long neck)     how far a joint may go here, and why (ClipFaults.Bones.cs)
     //      arms = game         the game shares an arm's turn about its length between its joints: a clip alone does not show how
+    //      apart = 12, contact the game plays what is before and after these frames or markers apart and blends: no jump there is a pop
     //      feet = game         the game puts the feet on the ground, or moves him, by its own code: a clip alone does not show it
-    private static string? Said(Game game, Motion motion, string key)
+    public static string? Said(Game game, Motion motion, string key)
     {
         var name = NameOf(motion);
         var own = game.Art.GetGroups().Where(g => g.StartsWith("motion ", StringComparison.OrdinalIgnoreCase) && game.Art.HasKey(g, key))
@@ -72,7 +73,7 @@ public static partial class ClipFaults
         if (motion.Seam is { } seam) found.Add(new ClipFault("seam", $"the loop does not close: {seam}", motion.Course.Length, motion.Course.Length, "", MathF.Max(motion.Jump!.Value.Far / (Jump * motion.Height), 1f)));
         Jerks(motion, found);
         var frames = Frames(motion);
-        Pops(motion, frames, found);
+        Pops(motion, frames, Apart(game, motion), found);
         Shakes(motion, frames, found);
         Thins(game, motion, found);
         found.AddRange(Bones(game, motion).Broken);
@@ -89,7 +90,7 @@ public static partial class ClipFaults
         return ([.. found[false]], [.. found[true]]);
     }
 
-    private static bool Same(ClipFault now, ClipFault then) => now.Kind == then.Kind && now.Joint == then.Joint && now.Weight <= then.Weight * 1.25f;
+    public static bool Same(ClipFault now, ClipFault then) => now.Kind == then.Kind && now.Joint == then.Joint && now.Weight <= then.Weight * 1.25f;
 
     public static string When(Motion motion, ClipFault fault)
     {
@@ -135,7 +136,7 @@ public static partial class ClipFaults
         }
     }
 
-    private static string Of(Motion.Foot foot) => foot.Name switch { "L foot" => "the left foot", "R foot" => "the right foot", var name => name };
+    public static string Of(Motion.Foot foot) => foot.Name switch { "L foot" => "the left foot", "R foot" => "the right foot", var name => name };
 
     private static IEnumerable<(int From, int To)> Runs(int count, Func<int, bool> is_)
     {
@@ -171,8 +172,22 @@ public static partial class ClipFaults
         return (poses, step);
     }
 
+    // The frames of its file at which the game leaves one pose for the next by itself.
+    private static HashSet<int> Apart(Game game, Motion motion)
+    {
+        if (Said(game, motion, "apart") is not { } said) return [];
+        var frames = new HashSet<int>();
+        foreach (var one in said.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            // `[motion zebra:*]` may name a marker that only some of them have.
+            if (Text.Number(one, out var frame)) frames.Add((int)MathF.Round(frame));
+            else foreach (var marker in motion.Take.File.Markers.Where(m => m.Name.Equals(one, StringComparison.OrdinalIgnoreCase))) frames.Add((int)MathF.Round(marker.Frame));
+        }
+        return frames;
+    }
+
     // Against what carries it: a hand on an arm that jumps is the arm's.
-    private static void Pops(Motion motion, (JointPose[][] Poses, float Step) frames, List<ClipFault> found)
+    private static void Pops(Motion motion, (JointPose[][] Poses, float Step) frames, HashSet<int> apart, List<ClipFault> found)
     {
         var parents = motion.Take.Mesh.Parents;
         var (poses, step) = frames;
@@ -206,6 +221,7 @@ public static partial class ClipFaults
             {
                 for (var f = 1; f < count; f++)
                 {
+                    if (apart.Contains(f) || apart.Contains(f - 1)) continue;
                     var (far, least) = (steps[f], limit(f));
                     // Further than it is tall: a thing put out of sight.
                     if (far < least || gone[j][f] > motion.Height) continue;

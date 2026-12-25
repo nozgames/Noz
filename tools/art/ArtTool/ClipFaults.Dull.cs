@@ -31,10 +31,11 @@ namespace NoZ.Art;
 public sealed record Dull(string Kind, string What, string People, float Value, float Limit, bool Less, float From, float To, string Step)
 {
     public bool Told => Past(Limit);
+    public float Off => Less ? MathF.Min(Limit / MathF.Max(Value, 0.01f * Limit), 9f) : Value / Limit;      // how far past it, 1: at it
     // One of those does it as well, or a little less.
     public bool As(IEnumerable<Dull> others) => others.Any(o => o.Kind == Kind && !Past(Less ? o.Value * 0.9f - 0.01f : o.Value * 1.1f + 0.01f));
     private bool Past(float limit) => Less ? Value < limit : Value > limit;
-    public string Figure => FormattableString.Invariant($"{(Kind == "clock" ? Value * 360f : Kind == "fall" ? Value : Value * 100f):0.#} {(Kind == "clock" ? "deg" : Kind == "fall" ? "x" : "%")}");
+    public string Figure => FormattableString.Invariant($"{(Kind == "clock" ? Value * 360f : Kind is "fall" or "crouch" or "statue" ? Value : Value * 100f):0.##} {(Kind == "clock" ? "deg" : Kind is "fall" or "crouch" ? "x" : Kind == "statue" ? "s" : "%")}");
     // Named only when `clip` has it.
     public string Mend => Step.Length > 0 && System.Text.RegularExpressions.Regex.IsMatch(ClipWork.About, $@"\b{Step.Split(' ')[0]}\b") ? Step : "";
 }
@@ -45,7 +46,7 @@ public static partial class ClipFaults
     private const float Moved = 10f;                                // degrees of a joint that moves, and of a move
     private const float Quick = 1.5f;                               // a move with a wind-up: of the height a second
 
-    private static readonly (string Name, int Carrier)[] Skeleton =
+    private static readonly (string Name, int Carrier)[] Links =
     [
         ("hips", -1), ("spine", 0), ("spine1", 1), ("spine2", 2), ("neck", 3), ("head", 4),
         ("leftshoulder", 3), ("leftarm", 6), ("leftforearm", 7), ("lefthand", 8), ("rightshoulder", 3), ("rightarm", 10), ("rightforearm", 11), ("righthand", 12),
@@ -53,23 +54,33 @@ public static partial class ClipFaults
     ];
     private const int LeftArm = 7, LeftHand = 9, RightArm = 11, RightHand = 13, LeftFoot = 16, RightFoot = 19, Chest = 3;
 
-    private static string[] Meant(Game game, Motion motion)
+    public static string[] Meant(Game game, Motion motion)
     {
         var kinds = (Said(game, motion, "dull") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return kinds.FirstOrDefault(k => !DullKinds.Contains(k)) is { } none ? throw new ArtException($"art.cfg [motion] dull: `{none}` is none of {string.Join(", ", DullKinds)}") : kinds;
     }
 
-    private static readonly string[] DullKinds = ["still", "stops", "together", "beat", "alike", "windup", "settle", "clock", "fall", "arc", "about", "over", "landing"];
+    private static readonly string[] DullKinds = ["still", "stops", "together", "beat", "alike", "windup", "settle", "clock", "fall", "arc", "about", "over", "landing", "support", "thrust", "hips", "crouch", "statue", "beside"];
 
-    // Every measure this clip has, told or not; null: its bones are no person's.
+    // Its bones are those of a person: only then the measures of what is lifeless mean anything.
+    public static bool IsPerson(Motion motion) => new[] { 0, LeftArm, LeftHand, RightArm, RightHand }.All(k => motion.Joint(Links[k].Name) >= 0);
+
+    // Every measure this clip has, told or not; null: its bones are no person's and it has no feet. What has feet and another
+    // skeleton falls and is held up as any body is, and only that is measured.
     public static List<Dull>? Dulls(Game game, Motion motion) => Dulls(game, motion, out _);
 
-    private static List<Dull>? Dulls(Game game, Motion motion, out (float From, float To)? unseen)
+    public static List<Dull>? Dulls(Game game, Motion motion, out (float From, float To)? unseen)
     {
         unseen = null;
-        var joints = Skeleton.Select(p => motion.Joint(p.Name)).ToArray();
-        if (joints[0] < 0 || joints[LeftArm] < 0 || joints[LeftHand] < 0 || joints[RightArm] < 0 || joints[RightHand] < 0) return null;
+        var joints = Links.Select(p => motion.Joint(p.Name)).ToArray();
         var found = new List<Dull>();
+        if (!IsPerson(motion))
+        {
+            if (motion.Feet.Length < 2) return null;
+            Weights(game, motion, found, out unseen);
+            Forces(game, motion, found);
+            return found;
+        }
         // At 30 frames a second, whatever it is baked at: in the same frame is so long.
         var stride = Math.Max((int)MathF.Round(1f / (30f * motion.Step)), 1);
         var step = stride * motion.Step;
@@ -79,7 +90,7 @@ public static partial class ClipFaults
         // Each against the nearest that carries it and is there.
         int Carrier(int k)
         {
-            for (k = Skeleton[k].Carrier; k >= 0 && joints[k] < 0;) k = Skeleton[k].Carrier;
+            for (k = Links[k].Carrier; k >= 0 && joints[k] < 0;) k = Links[k].Carrier;
             return k;
         }
         var turns = new Quaternion[joints.Length][];
@@ -107,6 +118,7 @@ public static partial class ClipFaults
         Hands();
         Turning();
         Weights(game, motion, found, out unseen);
+        Forces(game, motion, found);
         return found;
 
         void Moves()

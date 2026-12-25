@@ -153,7 +153,7 @@ public sealed class ClipTests : IDisposable
         Assert.Contains("slides 12 cm", _game.Call("check", "doll:skate", "through=false").Text);
         var planted = Clip("doll:skate", "plant").Text;
         Assert.True(planted.Contains("nothing broken", StringComparison.Ordinal), planted);
-        var (was, now) = (new Motion(Doll("@file"), Doll("@file").Take("skate"), ""), new Motion(Doll(), Doll().Take("skate"), ""));
+        var (was, now) = (new Motion(_game.Studio.Game, Doll("@file"), Doll("@file").Take("skate"), ""), new Motion(_game.Studio.Game, Doll(), Doll().Take("skate"), ""));
         foreach (var foot in now.Feet)
         {
             Assert.True(foot.Low.Min() > -0.006f, $"{foot.Name} is {foot.Low.Min()} under the ground");
@@ -172,7 +172,7 @@ public sealed class ClipTests : IDisposable
         Assert.Contains("the L foot steps", answer.Text);
         Assert.Contains("nothing broken", answer.Text);
         var take = Clips.Find(_game.Studio, Doll(), "stepped", _game.Root, out _);
-        var left = new Motion(Doll(), take, "").Feet.Single(f => f.Side > 0);
+        var left = new Motion(_game.Studio.Game, Doll(), take, "").Feet.Single(f => f.Side > 0);
         Assert.InRange(left.Low[21..30].Max(), 0.02f, 0.08f);
     }
 
@@ -204,7 +204,7 @@ public sealed class ClipTests : IDisposable
         Assert.Null(file.Edits.Find("RightHand"));
         Assert.Contains(file.Markers, m => m.Name == "left_hand");
         var (left, right) = (now.Take("wave").Mesh.FindJoint("LeftHand"), now.Take("wave").Mesh.FindJoint("RightHand"));
-        var (a, b) = (new Motion(was, was.Take("wave"), "").At[16][right], new Motion(now, now.Take("wave"), "").At[16][left]);
+        var (a, b) = (new Motion(_game.Studio.Game, was, was.Take("wave"), "").At[16][right], new Motion(_game.Studio.Game, now, now.Take("wave"), "").At[16][left]);
         Assert.True(Vector3.Distance(a with { X = -a.X }, b) < 0.002f);
         Clip("doll:wave", "mirror");
         for (var f = 0; f <= 30; f += 3) Same(At(was, "wave", f / 30f), At(Doll(), "wave", f / 30f), 0.004f);
@@ -214,7 +214,7 @@ public sealed class ClipTests : IDisposable
     public void It_stands_or_travels()
     {
         Assert.Contains("root_speed, 3.0 m/s", Clip("doll:go", "in_place").Text);
-        var motion = new Motion(Doll(), Doll().Take("go"), "");
+        var motion = new Motion(_game.Studio.Game, Doll(), Doll().Take("go"), "");
         Assert.True(Vector3.Distance(motion.At[0][0], motion.At[^1][0]) < 0.001f);
         Assert.Equal(3f, Doll().Take("go").File.RootSpeed, 2);
         Clip("doll:go", "travel");
@@ -240,7 +240,7 @@ public sealed class ClipTests : IDisposable
         Assert.Contains("which plays once, so this does: 1.00 s", answer.Text);
         for (var f = 0; f <= 30; f++)
         {
-            var (made, legs) = (new Motion(model, take, "").At[f], new Motion(model, bow, "").At[f % 20]);
+            var (made, legs) = (new Motion(_game.Studio.Game, model, take, "").At[f], new Motion(_game.Studio.Game, model, bow, "").At[f % 20]);
             foreach (var joint in new[] { "Hips", "LeftFoot", "RightFoot" }) Assert.True(Vector3.Distance(made[take.Mesh.FindJoint(joint)], legs[take.Mesh.FindJoint(joint)]) < 0.001f, $"{joint} at {f}");
         }
         Assert.Contains("no bone `Tail`", _game.Call("clip", "doll:both", "do=layer wave from=Tail").Text);
@@ -267,7 +267,7 @@ public sealed class ClipTests : IDisposable
 
         // On from where the first one stands.
         Assert.Contains("goes on where the first one is", Clip("doll:go", "join bow over=2").Text);
-        Assert.InRange(new Motion(Doll(), Doll().Take("go"), "").At[^1][0].Z, 2.7f, 3.1f);
+        Assert.InRange(new Motion(_game.Studio.Game, Doll(), Doll().Take("go"), "").At[^1][0].Z, 2.7f, 3.1f);
     }
 
     [Fact]
