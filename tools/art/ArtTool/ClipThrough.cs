@@ -25,7 +25,7 @@ public static class ClipThrough
         patch.Score / (patch is { Kind: "body_through", Crease: false } && (patch.Part.StartsWith("hand", StringComparison.Ordinal) || patch.Part.Contains("arm", StringComparison.Ordinal)) ? ArmFail : ThroughLimits.SeenFail);
 
     // Of each clip what goes through what, the worst first.
-    public static Dictionary<Motion, List<ClipFault>> Of(Model model, IReadOnlyList<Motion> motions)
+    public static Dictionary<Motion, List<ClipFault>> Of(Model model, IReadOnlyList<Motion> motions, IReadOnlyList<MeshBacks.Sight>? sights = null)
     {
         Project.Forget();
         try
@@ -40,6 +40,10 @@ public static class ClipThrough
                 var time = (float)(int.Parse(patch.Where[(colon + 1)..]) / clips[clip].Fps);
                 found[motions[clip]].Add(new ClipFault("through", Words(patch), time, time, $"{patch.Part} {patch.Other}", Much(patch)));
             }
+            // In a take of the game: what a clip alone shows of it is the mesh's, and `check` tells it once for all of them.
+            foreach (var motion in motions.Where(m => m.Taken))
+                found[motion].AddRange(Under.Of(model, [(motion.Take.Reference.Name, motion.Take)], sights ?? []).Select(f => new ClipFault("through",
+                    FormattableString.Invariant($"{Check.Describe(model, f).Replace($", in {f.Clip} frame {f.Frame:0}", "")}"), f.Frame / motion.Take.Fps, f.Frame / motion.Take.Fps, $"under {f.Faces[0]}", 1f + f.Area / 1e-3f)));
             for (var i = 0; i < clips.Count; i++) found[motions[i]].AddRange(Hands(scene, clips[i], motions[i].Take.Reference.Name));
             return found;
         }

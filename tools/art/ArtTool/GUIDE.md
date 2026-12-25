@@ -63,6 +63,8 @@ editor at any time: nothing of theirs is lost.
   their corners, a millimetre is the same; what is left over is told with bone, colour, tone and place
 - is anything broken: `check zebra`, with pictures `picture=true`, only your own doing `since=HEAD`, all of a kind `check horse_*`;
   of its clips it looks at the eight poses that show most, chosen from all of them (`poses=20` for more, `clip=run` for one of them alone; every clip by itself is what `ready` does).
+  *what lies under comes through*: skin or a shirt that stands out through what is worn over it, looked for in every other frame of every clip; the lower one gets
+  the weights of what covers it (`weights <faces> like=<the cloth's>`), or goes further in (`tuck`).
   *an inner layer comes through*: a lining or what lies under a cloth stands out in that pose; move it in or give both the same `weights`.
   A joint that folds into itself in its own colour is not told: `rig` judges it;
   as a program it exits with 0 for nothing broken, 1 for something broken, 2 when something could not be looked at;
@@ -615,6 +617,8 @@ It goes through every clip by itself, where `check zebra` looks at the eight pos
   Points that go together, or part where nobody sees in, are not told
 - `creases`: an elbow or a knee drawn into the shade or between two planes, and the skin folds elsewhere: how far off, and the `move` that lays it there. A border of two colours
   near the joint, a sleeve's, is only to be looked at with the limb bent
+- `patches`: a few faces of one plane that lie among another of the same colour and face its way, so that the border runs in and out: `plane faces:.. to=` for each. To be looked at: a border may be meant so
+- `quads.rows`, once the triangles are quads: islands that would lose a fifth of their faces and more by `thin`, and which joint bends them. Only advice: rows may be there for what the game does with them
 - `rig` tells more than a row does: `rig zebra all=true`. A place in a test pose the game's clips come near is open like one of theirs; one they never come near is to be looked at
 - a plain `ready` changes nothing in the sources; what it worked out stays in the tool's own folder, and the next run is quick. `zebra.ready` beside the mesh (a clip's:
   `run.zebra.ready`) is written by `accept=`, `seen=` and, at the end of a job, `ready zebra keep=on`: a line a thing, commit it with the mesh. Where it is there, a run

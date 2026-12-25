@@ -153,14 +153,15 @@ public sealed class ReadyRecord
 public sealed class ReadyMarks(Game game, Drafts? drafts)
 {
     private readonly Dictionary<string, string> _known = new(StringComparer.Ordinal);
-    private readonly Draft[] _drafts = drafts == null ? [] : [.. drafts.Unsaved()];
+    // Read once: a draft reads its files each time it is asked, and a run asks for some hundred names.
+    private readonly (string Path, string Current, string Text)[] _drafts = drafts == null ? [] : [.. drafts.Unsaved().Select(d => (d.Path, Current: Path.GetFullPath(d.Current))).Select(d => (d.Path, d.Current, System.IO.File.ReadAllText(d.Current)))];
 
     // As the record names it: from the game's folder; a draft's own file as what it is a draft of.
     public string Named(string path)
     {
         if (path.StartsWith("art.cfg#", StringComparison.Ordinal)) return path;
         var full = Path.GetFullPath(Path.Combine(game.Root, path));
-        return game.Short(_drafts.FirstOrDefault(d => Path.GetFullPath(d.Current).Equals(full, StringComparison.OrdinalIgnoreCase))?.Path ?? full);
+        return game.Short(_drafts.FirstOrDefault(d => d.Current.Equals(full, StringComparison.OrdinalIgnoreCase)).Path ?? full);
     }
 
     public string Of(string named)
@@ -176,7 +177,7 @@ public sealed class ReadyMarks(Game game, Drafts? drafts)
         {
             var full = Path.GetFullPath(Path.Combine(game.Root, named));
             // What isn't saved yet counts as it is: once it is saved, the mark is the file's.
-            mark = _drafts.FirstOrDefault(d => d.Path.Equals(full, StringComparison.OrdinalIgnoreCase))?.Unsaved is { } text ? Hash(text) : OfFile(full);
+            mark = _drafts.FirstOrDefault(d => d.Path.Equals(full, StringComparison.OrdinalIgnoreCase)).Text is { } text ? Hash(text) : OfFile(full);
         }
         return _known[named] = mark;
     }

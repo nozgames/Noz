@@ -7,6 +7,7 @@
 //                          poses of its clips; there only what is not seen at rest already
 //                          fold: nothing is open there, the surface runs through itself in the pose. Told only where
 //                          another tone comes through; in its own colour nobody sees it, and `rig` judges it
+//      under               skin or a cloth that comes out through what is worn over it, over whole clips (Under)
 //      flicker             two faces of different colours in one plane, over each other, in sight
 //      against             neighbours wound against each other
 //      double, empty       the same corners twice; a face without an area
@@ -42,6 +43,7 @@ public sealed class Finding
     public string Clip = "";                            // in a pose, "" at rest
     public float Frame;
     public string Note = "";
+    public int[] By = [];                               // what it comes through (Under)
     public float Share;                                 // of the picture of the camera that shows it best, whose height is 1
     public bool Hidden;                                 // no camera of the game shows it
 
@@ -240,7 +242,7 @@ public static class Faults
         var left = new List<Finding>();
         foreach (var pose in now.GroupBy(f => (f.Clip, f.Frame)))
         {
-            var asked = pose.Where(f => f.From != default && f.Area > 0f && f.What is not "wound backwards").ToArray();
+            var asked = pose.Where(f => f.From != default && f.Area > 0f && f.What is not ("wound backwards" or Under.What)).ToArray();
             left.AddRange(pose.Except(asked));
             if (asked.Length == 0 || pose.Key.Clip.Length > 0 && !older.Clips.Contains(pose.Key.Clip, StringComparer.OrdinalIgnoreCase)) { left.AddRange(asked); continue; }
             var (was, its) = (MeshOf(older, older.Pose(pose.Key.Clip, pose.Key.Frame)), MeshOf(model, model.Pose(pose.Key.Clip, pose.Key.Frame)));

@@ -74,6 +74,7 @@ public static class Check
                 poses = PosesOf(model, args, several, sights, out over);
                 if (over > 0) left.Append(Plays.Note(studio.Game, model));
                 found = Faults.Find(model, poses, sights);
+                if (poses.Count > 0) found = Sorted([.. found, .. Under.In(studio.Game, model, sights, args.List("clip"))]);
             }
             catch (ArtException e) when (several) { text.Append($"{name}: NOT LOOKED AT: {e.Message}\n"); missed++; continue; }
             // Of a state the whole, of one that git doesn't have yet the mesh it began as.
@@ -86,6 +87,7 @@ public static class Check
                 var older = since == "whole" ? studio.Model(name, args.From, args) : other != null ? State.Of(studio, studio.Model(other, args.From), args) : State.Of(studio, Then(studio, model, since), args, since);
                 (uneven, changed) = LeakRows.Since(older, model, uneven, Cameras.For(older, cameras), args, several, since == "whole");
                 var old = older.Whole.Drawn == 0 ? [] : Faults.Find(older, [.. poses.Where(p => older.Clips.Contains(p.Clip, StringComparer.OrdinalIgnoreCase))], Cameras.For(older, cameras));
+                if (poses.Count > 0 && older.Whole.Drawn > 0) old.AddRange(Under.In(studio.Game, older, Cameras.For(older, cameras), args.List("clip"), model));
                 var were = found.Count;
                 found = New(older, old, model, found);
                 before = were - found.Count;
@@ -162,6 +164,8 @@ public static class Check
             return [.. clips.SelectMany(c => c.Contains('*') ? model.Played.Where(p => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(c, p)).ToArray() is { Length: > 0 } fit ? fit : throw new ArtException($"`{model.Name}` plays no clip `{c}`") : [c]).SelectMany(c => { var last = model.Take(c).Last; return Enumerable.Range(0, 5).Select(i => (c, MathF.Round(last * i / 4f))); }).Distinct()];
         return Faults.Poses(model, Math.Clamp((int)(args.Number("poses") ?? (several ? 0 : 8)), 0, 60), sights, out looked);
     }
+
+    private static List<Finding> Sorted(List<Finding> found) => [.. found.OrderByDescending(f => f.Fault).ThenByDescending(f => f.Share)];
 
     public static List<Finding> New(Model before, IReadOnlyList<Finding> old, Model after, IReadOnlyList<Finding> now)
     {

@@ -343,7 +343,7 @@ public sealed class Breaks
     }
 
     // Its own triangles first, by their number, then what it holds: that covers.
-    private static MeshBacks Flat(List<Surface> surfaces)
+    internal static MeshBacks Flat(List<Surface> surfaces)
     {
         var (positions, corners) = (new List<Vector3>(), new List<int>());
         foreach (var surface in surfaces)

@@ -5,6 +5,8 @@
 //  files alone.
 //
 
+using System.Numerics;
+using System.Text;
 using NoZ.Art;
 using NoZ.Editor.Graphics3D;
 using Xunit;
@@ -252,6 +254,56 @@ public sealed class ReadyTests : IDisposable
         Has("to try: edit roof do=\"sharp edges=1-4-7\"", said);
         Assert.False(_game.Call("edit", "roof", "do=sharp edges=1-4-7", "picture=false").Failed);
         Has("light (each plane in one tone)", Ready("roof").Text);
+    }
+
+    [Fact]
+    public void Faces_that_lie_among_another_plane_are_a_row_until_they_are_named_by_it()
+    {
+        // A box of 6 x 6 faces a side; one of its front beside the top's edge has the top's name, and lies among the front.
+        string Crate(string name, bool dealt)
+        {
+            const int n = 6;
+            var (points, faces) = (new List<Vector3>(), new List<string>());
+            var sides = new (string Name, Vector3 Way, Vector3 Across)[] { ("front", Vector3.UnitZ, Vector3.UnitX), ("back", -Vector3.UnitZ, Vector3.UnitX), ("left", Vector3.UnitX, Vector3.UnitZ), ("right", -Vector3.UnitX, Vector3.UnitZ), ("top", Vector3.UnitY, Vector3.UnitX), ("under", -Vector3.UnitY, Vector3.UnitX) };
+            var at = new Dictionary<(int, int, int), int>();
+            foreach (var (side, way, across) in sides)
+            {
+                var up = Vector3.Cross(way, across);
+                int Point(int i, int j)
+                {
+                    var p = way * n + across * (2 * i - n) + up * (2 * j - n);
+                    var key = ((int)p.X, (int)p.Y, (int)p.Z);
+                    if (!at.TryGetValue(key, out var v)) { at[key] = v = points.Count; points.Add(p * 0.1f); }
+                    return v;
+                }
+                for (var i = 0; i < n; i++)
+                    for (var j = 0; j < n; j++)
+                    {
+                        int[] corners = [Point(i, j), Point(i + 1, j), Point(i + 1, j + 1), Point(i, j + 1)];
+                        var high = corners.Average(v => points[v].Y) > 0.45f && corners.Average(v => points[v].X) is > 0f and < 0.15f;
+                        faces.Add($"    f {string.Join(' ', corners)} gradient=red tone=0.5 plane={(dealt && side == "front" && high ? "top" : side)}\n");
+                    }
+            }
+            _game.Write($"assets/{name}.mesh", $"version 1\nvertices {{\n{string.Concat(points.Select(p => FormattableString.Invariant($"    v {p.X:0.###} {p.Y:0.###} {p.Z:0.###}\n")))}}}\nfaces part=crate {{\n{string.Concat(faces)}}}\n");
+            return Ready(name).Text;
+        }
+        var said = Crate("crate", true);
+        Has("faces that lie among another plane and face its way: 1 of top among front near:", said);
+        var step = System.Text.RegularExpressions.Regex.Match(said, "edit crate do=\"(plane faces:[^\"]+ to=front)\"");
+        Assert.True(step.Success, said);
+        Assert.False(_game.Call("edit", "crate", "do=" + step.Groups[1].Value, "picture=false").Failed);
+        Assert.DoesNotContain("lie among another plane", Ready("crate").Text);
+        Assert.DoesNotContain("lie among another plane", Crate("sound", false));
+        // Flat sides of 36 quads are too few for a word on their rows; a flat sheet of 100 is not.
+        Assert.DoesNotContain("quads.rows", said);
+        var sheet = new StringBuilder("version 1\nvertices {\n");
+        for (var i = 0; i < 121; i++) sheet.Append(FormattableString.Invariant($"    v {i % 11 * 0.1f} 0 {i / 11 * -0.1f}\n"));
+        sheet.Append("}\nfaces part=sheet {\n");
+        for (var i = 0; i < 100; i++) { var v = i / 10 * 11 + i % 10; sheet.Append($"    f {v} {v + 1} {v + 12} {v + 11} gradient=red\n"); }
+        _game.Write("assets/sheet.mesh", sheet + "}\n");
+        var rows = Ready("sheet").Text;
+        Has("quads.rows: rows that neither the form nor a joint needs, of the largest islands: red, faces:0-99: 100 faces, 1 would do (no joint bends it)", rows);
+        Has("edit sheet do=\"thin faces:0-99 border=on\"", rows);
     }
 
     [Fact]

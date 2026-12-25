@@ -30,7 +30,7 @@ public static class MeshReady
     // Call by call: the parts that ask it, or why it is asked nothing here.
     public static readonly Dictionary<string, string> Asks = new(StringComparer.Ordinal)
     {
-        ["check"] = "broken, faces, needs, light, smears, unlike, clips, creases", ["clips"] = "- finds clips", ["rig"] = "rig", ["poses"] = "skeleton", ["look"] = "look", ["edit"] = "quads", ["ready"] = "clips",
+        ["check"] = "broken, faces, needs, light, smears, unlike, clips, creases, patches", ["clips"] = "- finds clips", ["rig"] = "rig", ["poses"] = "skeleton", ["look"] = "look", ["edit"] = "quads", ["ready"] = "clips",
         ["compare"] = "- what somebody changed is theirs to know: `compare` before `save`", ["stands"] = "- needs the game running: a row of the game's own (art.cfg [ready mesh])",
         ["unused"] = "- about the game's files, not one mesh", ["guide"] = "- words", ["brief"] = "- words", ["new"] = "- makes one", ["clip"] = "- makes clips", ["save"] = "- files", ["import"] = "- files",
     };
@@ -38,17 +38,18 @@ public static class MeshReady
     public static readonly ReadyPart[] Parts =
     [
         new("needs", Ready.Mesh, "what the game needs of it (art.cfg [needs])", w => [.. Body(w), "art.cfg#needs", .. w.Subject.Model.Files.Where(f => f.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase))], Needed),
-        new("broken", Ready.Mesh, "holes, turned and doubled faces, flicker: at rest, in the moments of its clips that show most, and in test poses", Moved, Broken),
+        new("broken", Ready.Mesh, "holes, turned and doubled faces, flicker, what lies under a cloth and comes through: at rest, in the moments of its clips that show most, and in test poses", Moved, Broken),
         new("faces", Ready.Mesh, "the same of the meshes that belong to it (art.cfg [needs] meshes), as it wears them", w => [.. Body(w), "art.cfg#needs", "art.cfg#camera", .. Needs.Meshes(w.Studio.Game, w.Subject.Name).Select(m => w.Studio.Game.Mesh(m))], Faces),
         new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows),
         new("creases", Ready.Mesh, "whether the crease drawn at an elbow or a knee lies where it folds", Body, Creased),
+        new("patches", Ready.Mesh, "faces that lie among another plane than the one whose name they have", w => [w.Subject.Model.File], Patched),
         new("skeleton", Ready.Mesh, "whether its skeleton has test poses, and limits for its joints", w => [.. Body(w), "art.cfg#skeleton"], Known),
         new("clips", Ready.Mesh, "whether each clip it plays is ready: `ready zebra:*` judges them", ClipRecords, Played, Rule: 2, Anew: true),
         new("light", Ready.Mesh, "planes that are not one even tone at rest", w => [.. Body(w), "art.cfg#camera"], Uneven),
         new("smears", Ready.Mesh, "light that runs over a plane in its clips", Moved, Smeared),
         new("unlike", Ready.Mesh, "what is unlike the approved ones of its kind", w => [.. Body(w), "art.cfg#approved", .. Near(w).Select(n => w.Studio.Game.Mesh(n))], Unlike),
         new("look", Ready.Mesh, "what no number tells", w => [.. Body(w), "art.cfg#approved", "art.cfg#dress", "art.cfg#sheet", "art.cfg#moments", "art.cfg#needs"], Looks),
-        new("quads", Ready.Mesh, "triangles that could be quads", w => [w.Subject.Model.File], Quads),
+        new("quads", Ready.Mesh, "triangles that could be quads, and then islands with more rows than their form or a joint needs", w => [w.Subject.Model.File], Quads),
     ];
 
     private static IEnumerable<ReadyRow> Needed(ReadyWork work) =>
@@ -64,11 +65,11 @@ public static class MeshReady
         var scan = new Faults.Scanning([], []);
         var poses = model.Rigged ? Faults.Every(model, sights, out scan) : [];
         if (model.Rigged && TestPoses.Of(studio.Game, model) != null) poses = [.. poses, .. Faults.Poses(model, Bent, sights, out _, [TestPoses.Called])];
-        var found = Faults.Find(model, poses, sights);
+        List<Finding> found = [.. Faults.Find(model, poses, sights), .. Under.In(studio.Game, model, sights)];
         if (args.Text("since") is { Length: > 0 } since)
         {
             var older = Check.Then(studio, model, since);
-            found = Check.New(older, older.Whole.Drawn == 0 ? [] : Faults.Find(older, [.. poses.Where(p => p.Clip == TestPoses.Called ? older.Rigged && TestPoses.Of(studio.Game, older) != null : older.Listed(p.Clip) != null)], Cameras.For(older, cameras)), model, found);
+            found = Check.New(older, older.Whole.Drawn == 0 ? [] : Faults.Find(older, [.. poses.Where(p => p.Clip == TestPoses.Called ? older.Rigged && TestPoses.Of(studio.Game, older) != null : older.Listed(p.Clip) != null)], Cameras.For(older, cameras)).Concat(older.Whole.Drawn == 0 ? [] : Under.In(studio.Game, older, Cameras.For(older, cameras), null, model)).ToList(), model, found);
         }
         if (!model.Rigged && Worn.By(studio, model, null, args.From, Near(work)) is { } worn) Faults.Cover(found, model, worn, Cameras.For(worn.Body, cameras));
         var rows = Rows(model, found, "broken", scan, Loose.Of(studio, model, sights));
@@ -126,7 +127,7 @@ public static class MeshReady
         var cause = f.Clip.Length > 0 ? loose.FirstOrDefault(l => l.Faces.Overlaps(f.Faces)) : null;
         return new()
         {
-            Id = $"{id}." + Regex.Replace(Regex.Replace(f.What.ToLowerInvariant(), "^an? |[0-9]+ ?", ""), "[^a-z]+", "_").Trim('_'), Try = cause?.Step(model.Name) ?? "", Says = (cause != null ? $"{cause.Says}. What one sees of it: " : "") + Check.Describe(model, f) + (more > 0 ? $"; and {more} more beside it" : ""), At = f.Faces.Length > 0 ? f.At : null, Past = 1f + f.Pixels / 6f + (f.Pixels > 0f ? 0f : MathF.Sqrt(f.Area) * 20f),
+            Id = $"{id}." + Regex.Replace(Regex.Replace(f.What.ToLowerInvariant(), "^an? |[0-9]+ ?", ""), "[^a-z]+", "_").Trim('_'), Try = cause?.Step(model.Name) ?? (f.By.Length > 0 ? $"edit {model.Name} do=\"weights {Check.Listed(f.Faces, 400)} like={Check.Listed(f.By, 400)}\"" : ""), Says = (cause != null ? $"{cause.Says}. What one sees of it: " : "") + Check.Describe(model, f) + (more > 0 ? $"; and {more} more beside it" : ""), At = f.Faces.Length > 0 ? f.At : null, Past = 1f + f.Pixels / 6f + (f.Pixels > 0f ? 0f : MathF.Sqrt(f.Area) * 20f),
             Size = f.Share > 0f ? f.Pixels : MathF.Sqrt(f.Area) * 100f, Unit = f.Share > 0f ? " px" : " cm", Picture = $"check {model.Name}{(f.Clip.Length > 0 && f.Clip != TestPoses.Called ? $" clip={f.Clip}" : "")} picture=true",
         };
     }
@@ -144,6 +145,21 @@ public static class MeshReady
                 Try = !c.Drawn ? "" : c.Between.Length > 0 ? $"edit {name} do=\"border {c.Between} to={c.Joint}{(found.Exists(o => Too(c, o)) ? " both=on" : "")}\"" : FormattableString.Invariant($"edit {name} do=\"move vertices:{string.Join(',', c.Points)} by={c.Way.X:0.###},{c.Way.Y:0.###},{c.Way.Z:0.###} soft={c.Wide * 0.5f:0.##}{(found.Exists(o => Too(c, o)) ? " both=on" : "")}\""), Picture = $"look {name} bend={c.Joint}:90 close={c.Joint}",
             };
         if (found.Count == 0) yield return new ReadyRow { Id = "creases", State = ReadyState.Passed };
+    }
+
+    // Whether a border that runs in and out is meant no number tells: one row for all, with the steps for the largest.
+    private static IEnumerable<ReadyRow> Patched(ReadyWork work)
+    {
+        var name = work.Subject.Model.Name;
+        var found = Patch.Find(work.Subject.Model.Body);
+        if (found.Count == 0) return [new ReadyRow { Id = "patches", State = ReadyState.Passed }];
+        var most = found.Take(Leading).ToArray();
+        return [new ReadyRow
+        {
+            Id = "patches", State = ReadyState.Look, Past = 0.5f, Size = found.Sum(p => p.Faces.Length), Unit = " faces", At = found[0].At, Picture = $"look {name} close={Check.Listed(found[0].Faces, 400)}",
+            Says = $"faces that lie among another plane and face its way: {string.Join(", ", most.Select(p => FormattableString.Invariant($"{p.Faces.Length} of {p.Of} among {p.Among} near:{p.At.X:0.##},{p.At.Y:0.##},{p.At.Z:0.##}")))}{(found.Count > most.Length ? $" and {found.Count - most.Length} smaller places" : "")}: is the border meant to run so?",
+            Try = $"edit {name} do=\"{string.Join("; ", most.Select(p => $"plane {Check.Listed(p.Faces, 400)} to={p.Among}"))}\"",
+        }];
     }
 
     // ---- its light ----
@@ -169,7 +185,7 @@ public static class MeshReady
         var rows = LightOf(work);
         var runs = Leaks(rows, work, null).Where(l => l.Kind == LeakKind.Runs).ToArray();
         if (runs.Length == 0) return [new ReadyRow { Id = "smears", State = ReadyState.Passed }];
-        return [new ReadyRow { Id = "smears", State = ReadyState.Look, Past = 1f, Size = runs.Length, Unit = " planes", Says = $"light runs over {runs.Length} plane{(runs.Length > 1 ? "s" : "")} in its clips, most in {Look.Few([.. runs.Take(3).Select(l => FormattableString.Invariant($"{l.Clip} frame {l.Frame:0} near:{l.At.X:0.##},{l.At.Y:0.##},{l.At.Z:0.##},0.1"))])}: does it look like a smear?", Picture = $"look {work.Subject.Model.Name} leaks=true" }];
+        return [new ReadyRow { Id = "smears", State = ReadyState.Look, Past = 1f, Size = runs.Length, Unit = " planes", Says = $"light runs over {runs.Length} plane{(runs.Length > 1 ? "s" : "")} in its clips, most in {Look.Few([.. runs.Take(3).Select(l => FormattableString.Invariant($"{l.Clip} frame {l.Frame:0} near:{l.At.X:0.##},{l.At.Y:0.##},{l.At.Z:0.##},0.1 ({l.Degrees:0} degrees over {l.Pixels:0} px)"))])}: does it look like a smear?", Picture = $"look {work.Subject.Model.Name} leaks=true" }];
     }
 
     private static LeakRows LightOf(ReadyWork work) => new(work.Subject.Model, Cameras.For(work.Subject.Model, Cameras.Of(work.Studio.Game, work.Args)));
@@ -206,7 +222,8 @@ public static class MeshReady
     {
         var (studio, model) = (work.Studio, work.Subject.Model);
         if (ClipReady.Parts.Length == 0 || work.Args.Has("since")) return [];
-        var all = Ready.RecordsOf(studio, model).Select(c => (c.Clip, c.Owner, Stand: Ready.Stand(studio, c.Subject, c.Record, c.Owner))).ToArray();
+        var marks = new ReadyMarks(studio.Game, studio.Drafts);
+        var all = Ready.RecordsOf(studio, model).Select(c => (c.Clip, c.Owner, Stand: Ready.Stand(studio, c.Subject, c.Record, c.Owner, marks))).ToArray();
         var (own, shared) = (all.Where(c => c.Owner == null).ToArray(), all.Where(c => c.Owner != null).ToArray());
         // Of those it shares what is open on this body; whether they are looked at is their owner's to say.
         var kept = shared.Length > 0 && Ready.NameOf(shared[0].Owner!) is var o ? $"{shared.Length} it shares with {o}, where they are looked at (ready {o}:*)" : "";
@@ -265,9 +282,13 @@ public static class MeshReady
     {
         var (name, mesh) = (work.Subject.Name, MeshFile.Parse(Text(work), work.Subject.Model.File));
         var three = mesh.Faces.Count(f => f.Vertices.Length == 3);
-        if (three == 0) yield break;
-        var made = MeshQuads.Make(mesh);
-        if (made.Joined == 0) { yield return new ReadyRow { Id = "quads", State = ReadyState.Passed, Says = $"{three} triangles are meant so" }; yield break; }
+        var made = three > 0 ? MeshQuads.Make(mesh) : null;
+        if (made is not { Joined: > 0 })
+        {
+            if (three > 0) yield return new ReadyRow { Id = "quads", State = ReadyState.Passed, Says = $"{three} triangles are meant so" };
+            foreach (var row in Rows(name, mesh)) yield return row;
+            yield break;
+        }
         // Which are gone, by where they lie: the faces have other numbers now.
         var left = made.Mesh.Faces.Where(f => f.Vertices.Length == 3).GroupBy(f => Corners(made.Mesh, f)).ToDictionary(g => g.Key, g => g.Count());
         var faces = mesh.Faces.ToArray();
@@ -284,6 +305,35 @@ public static class MeshReady
         };
 
         static string Corners(MeshFile mesh, MeshFace f) => string.Join('|', f.Vertices.Select(v => mesh.Vertices[v]).Select(p => FormattableString.Invariant($"{p.X:0.####},{p.Y:0.####},{p.Z:0.####}")).Order(StringComparer.Ordinal));
+    }
+
+    private const int Many = 40;                        // quads of an island worth a word
+    private const float Spare = 0.2f;                   // of its faces that go
+
+    // Never a fault: whoever made it knows whether the rows are there for a purpose. By what `thin` takes out, tried here, so that row and step agree.
+    private static IEnumerable<ReadyRow> Rows(string name, MeshFile mesh)
+    {
+        var faces = mesh.Faces.ToArray();
+        Difference.Islands(mesh, out var of);
+        var spare = new List<(int[] Its, MeshThinResult Made)>();
+        foreach (var its in Enumerable.Range(0, faces.Length).Where(f => of[f] >= 0).GroupBy(f => of[f]).Where(g => g.Count(f => faces[f].Vertices.Length == 4) >= Many).OrderByDescending(g => g.Count()).Take(Leading).Select(g => g.ToArray()))
+        {
+            var chosen = new bool[faces.Length];
+            foreach (var f in its) chosen[f] = true;
+            var selection = new MeshSelection(MeshTopology.Build(mesh));
+            selection.SetModes(MeshSelectModes.Face);
+            selection.Apply(MeshElementKind.Face, its, MeshSelectOp.Set);
+            if (MeshThin.Make(mesh, selection, chosen, new MeshThinOptions { Border = true }) is { Changed: true } made && made.FacesAfter <= made.Faces * (1f - Spare)) spare.Add((its, made));
+        }
+        if (spare.Count == 0) yield break;
+        var most = spare.OrderByDescending(s => s.Made.Faces - s.Made.FacesAfter).ToArray();
+        string Named(int[] its) => faces[its[0]].Plane is { Length: > 0 } plane ? $"{plane}, {Check.Listed(its, 2)}" : $"{faces[its[0]].Gradient}, {Check.Listed(its, 2)}";
+        yield return new ReadyRow
+        {
+            Id = "quads.rows", State = ReadyState.Look, Past = 0.3f, Size = most.Sum(s => s.Made.Faces - s.Made.FacesAfter), Unit = " faces", At = Choice.Middle(mesh, faces[most[0].Its[0]]), Picture = $"look {name} edges=true close={Check.Listed(most[0].Its, 400)}",
+            Says = $"rows that neither the form nor a joint needs, of the largest islands: {string.Join("; ", most.Select(s => $"{Named(s.Its)}: {s.Made.Faces} faces, {s.Made.FacesAfter} would do ({(s.Made.Joints.Count > 0 ? $"bent by {Look.Few([.. s.Made.Joints.Keys], 3)}, whose rows stay" : "no joint bends it")})"))}. Are they there for a purpose?",
+            Try = $"edit {name} do=\"thin {Check.Listed(most[0].Its, 400)} border=on\"",
+        };
     }
 
     // The mesh's own file or its draft, without its parent's.

@@ -366,7 +366,7 @@ public static class ClipReady
         if (ClipFaults.Said(game, motion, "take") is { Length: > 0 } moment)
         {
             var take = Motion.Of(work.Studio, mesh, moment, work.Args.Only("mesh"));
-            foreach (var row in Told(work, take, ClipFaults.Find(game, take).Concat(ClipThrough.Of(mesh, [take])[take].Where(f => !f.Advice)), "take.", moment)) yield return row;
+            foreach (var row in Told(work, take, ClipFaults.Find(game, take).Concat(ClipThrough.Of(mesh, [take], Cameras.For(mesh, Cameras.Of(game, work.Args)))[take].Where(f => !f.Advice)), "take.", moment)) yield return row;
             yield break;
         }
         var left = new List<string>();

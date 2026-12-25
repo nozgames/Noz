@@ -267,10 +267,11 @@ none of this is named in the answer.
   whether he weighs anything, by what the ground would have to do to him (`ClipForces.cs`); `ClipFaults.Bones.cs` how far joints go, of a skeleton that is no person's by `[skeleton]`; `ClipFits.cs` whether it fits what the game does with it (length to touch above);
   `ClipThrough.cs` a limb in another, by MeshConvert's scan, and the other hand through what a hand holds; `ClipVerdict.cs` which clips are its kind, and the answer of `check zebra:run`.
 - `Rig.cs` the call `rig`: where a rig breaks in motion, beside the approved ones. `Strain.cs` what a pose does to each triangle, against rest
-  and against those round it; `LimbRows.cs` the row of edges `ring:` means; `Rings.cs` how thin a limb gets at its joints, for `rig` and `check`; `Holds.cs` how much of its thickness a joint keeps when it bends; `Breaks.cs` which poses are looked at; `Streaks.cs` whether one sees what is drawn out there; `Blame.cs` why, from the weights;
+  and against those round it; `LimbRows.cs` the row of edges `ring:` means; `Rings.cs` how thin a limb gets at its joints, for `rig` and `check`; `Holds.cs` how much of its thickness a joint keeps when it bends; `Under.cs` what lies under a cloth and comes through it in some frames, for `check` and `ready`; `Breaks.cs` which poses are looked at; `Streaks.cs` whether one sees what is drawn out there; `Blame.cs` why, from the weights;
   `Weights.cs` weights as colours, and an edit of them before and after in a pose.
 - `Skeleton.cs` what is known of a skeleton: feet, hips, head, how far its joints go; `TestPoses.cs` the poses it is bent into besides its clips; `Poses.cs` the call `poses`.
 - `Creases.cs` whether the crease drawn at an elbow or a knee lies where the skin folds, for `ready`.
+- `Patches.cs` faces that lie among another plane than the one whose name they have, for `ready`.
 - `Loose.cs` points of two open edges that lie on each other and part in motion, for `ready`.
 - `Ready.cs` the call `ready`: runs what there is to ask of a mesh (`MeshReady.cs`) or a clip (`ClipReady.cs`), a `ReadyPart` each: a name, the files its answer
   depends on, and its rows. A new check is an entry there. `ReadyRecord.cs` what is kept, in the tool's own folder and, once somebody accepted, saw or kept something, beside the mesh, the marks of the files, and who made it as git

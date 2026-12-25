@@ -69,9 +69,10 @@ public static partial class Ready
 
     public enum Standing { Ready, Open, Behind }        // Behind: never asked, or not of what it is now
 
-    public static Standing Stand(Studio studio, string subject, string path, string? owner)
+    public static Standing Stand(Studio studio, string subject, string path, string? owner, ReadyMarks? marks = null)
     {
-        var (marks, parts) = (new ReadyMarks(studio.Game, studio.Drafts), PartsOf(studio.Game, Clip, subject, owner));
+        marks ??= new ReadyMarks(studio.Game, studio.Drafts);
+        var parts = PartsOf(studio.Game, Clip, subject, owner);
         var report = new Report(subject, Last(studio.Game, path, marks, parts));
         report.Take(report.Record);
         if (report.Record.Parts.Count == 0 || Behind(report.Record, marks, parts).Length > 0) return Standing.Behind;

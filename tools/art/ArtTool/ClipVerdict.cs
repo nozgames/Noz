@@ -113,7 +113,7 @@ public static partial class ClipFaults
         if (motions.Length == 0) return (null, "");
         // The scan reads files.
         var other = args.Has(Studio.Parent.Name) || studio.Drafts.Of(model.File).Unsaved != null;
-        try { return (ClipThrough.Of(model, motions), other ? "of this mesh as it is not saved: its file was looked at" : ""); }
+        try { return (ClipThrough.Of(model, motions, Cameras.For(model, Cameras.Of(studio.Game, args))), other ? "of this mesh as it is not saved: its file was looked at" : ""); }
         catch (ArtException e) { return (null, e.Message); }
     }
 

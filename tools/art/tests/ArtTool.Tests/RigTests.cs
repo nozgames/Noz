@@ -177,6 +177,47 @@ public sealed class RigTests : IClassFixture<TestGame>
         Assert.DoesNotContain("LeftForeArm caves in", Rig("soft"));
     }
 
+    // A sleeve round the elbow that follows the fore arm late: at rest and in a calm clip the arm is well inside, in a throw it comes through
+    // for a few frames, its front to the front, where no back of a face is to be seen.
+    [Fact]
+    public void Skin_that_comes_through_a_sleeve_in_a_few_frames_of_a_clip_is_found()
+    {
+        string Sleeved(float late, float wide)
+        {
+            var mesh = MeshFile.Parse(Tubes(clips: "    clip calm \"tube/calm.anim\"\n    clip throw \"tube/throw.anim\"\n"), "sleeve.mesh");
+            var (points, weights, sleeve) = (mesh.Vertices.ToList(), mesh.Weights.ToList(), new MeshFaceGroup { Part = "sleeve" });
+            var first = points.Count;
+            const int Rows = 24;
+            for (var row = 0; row <= Rows; row++)
+                for (var side = 0; side < Sides; side++)
+                {
+                    var p = new Vector3(0.2f + wide * MathF.Sin(side * MathF.Tau / Sides), 1.36f - row * 0.3f / Rows, wide * MathF.Cos(side * MathF.Tau / Sides));
+                    var share = Math.Clamp((1.2f + 0.08f - late - p.Y) / 0.16f, 0f, 1f);
+                    points.Add(p);
+                    weights.Add(share <= 0f ? [new MeshWeight("LeftArm", 1f)] : share >= 1f ? [new MeshWeight("LeftForeArm", 1f)] : [new MeshWeight("LeftArm", 1f - share), new MeshWeight("LeftForeArm", share)]);
+                }
+            for (var row = 0; row < Rows; row++)
+                for (var side = 0; side < Sides; side++)
+                {
+                    int A(int r, int s) => first + r * Sides + s % Sides;
+                    sleeve.Faces.Add(new MeshFace { Vertices = [A(row, side), A(row + 1, side), A(row + 1, side + 1), A(row, side + 1)], Gradient = "red", Tone = 0.5f });
+                }
+            (mesh.Vertices, mesh.Weights) = (points, weights);
+            mesh.Groups.Add(sleeve);
+            return mesh.Write();
+        }
+        _game.Write("assets/tube/throw.anim", MotionTests.Clip("fps=30 end=90", ("LeftForeArm", "r 0 0 0 0; r 38 0 0 0; r 45 -70 0 0; r 52 0 0 0; r 90 0 0 0")));
+        _game.Write("assets/tube/calm.anim", MotionTests.Clip("fps=30 end=30", ("LeftForeArm", "r 0 0 0 0; r 15 -1 0 0; r 30 0 0 0")));
+        _game.Write("assets/late.mesh", Sleeved(0.07f, 0.057f));
+        _game.Write("assets/well.mesh", Sleeved(0f, 0.06f));
+        var text = _game.Call("check", "late", "picture=false").Text;
+        Has("what lies under comes through, ", text);
+        Assert.True(Regex.IsMatch(text, "comes through, .* in throw frame 4[0-9]"), text);
+        Assert.DoesNotContain(Under.What, _game.Call("check", "well", "picture=false").Text);
+        Assert.DoesNotContain(Under.What, _game.Call("check", "late", "clip=calm", "picture=false").Text);
+        Has("like=faces:", _game.Call("ready", "late").Text);
+    }
+
     [Fact]
     public void A_wrung_joint_is_pinched()
     {
