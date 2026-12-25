@@ -642,6 +642,7 @@ planes that are not one even tone; what the game needs of it; its clips; triangl
 The first run of a character with ninety clips takes about half a minute; the next asks only what has changed.
 It goes through every clip by itself, where `check zebra` looks at the eight poses that show most, and tells a place once, with the clips it shows in.
 
+- what a kind of row means and how it is mended: `guide rows`
 - a row is **open**, with the step to try; **to look at**, with the call for its picture; or gone: mended, accepted or seen. There is no score. `list=true` reads it out
   without a run, `since=HEAD` tells only what your own change brought
 - mend it: that is what a row is for. What is there once and stays has a reason: `ready zebra accept=rig.Hips why="the seat of the trousers is one plane, and creases" by=Ada`.
@@ -653,21 +654,8 @@ It goes through every clip by itself, where `check zebra` looks at the eight pos
   A look ends when what it is about has changed, the mesh, for `look.teams` the dresses, for `look.sheet` the drawing's lines; not because the tool asks more by now or by
   another rule. Only where it asks something else is it to be made again, and the row says so: *asked otherwise since*. Whoever made it is no good witness: it is written down when maker and witness are the same as far as git knows it
   (the branch the mesh was changed on); two names in one checkout it can't tell apart. Have it looked at by somebody who didn't make it
-- a place that opens in motion alone tells its cause at rest, where there is one: `rig.loose`, points of two edges that lie on each other and part, with the `weld` for them
-- `creases`: an elbow or a knee drawn into the shade or between two planes, and the skin folds elsewhere: how far off, and the `move` that lays it there. A border of two colours
-  near the joint, a sleeve's, is only to be looked at with the limb bent
-- `tool.<part>`: the tool itself failed there, which says nothing of the mesh. Nobody can accept it and it is asked again at each run; the trace is in `.noz/art/log.txt`, for whoever
-  keeps the tool
 - many rows of one kind: `ready zebra mend=light` (or `quads`, one row by its name, `light.bent:3`, several with commas) does the steps they name as one draft, `edit zebra undo=1` takes all of it
   back. It says what was open before and after and what got worse; a step that doesn't mend its row is put back and the row named. Look at it: `compare zebra`
-- `light`: its steps part a plane along whole rows of quads where there are any, so after `quads all`. None of them begins a border down the middle of the body where both sides
-  are alike, a seam down a face: a place that would need one is `light.middle`, to be looked at. Where there are no such rows it is a drawn line, `cut island:.. line=` and the plane
-  beside it, and whole faces only where no line does it without slivers
-- `patches`: a few faces of one plane that lie among another of the same colour and face its way, so that the border runs in and out: `plane faces:.. to=` for each. To be looked at: a border may be meant so
-- `borders`: stairs, teeth and points off the line, as `check` tells them. To be looked at
-- `creases.fold`: an elbow or a knee whose skin goes over a quarter of the limb's width beside the joint, and the step for it; then `rig zebra since=file`
-- `quads.rows`, once the triangles are quads: how many faces `thin all keep=joints` would take out, and where most. Only advice: rows may be there for what the game does with them
-- `rig` tells more than a row does: `rig zebra all=true`. A place in a test pose the game's clips come near is open like one of theirs; one they never come near is to be looked at
 - a plain `ready` changes nothing in the sources; what it worked out stays in the tool's own folder, and the next run is quick. `zebra.ready` beside the mesh (a clip's:
   `run.zebra.ready`) is written by `accept=`, `seen=` and, at the end of a job, `ready zebra keep=on`: a line a thing, commit it with the mesh. Where it is there, a plain run
   writes it only when a file it goes by has changed or a row is open, seen or accepted that was not, or the reverse: not for a step of the tool alone, by which `kept=true` stays as it was. Two branches' files merge line by line
@@ -696,6 +684,26 @@ A draft is asked as it stands, before `save`.
 isn't, has no file (with the call that writes it: `ready zebra keep=on`), or has changed since. What only this game can ask are rows of its own: `[ready mesh zebra*] bat = look: he holds the bat by its grip | look {mesh} clip=hold`,
 `hands = run: tools/hands.cmd {mesh}` (README). A mesh is judged in poses, by `look`;
 a row that needs the running game is looked at once, at the end.
+
+## Rows: what each kind of row of `ready` means: light, borders, patches, quads, creases, rig, needs, tool
+
+The name before the dot is the part that asked. How rows are closed: `guide ready`.
+
+- `light`: its steps part a plane along whole rows of quads where there are any, so after `quads all`. None of them begins a border down the middle of the body where both sides
+  are alike, a seam down a face: a place that would need one is `light.middle`, to be looked at. Where there are no such rows it is a drawn line, `cut island:.. line=` and the plane
+  beside it, and whole faces only where no line does it without slivers
+- `borders`: stairs, teeth and points off the line, as `check` tells them. To be looked at
+- `patches`: a few faces of one plane that lie among another of the same colour and face its way, so that the border runs in and out: `plane faces:.. to=` for each. To be looked at: a border may be meant so
+- `quads.rows`, once the triangles are quads: how many faces `thin all keep=joints` would take out, and where most. Only advice: rows may be there for what the game does with them
+- `creases`: an elbow or a knee drawn into the shade or between two planes, and the skin folds elsewhere: how far off, and the `move` that lays it there. A border of two colours
+  near the joint, a sleeve's, is only to be looked at with the limb bent
+- `creases.fold`: an elbow or a knee whose skin goes over a quarter of the limb's width beside the joint, and the step for it; then `rig zebra since=file`
+- `rig` tells more than a row does: `rig zebra all=true`. A place in a test pose the game's clips come near is open like one of theirs; one they never come near is to be looked at
+- `needs.mix`: corners that hang on bones the game doesn't let share them, or further from a joint than it allows. A game's own limit stands in art.cfg, and
+  `check` and `ready` ask it of every mesh of that section: `[needs] mix = LeftArm.. | Spine* within 0.17 of LeftArm` lets the trunk follow the arm no further than 17 cm from its joint. Off without it
+- a place that opens in motion alone tells its cause at rest, where there is one: `rig.loose`, points of two edges that lie on each other and part, with the `weld` for them
+- `tool.<part>`: the tool itself failed there, which says nothing of the mesh. Nobody can accept it and it is asked again at each run; the trace is in `.noz/art/log.txt`, for whoever
+  keeps the tool
 
 ## Word: whose word closes a row of `ready`, and what was let stand of the light
 
