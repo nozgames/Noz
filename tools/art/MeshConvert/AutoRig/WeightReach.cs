@@ -42,7 +42,8 @@ public static class WeightReach
     private const int Rounds = 2, Spread = 6, Soften = 8;
 
     // within: metres, beyond which nothing is taken. of: the reference's faces that answer (as in the file it was read from), all without.
-    public static ReachField Find(Rigged reference, RigMesh mesh, CopyBones bones, float cx, bool[] taken, float within = float.MaxValue, Func<int, bool>? of = null)
+    // limb: whether a vertex may take from a surface that hangs most on this bone.
+    public static ReachField Find(Rigged reference, RigMesh mesh, CopyBones bones, float cx, bool[] taken, float within = float.MaxValue, Func<int, bool>? of = null, Func<int, int, bool>? limb = null)
     {
         var fit = WeightCopy.Fit(reference, mesh, bones, sections: false);
         // What swings on the other one and isn't here hangs with the bone it swings on.
@@ -128,7 +129,9 @@ public static class WeightReach
                 if (!taken[v]) return;
                 var (p, facing, own) = (mesh.P[v], mesh.Normal[v], about?[v]);
                 var (q, mirrored) = (p with { X = 2f * cx - p.X }, facing with { X = -facing.X });
-                var (here, there) = (Look(p, facing, false, own), Look(q, mirrored, true, own));
+                var (here, there) = limb == null ? (Look(p, facing, false, own), Look(q, mirrored, true, own))
+                    : (Look(p, facing, false, own, t => main[t] >= 0 && limb(v, main[t])), Look(q, mirrored, true, own, t => main[t] >= 0 && sides[main[t]] is >= 0 and var o && limb(v, o)));
+                if (there.Tri < 0) there = here;
                 if (here.Tri < 0 || MathF.Min(here.Far, there.Far) > within) return;
                 var (a, b) = (new float[count], new float[count]);
                 var both = Read(here.Tri, here.At, false, a) & Read(there.Tri, there.At, true, b);

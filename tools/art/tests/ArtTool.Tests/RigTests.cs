@@ -433,6 +433,51 @@ public sealed class RigTests : IClassFixture<TestGame>
         Has("goes with smooth=", _game.Call("edit", "meant", "do=weights bone:LeftArm to=LeftArm only=LeftHand").Text);
     }
 
+    // An arm's top beside the trunk, where the sleeve it could take from lies farther than the chest.
+    [Fact]
+    public void Weights_are_taken_from_the_same_limb()
+    {
+        _game.Write("assets/limb.mesh", Tubes());
+        string Edit(params string[] steps)
+        {
+            _game.Call("edit", "limb", "undo=all", "picture=false");
+            return _game.Call("edit", ["limb", .. steps.Select(s => "do=" + s), "picture=false"]).Text;
+        }
+        // How many of the arm's top hang on the trunk now.
+        int Astray()
+        {
+            var mesh = _game.Studio.Model("limb", _game.Root).Source;
+            return Enumerable.Range(0, mesh.Vertices.Count).Count(v => mesh.Vertices[v].X > 0.15f && mesh.Vertices[v].Y > 1.32f && mesh.WeightsOf(v)!.Where(w => w.Bone.StartsWith("Spine", StringComparison.Ordinal)).Sum(w => w.Weight) > 0.3f);
+        }
+        const string Top = "weights points x>0.15 y>1.3 ", Cloth = "like=bone:Spine1";
+        var said = Edit(Top + Cloth);
+        Has("weighted as bone:Spine1 is there", said);
+        Assert.DoesNotContain("own limb", said);
+        Assert.Equal(0, Astray());
+        Edit(Top + Cloth + " limb=off");
+        Assert.True(Astray() > 0);
+
+        // Nothing of the limb there: they keep what they have, and it is told how many and where. None at all is an error.
+        said = Edit("weights points x>-0.12 y>1.3 like=bone:Spine1+not:bone:LeftArm");
+        Has("found nothing of bone:Spine1+not:bone:LeftArm on their own limb and keep their weights: ", said);
+        Assert.Equal(0, Astray());
+        Has("nothing of bone:Spine1+not:bone:LeftArm hangs on the limb these hang on: limb=off", Edit(Top + "like=bone:Spine1+not:bone:LeftArm"));
+
+        // All on one bone far from them, as what was just made may: that is no limb to keep to.
+        said = Edit(Top + "to=RightFoot", Top + Cloth);
+        Has("which tells no limb: they took the nearest of any", said);
+        Assert.True(Astray() > 0);
+
+        // Of another mesh only where it is asked for.
+        Edit(Top + "from=tube like=bone:Spine2+not:bone:LeftArm,RightArm");
+        Assert.True(Astray() > 0);
+        Has("nothing", Edit(Top + "from=tube like=bone:Spine2+not:bone:LeftArm,RightArm limb=on"));
+        Assert.Equal(0, Astray());
+        Has("which tells no limb", Edit(Top + "to=RightFoot", Top + "from=tube limb=on"));
+        Assert.Equal(0, Astray());
+        Has("limb= goes with like= or from=", Edit(Top + "to=Head limb=on"));
+    }
+
     // From bone to bone along the height in one step, and no row jumps against the next.
     [Fact]
     public void A_fade_goes_over_many_bones_without_a_jump()

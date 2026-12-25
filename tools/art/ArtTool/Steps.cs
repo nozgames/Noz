@@ -121,8 +121,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             ["off", "edge", "to", "gradient", "tone", "lining", "part", "both"], (s, w) => s.Cloth(w)),
         ["thicken"] = new("<faces> by=0.01 [rim=0.03]: a sheet gets a back and walls, or only so deep from its edge",
             ["by", "rim", "gradient", "tone", "both"], (s, w) => s.Thicken(w)),
-        ["weights"] = new("<what> smooth=n | mirror=on | from=mesh [like=] | like=<faces> | to=Bone | fade=Bone,Bone.. | without=Bone",
-            ["smooth", "only", "not", "mirror", "from", "to", "like", "within", "fade", "over", "without", "share", "both"], (s, w) => s.Weigh(w)),
+        ["weights"] = new("<what> smooth=n | mirror=on | from=mesh [like=] [limb=on] | like=<faces> [limb=off] | to=Bone | fade=Bone,Bone.. | without=Bone",
+            ["smooth", "only", "not", "mirror", "from", "to", "like", "limb", "within", "fade", "over", "without", "share", "both"], (s, w) => s.Weigh(w)),
         ["bone"] = new("name on=Head at=x,y,z to=x,y,z: a bone of its own for what swings",
             ["on", "at", "to", "both"], (s, w) => s.Bone(w)),
         ["set"] = new("island_normals=1 smooth_angle=30 shading=own",
@@ -1100,6 +1100,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         if ((smooth != null ? 1 : 0) + (from != null ? 1 : 0) + (like != null && from == null ? 1 : 0) + (to != null ? 1 : 0) + (fade != null ? 1 : 0) + (mirror ? 1 : 0) + (words["without"] != null ? 1 : 0) != 1) throw new ArtException($"`{words.Text}`: weights needs one of smooth=3 (times), mirror=on, from=<mesh> (with like=<faces of that one> only as those), like=<faces of this mesh>, fade=<bone>,<bone>,.., without=<bone>,<bone> or to=<bone>, to=<bone>:0.7,<bone>:0.3");
         if ((words["only"] ?? words["not"]) != null && smooth == null || words["only"] != null && words["not"] != null) throw new ArtException($"`{words.Text}`: only=<bones> or not=<bones>, one of them, goes with smooth=");
         if (words["over"] != null && fade == null) throw new ArtException($"`{words.Text}`: over= goes with fade=");
+        if (words["limb"] != null && from == null && like == null) throw new ArtException($"`{words.Text}`: limb= goes with like= or from=");
         if (words["within"] != null && from == null) throw new ArtException($"`{words.Text}`: within= goes with from=");
         if (smooth is < 1f or > 50f) throw new ArtException($"`{words.Text}`: smooth is 1 to 50 times");
         var at = new List<List<int>>();
@@ -1202,22 +1203,74 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         return MeshFile.NormaliseWeights(given) ?? throw new ArtException($"`{words.Text}`: to= needs a bone");
     }
 
-    // As the nearest place on other faces of this mesh is weighted: a lining as its cloth.
+    // As the nearest place on other faces of this mesh is weighted: a lining as its cloth. Of the corner's own limb
+    // only: at a cuff or an arm's hidden top the cloth of the chest may lie nearer than the sleeve.
     private string Alike(Words words, string like, bool[] faces, int[] taken, List<List<int>> at, float share, Dictionary<int, MeshWeight[]?> changed)
     {
         var (from, all, far) = (Only(words, like), Mesh.Faces.ToArray(), 0f);
+        if (words.What.Exists(IsPoints))
+        {
+            // Points name no faces: what borders one of them is itself about to change.
+            var own = taken.SelectMany(p => at[p]).ToHashSet();
+            faces = [.. all.Select(f => f.Vertices.Any(own.Contains))];
+        }
         var its = Enumerable.Range(0, all.Length).Where(f => from[f] && !faces[f]).ToArray();
         if (its.Length == 0) throw new ArtException($"`{words.Text}`: like={like} names only the faces that are to be changed");
         var others = its.Select(f => all[f]).ToArray();
+        var limbs = words["limb"] == null || words.On("limb") ? Limbs(taken, at) : null;
+        int[] main = limbs == null ? [] : [.. others.Select(f => Most(f.Vertices))];
+        var none = new List<int>();
         foreach (var p in taken)
         {
             var here = Mesh.Vertices[at[p][0]];
-            var (f, off) = Choice.Nearest(Mesh, others, here);
-            if (f < 0) continue;
+            var bone = limbs?[p] ?? -1;
+            var (f, off) = Choice.Nearest(Mesh, others, here, bone < 0 ? null : o => OneLimb(bone, main[o]));
+            if (f < 0) { none.Add(at[p][0]); continue; }
             far = MathF.Max(far, off);
             changed[p] = MeshFile.LerpWeights(Mesh.WeightsOf(at[p][0]), WeightsAt(others[f], here), share);
         }
-        return FormattableString.Invariant($"weighted as {like} is there, at most {far * 1000f:0.#} mm away");
+        if (changed.Count == 0) throw new ArtException($"`{words.Text}`: {(limbs == null ? $"{like} has no surface" : $"nothing of {like} hangs on the limb these hang on: limb=off takes the nearest of any")}");
+        return FormattableString.Invariant($"weighted as {like} is there, at most {far * 1000f:0.#} mm away")
+            + Limbless(limbs)
+            + (none.Count == 0 ? "" : $"; {none.Count} found nothing of {like} on their own limb and keep their weights: {string.Join("; ", Spots(none, 3).Select(s => s.Said))} (limb=off: the nearest of any)");
+    }
+
+    // The bone each of these places hangs on most; -1: none that says what limb it is of. Where all of them hang on one
+    // bone alone, that may be what somebody just made: it counts for what lies along that limb.
+    private Dictionary<int, int> Limbs(int[] taken, List<List<int>> at)
+    {
+        var its = taken.ToDictionary(p => p, p => Most([at[p][0]]));
+        if (taken.Any(p => Mesh.WeightsOf(at[p][0]) is { Length: > 1 }) || its.Values.Distinct().Count() > 1) return its;
+        var rods = new List<(int Bone, Vector3 From, Vector3 To)>();
+        for (var b = 0; b < Bones.Count; b++)
+        {
+            rods.Add((b, Bones[b].Head, Bones[b].Head + Vector3.Transform(Vector3.UnitY * Bones[b].Length, MeshFile.BoneRestRotation(Bones[b]))));
+            for (var o = 0; o < Bones.Count; o++) if (Bones[o].Parent == Bones[b].Name && OneLimb(b, o)) rods.Add((b, Bones[b].Head, Bones[o].Head));
+        }
+        foreach (var p in taken)
+        {
+            var (bone, here) = (its[p], Mesh.Vertices[at[p][0]]);
+            if (bone < 0) continue;
+            float Far((int Bone, Vector3 From, Vector3 To) rod)
+            {
+                var way = rod.To - rod.From;
+                return Vector3.Distance(here, rod.From + way * Math.Clamp(Vector3.Dot(here - rod.From, way) / MathF.Max(way.LengthSquared(), 1e-12f), 0f, 1f));
+            }
+            if (rods.Where(r => OneLimb(bone, r.Bone)).Min(Far) > 2f * rods.Min(Far)) its[p] = -1;
+        }
+        return its;
+    }
+
+    private static string Limbless(Dictionary<int, int>? limbs) => limbs?.Values.Count(b => b < 0) is > 0 and var none
+        ? $"; {none} hang on no bone or on one far from them, which tells no limb: they took the nearest of any" : "";
+
+    private int Most(IEnumerable<int> vertices) => vertices.SelectMany(v => Mesh.WeightsOf(v) ?? []).GroupBy(w => w.Bone).MaxBy(g => g.Sum(w => w.Weight)) is { } most ? Pairs.Find(most.Key) : -1;
+
+    // The same bone, or the next of its chain. Where an arm or a leg begins at the trunk, the chain ends.
+    private bool OneLimb(int a, int b)
+    {
+        if (a < 0 || b < 0 || a == b) return a == b;
+        return (Bones[a].Parent == Bones[b].Name || Bones[b].Parent == Bones[a].Name) && (Pairs.Side(a) == Pairs.Side(b) || Pairs[a] == BoneSides.Untold || Pairs[b] == BoneSides.Untold);
     }
 
     private MeshWeight[]? WeightsAt(MeshFace face, Vector3 at)
@@ -1281,7 +1334,15 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         var wanted = new bool[mesh.P.Length];
         foreach (var p in taken) wanted[mesh.Weld[at[p][0]]] = true;
         ReachField field;
-        try { field = WeightReach.Find(reference, mesh, its, middle, wanted, within, faces == null ? null : f => faces[f]); }
+        var limbs = words.On("limb") ? Limbs(taken, at) : null;
+        int[]? held = null;
+        if (limbs != null)
+        {
+            held = new int[mesh.P.Length];
+            Array.Fill(held, -1);
+            foreach (var p in taken) held[mesh.Weld[at[p][0]]] = limbs[p];
+        }
+        try { field = WeightReach.Find(reference, mesh, its, middle, wanted, within, faces == null ? null : f => faces[f], held == null ? null : (v, bone) => held[v] < 0 || OneLimb(held[v], bone)); }
         catch (InvalidDataException e) { throw new ArtException($"`{words.Text}`: {e.Message}"); }
 
         var (none, own, far, doubtful) = (new List<int>(), new List<int>(), new List<(int V, float Off)>(), new List<(int V, string Bone, string Other)>());
@@ -1312,7 +1373,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         if (far.Where(f => f.Off > Reached).ToArray() is { Length: > 0 } reached)
             said += $", {reached.Length} had to reach farther, the farthest {string.Join("; ", Farthest(reached).Select(f => FormattableString.Invariant($"{f.Off * 100f:0.#} cm at {Mesh.Vertices[f.V].X:0.###},{Mesh.Vertices[f.V].Y:0.###},{Mesh.Vertices[f.V].Z:0.###}")))}";
         said += $"; now hung most on {Look.Few([.. hang.OrderByDescending(h => h.Value).Select(h => $"{h.Key} {h.Value}")], 12)}";
-        if (none.Count > 0) said += $"; {none.Count} left as they were, nothing of it is {(within < float.MaxValue ? "so near" : "like them")}: {string.Join("; ", Spots(none, 3).Select(s => s.Said))}";
+        if (none.Count > 0) said += $"; {none.Count} left as they were, nothing of it is {(within < float.MaxValue ? "so near" : limbs != null ? "on their own limb" : "like them")}: {string.Join("; ", Spots(none, 3).Select(s => s.Said))}";
+        said += Limbless(limbs);
         if (own.Count > 0) said += $"; {own.Count} left on bones {from} hasn't";
         // Joined to what was not named: that kept its weights.
         float[] Now(int v, Dictionary<int, MeshWeight[]?> now) => [.. list.Select(b => (now.TryGetValue(v, out var w) ? w : Mesh.WeightsOf(v))?.Where(x => x.Bone == b.Name).Sum(x => x.Weight) ?? 0f)];

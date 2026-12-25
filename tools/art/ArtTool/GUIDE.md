@@ -379,6 +379,7 @@ collar else takes a beard for its like and a sleeve the trunk beside it. Piece b
 The answer says how many lie near, which had to reach far, and on which bones the cloth hangs now: a jersey with some on `Head` or `LeftHand` is wrong there. *A GUESS* names
 the places that might as well be another part's, or lie more than 6 cm off: look at these bent, and then `like=` narrower, or `weights points near:... to=<bone>` and `smooth=2`.
 What is not named as a guess can be wrong too, where the two cloths are cut otherwise (a long hem over a thigh): `rig zebra` at the end. `within=0.05` takes nothing from farther than that.
+Where the weights are nearly right already, `limb=on` lets a corner take only from its own limb: a cuff not from the trunk beside it. Not for a cloth that hangs on whatever lay beside it: it would stay there.
 
 ## New: a character from nothing to the game, what the game asks of it
 
@@ -492,8 +493,8 @@ moved most; `undo` takes it back.
 - `tube along=x,y,z:x,y,z|LeftArm,LeftForeArm rows=0.1x0.08,0.09,0 to=name gradient= [sides=6] [tone=] [ends=open|closed|start|end] [on=Bone] [turn=degrees] [part=]`
 - `cloth <faces> off=0.015 to=name [edge=0.008] [gradient=] [tone=] [lining=dark/0.2] [part=]`
 - `thicken <faces> by=0.01` a back so far behind it, `[rim=0.03]` only so deep from the open edge (a mask with a mouth, a sleeve's end), `by=-0.01` grows forward; `[gradient=] [tone=]` the back's
-- `weights <what>` one of `smooth=3` toward their neighbours so many times (`[only=Spine,Spine1]` or `[not=Head]` what these hold alone), `without=LeftArm,Cap_L` those bones taken out and the rest made whole, `mirror=on` as their twins on the other side, `from=mesh [like=<its faces>] [within=0.05]` as an approved one is weighted there, of these faces only, no farther than so many metres, `like=<faces of this mesh>`
-  as a lining is as its cloth (`+` between words), `fade=Spine,Spine1,Spine2 [over=0.05]` metres from each bone onto the next, all of them in one step, `to=Head`, `to=Head:0.7,LeftEar:0.3`; `[share=0..1]` only so far.
+- `weights <what>` one of `smooth=3` toward their neighbours so many times (`[only=Spine,Spine1]` or `[not=Head]` what these hold alone), `without=LeftArm,Cap_L` those bones taken out and the rest made whole, `mirror=on` as their twins on the other side, `from=mesh [like=<its faces>] [within=0.05] [limb=on]` as an approved one is weighted there, of these faces only, no farther than so many metres, `like=<faces of this mesh>`
+  as a lining is as its cloth (`+` between words), each corner only from its own limb, the bone it hangs on most and the next of that chain (what finds none keeps its weights and is told; `limb=off` the nearest of any), `fade=Spine,Spine1,Spine2 [over=0.05]` metres from each bone onto the next, all of them in one step, `to=Head`, `to=Head:0.7,LeftEar:0.3`; `[share=0..1]` only so far.
   A bone's pair is known by its name (`LeftEar`, `hand_l`, `Cap_L`, `HemL`); of one without a pair the answer says which bone took its weight on the other side. `! 75 corners now hang on a bone of the other side`:
   no sound body has such, weight them again
 - `bone name on=Head at=x,y,z to=x,y,z`; the same name again moves it
