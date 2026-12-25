@@ -63,6 +63,7 @@ inspector's value model `Vfx3DFields`, the document), `src/NoZ.Editor.Graphics3D
 | on a body that moves | `VfxSystem3D.SetTransform(handle, ...)` every frame; `simulationSpace local` for what goes along with it |
 | in a wall's plane | `VfxSystem3D.PlayFacing(effect, point, normal)`, and the emitter `rotation 90 0 0` with `renderer { renderAlignment local }`: +Y is the normal, the shape lies across it |
 | with its few pieces evenly round it, not clumped | `shape { arcMode burstSpread; arcJitter 0.3; arcStart 0 .. 360 }` in the one emitter |
+| a round ring, evenly cut | `renderer { silhouette round; sides 24; hollow ... }`; an `octagon` is uneven on purpose |
 | many times a second | `VfxSystem3D.Hold` once, then `Burst` at each place |
 | judged from pictures and numbers | [Moments](#moments) |
 
@@ -111,10 +112,14 @@ emitter "name" {
   donut lie flat in the XZ plane around +Y; `edge` lies along X. Play an effect with its +Y
   along a surface normal (`VfxSystem3D.PlayFacing(effect, point, normal)`).
 - `gravityModifier` pulls along world -Y at 9.81 m/s² whatever the effect's rotation.
-- **Vector shapes** (`renderer { silhouette diamond|octagon|chip|cross }`) are the engine's own: the shader
+- **Vector shapes** (`renderer { silhouette diamond|octagon|chip|cross|round }`) are the engine's own: the shader
   works the outline out, so there is no texture, the edge is one pixel wide at any size and the whole
   shape is the particle's one colour. It works in every billboard mode; `startSize3D` with
   `renderAlignment velocity` and `pivot 0 0.5 0` makes a ray or a flame that stands on its root.
+  An octagon is uneven on purpose: each of its sides lies up to a sixth nearer the middle, cut otherwise for
+  every particle, and so is a ring made of it. `round` is even: `sides` of them (3 to 64, unsaid 16), one flat
+  at the top, the corners on the circle of the particle's size, the same for every particle; `sides 8` is an even
+  octagon, from 32 on it is a circle to the eye.
   `hollow` opens the shape from the middle: a round of fire that goes out as a ring, a shock ring that
   thins. Inside a ribbon or a trail `flat #true` is the same: one colour to a hard edge.
 - `renderer { yields #true }` (the engine's own), for smoke: a particle that stands between the eye and a
@@ -466,7 +471,8 @@ No settings of its own: up to 4 lines `birth "emitter" { ... }` or `death "emitt
 | `renderAlignment` | Render Alignment | `view` or `world` or `local` or `facing` or `velocity` | `view` | billboards: face the view plane, world axes, the emitter's axes, the camera position, or along velocity |
 | `pivot` | Pivot | x y z | `0 0 0` | offset in particle sizes |
 | `texture` | Texture | "texture" | `none` | a texture asset; unsaid: Unity's soft round particle, or the `silhouette` |
-| `silhouette` | Silhouette | `soft` or `diamond` or `octagon` or `chip` or `cross` | `soft` | without a texture: a vector shape in the particle's one colour, its edge a pixel wide at any size; an octagon and a chip (a rough bit) are cut differently for each (NoZ's) |
+| `silhouette` | Silhouette | `soft` or `diamond` or `octagon` or `chip` or `cross` or `round` | `soft` | without a texture: a vector shape in the particle's one colour, its edge a pixel wide at any size; an octagon and a chip (a rough bit) are cut differently for each, a round one is even, with `sides` (NoZ's) |
+| `sides` | Sides | whole 3 .. 64 | `16` | silhouette round: how many, all alike, one flat at the top; 8 an even octagon, 32 and more a circle to the eye (NoZ's) |
 | `hollow` | Hollow | curve | `0` | share of the silhouette gone from its middle, over the life: 0 whole, 0.8 a ring, 1 nothing (NoZ's) |
 | `blend` | Blend | `alpha` or `additive` or `premultiply` | `alpha` |  |
 | `lit` | Lit | #true, #false | `mesh: #true, else #false` | lit by the level's sun, ambient and point lights (NoZ's, not Unity's); with baked light by its probes, and by the sun only outside its shadows |

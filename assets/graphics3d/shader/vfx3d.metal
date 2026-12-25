@@ -16,8 +16,8 @@ struct Globals
     float time;
     packed_float3 globals_pad;
     float4 vfx_settings;    // x: lit, y: blend (0 alpha, 1 additive, 2 premultiply), z/w: camera fade near/far (m)
-    float4 vfx_shape;       // x: 1 textured, 0 the soft round particle; y: 1 trail strip; z: 1 mesh; w: a vector shape: 1 diamond, 2 octagon, 3 chip, 4 cross, 5 flat strip
-    float4 vfx_camera;      // xyz: camera position
+    float4 vfx_shape;       // x: 1 textured, 0 the soft round particle; y: 1 trail strip; z: 1 mesh; w: a vector shape: 1 diamond, 2 octagon, 3 chip, 4 cross, 5 round, 6 flat strip
+    float4 vfx_camera;      // xyz: camera position, w: the sides of a round shape
     float4x4 inv_view_projection;   // clip -> world (soft particles)
     float4 vfx_soft;        // x/y: soft particles near/far (m); 0 0: off
     float4 vfx_forward;     // xyz: camera forward (soft particles: which side of the fragment the scene is), w: 1 orthographic
@@ -113,8 +113,8 @@ static float soft_fade(constant Globals& G, depth2d<float> scene_depth, float4 p
 }
 
 // A vector shape: 0 at its middle, 1 on its edge, in the quad's -1..1. One shape in one
-// colour; `seed` cuts each octagon and each chip a little differently.
-static float shape_gauge(float2 p, float shape, float seed)
+// colour; `seed` cuts each octagon and each chip a little differently, a round one has `sides` even sides.
+static float shape_gauge(float2 p, float shape, float seed, float sides)
 {
     float2 a = abs(p);
     if (shape < 1.5) return a.x + a.y;
@@ -127,7 +127,16 @@ static float shape_gauge(float2 p, float shape, float seed)
         float4 side = max(d / near, -d / far);
         return max(max(side.x, side.y), max(side.z, side.w));
     }
-    if (shape < 4.5 && shape > 3.5) return min(max(a.x, a.y / 0.36), max(a.y, a.x / 0.36));
+    if (shape > 4.5)
+    {
+        // Even sides, one of them flat at the top, its corners on the circle.
+        float r = length(p);
+        if (r < 1e-6) return 0.0;
+        float turn = 6.2831853 / sides;
+        float a_side = atan2(p.x, p.y) / turn + 0.5;
+        return r * cos((a_side - floor(a_side) - 0.5) * turn) / cos(0.5 * turn);
+    }
+    if (shape > 3.5) return min(max(a.x, a.y / 0.36), max(a.y, a.x / 0.36));
     float g = 0.0;
     for (int i = 0; i < 5; i++)
     {
@@ -141,9 +150,9 @@ static float shape_gauge(float2 p, float shape, float seed)
 
 // How much of this pixel the shape covers: its edge is one pixel wide at any size, so nothing in
 // it is soft and nothing shimmers. hollow: the share of the shape, from its middle, that is gone.
-static float shape_coverage(float2 p, float shape, float seed, float hollow)
+static float shape_coverage(float2 p, float shape, float seed, float sides, float hollow)
 {
-    float g = shape > 4.5 ? abs(p.y) : shape_gauge(p, shape, seed);
+    float g = shape > 5.5 ? abs(p.y) : shape_gauge(p, shape, seed, sides);
     float pixel = max(fwidth(g), 1e-5);
     float a = saturate((1.0 - g) / pixel + 0.5);
     if (hollow > 0.0) a *= saturate((g - hollow) / pixel + 0.5);
@@ -166,7 +175,7 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
     constant Environment& E = environment;
     float4 tex;
     if (G.vfx_shape.w > 0.5)
-        tex = float4(1.0, 1.0, 1.0, shape_coverage(input.local, G.vfx_shape.w, input.uv.x, G.vfx_shape.w > 3.5 ? 0.0 : input.uv.y));
+        tex = float4(1.0, 1.0, 1.0, shape_coverage(input.local, G.vfx_shape.w, input.uv.x, G.vfx_camera.w, G.vfx_shape.w > 5.5 ? 0.0 : input.uv.y));
     else if (G.vfx_shape.x > 0.5)
         tex = particle_texture.sample(particle_sampler, input.uv);
     else

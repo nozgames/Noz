@@ -44,8 +44,8 @@ public enum VfxBlend3D : byte { Alpha, Additive, Premultiply }
 
 // What a billboard without a texture is: Unity's soft round spot, or a vector shape in the
 // particle's one colour with a hard edge at any size (ours). An octagon and a chip, a rough
-// five-sided bit, are cut a little differently for each particle.
-public enum VfxSilhouette3D : byte { Soft, Diamond, Octagon, Chip, Cross }
+// five-sided bit, are cut a little differently for each particle; Round is even, with `Sides` sides.
+public enum VfxSilhouette3D : byte { Soft, Diamond, Octagon, Chip, Cross, Round }
 public enum VfxSortMode3D : byte { None, Distance, OldestInFront, YoungestInFront }
 public enum VfxAlignment3D : byte { View, World, Local, Facing, Velocity }
 public enum VfxSheetAnimation3D : byte { WholeSheet, SingleRow }
@@ -250,6 +250,7 @@ public struct VfxEmitter3D
     public Vector3 Pivot;
     public VfxBlend3D Blend;
     public VfxSilhouette3D Silhouette;  // without a texture or a mesh
+    public byte Sides;                  // of a Round one
     public byte Lit;
     public byte OwnColor;               // the play's tint leaves it alone
     public byte Yields;                 // makes room for what the picture is about (VfxWorld3D.KeepClear)
@@ -284,6 +285,7 @@ public sealed class Vfx3D : Asset
     public const int MaxBursts = 8;
     public const int MaxSubEmitters = 4;
     public const int MaxPlanes = 6;
+    public const int MinSides = 3, MaxSides = 64;
     public const int CurveSamples = 64;
     public const int GradientSamples = 64;
     public const int MaxNames = 64;
@@ -467,6 +469,7 @@ public sealed class Vfx3D : Asset
             Finite(e.VelocityScale); Finite(e.LengthScale); Finite(e.SortingFudge); Finite(e.MinParticleSize); Finite(e.MaxParticleSize);
             Finite(e.Pivot); Finite(e.CameraFade); Finite(e.SoftParticles);
             Finite(e.MinKillSpeed); Finite(e.MaxKillSpeed); Finite(e.CollisionRadiusScale);
+            if (e.Sides is < MinSides or > MaxSides) Fail(i, "sides out of range");
             if (e.PlaneCount is < 0 or > MaxPlanes) Fail(i, "too many collision planes");
             for (var k = 0; k < e.PlaneCount; k++) { Finite(e.Planes[k].Point); Finite(e.Planes[k].Normal); }
             if (e.NoiseOctaves is < 1 or > 4 || e.TilesX is < 1 or > 64 || e.TilesY is < 1 or > 64 || e.SheetRow < 0)
@@ -535,7 +538,7 @@ public sealed class Vfx3D : Asset
             TilesX = 1, TilesY = 1, SheetFps = 30f, SheetCycles = 1f,
             TrailRatio = 1f, TrailMinVertexDistance = 0.2f, TrailDieWithParticles = 1, TrailSizeAffectsWidth = 1, TrailInheritParticleColor = 1,
             TrailTexture = -1,
-            LengthScale = 2f, MaxParticleSize = 0.5f, Texture = -1, Mesh = -1,
+            LengthScale = 2f, MaxParticleSize = 0.5f, Sides = 16, Texture = -1, Mesh = -1,
             MaxKillSpeed = 10000f, CollisionRadiusScale = 1f,
         };
         for (var i = 0; i < (int)VfxCurveId3D.Count; i++) e.Curves[i] = VfxCurve3D.Constant(0f);

@@ -78,8 +78,8 @@ public struct VfxParticleInstance3D : IVertex
 internal struct VfxDrawParams3D
 {
     public Vector4 Settings;    // x: lit, y: blend (0 alpha, 1 additive, 2 premultiply), z/w: camera fade near/far
-    public Vector4 Shape;       // x: 1 textured (else the soft round particle), y: 1 trail strip, z: 1 mesh, w: a vector shape (VfxSilhouette3D; 5 a flat strip)
-    public Vector4 Camera;      // xyz: camera position
+    public Vector4 Shape;       // x: 1 textured (else the soft round particle), y: 1 trail strip, z: 1 mesh, w: a vector shape (VfxSilhouette3D; 6 a flat strip)
+    public Vector4 Camera;      // xyz: camera position, w: the sides of a round vector shape
     public Matrix4x4 InverseViewProjection;     // soft particles: clip -> world
     public Vector4 Soft;        // x/y: soft particles near/far (m), 0 0: off
     public Vector4 Forward;     // xyz: the view's forward (soft particles: which side of a fragment the scene is), w: 1 orthographic
@@ -412,8 +412,8 @@ public sealed partial class VfxWorld3D
         {
             Settings = new Vector4(lit ? 1f : 0f, (float)blend, vector && !trail ? 0f : e.CameraFade.X, vector && !trail ? 0f : e.CameraFade.Y),
             Shape = new Vector4(texture != null || meshMode ? 1f : 0f, trail ? 1f : 0f, meshMode ? 1f : 0f,
-                texture != null || meshMode ? 0f : trail ? (e.TrailFlat != 0 ? 5f : 0f) : (float)e.Silhouette),
-            Camera = new Vector4(view.Position, 0f),
+                texture != null || meshMode ? 0f : trail ? (e.TrailFlat != 0 ? 6f : 0f) : (float)e.Silhouette),
+            Camera = new Vector4(view.Position, e.Sides),
             InverseViewProjection = _inverseViewProjection,
             Soft = soft && e.SoftParticles.Y > 0f ? new Vector4(MathF.Max(e.SoftParticles.X, 0f), MathF.Max(e.SoftParticles.Y, e.SoftParticles.X + 1e-3f), 0f, 0f) : Vector4.Zero,
             Forward = new Vector4(view.Forward, view.Orthographic ? 1f : 0f),

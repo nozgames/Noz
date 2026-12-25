@@ -3,7 +3,8 @@
 The palette, the limits and what each effect must tell stand in the game's own guide. Where the two disagree, the game's holds.
 
 **One shape, one colour.** Every particle is a plain silhouette in one flat colour: a diamond (rays, flames, sparks, streaks), an octagon
-(bursts, smoke, dust, rings), a chip (what broke off), a cross where a game gives it a meaning. Rings may be eight-sided or round.
+(bursts, smoke, dust, rings; each cut a little unevenly), a chip (what broke off), a cross where a game gives it a meaning. Rings may be
+eight-sided or round: `silhouette round; sides 16` is evenly cut, 8 an even octagon.
 No mesh, no texture, no soft edge, no light on it, no gradient inside it. When it looks poor, change number, size, stretch, timing and
 movement; don't add a shape. Depth is one shape inside another: two or three close tones of one family, the deep one largest and
 behind, the pale one smallest and in front.

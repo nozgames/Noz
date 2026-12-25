@@ -74,6 +74,22 @@ public sealed class EffectTests : IClassFixture<TestGame>
         Assert.Equal(File.ReadAllBytes(answer.Pictures[0]), File.ReadAllBytes(Call("look", "pop").Pictures[0]));
     }
 
+    // An even shape has the area of as many sides, whatever the seed: the shader has the number.
+    [PictureFact]
+    public void A_round_shape_is_as_round_as_its_sides()
+    {
+        float Covers(string name, string renderer)
+        {
+            _game.Write($"assets/{name}.vfx3d", Pop(1.6f, 0.5f).Replace("silhouette octagon", renderer));
+            var text = Call("look", name, "seen=10").Text;
+            return float.Parse(System.Text.RegularExpressions.Regex.Match(text, @"\(([\d.]+) % of the picture\)").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        }
+        var circle = Covers("pop_circle", "silhouette round; sides 64");
+        Assert.InRange(circle / Covers("pop_eight", "silhouette round; sides 8"), 1.07f, 1.15f);        // 3.14 to 2.83
+        Assert.InRange(circle / Covers("pop_four", "silhouette round; sides 4"), 1.45f, 1.7f);          // 3.14 to 2
+        Assert.InRange(Covers("pop_ring", "silhouette round; sides 64; hollow 0.5") / circle, 0.68f, 0.82f);
+    }
+
     [PictureFact]
     public void Smaller_and_shorter_is_clearly_weaker_and_the_other_way_stronger()
     {

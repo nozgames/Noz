@@ -132,6 +132,7 @@ public class Vfx3DFormatTests
         Assert.Contains("not supported yet", Single("emitter \"a\" { shape { shapeType mesh } }").Message);
         Assert.Contains("not supported yet", Single("emitter \"a\" { shape { arcSpread 0.1 } }").Message);
         Assert.Contains("is one of", Single("emitter \"a\" { shape { arcMode pingPong } }").Message);
+        Assert.Contains("outside 3 .. 64", Single("emitter \"a\" { renderer { silhouette round; sides 2 } }").Message);
     }
 
     [Fact]

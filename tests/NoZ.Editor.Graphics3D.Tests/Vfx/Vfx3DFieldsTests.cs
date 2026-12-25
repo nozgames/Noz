@@ -192,6 +192,8 @@ public class Vfx3DFieldsTests
         var spread = Emitter("shape { arcMode burstSpread }");
         Assert.True(Vfx3DFields.IsShown(spread, Term(Vfx3DVocabulary.Shape, "arcJitter")));
         Assert.True(Vfx3DFields.IsShown(spread, Term(Vfx3DVocabulary.Shape, "arcStart")));
+        Assert.False(Vfx3DFields.IsShown(Emitter("renderer { silhouette octagon }"), Term(Vfx3DVocabulary.Renderer, "sides")));
+        Assert.True(Vfx3DFields.IsShown(Emitter("renderer { silhouette round }"), Term(Vfx3DVocabulary.Renderer, "sides")));
 
         Assert.False(Vfx3DFields.IsShown(Emitter(""), Term("", "startSizeY")));
         Assert.True(Vfx3DFields.IsShown(Emitter("startSize3D #true"), Term("", "startSizeY")));

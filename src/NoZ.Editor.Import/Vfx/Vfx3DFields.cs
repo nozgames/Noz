@@ -271,6 +271,7 @@ public static class Vfx3DFields
                     "mesh" => mode == "mesh",
                     "silhouette" => mode is not ("mesh" or "none"),
                     "hollow" => mode is not ("mesh" or "none") && Word(Vfx3DVocabulary.Renderer, "silhouette", "soft") != "soft",
+                    "sides" => mode is not ("mesh" or "none") && Word(Vfx3DVocabulary.Renderer, "silhouette", "soft") == "round",
                     "renderAlignment" or "pivot" => mode is "billboard" or "mesh",
                     _ => true,
                 };

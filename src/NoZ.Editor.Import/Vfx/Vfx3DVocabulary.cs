@@ -303,8 +303,9 @@ public static class Vfx3DVocabulary
             "billboards: face the view plane, world axes, the emitter's axes, the camera position, or along velocity"));
         t.Add(V3(Renderer, "pivot", "Pivot", "0 0 0", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.Pivot = v.Vector, "offset in particle sizes"));
         t.Add(Tx(Renderer, "texture", "Texture", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames n) => e.Texture = n.Texture(v.Text), "a texture asset; unsaid: Unity's soft round particle, or the `silhouette`"));
-        t.Add(En(Renderer, "silhouette", "Silhouette", "soft", ["soft", "diamond", "octagon", "chip", "cross"], (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.Silhouette = (VfxSilhouette3D)v.Index,
-            "without a texture: a vector shape in the particle's one colour, its edge a pixel wide at any size; an octagon and a chip (a rough bit) are cut differently for each (NoZ's)"));
+        t.Add(En(Renderer, "silhouette", "Silhouette", "soft", ["soft", "diamond", "octagon", "chip", "cross", "round"], (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.Silhouette = (VfxSilhouette3D)v.Index,
+            "without a texture: a vector shape in the particle's one colour, its edge a pixel wide at any size; an octagon and a chip (a rough bit) are cut differently for each, a round one is even, with `sides` (NoZ's)"));
+        t.Add(I(Renderer, "sides", "Sides", "16", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.Sides = (byte)v.A, Vfx3D.MinSides, Vfx3D.MaxSides, "silhouette round: how many, all alike, one flat at the top; 8 an even octagon, 32 and more a circle to the eye (NoZ's)"));
         t.Add(C(Renderer, "hollow", "Hollow", VfxCurveId3D.Hollow, "0", 0f, "share of the silhouette gone from its middle, over the life: 0 whole, 0.8 a ring, 1 nothing (NoZ's)"));
         t.Add(En(Renderer, "blend", "Blend", "alpha", ["alpha", "additive", "premultiply"], (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.Blend = (VfxBlend3D)v.Index));
         t.Add(B(Renderer, "lit", "Lit", "mesh: #true, else #false", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.Lit = (byte)(v.Bool ? 1 : 0),

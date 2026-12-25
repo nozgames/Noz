@@ -693,7 +693,20 @@ public class Vfx3DRuntimeTests
         Assert.Equal(0f, VfxMath3D.Evaluate(effect.Emitters[2].Curves[(int)VfxCurveId3D.Hollow], effect.Curves, 0.5f, 0.5f), 4);
     }
 
-    // The tests' own effects, none of which knows arcMode: as many particles as before there were such, as far
+    [Fact]
+    public void ARoundShapeHasItsSides()
+    {
+        using var effect = Effect("""
+            version 1
+            emitter "ring" { renderer { silhouette round; sides 24; hollow 0.8 } }
+            emitter "plain" { renderer { silhouette round } }
+            """);
+        Assert.Equal((VfxSilhouette3D.Round, (byte)24), (effect.Emitters[0].Silhouette, effect.Emitters[0].Sides));
+        Assert.Equal(16, effect.Emitters[1].Sides);
+        Assert.Equal(0.8f, VfxWorld3D.HollowAt(effect, effect.Emitters[0], 0.5f, 0.5f), 4);
+    }
+
+    // The tests' own effects, none of which knows arcMode or sides: as many particles as before there were such, as far
     // out. The numbers are those of the build before (17b6a92).
     [Theory]
     [InlineData("ember_aura", 12, 7.09f)]
@@ -868,6 +881,7 @@ public class Vfx3DRuntimeTests
     [InlineData("silhouette octagon; hollow 0.8", 4f * 0.36f)]
     [InlineData("silhouette diamond; hollow 0.5", 4f * 0.75f)]
     [InlineData("silhouette octagon; hollow 1", 0f)]
+    [InlineData("silhouette round; sides 32; hollow 0.8", 4f * 0.36f)]
     [InlineData("silhouette cross; hollow 0.8", 4f)]
     [InlineData("hollow 0.8", 4f)]
     public void AreaIsWithoutTheHoleOfARing(string renderer, float area) =>
