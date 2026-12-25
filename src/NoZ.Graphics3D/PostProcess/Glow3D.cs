@@ -75,6 +75,7 @@ public static class Glow3D
     private static RenderTexture? _source;
     private static readonly RenderTexture?[] _down = new RenderTexture?[Steps];
     private static readonly RenderTexture?[] _up = new RenderTexture?[Steps - 1];
+    private static RenderTexture? _soft;    // the last of them widened once more: what goes over the scene
     private static RenderMesh _mesh;
     private static Item[] _items = [];
     private static int _count;
@@ -115,11 +116,13 @@ public static class Glow3D
             _down[i] = RenderTexture.Create(w, h, 1, TextureFormat.BGRA8, "Glow3D down");
             if (i < Steps - 1) _up[i] = RenderTexture.Create(w, h, 1, TextureFormat.BGRA8, "Glow3D up");
         }
+        _soft = RenderTexture.Create(Width / 2, Height / 2, 1, TextureFormat.RGBA16F, "Glow3D soft");
         var source = SourceTarget;
         Shapes3D.PrepareCasterPipelines(source);
         Graphics.PreparePipeline<MeshVertex3D>(shader, BlendMode.None, source);
         Graphics.PreparePipeline<MeshVertex3D>(shader, BlendMode.Additive, source, DepthMode.ReadOnly);
         Graphics.PreparePipeline<MeshVertex3D>(blurShader, BlendMode.None, PipelineTarget.Of(TextureFormat.BGRA8));
+        Graphics.PreparePipeline<MeshVertex3D>(blurShader, BlendMode.None, PipelineTarget.Of(TextureFormat.RGBA16F));
         Graphics.PreparePipeline<MeshVertex3D>(blurShader, BlendMode.Additive, PipelineTarget.Scene);
         ReadOnlySpan<MeshVertex3D> vertices =
         [
@@ -135,7 +138,8 @@ public static class Glow3D
     public static void Shutdown()
     {
         _source?.Dispose();
-        _source = null;
+        _soft?.Dispose();
+        _source = _soft = null;
         for (var i = 0; i < Steps; i++)
         {
             _down[i]?.Dispose();
@@ -266,6 +270,9 @@ public static class Glow3D
             Blur(from, _up[i]!, _down[i], StepShare[i]);
             from = _up[i]!;
         }
+        // The tent of the scene's draw, here at a small size: whole texels to each side of a linear read are the same
+        // either way, but for each pixel of the picture they were nine reads. Floats, so that nothing is rounded.
+        Blur(from, _soft!, from);
         _ready = true;
     }
 
@@ -310,7 +317,7 @@ public static class Glow3D
             Graphics.SetBlendMode(BlendMode.Additive);
             // Soften the self-mask too. The sharp 480px mask otherwise cuts the glow
             // a few scene pixels outside each bright silhouette, leaving a dark seam.
-            Fill(_up[0]!, _down[1], 2f, Environment3D.Current.Glow * Strength, order);
+            Fill(_soft!, _down[1], 2f, Environment3D.Current.Glow * Strength, order);
         }
     }
 }

@@ -18,7 +18,7 @@ cbuffer globals : register(b0)
     float4x4 projection;
     float time;
     float3 globals_pad;
-    float4 blur;        // byte 80: xy: the source's texel, z: 0 halve, 1 widen and add, 2 onto the scene, w: strength (1: how much of add_texture)
+    float4 blur;        // byte 80: xy: the source's texel, z: 0 halve, 1 widen and add, 2 onto the scene (source widened already), w: strength (1: how much of add_texture)
 };
 
 struct VertexInput
@@ -62,17 +62,19 @@ float4 fs_main(VertexOutput input) : SV_Target
         c += (tap(uv, 0, -2) + tap(uv, -2, 0) + tap(uv, 2, 0) + tap(uv, 0, 2)) * 0.0625;
         return float4(c, 1.0);
     }
+    if (blur.z > 1.5)       // every pixel of the picture: two reads, the tent is in source already
+    {
+        // Keep the interior's colour. Fade the mask in over the lit side of the softened edge.
+        float3 own = add_texture().SampleLevel(add_sampler(), uv, 0.0).rgb;
+        float there = max(own.r, max(own.g, own.b));
+        // A large light (a portal filling the view) rolls off instead of flooding the picture.
+        float3 light = tap(uv, 0, 0) * blur.w;
+        light /= 1.0 + 0.9 * max(light.r, max(light.g, light.b));
+        return float4(light * (1.0 - 0.8 * there), 1.0);
+    }
     float3 sum = tap(uv, 0, 0) * 4.0;
     sum += (tap(uv, 0, -1) + tap(uv, -1, 0) + tap(uv, 1, 0) + tap(uv, 0, 1)) * 2.0;
     sum += tap(uv, -1, -1) + tap(uv, 1, -1) + tap(uv, -1, 1) + tap(uv, 1, 1);
     sum /= 16.0;
-    if (blur.z < 1.5)
-        return float4(sum + add_texture().SampleLevel(add_sampler(), uv, 0.0).rgb * blur.w, 1.0);
-    // Keep the interior's colour. Fade the mask in over the lit side of the softened edge.
-    float3 own = add_texture().SampleLevel(add_sampler(), uv, 0.0).rgb;
-    float there = max(own.r, max(own.g, own.b));
-    // A large light (a portal filling the view) rolls off instead of flooding the picture.
-    float3 light = sum * blur.w;
-    light /= 1.0 + 0.9 * max(light.r, max(light.g, light.b));
-    return float4(light * (1.0 - 0.8 * there), 1.0);
+    return float4(sum + add_texture().SampleLevel(add_sampler(), uv, 0.0).rgb * blur.w, 1.0);
 }

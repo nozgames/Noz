@@ -653,7 +653,8 @@ banners for lamps; this one draws the lights themselves into a small picture of 
 4x MSAA, its own depth): every `Shapes3D` surface by its vertex emission, everything else black, so it
 hides what is behind it, then the unlit particles that add or are painted brighter than 1
 (`VfxSystem3D.DrawGlow`: an alpha-blended flame glows with a `startColor` above 1, smoke never does).
-Four halvings and back, then one additive draw after the 3D scene and before the UI.
+Four halvings and back, then one additive draw after the 3D scene and before the UI. That draw covers the whole
+picture, so it reads twice a pixel: what can be blurred at the small size is.
 
 `Glow3D.Init(glow3d, glow_blur3d)`; each frame `Begin()` before the world's draws, `Render(view)` after
 them and `VfxSystem3D.Draw`, `Composite(order)` last in the scene pass. It holds still as the camera
