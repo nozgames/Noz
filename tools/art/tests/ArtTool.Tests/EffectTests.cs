@@ -105,6 +105,18 @@ public sealed class EffectTests : IClassFixture<TestGame>
         Assert.Contains("travel=", still.Text);
         var moving = Call("look", "trail", "seen=10", "travel=8,0.4", "up=1,0,0", "at=-2,1,1").Text;
         Assert.InRange(Gone(moving), 580, 740);
+
+        // Its owner goes along, over a ground in stripes: what is measured is the effect, not the ground that goes by.
+        var stripes = new System.Text.StringBuilder("version 1\npalette paint\nvertices {\n");
+        for (var i = 0; i <= 40; i++) stripes.Append(FormattableString.Invariant($"    v -20 0 {i - 20}\n    v 20 0 {i - 20}\n"));
+        stripes.Append("}\nfaces part=ground {\n");
+        for (var i = 0; i < 40; i++) stripes.Append($"    f {2 * i} {2 * i + 2} {2 * i + 3} {2 * i + 1} gradient={(i % 2 == 0 ? "green" : "red")}\n");
+        _game.Write("assets/stripes.mesh", stripes.Append("}\n").ToString());
+        var along = Call("look", "trail", "seen=10/20/-80", "owner=box", "at=0,0.5,-1", "travel=0,0,8,0.4,owner", "ground=stripes").Text;
+        Assert.InRange(Gone(along), 580, 740);
+        var plain = Call("look", "trail", "seen=10/20/-80", "owner=box", "at=0,0.5,-1", "travel=0,0,8,0.4,owner").Text;
+        static float Largest(string text) => float.Parse(System.Text.RegularExpressions.Regex.Match(text, @"largest ([\d.]+) x its owner").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(Largest(along) / Largest(plain) is > 0.8f and < 1.25f, along + "\n" + plain);
     }
 
     [PictureFact]
@@ -181,6 +193,14 @@ public sealed class EffectTests : IClassFixture<TestGame>
         Assert.Equal(new System.Numerics.Vector3(2f, 1f, 0f), side.Place(1f).Translation);
         Assert.Equal(-1f, side.Place(0f).M23, 5);
         Assert.Throws<ArtException>(() => Of(("travel", "1,2,3,4,5")));
+
+        // Alone, or its owner and the camera with it, so far and no further.
+        Assert.Equal(side.ViewOf(side.From[0]).Eye, side.ViewOf(side.From[0], 1f).Eye);
+        var both = Of(("owner", "box"), ("seen", "own, 12"), ("travel", "0,0,4,0.5,owner"));
+        Assert.Equal(new System.Numerics.Vector3(0f, 0f, 2f), both.Place(1f).Translation - both.Place(0f).Translation);
+        foreach (var from in both.From) Assert.Equal(2f, both.ViewOf(from, 1f).Eye.Z - both.ViewOf(from).Eye.Z, 4);
+        Assert.Equal(both.Owner[0].Vertices[0].Position.Z + 1f, both.OwnerAt(0.25f)[0].Vertices[0].Position.Z, 4);
+        Assert.Throws<ArtException>(() => Of(("travel", "owner")));
 
         // One made with its front at -Z, on an owner whose front is +Z.
         var made = System.Numerics.Vector3.TransformNormal(-System.Numerics.Vector3.UnitZ, Of(("turn", "180")).Place(0f));

@@ -48,7 +48,8 @@ group = own shot            its group in the guide: seen from where that says, h
 at = 0,1.2,0.4              where on its owner, front +Z
 up = 0,0,1                  where the effect's +Y goes
 turn = 180                  degrees round that way: one made with its front at -Z
-travel = 30,0.4             along that way: metres a second, seconds. Another way, x,y,z and seconds: 0,0,30,0.4 is ahead
+travel = 30,0.4             along that way: metres a second, seconds. Another way, x,y,z and seconds: 0,0,30,0.4 is ahead.
+                            0,0,30,0.4,owner: its owner goes too and the camera with him, what is left in the world stays behind
 tint = #FFDE70              the colour the game plays it with
 
 [vfx moment:goal]           a moment of the game: its group, all else is the game's

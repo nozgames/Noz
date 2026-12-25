@@ -21,6 +21,7 @@
 //      turn = 180                      degrees round that way: one made with its front at -Z
 //      travel = 8,0.4                  metres a second along that way, and for how long
 //      travel = 0,0,8,0.4              ... or whichever way: metres a second to its owner's left, up and ahead
+//      travel = 0,0,8,0.4,owner        its owner goes that way and the camera with him: a boost, a trail, dust
 //      tint = #FFDE70                  what the game colours it with
 //
 
@@ -51,13 +52,14 @@ public sealed class Setting
         new("at", ParamKind.Text, "an effect: where on its owner it plays, x,y,z in metres, front +Z"),
         new("up", ParamKind.Text, "an effect: where its +Y goes, x,y,z: 0,0,1 for a shot forward"),
         new("turn", ParamKind.Text, "an effect: degrees it is turned round that way, 180 for one made with its front at -Z"),
-        new("travel", ParamKind.Text, "an effect: it moves along that way, metres a second and for how many seconds, as 8,0.5; another way as x,y,z,seconds: 0,0,8,0.5 is ahead"),
+        new("travel", ParamKind.Text, "an effect: it moves along that way, metres a second and for how many seconds, as 8,0.5; another way as x,y,z,seconds: 0,0,8,0.5 is ahead. With `owner` after it, 0,0,8,0.5,owner, its owner goes too and the camera with him (a boost, dust): what it leaves in the world stays behind"),
         new("tint", ParamKind.Text, "an effect: the colour the game plays it with, as #FFDE70"),
     ];
 
     public readonly Seen[] From;
     public readonly float Fov, Eye, Turn, For;
     public readonly Vector3 At, Up, Travel;             // Travel: metres a second, for so long (For)
+    public readonly bool Carried;                       // its owner and the camera go along
     public readonly Vector4 Tint = Vector4.One;
     public readonly Surface[] Owner;
     public readonly string OwnerName;
@@ -109,9 +111,11 @@ public sealed class Setting
         if (Said("travel", "") is { Length: > 0 } travel)
         {
             var parts = travel.Split(',', StringSplitOptions.TrimEntries);
+            if (Carried = parts[^1].Equals("owner", StringComparison.OrdinalIgnoreCase)) parts = parts[..^1];
+            if (parts.Length == 0) throw new ArtException("travel: `owner` comes after the way: 0,0,8,0.5,owner");
             var n = new float[parts.Length];
             for (var i = 0; i < n.Length; i++)
-                if (n.Length > 4 || !Text.Number(parts[i], out n[i])) throw new ArtException($"travel: `{travel}` is not metres a second and seconds as 8,0.5, or x,y,z and seconds as 0,0,8,0.5");
+                if (n.Length > 4 || !Text.Number(parts[i], out n[i])) throw new ArtException($"travel: `{travel}` is not metres a second and seconds as 8,0.5, or x,y,z and seconds as 0,0,8,0.5; `owner` after it when he goes too");
             Travel = n.Length > 2 ? new Vector3(n[0], n[1], n[2]) : Up * n[0];
             For = n.Length is 2 or 4 ? n[^1] : 0.5f;
         }
@@ -175,11 +179,18 @@ public sealed class Setting
 
     public float FovOf(Seen seen) => seen.Fov > 0f ? seen.Fov : Fov;
 
-    public GameView ViewOf(Seen seen)
+    // How far it has gone after so many seconds, and how far its owner and the camera have.
+    private Vector3 Way(float time) => Travel * MathF.Min(time, For);
+    public Vector3 Along(float time) => Carried ? Way(time) : default;
+
+    public Surface[] OwnerAt(float time) => Along(time) is var way && way == default ? Owner : [.. Owner.Select(s => s with { Vertices = Model.Moved(s.Vertices, Matrix4x4.CreateTranslation(way)) })];
+
+    public GameView ViewOf(Seen seen, float time = 0f)
     {
-        if (seen.Own) return new GameView(new Vector3(0f, Eye, 0f), Vector3.UnitZ, FovOf(seen), Width, Height);
+        var along = Along(time);
+        if (seen.Own) return new GameView(along + new Vector3(0f, Eye, 0f), Vector3.UnitZ, FovOf(seen), Width, Height);
         var toEye = new Viewpoint(default, seen.Yaw, seen.Pitch, 1f).ToEye;
-        return new GameView(Middle + toEye * seen.Distance, -toEye, FovOf(seen), Width, Height);
+        return new GameView(along + Middle + toEye * seen.Distance, -toEye, FovOf(seen), Width, Height);
     }
 
     // Where it is after so many seconds: +Y along `up`, +Z up where that lies flat, then turned round +Y.
@@ -189,7 +200,7 @@ public sealed class Setting
         z = Vector3.Normalize(z - Up * Vector3.Dot(z, Up));
         z = Vector3.Transform(z, Quaternion.CreateFromAxisAngle(Up, Turn * (MathF.PI / 180f)));
         var x = Vector3.Cross(Up, z);
-        var at = At + Travel * MathF.Min(time, For);
+        var at = At + Way(time);
         return new Matrix4x4(x.X, x.Y, x.Z, 0f, Up.X, Up.Y, Up.Z, 0f, z.X, z.Y, z.Z, 0f, at.X, at.Y, at.Z, 1f);
     }
 }
@@ -254,8 +265,9 @@ public sealed class Effect : Shown, ISource
 
     public Moment At(float time, string label)
     {
-        List<Surface> surfaces = [.. Setting.Owner, .. Setting.Ground];
-        return new Moment(label, surfaces, [.. Stage.PointsOf(Setting.Owner), Setting.At]) { Effect = () => _player.At(this, StepOf(time)) };
+        var owner = Setting.OwnerAt(time);
+        List<Surface> surfaces = [.. owner, .. Setting.Ground];
+        return new Moment(label, surfaces, [.. Stage.PointsOf(owner), Setting.At + Setting.Along(time)]) { Effect = () => _player.At(this, StepOf(time)) };
     }
 
     // Born by the way it goes, and it goes nowhere.
@@ -268,7 +280,7 @@ public sealed class Effect : Shown, ISource
 
     public override Shot Take(Seen seen, float time, RectInt part, float scale, int wide, int high)
     {
-        var view = Setting.ViewOf(seen).Of(part, scale);
+        var view = Setting.ViewOf(seen, time).Of(part, scale);
         var moment = At(time, "");
         // Whole pixels of its own: the part's sides are rounded.
         return new Shot { Surfaces = seen.Own ? Setting.Ground : moment.Surfaces, Game = view with { Crop = new RectInt(view.Crop.X, view.Crop.Y, wide, high) }, Width = wide, Height = high, Effect = moment.Effect };

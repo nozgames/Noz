@@ -70,41 +70,50 @@ public static class Strength
         return [.. shown.SelectMany(s => s is Filmed filmed ? filmed.Films.Take(places) : measured.Where(f => f.Shown == s))];
     }
 
+    // The picture without the effect, and its owner painted in it.
+    private sealed record Bare(Shot Picture, Shot? Owner);
+
     private static List<Film> Measure(Studio studio, IReadOnlyList<Effect> effects, string? level, int places = 9)
     {
-        var films = new List<(Effect Effect, Seen Seen, List<(float At, Shot Shot)> Shots, Shot Bare, Shot? Painted)>();
+        var films = new List<(Effect Effect, Seen Seen, List<(float At, Shot Shot, Bare Without)> Shots)>();
         foreach (var effect in effects)
             foreach (var seen in effect.Setting.From.Take(places))
             {
-                var game = effect.Setting.ViewOf(seen);
-                Surface[] surfaces = [.. seen.Own ? [] : effect.Setting.Owner, .. effect.Setting.Ground];
-                Shot Of(Func<VfxWorld3D>? playing, int painted = 0) => new() { Surfaces = surfaces, Game = game, Width = game.Width, Height = game.Height, Raw = true, Effect = playing, Painted = painted };
-                var shots = new List<(float, Shot)>();
+                Shot Of(float at, Func<VfxWorld3D>? playing, int painted = 0)
+                {
+                    var game = effect.Setting.ViewOf(seen, at);
+                    return new Shot { Surfaces = [.. seen.Own ? [] : effect.Setting.OwnerAt(at), .. effect.Setting.Ground], Game = game, Width = game.Width, Height = game.Height, Raw = true, Effect = playing, Painted = painted };
+                }
+                Bare BareAt(float at) => new(Of(at, null), seen.Own || effect.Setting.Owner.Length == 0 ? null : Of(at, null, effect.Setting.Owner.Length));
+                var (bare, along) = (BareAt(0f), default(System.Numerics.Vector3));
+                var shots = new List<(float, Shot, Bare)>();
                 for (var step = 1; step <= effect.Steps; step += step * Shown.Step < Close ? 1 : Sparse)
                 {
                     var time = step * Shown.Step;
-                    shots.Add((time, Of(effect.At(time, "").Effect)));
+                    // Without it, from the same place: a camera that goes along has other ground before it each time.
+                    if (effect.Setting.Along(time) is var now && now != along) (bare, along) = (BareAt(time), now);
+                    shots.Add((time, Of(time, effect.At(time, "").Effect), bare));
                 }
-                films.Add((effect, seen, shots, Of(null), seen.Own || effect.Setting.Owner.Length == 0 ? null : Of(null, effect.Setting.Owner.Length)));
+                films.Add((effect, seen, shots));
             }
         var photographer = new Photographer(studio.Host, studio.Game);
-        photographer.Take([.. films.Select(f => f.Bare), .. films.Where(f => f.Painted != null).Select(f => f.Painted!)], level);
         var result = new List<Film>();
-        foreach (var (effect, seen, shots, bare, painted) in films)
+        foreach (var (effect, seen, shots) in films)
         {
             static CapturedFrame Frame(Shot shot) => new(shot.Width, shot.Height, shot.Pixels);
             var numbers = new MomentNumbers[shots.Count];
-            var (without, owner) = (Frame(bare), painted != null ? Frame(painted) : null);
             for (var from = 0; from < shots.Count; from += 24)
             {
                 var some = shots.GetRange(from, Math.Min(24, shots.Count - from));
-                photographer.Take([.. some.Select(s => s.Shot)], level);
+                Bare[] bares = [.. some.Select(s => s.Without).Distinct()];
+                photographer.Take([.. some.Select(s => s.Shot), .. bares.Where(b => b.Picture.Pixels.Length == 0).SelectMany(b => new[] { b.Picture, b.Owner }).OfType<Shot>()], level);
                 var first = from;
                 Parallel.For(0, some.Count, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i =>
                 {
-                    numbers[first + i] = MomentPictures.Measure(Frame(some[i].Shot), without, owner);
+                    numbers[first + i] = MomentPictures.Measure(Frame(some[i].Shot), Frame(some[i].Without.Picture), some[i].Without.Owner is { } owner ? Frame(owner) : null);
                     some[i].Shot.Pixels = [];
                 });
+                foreach (var shot in bares[..^1].SelectMany(b => new[] { b.Picture, b.Owner }).OfType<Shot>()) shot.Pixels = [];     // the last one may be the next ones' too
             }
             List<(float At, MomentNumbers Numbers)> taken = [.. shots.Select((s, i) => (s.At, numbers[i]))];
             result.Add(new Film(effect, seen, taken, MomentPictures.Over(taken, Shown.Step)));
