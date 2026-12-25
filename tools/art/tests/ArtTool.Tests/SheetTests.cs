@@ -188,7 +188,66 @@ public sealed class SheetTests(TestGame game) : IClassFixture<TestGame>
         Assert.True(held.Unlike.All.All(u => u.Size < 0.004f), held.Text);
         held = Held("heldear", With(Ear, b => b with { Min = b.Min - new Vector3(0, 0.02f, 0), Max = b.Max - new Vector3(0, 0.02f, 0) }));
         Assert.Contains("sits 2.0 cm too low", held.Unlike.All[0].What);
+
+        // A first draft: a head alone, no bones, too narrow, no ears. It is the draft's doing, not the sheet's.
+        var draft = Mesh([.. Doll().Where(b => b.Bone == "Head" && b.Max.X - b.Min.X > 0.2f).Select(b => b with { Min = b.Min + new Vector3(0.015f, 0, 0), Max = b.Max - new Vector3(0.015f, 0, 0) })]);
+        game.Write("assets/draft.mesh", Unboned(draft));
+        held = SheetLook.Judge(game.Studio, game.Studio.Model("draft", game.Root), new Args(Args.FromWords(global::NoZ.Art.Look.Call, ["draft", "sheet=bust.png"]), game.Root), "draft");
+        Assert.DoesNotContain("the sheet's doing", held.Text);
+        Assert.DoesNotContain("for the sheet (", held.Text);
+        Assert.Contains(held.Unlike.All, u => u.What == "1.5 cm too thin");
+        Assert.All(held.Unlike.All, u => Assert.False(u.Place.StartsWith(','), u.Place));
     }
+
+    // The block's corners a, b, c, d of its front face by name, as Mesh writes them.
+    private static string Named(List<Block> blocks, params (int Block, string Name)[] names)
+    {
+        var lines = Mesh(blocks).Replace("version 1", "version 3").Split('\n');
+        var first = Array.IndexOf(lines, "vertices {") + 1;
+        foreach (var (block, name) in names)
+            for (var k = 0; k < 4; k++) lines[first + block * 8 + k] = lines[first + block * 8 + k].Replace(" {", $" name={name}_{"abcd"[k]}{(blocks[block].Min.X > 0f ? ".L" : blocks[block].Max.X < 0f ? ".R" : "")} {{");
+        return string.Join('\n', lines);
+    }
+
+    [Fact]
+    public void Each_named_corner_is_told_where_it_has_to_go()
+    {
+        SheetLook.Judged Held(string name, string mesh, params string[] more)
+        {
+            game.Write("art.cfg", Placed);
+            game.Write($"assets/{name}.mesh", mesh);
+            Paint(Path.Combine(game.Root, "corners.png"), Doll());
+            return SheetLook.Judge(game.Studio, game.Studio.Model(name, game.Root), new Args(Args.FromWords(Look.Call, [name, "sheet=corners.png", .. more]), game.Root), name);
+        }
+        (int, string)[] names = [(1, "face"), (Ear, "ear"), (Ear + 4, "ear")];
+        var judged = Held("named", Named(Doll(), names));
+        Assert.True(judged.Text.Contains("named corners: 8 of 8 places lie within 2 mm"), judged.Text);
+
+        // Both ears 1 cm further out than the sheet's; the face's front 1 cm too far back.
+        var off = Doll();
+        foreach (var ear in new[] { Ear, Ear + 4 }) off[ear] = off[ear] with { Min = off[ear].Min + new Vector3(MathF.Sign(off[ear].Min.X) * 0.01f, 0, 0), Max = off[ear].Max + new Vector3(MathF.Sign(off[ear].Min.X) * 0.01f, 0, 0) };
+        judged = Held("named", Named(off, names));
+        var step = judged.Text.Split('\n').FirstOrDefault(l => l.Contains("edit named do=\"corners both=on ")) ?? "";
+        Assert.True(step.Contains("ear_b="), judged.Text);
+        var to = step[(step.IndexOf("ear_b=", StringComparison.Ordinal) + 6)..].Split(' ', '"')[0].Split(',').Select(n => float.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        Assert.InRange(to[0], 0.168f, 0.172f);
+        Assert.InRange(to[1], 1.638f, 1.642f);
+        // The step is taken as it stands, and then nothing is left.
+        var words = step[(step.IndexOf("do=\"", StringComparison.Ordinal) + 4)..].TrimEnd('"');
+        Assert.False(game.Call("edit", "named", "picture=0", "do=" + words).Failed);
+        judged = Held("named2", game.Studio.Model("named", game.Root).Source.Write());
+        Assert.True(judged.Text.Contains("8 of 8 places lie within"), judged.Text);
+
+        // A head that is a mesh of its own, held by the body: the step is the head's, in its own metres.
+        var up = new Vector3(0, 1.5f, 0);
+        game.Write("assets/ownhead.mesh", Unboned(Named([.. off.Where(b => b.Bone == "Head").Select(b => b with { Min = b.Min - up, Max = b.Max - up })], (2, "ear"), (4, "ear"))));
+        var body = Mesh([.. Doll().Where(b => b.Bone != "Head")]);
+        judged = Held("holder", body.Replace("vertices {\n", "props {\n    prop face \"ownhead.mesh\" bone=Head\n}\nvertices {\n"));
+        step = judged.Text.Split('\n').FirstOrDefault(l => l.Contains("edit ownhead do=\"corners both=on ")) ?? "";
+        Assert.True(step.Contains("ear_b=0.17,0.14,0.02"), judged.Text);
+    }
+
+    private static string Unboned(string mesh) => System.Text.RegularExpressions.Regex.Replace(mesh[..mesh.IndexOf("bones {")] + mesh[mesh.IndexOf("vertices {")..], @" \{ w .* \}", "");
 
     // Before there is a mesh: the sheet by itself, its corners in the mesh's own metres.
     [Fact]

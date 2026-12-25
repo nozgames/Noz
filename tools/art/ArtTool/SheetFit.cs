@@ -123,6 +123,7 @@ public sealed class SheetFit
     private void Placed(SheetPicture sheet, ConceptLayout layout, Standing standing, IReadOnlyList<Flat.Palette> palettes)
     {
         var made = new List<(SheetView View, (float Px, float Middle, float Floor)? Best)>();
+        var bust = false;                               // a sheet of a head
         foreach (var at in layout.Views)
         {
             var its = sheet.Figures.Where(f => f.X < at.X1 && f.X + f.Width > at.X0).ToArray();
@@ -130,7 +131,9 @@ public sealed class SheetFit
             var figure = its.MinBy(f => MathF.Abs(f.X + f.Width * 0.5f - at.Middle));
             var view = ViewOf(sheet, at.Name, figure, standing, palettes, at.Px, sheet.Outlines(figure));
             (view.Px, view.Middle, view.Floor) = (at.Px, at.Middle, at.Floor);
-            if (view.ToMetres(new Vector2(0, figure.Y + figure.Height)).Y is var cut && cut > standing.Box.Min.Y + standing.Box.Size.Y * 0.08f)
+            var cut = view.ToMetres(new Vector2(0, figure.Y + figure.Height)).Y;
+            bust |= cut > figure.Height / at.Px * 0.5f;
+            if (cut > standing.Box.Min.Y + standing.Box.Size.Y * 0.08f)
             {
                 Cut = MathF.Max(Cut, cut);
                 view.Ours = Above(view.Ours, cut + 0.01f);
@@ -151,26 +154,26 @@ public sealed class SheetFit
         var sizes = made.Where(m => m.Best != null).Select(m => (m.View, Size: m.Best!.Value.Px / m.View.Px)).ToArray();
         if (sizes.Length == 0) { Words.Add("the outlines are too unlike to see whether a view is drawn larger or beside its place"); Measure(); return; }
         // A head alone has too little outline to tell its size from its form: as large as it is written, unlike it is the mesh's.
-        if (Cut > float.MinValue) sizes = [];
+        if (bust) sizes = [];
         var common = Common(sizes);
         if (MathF.Abs(common - 1f) >= SizeOff)
             Words.Add(FormattableString.Invariant($"all of the mesh is about {MathF.Abs(common - 1f) * 100:0.0} % too {(common > 1f ? "small" : "large")} for the sheet ({MathF.Abs(common - 1f) * standing.Box.Size.Y * 100:0.0} cm of its height): that is among the differences below. Is it the sheet that is larger: pixels = {Views[0].Px * common:0.#}"));
         foreach (var (view, best) in made)
         {
             if (best is not { } its) continue;
-            var (own, was) = (Cut > float.MinValue ? 1f : its.Px / view.Px / common, (view.Px, view.Middle, view.Floor));
+            var (own, was) = (bust ? 1f : its.Px / view.Px / common, (view.Px, view.Middle, view.Floor));
             var larger = MathF.Abs(own - 1f) >= SizeOff;
             var px = larger ? view.Px * own : view.Px;
             // Held at its size, where does it lie best?
-            var fit = Settle(view, view.Ours, px, Cut > float.MinValue ? view.Middle : its.Middle, Cut > float.MinValue ? view.Floor : its.Floor, held: true);
+            var fit = Settle(view, view.Ours, px, bust ? view.Middle : its.Middle, bust ? view.Floor : its.Floor, held: true);
             var (aside, up) = ((fit.Middle - view.Middle) / px, (view.Floor - fit.Floor) / px);
             var beside = MathF.Abs(aside) >= ShiftOff;
             var higher = MathF.Abs(up) >= ShiftOff;
             if (!larger && !beside && !higher) continue;
             var before = OffOf(view, view.Ours);
             (view.Px, view.Middle, view.Floor) = (px, beside || larger ? fit.Middle : view.Middle, higher || larger ? fit.Floor : view.Floor);
-            // Nothing is taken out that does not make it fit clearly better.
-            if (OffOf(view, view.Ours) > before - MathF.Max(0.0007f, before * 0.2f)) { (view.Px, view.Middle, view.Floor) = was; continue; }
+            // Nothing is taken out that does not make it fit clearly better; of a first draft nobody can say whose doing it is.
+            if (OffOf(view, view.Ours) is var after && (after > before - MathF.Max(0.0007f, before * 0.2f) || after > (bust ? 0.003f : Poor))) { (view.Px, view.Middle, view.Floor) = was; continue; }
             Words.Add(Aside(view, larger ? own : 1f, beside ? aside : 0f, higher ? up : 0f, FormattableString.Invariant($"[{layout.Section}] {view.Name} = {view.Middle:0.#}, {view.Px:0.#}, {view.Floor:0.#}")));
         }
         Measure();

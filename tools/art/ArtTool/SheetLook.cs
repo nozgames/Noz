@@ -21,10 +21,10 @@ public static class SheetLook
     ];
 
     private const int Told = 12, Numbered = 9;
-    private static readonly Rgba32 Ours = new(0, 225, 255), Theirs = new(255, 0, 200), Dark = new(20, 20, 24), Light = new(255, 255, 255);
+    private static readonly Rgba32 Ours = new(0, 225, 255), Theirs = new(255, 0, 200), Dark = new(20, 20, 24), Light = new(255, 255, 255), Moves = new(255, 235, 0);
 
     // All but the picture: what a test asks for.
-    public sealed record Judged(SheetPicture Sheet, SheetFit Fit, Standing Standing, SheetUnlike Unlike, Func<int, bool>? Part, string Text);
+    public sealed record Judged(SheetPicture Sheet, SheetFit Fit, Standing Standing, SheetUnlike Unlike, List<NamedCorner> Corners, Func<int, bool>? Part, string Text);
 
     public static Judged Judge(Studio studio, Model model, Args args, string name)
     {
@@ -58,9 +58,11 @@ public static class SheetLook
             if (i < 3 && unlike.Step(u) is { } step) text.Add("   " + step);
         }
         if (unlike.All.Count > Told) text.Add($"and {unlike.All.Count - Told} smaller ones");
+        var corners = fit.Lost || !unlike.Compared ? [] : SheetNames.Of(standing, fit, unlike, part);
+        text.AddRange(SheetNames.Said(corners, MathF.Min(least, 0.002f)));
         if (args.Flag("colours") && !fit.Lost) text.AddRange(SheetTones.Of(studio, sheet, fit, standing, part));
         text.Add("not compared: folds, light and shadow, borders between two tones that are nearly one, what a view hides (an arm before the side), " + (fit.Views.All(v => v.Name is "front" or "back") ? "how deep anything is (no side view), " : "") + (args.Flag("colours") ? "" : "and the colours themselves (`colours=true`)"));
-        return new Judged(sheet, fit, standing, unlike, part, string.Join("\n", text));
+        return new Judged(sheet, fit, standing, unlike, corners, part, string.Join("\n", text));
     }
 
     public static string FileOf(Studio studio, string which, string from)
@@ -118,21 +120,32 @@ public static class SheetLook
         {
             var (view, rect) = (fit.Views[i], rects[i]);
             var under = Cut(sheet, view, rect, px, shots[i].Width, shots[i].Height);
+            if (part != null) Names(shots[i].Image!, view, judged.Corners, m => new((m.X - rect.X0) * px, (rect.Y1 - m.Y) * px));
             ours.Add(new Cell($"{view.Name}: the mesh", shots[i]));
             theirs.Add(new Cell($"{view.Name}: the sheet", new Shot { Surfaces = [], Width = shots[i].Width, Height = shots[i].Height, Image = under }));
             var both = Mixed(shots[i].Image!, under);
             Vector2 At(Vector2 metres) => new((metres.X - rect.X0) * px, (rect.Y1 - metres.Y) * px);
             foreach (var loop in view.TheirsInMetres()) Line(both, loop, At, Theirs);
             foreach (var loop in view.Ours) Line(both, loop, At, Ours);
+            foreach (var c in judged.Corners.SelectMany(c => c.Seen).Where(c => c.View == view))
+                if (c.By is { } by && by.Length() > 0.001f && (At(c.At), At(c.At + by)) is var (from, to)) Timeline.Stroke(both, from.X, from.Y, to.X, to.Y, Moves, 2);
             var its = judged.Unlike.All.Take(Numbered).Select((u, n) => (Unlike: u, Number: n + 1)).Where(u => u.Unlike.View == view.Name).ToArray();
             var tags = new Tags(both, 2, [.. its.Select(u => At(u.Unlike.Spot))]);
             foreach (var (u, number) in its) tags.Put($"{number}", At(u.Spot), Dark, Light, 8);
             over.Add(new Cell(view.Name, new Shot { Surfaces = [], Width = both.Width, Height = both.Height, Image = both }));
         }
-        var answer = new Answer { Text = judged.Text + "\nblue: the mesh's outline, magenta: the sheet's; the numbers are the list's" };
+        var answer = new Answer { Text = judged.Text + "\nblue: the mesh's outline, magenta: the sheet's; the numbers are the list's" + (judged.Corners.Any(c => c.Known) ? "; yellow: from a named corner to where the sheet has it" : "") };
         List<List<Cell>> all = part == null ? [over] : [over, theirs, ours];
         answer.Pictures.Add(studio.Sheet(all, models[0].Name + "_sheet" + (part != null ? "_close" : ""), args));
         return answer;
+    }
+
+    private static void Names(Image<Rgba32> image, SheetView view, List<NamedCorner> corners, Func<Vector2, Vector2> at)
+    {
+        var its = corners.SelectMany(c => c.Seen.Where(s => s.View == view).Select(s => (c.Name, At: at(s.At)))).Where(c => c.At.X >= 0 && c.At.Y >= 0 && c.At.X < image.Width && c.At.Y < image.Height).ToArray();
+        var tags = new Tags(image, 1, [.. its.Select(c => c.At)]);
+        foreach (var (_, p) in its) Letters.Fill(image, (int)p.X - 1, (int)p.Y - 1, 3, 3, Moves);
+        foreach (var (name, p) in its) tags.Put(name, p, Dark, Light, 6);
     }
 
     // From so far off that nothing is nearer than another: flat, as a sheet is drawn.

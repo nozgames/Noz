@@ -323,7 +323,7 @@ public sealed class SheetUnlike
                 var inside = view.Flat.Face[Math.Clamp((int)view.Flat.ToPixel(far.P).Y, 0, view.Flat.High - 1) * view.Flat.Wide + Math.Clamp((int)view.Flat.ToPixel(far.P).X, 0, view.Flat.Wide - 1)] >= 0;
                 All.Add(new Unlike
                 {
-                    Kind = "missing", Place = PlaceOf([new Point { P = far.P, N = far.N, At = there, Face = face, Bone = _bones[face] }], far.N, view), What = inside ? $"the sheet is open there: its gap reaches {Cm(far.D)} further in" : $"the sheet has something there that the mesh lacks, {Cm(far.D)} out from it",
+                    Kind = "missing", Place = PlaceOf([new Point { P = far.P, N = far.N, At = there, Face = face, Bone = _bones[face] }], far.N, view), What = inside ? $"the sheet is open there: its gap reaches {Cm(far.D)} further in" : $"the sheet has something there that the mesh lacks, {Cm(far.D)}{(far.D > Most * 0.98f ? " or more" : "")} out from it",
                     Size = far.D, Weight = far.D * MathF.Min(1f, count * Vector2.Distance(points[0].P, points[1 % points.Length].P) / 0.03f), At = there, Reach = far.D, Face = face, View = view.Name, Spot = far.P,
                 });
             }
@@ -551,7 +551,7 @@ public sealed class SheetUnlike
             var other = outer >= 0 && _standing.Faces[flat.Face[outer]].Gradient is var g && g != _standing.Faces[face].Gradient ? $" to {g}" : "";
             All.Add(new Unlike
             {
-                Kind = "edge", Place = $"{_bones[face]}, border of {Name(face)}{other}, {Where_(flat, middle.Border, view)}", What = Said(view.Name, -by), Size = size, Weight = size * MathF.Min(1f, long_ / 0.04f),
+                Kind = "edge", Place = $"{(_bones[face].Length > 0 ? _bones[face] + ", " : "")}border of {Name(face)}{other}, {Where_(flat, middle.Border, view)}", What = Said(view.Name, -by), Size = size, Weight = size * MathF.Min(1f, long_ / 0.04f),
                 At = flat.PlaceOf(middle.Border.Pixel), By = In3D(view, by), Reach = Math.Clamp(long_ * 0.5f, 0.01f, 0.1f), Face = face, View = view.Name, Spot = middle.Border.P,
             });
         }
