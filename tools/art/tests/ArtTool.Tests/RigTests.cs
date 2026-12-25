@@ -378,6 +378,51 @@ public sealed class RigTests : IClassFixture<TestGame>
     }
 
     // A cloth beside the approved one, hung on a hand as corners from nothing may be.
+    // Smoothing leaves no trace of a bone far off, keeps to the bones it is told, and one bone is taken out with the rest made whole.
+    [Fact]
+    public void Weights_keep_to_the_bones_that_are_meant()
+    {
+        _game.Write("assets/meant.mesh", Tubes((p, _) => p.X > 0.15f ? [(p.Y > 1.2f ? "LeftArm" : p.Y > 0.95f ? "LeftForeArm" : "LeftHand", 1f)] : null));
+        MeshFile Now(string how)
+        {
+            var said = _game.Call("edit", "meant", "picture=false", "do=" + how);
+            Assert.False(said.Failed, said.Text);
+            return _game.Studio.Model("meant", _game.Root).Source;
+        }
+        static float Least(MeshFile mesh) => mesh.Weights.SelectMany(w => w ?? []).Min(w => w.Weight);
+        static float Of(MeshFile mesh, int v, string bone) => (mesh.WeightsOf(v) ?? []).Where(w => w.Bone == bone).Sum(w => w.Weight);
+        var mesh = Now("weights bone:LeftArm smooth=30");
+        Assert.True(Least(mesh) >= 0.01f, $"{Least(mesh)}");
+        Assert.All(Enumerable.Range(0, mesh.Vertices.Count).Where(v => mesh.Vertices[v].X > 0.15f), v => Assert.Equal(1f, mesh.WeightsOf(v)!.Sum(w => w.Weight), 3));
+        // Of the hand and the fore arm alone: what the arm holds stays.
+        var after = Now("weights bone:LeftArm smooth=10 only=LeftForeArm,LeftHand");
+        var other = Now("weights bone:LeftArm smooth=10 not=LeftArm");
+        Assert.All(Enumerable.Range(0, mesh.Vertices.Count), v => Assert.True(MathF.Abs(Of(mesh, v, "LeftArm") - Of(after, v, "LeftArm")) < 0.004f && MathF.Abs(Of(mesh, v, "LeftArm") - Of(other, v, "LeftArm")) < 0.006f));
+        Assert.Contains(Enumerable.Range(0, mesh.Vertices.Count), v => MathF.Abs(Of(mesh, v, "LeftHand") - Of(after, v, "LeftHand")) > 0.02f);
+
+        Now("weights points near:0.2,0.86,0,0.07 to=LeftHand");
+        var text = _game.Call("edit", "meant", "picture=false", "do=weights bone:LeftArm without=LeftHand").Text;
+        Has("hang on nothing else and stay", text);
+        mesh = _game.Studio.Model("meant", _game.Root).Source;
+        Assert.All(Enumerable.Range(0, mesh.Vertices.Count), v => Assert.True(mesh.Vertices[v].X < 0.15f || Of(mesh, v, "LeftHand") is 0f or > 0.999f && MathF.Abs(mesh.WeightsOf(v)!.Sum(w => w.Weight) - 1f) < 0.001f));
+        Has("none of these hangs on RightHand", _game.Call("edit", "meant", "do=weights bone:LeftArm without=RightHand").Text);
+        Has("goes with smooth=", _game.Call("edit", "meant", "do=weights bone:LeftArm to=LeftArm only=LeftHand").Text);
+    }
+
+    // From bone to bone along the height in one step, and no row jumps against the next.
+    [Fact]
+    public void A_fade_goes_over_many_bones_without_a_jump()
+    {
+        _game.Write("assets/faded.mesh", Tubes((p, _) => MathF.Abs(p.X) < 0.11f && p.Y > 0.99f ? [("Head", 1f)] : null));
+        var said = _game.Call("edit", "faded", "picture=false", "do=weights bone:Head x>-0.11 x<0.11 fade=Spine,Spine1,Spine2,Neck over=0.08");
+        Assert.False(said.Failed, said.Text);
+        var mesh = _game.Studio.Model("faded", _game.Root).Source;
+        var rows = Enumerable.Range(0, mesh.Vertices.Count).Where(v => MathF.Abs(mesh.Vertices[v].X) < 0.11f && mesh.Vertices[v].Y > 1f && !mesh.WeightsOf(v)!.Any(w => w.Bone is "Head" or "Hips")).GroupBy(v => MathF.Round(mesh.Vertices[v].Y, 3)).OrderBy(g => g.Key).Select(g => mesh.WeightsOf(g.First())!).ToArray();
+        Assert.True(rows.Length > 10 && rows.SelectMany(r => r).Select(w => w.Bone).Distinct().Count() == 4, $"{rows.Length}");
+        for (var i = 1; i < rows.Length; i++)
+            Assert.True(rows[i].Sum(w => MathF.Abs(w.Weight - rows[i - 1].Where(o => o.Bone == w.Bone).Sum(o => o.Weight))) < 0.7f, $"row {i}: {string.Join(' ', rows[i - 1])} -> {string.Join(' ', rows[i])}");
+    }
+
     [Theory]
     [InlineData(0.01f)]
     [InlineData(0.04f)]

@@ -130,8 +130,11 @@ public sealed partial class Steps
             // meant, or one of its vertices was a little too far.
             (float Within, bool Open)[] ways = words["within"] != null ? [(within, false), (within, true)] : [(within, false), (within * 1.5f, false), (within, true)];
             var found = ways.FirstOrDefault(w => Fit(edit, rim, target, w.Within, w.Open) is var tried && tried.Count(l => !l.Stays) > 1 && Closes(Begin(), rim, target, tried));
+            // One that is itself open there, or lies on them for a part only: as far as it goes.
+            if (found == default && words.On("open"))
+                found = ways.Reverse().Select(w => (Way: w, On: Fit(edit, rim, target, w.Within, w.Open) is var tried && tried.Count(l => !l.Stays) > 1 && Goes(Begin(), rim, target, tried) ? tried.Count(l => !l.Stays) : 0)).Where(w => w.On > 0).OrderByDescending(w => w.On).Select(w => w.Way).FirstOrDefault();
             if (found == default && Fit(edit, rim, target, within, false).Count(l => !l.Stays) > 1)
-                throw new ArtException($"`{words.Text}`: its open edge would lie across the other side's faces without closing there; `look` at both with numbers=true, then name less of the other side, or cut an edge there first");
+                throw new ArtException($"`{words.Text}`: its open edge would lie across the other side's faces without closing there; `look` at both with numbers=true, then name less of the other side, or cut an edge there first. `open=on` joins what does lie along their edges and leaves the rest open; `tuck <its points> behind <faces>` lays it under them instead");
             var fit = Fit(edit, rim, target, found == default ? within : found.Within, found.Open);
             var landed = fit.Where(l => !l.Stays).ToArray();
             if (landed.Length < 2)
@@ -142,11 +145,57 @@ public sealed partial class Steps
             said.Add(Sew(edit, rim, target, fit, moves, weights, sharp, left, out _));
         }
 
+        bool Goes(MeshEdit trial, Rim rim, bool[] target, Landing[] fit)
+        {
+            try { Sew(trial, rim, target, fit, moves, weights, sharp, [], out _); return true; }
+            catch (ArtException) { return false; }
+        }
+
         bool Closes(MeshEdit trial, Rim rim, bool[] target, Landing[] fit)
         {
             try { Sew(trial, rim, target, fit, moves, weights, sharp, [], out var enclosed); return enclosed; }
             catch (ArtException) { return false; }
         }
+    }
+
+    // Laid under another surface from inside: each vertex to the place nearest to it there, and so far behind. Of faces it is
+    // their open edge, the one that lies nearest.
+    private void Tuck(Words words)
+    {
+        var split = words.What.FindIndex(w => w.Equals("behind", StringComparison.OrdinalIgnoreCase));
+        if (split <= 0 || split == words.What.Count - 1) throw new ArtException($"`{words.Text}`: tuck <points or faces> behind <faces>, as `tuck part:neck behind part:collar`");
+        var by = words.Number("by") ?? 0.001f;
+        if (by is < 0f or > 0.1f) throw new ArtException($"`{words.Text}`: by={words["by"]} is metres behind the surface, 0.001 for a millimetre");
+        var there = words.What.Skip(split + 1).ToArray();
+        words.What.RemoveRange(split, words.What.Count - split);
+        var onto = Meant(words, there);
+        var faces = Faces(words, out var vertices);
+        var all = Mesh.Faces.ToArray();
+        if (!words.What.Exists(IsPoints))
+        {
+            var rims = Rim.Of(Mesh).Where(r => r.Faces.Count(f => faces[f]) * 2 > r.Faces.Length).ToArray();
+            if (rims.Length == 0) throw new ArtException($"`{words.Text}`: these faces have no open edge to tuck; name points, as `tuck points near:... behind ..`");
+            vertices = [.. rims.MinBy(r => r.Vertices.Average(v => Choice.Nearest(Mesh, all, Mesh.Vertices[v], f => onto[f] && !faces[f]).Distance))!.Vertices.Distinct()];
+        }
+        var its = vertices.ToHashSet();
+        // A vertex is laid behind none of the faces it is a corner of.
+        var normals = Outward(onto);
+        var far = 0f;
+        Vector3 Behind(int v, Vector3 p)
+        {
+            var (face, off) = Choice.Nearest(Mesh, all, p, f => onto[f] && !all[f].Vertices.Any(its.Contains));
+            if (face < 0) throw new ArtException($"`{words.Text}`: `{string.Join(' ', there)}` names no face beside these themselves");
+            if (its.Contains(v)) far = MathF.Max(far, off);
+            // Behind as the surface is rounded there, so that a row laid under an edge between two faces comes through neither.
+            var (corners, normal) = (all[face].Vertices, Choice.Normal(Mesh, all[face]));
+            var at = Choice.OnFace(Mesh, all[face], p);
+            var way = corners.Aggregate(Vector3.Zero, (sum, c) => sum + normals[c] / MathF.Max(Vector3.Distance(Mesh.Vertices[c], at), 1e-4f));
+            way = way.LengthSquared() > 1e-12f ? Vector3.Normalize(way) : normal;
+            return at - way * (by / MathF.Max(Vector3.Dot(way, normal), 0.5f));
+        }
+        // What goes along with soft= goes as far as the vertex it is nearest to, not onto the surface itself.
+        var went = vertices.ToDictionary(v => v, v => Behind(v, Mesh.Vertices[v]) - Mesh.Vertices[v]);
+        Place(words, faces, vertices, (v, p) => p + (went.TryGetValue(v, out var way) ? way : went[vertices.MinBy(o => Vector3.DistanceSquared(Mesh.Vertices[o], p))]), FormattableString.Invariant($"laid {by * 1000f:0.#} mm behind {string.Join(' ', there)}, from {far * 1000f:0.#} mm off at most"));
     }
 
     private bool[] Meant(Words words, IEnumerable<string> what)
@@ -476,12 +525,14 @@ public sealed partial class Steps
                 : at => MeshFile.MergeWeights(at.Where(v => its.Length > 0 && its[v]).DefaultIfEmpty(-1).ToArray() is [>= 0, ..] named ? named.Select(Mesh.WeightsOf) : at.Select(Mesh.WeightsOf));
         }
         var result = MeshOps.MergeByDistance(Mesh, selection, within, blend);
-        var differ = blend == null && result.Message.Contains(MeshWeld.Describe(MeshWeldReason.Weights), StringComparison.Ordinal) ? "; weights=mean joins those too, or weights=first (the lower number's), or weights=<a part or gradient> (that one's)" : "";
-        if (!result.Changed) throw new ArtException($"`{words.Text}`: {result.Message}{differ}");
+        // Those left apart are the very ones that tear in motion: said first, with the step.
+        var apart = blend == null ? System.Text.RegularExpressions.Regex.Match(result.Message, $@"(\d+) {System.Text.RegularExpressions.Regex.Escape(MeshWeld.Describe(MeshWeldReason.Weights))}") : null;
+        var differ = apart is { Success: true } ? $"{Of(int.Parse(apart.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), "places")} not welded, their weights differ, and there it tears in motion: `{words.Text} weights=mean` joins them (weights=first: the lower number's; weights=<a part or gradient>: that one's); " : "";
+        if (!result.Changed) throw new ArtException($"`{words.Text}`: {differ}{result.Message}");
         Mesh = result.Mesh!;
         _renumbered = _moved = true;
         _last = [];
-        Said.Add($"{before - Mesh.Vertices.Count} vertices welded into others{(result.Message.IndexOf("places left", StringComparison.Ordinal) is > 0 and var at_ ? "; " + result.Message[(result.Message.LastIndexOf(';', at_) + 2)..] : "")}{differ}");
+        Said.Add($"{differ}{before - Mesh.Vertices.Count} vertices welded into others{(result.Message.IndexOf("places left", StringComparison.Ordinal) is > 0 and var at_ ? "; " + result.Message[(result.Message.LastIndexOf(';', at_) + 2)..] : "")}");
     }
 
     // Faces by an option's words, + between them.

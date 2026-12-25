@@ -281,6 +281,9 @@ public sealed partial class Steps
         var gradient = words["gradient"];
         if (gradient != null) CheckGradient(words, gradient);
         var (tone, add) = Tone(words);
+        var deep = words.Number("rim");
+        if (deep is <= 0f) throw new ArtException($"`{words.Text}`: rim= is how deep the back goes from the open edge, in metres");
+        if (deep != null && by < 0f) throw new ArtException($"`{words.Text}`: rim= is a back's, so by= is more than 0");
         var place = Blame.Weld(Mesh, []);
         var all = Mesh.Faces.ToArray();
         var edit = Begin();
@@ -341,6 +344,7 @@ public sealed partial class Steps
         }
         var (made, rim, on) = (new List<int>(), new List<(int A, int B, int Face, float ToneA, float ToneB)>(), 0);
         var set = chosen.ToHashSet();
+        var kept = 0;
         foreach (var f in chosen)
         {
             var (v, tones) = (all[f].Vertices, edit.CornerTones(f));
@@ -352,9 +356,53 @@ public sealed partial class Steps
                 else if (its.Exists(o => !set.Contains(o))) on++;
             }
         }
+        if (deep != null && rim.Count == 0) throw new ArtException($"`{words.Text}`: nothing of these ends, so there is no rim");
+        // How far a vertex is from the open edge, and where the back ends between two of them.
+        var depths = new Dictionary<int, float>();
+        float From(int v)
+        {
+            if (!depths.TryGetValue(v, out var far)) depths[v] = far = rim.Min(r => Vector3.Distance(Choice.OnLine(Mesh.Vertices[v], Mesh.Vertices[r.A], Mesh.Vertices[r.B]), Mesh.Vertices[v]));
+            return far;
+        }
+        var ends = new Dictionary<(int, int), int>();
+        int End(int a, int b, float t)
+        {
+            var key = MeshTopology.Key(a, b);
+            if (ends.TryGetValue(key, out var there)) return there;
+            var (pa, pb) = (Mesh.Vertices[a] - normals[place[a]] * by, Mesh.Vertices[b] - normals[place[b]] * by);
+            there = edit.AddVertex(Rounded(Vector3.Lerp(pa, pb, t)));
+            edit.SetWeights(there, MeshFile.LerpWeights(edit.Weights(a), edit.Weights(b), t));
+            return ends[key] = there;
+        }
         foreach (var f in chosen)
         {
             var (v, front) = (all[f].Vertices, edit.CornerTones(f));
+            if (deep is { } depth && Array.Exists(v, c => From(c) > depth))
+            {
+                if (Array.TrueForAll(v, c => From(c) >= depth)) { gone.Remove(reverse.GetValueOrDefault(f, -1)); continue; }
+                var (its, shades) = (new List<int>(), new List<float>());
+                var lit = reverse.GetValueOrDefault(f, f);
+                float Shade(int c) => MeshFile.RoundTone((lit == f ? front[Array.IndexOf(v, c)] : all[lit].CornerTone(Math.Max(0, Array.FindIndex(all[lit].Vertices, o => place[o] == place[c])))) is var own && tone is { } said ? add ? own + said : said : own);
+                for (var k = 0; k < v.Length; k++)
+                {
+                    var (a, b) = (v[k], v[(k + 1) % v.Length]);
+                    if (From(a) <= depth) { its.Add(Twin(a)); shades.Add(Shade(a)); }
+                    if (From(a) <= depth == From(b) <= depth) continue;
+                    var t = (depth - From(a)) / (From(b) - From(a));
+                    its.Add(End(a, b, t));
+                    shades.Add(MeshFile.RoundTone(Shade(a) + (Shade(b) - Shade(a)) * t));
+                }
+                if (its.Count < 3) continue;
+                its.Reverse();
+                shades.Reverse();
+                var part = edit.AddFace(lit, [.. its], [.. shades], after: false);
+                if (lit == f) edit.SetFacePlane(part, "");
+                if (gradient != null) edit.SetFaceGradient(part, gradient);
+                made.Add(part);
+                kept++;
+                continue;
+            }
+            kept++;
             var (behind, before) = by > 0f ? (v.Select(Twin).ToArray(), v) : (v, v.Select(Twin).ToArray());
             var like = reverse.GetValueOrDefault(f, f);
             float[] tones = [.. (like == f ? front : [.. v.Select(p => all[like].CornerTone(Math.Max(0, Array.FindIndex(all[like].Vertices, o => place[o] == place[p]))))]).Select(t => MeshFile.RoundTone(tone is { } n ? add ? t + n : n : t))];
@@ -375,7 +423,7 @@ public sealed partial class Steps
             if (twin.TryGetValue(edge.A, out var a) && twin.TryGetValue(edge.B, out var b) && a != b) edit.SetSharp(a, b, true);
         foreach (var (a, b, _, _, _) in rim) { edit.SetSharp(a, b, true); edit.SetSharp(Twin(a), Twin(b), true); }
         foreach (var f in gone) edit.RemoveFace(f);
-        Commit(edit, made, FormattableString.Invariant($"{Of(chosen.Count, "faces")} {MathF.Abs(by) * 1000f:0.#} mm thick, {rim.Count} walls at the open edges")
+        Commit(edit, made, FormattableString.Invariant($"{Of(chosen.Count, "faces")} {MathF.Abs(by) * 1000f:0.#} mm thick, {rim.Count} walls at the open edges{(deep is { } rimmed ? $", a back behind {kept} of them, {rimmed * 1000f:0.#} mm deep" : "")}")
             + (gone.Count > 0 ? $", {Of(gone.Count, "faces")} gone that lay there as a reverse" : "") + (rim.Count == 0 ? ": nothing of it ends, so its inside is closed off and nobody sees it" : "")
             + (on > 0 ? $"; at {on} edges the sheet goes on into faces that were not named: the new layer ends open there" : ""));
     }

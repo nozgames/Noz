@@ -15,7 +15,7 @@ you wished for. A step's words: `guide tube`, any step by its name.
 |---|---|
 | a head, a cap, a shoe, a jersey: a form of planes | `corners new on=Head both=on brow=0.05,1.8,0.1 ..` and `planes both=on part=head cheek=brow,jaw,nose:skin/0.6 ..`; more than thirty: `corners head.form`, `planes head.form` (`guide form`) |
 | a sleeve, a leg, a lock, a horn | `tube along=LeftArm,LeftForeArm rows=0.14,0.11,0.09 to=sleeve gradient=cloth both=on` |
-| a garment off the skin | `cloth bone:Spine off=0.015 edge=0.008 to=vest gradient=cloth`; a sheet gets a back: `thicken cape by=0.008` |
+| a garment off the skin | `cloth bone:Spine off=0.015 edge=0.008 to=vest gradient=cloth`; a sheet gets a back: `thicken cape by=0.008`, a sleeve's end or a mask only its rim: `rim=0.03` |
 | two pieces one: head and neck, ear and head | `bridge part:head to bone:Neck`, `join part:ear to bone:Head`, `weld all` |
 | a hole closed | `fill near:0.1,0.4,0.2,0.05`; one face: `add v12 v14 0.1,0.4,0.2` |
 | a limb thicker, longer | `scale ring:LeftUpLeg@0.2,0.5 by=1.1 soft=0.15 both=on`, `move ring:LeftLeg@1 by=0,0,0.01 soft=0.1` |
@@ -58,7 +58,7 @@ A step's words: `guide plane`, any step by its name.
 | the other side alike | `mirror x>0 replace=on`; weights only: `weights x<0 mirror=on` |
 | holes, faces turned round | what `check` names: `weld all` first, then `fill near:0.1,0.4,0.2,0.05`, `flip faces:12` |
 | a sheet seen from both sides | `thicken cape by=0.008` |
-| a part that looks stuck on | `join part:ear to bone:Head both=on`; vertices at one place: `weld all` |
+| a part that looks stuck on | `join part:ear to bone:Head both=on`; vertices at one place: `weld all`; an edge that is to lie under another piece: `tuck part:neck behind part:collar` |
 | a joint pinched or wrung | the step `rig` names; the whole joint: `weights points near:0.2,1.4,0,0.14 smooth=40 both=on`; as an approved one: `weights bone:LeftArm from=lion`; a lining as its cloth: `weights lining like=coat`; more rows: `cut bone:LeftForeArm across=x at=0.5` |
 | a corner moved, softly | `move corner:brow by=0,0.004,0 both=on`, `move points near:0.2,1.5,0,0.05 by=0.01,0,0 soft=0.08` |
 | the same on six faces | `edit zebra_calm also=zebra_*`; on meshes that are not made out of each other `edit zebra,lion` |

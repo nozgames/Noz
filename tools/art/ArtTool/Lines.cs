@@ -13,6 +13,8 @@ public sealed partial class Steps
 {
     // ---- cut ----
 
+    private const float Snap = 0.004f;                  // m, on a body
+
     private void CutLine(Words words)
     {
         if (words["across"] != null || words["at"] != null) throw new ArtException($"`{words.Text}`: line= or across= and at=, not both");
@@ -26,13 +28,17 @@ public sealed partial class Steps
             one = Faces(its);
         }
         var line = Drawn.Parse(words.Text, words["line"]!, words["view"] ?? "front");
-        var (snap, through) = (words.Number("snap") ?? 0.001f, words.On("through"));
+        // Where several cuts cross a sliver is left beside a corner, and tears when a joint turns: told nothing, a corner is near
+        // by the size of the mesh and of the edge the line crosses.
+        var (snap, through) = (words.Number("snap"), words.On("through"));
+        var most = MathF.Min(Snap, Mesh.Vertices.Aggregate(Box.Empty, (box, v) => box.With(v)).Size.Length() * 0.002f);
         var edit = Begin();
         var chosen = Enumerable.Range(0, one.Length).Where(f => one[f]).ToHashSet();
         var (left, bends, loose, away) = (new List<int>(), 0, 0, 0);
         Slice(line, chosen);
         if (words.On("both")) Slice(line.Mirrored(MeshMiddle.Of(Mesh.Vertices)), [.. Enumerable.Range(0, faces.Length).Where(f => faces[f]), .. left]);
         if (left.Count == 0) throw new ArtException($"`{words.Text}`: the line crosses none of these faces from one edge to another{(away > 0 ? $"; {away} are turned away from that view (through=on cuts them too)" : "")}");
+        Slivers(edit, left);
         Commit(edit, left.Distinct(), $"{Of(left.Distinct().Count(), "faces")} on both sides of the line{(bends > 0 ? $", {Of(bends, "corners")} of it inside a face" : "")}{(loose > 0 ? "; an end of it lies inside a face: the cut stops at that face's edge before it" : "")}");
 
         void Slice(Drawn line, HashSet<int> of)
@@ -54,10 +60,11 @@ public sealed partial class Steps
                     if (points.ContainsKey(key)) continue;
                     var (a, b) = (edit.Position(key.Item1), edit.Position(key.Item2));
                     var size = Vector3.Distance(a, b);
+                    var near = snap ?? MathF.Min(most, size * 0.15f);
                     points[key] = [.. line.Crosses(a, b).Select(c =>
                     {
-                        if (c.T * size <= snap) return (c.S, 0f, key.Item1);
-                        if ((1f - c.T) * size <= snap) return (c.S, 1f, key.Item2);
+                        if (c.T * size <= near) return (c.S, 0f, key.Item1);
+                        if ((1f - c.T) * size <= near) return (c.S, 1f, key.Item2);
                         nodes.Add((key.Item1, key.Item2, c.T));
                         return (c.S, c.T, -nodes.Count);
                     })];
@@ -100,7 +107,7 @@ public sealed partial class Steps
                 }
                 foreach (var end in new[] { line.Points[0], line.Points[^1] })
                     if (!line.Closed && Drawn.Inside(round, end)) loose++;
-                bool Far(Vector2 p, float s) => Vector2.Distance(p, line.Along(s)) > snap;
+                bool Far(Vector2 p, float s) => Vector2.Distance(p, line.Along(s)) > (snap ?? most);
             }
             // Every face at an edge with a new point takes it, so that nothing opens.
             var on = used.GroupBy(u => (nodes[-u.Key - 1].A, nodes[-u.Key - 1].B)).ToDictionary(g => g.Key, g => g.Select(u => (nodes[-u.Key - 1].T, Vertex: u.Value)).OrderBy(u => u.T).ToArray());

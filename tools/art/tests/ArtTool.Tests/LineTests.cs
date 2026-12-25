@@ -71,6 +71,24 @@ public sealed class LineTests(TestGame game) : IClassFixture<TestGame>
         Assert.DoesNotContain(Enumerable.Range(0, mesh.FaceCount), f => left.Faces[f] && Choice.Middle(mesh, mesh.Faces.ElementAt(f)).Y < 0.1f);
     }
 
+    // A line that passes corners by a few millimetres goes through them, on a mesh as large as a body; what is left so short is told.
+    [Fact]
+    public void A_cut_leaves_no_slivers()
+    {
+        const string line = "cut all line=0,0.103,0:2,0.163,0 view=front";
+        float Shortest(MeshFile mesh) => Choice.Edges([.. mesh.Faces]).Keys.Min(e => Vector3.Distance(mesh.Vertices[e.Item1], mesh.Vertices[e.Item2]));
+        var name = New(Sheet(20, 20));
+        Assert.DoesNotContain("shorter than", Edit(name, line).Text);
+        Assert.True(Shortest(Now(name)) > 0.004f);
+        name = New(Sheet(20, 20));
+        var told = Edit(name, line + " snap=0.001").Text;
+        Assert.True(told.Contains("edge shorter than 5 mm is new, about 0,0.1,0", StringComparison.Ordinal), told);
+        // Across a row it is exact, unless it is told.
+        name = New(Sheet(20, 20));
+        Assert.Contains("21 edges shorter than 5 mm are new", Edit(name, "cut all across=y at=0.103").Text);
+        Assert.Contains("no face of these crosses", Edit(New(Sheet(20, 20)), "cut all across=y at=0.103 snap=0.004").Text);
+    }
+
     [Fact]
     public void A_line_round_a_place_cuts_it_out()
     {

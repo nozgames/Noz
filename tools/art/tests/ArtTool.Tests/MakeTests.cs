@@ -135,6 +135,27 @@ public sealed class MakeTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("needs by=", Edit(Roof(), "thicken all").Text);
     }
 
+    // A mask with a mouth: the back goes only so deep from both its edges, and what lies between them stays a sheet.
+    [Fact]
+    public void A_sheet_gets_a_back_only_so_deep_from_its_edges()
+    {
+        var (vertices, faces) = (new List<string>(), new List<string>());
+        for (var z = 0; z <= 6; z++) for (var x = 0; x <= 6; x++) vertices.Add(FormattableString.Invariant($"{x * 0.1f:0.0} 0 {-z * 0.1f:0.0}"));
+        for (var z = 0; z < 6; z++) for (var x = 0; x < 6; x++) if (x != 1 || z != 1) faces.Add($"{z * 7 + x} {z * 7 + x + 1} {z * 7 + x + 8} {z * 7 + x + 7}");
+        var name = New(string.Join(';', vertices), string.Join(';', faces));
+        var (mesh, said) = Done(name, "thicken all by=0.01 rim=0.03 gradient=red");
+        Assert.Contains("28 walls at the open edges, a back behind", said);
+        Assert.Contains("30 mm deep", said);
+        var backs = mesh.Faces.Where(f => f.Gradient == "red").ToArray();
+        Assert.All(backs, f => Assert.All(f.Vertices, v => Assert.Equal(-0.01f, mesh.Vertices[v].Y, 4)));
+        Assert.All(backs, f => Assert.True(Choice.Normal(mesh, f).Y < -0.99f));
+        // Each place of the back is near an edge; in the middle of the sheet there is none.
+        float Edge(Vector3 p) => MathF.Min(MathF.Min(MathF.Min(p.X, 0.6f - p.X), MathF.Min(-p.Z, 0.6f + p.Z)), new Vector2(MathF.Max(MathF.Abs(p.X - 0.15f) - 0.05f, 0f), MathF.Max(MathF.Abs(p.Z + 0.15f) - 0.05f, 0f)).Length());
+        Assert.All(backs.SelectMany(f => f.Vertices), v => Assert.True(Edge(mesh.Vertices[v]) < 0.0301f || Edge(mesh.Vertices[v]) < 0.0501f && mesh.Vertices[v].X < 0.21f && mesh.Vertices[v].Z > -0.21f, $"{mesh.Vertices[v]}"));
+        Assert.True(backs.Length < 35 && Rim.Of(mesh).Count > 0, $"{backs.Length}");
+        Assert.Contains("more than 0", Edit(name, "thicken all by=-0.01 rim=0.03").Text);
+    }
+
     // A slab, and before it a block without a back whose bottom lies in the plane of the slab's: its open end is inside the
     // slab, or in front of it.
     private string Toe(float back) => New(

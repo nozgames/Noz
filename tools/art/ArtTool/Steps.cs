@@ -92,7 +92,9 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         ["weld"] = new("<what> [within=0.0005]: vertices at one place become one",
             ["within", "weights"], (s, w) => s.Weld(w)),
         ["join"] = new("<faces of a piece> to <faces>: its open edge onto theirs, an ear to a head",
-            ["to", "within", "moves", "weights", "seam", "both"], (s, w) => s.Join(w)),
+            ["to", "within", "moves", "weights", "seam", "open", "both"], (s, w) => s.Join(w)),
+        ["tuck"] = new("<points or faces> behind <faces> [by=0.001]: a row laid under another surface",
+            ["by", "soft", "in", "both"], (s, w) => s.Tuck(w)),
         ["bridge"] = new("<faces> to <faces>: a band between their two open edges, a head to a neck",
             ["to", "gradient", "tone", "name", "both"], (s, w) => s.Bridge(w)),
         ["quads"] = new("<faces|all>: triangles become quads in rows, where it can't be seen",
@@ -117,10 +119,10 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             ["along", "rows", "sides", "ends", "to", "gradient", "tone", "on", "part", "turn", "both"], (s, w) => s.Tube(w)),
         ["cloth"] = new("<faces> off=0.015 to=name [edge=0.008] [gradient=]: a garment off the skin",
             ["off", "edge", "to", "gradient", "tone", "lining", "part", "both"], (s, w) => s.Cloth(w)),
-        ["thicken"] = new("<faces> by=0.01: a sheet gets a back and walls",
-            ["by", "gradient", "tone", "both"], (s, w) => s.Thicken(w)),
-        ["weights"] = new("<what> smooth=n | mirror=on | from=mesh [like=<its faces>] | like=<faces> | to=Bone | fade=Bone,Bone",
-            ["smooth", "mirror", "from", "to", "like", "within", "fade", "over", "share", "both"], (s, w) => s.Weigh(w)),
+        ["thicken"] = new("<faces> by=0.01 [rim=0.03]: a sheet gets a back and walls, or only so deep from its edge",
+            ["by", "rim", "gradient", "tone", "both"], (s, w) => s.Thicken(w)),
+        ["weights"] = new("<what> smooth=n | mirror=on | from=mesh [like=] | like=<faces> | to=Bone | fade=Bone,Bone.. | without=Bone",
+            ["smooth", "only", "not", "mirror", "from", "to", "like", "within", "fade", "over", "without", "share", "both"], (s, w) => s.Weigh(w)),
         ["bone"] = new("name on=Head at=x,y,z to=x,y,z: a bone of its own for what swings",
             ["on", "at", "to", "both"], (s, w) => s.Bone(w)),
         ["set"] = new("island_normals=1 smooth_angle=30 shading=own",
@@ -534,7 +536,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         if (stay.Length > 0)
         {
             var its = stay.ToHashSet();
-            var names = Mesh.Groups.SelectMany(g => g.Faces.Where(f => f.Vertices.Any(its.Contains)).Select(f => g.Part is { Length: > 0 } part ? part : f.Gradient)).GroupBy(n => n).OrderByDescending(g => g.Count()).Select(g => g.Key).ToArray();
+            var parts = Mesh.Groups.Select(g => g.Part ?? "").Distinct().Count() > 1;
+            var names = Mesh.Groups.SelectMany(g => g.Faces.Where(f => f.Vertices.Any(its.Contains)).Select(f => parts && g.Part is { Length: > 0 } part ? part : f.Gradient)).GroupBy(n => n).OrderByDescending(g => g.Count()).Select(g => g.Key).ToArray();
             _besides += $"; {Of(stay.Length, "vertices")} of what does not hang together with it there stay{(stay.Length == 1 ? "s" : "")} ({Look.Few(names, 4)}): in=all takes them along, in=<faces> only those named";
         }
         return goes;
@@ -1075,12 +1078,15 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     // ---- weights ----
 
     // What lies at one place is weighted alike. Nothing of the shape changes.
+    private const float Trace = 0.01f;                  // of a corner's weight: less of a bone is nothing smoothing should leave
+
     private void Weigh(Words words)
     {
         var faces = Faces(words, out var vertices);
         if (Bones.Count == 0) throw new ArtException($"`{words.Text}`: it has no bones");
         var (smooth, from, like, to, fade, mirror, share) = (words.Number("smooth"), words["from"], words["like"], words["to"], words["fade"], words.On("mirror"), Math.Clamp(words.Number("share") ?? 1f, 0f, 1f));
-        if ((smooth != null ? 1 : 0) + (from != null ? 1 : 0) + (like != null && from == null ? 1 : 0) + (to != null ? 1 : 0) + (fade != null ? 1 : 0) + (mirror ? 1 : 0) != 1) throw new ArtException($"`{words.Text}`: weights needs one of smooth=3 (times), mirror=on, from=<mesh> (with like=<faces of that one> only as those), like=<faces of this mesh>, fade=<bone>,<bone> or to=<bone>, to=<bone>:0.7,<bone>:0.3");
+        if ((smooth != null ? 1 : 0) + (from != null ? 1 : 0) + (like != null && from == null ? 1 : 0) + (to != null ? 1 : 0) + (fade != null ? 1 : 0) + (mirror ? 1 : 0) + (words["without"] != null ? 1 : 0) != 1) throw new ArtException($"`{words.Text}`: weights needs one of smooth=3 (times), mirror=on, from=<mesh> (with like=<faces of that one> only as those), like=<faces of this mesh>, fade=<bone>,<bone>,.., without=<bone>,<bone> or to=<bone>, to=<bone>:0.7,<bone>:0.3");
+        if ((words["only"] ?? words["not"]) != null && smooth == null || words["only"] != null && words["not"] != null) throw new ArtException($"`{words.Text}`: only=<bones> or not=<bones>, one of them, goes with smooth=");
         if (words["over"] != null && fade == null) throw new ArtException($"`{words.Text}`: over= goes with fade=");
         if (words["within"] != null && from == null) throw new ArtException($"`{words.Text}`: within= goes with from=");
         if (smooth is < 1f or > 50f) throw new ArtException($"`{words.Text}`: smooth is 1 to 50 times");
@@ -1099,8 +1105,41 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
                 var next = taken.Select(p => near[p].Count == 0 ? now[p] : MeshFile.LerpWeights(now[p], MeshFile.MergeWeights(near[p].Select(o => now[o]).Where(w => w != null)), now[p] == null ? 1f : 0.5f * share)).ToArray();
                 for (var i = 0; i < taken.Length; i++) now[taken[i]] = next[i];
             }
-            foreach (var p in taken) changed[p] = now[p];
-            said = "smoothed";
+            var some = (words["only"] ?? words["not"]) is { } names ? Given(words, names).Select(w => w.Bone).ToHashSet() : null;
+            var none = 0;
+            foreach (var p in taken)
+            {
+                // Of many times something reaches corners far off: so little of a bone holds nothing and only drags.
+                var its = (now[p] ?? []).Where(w => w.Weight >= Trace);
+                if (some == null) { changed[p] = MeshFile.NormaliseWeights([.. its]) ?? now[p]; continue; }
+                // Of some bones alone: what the others hold stays as it is, the rest is shared out anew among these.
+                bool Goes(MeshWeight w) => some.Contains(w.Bone) == (words["only"] != null);
+                var old = Mesh.WeightsOf(at[p][0]) ?? [];
+                MeshWeight[] held = [.. old.Where(w => !Goes(w))], free = [.. its.Where(Goes)];
+                var rest = 1f - held.Sum(w => w.Weight);
+                if (free.Length == 0 || rest < 0.001f) { none++; continue; }
+                var sum = free.Sum(w => w.Weight);
+                changed[p] = MeshFile.NormaliseWeights([.. held.Concat(free.Select(w => w with { Weight = w.Weight / sum * rest })).OrderByDescending(w => w.Weight).Take(RigImporter.MaxInfluences)]);
+            }
+            if (changed.Count == 0) throw new ArtException($"`{words.Text}`: none of these hangs on {(words["only"] != null ? "" : "anything but ")}{words["only"] ?? words["not"]}");
+            said = "smoothed" + (none > 0 ? $", {none} hang on none of these bones and stay" : "");
+        }
+        else if (words["without"] is { } off)
+        {
+            var gone = Given(words, off).Select(w => w.Bone).ToHashSet();
+            var (wholly, none) = (new List<int>(), 0);
+            foreach (var p in taken)
+            {
+                var own = Mesh.WeightsOf(at[p][0]) ?? [];
+                MeshWeight[] rest = [.. own.Where(w => !gone.Contains(w.Bone))];
+                if (rest.Length == own.Length) none++;
+                else if (rest.Length == 0) wholly.Add(at[p][0]);
+                else changed[p] = MeshFile.NormaliseWeights(rest);
+            }
+            var left = wholly.Count > 0 ? $"{Of(wholly.Count, "vertices")} hang on nothing else and stay as they are, {Near(wholly)}: `to=` or `smooth=` first" : "";
+            if (changed.Count == 0) throw new ArtException($"`{words.Text}`: {(left.Length > 0 ? left : $"none of these hangs on {off}")}");
+            if (left.Length > 0) Doubts.Add(left);
+            said = $"taken off {string.Join(", ", gone.Select(MeshWhole.LastOf))}, the rest made whole{(none > 0 ? $"; {none} did not hang on it" : "")}";
         }
         else if (mirror)
         {
@@ -1313,6 +1352,22 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         return spots;
     }
 
+    // New edges so short that a joint's turn tears them.
+    private void Slivers(MeshEdit edit, IEnumerable<int> faces)
+    {
+        var size = MathF.Min(Sliver, Mesh.Vertices.Aggregate(Box.Empty, (box, v) => box.With(v)).Size.Length() * 0.003f);
+        var known = Edges().Keys.ToHashSet();
+        var found = new HashSet<(int, int)>();
+        foreach (var f in faces.Distinct().Where(edit.IsFaceLive))
+            for (var (v, k) = (edit.FaceVertices(f), 0); k < v.Length; k++)
+                if (MeshTopology.Key(v[k], v[(k + 1) % v.Length]) is var key && !known.Contains(key) && Vector3.Distance(edit.Position(key.Item1), edit.Position(key.Item2)) < size) found.Add(key);
+        if (found.Count == 0) return;
+        var middle = found.Aggregate(Box.Empty, (box, e) => box.With(edit.Position(e.Item1))).Middle;
+        _besides += FormattableString.Invariant($"; {Of(found.Count, "edges")} shorter than {size * 1000f:0.#} mm {(found.Count == 1 ? "is" : "are")} new, about {middle.X:0.###},{middle.Y:0.###},{middle.Z:0.###}: undo=1 and a larger snap= takes the corner beside it instead");
+    }
+
+    private const float Sliver = 0.005f;                // m, on a body
+
     private void Cut(Words words)
     {
         var faces = Faces(words);
@@ -1321,7 +1376,18 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         var edit = Begin();
         var cuts = new Dictionary<(int, int), int>();
         var chosen = Numbers(faces).Where(edit.IsFaceLive).ToArray();
-        float Side(int v) => edit.Position(v)[axis] - at is var d && MathF.Abs(d) < 1e-4f ? 0f : d;
+        // A corner so near the cut along one of its edges is on it, when that is asked for: across a row or the middle it has to be exact.
+        var near = new HashSet<int>();
+        float Side(int v) => near.Contains(v) || edit.Position(v)[axis] - at is var d && MathF.Abs(d) < 1e-4f ? 0f : edit.Position(v)[axis] - at;
+        if (words.Number("snap") is { } snap)
+            foreach (var f in chosen)
+                for (var (v, i) = (edit.FaceVertices(f), 0); i < v.Length; i++)
+                {
+                    var (a, b) = (edit.Position(v[i]), edit.Position(v[(i + 1) % v.Length]));
+                    if ((a[axis] - at) * (b[axis] - at) >= 0f) continue;
+                    var (t, size) = ((a[axis] - at) / (a[axis] - b[axis]), Vector3.Distance(a, b));
+                    if (MathF.Min(t, 1f - t) * size <= snap) near.Add(t < 0.5f ? v[i] : v[(i + 1) % v.Length]);
+                }
         foreach (var f in chosen)
         {
             var corners = edit.FaceVertices(f);
@@ -1369,6 +1435,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             split++;
         }
         if (split == 0) throw new ArtException($"`{words.Text}`: no face of these crosses {"xyz"[axis]} = {at}");
+        Slivers(edit, left);
         Commit(edit, left, $"{Of(split, "faces")} cut in two");
     }
 

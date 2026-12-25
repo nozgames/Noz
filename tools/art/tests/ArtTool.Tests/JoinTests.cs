@@ -116,13 +116,46 @@ public sealed class JoinTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("join <faces", Edit(New(far), "join red").Text);
     }
 
+    // A cap over a box's top that has an edge under one of its four sides only.
+    [Fact]
+    public void An_edge_that_closes_nowhere_is_joined_as_far_as_it_goes()
+    {
+        var name = New(TestGame.Box());
+        Done(name, "cut facing:up across=z at=0.2",
+            "add -0.2,2.01,0.2 0.2,2.01,0.2 0.2,2.4,0.2 -0.2,2.4,0.2 part=cap gradient=red", "add 0.2,2.01,-0.2 -0.2,2.01,-0.2 -0.2,2.4,-0.2 0.2,2.4,-0.2 part=cap gradient=red",
+            "add 0.2,2.01,0.2 0.2,2.01,-0.2 0.2,2.4,-0.2 0.2,2.4,0.2 part=cap gradient=red", "add -0.2,2.01,-0.2 -0.2,2.01,0.2 -0.2,2.4,0.2 -0.2,2.4,-0.2 part=cap gradient=red", "add -0.2,2.4,0.2 0.2,2.4,0.2 0.2,2.4,-0.2 -0.2,2.4,-0.2 part=cap gradient=red");
+        var refused = Edit(name, "join part:cap to part:body within=0.05");
+        Assert.True(refused.Failed);
+        Assert.Contains("open=on", refused.Text);
+        var answer = Edit(name, "join part:cap to part:body within=0.05 open=on");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Contains("2 of its 4 vertices went there", answer.Text);
+        Assert.Contains("still open: 3 edges", answer.Text);
+    }
+
+    // The open edge of an upper pipe, round the lower one: laid under it, and by its points as well.
+    [Fact]
+    public void A_row_is_tucked_under_another_surface()
+    {
+        static float Round(Vector3 p) => MathF.Sqrt(p.X * p.X + p.Z * p.Z);
+        foreach (var how in new[] { "tuck red behind green by=0.002", "tuck points red y<0.09 behind green by=0.002" })
+        {
+            var mesh = Done(New(Pipes((8, 0f, 0.1f, 0.05f, 0f, "Hips", "green"), (8, 0.08f, 0.2f, 0.052f, 0f, "Head", "red"))), how);
+            var row = mesh.Vertices.Where(v => MathF.Abs(v.Y - 0.08f) < 0.001f).ToArray();
+            Assert.Equal(8, row.Length);
+            Assert.All(row, v => Assert.InRange(Round(v), 0.0475f, 0.0482f));
+            Assert.Equal(8, mesh.Vertices.Count(v => v.Y == 0.2f && MathF.Abs(Round(v) - 0.052f) < 1e-4f));
+        }
+        Assert.Contains("tuck <points or faces> behind <faces>", Edit(New(Two), "tuck red by=0.002").Text);
+    }
+
     [Fact]
     public void Weld_says_how_to_go_on_with_unlike_weights_and_blends_them()
     {
         var together = Pipes((6, 0f, 0.1f, 0.05f, 0f, "Hips", "green"), (6, 0.1f, 0.2f, 0.05f, 0f, "Head", "red"));
         var refused = Edit(New(together), "weld all");
         Assert.True(refused.Failed);
-        Assert.Contains("weights=mean", refused.Text);
+        Assert.Contains(": 6 places not welded, their weights differ, and there it tears in motion: `weld all weights=mean`", refused.Text);
         MeshWeight[][] Seam(string how) => Done(New(together), "weld all weights=" + how) is var mesh ? [.. Enumerable.Range(0, mesh.Vertices.Count).Where(v => mesh.Vertices[v].Y == 0.1f).Select(v => mesh.WeightsOf(v)!)] : [];
         Assert.All(Seam("mean"), w => Assert.Equal([0.5f, 0.5f], w.Select(x => x.Weight)));
         Assert.All(Seam("first"), w => Assert.Equal("Hips", Assert.Single(w).Bone));

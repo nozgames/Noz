@@ -222,6 +222,14 @@ public sealed class Choice
         return nearest;
     }
 
+    // The place on a face nearest to this one.
+    public static Vector3 OnFace(MeshFile mesh, MeshFace face, Vector3 at)
+    {
+        var normal = Normal(mesh, face);
+        if (normal == Vector3.Zero) return mesh.Vertices[face.Vertices.MinBy(v => Vector3.Distance(mesh.Vertices[v], at))];
+        return MeshImporter.Triangulate(mesh.Vertices, face.Vertices, normal).Select(t => OnTriangle(at, mesh.Vertices[face.Vertices[t.Item1]], mesh.Vertices[face.Vertices[t.Item2]], mesh.Vertices[face.Vertices[t.Item3]])).MinBy(p => Vector3.DistanceSquared(p, at));
+    }
+
     public static Vector3 OnTriangle(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
     {
         var normal = Vector3.Cross(b - a, c - a);

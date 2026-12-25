@@ -457,11 +457,12 @@ moved most; `undo` takes it back.
 - `extrude <faces> by=0.02` outward or `by=x,y,z`
 - `colour <faces> [gradient=name] [tone=0..1]`; `tone=+0.1` lighter, `tone=mean` each plane in its own mean tone, `tone=match` with `gradient=` as bright as it was; `[except=eyes,bone:Jaw]`; `sheet=concept.png` each plane as that sheet has it
 - `delete <faces>`, `flip <faces>`, `shade <faces> smooth=on|off|angle`, `sharp <faces>` (their rim), `soften <faces>`, both also `edges=3-4-5,8-9` (these edges, by their vertices' numbers), `part <faces> to=name`
-- `cut <faces> across=x at=0.1`, or `line=x,y,z:x,y,z:x,y,z [view=front|40/10]`; `[through=on]` also what is turned away, `[snap=0.001]` a corner so near the line is taken for on it
+- `cut <faces> across=x at=0.1`, or `line=x,y,z:x,y,z:x,y,z [view=front|40/10]`; `[through=on]` also what is turned away, `[snap=0.004]` a corner so near the line is taken for on it (drawn: 4 mm on a body, less on a short edge; across: only when told)
 - `straight <faces> corners=x,y,z:x,y,z [view=]`
 - `fill <faces> [to=name] [gradient=] [tone=0.6|+0.1]`, without them as what lies round it; a hole nobody sees whose edge would draw a line on another surface stays open and is told, `[buried=on]` closes it too
 - `weld <what> [within=0.0005] [weights=mean|first|<a part or gradient>]`
-- `join <faces of a piece> to <faces> [within=] [moves=first|to|both] [weights=mean|first|to] [seam=sharp|soft]`
+- `join <faces of a piece> to <faces> [within=] [moves=first|to|both] [weights=mean|first|to] [seam=sharp|soft]`; `[open=on]` where the edge closes nowhere on them: what lies along theirs is joined, the rest stays open
+- `tuck <points or faces> behind <faces> [by=0.001]` a row, or the open edge of these faces, laid so far under another surface from inside, `[soft=0.03] [in=]` as in `move`
 - `bridge <faces> to <faces> [name=] [gradient=] [tone=]`
 - `quads <faces|all> [bend=20]` degrees between the two, though it shows, `[flat=0.001]` metres its points may move, `[rows=keep|all]` leaves every edge between quads there or takes those out too, `[polygons=on]` faces of more than four corners
 - `thin <island|faces> [border=on] [to=120]` faces left, `[within=0.002] [rows=along|across]`
@@ -472,9 +473,9 @@ moved most; `undo` takes it back.
 - `corners [new] [on=Bone] name=x,y,z ..`, with `new` a name that is there is refused; or `corners head.form` and `planes head.form`, out of a file; `planes [part=] [gradient=]` for all that name none, `name=corner,corner,corner:gradient/tone ..`
 - `tube along=x,y,z:x,y,z|LeftArm,LeftForeArm rows=0.1x0.08,0.09,0 to=name gradient= [sides=6] [tone=] [ends=open|closed|start|end] [on=Bone] [turn=degrees] [part=]`
 - `cloth <faces> off=0.015 to=name [edge=0.008] [gradient=] [tone=] [lining=dark/0.2] [part=]`
-- `thicken <faces> by=0.01` a back so far behind it, `by=-0.01` grows forward; `[gradient=] [tone=]` the back's
-- `weights <what>` one of `smooth=3` toward their neighbours so many times, `mirror=on` as their twins on the other side, `from=mesh [like=<its faces>] [within=0.05]` as an approved one is weighted there, of these faces only, no farther than so many metres, `like=<faces of this mesh>`
-  as a lining is as its cloth (`+` between words), `fade=Head,Lock.L [over=0.05]` metres from a bone onto the next, `to=Head`, `to=Head:0.7,LeftEar:0.3`; `[share=0..1]` only so far.
+- `thicken <faces> by=0.01` a back so far behind it, `[rim=0.03]` only so deep from the open edge (a mask with a mouth, a sleeve's end), `by=-0.01` grows forward; `[gradient=] [tone=]` the back's
+- `weights <what>` one of `smooth=3` toward their neighbours so many times (`[only=Spine,Spine1]` or `[not=Head]` what these hold alone), `without=LeftArm,Cap_L` those bones taken out and the rest made whole, `mirror=on` as their twins on the other side, `from=mesh [like=<its faces>] [within=0.05]` as an approved one is weighted there, of these faces only, no farther than so many metres, `like=<faces of this mesh>`
+  as a lining is as its cloth (`+` between words), `fade=Spine,Spine1,Spine2 [over=0.05]` metres from each bone onto the next, all of them in one step, `to=Head`, `to=Head:0.7,LeftEar:0.3`; `[share=0..1]` only so far.
   A bone's pair is known by its name (`LeftEar`, `hand_l`, `Cap_L`, `HemL`); of one without a pair the answer says which bone took its weight on the other side. `! 75 corners now hang on a bone of the other side`:
   no sound body has such, weight them again
 - `bone name on=Head at=x,y,z to=x,y,z`; the same name again moves it
