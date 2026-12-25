@@ -75,11 +75,15 @@ public static class Needs
         other.ExceptWith(one);
         var joint = mesh.Bones.Find(b => Is(b, its.Groups[4].Value));
         if (joint == null || one.Count == 0 || other.Count == 0) { yield return $"mix {rule}: it has no such bones"; yield break; }
-        var wrong = new List<(int Vertex, float Off)>();
+        var wrong = new List<(int Vertex, float Off, bool Other)>();
         for (var v = 0; v < mesh.Vertices.Count; v++)
-            if (mesh.WeightsOf(v) is { } weights && weights.Where(w => one.Contains(w.Bone)).Sum(w => w.Weight) > Least && weights.Where(w => other.Contains(w.Bone)).Sum(w => w.Weight) > Least
-                && Vector3.Distance(mesh.Vertices[v], joint.Head) is var off && off > within) wrong.Add((v, off));
-        if (wrong.Count > 0) yield return FormattableString.Invariant($"mix {rule}: {wrong.Count} vertices hang on both and lie up to {wrong.Max(w => w.Off):0.###} from it: vertices:{string.Join(',', wrong.Select(w => w.Vertex))}");
+            if (mesh.WeightsOf(v) is { } weights && weights.Where(w => one.Contains(w.Bone)).Sum(w => w.Weight) is var much && much > Least && weights.Where(w => other.Contains(w.Bone)).Sum(w => w.Weight) > Least
+                && Vector3.Distance(mesh.Vertices[v], joint.Head) is var off && off > within) wrong.Add((v, off, much < 0.5f));
+        if (wrong.Count > 0) yield return FormattableString.Invariant($"mix {rule}: {wrong.Count} vertices hang on both and lie up to {wrong.Max(w => w.Off):0.###} from it. Each to what it hangs on most: `{string.Join("; ", wrong.GroupBy(w => w.Other).OrderBy(g => g.Key).Select(g => Off([.. g.Select(w => w.Vertex)], g.Key ? one : other)))}`");
+
+        // Only the bones that hold any of them: a hand has twenty.
+        string Off(int[] its, HashSet<string> bones) =>
+            $"weights vertices:{string.Join(',', its)} without={string.Join(',', its.SelectMany(v => mesh.WeightsOf(v)!).Where(w => bones.Contains(w.Bone)).Select(w => MeshWhole.LastOf(w.Bone)).Distinct().Order(StringComparer.Ordinal))}";
 
         HashSet<string> Bones(string names)
         {

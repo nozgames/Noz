@@ -564,8 +564,10 @@ public sealed class ReadyTests : IDisposable
         _game.Write("assets/arm.mesh", RigTests.Tubes(clips: ""));
         _game.Write("art.cfg", "[needs arm]\nmix = LeftForeArm.. | LeftArm within 0.05 of LeftForeArm\n");
         var said = _game.Call("check", "arm").Text;
-        Assert.Matches("mix LeftForeArm\\.\\. \\| LeftArm within 0.05 of LeftForeArm: [0-9]+ vertices hang on both and lie up to 0\\.[01][0-9]* from it: vertices:[0-9,]+", said);
+        Assert.Matches("mix LeftForeArm\\.\\. \\| LeftArm within 0.05 of LeftForeArm: [0-9]+ vertices hang on both and lie up to 0\\.[01][0-9]* from it\\. Each to what it hangs on most: `weights vertices:[0-9,]+ without=", said);
         Has("needs.mix: ", Ready("arm").Text);
+        Assert.False(_game.Call("edit", "arm", "do=" + System.Text.RegularExpressions.Regex.Match(said, "hangs on most: `([^`]+)`").Groups[1].Value, "picture=false").Failed);
+        Assert.DoesNotContain("mix ", _game.Call("check", "arm").Text);
         _game.Write("art.cfg", "[needs arm]\nmix = LeftForeArm.. | LeftArm within 0.2 of LeftForeArm\n");
         Assert.DoesNotContain("mix ", _game.Call("check", "arm").Text);
         _game.Write("art.cfg", "[needs arm]\nmix = LeftForeArm near LeftArm\n");
