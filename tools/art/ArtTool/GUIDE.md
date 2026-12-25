@@ -307,7 +307,8 @@ Take the names from the code and from a character that is finished: `check zebra
 **A mesh that isn't there yet**: `new okapi from=zebra without=head,mane` is a file at once, beside the other, with its skeleton, clips, weights and colours; the
 answer names the open edges that are left, for the `bridge` or `join` of what you make. `only=head` takes nothing else, `new okapi_calm,okapi_glad from=zebra_calm` makes several. Is the head a mesh of its own that the body holds, make that first,
 then `new okapi from=zebra hold=face:okapi_calm`: else it wears the zebra's.
-Without `from=` it is empty, for a prop: `new crate`, then a `tube` or `corners`.
+Without `from=` it is empty, its planes lit as the approved meshes' are: `new crate`, then a `tube` or `corners`. `new okapi_calm from=zebra_calm without=zebra_calm`
+(all its parts) is as empty and has the shading, colours and import of that one, a body its bones and clips as well.
 
 **Quads.** The user changes meshes by hand: selects a loop, moves an edge, extrudes a row. So leave quads in rows that run on, not triangles, and end
 the work on a mesh with `quads all`: it joins triangles where nobody sees it, never over a border of colour, plane or part or a sharp edge, never

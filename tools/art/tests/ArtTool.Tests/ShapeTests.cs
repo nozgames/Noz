@@ -24,6 +24,33 @@ public sealed class ShapeTests(TestGame game) : IClassFixture<TestGame>
         return name;
     }
 
+    [Fact]
+    public void An_empty_one_is_lit_as_the_approved_ones_or_as_the_one_it_is_like()
+    {
+        var cfg = Path.Combine(game.Root, "art.cfg");
+        game.Write("assets/lit/lit_a.mesh", TestGame.Box(more: "island_normals 1\nsmooth_angle 180\n"));
+        game.Write("assets/lit/figure.mesh", TestGame.Rigged().Replace("version 1\n", "version 1\nisland_normals 0.5\n"));
+        game.Write("assets/lit/nod.anim", MotionTests.Clip("fps=30 end=10", ("Head", "r 0 0 0 0; r 10 20 0 0")));
+        try
+        {
+            game.Write("art.cfg", "[approved]\nheads = lit_a\n");
+            var said = game.Call("new", "lit_b", "in=assets/lit").Text;
+            Assert.Contains("island_normals=1, smooth_angle=180 as lit_a", said);
+            var mesh = game.Studio.Model("lit_b", game.Root).Source;
+            Assert.Equal((1f, 180f, 0), (mesh.IslandNormals, mesh.SmoothAngle, mesh.FaceCount));
+        }
+        finally { File.Delete(cfg); }
+
+        Assert.Contains("empty, with the palette paint of lit_a, island_normals=1, smooth_angle=180", game.Call("new", "lit_c", "from=lit_a", "without=body").Text);
+        Assert.Contains("1 plane made", game.Call("edit", "lit_c", "picture=0", "do=corners new a=0,0,0 b=1,0,0 c=0,1,0", "do=planes part=head p=a,b,c:red/0.5").Text);
+        // On the bones of a body.
+        Assert.Contains("its bones and clips", game.Call("new", "lit_d", "from=figure", "without=figure").Text);
+        var answer = game.Call("edit", "lit_d", "picture=0", "do=tube along=Hips,Head rows=0.3,0.3 to=trunk gradient=green");
+        Assert.False(answer.Failed, answer.Text);
+        var body = game.Studio.Model("lit_d", game.Root).Source;
+        Assert.Equal((2, 1, 0.5f), (body.Bones.Count, body.Clips.Count, body.IslandNormals));
+    }
+
     private Answer Edit(string mesh, params string[] steps) => game.Call("edit", [mesh, "picture=0", .. steps.Select(s => "do=" + s)]);
     private (MeshFile Mesh, string Said) Done(string mesh, params string[] steps)
     {

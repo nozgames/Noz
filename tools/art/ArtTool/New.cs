@@ -2,8 +2,8 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 //  new <name>: the start of a mesh that is not there yet. Out of another one, without some of its parts or with
-//  only some of them: its bones or its parent, its clips, colours and weights are there from the first. Or empty, for a
-//  thing without bones. It is written at once, beside the one it comes from, and from there on an edit's.
+//  only some of them: its bones or its parent, its clips, colours and weights are there from the first. Or empty, lit
+//  as the approved ones are; empty like another one, on its bones if it has some, when all of that is left out. It is written at once, beside the one it comes from, and from there on an edit's.
 //
 
 using System.Text;
@@ -14,7 +14,7 @@ namespace NoZ.Art;
 public static class New
 {
     public static readonly Call Call = new("new",
-        "Begins a mesh. From another one (from=zebra), without some of it (without=head,hoodie) or with only some of it (only=head): what is named as in an edit; its skeleton, clips, weights and colours come along. Without from= an empty one for a prop. "
+        "Begins a mesh. From another one (from=zebra), without some of it (without=head,hoodie) or with only some of it (only=head): what is named as in an edit; its skeleton, clips, weights and colours come along. Without from= an empty one, shaded as the approved ones; with all of `from` left out (without=<its part>) an empty one like it, on its bones if it has some. "
         + "It is a file at once, beside the other one; `edit` goes on with it. Says which open edges are left, to be named in a `join`. Several names begin as many alike.",
         [
             new("name", ParamKind.List, "what it is to be called; several with commas (a face for every mood)", Main: true, Needed: true),
@@ -61,9 +61,13 @@ public static class New
             if (chosen.Count > 0)
             {
                 int[] gone = [.. Enumerable.Range(0, source.FaceCount).Where(f => chosen.Exists(c => c.Faces[f]) == (only.Length == 0))];
-                if (gone.Length == source.FaceCount) throw new ArtException("nothing of it would be left");
-                if (gone.Length > 0) { work.Do("delete faces:" + string.Join(',', gone)); work.Finish(); }
-                text.Append($"left out {Steps.Of(gone.Length, "faces")} of {source.FaceCount}\n");
+                if (gone.Length == source.FaceCount)
+                {
+                    if (source.Parent != null) throw new ArtException($"nothing of it would be left but what {Path.GetFileNameWithoutExtension(source.Parent)} has: an empty one on its bones is from={Path.GetFileNameWithoutExtension(source.Parent)}");
+                    work.Mesh = Emptied(source);
+                }
+                else if (gone.Length > 0) { work.Do("delete faces:" + string.Join(',', gone)); work.Finish(); }
+                text.Append(gone.Length == source.FaceCount ? $"empty, with the palette {source.Palette} of {from}{Shading(work.Mesh)}{(source.IsRigged ? ", its bones and clips" : "")}\n" : $"left out {Steps.Of(gone.Length, "faces")} of {source.FaceCount}\n");
             }
             foreach (var one in args.List("hold"))
             {
@@ -93,8 +97,14 @@ public static class New
             var beside = args.Text("in") is { } at ? meshes.Where(f => MeshFile.SamePath(Path.GetDirectoryName(f)!, Path.GetFullPath(Path.Combine(game.Root, at)))).ToArray() : [];
             var palette = (beside.Length > 0 ? beside : meshes).Take(12).Select(f => KdlDocument.Parse(File.ReadAllText(f), f).Node("palette")).Where(n => n != null).GroupBy(n => n!.GetString(0)).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault()
                 ?? throw new ArtException("no mesh of this game names a palette: begin from one, from=");
-            made = new MeshFile { Palette = palette }.Write();
-            text.Append($"empty, colours of the palette {palette}\n");
+            // Lit as the accepted ones are, else as most of those it lies beside: planes that the light goes over softly look like another game's.
+            var near = beside.Length > 0 ? beside : meshes;
+            var approved = Approved.Kinds(game).Values.SelectMany(k => k).Where(n => !n.Contains(':')).Select(n => game.Source(n, MeshFile.Extension)).OfType<string>().Distinct().ToArray();
+            var like = (approved.Intersect(beside).ToArray() is { Length: > 0 } there ? there : approved.Length > 0 ? approved : [.. near.Take(12)]).Select(Read).OfType<MeshFile>().Where(m => m.FaceCount > 0)
+                .GroupBy(m => (m.IslandNormals, SmoothAngle: AngleOf(m), m.OwnShading)).OrderByDescending(g => g.Count()).FirstOrDefault();
+            var empty = new MeshFile { Palette = palette, IslandNormals = like?.Key.IslandNormals, SmoothAngle = like?.Key.SmoothAngle, OwnShading = like?.Key.OwnShading ?? false };
+            made = empty.Write();
+            text.Append($"empty, colours of the palette {palette}{(Shading(empty) is { Length: > 0 } shading ? $"{shading} as {Look.Few([.. like!.Select(m => Path.GetFileNameWithoutExtension(m.File))], 3)}" : "")}\n");
         }
         if (args.Text("in") is { } where)
         {
@@ -112,7 +122,7 @@ public static class New
             studio.Drafts.Saved(path);
         }
         text.Insert(0, $"{string.Join(", ", names.Select(n => game.Short(Path.Combine(folder, n + MeshFile.Extension))))}: new\n");
-        if (mesh == null) return new Answer { Text = text.Append("`edit` makes its form: tube, corners and planes").ToString() };
+        if (mesh is null or { FaceCount: 0 }) return new Answer { Text = text.Append("`edit` makes its form: tube, corners and planes").ToString() };
 
         var rims = Rim.Of(mesh).Where(r => r.Closed && r.Vertices.Length > 2 && !(r.Vertices.Select(v => mesh.Vertices[v]).ToArray() is var its && before.Exists(b => b.IsSupersetOf(its)))).OrderByDescending(r => r.Vertices.Length).ToArray();
         if (rims.Length > 0)
@@ -130,5 +140,25 @@ public static class New
         var seen = Look.Run(studio, args.Only("size", "light", "out").With("mesh", names[0]));
         seen.Text = text + seen.Text;
         return seen;
+    }
+
+    // What it is, without its surface.
+    private static MeshFile Emptied(MeshFile mesh)
+    {
+        var bare = mesh.Copy();
+        (bare.SmoothAngle, bare.IslandNormals) = (AngleOf(mesh), mesh.IslandNormals ?? mesh.Groups.FirstOrDefault(g => g.Faces.Count > 0)?.IslandNormals);
+        (bare.Vertices, bare.VertexLines, bare.Weights, bare.VertexNames, bare.Groups, bare.SharpEdges) = ([], [], [], [], [], []);
+        return bare;
+    }
+
+    private static float? AngleOf(MeshFile mesh) => mesh.SmoothAngle ?? mesh.Groups.FirstOrDefault(g => g.Faces.Count > 0)?.SmoothAngle;
+
+    private static string Shading(MeshFile mesh) =>
+        (mesh.IslandNormals is { } island ? FormattableString.Invariant($", island_normals={island:0.##}") : "") + (mesh.SmoothAngle is { } angle ? FormattableString.Invariant($", smooth_angle={angle:0.##}") : "") + (mesh.OwnShading ? ", shading=own" : "");
+
+    private static MeshFile? Read(string file)
+    {
+        try { return MeshFile.Load(file); }
+        catch (Exception e) when (e is KdlException or InvalidDataException or IOException) { return null; }
     }
 }
