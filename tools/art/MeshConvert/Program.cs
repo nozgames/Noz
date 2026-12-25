@@ -130,7 +130,7 @@ public static partial class Program
         "MeshConvert roundness <in.glb|in.mesh> [--json out.json]\n" +
         "MeshConvert " + PictureBoxUsage + "\n" +
         "MeshConvert " + FrontCheckUsage + "   (which --front the pictures say)\n" +
-        BodyKeysUsage + BodyGuideUsage + ConceptUsage + JudgeUsage +
+        BodyGuideUsage + ConceptUsage + JudgeUsage +
         RigUsage + "MeshConvert garment: worn items and kits" + (char)10 + GarmentUsage + GarmentTryUsage + MeasureUsage + InPlaceUsage + PlanarUsage + "\n" + WeldUsage + "\n" + SurfaceUsage + "\n" + Close.Usage + Join.Usage + "\n" + ShadeUsage);
 
     // An item's box on the body from its "in place" pictures (PictureBox.cs).

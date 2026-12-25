@@ -45,7 +45,7 @@ public class MeshConvertCodeMapTests
         foreach (var c in Cases("Program.cs", "return args[0] switch", "_ =>")) if (!Named(c)) missing.Add(c);
         foreach (var c in Cases("Program.Garment.cs", "private static int GarmentDispatch", "_ =>")) if (!Named("garment " + c)) missing.Add("garment " + c);
         foreach (var c in Cases("Program.Rig.cs", "private static int RigDispatch", "_ =>")) if (!Named("rig " + c)) missing.Add("rig " + c);
-        foreach (var c in Cases("Program.BodyKeys.cs", "private static int ClipCommand", "_ =>")) if (!Named("clip " + c)) missing.Add("clip " + c);
+        foreach (var c in Cases("Program.BodyKeys.cs", "public static int ClipCommand", "_ =>")) if (!Named("clip " + c)) missing.Add("clip " + c);
         if (!Named("serve")) missing.Add("serve");
         Assert.True(missing.Count == 0, "missing from the code map in README.md: " + string.Join(", ", missing));
         Assert.Contains("garment try", string.Join(" ", Cases("Program.Garment.cs", "private static int GarmentDispatch", "_ =>").Select(c => "garment " + c)));

@@ -132,7 +132,7 @@ public static class TestProject
         var rig = BodyRig.Of(Rigged.Load(Character(name)).Bones, name);
         foreach (var (clip, keys) in Clips(rig, height / 1.7f))
         {
-            BodyClip.Write(Clip(name, clip), rig, keys, BodyClip.Build(rig, keys, null, lockFeet: false).World);
+            BodyClip.Write(Clip(name, clip), rig, keys, BodyClip.Build(rig, keys, lockFeet: false).World);
             File.WriteAllText(Character(name), RigMath.SetClip(File.ReadAllText(Character(name)).Replace("\r\n", "\n"), clip, $"{name}/{clip}.anim"));
         }
     }
@@ -142,11 +142,11 @@ public static class TestProject
     {
         var still = TestPaths.Scratch("still.anim");
         File.WriteAllText(still, "version 1\nanim fps=24 end=2 loop=#true\nbone mixamorig:Hips {\n    r 0 0 0 0\n}\n");
-        var rest = BodyClip.ToKeys(BodyClip.Load(rig, new ClipFile(still)), "", "still", null).Keys;
+        var rest = BodyClip.ToKeys(BodyClip.Load(rig, new ClipFile(still)));
 
         BodyKeys Make(string clip, int end, bool loop, double speed, Action<int, Func<string, float[]>> pose)
         {
-            var keys = new BodyKeys { Clip = clip, Fps = 24, End = end, Loop = loop, RootSpeed = speed * s, Direction = speed > 0 ? "forward" : null };
+            var keys = new BodyKeys { Fps = 24, End = end, Loop = loop, RootSpeed = speed * s, Direction = speed > 0 ? "forward" : null };
             foreach (var track in rest.Tracks)
                 keys.Tracks.Add(new BodyTrack { Name = track.Name, Arg = track.Arg, Kinds = track.Kinds, Props = track.Props, Shapes = track.Shapes });
             for (var f = 0; f <= (loop ? end - 1 : end); f++)
@@ -164,7 +164,7 @@ public static class TestProject
             var hand = keys.Track("hand_r")!;
             int fore = rig.Bones.FindIndex(b => b.Name.EndsWith("RightForeArm", StringComparison.Ordinal));
             Vector3? near = null;
-            var world = BodyClip.Build(rig, keys, null, lockFeet: false).World;
+            var world = BodyClip.Build(rig, keys, lockFeet: false).World;
             for (var f = 0; f < hand.Values.Count; f++)
             {
                 var turn = BodyMath.ToYpr(Quaternion.Normalize(BodyMath.Rotation(world[f][fore]) * Quaternion.Inverse(rig.RestQ[fore])), near);

@@ -211,24 +211,22 @@ clip written keeps the loop flag of the file it replaces; a new one gets it by m
 ## Body keys
 
 ```
-clip keys <mesh> <clip> [--out walk.keys]            a clip as a short text
-clip build <mesh> <walk.keys> [--out walk.anim]      and back
-clip guide <mesh> <reference> [--gain ...]           another body's movement as keys for this one
+clip guide <mesh> <reference> [--out walk.anim] [--gain ...]           another body's movement as a clip for this one
 ```
 
-A `.keys` file says what a person would key: the hips, chest and head, the hands and feet, where an elbow
-and a knee point, each finger's curl, a weapon and where the hands hold it, when a foot is planted. `Body/BodyKeys.cs`
-has the format. Numbers between keys follow a smooth curve; limbs are solved from their ends, and a planted
-foot stays where it came down.
-
-`clip keys` proves its file: built again it must be within 1.5 cm and 4 degrees of the clip (10 on a
-finger), else exit 2. `clip build` fails when a limb is asked past its length or a planted foot slides over
+It reads the reference as a person would key it: the hips, chest and head, the hands and feet, where an elbow and a
+knee point, each finger's curl, when a foot is planted (`Body/BodyKeys.cs`), lays that movement over this body with
+our timing, and writes the clip. Numbers between keys follow a smooth curve; limbs are solved from their ends, and a
+planted foot stays where it came down. It fails when a limb is asked past its length or a planted foot slides over
 2 cm. Any biped named as Mixamo names one will do; a rig it can't take is refused with the joint that is missing.
+
+A clip as text to read and edit, and back, is the art tool's: `clip <mesh>:<clip> words=<file>` writes it, and
+`clip <mesh>:<clip> from=rest do="pose <file>"` plays it (`ArtTool/GUIDE.md`, "Poses in words").
 
 ### Shapes
 
-A finger is its curl over the shape its joints have in the clip's first frame (`shape` in `fingers_l`,
-`toe_shape` at a foot). A joint that turns in a way its rule can't carry is a `bone` track of its own.
+A finger is its curl over the shape its joints have in the clip's first frame. A joint that turns in a way
+its rule can't carry is keyed by itself, over the rule.
 
 ### Limits
 
@@ -504,9 +502,7 @@ Where each command starts and where its work is done.
 | `anim-diff` | Program.cs: `AnimDiffCommand` | Rig/Rig.cs (`RigMath.ReadAnim`) |
 | `measure` | Program.Measure.cs: `MeasureCommand` | Measure.cs (`MeasureMesh`, `Measures`; a model placed: Placement.cs); `overlaps`, `contacts`: MeasureOverlaps.cs, MeasureContacts.cs over DrawnSurface.cs; `inside`: MeasureInside.cs; `landmarks`: Landmarks.cs; `section`, `edges`: Garment/GarmentRope.cs (`Section`, `OpenEdges`, the same code the check's rope facts use) |
 | `serve` | Program.Serve.cs: `ServeCommand` | Program.Serve.cs (`Kept`: loaded meshes kept while their files are unchanged) |
-| `clip`, `clip keys` | Program.BodyKeys.cs: `ClipCommand`, `ClipKeysCommand` | Body/BodyClip.cs (`ToKeys`, `Plants`, the refinement), Body/BodyKeys.cs (the file, `Reduce`), Body/BodyPose.cs (`Read`), Body/BodyRig.cs (the body's joints) |
-| `clip build` | Program.BodyKeys.cs: `ClipBuildCommand` | Body/BodyClip.cs (`Build`: the curves, the feet's lock; `Write`), Body/BodyPose.cs (`Solve`: two-bone limbs, fingers, shares), Body/BodyLimitsTable.cs |
-| `clip guide` | Program.BodyGuide.cs: `ClipGuideCommand` | Body/BodyGuide.cs (the warp, the means and gains, the arms by reach, the steps laid again), then `clip keys`' reduction |
+| `clip guide` | Program.BodyGuide.cs: `ClipGuideCommand` | Body/BodyGuide.cs (the warp, the means and gains, the arms by reach, the steps laid again), Body/BodyClip.cs (`ToKeys`, `Plants`, the refinement; `Build`: the curves, the feet's lock; `Write`), Body/BodyKeys.cs (the tracks, `Reduce`), Body/BodyPose.cs (`Read`; `Solve`: two-bone limbs, fingers, shares), Body/BodyRig.cs (the body's joints), Body/BodyLimitsTable.cs |
 | `concept` (sheet, over, parts, diff) | Program.Concept.cs: `ConceptCommand` | Concept/ConceptFigure.cs (the mesh or kit drawn flat by part, `ConceptLayout`: the sheet's views and its metres), Concept/ConceptChecks.cs (`Over`: the skin and the shift; `Parts`: the part map's pieces in metres and palette colours; `Diff`: the outlines against ours) |
 | `judge` | Program.Judge.cs: `JudgeCommand` (the versions, the clip rows, the leak check, the key) | Judge/CharacterJudge.cs (`Make`: the range rows beside the concept, the views, the strips without markers or frame numbers, `Prompt`) |
 | `rig` | Program.Rig.cs: `RigRunCommand` | AutoRig/AutoRigger.cs (BodyScan.cs, JointScan.cs, RigFit.cs, RigWeights.cs, RigTemplate.cs, RigRecipe.cs), AutoRig/RigCheck.cs |

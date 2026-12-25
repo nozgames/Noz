@@ -1,9 +1,9 @@
 //
-//  clip guide: a reference's movement as body keys for our body, with our timing (README "Body keys").
+//  clip guide: a reference's movement as a clip for our body, with our timing (README "Body keys").
 //
 //  The reference is an .anim that plays on the mesh, or (with --source-mesh, or a GLB or FBX) a clip
-//  the importer retargets onto it in memory; nothing is written but the keys (and the retargeted
-//  reference, as a draft in artifacts/temp/guide/ for a look). Rows: the keys written, every
+//  the importer retargets onto it in memory; nothing is written but the clip (and the retargeted
+//  reference, as a draft in artifacts/temp/guide/ for a look). Rows: the clip written, planted feet still (FAIL), every
 //  wrist and ankle within reach, every elbow and knee folding its way (FAIL), then what carried over
 //  (each measure on the reference and ours) and what didn't, and a LOOK: the movement wants an eye.
 //
@@ -19,9 +19,9 @@ namespace MeshConvert;
 public static partial class Program
 {
     private const string BodyGuideUsage =
-        "MeshConvert clip guide <mesh> <reference.anim|.glb|.fbx> [--source-mesh <its mesh>] [--clip <name in the file>] [--base <our clip>] [--out <file.keys>]\n" +
+        "MeshConvert clip guide <mesh> <reference.anim|.glb|.fbx> [--source-mesh <its mesh>] [--clip <name in the file>] [--base <our clip>] [--out <file.anim>]\n" +
         "        [--end <our last frame>] [--fps n] [--time \"ref:ours,...\"] [--gain 1|\"hips_y=0.7,chest=1.4,...\"] [--head-gain 0.5] [--speed <m/s>] [--loop 0|1] [--contacts \"left=40:25,right=19:4\"] [--markers \"name=frame,...\"] [--json file]\n" +
-        "        (a reference's order of movement, weight shift, hip drop and shoulder turn as body keys for our body, with our timing; says what it doesn't carry)\n";
+        "        (a reference's order of movement, weight shift, hip drop and shoulder turn as a clip for our body, with our timing; says what it doesn't carry)\n";
 
     private static int ClipGuideCommand(string[] args)
     {
@@ -31,7 +31,7 @@ public static partial class Program
         var sourceMesh = Take(opts, "source-mesh");
         var clipInFile = Take(opts, "clip");
         var baseName = Take(opts, "base");
-        var output = Take(opts, "out") ?? DefaultKeysPath(mesh, "guide_" + Path.GetFileNameWithoutExtension(source));
+        var output = Take(opts, "out") ?? Path.Combine(Project.Current.Root, "artifacts", "art", "guide", Path.GetFileNameWithoutExtension(mesh), Path.GetFileNameWithoutExtension(source) + ".anim");
         var o = new GuideOptions
         {
             End = (int)Num(opts, "end", -1), Fps = Num(opts, "fps", 0), HeadGain = (float)Num(opts, "head-gain", 0.5),
@@ -69,7 +69,9 @@ public static partial class Program
         }
         var json = Take(opts, "json");
         NoMore(opts);
-        if (Master.InAssets(output)) throw new ArgumentException($"--out {output}: keys are drafts, not assets (artifacts/art/keys/ by default)");
+        if (Master.InAssets(output)) throw new ArgumentException($"--out {output}: a guided clip is a draft, not an asset (artifacts/art/guide/ by default)");
+        if (!output.EndsWith(".anim", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException($"--out {output}: an .anim");
+        if (Path.GetFullPath(output).Equals(Path.GetFullPath(source), StringComparison.OrdinalIgnoreCase)) throw new ArgumentException($"--out {output}: that is the reference itself");
         if (!File.Exists(source)) throw new ArgumentException($"no {source}");
 
         var (rig, _) = BodyOf(mesh);
@@ -90,16 +92,16 @@ public static partial class Program
         var reference = BodyClip.Load(rig, refPath);
         var baseClip = baseName != null ? BodyClip.Load(rig, ClipPlayback.Resolve(mesh, baseName)) : null;
         var made = BodyGuide.Make(rig, reference, baseClip, o);
-        var keysMade = BodyClip.ToKeys(made.Clip, Path.GetFileName(mesh), "guide_" + Path.GetFileNameWithoutExtension(source), null);
-        var keys = keysMade.Keys;
-        keys.Notes.Add($"Guided by {Path.GetFileName(source)}{(baseClip != null ? $" over {baseName}" : "")} (`clip guide`): its movement about its means, x{o.Gain:0.##}; edit it as any keys.");
+        var keys = BodyClip.ToKeys(made.Clip);
+        var built = BodyClip.Build(rig, keys);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
-        File.WriteAllText(output, keys.Text());
+        BodyClip.Write(output, rig, keys, built.World);
 
-        var l = made.Limits;
+        var l = built.Limits;
         var rows = new List<(string Level, string Text)>
         {
-            ("PASS", $"wrote {output}: {keys.Tracks.Count} tracks, {keys.Tracks.Sum(t => t.Frames.Count)} keys for {made.Clip.World.Count} frames at {made.Clip.Fps:0.#} fps{(retargeted ? $" (the reference retargeted onto {Path.GetFileName(body)}: {refPath})" : "")}"),
+            ("PASS", $"wrote {output}: {made.Clip.World.Count} frames at {made.Clip.Fps:0.#} fps{(retargeted ? $" (the reference retargeted onto {Path.GetFileName(body)}: {refPath})" : "")}"),
+            (built.SlideCm > BuildSlideFailCm ? "FAIL" : "PASS", $"planted feet slide {built.SlideCm:0.0} cm at most{(built.SlideAt.Length > 0 ? $" ({built.SlideAt})" : "")} (limit {BuildSlideFailCm})"),
             (l.ShortCm > BuildShortFailCm ? "FAIL" : "PASS", l.ShortFrames == 0 ? "every wrist and ankle within reach" : $"out of reach on {l.ShortFrames} limb frames, {l.ShortCm:0.0} cm at most ({l.ShortAt}): lower --gain, or a --base nearer the reference's posture"),
             (l.WrongBend > 0 ? "LOOK" : "PASS", l.WrongBend == 0 ? "every elbow and knee folds the way it can" : $"{l.WrongBend} limb frames may fold the wrong way (first: {l.WrongAt})"),
         };
@@ -110,11 +112,11 @@ public static partial class Program
         Log.Info("  order of movement, ours:          " + string.Join(" > ", made.Order));
         Log.Info("  not carried:");
         foreach (var n in made.NotCarried) Log.Info("    " + n);
-        Log.Info($"LOOK the movement: build it (MeshConvert clip build {mesh} {output}) and look at it beside the reference (art.exe look)");
+        Log.Info($"LOOK the movement: `art.exe look {mesh} clip={output}`, and the reference the same way");
         var fail = rows.Any(r => r.Level == "FAIL");
         var report = new JsonObject
         {
-            ["mesh"] = Path.GetFullPath(mesh), ["reference"] = Path.GetFullPath(source), ["retargeted"] = retargeted ? refPath : null, ["keys"] = Path.GetFullPath(output),
+            ["mesh"] = Path.GetFullPath(mesh), ["reference"] = Path.GetFullPath(source), ["retargeted"] = retargeted ? refPath : null, ["anim"] = Path.GetFullPath(output),
             ["verdict"] = fail ? "FAIL" : "LOOK", ["frames"] = made.Clip.World.Count, ["fps"] = made.Clip.Fps, ["stride"] = Math.Round(made.Stride, 3),
             ["carried"] = new JsonArray(made.Measures.Select(m => (JsonNode)new JsonObject { ["what"] = m.What, ["reference"] = m.Reference, ["ours"] = m.Ours }).ToArray()),
             ["orderReference"] = new JsonArray(made.OrderRef.Select(x => (JsonNode)x).ToArray()),

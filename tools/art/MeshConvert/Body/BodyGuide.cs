@@ -1,5 +1,5 @@
 //
-//  A reference's movement as body keys for our body (README "Body keys", `clip guide`).
+//  A reference's movement as a clip for our body (README "Body keys", `clip guide`).
 //
 //  The reference, already on our rig (an .anim that plays on our mesh, or a GLB, FBX or other
 //  rig's .anim retargeted by the clip importer without writing anything), is read frame by frame
@@ -8,7 +8,7 @@
 //  and turn, the chest's and the head's turns (the head damped), the hands' paths round the hips,
 //  the feet's steps (their length scaled to our speed), each times a gain, laid over our posture
 //  (a base clip's means, or the reference's own). The body solved from those frames is then
-//  written as keys by the same reduction as `clip keys`, so it reads and edits as any other.
+//  keyed as a person would key it (BodyClip.ToKeys) and written as a clip.
 //
 //  What it can't carry is said: fingers and toes (the base's or the reference's first frame),
 //  bones outside the body, the reference's own timing where it is warped, the swing leg's path
@@ -269,7 +269,7 @@ public static class BodyGuide
         var gains = GuideOptions.Parts.Where(p => Math.Abs(o.Of(p) - 1) > 1e-3).Select(p => $"{p} x{o.Of(p):0.##}").ToList();
         if (gains.Count > 0) result.NotCarried.Add("the size of the movement about the means: " + string.Join(", ", gains) + (o.Gains.ContainsKey("head") ? "" : " (the head damped by default)"));
         result.NotCarried.Add($"the head's hold: about {(baseClip != null ? "the base's" : "straight ahead")}");
-        result.NotCarried.Add("a hand's hold on a weapon: the hands follow the reference's arms (their direction and reach from the shoulders); give the keys a weapon track to lead them");
+        result.NotCarried.Add("a hand's hold on a weapon: the hands follow the reference's arms (their direction and reach from the shoulders); the art tool's `clip` puts them on it (do=\"pose <file>\": hand_l on <prop>)");
         return result;
     }
 
@@ -280,7 +280,7 @@ public static class BodyGuide
         return frames;
     }
 
-    // The spine's shares measured on the reference (as `clip keys` measures them).
+    // The spine's shares measured on the reference (as BodyClip.ToKeys measures them).
     private static float[] SpineShares(BodyRig rig, BodyClip clip)
     {
         var shares = new float[rig.Spine.Length - 1];

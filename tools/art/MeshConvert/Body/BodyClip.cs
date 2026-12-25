@@ -1,16 +1,15 @@
 //
-//  A clip to body keys and back (README "Body keys"; `clip keys`, `clip build`).
+//  A clip to body keys and back, in memory (README "Body keys"; `clip guide`).
 //
 //  Keys: every frame read as a BodyFrame (BodyPose.Read), each track's numbers kept continuous,
 //  then the fewest frames that hold each number within its tolerance (BodyKeys.Reduce): markers,
 //  and a foot's plant starts and ends, are always keys. A foot is planted where its ball (the toe
 //  joint) is on the clip's lowest ground and still against the ground (in a clip played in place,
-//  the ground runs back at root_speed). A held prop on a hand, given as the weapon, replaces that
-//  hand's track; the other hand, when it stays on the weapon, becomes a grip.
+//  the ground runs back at root_speed).
 //
 //  Build: each frame's numbers from the curves; a planted foot's ball locked where it came down,
 //  carried back at root_speed, and the step after it eased back onto its keys; then BodyPose.Solve,
-//  and the .anim written as `clip` writes one (RigMath.WriteClip: reduced keys, checked to 0.5 mm).
+//  and the .anim written as the art tool's `clip` writes one (RigMath.WriteClip: reduced keys, checked to 0.5 mm).
 //
 
 using System.Numerics;
@@ -19,8 +18,6 @@ using MeshConvert.AutoRig;
 using MeshConvert.Rig;
 
 namespace MeshConvert.Body;
-
-public sealed record BodyWeapon(string Name, int Hand, Matrix4x4 Local);
 
 public sealed class BodyClip
 {
@@ -52,35 +49,19 @@ public sealed class BodyClip
 
     // ---- the clip to keys ----
 
-    public sealed class KeysResult
-    {
-        public BodyKeys Keys = new();
-        public List<string> Notes = [];
-        public bool Closed;                 // a loop whose last frame is its first
-        public int Refined;                 // keys added where the body built from them strayed
-        public int Overrides;               // fingers and toes keyed as bones, over their curls
-    }
-
-    public static KeysResult ToKeys(BodyClip clip, string meshLabel, string clipLabel, BodyWeapon? weapon, bool plants = true, float tolerance = 1)
+    public static BodyKeys ToKeys(BodyClip clip)
     {
         var rig = clip.Rig;
         var n = clip.World.Count;
-        var result = new KeysResult();
-        var keys = result.Keys;
-        keys.Mesh = meshLabel;
-        keys.Clip = clipLabel;
+        var keys = new BodyKeys();
         keys.Fps = clip.Fps;
         keys.End = n - 1;
         keys.Loop = clip.Loop;
         keys.RootSpeed = clip.RootSpeed;
         keys.Direction = clip.Direction;
         keys.Markers = [.. clip.Markers];
-        result.Closed = clip.Loop == true && n > 2 && Compare(rig, [clip.World[0]], [clip.World[^1]]).BodyCm < 1.0f;
-        if (clip.Loop == true && !result.Closed)
-        {
-            keys.Open = true;
-            result.Notes.Add("the loop's last frame is not its first: its curves are not wrapped (seam=open: the seam stays as the clip has it)");
-        }
+        // A loop whose last frame is not its first: its curves are not wrapped, the seam stays as the clip has it.
+        keys.Open = clip.Loop == true && (n <= 2 || Compare(rig, [clip.World[0]], [clip.World[^1]]).BodyCm >= 1.0f);
         var period = keys.Period;
         var forced = new HashSet<int>(clip.Markers.Select(m => (int)Math.Round(m.Frame)).Where(f => f >= 0 && f < n));
 
@@ -140,48 +121,7 @@ public sealed class BodyClip
             if (den > 25 * n) neckShare = (float)Math.Round(Math.Clamp(num / den, 0, 1.5), 3);
         }
 
-        // The weapon: its frame each frame; the other hand's grip on it when it stays on.
-        float[][]? weaponValues = null;
-        var gripped = -1;
-        (Vector3 At, Vector3 Turn)? grip = null;
-        if (weapon != null)
-        {
-            var hand = weapon.Hand == 0 ? rig.Arms[0].End : rig.Arms[1].End;
-            var other = weapon.Hand == 0 ? rig.Arms[1].End : rig.Arms[0].End;
-            weaponValues = new float[n][];
-            Vector3? near = null;
-            var gs = new List<(Vector3 P, Quaternion Q)>();
-            for (var f = 0; f < n; f++)
-            {
-                var ww = weapon.Local * clip.World[f][hand];
-                var ypr = BodyMath.ToYpr(BodyMath.Rotation(ww), near);
-                near = ypr;
-                weaponValues[f] = [ww.M41, ww.M42, ww.M43, ypr.X, ypr.Y, ypr.Z];
-                Matrix4x4.Invert(ww, out var inv);
-                var g = clip.World[f][other] * inv;
-                gs.Add((g.Translation, BodyMath.Rotation(g)));
-            }
-            var meanP = gs.Aggregate(Vector3.Zero, (a, g) => a + g.P) / n;
-            var sum = new Quaternion(0, 0, 0, 0);
-            foreach (var g in gs)
-            {
-                var q = Quaternion.Dot(g.Q, gs[0].Q) < 0 ? Quaternion.Negate(g.Q) : g.Q;
-                sum = new Quaternion(sum.X + q.X, sum.Y + q.Y, sum.Z + q.Z, sum.W + q.W);
-            }
-            var meanQ = Quaternion.Normalize(sum);
-            var offCm = gs.Max(g => (g.P - meanP).Length()) * 100;
-            var offDeg = gs.Max(g => BodyMath.Angle(g.Q, meanQ));
-            if (offCm <= 1.5f && offDeg <= 5)
-            {
-                gripped = weapon.Hand == 0 ? 1 : 0;
-                var t = BodyMath.ToYpr(meanQ);
-                grip = (new Vector3(BodyKeys.Round(meanP.X, 'p'), BodyKeys.Round(meanP.Y, 'p'), BodyKeys.Round(meanP.Z, 'p')), new Vector3(BodyKeys.Round(t.X, 'a'), BodyKeys.Round(t.Y, 'a'), BodyKeys.Round(t.Z, 'a')));
-                result.Notes.Add($"the {(gripped == 0 ? "left" : "right")} hand stays on the weapon (within {offCm:0.0} cm, {offDeg:0.0} degrees): a grip");
-            }
-            else result.Notes.Add($"the {(weapon.Hand == 0 ? "right" : "left")} hand leaves the weapon ({offCm:0.0} cm, {offDeg:0.0} degrees off its mean hold): its own track");
-        }
-
-        // Every track's numbers at every frame (rounded as written), and its first choice of keys.
+        // Every track's numbers at every frame (rounded), and its first choice of keys.
         var full = new Dictionary<BodyTrack, float[][]>();
         void Add(string name, float[][] values, string arg = "", Dictionary<string, string>? props = null, List<(int, int)>? plantList = null)
         {
@@ -189,7 +129,7 @@ public sealed class BodyClip
             values = values.Select(v => v.Select((x, c) => BodyKeys.Round(x, kinds[c])).ToArray()).ToArray();
             var force = new HashSet<int>(forced);
             if (plantList != null) foreach (var (a, b) in plantList) { force.Add(a); force.Add(b); }
-            var at = BodyKeys.Reduce(values, kinds, force, period, tolerance);
+            var at = BodyKeys.Reduce(values, kinds, force, period);
             if (period > 0) at.Remove(n - 1);
             var t = new BodyTrack { Name = name, Arg = arg, Kinds = kinds, Props = props ?? new(StringComparer.Ordinal) };
             foreach (var f in at)
@@ -227,24 +167,14 @@ public sealed class BodyClip
         var headProps = new Dictionary<string, string>(StringComparer.Ordinal);
         if (rig.Neck >= 0) headProps["share"] = BodyNum(neckShare);
         Add("head", Turns(f => f.Head), props: headProps);
-        if (weaponValues != null)
-        {
-            var props = new Dictionary<string, string>(StringComparer.Ordinal) { ["hand"] = weapon!.Hand == 0 ? "left" : "right" };
-            Add("weapon", weaponValues, weapon.Name, props);
-            if (grip is { } g) keys.Tracks[^1].Grips.Add((gripped == 0 ? "left" : "right", g.At, g.Turn));
-        }
         for (var s = 0; s < 2; s++)
         {
             var side = s == 0 ? "l" : "r";
             var arm = rig.Arms[s];
             var sh = Turns(f => f.Arms[s].Clavicle);
             if (arm.Clavicle >= 0 && Moves(sh, 0.4f)) Add("shoulder_" + side, sh);
-            var held = weapon != null && (weapon.Hand == s || gripped == s);
-            if (!held)
-            {
-                var turns = Turns(f => f.Arms[s].Turn);
-                Add("hand_" + side, Each(f => Cat(V(frames[f].Arms[s].End), turns[f])));
-            }
+            var turns = Turns(f => f.Arms[s].Turn);
+            Add("hand_" + side, Each(f => Cat(V(frames[f].Arms[s].End), turns[f])));
             Add("elbow_" + side, Each(f => Cat(V(frames[f].Arms[s].Pole), [frames[f].Arms[s].Roll, frames[f].Arms[s].Twist])));
             if (arm.Fingers.Any(x => x.Length > 0))
             {
@@ -260,7 +190,7 @@ public sealed class BodyClip
         {
             var side = s == 0 ? "l" : "r";
             var turns = Turns(f => f.Legs[s].Turn);
-            var spans = plants ? Plants(clip, s, period > 0) : [];
+            var spans = Plants(clip, s, period > 0);
             var props = new Dictionary<string, string>(StringComparer.Ordinal);
             if (toeShape[s].Length() > 0.05f) props["toe_shape"] = $"{BodyNum(toeShape[s].X)} {BodyNum(toeShape[s].Y)} {BodyNum(toeShape[s].Z)}";
             Add("foot_" + side, Each(f => Cat(V(frames[f].Legs[s].End), turns[f], [frames[f].Legs[s].Toe])), props: props, plantList: spans);
@@ -292,7 +222,7 @@ public sealed class BodyClip
         // the first of a chain each pass.
         for (var pass = 0; pass < 5; pass++)
         {
-            var every = BuildEvery(rig, keys, full, weapon);
+            var every = BuildEvery(rig, keys, full);
             var over = new List<int>();
             // Small misses of the shares carried up into a straight arm can still put an elbow off:
             // then the whole spine and neck are keyed as bones.
@@ -303,7 +233,7 @@ public sealed class BodyClip
                 for (var f = 0; f < n; f++)
                     for (var j = 0; j < rig.Bones.Count; j++)
                         if (rig.Driven[j] && !fingerJoints.Contains(j)) off = MathF.Max(off, (every[f][j].Translation - clip.World[f][j].Translation).Length() * 100);
-                if (off <= AimCm * tolerance) break;
+                if (off <= AimCm) break;
                 over = rig.Spine[..^1].Append(rig.Neck).Where(j => j >= 0 && keys.Track("bone", rig.Bones[j].Name) == null).ToList();
                 goto Keyed;
             }
@@ -320,7 +250,7 @@ public sealed class BodyClip
                     if (!finger) foreach (var c in Children(rig, j)) cm = MathF.Max(cm, (every[f][c].Translation - clip.World[f][c].Translation).Length() * 100);
                     worst = MathF.Max(worst, finger ? deg / AimFingerDegrees : MathF.Max(deg / AimDegrees, cm / AimCm));
                 }
-                if (worst > tolerance) over.Add(j);
+                if (worst > 1) over.Add(j);
             }
             // Only the first of a chain each pass: its children move with it.
             over = over.Where(j => !over.Contains(rig.Bones[j].ParentIndex)).ToList();
@@ -339,15 +269,12 @@ public sealed class BodyClip
                 }
                 Add("bone", values, rig.Bones[j].Name);
             }
-            result.Overrides += over.Count;
         }
 
         // Then keys where the body built from them still strays: the worst joint's frame added to
         // the tracks that move it, until every joint is within the aim (or no track can take more).
-        result.Refined = Refine(rig, keys, full, weapon, tolerance);
-        keys.Notes.Add($"Body keys of {clipLabel} on {meshLabel} (MeshConvert clip keys; README \"Body keys\"). Metres and degrees, his model space:");
-        keys.Notes.Add("x his left, y up, z forward; turns yaw pitch roll from rest. `clip build <mesh> <this file>` makes the .anim.");
-        return result;
+        Refine(rig, keys, full);
+        return keys;
     }
 
     private static IEnumerable<int> Children(BodyRig rig, int j)
@@ -358,17 +285,16 @@ public sealed class BodyClip
     // What the keys aim at, joint by joint, against the clip read on every frame.
     public const float AimCm = 0.6f, AimDegrees = 2f, AimFingerDegrees = 5f;
 
-    private static int Refine(BodyRig rig, BodyKeys keys, Dictionary<BodyTrack, float[][]> full, BodyWeapon? weapon, float tolerance)
+    private static void Refine(BodyRig rig, BodyKeys keys, Dictionary<BodyTrack, float[][]> full)
     {
         var n = keys.End + 1;
         var period = keys.Period;
-        var added = 0;
         var blocked = new HashSet<(int, int)>();
         var fingers = new HashSet<int>(rig.Arms.SelectMany(a => a.Fingers.SelectMany(x => x)));
-        var truth = BuildEvery(rig, keys, full, weapon);
+        var truth = BuildEvery(rig, keys, full);
         for (var round = 0; round < 4 * n; round++)
         {
-            var built = Build(rig, keys, weapon, lockFeet: false).World;
+            var built = Build(rig, keys, lockFeet: false).World;
             float worst = 1;
             (int F, int J) at = (-1, -1);
             for (var f = 0; f < n; f++)
@@ -377,7 +303,7 @@ public sealed class BodyClip
                     if (blocked.Contains((f, j))) continue;
                     var cm = (built[f][j].Translation - truth[f][j].Translation).Length() * 100;
                     var deg = BodyMath.Angle(BodyMath.Rotation(built[f][j]), BodyMath.Rotation(truth[f][j]));
-                    var e = fingers.Contains(j) ? deg / (AimFingerDegrees * tolerance) : MathF.Max(cm / (AimCm * tolerance), deg / (AimDegrees * tolerance));
+                    var e = fingers.Contains(j) ? deg / AimFingerDegrees : MathF.Max(cm / AimCm, deg / AimDegrees);
                     if (e > worst) { worst = e; at = (f, j); }
                 }
             if (at.F < 0) break;
@@ -391,21 +317,19 @@ public sealed class BodyClip
                 t.Frames.Insert(i, frame);
                 t.Values.Insert(i, full[t][frame]);
                 changed = true;
-                added++;
             }
             if (!changed) blocked.Add(at);
         }
-        return added;
     }
 
     // The body when every frame is a key: what the keys aim at (the shapes, shares and roundings
     // already in it, so only the curves between keys are measured).
-    private static List<Matrix4x4[]> BuildEvery(BodyRig rig, BodyKeys keys, Dictionary<BodyTrack, float[][]> full, BodyWeapon? weapon)
+    private static List<Matrix4x4[]> BuildEvery(BodyRig rig, BodyKeys keys, Dictionary<BodyTrack, float[][]> full)
     {
-        var copy = new BodyKeys { Mesh = keys.Mesh, Fps = keys.Fps, End = keys.End, Loop = keys.Loop, Open = keys.Open, RootSpeed = keys.RootSpeed, Direction = keys.Direction, Markers = keys.Markers };
+        var copy = new BodyKeys { Fps = keys.Fps, End = keys.End, Loop = keys.Loop, Open = keys.Open, RootSpeed = keys.RootSpeed, Direction = keys.Direction, Markers = keys.Markers };
         foreach (var t in keys.Tracks)
         {
-            var c = new BodyTrack { Name = t.Name, Arg = t.Arg, Kinds = t.Kinds, Props = t.Props, Grips = t.Grips, Shapes = t.Shapes, Plants = t.Plants };
+            var c = new BodyTrack { Name = t.Name, Arg = t.Arg, Kinds = t.Kinds, Props = t.Props, Shapes = t.Shapes, Plants = t.Plants };
             var values = full[t];
             for (var f = 0; f < values.Length; f++)
             {
@@ -415,7 +339,7 @@ public sealed class BodyClip
             }
             copy.Tracks.Add(c);
         }
-        return Build(rig, copy, weapon, lockFeet: false).World;
+        return Build(rig, copy, lockFeet: false).World;
     }
 
     // The tracks whose numbers move a joint: those of the first joint at or above it the body
@@ -437,8 +361,8 @@ public sealed class BodyClip
             var arm = rig.Arms[s];
             var leg = rig.Legs[s];
             if (j >= 0 && j == arm.Clavicle) { Add("chest"); Add("shoulder" + side); }
-            if (j == arm.Root || j == arm.Mid || j == arm.End) { Add("chest"); Add("shoulder" + side); Add("hand" + side); Add("elbow" + side); Add("weapon"); }
-            if (arm.Fingers.Any(x => x.Contains(j))) { Add("fingers" + side); Add("hand" + side); Add("weapon"); }
+            if (j == arm.Root || j == arm.Mid || j == arm.End) { Add("chest"); Add("shoulder" + side); Add("hand" + side); Add("elbow" + side); }
+            if (arm.Fingers.Any(x => x.Contains(j))) { Add("fingers" + side); Add("hand" + side); }
             if (j == leg.Root || j == leg.Mid || j == leg.End) { Add("hips"); Add("foot" + side); Add("knee" + side); }
             if (j >= 0 && j == leg.Toe) Add("foot" + side);
         }
@@ -507,10 +431,9 @@ public sealed class BodyClip
         public string LockAt = "";
         public float SlideCm;               // a planted ball's travel against the ground after the solve
         public string SlideAt = "";
-        public List<string> Notes = [];
     }
 
-    public static BuildResult Build(BodyRig rig, BodyKeys keys, BodyWeapon? weapon, bool lockFeet = true)
+    public static BuildResult Build(BodyRig rig, BodyKeys keys, bool lockFeet = true)
     {
         var result = new BuildResult();
         var n = keys.End + 1;
@@ -519,14 +442,10 @@ public sealed class BodyClip
         var spine = keys.Track("chest") is { } chest && chest.Props.TryGetValue("share", out var sh)
             ? sh.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(s => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture)).ToArray() : [];
         var neck = keys.Track("head") is { } head && head.Props.TryGetValue("share", out var ns) ? float.Parse(ns, System.Globalization.CultureInfo.InvariantCulture) : 0.45f;
-        var weaponTrack = keys.Tracks.Find(t => t.Name == "weapon");
-        if (weaponTrack != null && weapon == null) throw new ArgumentException($"the keys have a weapon \"{weaponTrack.Arg}\": the mesh lists no prop of that name on a hand (a kit that holds it)");
-        var weaponHand = weaponTrack == null ? -1 : weaponTrack.Props.GetValueOrDefault("hand", "right") == "left" ? 0 : 1;
         for (var s = 0; s < 2; s++)
         {
             var side = s == 0 ? "l" : "r";
-            var led = weaponHand == s || weaponTrack?.Grips.Any(g => g.Side == (s == 0 ? "left" : "right")) == true;
-            if (!led && keys.Track("hand_" + side) == null) throw new ArgumentException($"no hand_{side} track and no weapon in that hand");
+            if (keys.Track("hand_" + side) == null) throw new ArgumentException($"no hand_{side} track");
             if (keys.Track("foot_" + side) == null) throw new ArgumentException($"no foot_{side} track");
         }
         var others = keys.Tracks.Where(t => t.Name == "bone").Select(t => (Track: t, Bone: rig.Bones.FindIndex(b => b.Name == t.Arg || BodyRig.Bare(b.Name) == BodyRig.Bare(t.Arg)))).ToList();
@@ -543,38 +462,15 @@ public sealed class BodyClip
             bf.Hips = BodyMath.Ypr(hips[3], hips[4], hips[5]);
             bf.Chest = Turn(Get("chest", [0, 0, 0]));
             bf.Head = Turn(Get("head", [0, 0, 0]));
-            Matrix4x4? weaponWorld = null;
-            if (weaponTrack != null)
-            {
-                var w = weaponTrack.At(f, period);
-                weaponWorld = BodyMath.World(Turn(w[3..6]), new Vector3(w[0], w[1], w[2]));
-            }
             for (var s = 0; s < 2; s++)
             {
                 var side = s == 0 ? "l" : "r";
                 var arm = bf.Arms[s];
                 var limb = rig.Arms[s];
                 arm.Clavicle = Turn(Get("shoulder_" + side, [0, 0, 0]));
-                var gripLine = weaponTrack?.Grips.Find(g => g.Side == (s == 0 ? "left" : "right"));
-                if (weaponWorld is { } ww && weaponHand == s)
-                {
-                    Matrix4x4.Invert(weapon!.Local, out var inv);
-                    var hw = inv * ww;
-                    arm.End = hw.Translation;
-                    arm.Turn = Quaternion.Normalize(BodyMath.Rotation(hw) * Quaternion.Inverse(rig.RestQ[limb.End]));
-                }
-                else if (weaponWorld is { } gw && gripLine is { } g && !string.IsNullOrEmpty(g.Side))
-                {
-                    var hw = BodyMath.World(Turn([g.Turn.X, g.Turn.Y, g.Turn.Z]), g.At) * gw;
-                    arm.End = hw.Translation;
-                    arm.Turn = Quaternion.Normalize(BodyMath.Rotation(hw) * Quaternion.Inverse(rig.RestQ[limb.End]));
-                }
-                else
-                {
-                    var h = Get("hand_" + side, [0, 0, 0, 0, 0, 0]);
-                    arm.End = new Vector3(h[0], h[1], h[2]);
-                    arm.Turn = Turn(h[3..6]);
-                }
+                var h = Get("hand_" + side, [0, 0, 0, 0, 0, 0]);
+                arm.End = new Vector3(h[0], h[1], h[2]);
+                arm.Turn = Turn(h[3..6]);
                 var e = Get("elbow_" + side, [0, 0, 0, 0, 0]);
                 arm.Pole = keys.Track("elbow_" + side) != null ? new Vector3(e[0], e[1], e[2]) : Vector3.Transform(limb.Bend, bf.Chest);
                 arm.Roll = e[3];

@@ -9,8 +9,8 @@
 //              What the game draws is the body's faces that show past the items (SurfaceCover),
 //              then each item's.
 //
-//  Worn.Read gives either as a Rigged on the body's skeleton, so `rig pose|sheet|shot` and
-//  `clip keys|build` take an item or a kit as they take the body.
+//  Worn.Read gives either as a Rigged on the body's skeleton, so `rig pose|sheet|shot`
+//  take an item or a kit as they take the body.
 //
 
 using System.Globalization;

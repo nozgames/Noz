@@ -1,5 +1,5 @@
 //
-//  The joint limits `clip build` holds a body to, in one place (README "Body keys", "Limits"). The
+//  The joint limits `clip guide` holds a body to, in one place (README "Body keys", "Limits"). The
 //  fingers have theirs in Hands/HandLimits.cs; a finger's curl in body keys comes from the clip's own
 //  shapes and is checked by the hand check, not here.
 //
