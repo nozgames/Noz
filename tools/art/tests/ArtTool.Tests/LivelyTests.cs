@@ -107,6 +107,18 @@ public sealed class LivelyTests : IDisposable
     }
 
     [Fact]
+    public void Straight_arms_that_do_the_same_do_not_snap_round()
+    {
+        const string arms = "r 0 0 0 0; r 20 0 0 0; r 32 -170 0 0; r 60 -170 0 0";
+        _game.Write("assets/doll/both.anim", MotionTests.Clip("fps=30 end=60", ("Spine", Eased("15 0 0")), ("LeftArm", arms), ("RightArm", arms)));
+        foreach (var steps in new[] { "follow", "settle", "windup", "push" })
+        {
+            Assert.DoesNotContain("newly broken", Clip("doll:both", steps));
+            _game.Call("clip", "doll:both", "undo=all", "picture=false");
+        }
+    }
+
+    [Fact]
     public void It_goes_past_its_mark_and_settles()
     {
         var was = Take("typed", "@file");

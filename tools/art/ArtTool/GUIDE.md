@@ -292,6 +292,13 @@ than the other; `breathe [12..40]` where he stands still. Chains: hips, spine, n
 `by=`, and is made to be right without. Feet that stand and two hands on one thing stay. `hinge` rolls thighs and upper arms so that knees and
 elbows bend the way they are made to, no joint moves: `clip zebra:* do=hinge` for all of them.
 
+**No weight.** `clip zebra:jump do=weight`: the hips sink before he is off, feet, knees, hips, chest and head take the landing up one after the
+other, deeper the higher the fall; in the air his middle goes along one arc and a flip turns about it, faster curled up; before a foot lifts he is
+over the other one, and his hips go against big arms. The clip stays as long, the jump as high, off and down when it was; where a body needs more
+frames than there are it says how many. A clip the game lifts, or one that begins on the ground as he lands: `weight off=6 land=contact fall=1.2`
+(metres). How heavy he is stands in art.cfg `[mass]`, `ogre* = 2.2`, or `mass=2.2`: fewer, larger, lower and later moves, below 1 light and
+springy; `follow`, `settle` and `windup` go by it too. `weight` first, those after it.
+
 ## Reading a motion sheet
 
 The pictures are the moments that matter, named by the clip's own frames. The dots over the first and the last are the way of hands, feet,

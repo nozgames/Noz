@@ -42,6 +42,8 @@ public sealed partial class ClipWork
         // Frames for what is about time, else a share.
         if (said != null && verb is "follow" or "uneven") by = said == null ? null : Span(said);
         else if (said != null) by = Text.Number(said, out var number) ? number : throw new ArtException($"`{step}`: by={said} is no number");
+        // A heavy body is later at the far end of a chain, goes back further and settles slower; a light one springs.
+        var mass = verb is "follow" or "settle" or "windup" ? Mass(take("mass")) : 1f;
         var free = take("length") switch { null or "keep" => false, "free" => true, var other => throw new ArtException($"length={other}: keep or free") };
         if (free && verb is not ("sharpen" or "soften" or "windup")) throw new ArtException($"{verb} never changes the length");
         if (where != null && verb is "follow" or "push" or "uneven" && where != null) throw new ArtException($"`{step}`: {verb} is for the whole clip, `{where}` is no chain: {string.Join(", ", Parts)}");
@@ -54,10 +56,10 @@ public sealed partial class ClipWork
         var was = Made(verb);
         switch (verb)
         {
-            case "follow": Follow(body, joints, chain, Within(by ?? (chain == null ? 1f : 2f) * Fps / 30f, 0f, 0.35f * Fps)); break;
-            case "settle": Settle(body, joints, chain, where, Within(by ?? 0.15f, 0f, 1f)); break;
+            case "follow": Follow(body, joints, chain, Within(by ?? (chain == null ? 1f : 2f) * MathF.Sqrt(mass) * Fps / 30f, 0f, 0.35f * Fps)); break;
+            case "settle": Settle(body, joints, chain, where, Within(by ?? 0.15f / MathF.Max(MathF.Sqrt(mass), 0.7f), 0f, 1f), mass); break;
             case "windup":
-                if (WindUp(body, joints, chain, where, Within(by ?? 0.15f, 0f, 1f), free)) return;
+                if (WindUp(body, joints, chain, where, Within(by ?? 0.15f * MathF.Pow(mass, 0.35f), 0f, 1f), free, mass)) return;
                 break;
             case "sharpen" or "soften":
                 Sharpen(verb == "sharpen" ? 1f : -1f, joints, chain, where ?? throw new ArtException($"{verb} which moment? {verb} contact, {verb} 12"), Within(by ?? 0.4f, 0f, 0.8f), free);
@@ -174,10 +176,10 @@ public sealed partial class ClipWork
         Said.Add(FormattableString.Invariant($"{chain ?? "the whole body"}: each joint {by / Fps:0.000} s ({by:0.#} frames) after the one before it; the outermost keeps its time, {Short(joints.MinBy(j => order[j]))} is {(last - order.Values.Min()) * by:0.#} frames sooner than it was"));
     }
 
-    private void Settle(PoseBody body, int[] joints, string? chain, string? where, float by)
+    private void Settle(PoseBody body, int[] joints, string? chain, string? where, float by, float mass)
     {
         var speed = Speeds(body, chain);
-        var whole = 0.42f * Fps;
+        var whole = 0.42f * MathF.Sqrt(mass) * Fps;
         float Room((int Off, int Fast, int Still) stroke)
         {
             var next = stroke.Still + 1;
@@ -206,9 +208,9 @@ public sealed partial class ClipWork
     }
 
     // True when it is longer now.
-    private bool WindUp(PoseBody body, int[] joints, string? chain, string? where, float by, bool free)
+    private bool WindUp(PoseBody body, int[] joints, string? chain, string? where, float by, bool free, float mass)
     {
-        var wanted = (int)MathF.Round(0.22f * Fps);
+        var wanted = (int)MathF.Round(0.22f * MathF.Sqrt(mass) * Fps);
         var (off, fast, rest) = Stroke(Speeds(body, chain), where, after: false, s => free || s.Off >= 0.4f * wanted);
         var longer = false;
         if (off < wanted && free)
@@ -405,22 +407,22 @@ public sealed partial class ClipWork
     // ---- what has to stay ----
 
     // Feet that stood stand where they did, and a hand that went along with the other one, both on one thing, still does;
-    // no farther `apart` than that: arms that do the same look like it too.
-    private void Keep(PoseBody body, JointPose[][] before, Motion was, float apart)
+    // no farther `apart` than that: arms that do the same look like it too. `down`: where each leg's foot is on the ground besides.
+    private void Keep(PoseBody body, JointPose[][] before, Motion was, float apart, float[][]? down = null)
     {
         if (before.Length != _played.Length) return;
         var ease = MathF.Max(Ease * Fps, 1f);
         // No foot goes lower than one did before.
         float Low(JointPose[] pose, PoseBody.Limb leg) { var at = Models(pose); return Enumerable.Range(0, at.Length).Where(j => j == leg.End || body.Carries(leg.End, j)).Min(j => at[j].Translation.Y); }
         var ground = body.Limbs.Where(l => l.Leg).SelectMany(l => before.Select(p => Low(p, l))).DefaultIfEmpty(0f).Min();
-        Reach(body, before, was, ease);
+        Reach(body, before, was, ease, down);
         foreach (var limb in body.Limbs)
         {
             var weights = new float[End + 1];
             Func<JointPose[], int, JointPose[]> hold;
             if (limb.Leg)
             {
-                weights = Stood(body, was, limb, ease);
+                weights = Stood(body, was, limb, ease, down);
                 hold = (pose, f) => body.Held(pose, before[f], limb, PoseBody.Stands);
             }
             else
@@ -437,6 +439,10 @@ public sealed partial class ClipWork
                     if (f - from < 5 || there[from].Length() > apart || Enumerable.Range(from, f - from + 1).Max(k => Vector3.Distance(ways[k], ways[from])) < 0.04f * _height) continue;
                     for (var k = 0; k <= End; k++) weights[k] = MathF.Max(weights[k], Smooth(1f - MathF.Max(from - k, k - f) / ease));
                 }
+                // One that is still where it was on the other is left alone: solved again, an arm that is straight may turn round.
+                for (var f = 0; f <= End; f++)
+                    if (weights[f] > 0f && Models(_played[f]) is var at)
+                        weights[f] *= Smooth((Vector3.Distance(Vector3.Transform(at[limb.End].Translation - at[other.End].Translation, Quaternion.Conjugate(at[other.End].Rotation)), there[f]) / _height - 0.001f) / 0.002f);
                 hold = (pose, f) => body.Along(pose, before[f], limb, other);
             }
             for (var f = 0; f <= End; f++)
@@ -453,9 +459,13 @@ public sealed partial class ClipWork
     }
 
     // 1 where this foot stood, going over to 0 beside it.
-    private float[] Stood(PoseBody body, Motion was, PoseBody.Limb leg, float ease)
+    private float[] Stood(PoseBody body, Motion was, PoseBody.Limb leg, float ease, float[][]? down = null)
     {
         var weights = new float[End + 1];
+        if (down?[Array.IndexOf([.. body.Limbs.Where(l => l.Leg)], leg)] is { } on)
+            for (var f = 0; f <= End; f++)
+                if (on[f] > 0f)
+                    for (var k = Math.Max(f - (int)ease, 0); k <= Math.Min(f + (int)ease, End); k++) weights[k] = MathF.Max(weights[k], Smooth(1f - Math.Abs(k - f) / ease));
         if (Array.Find(was.Feet, f => _rig.FindJoint(_mesh.JointNames[f.Joint]) is var j && (j == leg.End || j >= 0 && body.Carries(leg.End, j))) is not { } foot) return weights;
         foreach (var stand in foot.Stands)
             for (var f = 0; f <= End; f++) weights[f] = MathF.Max(weights[f], Smooth(1f - MathF.Max(stand.From * Fps - f, f - stand.To * Fps) / ease));
@@ -463,13 +473,13 @@ public sealed partial class ClipWork
     }
 
     // The hips rise no sooner than a leg that stands lets them: pulled straight by hips that go ahead a knee snaps.
-    private void Reach(PoseBody body, JointPose[][] before, Motion was, float ease)
+    private void Reach(PoseBody body, JointPose[][] before, Motion was, float ease, float[][]? on)
     {
         const float Bent = 0.965f;      // of the leg's length: a knee bent by 30 degrees
         var down = new float[End + 1];
         foreach (var leg in body.Limbs.Where(l => l.Leg))
         {
-            var stood = Stood(body, was, leg, ease);
+            var stood = Stood(body, was, leg, ease, on);
             for (var f = 0; f <= End; f++)
             {
                 if (stood[f] <= 0f) continue;
