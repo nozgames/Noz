@@ -84,8 +84,12 @@ editor at any time: nothing of theirs is lost.
 - does each joint keep its form: the same `rig`, line *caves in*: how much of its thickness a joint keeps in the test poses, against its own rest and, where
   approved ones are named, against theirs. **A low number of places and cm2 is no proof of good weights**: smoothed far too much they stretch the skin nowhere, and a
   shoulder falls in as soon as the arm goes up. Smooth a few times at a place, never a whole body often; an `edit` that takes a tenth of a joint's thickness says so
-- has each limb a corner: the same `rig`, line *bends like a hose*. An elbow at 90 degrees is an upper arm, a corner and a forearm; where the two bones share too long
-  a piece of a sleeve it is one arc, and keeps its thickness doing it. Each is bent by itself for it, so no pose need show it; the line names the step and the picture
+- has each limb a corner, and does the trunk stay: the same `rig`, lines *bends like a hose* and *draws the trunk along*. An elbow at 90 degrees is an upper arm, a corner
+  and a forearm; where the two bones share too long a piece of a sleeve it is one arc, and keeps its thickness doing it. A flank or a belly that hangs on the arm swells out when it is
+  raised. Each limb is turned by itself for it, so no pose need show it; the line names the step and the picture
+- does the shoulder go along: the same `rig`, line *carries .. of the skin*, to be looked at. When an arm goes up the collar bone lifts chest, blade and top, and the arm carries only its end:
+  about half at 8 cm from the arm's joint, a third at 14, nothing from 18 on. Where it carries nothing they stand still and the arm looks set in like a doll's.
+  Not by giving the arm more of the chest: that draws it along
 - what is the same for every game: the rules, the poses of a person's skeleton and the list of `ready`. What a game gives: its clips, `[plays]`, `[needs]`, `[mass]`,
   `[motion]`, `[moments]`, rows of its own, and for a skeleton that is no person's its test poses, feet and limits, once (`poses horse` says what is missing and
   drafts them, art.cfg `[skeleton horse*]`; until then one without clips is bent to its limits alone), or `stiff = on` there, where bones carry stiff parts and no skin bends. What is kept a mesh: the reasons and looks in its `.ready`

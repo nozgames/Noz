@@ -176,6 +176,47 @@ public sealed class RigTests : IClassFixture<TestGame>
         Has("neither test poses nor limits", Said());
     }
 
+    // The front of the chest on the arm: it comes along when that is raised. What is near the shoulder may.
+    [Fact]
+    public void A_trunk_that_hangs_on_the_arm_is_drawn_along()
+    {
+        _game.Write("assets/near.mesh", Tubes((p, sound) => MathF.Abs(p.X) < 0.11f && p.X > 0.08f && p.Y is > 1.42f and < 1.5f ? [("Spine2", 0.7f), ("LeftArm", 0.3f)] : null, clips: ""));
+        Assert.DoesNotContain("draws", Rig("near"));
+        _game.Write("assets/chest.mesh", Tubes((p, sound) => MathF.Abs(p.X) < 0.11f && p.X > -0.01f && p.Y is > 1.05f and < 1.45f ? [("Spine2", 0.6f), ("LeftArm", 0.4f)] : null, clips: ""));
+        var text = Rig("chest");
+        Has("a raised arm draws the trunk along; ", text);
+        Has("broken: LeftArm draws the trunk along", text);
+        Assert.DoesNotContain("RightArm draws", text);
+        Assert.Contains("LeftArm no longer: the trunk stays when it is raised", Mended("chest", text, "LeftArm draws"));
+        Assert.DoesNotContain("draws", Rig("chest"));
+    }
+
+    // Collar bones, and the arms' joints on the trunk's edge, as under a tight suit.
+    private static string Collared(string mesh) => mesh
+        .Replace("bone LeftArm parent=Spine2 { head 0.2 ", "bone LeftShoulder parent=Spine2 { head 0.03 1.47 0; length 0.1 }\n    bone LeftArm parent=LeftShoulder { head 0.13 ")
+        .Replace("bone RightArm parent=Spine2 { head -0.2 ", "bone RightShoulder parent=Spine2 { head -0.03 1.47 0; length 0.1 }\n    bone RightArm parent=RightShoulder { head -0.13 ");
+
+    // A collar bone that carries nothing, and after the steps that are named what it should; one side that is right; and none.
+    [Fact]
+    public void A_shoulder_goes_with_the_collar_bone()
+    {
+        Assert.DoesNotContain("a shoulder to look at", Rig("tube"));
+        _game.Write("assets/doll.mesh", Collared(Tubes(clips: "")));
+        var text = Rig("doll");
+        Has("a shoulder to look at; ", text);
+        Has("to look at: LeftShoulder carries 0 % of the skin round LeftArm's joint", text);
+        Has("; the other side too", text.Split('\n').First(l => l.Contains("LeftShoulder carries", StringComparison.Ordinal)));
+        Has("rig.shoulder.LeftArm: LeftShoulder carries", _game.Call("ready", "doll").Text);
+        Has("no longer: the shoulder goes with the collar bone", Mended("doll", text, "LeftShoulder carries"));
+        Assert.DoesNotContain("a shoulder to look at", Rig("doll"));
+
+        _game.Write("assets/plate.mesh", Collared(Tubes((p, sound) => MathF.Abs(p.X) < 0.11f && p.X > 0.02f && p.Y > 1.3f && p.Y < 1.6f ? [("Spine2", 0.6f), ("LeftShoulder", 0.4f)] : null, clips: "")));
+        text = Rig("plate");
+        Assert.DoesNotContain("LeftShoulder carries", text);
+        Has("RightShoulder carries 0 %", text);
+        Has("no longer: the shoulder goes with the collar bone", Mended("plate", text, "RightShoulder carries"));
+    }
+
     private static (string, float)[]? Hose(Vector3 p, (string Bone, float Weight)[] sound) => p.X > 0.11f && p.Y > 0.94f && Math.Clamp((1.45f - p.Y) / 0.5f, 0f, 1f) is var share ? [("LeftArm", 1f - share), ("LeftForeArm", share)] : null;
 
     // What an edit says that takes the steps a line of `rig` names.

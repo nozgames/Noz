@@ -1,0 +1,106 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  What a raised arm draws along: the flank, the belly and the far side of the chest that hang on the upper arm, and swell out or lift
+//  with it. Each arm is turned by itself from rest by 90 degrees, ahead and aside. Near the joint some give is right, and what the collar
+//  bone carries is right too (Shoulder): neither is asked. Told is what a place as large as a palm's half moves at least: a corner or two
+//  are no flank. A person's: which joints of another skeleton lie in a trunk nobody says.
+//
+
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using MeshConvert.AutoRig;
+using NoZ.Editor.Graphics3D;
+
+namespace NoZ.Art;
+
+// Moves: m, by Size of the skin and more. Area: m2 that go along by a third of the limit. On: what they hang on, the arm's bone and those below it.
+public sealed record Drag(int Joint, string Way, float Moves, float Area, Vector3 At, float Reach, int[] On, float Height)
+{
+    private const float Far = 0.08f, Size = 9e-4f;      // of the height, 15 cm on a person, from the joint on; of its square, 30 cm2
+    private const float Most = 0.022f;                  // of the height: 4 cm. On sound shoulders and stiff ones it is 2.5 at most
+
+    private static readonly ConditionalWeakTable<Model, List<Drag>> Known = [];
+    private static readonly (string Joint, string Next, int Side)[] Limbs = [("leftarm", "leftforearm", 1), ("rightarm", "rightforearm", -1)];
+
+    // Each arm the way it draws most.
+    public static List<Drag> All(Game game, Model model)
+    {
+        if (!model.Rigged || model.Skeleton.Vertices.Length == 0 || Skeleton.Of(game, model) is { Person: false } or { Stiff: true }) return [];
+        if (Known.TryGetValue(model, out var known)) return known;
+        var (skin, found) = (new Skin(model.Skeleton), new List<Drag>());
+        foreach (var (name, next, side) in Limbs)
+        {
+            var (j, n) = (Array.IndexOf(skin.Canonical, name), Array.IndexOf(skin.Canonical, next));
+            if (j < 0 || n < 0) continue;
+            var (head, elbow) = (skin.Heads[j], skin.Heads[n]);
+            var down = Vector3.Normalize(elbow - head);
+            var under = Corner.Under(skin.Mesh, j);
+            var share = Corner.Share(skin, under);
+            // The trunk: what hangs on the limb by less than half; and what hangs on it by more and lies beside the upper bone, twice as far off as the limb is thick.
+            bool Trunk(Vector3 p, float its)
+            {
+                if (Vector3.Distance(p, head) < Far * skin.Height) return false;
+                var t = Vector3.Dot(p - head, down) / Vector3.Distance(elbow, head);
+                return its < 0.5f || t < 1f && Vector3.Distance(p, head + (elbow - head) * MathF.Max(t, 0f)) > 2f * skin.Radius[j];
+            }
+            Drag? most = null;
+            foreach (var (way, to) in new[] { ("ahead", Vector3.UnitZ), (side > 0 ? "left" : "right", Vector3.UnitX * side) })
+            {
+                var axis = Vector3.Cross(down, Vector3.Transform(to, Matrix4x4.CreateRotationY(Model.Front * (MathF.PI / 180f))));
+                if (axis.Length() < 0.1f) continue;
+                var turn = Matrix4x4.CreateFromAxisAngle(Vector3.Normalize(axis), MathF.PI / 2f);
+                var moved = new List<(float Far, float Area, Vector3 At, int Face)>();
+                for (var t = 0; t < skin.Count; t++)
+                {
+                    var (a, b, c) = (skin.Corners[t * 3], skin.Corners[t * 3 + 1], skin.Corners[t * 3 + 2]);
+                    var (middle, its) = ((skin.Rest[a] + skin.Rest[b] + skin.Rest[c]) / 3f, (share[a] + share[b] + share[c]) / 3f);
+                    if (its > 0.01f && Trunk(middle, its)) moved.Add((its * Vector3.Distance(Vector3.TransformNormal(middle - head, turn), middle - head), skin.Area(skin.Rest, t), middle, t));
+                }
+                moved.Sort((x, y) => y.Far.CompareTo(x.Far));
+                var (much, area) = (0f, 0f);
+                foreach (var m in moved) if ((area += m.Area) >= Size * skin.Height * skin.Height) { much = m.Far; break; }
+                if (most != null && much <= most.Moves) continue;
+                var along = moved.Where(m => m.Far > Most / 3f * skin.Height).ToArray();
+                var sum = along.Sum(m => m.Area);
+                var at = sum > 0f ? along.Aggregate(Vector3.Zero, (s, m) => s + m.At * m.Area) / sum : head;
+                most = new Drag(j, way, much, sum, at, along.Select(m => Vector3.Distance(m.At, at)).DefaultIfEmpty(0f).Max(), Held(skin, along.Select(m => m.Face), under), skin.Height);
+            }
+            if (most != null) found.Add(most);
+        }
+        Known.AddOrUpdate(model, found);
+        return found;
+    }
+
+    // The bones of the limb that some corner of these faces hangs on.
+    private static int[] Held(Skin skin, IEnumerable<int> faces, bool[] under)
+    {
+        var on = new SortedSet<int>();
+        foreach (var t in faces)
+            for (var e = 0; e < 3; e++)
+            {
+                ref readonly var v = ref skin.Mesh.Vertices[skin.First[skin.Corners[t * 3 + e]]];
+                for (var k = 0; k < 4; k++) if (v.Weights[k] > 0.001f && under[v.GetJoint(k)]) on.Add(v.GetJoint(k));
+            }
+        return [.. on];
+    }
+
+    public static List<Drag> Of(Game game, Model model) => [.. All(game, model).Where(d => d.Moves > Most * d.Height).OrderByDescending(d => d.Moves)];
+
+    // What was not so before, or moves further by a quarter.
+    public static List<Drag> New(Model after, List<Drag> now, Model before, List<Drag> was) =>
+        [.. now.Where(d => !was.Exists(b => before.Skeleton.JointNames[b.Joint] == after.Skeleton.JointNames[d.Joint] && b.Moves * 1.25f > d.Moves))];
+
+    public static (string Says, string Step, string Picture, Vector3 At) Describe(Model model, Drag d, bool twin)
+    {
+        var name = MeshWhole.LastOf(model.Skeleton.JointNames[d.Joint]);
+        var bones = string.Join(',', d.On.Select(k => MeshWhole.LastOf(model.Skeleton.JointNames[k])));
+        var place = FormattableString.Invariant($"near:{d.At.X:0.###},{d.At.Y:0.###},{d.At.Z:0.###},{d.Reach + 0.01f:0.##}");
+        var says = FormattableString.Invariant($"{name} draws the trunk along: turned 90 degrees {(d.Way == "ahead" ? "ahead" : "aside")} it moves {d.Area * 1e4f:0} cm2 of the trunk away from its joint, by {d.Moves * 100f:0.#} cm")
+            + $". That skin hangs on {bones} and should hang on the trunk alone; {place}";
+        // Off the limb, which leaves a hard border at the armhole; that is smoothed, and only where some give is right.
+        var (both, joint) = (twin ? " both=on" : "", new Skin(model.Skeleton).Heads[d.Joint]);
+        var step = $"edit {model.Name} do=\"weights points {place} not:bone:{name} without={bones}{both}\" " + FormattableString.Invariant($"do=\"weights points near:{joint.X:0.###},{joint.Y:0.###},{joint.Z:0.###},{Far * d.Height:0.##} smooth=6{both}\"");
+        return (says, step, $"look {model.Name} bend={name}:90:{d.Way} clay=true", d.At);
+    }
+}
