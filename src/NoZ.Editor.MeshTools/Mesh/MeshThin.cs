@@ -24,6 +24,8 @@
 //    a corner of it       has a name (MeshCorners)
 //    it ends              and has none beside it to go with, or the rows there are too wide for the cells they end in
 //
+//    whoever asked keeps it   (`Kept`), as those of a joint's fade
+//
 //  A mesh with bones and no clip to be seen in has nothing that tells what they need: there a row stays over which the weights
 //  change by more than `Shift` of a bone.
 //
@@ -40,6 +42,7 @@ public sealed class MeshThinOptions
     public int To;                          // so many of the chosen faces are to be left, 0: as many as go. `Within` is then the most, too
     public bool Border;                     // points of the border go as well, on both sides at once
     public IReadOnlyList<MeshMotionClip>? Clips;    // what it is seen in, null: every frame of the mesh's own
+    public bool[]? Kept;                    // vertices whose rows stay whatever they do
     public MeshThinRows Rows;               // only those that run along the longer side of their island, or across it
 
     public const float Shift = 0.1f;        // of a vertex's weight
@@ -639,7 +642,8 @@ public static class MeshThin
                     var (shift, joint) = (0f, "");
                     Differ(_weights[a], _weights[d], ref shift, ref joint);
                     var off = Motion.Furthest([new(b, [a, d, d]), new(c, [a, d, d])], Vertex, _options.Within);
-                    costs[n] = new Cost(off, joint, !Moves && shift > MeshThinOptions.Shift ? MeshThinLeft.Joint : off.Rest > _options.Within ? Flat(a, b, c, d) ? MeshThinLeft.Ends : MeshThinLeft.Shape : off.Posed > _options.Within ? MeshThinLeft.Motion : null);
+                    if (joint.Length == 0) joint = Heaviest(b);
+                    costs[n] = new Cost(off, joint, Kept(b) || Kept(c) || !Moves && shift > MeshThinOptions.Shift ? MeshThinLeft.Joint : off.Rest > _options.Within ? Flat(a, b, c, d) ? MeshThinLeft.Ends : MeshThinLeft.Shape : off.Posed > _options.Within ? MeshThinLeft.Motion : null);
                 });
                 for (var n = 0; n < all.Length; n++) _columns[all[n]] = costs[n];
             }
@@ -816,6 +820,8 @@ public static class MeshThin
 
         private static float Degrees(Vector3 a, Vector3 b) => MathF.Atan2(Vector3.Cross(a, b).Length(), Vector3.Dot(a, b)) * (180f / MathF.PI);
 
+        private bool Kept(int v) => v < _own && _options.Kept is { } kept && kept[v];
+        private string Heaviest(int v) => _weights[v].Length > 0 ? _joints[_weights[v].MaxBy(w => w.Weight).Joint] : "no bone";
         private bool Named(int v) => v < _own && _mesh.NameOf(v).Length > 0;
 
         private Cost CostOf(Change change)
@@ -830,10 +836,11 @@ public static class MeshThin
                     var (cellL, cellR, along) = i < line.L.Length ? (line.L[i], line.R[i], line.V[(i + 1) % line.V.Length]) : (line.L[^1], line.R[^1], line.V[i - 1]);
                     Differ(_weights[Over(cellL, line.V[i], along)], _weights[Over(cellR, line.V[i], along)], ref shift, ref joint);
                 }
+            if (joint.Length == 0) joint = Heaviest(change.Lost[0]);
             Cost Stays(MeshThinLeft why) => new(default, joint, why);
             if (change.Lost.Exists(Named)) return Stays(MeshThinLeft.Named);
             if (change.New.Exists(c => c.Uneven)) return Stays(MeshThinLeft.Paint);
-            if (!Moves && shift > MeshThinOptions.Shift) return Stays(MeshThinLeft.Joint);
+            if (!Moves && shift > MeshThinOptions.Shift || change.Lost.Exists(Kept)) return Stays(MeshThinLeft.Joint);
             if (change.New.Exists(c => c.Turn > (_asOne[c.From] ? MeshThinOptions.TurnedAsOne : MeshThinOptions.Turned)) || Breaks(change)) return Stays(MeshThinLeft.Shape);
             var off = Motion.Furthest(Points(change.New, change.Rims), Vertex, _options.Within);
             return new Cost(off, joint, off.Rest > _options.Within ? MeshThinLeft.Shape : off.Posed > _options.Within ? MeshThinLeft.Motion : null);

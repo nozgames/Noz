@@ -34,7 +34,7 @@ you wished for. A step's words: `guide tube`, any step by its name.
 7. `look okapi bend=Lock:30` for each bone that swings.
 8. `check okapi` and each face; `check okapi:*`, every clip it plays.
 9. Quads, when form and weights are done: `edit okapi do="quads all"`, each face too. It is what whoever edits by hand selects rows in. Where fewer rows are wanted, in an island with far more than
-   its form needs: `edit okapi do="thin plane:vest_back"`, island by island, never over a whole mesh. `look okapi edges=true` shows both, and `check` and `rig` once more.
+   its form needs: `edit okapi do="thin plane:vest_back"`, island by island, or the whole body by `thin all keep=joints`. `look okapi edges=true` shows both, and `check` and `rig` once more.
 10. Look, all of it: `look okapi zebra`, `look okapi shots=card`, `look okapi leaks=true` (each plane one tone?), from below, `look okapi each=face`, in clips (`shots="run:6 left34; jump:8 front"`),
    and in the running game, `look okapi clip=moment:chase`, a mood stepped through `look okapi clip=moment:glad film=true` (`guide effects`: a moment has its own views). `guide show` before anybody else sees it.
 11. `save okapi`, once `import`, then `ready okapi`: every check in one list.
@@ -75,7 +75,7 @@ A step's words: `guide plane`, any step by its name.
    cloth that left its limb: `look zebra clip=run frame=12 close=LeftArm`, a place of it `shots="run:12 back close=near:0.2,1.4,0,0.1"`. At the end `rig zebra since=HEAD`.
 6. `check zebra since=HEAD`, `compare zebra`: nothing is other than what you meant. `compare zebra clip=run` for weights. Then `check zebra:*` once more.
 7. Quads, when the rest is done: `edit zebra do="quads all"`, each face too. It is what whoever edits by hand selects rows in. Where fewer rows are wanted, in an island with far more than its form
-   needs: `edit zebra do="thin plane:shin"`, island by island, never over a whole mesh. `look zebra edges=true` shows both; then 6 once more.
+   needs: `edit zebra do="thin plane:shin"`, island by island, or the whole body by `thin all keep=joints`. `look zebra edges=true` shows both; then 6 once more.
 8. Look: `look zebra lion`, `look zebra shots=card`, `look zebra each=face`, the places `rig` named close and in that very frame, in the running game
    `look zebra clip=moment:chase`. `guide show` before anybody else sees it.
 9. `save zebra`, once `import`, then `ready zebra`: every check in one list.

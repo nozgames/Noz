@@ -54,6 +54,16 @@ public sealed class PlaysTests : IClassFixture<TestGame>
         Assert.DoesNotContain("left out", Call("check", "ann:*", "through=false"));
     }
 
+    // `thin` looks at every clip the mesh plays, and at its test poses.
+    [Fact]
+    public void Rows_are_judged_by_the_clips_it_plays()
+    {
+        const string plays = "wave_* = bob\nwave_slow = ann\nhop = b*, both\n";
+        string Thin(string name) => With(plays, () => { var said = Call("edit", name, "do=thin all keep=joints", "picture=0"); _game.Call("edit", name, "undo=all", "picture=0"); return said; });
+        Has("(3 clips, ", Thin("ann"));
+        Has("(5 clips, ", Thin("bob"));
+    }
+
     [Fact]
     public void One_asked_for_by_name_is_looked_at_all_the_same()
     {

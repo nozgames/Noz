@@ -106,8 +106,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             ["to", "gradient", "tone", "name", "both"], (s, w) => s.Bridge(w)),
         ["quads"] = new("<faces|all>: triangles become quads in rows, where it can't be seen",
             ["bend", "flat", "rows", "polygons", "both"], (s, w) => s.Quads(w)),
-        ["thin"] = new("<island|faces>: rows of quads out of it; for whoever asked for fewer, never of itself",
-            ["border", "to", "within", "rows", "both"], (s, w) => s.Thin(w)),
+        ["thin"] = new("<island|faces> | all keep=joints: rows of quads nobody sees out of it, only where asked for",
+            ["border", "keep", "to", "within", "rows", "both"], (s, w) => s.Thin(w)),
         ["mirror"] = new("<faces> [replace=on]: their copy on the other side",
             ["across", "replace"], (s, w) => s.Mirror(w)),
         ["take"] = new("<faces there> from=mesh [over=<faces here>] [scale=n|fit]: a part of another mesh, set on the same bones here",
@@ -765,11 +765,13 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     private void Thin(Words words)
     {
         var faces = Faces(words, alike: true);
-        if (words.What.Contains("all", StringComparer.OrdinalIgnoreCase)) throw new ArtException($"`{words.Text}`: not the whole mesh. Many rows are there for what moves: name the island, as thin plane:shin");
+        var all = words.What.Contains("all", StringComparer.OrdinalIgnoreCase);
+        if (words["keep"] is not (null or "joints")) throw new ArtException($"`{words.Text}`: keep=joints leaves the rows where a limb bends; nothing else is known there");
+        if (all && words["keep"] == null) throw new ArtException($"`{words.Text}`: the whole mesh only as `thin all keep=joints`, which leaves the rows where a limb bends; else name the island, as thin plane:shin");
         var moved = Moved?.Invoke();
         var options = new MeshThinOptions
         {
-            Border = words.On("border"), Clips = moved?.Clips, Within = words.Number("within") ?? 0.002f, To = (int)(words.Number("to") ?? 0f),
+            Border = words["border"] == null ? all : words.On("border"), Kept = words["keep"] != null ? Fades.Of(Mesh, Bones) : null, Clips = moved?.Clips, Within = words.Number("within") ?? 0.002f, To = (int)(words.Number("to") ?? 0f),
             Rows = words["rows"] switch { null => MeshThinRows.All, "along" => MeshThinRows.Along, "across" => MeshThinRows.Across, _ => throw new ArtException($"`{words.Text}`: rows=along takes only those that run along the island's longer side, rows=across those across it") },
         };
         if (options.Within is <= 0f or > 0.05f) throw new ArtException($"`{words.Text}`: within is metres the surface may be off, 0.002 for two millimetres, 0.05 at most");

@@ -77,7 +77,7 @@ public sealed class QuadTests(TestGame game) : IClassFixture<TestGame>
     {
         var name = Sheet("thinned", red: 2);
         game.Call("edit", name, "picture=0", "do=quads all rows=keep");
-        Assert.Contains("name the island", game.Call("edit", name, "picture=0", "do=thin all").Text);
+        Assert.Contains("thin all keep=joints", game.Call("edit", name, "picture=0", "do=thin all").Text);
         var answer = game.Call("edit", name, "do=thin red border=on");
         Assert.False(answer.Failed, answer.Text);
         Assert.Contains("12 faces are", answer.Text);
@@ -90,6 +90,27 @@ public sealed class QuadTests(TestGame game) : IClassFixture<TestGame>
         Assert.True(answer.Failed);
         Assert.Contains("border=on", answer.Text);
         Assert.DoesNotContain("thin", game.Call("check", name).Text.Replace(name, ""));
+    }
+
+    // A limb of three bones, eight round and twelve rows long, bent at two rows of its corners.
+    [Fact]
+    public void Thin_of_the_whole_body_leaves_the_rows_where_a_joint_bends()
+    {
+        const int Round = 8, Rows = 12;
+        var text = new StringBuilder("version 1\npalette paint\nbones {\n    bone root { head 0 0 0; length 0.4 }\n    bone mid parent=root { head 0 0.4 0; length 0.4 }\n    bone tip parent=mid { head 0 0.8 0; length 0.4 }\n}\nvertices {\n");
+        for (var y = 0; y <= Rows; y++)
+            for (var i = 0; i < Round; i++)
+                text.Append(FormattableString.Invariant($"    v {MathF.Cos(i * MathF.Tau / Round) * 0.1f} {y * 0.1f} {MathF.Sin(i * MathF.Tau / Round) * 0.1f} {(y == 4 ? "{ w root 0.5; w mid 0.5 }" : y == 8 ? "{ w mid 0.5; w tip 0.5 }" : $"{{ w {(y < 4 ? "root" : y < 8 ? "mid" : "tip")} 1 }}")}\n"));
+        text.Append("}\nfaces part=limb {\n");
+        for (var y = 0; y < Rows; y++)
+            for (var i = 0; i < Round; i++) text.Append($"    f {y * Round + i} {(y + 1) * Round + i} {(y + 1) * Round + (i + 1) % Round} {y * Round + (i + 1) % Round} gradient=red\n");
+        game.Write("assets/limb.mesh", text.Append("}\n").ToString());
+        var answer = game.Call("edit", "limb", "picture=0", "do=thin all keep=joints");
+        Assert.False(answer.Failed, answer.Text);
+        // The joint's own rows and one on each side; the rings between them go, and the way along stays, for it makes it round.
+        Assert.Equal([0f, 0.3f, 0.4f, 0.5f, 0.7f, 0.8f, 0.9f, 1.2f], Source("limb").Vertices.Select(v => MathF.Round(v.Y, 3)).Distinct().Order());
+        Assert.Equal(Round * 7, Source("limb").FaceCount);
+        Assert.Contains("keep=joints", game.Call("edit", "limb", "picture=0", "do=thin all keep=hands").Text);
     }
 
     // What it holds is drawn with it, and has faces of its own behind the mesh's.

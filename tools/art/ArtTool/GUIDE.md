@@ -486,18 +486,20 @@ why; a triangle beside a slanted border of colour stays. `check` says when many 
     edit zebra do="quads part:saddle bend=15"         also pairs bent so far, though it shows
     edit zebra do="quads part:crate flat=0.001"       points may move a millimetre so that the quads are flat; it says how many did
 
-**Fewer rows in an island**, only where the user asks for it, never as a habit and never the whole mesh. `thin` takes whole rows out of what it is given, as
+**Fewer rows in an island**, only where the user asks for it, never as a habit. `thin` takes whole rows out of what it is given, as
 long as nothing moves by more than 2 mm without them, outlines and borders included, at rest, in every frame of every clip the mesh plays and in its test
 poses; quads stay quads, both sides stay alike. Rows are judged together, so what it says holds for all that went: *6 rows of 14 out, 112 faces are 64, most
 1.7 mm in dive:40*, and what stays, over which bones and in which frame it would have shown. A clip that could not be read is named: it was not looked at.
 How many faces a plane needs is told by how much it bends in motion and how deep it is at rest; the number of different weights in it is a fair first guess,
 how far its bones travel is none. Rows subdivided for soft shading are seen by nobody where a plane has one normal. The border keeps its points; `border=on` lets a row go on through the islands
 beside it, round the limb, and then the points go on both sides. The picture shows the island before and after, at rest and in the frame where it
-moved most; `undo` takes it back.
+moved most; `undo` takes it back. `thin all keep=joints` does the whole body in one call: the rows in a joint's fade stay, whatever the measure says, for a
+clip nobody has made yet may bend it further.
 
     edit zebra do="thin plane:shin border=on"         round the leg, the planes beside it too
     edit zebra do="thin plane:back rows=along"        only rows along its longer side
     edit zebra do="thin plane:shin border=on to=120"      no further than 120 faces; within=0.001 is stricter
+    edit zebra do="thin all keep=joints"              the whole body, but for where its limbs bend
 
 ## Steps: every step of an edit, with all it takes
 
@@ -517,7 +519,7 @@ moved most; `undo` takes it back.
 - `tuck <points or faces> behind <faces> [by=0.001]` a row, or the open edge of these faces, laid so far under another surface from inside, `[soft=0.03] [in=]` as in `move`
 - `bridge <faces> to <faces> [name=] [gradient=] [tone=]`
 - `quads <faces|all> [bend=20]` degrees between the two, though it shows, `[flat=0.001]` metres its points may move, `[rows=keep|all]` leaves every edge between quads there or takes those out too, `[polygons=on]` faces of more than four corners
-- `thin <island|faces> [border=on] [to=120]` faces left, `[within=0.002] [rows=along|across]`
+- `thin <island|faces> [border=on] [to=120]` faces left, `[within=0.002] [rows=along|across]`; `thin all keep=joints` the whole body, but for the rows in a joint's fade
 - `mirror <faces> [across=x] [replace=on]` takes away what is there: of a whole side of a part the whole other side, of a piece only what lies opposite it
 - `take <faces there> from=zebra` a part of another mesh, named by words as there: planes, tones, borders, weights come along, set on the same bones here, where and as these stand; `[over=<faces here>]` away with the old one (`+` between words),
   `[scale=1.1|fit]` larger, or as each bone is longer here, `[gradient=]` for colours this palette lacks, `[part=]`. `last` is what came; the answer names what is open on both sides and the step that closes it

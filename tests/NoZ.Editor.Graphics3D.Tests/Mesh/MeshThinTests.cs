@@ -254,6 +254,16 @@ public class MeshThinTests
     }
 
     [Fact]
+    public void WhatIsKeptStaysWhateverTheMeasureSays()
+    {
+        var mesh = Grid(12);
+        var made = Thin(mesh, options: new MeshThinOptions { Border = true, Kept = [.. mesh.Vertices.Select(v => v.X == 6f)] });
+        // All its points stay, and with them every row across.
+        Assert.Equal(13, made.Mesh.Vertices.Count(v => v.X == 6f));
+        Assert.Equal((24, 12), (made.FacesAfter, made.Left[MeshThinLeft.Joint]));
+    }
+
+    [Fact]
     public void ANamedCornerHoldsItsRows()
     {
         var mesh = Grid(12).WithNames(new Dictionary<int, string> { [6 * 13 + 6] = "brow" });
