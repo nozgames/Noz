@@ -68,20 +68,21 @@ public sealed class Planes
         }
     }
 
-    public static string Describe(MeshFile mesh)
+    // all: every patch and plane, however small and many.
+    public static string Describe(MeshFile mesh, bool all = false)
     {
         var planes = MeshPlanes.List(mesh);
-        if (planes.Count == 0) return "it has no planes yet: edit it with `plane <faces> to=name`\n" + Patches(mesh);
+        if (planes.Count == 0) return "it has no planes yet: edit it with `plane <faces> to=name`\n" + Patches(mesh, all);
         var without = mesh.FaceCount - planes.Sum(p => p.Faces.Length);
-        return "planes " + Look.Few([.. planes.Select(p => FormattableString.Invariant($"{p.Name} ({p.Faces.Length} faces, {p.Gradient} {p.Tone:0.##}{(p.OneColour ? "" : " on the whole")})"))], 60) + (without > 0 ? $"; {without} faces in none\n{Patches(mesh)}" : "");
+        return "planes " + Look.Few([.. planes.Select(p => FormattableString.Invariant($"{p.Name} ({p.Faces.Length} faces, {p.Gradient} {p.Tone:0.##}{(p.OneColour ? "" : " on the whole")})"))], all ? int.MaxValue : 60) + (without > 0 ? $"; {without} faces in none\n{Patches(mesh, all)}" : "");
     }
 
     // What is in no plane, by its patches of one colour, the largest first: each a step's `patch:x,y,z`. Of two that are each
     // other's mirror image the left one.
-    private static string Patches(MeshFile mesh)
+    private static string Patches(MeshFile mesh, bool all)
     {
-        const int Most = 40;
-        const float Least = 0.002f;             // of the surface
+        var most = all ? int.MaxValue : 40;
+        var least = all ? 0f : 0.002f;          // of the surface
         var faces = mesh.Faces.ToArray();
         var middles = faces.Select(f => Choice.Middle(mesh, f)).ToArray();
         var areas = faces.Select(f => Choice.Area(mesh, f) / 2f).ToArray();
@@ -89,13 +90,15 @@ public sealed class Planes
         var (whole, centre) = (areas.Sum(a => a.Length()), MeshMiddle.Of(mesh.Vertices));
         var done = new bool[faces.Length];
         var found = new List<(float Area, Vector3 At, Vector3 Way, int Face)>();
+        var small = 0;
         for (var first = 0; first < faces.Length; first++)
         {
             if (done[first] || faces[first].Plane.Length > 0) continue;
             var patch = Choice.Patch(faces, edges, first).Where(f => faces[f].Plane.Length == 0).ToArray();
             foreach (var f in patch) done[f] = true;
             var area = patch.Sum(f => areas[f].Length());
-            if (area < whole * Least) continue;
+            if (area <= 0f) continue;
+            if (area < whole * least) { small++; continue; }
             var at = patch.Aggregate(Vector3.Zero, (s, f) => s + middles[f] * areas[f].Length()) / area;
             found.Add((area, at, patch.Aggregate(Vector3.Zero, (s, f) => s + areas[f]) / area, patch.MinBy(f => Vector3.DistanceSquared(middles[f], at))));
         }
@@ -103,9 +106,9 @@ public sealed class Planes
         var rows = found.Where(p => !Twin(p.At)).OrderByDescending(p => p.Area).ToArray();
         if (rows.Length == 0) return "";
         var several = rows.Length < found.Count;
-        return $"in none, by patches of one colour{(several ? " (of two alike the left one: both=on)" : "")}:" + string.Concat(rows.Take(Most).Select(p => FormattableString.Invariant(
+        return $"in none, by patches of one colour{(several ? " (of two alike the left one: both=on)" : "")}:" + string.Concat(rows.Take(most).Select(p => FormattableString.Invariant(
             $"\n  patch:{middles[p.Face].X:0.###},{middles[p.Face].Y:0.###},{middles[p.Face].Z:0.###}  {faces[p.Face].Gradient} {faces[p.Face].CornerTone(0):0.##}, {p.Area * 1e4f:0} cm2, {Facing(p.Way)}")))
-            + (rows.Length > Most ? $"\n  and {rows.Length - Most} smaller" : "");
+            + (rows.Length > most || small > 0 ? $"\n  and {Math.Max(0, rows.Length - most) + small} smaller (all=true)" : "");
     }
 
     // way: the mean of its faces' normals, short when they go round something.

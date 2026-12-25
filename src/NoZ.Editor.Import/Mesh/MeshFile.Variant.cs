@@ -153,6 +153,20 @@ public sealed partial class MeshFile
     // (MeshFile.Props.cs); any other mesh as it is.
     public static MeshFile Resolve(MeshFile mesh) => ResolveAll(mesh, []);
 
+    // The same with what isn't saved yet: live gives a file it reads (a parent, a prop, an item, theirs too) as
+    // the caller has it, null: as the file is.
+    public static MeshFile Resolve(MeshFile mesh, Func<string, MeshFile?>? live)
+    {
+        var outer = _live;
+        _live = live;
+        try { return Resolve(mesh); }
+        finally { _live = outer; }
+    }
+
+    [ThreadStatic] private static Func<string, MeshFile?>? _live;
+
+    private static MeshFile Read(string path) => _live?.Invoke(path) ?? LoadShared(path);
+
     private static MeshFile ResolveAll(MeshFile mesh, List<string> holding)
     {
         if (mesh.Parent == null) return ResolveProps(mesh, holding);
@@ -163,7 +177,7 @@ public sealed partial class MeshFile
         if (!System.IO.File.Exists(path))
             throw mesh.VariantError($"parent `{mesh.Parent}` not found ({path})");
         MeshFile parent;
-        try { parent = LoadShared(path); }
+        try { parent = Read(path); }
         catch (Exception e) when (e is KdlException or IOException or UnauthorizedAccessException)
         {
             throw mesh.VariantError($"parent `{mesh.Parent}` doesn't read: {e.Message}");

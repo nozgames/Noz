@@ -386,8 +386,12 @@ public sealed class ClipTests : IDisposable
         var answer = _game.Call("clip", "doll:wave,bow", "do=cut start..top");
         Assert.True(answer.Failed);
         Assert.Contains("doll:bow: step 1: no marker `top`", answer.Text);
-        Assert.Contains("None of them is made", answer.Text);
+        Assert.Contains("None of them is changed", answer.Text);
         Assert.Equal(30f, Doll().Take("wave").Last);
+        // It failed for both: an undo takes the good call of neither, and says so once.
+        text = Done(_game.Call("clip", "doll:wave,bow", "undo=1")).Text;
+        Assert.Equal(3, text.Split("failed and left nothing to undo").Length);
+        Assert.Equal((60f, 60f), (Doll().Take("wave").Fps, Doll().Take("bow").Fps));
         Done(_game.Call("clip", "doll:wave,bow", "undo=1"));
         Assert.Equal((30f, 30f), (Doll().Take("wave").Fps, Doll().Take("bow").Fps));
     }

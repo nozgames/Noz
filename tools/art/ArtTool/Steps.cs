@@ -28,8 +28,8 @@ using NoZ.Editor.Graphics3D;
 namespace NoZ.Art;
 
 // bones: the skeleton it stands on where that is not its own (a variant's parent's). read: another mesh by its
-// name, for its weights.
-public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<MeshBone>? bones = null, Func<string, Rigged>? read = null)
+// name, for its weights. other: the same with all it has.
+public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<MeshBone>? bones = null, Func<string, Rigged>? read = null, Func<string, MeshFile>? other = null)
 {
     public MeshFile Mesh = mesh;
     public readonly List<string> Said = [];
@@ -75,13 +75,14 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         ["shade"] = (["smooth", "both"], (s, w) => s.Shade(w)),
         ["sharp"] = (["both"], (s, w) => s.Sharp(w)),
         ["soften"] = (["both"], (s, w) => s.Soften(w)),
-        ["cut"] = (["across", "at", "both"], (s, w) => s.Cut(w)),
+        ["cut"] = (["across", "at", "line", "view", "through", "snap", "both"], (s, w) => { if (w["line"] != null) s.CutLine(w); else s.Cut(w); }),
+        ["straight"] = (["corners", "view", "both"], (s, w) => s.Straight(w)),
         ["fill"] = (["buried", "both"], (s, w) => s.Fill(w)),
         ["weld"] = (["within", "weights"], (s, w) => s.Weld(w)),
         ["join"] = (["to", "within", "moves", "weights", "seam", "both"], (s, w) => s.Join(w)),
         ["mirror"] = (["across", "replace"], (s, w) => s.Mirror(w)),
         ["part"] = (["to", "both"], (s, w) => s.Part(w)),
-        ["plane"] = (["to", "gradient", "tone", "both"], (s, w) => s.Plane(w)),
+        ["plane"] = (["to", "gradient", "tone", "like", "within", "both"], (s, w) => { if (w["like"] != null) s.PlaneLike(w); else s.Plane(w); }),
         ["add"] = (["gradient", "tone", "part", "turn", "diagonal", "both"], (s, w) => s.Add(w)),
         ["thicken"] = (["by", "gradient", "tone", "both"], (s, w) => s.Thicken(w)),
         ["weights"] = (["smooth", "mirror", "from", "to", "like", "share", "both"], (s, w) => s.Weigh(w)),
@@ -894,7 +895,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     private void Cut(Words words)
     {
         var faces = Faces(words);
-        var axis = Axis(words, words["across"] ?? throw new ArtException($"`{words.Text}`: cut needs across=x|y|z and at="));
+        var axis = Axis(words, words["across"] ?? throw new ArtException($"`{words.Text}`: cut needs across=x|y|z and at=, or line=x,y,z:x,y,z view=front"));
         var at = words.Number("at") ?? throw new ArtException($"`{words.Text}`: cut needs at=");
         var edit = Begin();
         var cuts = new Dictionary<(int, int), int>();

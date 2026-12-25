@@ -326,7 +326,7 @@ public sealed partial class MeshFile
                 (child, childRig) = (known.Mesh, known.Rig);
             else try
             {
-                child = LoadShared(path);
+                child = Read(path);
                 child = ResolveAll(child, stack);
                 childRig = child.IsRigged ? RigImporter.BuildRig(child, []) : null;
             }

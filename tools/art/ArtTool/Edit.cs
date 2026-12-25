@@ -17,10 +17,10 @@ public static class Edit
     public static readonly Call Call = new("edit",
         "Changes a mesh by steps, all or none, and answers with what changed, what that broke and a picture before and after. It is a draft until `save` (or save=true): look, check and compare show the draft, the file and the game don't have it. "
         + "Steps: move <what> by=x,y,z|by=n (outward)|to=x,y,z [soft=radius]; rotate <what> by=degrees x,y,z [about=x,y,z]; scale <what> by=n|x,y,z [about=]; extrude <faces> by=n; colour <faces> gradient=name tone=0..1 (+0.1 is lighter); delete, flip, fill <faces> (closes the hole they border; one nobody sees whose edge would draw a line on another surface stays open and is told, buried=on closes it too); thicken <faces> by=0.01 (a sheet gets a back so far behind it and walls at its open edges; by=-0.01 grows forward) [gradient= tone=] (the back's); "
-        + "cut <faces> across=x at=0.1; mirror <faces> [across=x] [replace=on]; weld <what> [within=0.0005] [weights=mean|first|<a part or gradient>] (vertices at one place, or as near); join <faces of a piece> to <faces> [within=] [moves=first|to|both] [weights=mean|first|to] [seam=sharp|soft] (an ear to a head: the piece's open edge onto the other's edges, whatever the number of vertices; what lies under it goes; says who moved and what is still open); shade <faces> smooth=on|off|angle; sharp <faces> (marks their rim), soften <faces>; part <faces> to=name; plane <faces> to=name [gradient=] [tone=0.6|+0.1|mean] (names them as one plane: its border sharp, no mark inside, one colour; without to=: closes their planes' borders again); add <corner> <corner> <corner>.. [gradient= tone= part=] [turn=keep] [diagonal=1-3|2-4] (x,y,z or v12, in order round it: it turns by itself to face as its neighbours do, and a bent one says which diagonal it is cut by; both=on makes its twin); set island_normals=1 smooth_angle=30 shading=own; weights <what> smooth=n (toward their neighbours, n times)|mirror=on (as their twins on the other side)|from=mesh (as an approved one is weighted there)|like=<faces of this mesh> (a lining as its cloth; + between words)|to=Head or to=Head:0.7,LeftEar:0.3 [share=0..1]: its answer shows the pose of its clips where that is seen most. "
+        + "cut <faces> across=x at=0.1, or along a line drawn in a view: line=x,y,z:x,y,z:x,y,z [view=front|40/10] (ending where it began it cuts a piece out; through=on also what is turned away), its two sides are then side:<line>@front and inside:<line>@front; straight <faces> corners=x,y,z:x,y,z [view=] (their border between these places laid straight, on the surface); mirror <faces> [across=x] [replace=on]; weld <what> [within=0.0005] [weights=mean|first|<a part or gradient>] (vertices at one place, or as near); join <faces of a piece> to <faces> [within=] [moves=first|to|both] [weights=mean|first|to] [seam=sharp|soft] (an ear to a head: the piece's open edge onto the other's edges, whatever the number of vertices; what lies under it goes; says who moved and what is still open); shade <faces> smooth=on|off|angle; sharp <faces> (marks their rim), soften <faces>; part <faces> to=name; plane <faces> to=name [gradient=] [tone=0.6|+0.1|mean] (names them as one plane: its border sharp, no mark inside, one colour; without to=: closes their planes' borders again), or like=<mesh> [within=0.001] [tone=keep] (the planes of another mesh where it has the same faces, also moved or turned); add <corner> <corner> <corner>.. [gradient= tone= part=] [turn=keep] [diagonal=1-3|2-4] (x,y,z or v12, in order round it: it turns by itself to face as its neighbours do, and a bent one says which diagonal it is cut by; both=on makes its twin); set island_normals=1 smooth_angle=30 shading=own; weights <what> smooth=n (toward their neighbours, n times)|mirror=on (as their twins on the other side)|from=mesh (as an approved one is weighted there)|like=<faces of this mesh> (a lining as its cloth; + between words)|to=Head or to=Head:0.7,LeftEar:0.3 [share=0..1]: its answer shows the pose of its clips where that is seen most. "
         + "<what> is as in look's `close`; `points` before places picks vertices; `last` is what the step before left; look numbers=true shows the numbers for v12, faces:12 and vertices:3,7; both=on also does the other side of its middle.",
         [
-            new("mesh", ParamKind.Text, "the mesh, by name or file", Main: true, Needed: true),
+            new("mesh", ParamKind.Text, "the mesh, by name or file; several by the same steps, all or none: `zebra,lion` or `zebra_*`", Main: true, Needed: true),
             new("do", ParamKind.List, "the steps in their order, one a string (or with `;` between them): \"extrude lid by=0.02\", \"scale last by=0.9\""),
             new("undo", ParamKind.Text, "before the steps, take back this many edit calls (1), or `all`: it names their steps; after a call that failed it takes nothing back and says so"),
             new("save", ParamKind.Flag, "write it to its file at once"),
@@ -45,7 +45,44 @@ public static class Edit
 
     private static Answer Run(Studio studio, Args args)
     {
-        var (path, revision) = studio.Split(args.Text("mesh")!, args.From);
+        var which = args.Text("mesh")!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (which.Length == 1 && !which[0].Contains('*')) return One(studio, which[0], args);
+        var names = which.SelectMany(w => w.Contains('*') ? Fitting(studio, w) : [w]).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (args.Has("out") && args.Has("close") && names.Length > 6) throw new ArtException("one picture shows six meshes at most");
+
+        // All or none, what was taken back too; a failed call is every one's, so that `undo` takes no good one of any.
+        var drafts = names.Select(n => studio.Drafts.Of(studio.Split(n, args.From).Path)).ToArray();
+        var back = drafts.Select(d => d.Keep()).ToArray();
+        var (text, shown, at) = (new StringBuilder(), new List<(Model, Model, Difference)>(), 0);
+        try
+        {
+            for (; at < names.Length; at++) text.Append(One(studio, names[at], args.With("save", "false"), shown).Text).Append("\n\n");
+        }
+        catch (ArtException e)
+        {
+            var failed = drafts[at].HasFailed;
+            foreach (var put in back) put();
+            if (failed) foreach (var draft in drafts) draft.Failed(args.Lines("do"));
+            throw new ArtException($"{Path.GetFileNameWithoutExtension(names[at])}: {e.Message}{(names.Length > 1 ? "\nNone of the meshes is changed." : "")}");
+        }
+        if (args.Flag("save")) foreach (var draft in drafts) text.Append(SaveOne(studio, draft));
+        var answer = new Answer { Text = text.ToString().TrimEnd() };
+        if (shown.Count > 0 && (!args.Has("picture") || args.Flag("picture")))
+            studio.Sheet(answer, [.. shown.Take(6).SelectMany(s => Compare.Rows(s.Item1, s.Item2, s.Item3, args, ["front34"]))], $"{shown[0].Item2.Name}_and_{shown.Count - 1}_edit", args);
+        return answer;
+    }
+
+    private static string[] Fitting(Studio studio, string pattern)
+    {
+        var like = "^" + System.Text.RegularExpressions.Regex.Escape(pattern).Replace("\\*", ".*") + "$";
+        var found = studio.Game.Meshes().Select(f => Path.GetFileNameWithoutExtension(f)).Where(n => System.Text.RegularExpressions.Regex.IsMatch(n, like, System.Text.RegularExpressions.RegexOptions.IgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        return found.Length > 0 ? found : throw new ArtException($"no mesh is called `{pattern}`");
+    }
+
+    // shown: where what is to be seen of it goes when it is one of several; null: a picture of its own.
+    private static Answer One(Studio studio, string which, Args args, List<(Model, Model, Difference)>? shown = null)
+    {
+        var (path, revision) = studio.Split(which, args.From);
         if (revision != null) throw new ArtException("edit changes the mesh as it is now: leave @ away. `compare` shows what a revision had");
         var name = Path.GetFileNameWithoutExtension(path);
         var draft = studio.Drafts.Of(path);
@@ -55,6 +92,7 @@ public static class Edit
         Action? keep = null;
         if (undo.Length > 0)
         {
+            if (shown != null && !draft.Undoable(undo)) return new Answer { Text = $"{name}: nothing to undo" };
             var was = draft.Last >= 0 ? draft.Now : null;
             if (steps.Length > 0) keep = draft.Keep();
             var (said, taken) = draft.TakeBack(undo, name, steps.Length > 0);
@@ -63,7 +101,7 @@ public static class Edit
             if (steps.Length == 0)
             {
                 var back = studio.Model(path, args.From);
-                return Told(studio, args, text, was == null ? back : studio.Made(path, was), back, draft);
+                return Told(studio, args, text, was == null ? back : studio.Made(path, was), back, draft, shown);
             }
         }
         if (steps.Length == 0) throw new ArtException("edit needs `do`: one or more steps, as do=\"colour jacket tone=+0.1\"");
@@ -78,7 +116,7 @@ public static class Edit
         if (own.FaceCount == 0 && own.Parent != null)
             throw new ArtException($"{name} has no surface of its own, it is that of {Path.GetFileNameWithoutExtension(own.Parent)}{(own.IsKit ? " and its items " + string.Join(", ", own.ItemPaths.Select(Path.GetFileNameWithoutExtension)) : "")}: edit there");
 
-        var work = new Steps(own, studio.Game.Palette(before.Source.Palette), before.Source.Bones, other => Reference(studio, other, args.From));
+        var work = new Steps(own, studio.Game.Palette(before.Source.Palette), before.Source.Bones, other => Reference(studio, other, args.From), other => studio.Model(other, args.From).Source);
         for (var i = 0; i < steps.Length; i++)
             try { work.Do(steps[i]); }
             catch (Exception e) when (e is ArtException or ArgumentException or InvalidOperationException)
@@ -93,7 +131,7 @@ public static class Edit
         draft.Push(after, steps);
         text.Append($"{name}: {string.Join("; ", work.Said)}\n");
         if (work.Last.Count > 0) text.Append($"last is {Check.Listed(work.Last)}\n");
-        return Told(studio, args, text, before, made, draft);
+        return Told(studio, args, text, before, made, draft, shown);
     }
 
     private static MeshConvert.AutoRig.Rigged Reference(Studio studio, string name, string from)
@@ -103,7 +141,7 @@ public static class Edit
     }
 
     // What came of it: the difference, what is newly broken, whether it is saved, the picture.
-    private static Answer Told(Studio studio, Args args, StringBuilder text, Model before, Model after, Draft draft)
+    private static Answer Told(Studio studio, Args args, StringBuilder text, Model before, Model after, Draft draft, List<(Model, Model, Difference)>? shown)
     {
         var difference = new Difference(before, after);
         foreach (var line in difference.Lines) text.Append($"- {line}\n");
@@ -124,7 +162,11 @@ public static class Edit
         if (args.Flag("save")) text.Append(SaveOne(studio, draft));
         else text.Append(draft.Unsaved != null ? $"a draft, not in its file yet: save {after.Name}" : "as its file has it");
         var answer = new Answer { Text = text.ToString().TrimEnd() };
-        if (posed != null) studio.Sheet(answer, posed, $"{after.Name}_edit", args);
+        if (shown != null)
+        {
+            if (difference.Any) shown.Add((before, after, difference));
+        }
+        else if (posed != null) studio.Sheet(answer, posed, $"{after.Name}_edit", args);
         else if (difference.Any && wanted)
             studio.Sheet(answer, Compare.Rows(before, after, difference, args, ["front34"]), $"{after.Name}_edit", args);
         return answer;

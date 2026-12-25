@@ -402,14 +402,17 @@ public sealed class Difference
         [.. mesh.SharpEdges.Select(e => MeshTopology.Key(match[e.A] >= 0 ? match[e.A] : -1 - e.A, match[e.B] >= 0 ? match[e.B] : -1 - e.B))];
 
     // How many faces of light it has: faces joined through edges that aren't sharp (MeshIslands).
-    public static int Islands(MeshFile mesh)
+    public static int Islands(MeshFile mesh) => Islands(mesh, out _);
+
+    // of: each face's, -1: none.
+    public static int Islands(MeshFile mesh, out int[] of)
     {
         var faces = mesh.Faces.Select(f => f.Vertices).ToArray();
         var smooth = new bool[faces.Length];
         var limit = new float[faces.Length];
         mesh.FaceShading(smooth, limit);
         MeshNormals.FaceNormals(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(mesh.Vertices), faces, out var usable, out var normals);
-        MeshIslands.Find(faces, smooth, usable, MeshNormals.SharpSet(mesh.SharpEdges), (a, b) => MeshNormals.WithinAngle(a, b, normals, limit), out var count);
+        of = MeshIslands.Find(faces, smooth, usable, MeshNormals.SharpSet(mesh.SharpEdges), (a, b) => MeshNormals.WithinAngle(a, b, normals, limit), out var count);
         return count;
     }
 

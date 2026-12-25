@@ -356,7 +356,7 @@ public sealed partial class MeshFile
                 continue;
             }
             MeshFile read;
-            try { read = live?.Invoke(path) ?? LoadShared(path); }
+            try { read = live?.Invoke(path) ?? Read(path); }
             catch (Exception e) when (e is KdlException or IOException or UnauthorizedAccessException)
             {
                 Error($"item `{item.Path}` doesn't read: {e.Message}");

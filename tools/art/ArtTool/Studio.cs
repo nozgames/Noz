@@ -134,15 +134,16 @@ public sealed class Studio(Game game) : IDisposable
         // A clip that is a draft is shown as that; `@file` and a revision have none.
         if (revision.Length == 0) then ??= Drafts.Now;
         Game.Use();
-        var model = Read(path, text, then, parent);
+        var model = Read(path, text, then, parent, revision.Length == 0);
         _models.Add((key, Stamp(model), model));
         if (_models.Count > KeptModels) _models.RemoveAt(0);
         return model;
     }
 
-    private Model Read(string path, string? text, Func<string, string>? at, string? parent)
+    // drafts: what it holds and stands on is shown as it is meant to be, too.
+    private Model Read(string path, string? text, Func<string, string>? at, string? parent, bool drafts)
     {
-        try { return new Model(Game, path, text, at, parent); }
+        try { return new Model(Game, path, text, at, parent, drafts ? file => Drafts.Of(file).Unsaved : null); }
         catch (Exception e) when (e is KdlException or InvalidDataException) { throw new ArtException(e.Message); }
     }
 
@@ -153,7 +154,7 @@ public sealed class Studio(Game game) : IDisposable
         if (!_past.Has(model.File)) 
         {
             foreach (var file in model.Files) stamp.Append(File.GetLastWriteTimeUtc(file).Ticks).Append(' ');
-            stamp.Append(Drafts.Clips()).Append(' ');
+            stamp.Append(Drafts.Stamp(model.Files)).Append(' ');
         }
         if (Game.Source(model.Source.Palette, MeshPaletteDocument.Extension) is { } palette) stamp.Append(File.GetLastWriteTimeUtc(palette).Ticks);
         return stamp.ToString();

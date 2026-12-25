@@ -104,14 +104,15 @@ public sealed class Model
     // text: the mesh as it is meant to be, null: as the file is.
     // at: where a clip's file is as it was at the same revision; null: as they are.
     // parent: whose bones it stands on in place of its own parent's.
-    public Model(Game game, string file, string? text = null, Func<string, string>? at = null, string? parent = null)
+    // drafts: a mesh file's text as it is meant to be, null: as the file is; for what it holds and stands on.
+    public Model(Game game, string file, string? text = null, Func<string, string>? at = null, string? parent = null, Func<string, string?>? drafts = null)
     {
         File = file;
         _at = at;
         Name = Path.GetFileNameWithoutExtension(file);
         var mesh = text == null ? MeshFile.Load(file) : MeshFile.Parse(text, file);
         Found = game.Settle(mesh, parent);
-        Source = MeshFile.Resolve(mesh);
+        Source = MeshFile.Resolve(mesh, drafts == null ? null : path => drafts(path) is { } its ? MeshFile.Parse(its, path) : null);
         Whole = new MeshWhole(Source);
         Diagnostics.AddRange(Source.Diagnostics);
         _options = MeshImportOptions.FromMeta(MetaOf(game));
@@ -122,7 +123,7 @@ public sealed class Model
             // Without its clips, which take most of the time: each is baked when a picture asks for it.
             _rest = Bake([], faces, corners: corners);
             foreach (var prop in Source.PropBindings)
-                if (!_props.ContainsKey(prop.File)) _props[prop.File] = new Model(game, prop.File);
+                if (!_props.ContainsKey(prop.File)) _props[prop.File] = new Model(game, prop.File, drafts?.Invoke(prop.File), drafts != null ? at : null, drafts: drafts);
         }
         else
         {

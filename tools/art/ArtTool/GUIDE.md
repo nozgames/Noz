@@ -107,7 +107,7 @@ the moments it names itself and ends; a game someone plays is not touched. The a
 
 In `close`, `mark` and an edit's steps: a part, a prop, a bone, a gradient or a plane by its name (`plane:thigh` when the name is another's too), `near:x,y,z,radius` (faces with their middle in it, and always the one the place lies on), `patch:x,y,z` (all joined
 in one colour to the face there: what was drawn as one plane), `tone:0.4`, `box:x,y,z,x,y,z`,
-`x>0.1`, `facing:up`, `faces:12,30-41`; several with a space between them have to hold together. Places are the file's: metres,
+`x>0.1`, `facing:up`, `faces:12,30-41`, `side:` and `inside:` of a line drawn in a view (below); several with a space between them have to hold together. Places are the file's: metres,
 up +Y. Front is +Z and its left +X, unless the game says otherwise (art.cfg `[look] front`): `front`, `left` and the views follow it,
 x, y and z never do. `check` and `compare` name places in these words. In an edit also `last` (what the step before left) and
 `points` (vertices by their own place: `move points y>1.9 by=0,0.02,0`).
@@ -132,6 +132,17 @@ place already: `weld`.
 `both=on` where the two sides are cut otherwise: `delete`, `colour`, `shade` and `part` take the faces there that lie wholly on yours and name those
 that reach past; the other steps say so and do nothing.
 
+**A line drawn in a view.** `box:` and `x>` leave a jagged border where a plane should end on a slant. Draw it: places from one end to the other,
+taken from `look ... numbers=true` or `what=`, and from where you look. `cut` puts edges along it, with its bends inside the faces; ended where it began
+it cuts a piece out. After it `side:<line>@front` is what lies to the left of who walks along the line as you see it (the places the other way round:
+the other side), `inside:<line>@front` what it goes round. Only what faces you is cut (`through=on`: all). A border that is there already and wavers:
+`straight <faces> corners=<places>` lays it straight from place to place, on the surface.
+
+    edit zebra do="cut bone:Head line=0,1.9,0.1:0.05,1.86,0.12:0.1,1.9,0.08 view=front both=on" do="plane last side:0,1.9,0.1:0.05,1.86,0.12:0.1,1.9,0.08@front to=brow"
+    edit zebra do="straight plane:brow corners=0,1.9,0.1:0.1,1.9,0.08 view=front"
+
+**Several meshes by the same steps:** `edit zebra,lion do=...` or `edit zebra_* do=...`, all or none.
+
 **Making faces.** `add` with the corners in order round the face, from `look ... numbers=true`: it faces as its neighbours do, whichever way round
 you wrote it, and `both=on` makes the other side's. Four corners not in one plane are cut by a diagonal, and the answer says which: near
 another layer choose it (`diagonal=2-4`) or the two cross. Where no neighbour has an open edge the answer says "facing as told": then the corners run
@@ -145,7 +156,9 @@ which it left open and why.
 **Planes.** A form of few faces reads as planes, one tone each; with `island_normals` each is lit as one. Say which faces are one plane, never which
 edges are sharp: `plane` names them, makes the border sharp, clears what is marked inside and gives them one colour. `look zebra planes=true`
 lists what is in none yet by its patches of one colour, each as the words a step takes, and shows the planes: move faces from one to the
-other by naming them again. After steps that cut or move a border: `plane all`.
+other by naming them again. After steps that cut or move a border: `plane all`. The list is cut short on a large mesh: `all=true`.
+`plane <faces> like=<mesh>` takes the planes of another mesh where it has the same faces (hands that two figures share), also moved or turned as a
+whole, and says which faces found no like; a mesh without names gives those between its sharp lines, named by bone and number.
 
     edit zebra do="plane bone:LeftUpLeg x>0.1 to=thigh_side tone=0.55 both=on" do="plane bone:LeftUpLeg facing:front to=thigh_front tone=0.7 both=on"
 

@@ -9,6 +9,8 @@
 //      near:0,1.7,0.1,0.05         a face with its middle within 5 cm of a place, and the one the place lies on (without the radius: that one)
 //      box:-0.1,1.5,0,0.1,1.8,0.3  its middle in a box
 //      x>0.1  y<=0.5  z>0          its middle on one side of a plane
+//      side:0,1,0:0.1,1.2,0@front  its middle to the left of who walks along this line, seen from the front (Drawn.cs)
+//      inside:p:p:p@40/10          its middle in what the line goes round, seen from there
 //      tone:0.4                    of this tone (what is drawn in one tone is mostly one plane)
 //      patch:0,1.2,0.2             the face nearest there and all joined to it in one gradient, the tone going on over the edge; more places with + between
 //      facing:up                   its normal within 45 degrees of up, down, front, back, left, right
@@ -66,6 +68,7 @@ public sealed class Choice
             Func<int, bool>? fits = null;
             if (term.Equals("all", StringComparison.OrdinalIgnoreCase)) fits = _ => true;
             else if (kind == "vertices") throw new ArtException($"`{term}`: vertices are for an edit's move, rotate, scale and weld; here faces are named");
+            else if (kind is "side" or "inside") fits = PlaceOf(term, [.. faces.Select(f => Within(mesh, f))]);
             else if (IsPlace(term)) fits = PlaceOf(term, middles, at => Nearest(mesh, faces, at));
             else if (kind == "tone")
             {
@@ -96,7 +99,7 @@ public sealed class Choice
                 if (fits == null && kind is "" or "plane" && faces.Any(f => MeshWhole.Fits(f.Plane, value))) fits = f => MeshWhole.Fits(faces[f].Plane, value);
                 if (fits == null) throw new ArtException($"nothing called `{term}`: {Names(mesh, parts, [.. held.Select(p => p.Name)], faces)}");
             }
-            else throw new ArtException($"`{term}`: a term is a name, part:, prop:, bone:, gradient:, plane:, near:x,y,z[,r], patch:x,y,z, box:x,y,z,x,y,z, tone:, facing:, faces:, x>n or all");
+            else throw new ArtException($"`{term}`: a term is a name, part:, prop:, bone:, gradient:, plane:, near:x,y,z[,r], patch:x,y,z, box:x,y,z,x,y,z, side:x,y,z:x,y,z@front, inside:, tone:, facing:, faces:, x>n or all");
             for (var f = 0; f < Faces.Length; f++) Faces[f] &= fits(f);
         }
         for (var f = 0; whole?.Hidden != null && f < Faces.Length; f++) Faces[f] &= !whole.Hidden[f];
@@ -139,7 +142,7 @@ public sealed class Choice
     private static Match AsPlane(string term) => Regex.Match(term, "^([xyz])(<=|>=|<|>)(-?[0-9.]+)$");
 
     // Whether a term says where, and which of these places it means: faces' middles, or vertices.
-    public static bool IsPlace(string term) => AsPlane(term).Success || new[] { "near:", "box:", "vertices:" }.Any(k => term.StartsWith(k, StringComparison.OrdinalIgnoreCase));
+    public static bool IsPlace(string term) => AsPlane(term).Success || new[] { "near:", "box:", "vertices:", "side:", "inside:" }.Any(k => term.StartsWith(k, StringComparison.OrdinalIgnoreCase));
 
     // on: of faces, the one a place lies on.
     public static Func<int, bool> PlaceOf(string term, IReadOnlyList<Vector3> places, Func<Vector3, (int Face, float Distance)>? on = null)
@@ -148,6 +151,8 @@ public sealed class Choice
         var value = term[(term.IndexOf(':') + 1)..];
         if (term.StartsWith("near:", StringComparison.OrdinalIgnoreCase)) return Near(Numbers(term, value, 3, 4), places, on);
         if (term.StartsWith("vertices:", StringComparison.OrdinalIgnoreCase)) return Listed(term, value);
+        if (term.StartsWith("side:", StringComparison.OrdinalIgnoreCase)) return Drawn.Parse(term, value) is var line ? i => line.Left(places[i]) : null!;
+        if (term.StartsWith("inside:", StringComparison.OrdinalIgnoreCase)) return Drawn.Parse(term, value) is { Places.Length: > 2 } round ? i => round.Inside(places[i]) : throw new ArtException($"`{term}`: three places or more go round something");
         var n = Numbers(term, value, 6, 6);
         var (a, b) = (new Vector3(n[0], n[1], n[2]), new Vector3(n[3], n[4], n[5]));
         var (min, max) = (Vector3.Min(a, b), Vector3.Max(a, b));
@@ -203,6 +208,15 @@ public sealed class Choice
         var sum = Vector3.Zero;
         foreach (var v in face.Vertices) sum += mesh.Vertices[v];
         return sum / Math.Max(face.Vertices.Length, 1);
+    }
+
+    // A place that is in the face whatever its form: the middle of an angle's corners may lie outside it.
+    private static Vector3 Within(MeshFile mesh, MeshFace face)
+    {
+        if (face.Vertices.Length < 4 || !MeshFile.IsFaceUsable(face, mesh.Vertices.Count) || Normal(mesh, face) is var normal && normal == Vector3.Zero) return Middle(mesh, face);
+        Vector3 At(int k) => mesh.Vertices[face.Vertices[k]];
+        var (a, b, c) = MeshImporter.Triangulate(mesh.Vertices, face.Vertices, normal).MaxBy(t => Vector3.Cross(At(t.Item2) - At(t.Item1), At(t.Item3) - At(t.Item1)).LengthSquared());
+        return (At(a) + At(b) + At(c)) / 3f;
     }
 
     // The polygon's normal, its length twice its area (Newell).

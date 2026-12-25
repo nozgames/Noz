@@ -227,8 +227,14 @@ public sealed class Drafts(Game game)
     // Where a clip is as it is now: its draft's file, else itself.
     public string Now(string clip) => Of(clip).Current;
 
-    // The clips' drafts as they are, to know when a mesh made with them is out of date.
-    public string Clips() => string.Join(' ', Unsaved().Where(d => d.IsClip).Select(d => FormattableString.Invariant($"{d.Current} {File.GetLastWriteTimeUtc(d.Current).Ticks}")));
+    // The drafts of clips and of these files as they are, to know when a mesh made with them is out of date.
+    public string Stamp(IEnumerable<string> files)
+    {
+        var its = files.Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return Said(Unsaved().Where(d => d.IsClip || its.Contains(d.Path)));
+    }
+
+    private static string Said(IEnumerable<Draft> drafts) => string.Join(' ', drafts.Select(d => FormattableString.Invariant($"{d.Current} {File.GetLastWriteTimeUtc(d.Current).Ticks}")));
 
     // What this tool saved and nobody has imported yet.
     public string[] NotImported => File.Exists(ToImport) ? File.ReadAllLines(ToImport) : [];
