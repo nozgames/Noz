@@ -163,6 +163,6 @@ foreach ($i in 1..80) {
 }
 if (-not $url) { Say "The design site did not start. $(if (Test-Path $log) { Get-Content -Raw $log })"; exit 1 }
 "Design site: $url (no window; it runs until 'design --stop')"
-Select-String -Path $log -Pattern '^On the phone: ' | ForEach-Object { $_.Line }
+Select-String -Path $log -Pattern '^On the phone: |^Port \d+ belongs to ' | ForEach-Object { $_.Line }
 if (-not $NoBrowser) { Start-Process $url }
 exit $(if ($built) { 0 } else { 1 })

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Text.Json;
 
 namespace NoZ.Design;
@@ -151,14 +152,45 @@ public static class Site
         }
     }
 
-    public static async Task<bool> IsUp(int port)
+    // Where this checkout's site is or goes. Its port comes from its path, so two checkouts can have the same: who
+    // comes second takes the next that is free, and Taken says why. The main checkout's port, which the user's
+    // browser and phone know, is left to it even while its site is down. Port null: none is free. asked: that port or none.
+    public static async Task<(int? Port, bool Running, string? Taken)> Find(SitePaths paths, int? asked = null)
+    {
+        const int tries = 20;
+        var (first, from, range) = (paths.DefaultPort, Game.Current.PortBase, Game.Current.PortRange);
+        // Asked of Windows: to knock at a port where nobody is takes seconds.
+        var used = IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select(l => l.Port).ToHashSet();
+        int? free = null;
+        string? taken = null;
+        for (var i = 0; i < (asked != null ? 1 : Math.Min(tries, range)); i++)
+        {
+            var port = asked ?? from + (first - from + i) % range;
+            string? by = null;
+            if (used.Contains(port))
+            {
+                var whose = await Whose(port);
+                // Beyond a free one too: who had the port before may be gone since.
+                if (string.Equals(whose, paths.Root, StringComparison.OrdinalIgnoreCase)) return (port, true, null);
+                by = whose != null ? $"the design site of {whose}" : "another program";
+            }
+            else if (asked == null && !string.Equals(paths.Root, paths.Home, StringComparison.OrdinalIgnoreCase) && port == SitePaths.PortFor(paths.Home))
+                by = $"the design site of {paths.Home}, also while it is down";
+            if (by == null) free ??= port;
+            else if (free == null) taken ??= $"Port {port} belongs to {by}.";
+        }
+        return (free, false, taken);
+    }
+
+    // The checkout whose site answers there; null: no design site does.
+    static async Task<string?> Whose(int port)
     {
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
             var text = await http.GetStringAsync($"http://127.0.0.1:{port}/health");
-            return text.StartsWith(HealthText, StringComparison.Ordinal);
+            return text.StartsWith(HealthText + " ", StringComparison.Ordinal) ? text[(HealthText.Length + 1)..].Trim() : null;
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return false; }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return null; }
     }
 }

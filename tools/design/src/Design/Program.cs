@@ -34,6 +34,7 @@ public static class DesignProgram
         try { paths = SitePaths.Resolve(); }
         catch (InvalidOperationException e) { Console.Error.WriteLine(e.Message); return 2; }
         string? problem = null;
+        var portAsked = rest.Contains("--port");
         var port = Arguments.TakeNumber(rest, "--port", paths.DefaultPort, 65535, ref problem);
         var idle = Arguments.TakeNumber(rest, "--idle", 600, 7 * 24 * 3600, ref problem);
         if (problem != null)
@@ -62,8 +63,15 @@ public static class DesignProgram
             return 2;
         }
 
+        var (at, running, taken) = await Site.Find(paths, portAsked ? port : null);
+        if (at == null)
+        {
+            Console.Error.WriteLine($"{taken} {(portAsked ? "Give another --port." : "None of the next is free either: give one with --port.")}");
+            return 1;
+        }
+        port = at.Value;
         var url = $"http://127.0.0.1:{port}/";
-        if (await Site.IsUp(port))
+        if (running)
         {
             Console.WriteLine($"The design site is already running: {url}");
             if (!noBrowser) OpenBrowser(url);
@@ -75,6 +83,7 @@ public static class DesignProgram
         var app = Site.Build(paths, port, paths.Root == paths.Home ? new Orca(paths.Home) : null, lan);
         await app.StartAsync();
         // Before the address, which is what design.ps1 waits for.
+        if (taken != null) Console.WriteLine($"{taken} This one, of {paths.Root}, is at {port}.");
         if (lan != null) Console.WriteLine(lan.Say(port));
         Console.WriteLine($"Design site: {url}");
         Console.WriteLine($"Items: {paths.Items}");

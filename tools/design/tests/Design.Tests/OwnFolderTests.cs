@@ -39,7 +39,6 @@ public sealed class OwnFolderTests
         Assert.Equal(main.Root, main.Home);
         Assert.NotEqual(worktree.Root, worktree.Home);
         Assert.Equal(site.Paths.DefaultPort, main.DefaultPort);
-        Assert.NotEqual(main.DefaultPort, worktree.DefaultPort);
         // A picture is given by its path in the checkout or in the site's folder.
         byte[] png = [0x89, (byte)'P', (byte)'N', (byte)'G'];
         site.File("trees/one/new.png", png);
@@ -51,6 +50,52 @@ public sealed class OwnFolderTests
         site.File("artifacts/notes/20261224-101010/note.md", "Too dark");
         Assert.Equal(1, Feedback.TakeIn(new ItemStore(main)));
         Assert.Contains(new ItemStore(worktree).All(), i => i.Title == "Too dark");
+    }
+
+    // Two checkouts whose paths give the same port, which some two of a few dozen do: the ports are a hash into a range of 1000.
+    static (SitePaths One, SitePaths Two) SamePort(TestSite site)
+    {
+        var taken = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select(l => l.Port).ToHashSet();
+        var seen = new Dictionary<int, SitePaths>();
+        for (var i = 0; ; i++)
+        {
+            var paths = new SitePaths(Path.Combine(site.Dir, "trees", "t" + i)) { Home = site.Dir };
+            if (Enumerable.Range(paths.DefaultPort, 3).Any(p => taken.Contains(p) || p == site.Paths.DefaultPort || p >= Game.Current.PortBase + Game.Current.PortRange)) continue;
+            if (seen.TryGetValue(paths.DefaultPort, out var one))
+            {
+                foreach (var p in new[] { one, paths }) Directory.CreateDirectory(p.Root);
+                return (one, paths);
+            }
+            seen[paths.DefaultPort] = paths;
+        }
+    }
+
+    [Fact]
+    public async Task TheSecondCheckoutOnTheSamePortTakesTheNext()
+    {
+        await using var site = await TestSite.Start("a");
+        var (one, two) = SamePort(site);
+        Assert.Equal(one.DefaultPort, two.DefaultPort);
+        var port = one.DefaultPort;
+        Assert.Equal((port, false, null), await Site.Find(one));
+        await using var second = Site.Build(two, port + 1);
+        await using (var first = Site.Build(one, port))
+        {
+            await first.StartAsync();
+            Assert.Equal((port, true, null), await Site.Find(one));
+            var taken = $"Port {port} belongs to the design site of {one.Root}.";
+            Assert.Equal((port + 1, false, taken), await Site.Find(two));
+            Assert.Equal((null, false, taken), await Site.Find(two, port));
+            await second.StartAsync();
+            Assert.Equal((port + 1, true, null), await Site.Find(two));
+        }
+        // It is found where it is, though the first port is free now.
+        Assert.Equal((port + 1, true, null), await Site.Find(two));
+        Assert.Equal((port, false, null), await Site.Find(one));
+        // The main checkout's port is no worktree's, whether its site runs or not.
+        await second.StopAsync();
+        var (beside, _, why) = await Site.Find(two with { Home = one.Root });
+        Assert.Equal((port + 1, $"Port {port} belongs to the design site of {one.Root}, also while it is down."), (beside, why));
     }
 
     [Fact]
