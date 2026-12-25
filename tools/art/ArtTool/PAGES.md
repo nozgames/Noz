@@ -96,5 +96,8 @@ A clip's steps go in one call, all or none; a draft until `save`, `clip zebra:ch
 4. `look zebra clip=cheer neighbour=lion:cheer`; first say how he holds himself, then judge (`guide motion`). How it is timed:
    `look zebra clip=cheer film=true`. A changed one: `compare zebra clip=cheer`.
 5. Does the skin hold in it: `rig zebra clip=cheer`.
-6. `save zebra`, once `import`. In the running game, where he turns and blends: `check zebra:moment:chase`, `look zebra clip=moment:chase`.
-7. At the end `ready zebra:cheer`, of one that many play `ready *:cheer`: every check in one list.
+6. Say in art.cfg what the clip can't, under [motion zebra:cheer]: what plays before and after it (from, to), its length, where a hand has to be (touch), and a take of it
+   once the game plays it. `guide ready` has the lines.
+7. `save zebra`, once `import`. In the running game, where he turns and blends: `check zebra:moment:chase`, `look zebra clip=moment:chase`.
+8. Mend the open rows, worst first, each with the step it names, then run it again; what is meant gets a reason, the looks go to somebody who didn't make it.
+   At the end `ready zebra:cheer`, of one that many play `ready *:cheer`: every check in one list.

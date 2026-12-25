@@ -108,7 +108,7 @@ editor at any time: nothing of theirs is lost.
 - is it lifeless: the same `check zebra:cheer` says so as *dull, as advice*, never as broken: a body quite still, joints that go from pose to
   pose and rest between or all arrive in one frame, moves equally long, both arms alike, a fastest move without a wind-up or that stops dead, a turn
   as even as a clock. And does he weigh anything: a jump snatched down, a middle that leaves its arc in the air, a flip about another place than
-  the middle, one foot he isn't over, a landing the legs don't give under, a leap without a push before it, a stand he would fall out of (`weight` mends most of it), a body shoved or stopped faster than any ground can, a quick hand over hips that do nothing, a pose that hangs in the air like a statue. Each with its frames, its number beside that of recorded people, and the step of `clip` that mends it. A robot may be
+  the middle, one foot he isn't over, a landing the legs don't give under, a leap without a push before it, a stand he would fall out of, a foot lifted while his weight stays beside the other (`weight` mends most of it), a body shoved or stopped faster than any ground can, a quick hand over hips that do nothing, a pose that hangs in the air like a statue. Each with its frames, its number beside that of recorded people, and the step of `clip` that mends it. A robot may be
   meant so: art.cfg `[motion robot:*] dull = still, stops` says it for good. Told by none is not lively yet: look at it. What the game's code turns or moves is not in the clip:
   film it, `check zebra:moment:flip`
 - does he move well in the game itself, where he turns, blends and has the game's speed: `check zebra:moment:chase`, `look zebra
@@ -116,8 +116,7 @@ editor at any time: nothing of theirs is lost.
   in it is a clip like any other, also on another mesh: `clip=lion:moment:chase`. No such moment yet: the game has to name it,
   `docs/Vfx3D.md`, "Takes". One moment for many meshes: `{mesh}` in art.cfg `[moments] run`
 - is it done: `ready zebra:cheer`, all of the above in one list; of one that many play at the mesh whose clip it is, `on.slide` names on whom it breaks, `ready *:cheer`
-  asks each of them for all. What was meant goes by a word. What nobody can know from the clip art.cfg says once: `[motion zebra:cheer] length=`, `speed=`, `from=`, `to=`,
-  `touch = hand_r Head 0.6s..1.2s`, `take = moment:cheer`; `holds = ball 0.22` for what the code puts in his hand; `apart = 12` where the game plays the poses before and after apart and blends
+  asks each of them for all (`guide ready`)
 - a change in motion: `compare zebra clip=run` (since the last commit), `with=HEAD~3`, or two clips `with=walk`: in step, and what is different in words.
   A joint turned where no place tells it, a hand rolled about its forearm, is named with degrees and frames and shown close. *no difference one would see* names what is other all the same
 
@@ -592,6 +591,20 @@ It goes through every clip by itself, where `check zebra` looks at the eight pos
   Points that go together, or part where nobody sees in, are not told
 - `rig` tells more than a row does: `rig zebra all=true`. A place in a test pose the game's clips come near is open like one of theirs; one they never come near is to be looked at
 - it is kept in `zebra.ready` beside the mesh (a clip's in `run.zebra.ready`), a line a thing: commit it with the mesh. Two branches' files merge line by line
+
+**A clip**, `ready zebra:cheer`, is asked the same way: bones, limbs through him, ground, weight, life, fit, skin, light, on the others who play it, the running game, eyes.
+A draft is asked as it stands, before `save`.
+
+- first the open rows, the worst on top: bones and `through` before `plant`, for a turned hip moves the feet, and `weight`, `follow` or `settle` last. Then `ready` once more
+- then the advice, *weight* and *life*: numbers recorded people keep to. Mend what one sees in the film too; `accept=weight why=".."` for a game's quick blow, or for good
+  `[motion robot:*] dull = thrust, still`. *Not judged* is no pass: look, or give what is missing, `[skeleton horse*] limits=`, `feet=`
+- a clip many play is asked at the mesh whose clip it is: `on.slide` names on whom it breaks. A clip of one's own for that one: `clip lion:cheer from=cheer do=".."`
+- what no file says of a new clip, art.cfg does, `[motion zebra:cheer]`. Always: `from = idle`, `to = idle`, what plays before and after. Where the game's code says so: `length = 1.2`,
+  `speed = 3.2`. Where he touches something: `touch = hand_r Head 0.6s..1.2s`; what the code puts in his hand: `holds = ball 0.22`, bone and width. `apart = 12` where the game plays
+  what lies before and after that frame apart. `take = moment:cheer` when the game can film it. Its moments, as `contact` and `release`, are markers in the clip
+- the looks, each by its own call, by somebody who doesn't know what it should be. `look.tells`: say what he does and feels before you read the name. `look.heavy`: at full speed, then at a
+  quarter: what pushes, what gives, what comes last. `look.small`: at the game's distance, are the outlines different ones. `look.changed` (`since=HEAD`): is it better, was anything lost.
+  In `saw=` stands what is to be seen, "he sinks before he leaps, the arms come after the chest", not "looks good"
 
 **In the game's own tests**: art.cfg `[ready] meshes = zebra, lion*` names what has to be ready, `clips = zebra:*` the clips; begin with one that is, and add the next when it is.
 `art.cmd ready kept=true` then goes by the kept files alone, in a fraction of a second and without a picture: exit code 0 when all are, 1 with a line for each that

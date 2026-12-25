@@ -197,7 +197,7 @@ public static class ClipReady
         var were = asked.Was == null ? [] : ClipFaults.Dulls(game, asked.Was) ?? [];
         var told = all.Where(d => d.Told && its(d.Kind) && !meant.Contains(d.Kind) && !(asked.Was != null && d.As(were))).OrderByDescending(d => d.Off).ToArray();
         if (told.Length == 0) yield break;
-        // One suspicion alone, just past its limit, is none: 2 of 161 recorded clips have more than that of the one sort, 6 of the other.
+        // One suspicion alone, just past its limit, is none: 2 of 161 recorded clips have more than that of the one sort, 7 of the other.
         // But where he stands is plain to see.
         if (told.Length == 1 && told[0].Off < 1.5f && told[0].Kind != "beside")
         {
