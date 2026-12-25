@@ -47,3 +47,45 @@ An import that fails stops the start and says so; started again, the game runs w
 
 `dotnet test tools/eng/tests/NoZ.Eng.Tests` runs the scripts as they are in a made-up game's folder, with a `dotnet` that only writes
 down what it was asked (Windows only).
+
+## A Mac, over ssh
+
+`mac/` is for a game that builds and tests on a Mac from a PC (Git Bash here, macOS' own bash there). The game keeps its
+`eng/mac/mac.sh` with the words it wants, its publishing among them, and takes from here:
+
+```
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+source "$ROOT/src/noz/tools/eng/mac/common.sh"
+case "$1" in
+test) source "$MAC_TOOLS/test.sh" ;;               # test <suite|all> [--filter <f>] | test stop | test clean
+play) shift; source "$MAC_TOOLS/play.sh" ;;        # play build [Debug|Release] | play clean
+```
+
+and in `eng/game.env`:
+
+```
+# The Mac: <NAME>_MAC in the environment goes before it
+MAC=user@address
+# The game's drive program (tools/drive), whose `test` runs the suites there
+DRIVE=tools/SampleDrive/SampleDrive.csproj
+# Variables that hold there too, beside all <NAME>_* ones
+MAC_PASSES=SAMPLE_CORES
+```
+
+Everything there is under `~/<name>-work`: a folder for each worktree and kind of work (`test-<worktree>`, `play-<worktree>`), a .NET in
+`dotnet`, packages in `nuget`. The game's own `import.sh` in its root makes the assets there.
+
+| | |
+|---|---|
+| `common.sh` | what the others need of the game and the Mac: `M`, `SSH`, `remote`, `quote`, `beat`, `worktree_there` |
+| `lock.sh` | one heavy job at a time, in the order they came: `take_lock "<what>"`, `drop_lock`, `watch_caller` |
+| `lock-check.sh` | its check: jobs of made-up projects queue in a temp folder, no Mac, half a minute. The tests run it |
+| `send.sh` | `send_tree`: the worktree there, only what changed; `there`: a script that knows that folder; `stop_run` |
+| `test.sh`, `test-there.sh` | the suites there at HEAD, or a script of the game's (`script <path> [words]`) |
+| `play.sh`, `play-there.sh` | the game of the worktree as it is, built there for `game_start on=mac` |
+| `env.sh` | what is started there writes under the work folder only |
+
+**The line:** a job at work holds `~/<name>-work/build.lock`. Every game with this `lock.sh` is in one line, whatever its work folder: a
+waiting job has a ticket in its `build.queue`, and all of them are read. A project with a lock but no tickets comes in when it finds the
+Mac free. Other projects' locks and processes are only read. `play` takes no turn: a game is no heavy job. A waiting job, and a test
+run at work, ends when the call that started it does.

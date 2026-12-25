@@ -66,7 +66,9 @@ public sealed partial record MacGame(string Host, string Folder, int Port)
 
     public static List<string> SshArgs(Place place, GameRoot root, string name, string config, int port, List<string> gameArgs)
     {
-        string[] command = ["bash", $"{place.Folder}/tree/eng/mac/play-there.sh", place.Folder, place.Temp, config, .. gameArgs];
+        // The engine's (tools/eng/mac), or the game's own while it has one: the tree there is the one here.
+        var play = File.Exists(Path.Combine(root.Path, "eng", "mac", "play-there.sh")) ? "eng/mac" : "src/noz/tools/eng/mac";
+        string[] command = ["bash", $"{place.Folder}/tree/{play}/play-there.sh", place.Folder, place.Temp, config, .. gameArgs];
         return ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30",
             "-L", $"127.0.0.1:{port}:{place.Socket(root, name)}", place.Host, string.Join(' ', command.Select(ShQuote))];
     }

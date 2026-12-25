@@ -94,7 +94,7 @@ public class MacGameTests
         Assert.Equal("127.0.0.1:61234:/Users/me/sample-work/tmp/1a2b3c4d/CoreFxPipe_sample-0ffaf8-host", forward);
         Assert.Contains("ExitOnForwardFailure=yes", args);
         Assert.Equal("me@mac", args[^2]);
-        Assert.Equal("'bash' '/Users/me/sample-work/play-x/tree/eng/mac/play-there.sh' '/Users/me/sample-work/play-x' " +
+        Assert.Equal("'bash' '/Users/me/sample-work/play-x/tree/src/noz/tools/eng/mac/play-there.sh' '/Users/me/sample-work/play-x' " +
                      "'/Users/me/sample-work/tmp/1a2b3c4d' 'Debug' '--name' 'it'\\''s me'", args[^1]);
     }
 
