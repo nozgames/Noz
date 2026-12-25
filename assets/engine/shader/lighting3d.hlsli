@@ -529,47 +529,85 @@ float env_sun_shadow(float3 world_position, float3 n)
     return lerp(1.0, s, env_shadow.x);
 }
 
-// Whether the sun reaches a point in open air (no surface: no receiver plane, no normal
-// offset): 1 lit .. 0 in shadow, from one 2 x 2 gather of the cascade that covers it, blended
-// bilinearly. No screen derivatives: callable anywhere.
-float env_sun_visible_at(float3 p)
+// The tile of the shadow map that holds a point, and how much of its shadow counts there (cascades fade out
+// near the distance). False: the sun reaches it.
+bool sun_map_tile(float3 p, out uint c, out float there)
 {
+    c = 0;
+    there = 1.0;
     if (env_shadow.x <= 0.0)
-        return 1.0;
-    float d = mul(env_view_projection, float4(p, 1.0)).w;
-    float distance = env_shadow.y;
-    bool fixed_map = env_shadow_static.x > 0.0;
-    if (!fixed_map && (d <= 0.0 || d >= distance))
-        return 1.0;
-    uint c = 0;
-    [unroll]
-    for (uint i = 0; i < SHADOW_CASCADES - 1; i++)
-        c += d >= env_shadow_splits[i] ? 1u : 0u;
-    if (fixed_map)
+        return false;
+    if (env_shadow_static.x > 0.0)
     {
         float3 q = mul(env_shadow_matrix[0], float4(p, 1.0)).xyz;
         c = max(abs(q.x), abs(q.y)) < 0.99 ? 0u : 2u;
+        return true;
     }
+    float d = mul(env_view_projection, float4(p, 1.0)).w;
+    float distance = env_shadow.y;
+    if (d <= 0.0 || d >= distance)
+        return false;
+    [unroll]
+    for (uint i = 0; i < SHADOW_CASCADES - 1; i++)
+        c += d >= env_shadow_splits[i] ? 1u : 0u;
+    there = 1.0 - saturate((d - distance * 0.85) / (distance * 0.15));
+    return true;
+}
+
+// 1 lit .. 0 in shadow at a point in the light's clip space, from one 2 x 2 gather of tile c, blended
+// bilinearly. The live map's only where something that moves was drawn.
+float sun_map_lit(uint c, float3 s)
+{
     float4 tile = env_shadow_tile[c];
     float res = tile.z;
-    float3 s = mul(env_shadow_matrix[c], float4(p, 1.0)).xyz;
     float2 tc = float2(s.x * 0.5 + 0.5, 0.5 - s.y * 0.5) * res - 0.5;
     float2 base = floor(tc);
     if (base.x < 0.0 || base.y < 0.0 || base.x >= res - 1.0 || base.y >= res - 1.0)
         return 1.0;
     float2 f = tc - base;
-    float2 atlas = float2(env_shadow_filter.w, tile.w);
     // Texels (base, base + 1): w (0, 0), z (1, 0), x (0, 1), y (1, 1) (shadow_cascade's order).
-    float2 at = (tile.xy + base + 1.0) * atlas;
+    float2 at = (tile.xy + base + 1.0) * float2(env_shadow_filter.w, tile.w);
     float4 depth = shadow_base().GatherRed(shadow_sampler(), at);
-    if (fixed_map)
+    uint2 cell = uint2(saturate(tc / res) * 15.999);
+    uint bit = cell.y * 16u + cell.x;
+    if (((env_shadow_live[(c < 2u ? 0u : 2u) + (bit >> 7)][(bit >> 5) & 3u] >> (bit & 31u)) & 1u) != 0u)
         depth = max(depth, shadow_map().GatherRed(shadow_sampler(), at));
-    depth = 1.0 - depth;
-    float4 lit = step(s.z - env_shadow_cascade[c].w, depth);
-    float v = dot(lit, float4((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y)));
-    if (!fixed_map)
-        v = lerp(v, 1.0, saturate((d - distance * 0.85) / (distance * 0.15)));
-    return lerp(1.0, v, env_shadow.x);
+    float4 lit = step(s.z - env_shadow_cascade[c].w, 1.0 - depth);
+    return dot(lit, float4((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y)));
+}
+
+// Whether the sun reaches a point in open air (no surface: no receiver plane, no normal
+// offset): 1 lit .. 0 in shadow. No screen derivatives: callable anywhere.
+float env_sun_visible_at(float3 p)
+{
+    uint c;
+    float there;
+    if (!sun_map_tile(p, c, there))
+        return 1.0;
+    float v = sun_map_lit(c, mul(env_shadow_matrix[c], float4(p, 1.0)).xyz);
+    return lerp(1.0, v, there * env_shadow.x);
+}
+
+// The plain shadow for grass, leaves and the like, in place of env_sun_shadow: four points round p, `apart` meters from
+// one to the next, in the plane across n; a thin edge as soft as that wide. It takes no screen derivatives, which on a
+// blade a few pixels wide say nothing of the ground round it: the full filter then finds the ground in the blade's
+// plane and draws dark flecks. A quarter of its reads and less. 2 cm (0.02) looks like the full one's narrowest.
+float env_sun_shadow_plain(float3 p, float3 n, float apart)
+{
+    uint c;
+    float there;
+    float ndl = dot(n, -env_sun_direction.xyz);
+    if (ndl <= 0.0 || !sun_map_tile(p, c, there))
+        return 1.0;     // facing away: no sun to shadow
+    float4x4 light = env_shadow_matrix[c];
+    p += n * (env_shadow_cascade[c].z * (0.5 + sqrt(saturate(1.0 - ndl * ndl))));      // as shadow_cascade's
+    float3 across = normalize(abs(n.y) > 0.7 ? cross(n, float3(1.0, 0.0, 0.0)) : cross(n, float3(0.0, 1.0, 0.0)));
+    float3 s = mul(light, float4(p, 1.0)).xyz;
+    float3 a = mul(light, float4(across * (0.5 * apart), 0.0)).xyz;
+    float3 b = mul(light, float4(cross(n, across) * (0.5 * apart), 0.0)).xyz;
+    float v = sun_map_lit(c, s + a + b) + sun_map_lit(c, s + a - b)
+        + sun_map_lit(c, s - a + b) + sun_map_lit(c, s - a - b);
+    return lerp(1.0, 0.25 * v, there * env_shadow.x);
 }
 
 // How far a character's draw stands in the sun's shadow (Environment3D.ShadeForm): 0 sunlit ..

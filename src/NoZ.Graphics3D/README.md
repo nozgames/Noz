@@ -509,6 +509,12 @@ server.
   `NOZ_TEXTURE2D(shadow_blocks, ...)`, in the `.metal` twin the texture after `shadow_base` in the call of
   `env_sun_shadow`; `Shapes3D.BindScene` binds it. Without them it filters every pixel, as before.
 
+  **The plain shadow** (`lighting3d.hlsli` `env_sun_shadow_plain(world, n, apart)`), for a game's grass, leaves and
+  the like: four points `apart` meters from each other (0.02 is a good start) across the normal, one gather each,
+  in place of `env_sun_shadow`. The full filter takes the surface's slope from screen derivatives; on a blade a few
+  pixels wide that is the blade's own steep plane, so it finds the ground before it and draws dark flecks. `n` is
+  the ground's normal there, as for the blade's light. `env_sun_visible_at(world)` is one point in open air.
+
   **Quality** (`Shadows3D.Quality`, a `ShadowQuality`: the player's setting; taken at the next
   `Prepare`, which remakes the map when its size changes, so a change allocates once):
 
