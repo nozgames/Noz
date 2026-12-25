@@ -396,7 +396,7 @@ public sealed partial class ClipWork
         var swapped = 0;
         _markers = [.. _markers.Select(m =>
         {
-            var name = Other(m.Name);
+            var name = Sides.Named(m.Name) ?? m.Name;
             if (name != m.Name) swapped++;
             return m with { Name = name };
         })];
@@ -432,13 +432,6 @@ public sealed partial class ClipWork
         var clip = new AnimationClip3D("", Fps, frames.Length, _rig.JointCount, 0f, [.. frames.SelectMany(f => f)], []);
         var mirrored = ClipMirror3D.Mirror(_mesh, clip, "");
         return [.. frames.Select((_, f) => mirrored.GetFrame(f).ToArray())];
-    }
-
-    public static string Other(string name)
-    {
-        foreach (var (a, b) in new[] { ("left", "right"), ("Left", "Right"), ("right", "left"), ("Right", "Left") })
-            if (name.Contains(a, StringComparison.Ordinal)) return name.Replace(a, b, StringComparison.Ordinal);
-        return name;
     }
 
     // ---- over the ground ----

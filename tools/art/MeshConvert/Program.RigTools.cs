@@ -23,6 +23,9 @@ public static partial class Program
 
     private static Vector3 Vec(string text, string what) => Floats(text, 3, what) is var f ? new Vector3(f[0], f[1], f[2]) : default;
 
+    // What the recipe calls the other side's: the same name where a name tells no side.
+    private static string Opposite(string name) => Sides.Named(name) ?? name;
+
     private static string V(Vector3 p) => $"{p.X:0.####} {p.Y:0.####} {p.Z:0.####}";
 
     // A point given as a joint's name or as "x,y,z".
@@ -129,10 +132,10 @@ public static partial class Program
         if (moved) recipe.Set(name, p, by, locked);
         else joint.Locked = locked!.Value;
         Log.Info($"{name}: ({V(joint.P)}){(moved ? " by " + by : "")}, {(joint.Locked ? "locked" : "unlocked")}");
-        var other = Recipe.Other(name);
+        var other = Opposite(name);
         if (mirror && other != name && recipe.Find(other) is { } twin)
         {
-            if (moved) recipe.Set(other, new Vector3(2 * rig.Cx - p.X, p.Y, p.Z), string.Join(':', by.Split(':').Select(Recipe.Other)), locked);
+            if (moved) recipe.Set(other, new Vector3(2 * rig.Cx - p.X, p.Y, p.Z), string.Join(':', by.Split(':').Select(Opposite)), locked);
             else twin.Locked = locked!.Value;
             Log.Info($"{other}: ({V(twin.P)}), {(twin.Locked ? "locked" : "unlocked")} (mirror)");
         }
@@ -166,11 +169,12 @@ public static partial class Program
                 if (chain.Points.Count < 2) throw new ArgumentException("--points: at least a base and a tip");
                 recipe.Extras.RemoveAll(c => c.Name == chain.Name);
                 recipe.Extras.Add(chain);
-                var other = Recipe.Other(chain.Name);
+                var other = Opposite(chain.Name);
+                if (mirror && other == chain.Name) Log.Warning($"--mirror: the name {chain.Name} tells no side (Left.., .._L, HemL), so no other one is made");
                 if (mirror && other != chain.Name)
                 {
                     recipe.Extras.RemoveAll(c => c.Name == other);
-                    recipe.Extras.Add(new ExtraChain { Name = other, Parent = Recipe.Other(chain.Parent), Blend = chain.Blend, Finder = "set", Points = chain.Points.Select(Flip).ToList() });
+                    recipe.Extras.Add(new ExtraChain { Name = other, Parent = Opposite(chain.Parent), Blend = chain.Blend, Finder = "set", Points = chain.Points.Select(Flip).ToList() });
                 }
                 break;
             }
@@ -182,7 +186,7 @@ public static partial class Program
                 if ((uint)index >= (uint)chain.Points.Count) throw new ArgumentException($"chain {chain.Name} has points 0..{chain.Points.Count - 1}");
                 chain.Points[index] = Vec(string.Join(' ', positional.Skip(4)), "move");
                 chain.Finder = "set";
-                if (mirror && recipe.Extras.Find(c => c.Name == Recipe.Other(chain.Name) && c != chain) is { } twin && index < twin.Points.Count)
+                if (mirror && recipe.Extras.Find(c => c.Name == Opposite(chain.Name) && c != chain) is { } twin && index < twin.Points.Count)
                 {
                     twin.Points[index] = Flip(chain.Points[index]);
                     twin.Finder = "set";
@@ -194,13 +198,13 @@ public static partial class Program
                 if (positional.Count != 4) throw new ArgumentException(usage);
                 var chain = Chain(positional[2]);
                 chain.Blend = Floats(positional[3], 1, "blend")[0];
-                if (mirror && recipe.Extras.Find(c => c.Name == Recipe.Other(chain.Name) && c != chain) is { } twin) twin.Blend = chain.Blend;
+                if (mirror && recipe.Extras.Find(c => c.Name == Opposite(chain.Name) && c != chain) is { } twin) twin.Blend = chain.Blend;
                 break;
             }
             case "remove":
                 if (positional.Count != 3) throw new ArgumentException(usage);
                 Chain(positional[2]);
-                recipe.Extras.RemoveAll(c => c.Name == positional[2] || (mirror && c.Name == Recipe.Other(positional[2])));
+                recipe.Extras.RemoveAll(c => c.Name == positional[2] || (mirror && c.Name == Opposite(positional[2])));
                 break;
             case "find":
             {

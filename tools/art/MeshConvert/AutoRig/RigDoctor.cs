@@ -288,11 +288,10 @@ public static partial class RigDoctor
             kept.Add(fault);
         }
         // The same fault on both sides of the body: one line, the worse side's, naming the other.
-        static string Twin(string name) => name.StartsWith("Left", StringComparison.Ordinal) ? "Right" + name[4..] : name.StartsWith("Right", StringComparison.Ordinal) ? "Left" + name[5..] : "";
         foreach (var fault in kept.ToList())
         {
             if (fault.Kind is "check" or "through" || !kept.Contains(fault)) continue;
-            var twin = kept.Find(k => k != fault && k.Kind == fault.Kind && k.Joint == Twin(fault.Joint) && k.Level == fault.Level && k.Blame == fault.Blame && k.Where == fault.Where);
+            var twin = kept.Find(k => k.Joint != fault.Joint && k.Kind == fault.Kind && k.Joint == rig.Other(fault.Joint) && k.Level == fault.Level && k.Blame == fault.Blame && k.Where == fault.Where);
             if (twin == null) continue;
             var (stays, goes) = fault.Severity >= twin.Severity ? (fault, twin) : (twin, fault);
             stays.Text += FormattableString.Invariant($" ({goes.Joint} the same: {goes.Value:+0.00;-0.00})");

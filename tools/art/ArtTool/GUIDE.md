@@ -433,7 +433,9 @@ moved most; `undo` takes it back.
 - `cloth <faces> off=0.015 to=name [edge=0.008] [gradient=] [tone=] [lining=dark/0.2] [part=]`
 - `thicken <faces> by=0.01` a back so far behind it, `by=-0.01` grows forward; `[gradient=] [tone=]` the back's
 - `weights <what>` one of `smooth=3` toward their neighbours so many times, `mirror=on` as their twins on the other side, `from=mesh` as an approved one is weighted there, `like=<faces of this mesh>`
-  as a lining is as its cloth (`+` between words), `fade=Head,Lock.L [over=0.05]` metres from a bone onto the next, `to=Head`, `to=Head:0.7,LeftEar:0.3`; `[share=0..1]` only so far
+  as a lining is as its cloth (`+` between words), `fade=Head,Lock.L [over=0.05]` metres from a bone onto the next, `to=Head`, `to=Head:0.7,LeftEar:0.3`; `[share=0..1]` only so far.
+  A bone's pair is known by its name (`LeftEar`, `hand_l`, `Cap_L`, `HemL`); of one without a pair the answer says which bone took its weight on the other side. `! 75 corners now hang on a bone of the other side`:
+  no sound body has such, weight them again
 - `bone name on=Head at=x,y,z to=x,y,z`; the same name again moves it
 - `set [island_normals=1] [smooth_angle=30] [shading=own]`
 

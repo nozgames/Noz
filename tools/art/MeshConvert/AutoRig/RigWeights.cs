@@ -204,7 +204,13 @@ public static class RigWeights
         WeightCopy.Apply(mesh, set, recipe, cx, log);
         foreach (var chain in recipe.Extras) Extra(mesh, set, chain);
         foreach (var rule in recipe.Regions) Region(mesh, set, rule, cx);
-        if (mirror != null) Symmetrise(set, mirror);
+        if (mirror != null)
+        {
+            Symmetrise(set, mirror);
+            var sides = SidesOf(set);
+            if (sides.Lone(Enumerable.Range(0, count).Where(b => bones[b].Deform)) is { Length: > 0 } lone)
+                log($"no pair on the other side is known for {string.Join(", ", lone)}: what hangs on them is not made even with its twin");
+        }
         foreach (var edit in recipe.Edits) Edit(mesh, set, edit, cx);
         Keep(set, mirror, mesh, cx);
         log($"weights: {heat.Length} bones by heat, {set.Unseen} of {n} vertices saw no bone{(set.Cold > 0 ? $", {set.Cold} in parts where none did (nearest bone)" : "")}, {recipe.Extras.Count} extra chains, {recipe.Regions.Count} region rules, {recipe.Edits.Count} edits{(mirror != null ? ", symmetric" : "")}");
@@ -479,12 +485,16 @@ public static class RigWeights
                 break;
             case "mirror":
                 var twin = mesh.Mirror(cx, 0.01f * mesh.H, 1f)!;
-                var other = OtherBones(set);
+                var sides = SidesOf(set);
                 var sign = edit.From == "right" ? -1f : 1f;
                 for (var v = 0; v < selected.Length; v++)
                 {
                     if (!selected[v] || (mesh.P[v].X - cx) * sign >= 0 || twin[v] < 0) continue;
-                    for (var b = 0; b < other.Length; b++) set.W[v][b] = set.W[twin[v]][other[b]];
+                    // Over another, not averaged: of a bone whose pair cannot be told the one it hangs on answers.
+                    var there = new float[set.Bones.Count];
+                    for (var b = 0; b < there.Length; b++)
+                        if (set.W[twin[v]][b] > 0f && sides.Turn(b) is >= 0 and var o) there[o] += set.W[twin[v]][b];
+                    set.W[v] = there;
                 }
                 break;
             case "blend":
@@ -520,28 +530,25 @@ public static class RigWeights
         }
     }
 
-    private static int[] OtherBones(WeightSet set)
+    private static Sides SidesOf(WeightSet set) => new([.. set.Bones.Select(b => b.Short)], [.. set.Bones.Select(b => b.Head)], [.. set.Bones.Select(b => b.Parent)]);
+
+    // Whether it hangs on a bone whose pair cannot be told: it and its twin each keep their own.
+    private static bool Lone(Sides sides, float[] weights)
     {
-        var other = new int[set.Bones.Count];
-        for (var b = 0; b < other.Length; b++)
-        {
-            var name = Recipe.Other(set.Bones[b].Short);
-            var k = set.Bones.FindIndex(x => x.Short == name);
-            other[b] = k < 0 ? b : k;
-        }
-        return other;
+        for (var b = 0; b < weights.Length; b++) if (weights[b] > 1e-4f && sides[b] == Sides.Untold) return true;
+        return false;
     }
 
     private static void Symmetrise(WeightSet set, int[] mirror)
     {
-        var other = OtherBones(set);
+        var sides = SidesOf(set);
         var result = new float[set.W.Length][];
         for (var v = 0; v < result.Length; v++)
         {
             result[v] = (float[])set.W[v].Clone();
             var twin = mirror[v];
-            if (twin < 0) continue;
-            for (var b = 0; b < other.Length; b++) result[v][b] = (set.W[v][b] + set.W[twin][other[b]]) * 0.5f;
+            if (twin < 0 || Lone(sides, set.W[v]) || Lone(sides, set.W[twin])) continue;
+            for (var b = 0; b < result[v].Length; b++) result[v][b] = sides[b] is >= 0 and var o ? (set.W[v][b] + set.W[twin][o]) * 0.5f : 0f;
         }
         set.W = result;
     }
@@ -575,12 +582,12 @@ public static class RigWeights
             set.Kept[v] = kept.Select(k => (k.Bone, k.W / 1000f)).ToArray();
         }
         if (mirror == null) return;
-        var other = OtherBones(set);
+        var sides = SidesOf(set);
         for (var v = 0; v < n; v++)
         {
             var twin = mirror[v];
-            if (twin < 0 || twin == v || mirror[twin] != v || mesh.P[v].X <= cx) continue;
-            set.Kept[twin] = set.Kept[v].Select(k => (other[k.Bone], k.W)).ToArray();
+            if (twin < 0 || twin == v || mirror[twin] != v || mesh.P[v].X <= cx || Lone(sides, set.W[v]) || Lone(sides, set.W[twin])) continue;
+            set.Kept[twin] = set.Kept[v].Select(k => (sides[k.Bone], k.W)).ToArray();
         }
     }
 }

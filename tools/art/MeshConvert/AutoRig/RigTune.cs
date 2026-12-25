@@ -154,7 +154,6 @@ public static class RigTune
         return max + 0.25 * (all.Sum() - max);
     }
 
-    private static string Twin(string name) => Recipe.Other(name);
     private static string N(float v) => v.ToString("0.####", CultureInfo.InvariantCulture);
     private static string MeshArg(string path) => path.Contains(' ') ? $"\"{path}\"" : path;
 
@@ -163,6 +162,7 @@ public static class RigTune
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var meshPath = Path.GetFullPath(o.Mesh);
         var first = Rigged.Load(meshPath);
+        string Twin(string name) => first.Other(name);
         if (first.Recipe == null)
             throw new ArgumentException($"no recipe beside {meshPath}: tune the mesh `rig` made (the body), then `rig carry` it into the character (--clips-from <character.mesh> judges with that one's clips)");
         var result = new TuneResult { Mesh = meshPath.Replace('\\', '/') };
@@ -255,11 +255,11 @@ public static class RigTune
             if (names.Count == 0)
                 names = baseline.Report.Faults.Where(f => f.Level == "fail" && f.Kind != "check" && baseline.Report.Joints.ContainsKey(f.Joint)).Select(f => f.Joint).Distinct().ToList();
             // One of a mirrored pair stands for both.
-            if (o.Mirror) names = names.Select(n => n.StartsWith("Right", StringComparison.Ordinal) && first.Find(Twin(n)) >= 0 ? Twin(n) : n).Distinct().ToList();
+            if (o.Mirror) names = names.Select(n => first.Sides.Side(first.Need(n)) < 0 ? Twin(n) : n).Distinct().ToList();
             foreach (var name in names)
             {
                 all.Add(name);
-                if (o.Mirror && Twin(name) != name && first.Find(Twin(name)) >= 0) all.Add(Twin(name));
+                if (o.Mirror) all.Add(Twin(name));
             }
             result.Joints = [.. all];
             Read(current, all);
@@ -333,7 +333,7 @@ public static class RigTune
                 var rig = from.Rig;
                 var bone = rig.Need(name);
                 var zone = from.Report.Joints[name].Zone;
-                var twin = o.Mirror && Twin(name) != name && rig.Find(Twin(name)) >= 0 ? Twin(name) : null;
+                var twin = o.Mirror && Twin(name) is var opposite && opposite != name ? opposite : null;
                 var mirror = twin != null ? " --mirror 1" : "";
                 Vector3 Flip(Vector3 p) => new(2 * rig.Cx - p.X, p.Y, p.Z);
                 switch (knob)

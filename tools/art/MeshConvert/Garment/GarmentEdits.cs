@@ -92,12 +92,7 @@ public static class GarmentEdits
 
     // ---- mirror ----
 
-    public static string Side(string name) =>
-        name.StartsWith("Left", StringComparison.Ordinal) ? "Right" + name[4..]
-        : name.StartsWith("Right", StringComparison.Ordinal) ? "Left" + name[5..]
-        : name.Contains(":Left", StringComparison.Ordinal) ? name.Replace(":Left", ":Right", StringComparison.Ordinal)
-        : name.Contains(":Right", StringComparison.Ordinal) ? name.Replace(":Right", ":Left", StringComparison.Ordinal)
-        : name;
+    public static string Side(string name) => Sides.Named(name) ?? name;
 
     private static Vector3 X(Vector3 v) => new(-v.X, v.Y, v.Z);
 

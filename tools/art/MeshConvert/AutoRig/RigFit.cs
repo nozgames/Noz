@@ -385,22 +385,20 @@ public static class RigFit
         Vector3 Flip(Vector3 p) => new(2 * cx - p.X, p.Y, p.Z);
         foreach (var name in fit.Joints.Keys.ToList())
         {
-            if (name.EndsWith("_l", StringComparison.Ordinal))
+            if (Sides.Named(name) is not { } other) fit.Joints[name] = fit.Joints[name] with { X = cx };
+            else if (name.EndsWith("_l", StringComparison.Ordinal))
             {
-                var other = name[..^2] + "_r";
                 if (!fit.Joints.TryGetValue(other, out var r)) continue;
                 var l = (fit.Joints[name] + Flip(r)) * 0.5f;
                 fit.Joints[name] = l;
                 fit.Joints[other] = Flip(l);
             }
-            else if (!name.EndsWith("_r", StringComparison.Ordinal))
-                fit.Joints[name] = fit.Joints[name] with { X = cx };
         }
         foreach (var chain in fit.Extras)
         {
-            if (!chain.Name.StartsWith("Left", StringComparison.Ordinal)) continue;
-            var other = fit.Extras.Find(c => c.Name == "Right" + chain.Name[4..]);
-            if (other == null || other.Points.Count != chain.Points.Count) continue;
+            if (chain.Points.Count == 0 || chain.Points[0].X <= cx || Sides.Named(chain.Name) is not { } name) continue;
+            var other = fit.Extras.Find(c => c.Name == name);
+            if (other == null || other.Points.Count > 0 && other.Points[0].X >= cx || other.Points.Count != chain.Points.Count) continue;
             for (var k = 0; k < chain.Points.Count; k++)
             {
                 var l = (chain.Points[k] + Flip(other.Points[k])) * 0.5f;

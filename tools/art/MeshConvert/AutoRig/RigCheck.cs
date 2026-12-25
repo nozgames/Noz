@@ -141,8 +141,7 @@ public static class RigProbe
                 var length = (rig.Template.Head(joint.Aim) - joint.Head).Length();
                 if (length > 1e-5f) row.TemplateRatio = row.Length / h / (length / templateHeight);
             }
-            var other = Recipe.Other(rig.Short[b]);
-            if (other != rig.Short[b] && rig.Find(other) is var o and >= 0)
+            if (rig.Sides[b] is >= 0 and var o && o != b)
                 row.Mirror = (rig.Head[b] - new Vector3(2 * rig.Cx - rig.Head[o].X, rig.Head[o].Y, rig.Head[o].Z)).Length();
             rows.Add(row);
         }
@@ -247,8 +246,8 @@ public static class RigCheck
             }
             foreach (var r in rows.Where(r => r.Name.StartsWith("Left", StringComparison.Ordinal) && rig.Bones[r.Bone].Deform))
             {
-                var o = rig.Find(Recipe.Other(r.Name));
-                if (o < 0 || r.Length < 1e-4f) continue;
+                var o = rig.Sides[r.Bone];
+                if (o < 0 || o == r.Bone || r.Length < 1e-4f) continue;
                 var difference = MathF.Abs(rig.Bones[o].Length - r.Length) / r.Length;
                 var grade = Grade(difference, 0.08, 0.2);
                 if (grade != "pass") notes.Add($"{r.Name} and its other side differ by {difference:P0} in length");
@@ -388,8 +387,7 @@ public static class RigCheck
                 foreach (var (bone, w) in rig.W[v])
                 {
                     var name = rig.Short[bone];
-                    var wrongSide = side > 0 ? name.StartsWith("Right", StringComparison.Ordinal) : name.StartsWith("Left", StringComparison.Ordinal);
-                    if (!wrongSide || w < 0.1f || name.EndsWith("Shoulder", StringComparison.Ordinal)) continue;
+                    if (rig.Sides.Side(bone) * side >= 0 || w < 0.1f || name.EndsWith("Shoulder", StringComparison.Ordinal)) continue;
                     count++;
                     if (example.Length == 0) example = $"vertex {v} at ({mesh.P[v].X:0.###} {mesh.P[v].Y:0.###} {mesh.P[v].Z:0.###}) has {w:0.##} on {name}";
                     break;
@@ -412,7 +410,8 @@ public static class RigCheck
                 var off = false;
                 foreach (var (bone, w) in rig.W[v])
                 {
-                    var other = rig.Find(Recipe.Other(rig.Short[bone]));
+                    // Whose pair cannot be told: there is nothing to hold it to.
+                    if (rig.Sides[bone] is var other && other == Sides.Untold) continue;
                     var theirs = rig.W[twin[v]].Where(x => x.Bone == other).Sum(x => x.W);
                     if (painted) { off |= MathF.Abs(w - theirs) > 0.0015f; continue; }
                     if (MathF.Abs(w - theirs) <= worst) continue;

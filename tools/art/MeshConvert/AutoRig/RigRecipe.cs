@@ -106,9 +106,6 @@ public sealed class Recipe
         return bare;
     }
 
-    public static string Other(string name) =>
-        name.StartsWith("Left", StringComparison.Ordinal) ? "Right" + name[4..] : name.StartsWith("Right", StringComparison.Ordinal) ? "Left" + name[5..] : name;
-
     public void Set(string name, Vector3 p, string by, bool? locked = null)
     {
         var joint = Find(name);

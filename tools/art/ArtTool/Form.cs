@@ -26,6 +26,7 @@ public sealed partial class Steps
     private readonly Dictionary<string, Unknown> _unknown = new(StringComparer.Ordinal);
     private readonly HashSet<string> _broken = new(StringComparer.Ordinal);     // corners told as wrong already
     private readonly int _faces = mesh.FaceCount;
+    private readonly MeshFile _first = mesh;                                // before the first step
     private readonly HashSet<string> _left = new(StringComparer.Ordinal);       // there before, whose last face went in this call
     private readonly HashSet<string> _loose = new(StringComparer.Ordinal);      // made here, in no plane yet
 
@@ -54,12 +55,18 @@ public sealed partial class Steps
         if (Mesh.FaceCount == 0 && _faces > 0) throw new ArtException("no face would be left");
         int[] gone = [.. _left.Select(n => MeshCorners.Find(Mesh, n)).Where(v => v >= 0 && !HadFace(v)).Distinct()];
         _left.Clear();
-        if (gone.Length == 0) return;
-        var edit = Begin();
-        foreach (var v in gone) edit.RemoveVertex(v);
-        Said[^1] += $"; corners that are gone: {Look.Few([.. gone.Select(Mesh.NameOf)], 12)}";
-        Mesh = edit.Commit().Mesh;
-        (_had, _moved) = (null, true);
+        if (gone.Length > 0)
+        {
+            var edit = Begin();
+            foreach (var v in gone) edit.RemoveVertex(v);
+            Said[^1] += $"; corners that are gone: {Look.Few([.. gone.Select(Mesh.NameOf)], 12)}";
+            Mesh = edit.Commit().Mesh;
+            (_had, _moved) = (null, true);
+        }
+        if (Bones.Count == 0) return;
+        foreach (var bone in _lone.Order(StringComparer.Ordinal))
+            Doubts.Add($"which bone is {MeshWhole.LastOf(bone)}'s pair on the other side cannot be told: {(Opposite(bone) is var stands && stands != bone ? $"what hangs on it hangs on {MeshWhole.LastOf(stands)} there" : "there it hangs on the same one")}");
+        if (Astray.Told(_first, Mesh, Pairs) is { } across) Doubts.Add(across);
     }
 
     private static string[] Close(string name, IEnumerable<string> names) =>

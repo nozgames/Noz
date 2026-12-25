@@ -437,6 +437,12 @@ public sealed class Rigged
         return joint == null ? -1 : Array.IndexOf(Short, joint.Game);
     }
 
+    private Sides? _sides;
+    public Sides Sides => _sides ??= new(Short, Head, [.. Bones.Select(b => b.ParentIndex)]);
+
+    // The other side's bone, by name: the same name for one of the middle, or whose pair cannot be told.
+    public string Other(string name) => Find(name) is >= 0 and var b && Sides[b] is >= 0 and var o ? Short[o] : name;
+
     public int Need(string name) => Find(name) is var k and >= 0 ? k : throw new ArgumentException($"no bone {name} in {System.IO.Path.GetFileName(Path)}");
 
     // The template joint a bone came from (null for an extra bone).

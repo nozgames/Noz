@@ -15,6 +15,7 @@
 //
 
 using System.Numerics;
+using MeshConvert.AutoRig;
 using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
@@ -30,12 +31,13 @@ public sealed class Blame
     private readonly HashSet<int>[] _near;              // places an edge away
     private readonly Dictionary<string, (Vector3 Head, Vector3 Tail)> _bones = new(StringComparer.Ordinal);
     private readonly int[] _twins;                      // places; -1: none
+    private readonly Sides _sides;
     private readonly float _height;
     private readonly string _name;
 
     public Blame(string name, MeshFile mesh)
     {
-        (_name, _mesh) = (name, mesh);
+        (_name, _mesh, _sides) = (name, mesh, Sides.Of(mesh.Bones));
         _place = Weld(mesh, _at);
         _weights = [.. _at.Select(p => Even(mesh.WeightsOf(p[0])))];
         _near = Near(mesh, _place, _at.Count);
@@ -150,8 +152,8 @@ public sealed class Blame
     public List<(string Bone, string Twin, float Off)>? Aside()
     {
         var pairs = new List<(string Bone, string Twin, float Off)>();
-        foreach (var bone in Used.Where(b => b.Contains("Left", StringComparison.Ordinal) && _bones.ContainsKey(b)).Order(StringComparer.Ordinal))
-            if (bone.Replace("Left", "Right", StringComparison.Ordinal) is var twin && _bones.TryGetValue(twin, out var other))
+        foreach (var bone in Used.Where(b => _sides.Find(b) is >= 0 and var at && _sides.Side(at) > 0).Order(StringComparer.Ordinal))
+            if (_sides.Other(bone) is { } twin && _bones.TryGetValue(twin, out var other))
                 pairs.Add((bone, twin, Vector3.Distance(_bones[bone].Head, other.Head with { X = -other.Head.X })));
         return pairs.Count < 4 || pairs.Select(p => p.Off).Order().ElementAt(pairs.Count * 2 / 3) > 0.01f * _height ? null : [.. pairs.Where(p => p.Off > 0.025f * _height).OrderByDescending(p => p.Off)];
     }
@@ -189,22 +191,14 @@ public sealed class Blame
         return much >= Jump && _near[place].Average(n => Unlike(_weights[n], mean)) < 0.5f * much;
     }
 
-    private bool Lopsided(int place) => _twins[place] >= 0 && Unlike(_weights[place], Turned(_weights[_twins[place]])) > Twin;
+    // Not told where one of the two hangs on a bone whose pair cannot be told.
+    private bool Lopsided(int place) => _twins[place] >= 0 && _weights[place].Keys.Concat(_weights[_twins[place]].Keys).All(_sides.Told) && Unlike(_weights[place], Turned(_weights[_twins[place]])) > Twin;
 
     private Dictionary<string, float> Turned(Dictionary<string, float> weights)
     {
         var turned = new Dictionary<string, float>(StringComparer.Ordinal);
-        foreach (var (bone, w) in weights) turned[OtherSide(bone, _mesh.Bones)] = w;
+        foreach (var (bone, w) in weights) turned[_sides.Other(bone) ?? bone] = w;
         return turned;
-    }
-
-    // LeftArm for RightArm, hand_l for hand_r, as far as there is such a bone.
-    public static string OtherSide(string bone, List<MeshBone> bones)
-    {
-        foreach (var (a, b) in new[] { ("Left", "Right"), ("left", "right"), ("_L", "_R"), ("_l", "_r"), (".L", ".R"), (".l", ".r") })
-            foreach (var (from, to) in new[] { (a, b), (b, a) })
-                if (bone.Contains(from, StringComparison.Ordinal) && bone.Replace(from, to) is var other && bones.Exists(x => x.Name == other)) return other;
-        return bone;
     }
 
     // ---- in words ----

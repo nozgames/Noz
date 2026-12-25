@@ -341,6 +341,59 @@ public sealed class RigTests : IClassFixture<TestGame>
         Assert.Equal(left.Select(w => (w.Bone.Replace("Left", "Right"), w.Weight)).Order(), right!.Select(w => (w.Bone, w.Weight)).Order());
     }
 
+    // The tubes with a cap on each shoulder, and a lock on the right of the head alone.
+    private static string Capped(Func<Vector3, (string Bone, float Weight)[], (string Bone, float Weight)[]?>? weigh = null) => Tubes(weigh).Replace("bones {\n",
+        "bones {\n    bone Cap_L parent=LeftArm { head 0.22 1.36 0; length 0.1 }\n    bone Cap_R parent=RightArm { head -0.22 1.36 0; length 0.1 }\n    bone Swing_LockR parent=Head { head -0.09 1.6 0; length 0.1 }\n", StringComparison.Ordinal);
+
+    private MeshFile Source(string mesh) => _game.Studio.Model(mesh, _game.Root).Source;
+    private static float On(MeshFile mesh, string bone, Func<Vector3, bool> where) => Enumerable.Range(0, mesh.Vertices.Count).Where(v => where(mesh.Vertices[v])).Sum(v => (mesh.WeightsOf(v) ?? []).Where(w => w.Bone == bone).Sum(w => w.Weight));
+
+    [Fact]
+    public void Weights_go_to_the_other_sides_own_bone_whatever_its_name()
+    {
+        static bool Sleeve(Vector3 p) => MathF.Abs(p.X) > 0.14f && p.Y > 1.2f;
+        _game.Write("assets/capped.mesh", Capped((p, _) => Sleeve(p) ? [(p.X > 0f ? "Cap_L" : "Cap_R", 1f)] : null));
+        _game.Write("assets/capless.mesh", Capped((p, _) => Sleeve(p) && p.X > 0f ? [("Cap_L", 1f)] : null));
+        _game.Write("assets/capcopy.mesh", Capped());
+        foreach (var (mesh, step) in new[] { ("capless", "weights x<-0.14 y>1.21 mirror=on"), ("capcopy", "weights y>1.21 from=capped") })
+        {
+            var edited = _game.Call("edit", mesh, "do=" + step, "picture=false");
+            Assert.False(edited.Failed, edited.Text);
+            Assert.DoesNotContain("of the other side:", edited.Text);
+            var now = Source(mesh);
+            Assert.True(On(now, "Cap_R", p => p.X < 0f) > 10f, mesh);
+            Assert.True(On(now, "Cap_L", p => p.X > 0f) > 10f, mesh);
+            Assert.True(On(now, "Cap_R", p => p.X > 0f) < 0.01f && On(now, "Cap_L", p => p.X < 0f) < 0.01f, mesh);
+        }
+    }
+
+    [Fact]
+    public void Corners_that_come_to_hang_on_the_other_side_are_told()
+    {
+        _game.Write("assets/astray.mesh", Capped());
+        var edited = _game.Call("edit", "astray", "do=weights points near:0.2,1.3,0,0.06 to=Cap_R", "picture=false");
+        Assert.False(edited.Failed, edited.Text);
+        Assert.Matches(@"! [0-9]+ corners now hang on a bone of the other side: [0-9]+ on Cap_R \(instead of Cap_L\) about 0\.2[0-9]*,1\.[0-9]+,", edited.Text);
+        // Once: what changes no weight says nothing of it, nor does what is right or lies in the middle.
+        Assert.DoesNotContain("of the other side:", _game.Call("edit", "astray", "do=colour all tone=+0.1", "picture=false").Text);
+        Assert.DoesNotContain("of the other side:", _game.Call("edit", "astray", "do=weights points near:0.2,1.3,0,0.06 to=Cap_L", "picture=false").Text);
+        Assert.DoesNotContain("of the other side:", _game.Call("edit", "astray", "do=weights points near:0,1,0,0.12 to=LeftUpLeg:0.5,RightUpLeg:0.5", "picture=false").Text);
+    }
+
+    [Fact]
+    public void A_bone_whose_pair_cannot_be_told_is_told()
+    {
+        _game.Write("assets/lock.mesh", Capped((p, _) => p.Y > 1.55f && p.X < -0.05f ? [("Swing_LockR", 1f)] : null));
+        var edited = _game.Call("edit", "lock", "do=weights y>1.56 x>0.05 mirror=on", "picture=false");
+        Assert.False(edited.Failed, edited.Text);
+        Has("! which bone is Swing_LockR's pair on the other side cannot be told: what hangs on it hangs on Head there", edited.Text);
+        // No clip turns the head: nothing to be seen in a pose, and no failure.
+        Has("no clip shows a difference", edited.Text);
+        var now = Source("lock");
+        Assert.Equal(0f, On(now, "Swing_LockR", p => p.X > 0f));
+        Assert.True(On(now, "Swing_LockR", p => p.X < 0f) > 1f);
+    }
+
     [PictureFact]
     public void The_pictures_show_the_place_in_colours()
     {

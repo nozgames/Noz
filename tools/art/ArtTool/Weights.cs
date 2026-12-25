@@ -50,6 +50,8 @@ public static class Weights
         IEnumerable<string> Heavy() => mesh.Vertices.SelectMany(v => Enumerable.Range(0, 4).Where(k => v.Weights[k] > 0.1f).Select(k => (int)v.GetJoint(k))).Distinct().Order().Select(j => names[j]);
     }
 
+    private const float Still = 1e-4f;          // m: a corner moved less hasn't moved
+
     // What another weighting does to it. null: it can't be shown in a pose, and why is said.
     public static List<List<Cell>>? Changed(Model before, Model after, Args args, StringBuilder text)
     {
@@ -77,7 +79,7 @@ public static class Weights
                     old.Place(skin, a);
                     now.Place(skin, b);
                     var far = 0f;
-                    for (var i = 0; i < a.Length; i++) far += Vector3.Distance(a[i], b[i]);
+                    for (var i = 0; i < a.Length; i++) if (Vector3.Distance(a[i], b[i]) is > 2f * Still and var by) far += by;      // no rounding: then nothing moved
                     if (far > best[part].Much) best[part] = (far, f);
                 }
             });
@@ -90,7 +92,7 @@ public static class Weights
 
         var (was, its) = (old.At(shown, at.Frame, out var from, out var joints), now.At(shown, at.Frame, out var to, out _));
         var (ringed, rings) = (new Rings(old), new Rings(now));
-        var moved = Enumerable.Range(0, to.Length).Where(i => Vector3.Distance(from[i], to[i]) > 1e-4f).ToArray();
+        var moved = Enumerable.Range(0, to.Length).Where(i => Vector3.Distance(from[i], to[i]) > Still).ToArray();
         int[] faces = [.. now.Around(moved)];
         text.Append(FormattableString.Invariant($"seen most in {at.Clip} frame {at.Frame:0.#}, up to {moved.Max(i => Vector3.Distance(from[i], to[i])) * 100f:0.#} cm: "));
         // How much of what moved, with what is round it, is past a limit; the kind with the most of it gives the colours.

@@ -991,7 +991,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             {
                 there = edit.AddVertex(p);
                 if (MeshCorners.Other(edit.Name(v)) is { Length: > 0 } name && MeshCorners.Find(edit, name) < 0) edit.SetName(there, name);
-                if (edit.Weights(v) is { } weights) edit.SetWeights(there, [.. weights.Select(w => axis == 0 ? w with { Bone = Blame.OtherSide(w.Bone, Bones) } : w)]);
+                if (edit.Weights(v) is { } weights) edit.SetWeights(there, axis == 0 ? Turned(weights) : weights);
                 at[Key(p)] = there;
             }
             return twin[v] = there;
@@ -1050,6 +1050,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             foreach (var p in taken)
             {
                 var (own, there) = (Mesh.WeightsOf(at[p][0]), Turned(Mesh.WeightsOf(twins[at[p][0]])));
+                // On the middle it is the mean of both sides, which a bone without a pair is no part of.
+                if (place[twins[at[p][0]]] == p && own?.Any(w => !Pairs.Told(w.Bone)) == true) continue;
                 changed[p] = MeshFile.LerpWeights(own, there, place[twins[at[p][0]]] == p ? 0.5f : share);
             }
             said = "weighted as their twins on the other side";
@@ -1126,7 +1128,23 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         return best.Weights;
     }
 
-    private MeshWeight[]? Turned(MeshWeight[]? weights) => weights == null ? null : [.. weights.Select(w => w with { Bone = Blame.OtherSide(w.Bone, Bones) })];
+    private (List<MeshBone>? Of, Sides All) _sides;
+    private Sides Pairs => (ReferenceEquals(_sides.Of, Bones) ? _sides : _sides = (Bones, Sides.Of(Bones))).All;
+    private readonly HashSet<string> _lone = new(StringComparer.Ordinal);       // bones it had to lay on the other side whose pair there cannot be told
+
+    // The other side's bone. Where that cannot be told, the one of what it hangs on, and Finish says so.
+    private string Opposite(string bone)
+    {
+        var at = Pairs.Find(bone);
+        if (at < 0) return bone;
+        if (Pairs[at] == Sides.Untold) _lone.Add(bone);
+        return Pairs.Turn(at) is >= 0 and var other ? Bones[other].Name : bone;
+    }
+
+    // Two may come to one bone: a lock's and the head's it hangs on.
+    private MeshWeight[]? Turned(MeshWeight[]? weights) => weights == null ? null
+        : weights.All(w => Pairs.Told(w.Bone)) ? [.. weights.Select(w => w with { Bone = Opposite(w.Bone) })]
+        : [.. weights.GroupBy(w => Opposite(w.Bone)).Select(g => new MeshWeight(g.Key, g.Sum(w => w.Weight)))];
 
     // As another mesh is weighted at that place of its body, laid onto this skeleton (MeshConvert's `copy`).
     private string Copied(Words words, string from, int[] taken, List<List<int>> at, float share, Dictionary<int, MeshWeight[]?> changed)

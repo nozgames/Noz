@@ -236,17 +236,6 @@ public static class WeightCopy
         return true;
     }
 
-    private static int[] Others(string[] names)
-    {
-        var other = new int[names.Length];
-        for (var b = 0; b < other.Length; b++)
-        {
-            var k = Array.IndexOf(names, Recipe.Other(names[b]));
-            other[b] = k < 0 ? b : k;
-        }
-        return other;
-    }
-
     // Which bones meet, and each met bone's map.
     public static CopyField Fit(Rigged reference, RigMesh mesh, CopyBones bones)
     {
@@ -465,7 +454,7 @@ public static class WeightCopy
         var reach = field.Reach;
         var full = FullWithin * mesh.H;
         var foreign = Foreign * mesh.H;
-        var other = Others(bones.Short);
+        var sides = new Sides(bones.Short, bones.Head, bones.Parent);
         // Each reference triangle's weights on the target's bones (the mean of its corners').
         var triW = new (int Bone, float W)[tris.Length][];
         for (var t = 0; t < tris.Length; t++)
@@ -484,7 +473,7 @@ public static class WeightCopy
         }
 
         // The weights at the nearest point of the warped reference that faces as `facing` does.
-        (float Distance, float Lost, float Shares) Look(Vector3 p, Vector3 facing, float[] into, bool swap, float[]? own)
+        (float Distance, float Lost, float Shares, bool Lone) Look(Vector3 p, Vector3 facing, float[] into, bool swap, float[]? own)
         {
             var best = reach + (own != null ? foreign : 0);
             var hit = -1;
@@ -502,7 +491,7 @@ public static class WeightCopy
                 if (own != null)
                 {
                     share = 0;
-                    foreach (var (bone, w) in triW[t]) share += MathF.Min(w, own[swap ? other[bone] : bone]);
+                    foreach (var (bone, w) in triW[t]) share += !swap ? MathF.Min(w, own[bone]) : sides[bone] is >= 0 and var o ? MathF.Min(w, own[o]) : 0f;
                     if (d + (1 - share) * foreign >= best) continue;
                 }
                 best = d + (1 - share) * foreign;
@@ -511,9 +500,9 @@ public static class WeightCopy
                 hit = t;
                 bary = at;
             }
-            if (hit < 0) return (float.NaN, 1, 0);
+            if (hit < 0) return (float.NaN, 1, 0, false);
             best = found;
-            var lost = 0f;
+            var (lost, lone) = (0f, 0f);
             var (ia, ib, ic) = tris[hit];
             for (var k = 0; k < 3; k++)
             {
@@ -525,11 +514,13 @@ public static class WeightCopy
                 foreach (var (bone, w) in reference.W[k == 0 ? ia : k == 1 ? ib : ic])
                 {
                     var to = field.RefToTarget[bone];
+                    if (to >= 0 && sides[to] < 0) lone += share * w / total;
+                    if (to >= 0 && swap) to = sides[to];
                     if (to < 0) lost += share * w / total;
-                    else into[swap ? other[to] : to] += share * w / total;
+                    else into[to] += share * w / total;
                 }
             }
-            return (best, lost, shares);
+            return (best, lost, shares, lone > 0.02f);
         }
 
         field.W = new float[n][];
@@ -544,13 +535,15 @@ public static class WeightCopy
             var share = 0f;
             var residual = float.NaN;
             var found = 0;
-            void One(bool mirrored)
+            // False: it found a bone whose pair on the other side cannot be told, so there is no mean of the two sides.
+            bool One(bool mirrored)
             {
                 var into = new float[count];
-                var (distance, lost, shares) = mirrored
+                var (distance, lost, shares, lone) = mirrored
                     ? Look(new Vector3(2 * cx - p.X, p.Y, p.Z), new Vector3(-facing.X, facing.Y, facing.Z), into, true, about?[v])
                     : Look(p, facing, into, false, about?[v]);
-                if (float.IsNaN(distance)) return;
+                if (float.IsNaN(distance)) return true;
+                if (lone && mirrored && found > 0) return false;
                 var sum = into.Sum();
                 var sure = 1 - Math.Clamp((distance - full) / MathF.Max(1e-6f, reach - full), 0f, 1f);
                 var kin = Math.Clamp(shares / Shared, 0f, 1f);
@@ -561,8 +554,9 @@ public static class WeightCopy
                 share += sure;
                 residual = float.IsNaN(residual) ? distance : MathF.Min(residual, distance);
                 found++;
+                return !lone;
             }
-            if (side == "both") { One(false); One(true); }
+            if (side == "both") { if (One(false)) One(true); }
             else One(side == "left" != left);
             var all = w.Sum();
             if (all > 1e-6f)
