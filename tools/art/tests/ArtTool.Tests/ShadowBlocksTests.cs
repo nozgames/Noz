@@ -63,7 +63,7 @@ public sealed class ShadowBlocksTests
         using var game = new TestGame();
         var shaders = Path.Combine(TestGame.Engine, "assets", "graphics3d", "shader");
         var source = File.ReadAllText(Path.Combine(shaders, "lit3d_textured.hlsl"));
-        var plain = source.Replace("env_sun_shadow(input.world_position, n)", "env_sun_shadow_plain(input.world_position, n, 0.02)")
+        var plain = source.Replace("env_sun_shadow_skin(input.world_position, n, light_color.w)", "env_sun_shadow_plain(input.world_position, n, 0.02)")
             .Replace("#include \"", $"#include \"{shaders.Replace('\\', '/')}/");
         Assert.Contains("env_sun_shadow_plain(", plain);
         game.Write("assets/lit3d_textured.hlsl", plain);
