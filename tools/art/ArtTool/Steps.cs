@@ -1015,8 +1015,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             else edit.SetPosition(v, edit.Position(v) + by(v));
         }
         foreach (var f in chosen) edit.SetFace(f, [.. edit.FaceVertices(f).Select(v => lifted.GetValueOrDefault(v, v))], edit.CornerTones(f));
-        foreach (var (a, b, f, toneA, toneB) in rim) edit.AddFace(f, [a, b, lifted[b], lifted[a]], [toneA, toneB, toneB, toneA]);
-        Commit(edit, chosen, $"{Of(chosen.Length, "faces")} extruded, {rim.Count} made at the sides");
+        MeshBent.SplitAll(edit, [.. rim.Select(r => edit.AddFace(r.Face, [r.A, r.B, lifted[r.B], lifted[r.A]], [r.ToneA, r.ToneB, r.ToneB, r.ToneA]))], MeshMiddle.Of(Mesh.Vertices), out var split, out var furthest);
+        Commit(edit, chosen, $"{Of(chosen.Length, "faces")} extruded, {rim.Count} made at the sides{MeshBent.Say(split, furthest)}");
     }
 
     private void Mirror(Words words)

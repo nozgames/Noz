@@ -135,6 +135,45 @@ public sealed class MakeTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("needs by=", Edit(Roof(), "thicken all").Text);
     }
 
+    // Two squares, each with its outer far corner raised, its twin's corners the other way round: whatever is laid over another
+    // sheet is split over the same corners in both layers and on both sides, where it lies furthest out.
+    private string Bent(string up = "0.02") => New($"0.1 0 0; 0.2 0 0; 0.2 {up} -0.1; 0.1 0 -0.1; -0.1 0 0; -0.2 0 0; -0.2 {up} -0.1; -0.1 0 -0.1", "0 1 2 3; 7 6 5 4");
+
+    // Each triangle that lies flat, seen from above, by its corners' places in centimetres.
+    private static string[] Lying(MeshFile mesh, bool up, int mirror = 1) => [.. mesh.Faces.Where(f => Choice.Normal(mesh, f).Y * (up ? 1f : -1f) > 0.5f)
+        .Select(f => string.Join(' ', f.Vertices.Select(v => $"{(int)MathF.Round(mesh.Vertices[v].X * 100f) * mirror},{(int)MathF.Round(mesh.Vertices[v].Z * 100f)}").Order(StringComparer.Ordinal))).Order(StringComparer.Ordinal)];
+
+    [Theory]
+    [InlineData("thicken all by=0.005", 1, 1)]
+    [InlineData("thicken all by=-0.005", 1, 1)]
+    [InlineData("cloth all off=0.01 edge=0.005 to=vest;delete part:body", 1, 1)]
+    [InlineData("corners new both=on a=0.1,0.5,0 b=0.2,0.5,0 c=0.2,0.52,-0.1 d=0.1,0.5,-0.1;planes both=on lid=d,c,b,a:green/0.5;delete y<0.4", 1, 0)]
+    public void A_bent_face_is_split_alike_in_both_layers_and_on_both_sides(string steps, int fronts, int backs)
+    {
+        var (mesh, said) = Done(Bent(), steps.Split(';'));
+        Assert.Contains("2 bent faces split along the outward diagonal", said);
+        var (top, under) = (Lying(mesh, true), Lying(mesh, false));
+        Assert.Equal(4 * fronts, top.Length);
+        Assert.Equal(4 * backs, under.Length);
+        if (backs > 0) Assert.Equal(top, under);
+        Assert.Equal(top, Lying(mesh, true, -1));
+        // The raised corner is on the line across.
+        Assert.Contains("10,0 20,-10 20,0", top);
+        Assert.Contains("10,-10 10,0 20,-10", top);
+    }
+
+    [Fact]
+    public void What_is_hardly_bent_stays_a_quad()
+    {
+        var (mesh, said) = Done(Bent("0.001"), "thicken all by=0.005");
+        Assert.DoesNotContain("split", said);
+        Assert.All(mesh.Faces, f => Assert.Equal(4, f.Vertices.Length));
+        // Its rim alone has a back: the front is split as the back is.
+        (mesh, said) = Done(Bent(), "thicken all by=0.005 rim=0.03");
+        Assert.Contains("2 bent faces split", said);
+        Assert.Equal(4, mesh.Faces.Count(f => Choice.Normal(mesh, f).Y > 0.5f));
+    }
+
     // A mask with a mouth: the back goes only so deep from both its edges, and what lies between them stays a sheet.
     [Fact]
     public void A_sheet_gets_a_back_only_so_deep_from_its_edges()

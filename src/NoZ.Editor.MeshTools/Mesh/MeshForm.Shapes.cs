@@ -73,7 +73,7 @@ public static partial class MeshForm
 
     // These faces once more, `off` further out and weighted as they are. edge: how thick it is, with walls where it ends
     // and the lining as its inner side; 0: a sheet. name: a face's plane there. Returns the outer faces, then the rest.
-    public static (int[] Outer, int[] Inner) Cloth(MeshEdit m, IReadOnlyCollection<int> faces, float off, float edge, Func<int, string> name, string? gradient, float? tone, (string Plane, string Gradient, float Tone) lining)
+    public static (int[] Outer, int[] Inner, string Split) Cloth(MeshEdit m, IReadOnlyCollection<int> faces, float off, float edge, Func<int, string> name, string? gradient, float? tone, (string Plane, string Gradient, float Tone) lining)
     {
         var chosen = faces.Where(m.IsFaceLive).ToHashSet();
         var out_ = Offsets(m, chosen);
@@ -87,12 +87,18 @@ public static partial class MeshForm
         var ways = chosen.SelectMany(f => Edges(m.FaceVertices(f))).Select(e => (m.Position(e.A), m.Position(e.B))).ToHashSet();
         var rim = chosen.SelectMany(f => Edges(m.FaceVertices(f)).Where(e => !ways.Contains((m.Position(e.B), m.Position(e.A)))).Select(e => (e.A, e.B, Face: f))).ToList();
         var made = new List<(int Of, int Face)>();
+        // Bent ones are split over the same corners in both layers, so that neither comes through the other.
+        var middle = MeshMiddle.Of([.. Enumerable.Range(0, m.VertexCount).Where(m.IsVertexLive).Select(m.Position)]);
+        var cuts = new Dictionary<int, int[][]>();
         foreach (var f in chosen)
         {
             var face = m.AddFace(f, [.. m.FaceVertices(f).Select(v => outer[v])], m.CornerTones(f), after: false);
             m.SetFacePlane(face, "");
             made.Add((f, face));
         }
+        var bent = MeshBent.Find(m, made.Select(f => f.Face), middle, out var furthest);
+        foreach (var (face, cut) in bent) cuts[made.Find(f => f.Face == face).Of] = cut;
+        made = [.. made.SelectMany(p => cuts.TryGetValue(p.Of, out var cut) ? MeshBent.Split(m, p.Face, cut).Select(f => (p.Of, f)) : [p])];
         // The marks inside it go with it, then every plane its colour.
         foreach (var f in chosen)
             foreach (var (a, b) in Edges(m.FaceVertices(f)))
@@ -107,11 +113,15 @@ public static partial class MeshForm
         var rest = new List<int>();
         if (edge > 0f)
         {
-            foreach (var f in chosen) rest.Add(Back([.. m.FaceVertices(f).Reverse().Select(v => inner[v])], f));
+            foreach (var f in chosen)
+            {
+                var corners = m.FaceVertices(f);
+                foreach (var piece in cuts.TryGetValue(f, out var cut) ? cut : [[.. Enumerable.Range(0, corners.Length)]]) rest.Add(Back([.. piece.Reverse().Select(k => inner[corners[k]])], f));
+            }
             foreach (var (a, b, f) in rim) rest.Add(Back([outer[b], outer[a], inner[a], inner[b]], f));
             MeshPlanes.Assign(m, rest, lining.Plane, lining.Gradient, lining.Tone);
         }
-        return ([.. made.Select(f => f.Face)], [.. rest]);
+        return ([.. made.Select(f => f.Face)], [.. rest], MeshBent.Say(cuts.Count, furthest));
 
         int Lifted(int v, float by)
         {

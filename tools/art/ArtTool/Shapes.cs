@@ -164,11 +164,11 @@ public sealed partial class Steps
         // Where the skin has planes it has them too, else it is shaded as the skin is: by its part it can always be named.
         var part = words["part"] ?? name;
         var edit = Begin();
-        var (outer, inner) = MeshForm.Cloth(edit, Numbers(faces), off, edge, f => all[f].Plane.Length > 0 ? $"{name}_{all[f].Plane}" : "", gradient, tone, ($"{name}_lining", lining.Gradient, Math.Clamp(lining.Tone, 0f, 1f)));
+        var (outer, inner, split) = MeshForm.Cloth(edit, Numbers(faces), off, edge, f => all[f].Plane.Length > 0 ? $"{name}_{all[f].Plane}" : "", gradient, tone, ($"{name}_lining", lining.Gradient, Math.Clamp(lining.Tone, 0f, 1f)));
         var many = outer.Length + inner.Length;
         Commit(edit, outer.Concat(inner), FormattableString.Invariant($"a cloth of {Of(outer.Length, "faces")} {off * 100f:0.##} cm off")
             + (edge > 0f ? FormattableString.Invariant($", {edge * 100f:0.##} cm thick with {inner.Length} at its edge and inside") : ", a sheet: seen from inside it isn't there (edge= gives it a thickness)")
-            + "; what it covers is still there: delete what nobody sees");
+            + split + "; what it covers is still there: delete what nobody sees");
         IntoPart(words, part, many);
     }
 }

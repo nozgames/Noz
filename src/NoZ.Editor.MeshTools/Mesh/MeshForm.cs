@@ -14,9 +14,9 @@ public static partial class MeshForm
 {
     public sealed record Plane(string Name, int[] Corners, string Gradient, float Tone);
 
-    // Faces: of each plane, in the order they were given. Bent: planes whose corners don't
-    // lie in one, by how far the furthest is off.
-    public sealed record Made(int[] Faces, List<(string Plane, float By, int Corner)> Bent);
+    // Faces: of each plane, in the order they were given; one that is bent too much is several (MeshBent), told in Split.
+    // Bent: planes whose corners don't lie in one, by how far the furthest is off.
+    public sealed record Made(int[] Faces, List<(string Plane, float By, int Corner)> Bent, string Split);
 
     private const float Slack = 0.0015f;                // a corner this far off its plane is no fault of the hand
 
@@ -84,7 +84,7 @@ public static partial class MeshForm
             if (by > Slack) bent.Add((plane.Name, by, off));
         }
         foreach (var its in Enumerable.Range(0, planes.Count).GroupBy(p => planes[p].Name)) MeshPlanes.Assign(m, its.Select(p => faces[p]), its.Key, planes[its.First()].Gradient, planes[its.First()].Tone);
-        return new Made(faces, bent);
+        return new Made([.. MeshBent.SplitAll(m, faces, MeshMiddle.Of([.. Enumerable.Range(0, m.VertexCount).Where(m.IsVertexLive).Select(m.Position)]), out var split, out var furthest)], bent, MeshBent.Say(split, furthest));
 
         // Those that hang on these, turned as they ask.
         List<int> Spread(List<int> from)

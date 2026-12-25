@@ -342,7 +342,7 @@ public sealed partial class Steps
             edit.SetWeights(there, edit.Weights(v));
             return twin[v] = there;
         }
-        var (made, rim, on) = (new List<int>(), new List<(int A, int B, int Face, float ToneA, float ToneB)>(), 0);
+        var (made, walls, rim, on) = (new List<int>(), new List<int>(), new List<(int A, int B, int Face, float ToneA, float ToneB)>(), 0);
         var set = chosen.ToHashSet();
         var kept = 0;
         foreach (var f in chosen)
@@ -374,18 +374,26 @@ public sealed partial class Steps
             edit.SetWeights(there, MeshFile.LerpWeights(edit.Weights(a), edit.Weights(b), t));
             return ends[key] = there;
         }
+        // A bent face is split over the same corners in both layers: else each is drawn over another line across, and one comes
+        // through the other.
+        var cuts = MeshBent.Find(edit, chosen, MeshMiddle.Of(Mesh.Vertices), out var furthest);
+        var split = 0;
         foreach (var f in chosen)
         {
-            var (v, front) = (all[f].Vertices, edit.CornerTones(f));
-            if (deep is { } depth && Array.Exists(v, c => From(c) > depth))
+            var (corners, front) = (all[f].Vertices, edit.CornerTones(f));
+            if (deep is { } most && Array.TrueForAll(corners, c => From(c) >= most)) { gone.Remove(reverse.GetValueOrDefault(f, -1)); continue; }
+            var lit = reverse.GetValueOrDefault(f, f);
+            float Shade(int c) => MeshFile.RoundTone((lit == f ? front[Array.IndexOf(corners, c)] : all[lit].CornerTone(Math.Max(0, Array.FindIndex(all[lit].Vertices, o => place[o] == place[c])))) is var own && tone is { } said ? add ? own + said : said : own);
+            var before = made.Count;
+            var cut = cuts.GetValueOrDefault(f);
+            foreach (var piece in cut ?? [[.. Enumerable.Range(0, corners.Length)]])
             {
-                if (Array.TrueForAll(v, c => From(c) >= depth)) { gone.Remove(reverse.GetValueOrDefault(f, -1)); continue; }
+                int[] v = [.. piece.Select(k => corners[k])];
                 var (its, shades) = (new List<int>(), new List<float>());
-                var lit = reverse.GetValueOrDefault(f, f);
-                float Shade(int c) => MeshFile.RoundTone((lit == f ? front[Array.IndexOf(v, c)] : all[lit].CornerTone(Math.Max(0, Array.FindIndex(all[lit].Vertices, o => place[o] == place[c])))) is var own && tone is { } said ? add ? own + said : said : own);
                 for (var k = 0; k < v.Length; k++)
                 {
                     var (a, b) = (v[k], v[(k + 1) % v.Length]);
+                    if (deep is not { } depth) { its.Add(by > 0f ? Twin(a) : a); shades.Add(Shade(a)); continue; }
                     if (From(a) <= depth) { its.Add(Twin(a)); shades.Add(Shade(a)); }
                     if (From(a) <= depth == From(b) <= depth) continue;
                     var t = (depth - From(a)) / (From(b) - From(a));
@@ -395,36 +403,32 @@ public sealed partial class Steps
                 if (its.Count < 3) continue;
                 its.Reverse();
                 shades.Reverse();
-                var part = edit.AddFace(lit, [.. its], [.. shades], after: false);
-                if (lit == f) edit.SetFacePlane(part, "");
-                if (gradient != null) edit.SetFaceGradient(part, gradient);
-                made.Add(part);
-                kept++;
-                continue;
+                var back = edit.AddFace(lit, [.. its], [.. shades], after: false);
+                if (lit == f) edit.SetFacePlane(back, "");
+                if (gradient != null) edit.SetFaceGradient(back, gradient);
+                made.Add(back);
             }
+            if (made.Count == before) continue;
             kept++;
-            var (behind, before) = by > 0f ? (v.Select(Twin).ToArray(), v) : (v, v.Select(Twin).ToArray());
-            var like = reverse.GetValueOrDefault(f, f);
-            float[] tones = [.. (like == f ? front : [.. v.Select(p => all[like].CornerTone(Math.Max(0, Array.FindIndex(all[like].Vertices, o => place[o] == place[p]))))]).Select(t => MeshFile.RoundTone(tone is { } n ? add ? t + n : n : t))];
-            var back = edit.AddFace(like, [.. behind.Reverse()], [.. tones.Reverse()], after: false);
-            if (like == f) edit.SetFacePlane(back, "");
-            if (gradient != null) edit.SetFaceGradient(back, gradient);
-            made.Add(back);
-            if (by < 0f) edit.SetFace(f, before, front);
+            if (by < 0f) edit.SetFace(f, [.. corners.Select(Twin)], front);
+            if (cut == null) continue;
+            MeshBent.Split(edit, f, cut);
+            split++;
         }
         foreach (var (a, b, f, toneA, toneB) in rim)
         {
             int[] corners = by > 0f ? [b, a, Twin(a), Twin(b)] : [Twin(b), Twin(a), a, b];
             var wall = edit.AddFace(f, corners, [toneB, toneA, toneA, toneB], after: false);
             edit.SetFacePlane(wall, "");
-            made.Add(wall);
+            walls.Add(wall);
         }
+        made.AddRange(MeshBent.SplitAll(edit, walls, MeshMiddle.Of(Mesh.Vertices), out var others, out var far));
         foreach (var edge in Mesh.SharpEdges)
             if (twin.TryGetValue(edge.A, out var a) && twin.TryGetValue(edge.B, out var b) && a != b) edit.SetSharp(a, b, true);
         foreach (var (a, b, _, _, _) in rim) { edit.SetSharp(a, b, true); edit.SetSharp(Twin(a), Twin(b), true); }
         foreach (var f in gone) edit.RemoveFace(f);
         Commit(edit, made, FormattableString.Invariant($"{Of(chosen.Count, "faces")} {MathF.Abs(by) * 1000f:0.#} mm thick, {rim.Count} walls at the open edges{(deep is { } rimmed ? $", a back behind {kept} of them, {rimmed * 1000f:0.#} mm deep" : "")}")
             + (gone.Count > 0 ? $", {Of(gone.Count, "faces")} gone that lay there as a reverse" : "") + (rim.Count == 0 ? ": nothing of it ends, so its inside is closed off and nobody sees it" : "")
-            + (on > 0 ? $"; at {on} edges the sheet goes on into faces that were not named: the new layer ends open there" : ""));
+            + (on > 0 ? $"; at {on} edges the sheet goes on into faces that were not named: the new layer ends open there" : "") + MeshBent.Say(split + others, MathF.Max(furthest, far)));
     }
 }

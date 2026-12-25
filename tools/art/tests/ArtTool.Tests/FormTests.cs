@@ -63,7 +63,9 @@ public sealed class FormTests(TestGame game) : IClassFixture<TestGame>
         var name = New();
         var before = Done(name, Corners, Planes).Mesh;
         var (mesh, said) = Done(name, "corners both=on brow=0.12,1.25,?", "planes both=on side=brow,ear,neck,jaw:red/0.3");
-        Assert.Equal(before.FaceCount, mesh.FaceCount);
+        // Bent now, so each side is two triangles.
+        Assert.Equal(before.FaceCount + 2, mesh.FaceCount);
+        Assert.Contains("2 bent faces split along the outward diagonal", said);
         Assert.Equal(before.Vertices.Count, mesh.Vertices.Count);
         Assert.Contains("0 new, 2 moved: brow.L 5.4 cm, brow.R 5.4 cm", said);
         Assert.Contains("2 planes made in the place of 2 faces", said);

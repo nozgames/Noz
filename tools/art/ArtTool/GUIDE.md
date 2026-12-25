@@ -334,7 +334,7 @@ sixty corners and sixty planes as well as six. `both=on` makes the other side: g
   and the answer says on which bones they hang; a cloth over joints is weighted from an approved body next (`guide deform`). One number of a new corner may be `?`: it is laid on its plane.
 - a plane is its corners in order round it, either way round: it is turned to face outward. Then `:gradient/tone`. The same name twice in one `planes` is
   one plane of two polygons (a cheek round an eye): the colour once is enough, and between them is no sharp edge.
-- the answer says which planes are not flat and by how much, and which edges are open, by the corners' names. Is something wrong, all of it is said at once
+- the answer says which planes are not flat and by how much (bent by more than 1 mm it is split where it lies furthest out), and which edges are open, by the corners' names. Is something wrong, all of it is said at once
   and nothing is done.
 - the same names again, without `new`, move the corners (`?`: that number stays, one or two of them), the answer says each by name and how far; and a plane named again takes the place of the old one, of all its polygons. That is
   how a head is brought into form: ten corners in one call and not ten calls. One alone: `move corner:brow by=0,0.004,0 both=on`.
@@ -499,7 +499,7 @@ moved most; `undo` takes it back.
 - `corners [new] [on=Bone] name=x,y,z ..`, with `new` a name that is there is refused; or `corners head.form` and `planes head.form`, out of a file; `planes [part=] [gradient=]` for all that name none, `name=corner,corner,corner:gradient/tone ..`
 - `tube along=x,y,z:x,y,z|LeftArm,LeftForeArm rows=0.1x0.08,0.09,0 to=name gradient= [sides=6] [tone=] [ends=open|closed|start|end] [on=Bone] [turn=degrees] [part=]`
 - `cloth <faces> off=0.015 to=name [edge=0.008] [gradient=] [tone=] [lining=dark/0.2] [part=]`
-- `thicken <faces> by=0.01` a back so far behind it, `[rim=0.03]` only so deep from the open edge (a mask with a mouth, a sleeve's end), `by=-0.01` grows forward; `[gradient=] [tone=]` the back's
+- `thicken <faces> by=0.01` (as `cloth`, `planes` and the walls of `extrude`: a face bent by more than 1 mm is split where it lies furthest out, alike in both layers and on both sides, and told) a back so far behind it, `[rim=0.03]` only so deep from the open edge (a mask with a mouth, a sleeve's end), `by=-0.01` grows forward; `[gradient=] [tone=]` the back's
 - `weights <what>` one of `smooth=3` toward their neighbours so many times (`[only=Spine,Spine1]` or `[not=Head]` what these hold alone), `without=LeftArm,Cap_L` those bones taken out and the rest made whole, `mirror=on` as their twins on the other side, `from=mesh [like=<its faces>] [within=0.05] [limb=on]` as an approved one is weighted there, of these faces only, no farther than so many metres, `like=<faces of this mesh>`
   as a lining is as its cloth (`+` between words), each corner only from its own limb, the bone it hangs on most and the next of that chain (what finds none keeps its weights and is told; `limb=off` the nearest of any), `fade=Spine,Spine1,Spine2 [over=0.05]` metres from each bone onto the next, all of them in one step, `to=Head`, `to=Head:0.7,LeftEar:0.3`; `[share=0..1]` only so far.
   A bone's pair is known by its name (`LeftEar`, `hand_l`, `Cap_L`, `HemL`); of one without a pair the answer says which bone took its weight on the other side. `! 75 corners now hang on a bone of the other side`:

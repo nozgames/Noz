@@ -368,10 +368,11 @@ public sealed partial class Steps
         var names = planes.Select(p => p.Name).Distinct().Count();
         var said = $"{Of(planes.Count, "planes")} made{(both || names == planes.Count ? "" : $" of {Of(names, "names")}")}{(gone.Count > 0 ? $" in the place of {Of(gone.Count, "faces")}" : "")}";
         if (made.Bent.Count > 0) said += $"; not flat: {Look.Few([.. made.Bent.OrderByDescending(b => MathF.Round(b.By, 4)).ThenBy(b => edit.Name(b.Corner).EndsWith(MeshCorners.Right, StringComparison.Ordinal)).DistinctBy(b => b.Plane).Select(b => FormattableString.Invariant($"{b.Plane} by {b.By * 1000f:0.#} mm at {MeshForm.Called(edit, b.Corner)}"))], 10)}";
+        said += made.Split;
         string[] named = [.. planes.SelectMany(p => p.Corners).Distinct().Select(edit.Name)];
         Commit(edit, made.Faces, said + open);
         HangAgain([.. Mesh.Faces], named);
-        if (part != null && like < 0) IntoPart(words, part, planes.Count);
+        if (part != null && like < 0) IntoPart(words, part, made.Faces.Length);
 
         int Side(float x) => MathF.Abs(x - middle) < 1e-4f ? 0 : MathF.Sign(x - middle);
         string? Named(string corner) => _unknown.ContainsKey(corner) ? corner : _unknown.ContainsKey(corner + MeshCorners.Left) ? corner + MeshCorners.Left
