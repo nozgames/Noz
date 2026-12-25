@@ -1,0 +1,335 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  ready: the end of a job on a mesh or a clip: everything the tool knows to ask of it (its parts), a row for each thing
+//  that is open, to be looked at or accepted. There is no score: it is ready when no row is open and none unseen.
+//  What a row said, who accepted or looked, and the marks of the files it was asked of are kept beside it
+//  (ReadyRecord), so that the next run asks only what has changed, and a game's test needs no engine (ReadyKept.cs).
+//  The parts of a mesh are in MeshReady.cs, those of a clip in ClipReady.cs, the game's own in ReadyGame.cs.
+//
+
+using System.Diagnostics;
+using System.IO.Enumeration;
+using System.Numerics;
+using System.Text;
+using System.Text.RegularExpressions;
+using NoZ.Editor.Graphics3D;
+
+namespace NoZ.Art;
+
+// What was accepted or seen is the record's to say, never a row's own.
+public enum ReadyState { Passed, Open, Look }
+
+public sealed class ReadyRow
+{
+    public required string Id;                          // the same at each run, no spaces: `slide`, `look.game`. Two alike in a part are numbered: `slide:2`
+    public ReadyState State = ReadyState.Open;
+    public string Says = "";                            // one sentence
+    public float Past;                                  // how far past its limit, 1: at it. The largest is told first
+    public float Size;                                  // what an acceptance is held to; 0: to the files its part was asked of
+    public string Unit = "";
+    public Vector3? At;                                 // on the body, where it has a place
+    public string Try = "", Picture = "";               // calls to copy, without `art`
+    public string[] Held = [];                          // files whose change ends an acceptance of the same size too
+}
+
+// Record: the file it is kept in.
+public sealed record ReadySubject(string Name, string Kind, string Record, Model Model, string? Clip = null);
+
+public sealed record ReadyWork(Studio Studio, ReadySubject Subject, Args Args);
+
+// Files: what its answer depends on; while none of them changes it is not asked again. `art.cfg#motion` is what art.cfg says
+// under every heading that begins so. Rule: raised when the part tells other things of the same files than it did.
+public sealed record ReadyPart(string Id, string Kind, string About, Func<ReadyWork, IEnumerable<string>> Files, Func<ReadyWork, IEnumerable<ReadyRow>> Rows, int Rule = 1);
+
+public static partial class Ready
+{
+    public const string Mesh = "mesh", Clip = "clip";
+    private const float Grown = 1.25f, Near = 0.08f;    // an accepted fault may be so much larger, and lie so far off (m), and be the same
+
+    public static readonly ReadyPart[] Parts = [.. MeshReady.Parts, .. ClipReady.Parts];
+
+    public static readonly Call Call = new("ready",
+        "The end of every job on a mesh or a clip: goes through everything there is to ask of it and says what is open, each with the step to try, and what a person has to look at, each with the call for its picture. It is ready when no row is open and none unseen. A row goes by a mend, or by a reason: `ready zebra accept=3 why=\"...\" by=<whose word>`; a look by saying what was seen: `ready zebra seen=4 saw=\"...\" picture=<file> by=<who looked>`. Kept beside the mesh (zebra.ready), so a second run asks only what has changed. `list=true`: as it was at the last run.",
+        [
+            new("mesh", ParamKind.List, "a mesh by name or file, or clips: `zebra:run`, `zebra:*`, `*:run`", Main: true),
+            new("accept", ParamKind.Text, "one open row, by its number or name, that stays as it is: with why= and by="),
+            new("why", ParamKind.Text, "the reason, in a sentence that is true of this place alone: whoever judges it reads it"),
+            new("seen", ParamKind.Text, "one row to look at, by its number or name: with saw=, picture= and by="),
+            new("saw", ParamKind.Text, "what is to be seen there, in a sentence"),
+            new("picture", ParamKind.Text, "with seen: the picture's file that was looked at"),
+            new("by", ParamKind.Text, "with accept, seen: whose word it is"),
+            new("list", ParamKind.Flag, "the list as the last run left it, nothing asked anew"),
+            new("kept", ParamKind.Flag, "for a game's tests: whether all that art.cfg [ready] names, or what is named here, is ready by its kept files alone. No engine; exit code 1 when one is not"),
+            new("since", ParamKind.Text, "only what a git revision (HEAD) didn't have yet, as `check` and `rig` take it; nothing of it is kept"),
+            new("again", ParamKind.Flag, "ask everything anew, also what hasn't changed"),
+        ], Run);
+
+    private static Answer Run(Studio studio, Args args)
+    {
+        if (args.Flag("kept")) return Kept(studio.Game, args.List("mesh"), studio.Drafts);
+        if (args.List("mesh") is not { Length: > 0 } names) throw new ArtException("ready needs a mesh or a clip: `ready zebra`, `ready zebra:run`");
+        var subjects = names.SelectMany(n => Subjects(studio, n, args)).DistinctBy(s => s.Record).ToArray();
+        if (args.Has("accept") || args.Has("seen"))
+        {
+            if (subjects.Length != 1) throw new ArtException("one row of one mesh or clip at a time: each has its own reason");
+            if (args.Has("since")) throw new ArtException("since= is only asked, nothing of it is kept: accept without it");
+            return Said(studio, subjects[0], args);
+        }
+        if (subjects.Length == 1) return new Answer { Text = Of(studio, subjects[0], args) is var one ? one.Text() : "", Code = one.IsReady ? 0 : 1 };
+
+        var all = new List<Report>();
+        var (text, missed) = (new StringBuilder(), 0);
+        foreach (var subject in subjects)
+            try { all.Add(Of(studio, subject, args)); }
+            catch (ArtException e) { text.Append($"{subject.Name}: NOT LOOKED AT: {e.Message}\n"); missed++; }
+        text.Insert(0, $"{all.Count(r => r.IsReady)} of {subjects.Length} ready\n");
+        foreach (var report in all.OrderBy(r => r.IsReady).ThenByDescending(r => r.Open.Count)) text.Append(report.Line()).Append('\n');
+        return new Answer { Text = text.ToString().TrimEnd(), Code = missed > 0 || all.Exists(r => !r.IsReady) ? 1 : 0 };
+    }
+
+    // ---- whom it is asked of ----
+
+    private static IEnumerable<ReadySubject> Subjects(Studio studio, string name, Args args)
+    {
+        if (ClipFaults.Parse(name) is not { } its)
+        {
+            foreach (var mesh in name.Contains('*') ? studio.Game.Named(name) : [name])
+                yield return studio.Model(mesh, args.From) is var model && studio.Game.Mesh(mesh, args.From) is var file ? new ReadySubject(model.Name, Mesh, RecordOf(file), model) : null!;
+            yield break;
+        }
+        var any = its.Mesh.Contains('*');
+        var found = false;
+        foreach (var mesh in any ? studio.Game.Named(its.Mesh) : [its.Mesh])
+        {
+            Model model;
+            try { model = studio.Model(mesh, args.From); }
+            catch (ArtException) when (any) { continue; }
+            if (!model.Rigged && any) continue;
+            foreach (var clip in its.Clip.Contains('*') || any ? model.Played.Where(c => FileSystemName.MatchesSimpleExpression(its.Clip, c)) : [its.Clip])
+            {
+                found = true;
+                yield return new ReadySubject($"{model.Name}:{clip}", Clip, ClipRecord(studio, model, clip), model, clip);
+            }
+        }
+        if (!found) throw new ArtException($"no clip fits `{name}`");
+    }
+
+    private static string RecordOf(string mesh) => Path.ChangeExtension(mesh, ReadyRecord.Extension);
+
+    // Beside its .anim, with the mesh in its name: the same clip can be right on one body and wrong on another.
+    private static string RecordOf(string mesh, string anim) => Path.ChangeExtension(anim, "." + Path.GetFileNameWithoutExtension(mesh) + ReadyRecord.Extension);
+
+    private static string ClipRecord(Studio studio, Model model, string clip)
+    {
+        var listed = model.Listed(clip) ?? Clips.Drafted(studio, model, clip) ?? throw new ArtException($"`{model.Name}` has no clip `{clip}`");
+        var path = Path.GetFullPath(model.Source.ClipPath(listed));
+        return RecordOf(model.File, studio.Drafts.Unsaved().FirstOrDefault(d => d.IsClip && Same(d.Current, path))?.Path ?? path);
+    }
+
+    private static bool Same(string a, string b) => Path.GetFullPath(a).Equals(Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+
+    // ---- a run ----
+
+    private static Report Of(Studio studio, ReadySubject subject, Args args)
+    {
+        var (since, record) = (args.Has("since"), ReadyRecord.Load(subject.Record));
+        var report = new Report(subject.Name, record);
+        var work = new ReadyWork(studio, subject, args);
+        var marks = new ReadyMarks(studio.Game, studio.Drafts);
+        ReadyPart[] parts = [.. Parts.Where(p => p.Kind == subject.Kind), .. Game(studio.Game, subject.Kind, subject.Name)];
+        if (args.Flag("list"))
+        {
+            if (record.Parts.Count == 0) report.Note = "never run: " + string.Join("; ", parts.Select(p => p.About));
+            else if (Behind(record, marks, parts) is { Length: > 0 } behind) report.Note = "OUT OF DATE, " + behind;
+            report.Take(record);
+            return report;
+        }
+        var now = new ReadyRecord { Subject = subject.Name };
+        foreach (var part in parts)
+        {
+            var clock = Stopwatch.StartNew();
+            (string Path, string Mark)[] files = [.. part.Files(work).Select(marks.Named).Distinct().Order(StringComparer.Ordinal).Select(f => (f, marks.Of(f)))];
+            var mark = ReadyMarks.Together(files, part.Rule);
+            var kept = !since && !args.Flag("again") && record.Parts.GetValueOrDefault(part.Id) == mark;
+            List<ReadyRow> rows;
+            if (kept) rows = [.. record.Rows.Where(r => r.Part == part.Id).Select(r => r.Row)];
+            else
+            {
+                try { rows = [.. part.Rows(work)]; }
+                catch (Exception e) when (e is ArtException or InvalidDataException or KdlException or IOException or ArgumentException or InvalidOperationException)
+                {
+                    rows = [new ReadyRow { Id = part.Id, Says = $"NOT LOOKED AT: {e.Message}", Past = float.MaxValue }];
+                }
+                Number(rows, record);
+            }
+            now.Parts[part.Id] = mark;
+            foreach (var (path, its) in files) now.File(path, its, part.Id);
+            foreach (var row in rows) now.Rows.Add((part.Id, row));
+            report.Took.Add((part.Id, kept ? null : clock.Elapsed.TotalSeconds));
+        }
+        // What is said of a row that is no more goes with it.
+        foreach (var said in record.Said.Where(s => now.Rows.Exists(r => r.Row.Id == s.Id))) now.Said.Add(said);
+        report.Take(now);
+        if (!since) now.Save(subject.Record);
+        return report;
+    }
+
+    // Rows of one name keep their numbers from run to run, each by its place.
+    private static void Number(List<ReadyRow> rows, ReadyRecord before)
+    {
+        foreach (var alike in rows.GroupBy(r => r.Id).ToArray())
+        {
+            var known = before.Rows.Where(r => r.Row.At != null && BaseOf(r.Row.Id) == alike.Key).Select(r => r.Row).ToList();
+            var free = new List<ReadyRow>();
+            var taken = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var row in alike)
+                if (row.At is { } at && known.Where(k => Vector3.Distance(k.At!.Value, at) < Near).MinBy(k => Vector3.Distance(k.At!.Value, at)) is { } old)
+                {
+                    known.Remove(old);
+                    taken.Add(row.Id = old.Id);
+                }
+                else free.Add(row);
+            var n = 1;
+            foreach (var row in free)
+                do row.Id = n == 1 ? alike.Key : $"{alike.Key}:{n}"; while (!taken.Add(row.Id) && n++ > 0);
+        }
+    }
+
+    private static string BaseOf(string id) => id.LastIndexOf(':') is > 0 and var at && id[(at + 1)..].All(char.IsAsciiDigit) ? id[..at] : id;
+
+    // What has been said of a row, where it still holds. why: where it doesn't.
+    private static ReadySaid? Holding(ReadyRecord record, string part, ReadyRow row, out string why)
+    {
+        why = "";
+        var mark = record.Parts.GetValueOrDefault(part) ?? "";
+        foreach (var said in record.Said.Where(s => s.Id == row.Id))
+        {
+            var word = said.Seen ? "seen" : "accepted";
+            if (said.Seen ? said.Mark == mark : said.At is { } was && row.At is { } at && Vector3.Distance(was, at) > Near * 2f ? false
+                : said.Size > 0f ? row.Size <= said.Size * Grown && said.Held == record.HeldBy(row) : said.Mark == mark) return said;
+            why = $"{word} before by {said.By}, {(!said.Seen && said.Size > 0f && row.Size > said.Size * Grown ? FormattableString.Invariant($"at {said.Size:0.##}{said.Unit}: it is {row.Size:0.##}{row.Unit} now") : "and what it was said of has changed since")}";
+        }
+        return null;
+    }
+
+    // ---- what somebody says of a row ----
+
+    private static readonly Regex Everybody = new(@"\b(others?|approved (ones?|characters?)|everybody|all of them)\b.{0,24}\b(have|has|do|does|too|as well|same)\b|\bsame as\b|\b(as|see) (above|before)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static Answer Said(Studio studio, ReadySubject subject, Args args)
+    {
+        if (args.Has("accept") && args.Has("seen")) throw new ArtException("accept= or seen=, one at a time");
+        var seen = args.Has("seen");
+        var which = args.Text(seen ? "seen" : "accept")!.Trim();
+        // A number is one of the list that was shown.
+        var before = new Report(subject.Name, ReadyRecord.Load(subject.Record));
+        before.Take(before.Record);
+        var id = int.TryParse(which, out var number) ? before.Numbered.ElementAtOrDefault(number - 1).Row?.Id ?? throw new ArtException($"there is no row {number} in the list of the last run: `ready {subject.Name}`") : which;
+        var by = args.Text("by")?.Trim() ?? "";
+        if (by.Length < 2) throw new ArtException($"by= is missing: whose word it is, a name{(seen ? "" : ". A reason is not yours alone when you made it: say whose it is")}");
+        var words = One(args.Text(seen ? "saw" : "why") ?? "");
+        if (words.Count(char.IsLetter) < 20 || words.Split(' ').Length < 4) throw new ArtException(seen ? "saw= says what is to be seen on the picture, in a sentence" : "why= is the reason, in a sentence: what is there, and why it may stay");
+        if (!seen && Everybody.IsMatch(words)) throw new ArtException("that others have it too is no reason: what is to be seen at this place, and why may it stay?");
+
+        var report = Of(studio, subject, args.Only("mesh"));
+        var record = report.Record;
+        if (record.Rows.Find(r => r.Row.Id == id) is not { Row: { } row } found)
+            throw new ArtException(which.Contains('*') || which == "all" ? "one row at a time: each has its own reason" : before.Record.Rows.Exists(r => r.Row.Id == id) ? $"`{id}` is no more: nothing to say of it" : $"there is no row `{id}`; there is {string.Join(", ", report.Numbered.Select(r => r.Row.Id))}");
+        if (row.State == ReadyState.Passed) throw new ArtException($"`{id}` has passed");
+        if (seen && row.State != ReadyState.Look) throw new ArtException($"`{id}` is measured, not looked at: mend it, or accept={id}");
+        if (record.Said.Exists(s => s.Id != id && s.Words.Equals(words, StringComparison.OrdinalIgnoreCase))) throw new ArtException("the same words stand at another row already: what is it at this one?");
+        var picture = "";
+        if (seen)
+        {
+            if (args.Text("picture") is not { Length: > 0 } file) throw new ArtException($"picture= is missing: the file that was looked at{(row.Picture.Length > 0 ? $"; `{row.Picture}` makes one" : "")}");
+            var path = new[] { args.From, studio.Game.Root }.Select(f => Path.GetFullPath(Path.Combine(f, file))).FirstOrDefault(File.Exists) ?? throw new ArtException($"there is no picture {file}");
+            picture = $"{Path.GetFileName(path)} {ReadyMarks.OfFile(path)}";
+        }
+        var (branch, maker) = ReadyMaker.Who(studio.Game.Root, subject.Record, record.Paths(found.Part).Select(p => Path.Combine(studio.Game.Root, p)));
+        record.Said.RemoveAll(s => s.Id == id);
+        record.Said.Add(new ReadySaid(id, seen, words, by)
+        {
+            From = branch, Maker = maker, On = DateTime.Now.ToString("yyyy-MM-dd"), Picture = picture, Size = seen ? 0f : row.Size, Unit = row.Unit, At = row.At,
+            Mark = seen || row.Size <= 0f ? record.Parts[found.Part] : "", Held = seen ? "" : record.HeldBy(row),
+        });
+        record.Save(subject.Record);
+        report.Take(record);
+        return new Answer { Text = $"{id}: {(seen ? "seen" : "accepted")} by {by}{(maker ? ", who made it or works where it was made: whoever reads the list sees that" : "")}. {report.Line()}", Code = report.IsReady ? 0 : 1 };
+    }
+
+    public static string One(string text) => Regex.Replace(text.Replace('"', '\''), @"\s+", " ").Trim();
+
+    // ---- the answer ----
+
+    private sealed class Report(string name, ReadyRecord record)
+    {
+        public ReadyRecord Record = record;
+        public string Note = "";
+        public readonly List<(string Part, ReadyRow Row)> Open = [], Look = [];
+        public readonly List<(ReadyRow Row, ReadySaid Said)> Accepted = [], Seen = [];
+        public readonly List<(string Part, double? Seconds)> Took = [];
+        public bool IsReady => Open.Count == 0 && Look.Count == 0 && Note.Length == 0 && Record.Parts.Count > 0;
+        public IEnumerable<(string Part, ReadyRow Row)> Numbered => Open.Concat(Look);
+
+        public void Take(ReadyRecord now)
+        {
+            Record = now;
+            Open.Clear(); Look.Clear(); Accepted.Clear(); Seen.Clear();
+            foreach (var (part, row) in now.Rows.Where(r => r.Row.State != ReadyState.Passed).OrderByDescending(r => r.Row.Past).ThenBy(r => r.Row.Id, StringComparer.Ordinal))
+                if (Holding(now, part, row, out _) is { } said) (said.Seen ? Seen : Accepted).Add((row, said));
+                else (row.State == ReadyState.Open ? Open : Look).Add((part, row));
+        }
+
+        // How it stands, in one line.
+        private string Counts()
+        {
+            var made = Accepted.Concat(Seen).Count(s => s.Said.Maker);
+            string[] said = [.. new[] { Open.Count > 0 ? $"{Open.Count} open" : "", Look.Count > 0 ? $"{Look.Count} to look at" : "", Accepted.Count > 0 ? $"{Accepted.Count} accepted" : "", Seen.Count > 0 ? $"{Seen.Count} seen" : "" }.Where(s => s.Length > 0)];
+            return string.Join(", ", said) + (made > 0 ? $" ({made} by its maker alone)" : "");
+        }
+
+        public string Line() => $"{name}: {(IsReady ? "ready" : "NOT READY")}{(Counts() is { Length: > 0 } counts ? ": " + counts : "")}{(Note.Length > 0 ? $"; {Note}" : "")}"
+            + (IsReady ? "" : $": {string.Join(", ", Numbered.Take(6).Select(r => r.Row.Id))}{(Open.Count + Look.Count > 6 ? " ..." : "")}".TrimEnd(' ', ':'));
+
+        public string Text()
+        {
+            var text = new StringBuilder($"{name}: {(IsReady ? "READY" : "NOT READY")}{(Counts() is { Length: > 0 } counts ? ": " + counts : "")}; {Record.Parts.Count} parts");
+            if (Took.Count > 0) text.Append(FormattableString.Invariant($", {Took.Count(t => t.Seconds == null)} of them as kept, {Took.Sum(t => t.Seconds ?? 0):0.0} s"));
+            text.Append('\n');
+            if (Note.Length > 0) text.Append(Note).Append('\n');
+            var n = 0;
+            Rows("OPEN", Open);
+            Rows("TO LOOK AT", Look);
+            Told("ACCEPTED, for whoever judges it", Accepted);
+            Told("SEEN", Seen);
+            var busy = Open.Concat(Look).Select(r => r.Part).ToHashSet();
+            var passed = Record.Parts.Keys.Where(p => !busy.Contains(p)).Select(p => p + (Record.Rows.Find(r => r.Part == p && r.Row.State == ReadyState.Passed).Row is { Says.Length: > 0 } row ? $" ({row.Says})" : "")).ToArray();
+            if (passed.Length > 0) text.Append($"PASSED: {string.Join(", ", passed)}\n");
+            var slow = Took.Where(t => t.Seconds >= 0.1).OrderByDescending(t => t.Seconds).ToArray();
+            if (slow.Length > 0) text.Append($"took: {string.Join(", ", slow.Select(t => FormattableString.Invariant($"{t.Part} {t.Seconds:0.0} s")))}\n");
+            if (Open.Count > 0) text.Append($"A row goes by its mend, or by a reason: ready {name} accept=<row> why=\"...\" by=<whose word>\n");
+            if (Look.Count > 0) text.Append($"Seen: ready {name} seen=<row> saw=\"...\" picture=<file> by=<who looked>; best by somebody who didn't make it\n");
+            return text.ToString().TrimEnd();
+
+            void Rows(string title, List<(string Part, ReadyRow Row)> rows)
+            {
+                if (rows.Count > 0) text.Append(title).Append('\n');
+                foreach (var (part, row) in rows)
+                {
+                    Holding(Record, part, row, out var why);
+                    text.Append($"{++n}. {row.Id}: {row.Says}{(why.Length > 0 ? $" ({why})" : "")}\n");
+                    if (row.Try.Length > 0) text.Append($"   to try: {row.Try}\n");
+                    if (row.Picture.Length > 0) text.Append($"   picture: {row.Picture}\n");
+                }
+            }
+
+            void Told(string title, List<(ReadyRow Row, ReadySaid Said)> rows)
+            {
+                if (rows.Count > 0) text.Append(title).Append('\n');
+                foreach (var (row, said) in rows)
+                    text.Append($"   {row.Id}: {row.Says}\n      \"{said.Words}\", {said.By} on {said.On}{(said.Maker ? ", ITS MAKER" : "")}{(said.From.Length > 0 ? $", from {said.From}" : "")}{(said.Picture.Length > 0 ? $", {said.Picture.Split(' ')[0]}" : "")}\n");
+            }
+        }
+    }
+}

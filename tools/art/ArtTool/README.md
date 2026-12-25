@@ -129,6 +129,17 @@ arms = game                 the game shares an arm's turn about its length betwe
                             not known of a clip alone, in a take it is judged
 feet = game                 the game puts the feet on the ground itself: of a clip alone they are not known, in a take they are judged
 
+[ready]                     what has to be ready before the game's tests pass (`ready kept=true`, by files alone; it ends with 1 when one is
+meshes = zebra, lion*       not): without a line, nothing
+clips = zebra:*
+
+[ready mesh zebra*]         what the game asks besides, a row a line; every section that fits holds, several names with commas
+menu = look: he stands well in the menu | look {mesh} light=menu         somebody has to see it; after `|` the call for the picture
+hands = run: tools/hands.cmd {mesh}                                     passed when it ends with 0; its last line is what is told
+
+[ready clip *:throw*]       the same of clips
+aim = look: the ball leaves where he aims | look {mesh}:{clip} film=true
+
 [stands]                    what `stands` holds a thing to; a call can say otherwise. Without a limit it tells numbers only
 least = 0.8                 stands off its ground by, at least
 lost = 25                   percent of its outline that may be lost
@@ -237,6 +248,9 @@ none of this is named in the answer.
 - `Rig.cs` the call `rig`: where a rig breaks in motion, beside the approved ones. `Strain.cs` what a pose does to each triangle, against rest
   and against those round it; `LimbRows.cs` the row of edges `ring:` means; `Rings.cs` how thin a limb gets at its joints, for `rig` and `check`; `Breaks.cs` which poses are looked at; `Streaks.cs` whether one sees what is drawn out there; `Blame.cs` why, from the weights;
   `Weights.cs` weights as colours, and an edit of them before and after in a pose.
+- `Ready.cs` the call `ready`: runs what there is to ask of a mesh (`MeshReady.cs`) or a clip (`ClipReady.cs`), a `ReadyPart` each: a name, the files its answer
+  depends on, and its rows. A new check is an entry there. `ReadyRecord.cs` what is kept beside the mesh, the marks of the files, and who made it as git
+  knows it; `ReadyGame.cs` the game's own rows, and the check by the kept files alone.
 - `Steps.cs` what an edit can do, a step an entry of `Verbs` with its one line for the call's text (the rest of its words: GUIDE.md, `guide steps`, a line there too), with `Join.cs` (two pieces made one, on the editor's `MeshEdit`), `Make.cs` (a face, what closes a hole, a sheet's thickness), `Lines.cs` (cuts and borders by a line drawn in a view, `Drawn.cs`), `Like.cs` (another mesh's planes), `Form.cs` (named corners and the planes between them; `FormFile.cs`: out of a file) and `Shapes.cs` (a tube, a cloth), both on the editor's `MeshForm`, `Swing.cs` (a bone and the weights that lead onto it), the weights of another body in `Steps.cs` itself (`Copied`, on MeshConvert's `AutoRig/WeightReach.cs`), `Astray.cs` (corners a step hung on the other side's bone; which bone that is: the engine's `BoneSides`, nowhere else), `Islands.cs` (islands of light: listed, made planes), `New.cs` the call `new`,
   `Drafts.cs` what is not saved yet, meshes and clips: under `.noz/art/drafts`, put together with what others wrote
   (`MeshMerge`) before it goes into the file.

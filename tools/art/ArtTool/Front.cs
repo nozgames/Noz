@@ -39,6 +39,14 @@ public static class Front
                 case "mcp": return Mcp.Run(root, from);
                 case "stop": Console.WriteLine(Ask(root, Request("stop", [], from), start: false) == null ? "it was not running" : "stopped"); return 0;
             }
+            // A game's test asks this often: files alone, no running program.
+            if (command == Ready.Call.Name && Args.FromWords(Ready.Call, args.Skip(1)) is var words && new Args(words, from).Flag("kept"))
+            {
+                Args.Check(Ready.Call, words);
+                var kept = Ready.Kept(new Game(root), new Args(words, from).List("mesh"));
+                (kept.Code == 0 ? Console.Out : Console.Error).WriteLine(kept.Text);
+                return kept.Code;
+            }
             var answer = Read(Ask(root, Request(command, Args.FromWords(Calls.Find(command), args.Skip(1)), from), start: true)!);
             var writer = answer.Failed ? Console.Error : Console.Out;
             if (answer.Text.Length > 0) writer.WriteLine(answer.Text);
