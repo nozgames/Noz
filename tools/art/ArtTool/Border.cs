@@ -49,7 +49,7 @@ public sealed partial class Steps
             if (here == 0) throw new ArtException($"`{words.Text}`: the row round {MeshWhole.LastOf(where)} goes through none of {Look.Few([.. pairs.SelectMany(p => new[] { p.Item1, p.Item2 })], 12)}");
         }
         if (pairs.Where(p => !met.Contains(p)).ToArray() is { Length: > 0 } missed) _besides += $"; not there: {Look.Few([.. missed.Select(p => $"{p.Item1}/{p.Item2}")], 8)}";
-        if (goes.Count == 0) throw new ArtException($"`{words.Text}`: the border lies on that row already");
+        if (goes.Count == 0) throw Idle(words, "the border lies on that row already", null);
 
         var edit = Begin();
         foreach (var group in goes.GroupBy(g => g.Value)) MeshPlanes.Assign(edit, group.Select(g => g.Key), group.Key);

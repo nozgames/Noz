@@ -242,6 +242,58 @@ public sealed class EditTests(TestGame game) : IClassFixture<TestGame>
         Assert.Equal(TestGame.Box(), File(name));
     }
 
+    // A step that is right and finds nothing is told and passed over; one that is wrong stops all; where all find nothing, nothing is done.
+    [Theory]
+    [InlineData("quads all")]
+    [InlineData("thin facing:up")]
+    [InlineData("plane facing:up")]
+    [InlineData("fill facing:up")]
+    [InlineData("weld all")]
+    public void A_step_with_nothing_to_do_leaves_the_others_done(string idle)
+    {
+        var name = New();
+        var answer = Edit(name, "move all by=1,0,0", idle, "move last by=0,1,0", "colour all tone=0.7");
+        Assert.True(answer.Failed == (idle == "weld all"), answer.Text);        // welded, nothing is `last`
+        if (!answer.Failed)
+        {
+            Assert.Contains($"NOTHING TO DO for `{idle}`: ", answer.Text);
+            Assert.Equal(1.5f, Now(name).Vertices.Max(v => v.X));
+            Assert.All(Now(name).Faces, f => Assert.Equal(0.7f, f.Tone));
+        }
+        name = New();
+        Assert.False(Edit(name, "move all by=1,0,0", idle).Failed);
+        Assert.Equal(1.5f, Now(name).Vertices.Max(v => v.X));
+        answer = Edit(name, "move all by=1,0,0", idle, "colour all gradient=blue");
+        Assert.True(answer.Failed);
+        Assert.Contains("step 3", answer.Text);
+        Assert.True(Edit(name, idle).Failed);
+        answer = Edit(name, idle, idle);
+        Assert.True(answer.Failed);
+        Assert.Contains("None of the steps is done", answer.Text);
+        Assert.Equal(1.5f, Now(name).Vertices.Max(v => v.X));
+    }
+
+    [Fact]
+    public void A_cut_that_is_there_is_nothing_to_do_and_one_beside_the_faces_is_wrong()
+    {
+        var name = New();
+        Done(name, "cut all across=y at=1");
+        Assert.Contains("an edge along y = 1 already", Edit(name, "cut all across=y at=1", "move all by=0,1,0").Text);
+        Assert.Equal(1f, Now(name).Vertices.Min(v => v.Y));
+        Assert.True(Edit(name, "cut all across=y at=9", "move all by=0,1,0").Failed);
+        Assert.Equal(1f, Now(name).Vertices.Min(v => v.Y));
+    }
+
+    [Fact]
+    public void Of_several_meshes_one_with_nothing_to_do_stops_none()
+    {
+        var (made, bare) = (New(), New());
+        Done(made, "plane all to=sides");
+        Assert.True(game.Call("edit", $"{made},{bare}", "picture=0", "do=plane all by=island").Text.Contains("in planes already"));
+        Assert.All(Now(bare).Faces, f => Assert.NotEqual("", f.Plane));
+        Assert.True(game.Call("edit", $"{made},{bare}", "picture=0", "do=plane all by=island").Failed);
+    }
+
     [Fact]
     public void A_draft_is_seen_and_undone_and_only_save_writes_it()
     {

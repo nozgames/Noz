@@ -108,7 +108,7 @@ public sealed partial class Steps
         var before = faces.Count(f => f);
         for (var f = 0; f < faces.Length; f++) faces[f] &= all[f].Plane.Length == 0;
         var left = before - faces.Count(f => f);
-        if (left == before) throw new ArtException($"`{words.Text}`: all of these faces are in planes already (`plane <faces> to=none` takes them out)");
+        if (left == before) throw Idle(words, "all of these faces are in planes already (`plane <faces> to=none` takes them out)", null);
         var names = Islands.Names(Mesh, words["to"], f => faces[f], FaceTwins(all));
         var (tone, add) = words["tone"] is "mean" ? (null, false) : Tone(words);
         var edit = Begin();
@@ -138,7 +138,7 @@ public sealed partial class Steps
         var large = words.What is ["all"] ? round.Where(i => Large(i) > most).ToArray() : [];
         round = [.. round.Except(large)];
         if (round.Length == 0 && large.Length > 0) throw new ArtException($"`{words.Text}`: the {Of(large.Length, "islands")} that cancel out {(large.Length > 1 ? "are" : "is")} no rim but a large surface without borders: name its planes, or this one alone, `plane island:x,y,z by=direction to={name}`");
-        if (round.Length == 0) throw new ArtException($"`{words.Text}`: none of these {islands.Length} islands of light cancels out: `plane <faces> to=name` parts one that is only bent");
+        if (round.Length == 0) throw Idle(words, $"none of these {islands.Length} islands of light cancels out: `plane <faces> to=name` parts one that is only bent", null);
         var edit = Begin();
         var its = round.SelectMany(i => i).GroupBy(f => $"{name}_{Choice.Facing(Choice.Normal(Mesh, all[f]))}").ToArray();
         foreach (var plane in its) MeshPlanes.Assign(edit, plane, plane.Key, null, null);

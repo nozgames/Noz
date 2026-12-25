@@ -173,6 +173,20 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             Said[^1] += $"; corners that are gone: {Look.Few(gone, 12)}";
     }
 
+    // A step that found nothing to do: told, and the mesh is as it was. `last` is then what it was given (what it would have
+    // left is there already), or nothing where that is something else.
+    public void Pass(IdleException idle)
+    {
+        Said.Add($"NOTHING TO DO for {idle.Message}");
+        (_took, _points) = ([], []);
+    }
+
+    private IdleException Idle(Words words, string why, int[]? last)
+    {
+        _last = last ?? [];
+        return new IdleException($"`{words.Text}`: {why}");
+    }
+
     // ---- what is meant ----
 
     // The faces one name stands for, a part, a bone or whatever a step takes.
@@ -741,7 +755,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         selection.SetModes(MeshSelectModes.Face);
         selection.Apply(MeshElementKind.Face, Numbers(faces), MeshSelectOp.Set);
         var made = MeshThin.Make(Mesh, selection, faces, options);
-        if (!made.Changed) throw new ArtException($"`{words.Text}`: {made.Say()}{(options.Border ? "" : ". border=on lets the rows go on through the islands beside it, and the border's points go on both sides")}");
+        if (!made.Changed) throw Idle(words, $"{made.Say()}{(options.Border ? "" : ". border=on lets the rows go on through the islands beside it, and the border's points go on both sides")}", Numbers(faces));
         Mesh = made.Mesh;
         _last = [.. made.Selection.SelectedFaces()];
         _renumbered = true;
@@ -767,7 +781,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         var (rows, before) = (Longest(Mesh), Mesh.Faces.Count(f => f.Vertices.Length == 3));
         var made = MeshQuads.Make(Mesh, selection, faces, options);
         var left = made.Triangles - made.Joined * 2;
-        if (!made.Changed) throw new ArtException($"`{words.Text}`: {(made.Triangles == 0 ? "no triangles there" : $"nothing to join: of {made.Triangles} triangles {made.Why()}")}");
+        if (!made.Changed) throw Idle(words, made.Triangles == 0 ? "no triangles there" : $"nothing to join: of {made.Triangles} triangles {made.Why()}", Numbers(faces));
         Mesh = made.Mesh;
         _last = [.. made.Selection.SelectedFaces()];
         _renumbered = true;
@@ -809,7 +823,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         var rim = new List<(int A, int B)>();
         foreach (var ((a, b), sides) in Edges())
             if (sides.Count > 1 && sides.Exists(s => faces[s]) && sides.Exists(s => !faces[s])) rim.Add((a, b));
-        if (rim.Count == 0) throw new ArtException($"`{words.Text}`: these faces have no rim, nothing else touches them");
+        if (rim.Count == 0) throw Idle(words, "these faces have no rim, nothing else touches them", Numbers(faces));
         var edit = Begin();
         var made = rim.Count(e => !edit.IsSharp(e.A, e.B));
         foreach (var (a, b) in rim) edit.SetSharp(a, b, true);
@@ -875,7 +889,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         {
             if (gradient != null || words["tone"] != null) throw new ArtException($"`{words.Text}`: a colour needs to=name: which plane's?");
             var touched = Numbers(faces).Select(edit.FacePlane).Where(p => p.Length > 0).ToHashSet();
-            if (touched.Count == 0) throw new ArtException($"`{words.Text}`: these faces are in no plane: to=name makes one of them");
+            if (touched.Count == 0) throw Idle(words, "these faces are in no plane: to=name makes one of them", Numbers(faces));
             var closed = MeshPlanes.Close(edit, f => touched.Contains(edit.FacePlane(f)));
             Mesh = edit.Commit().Mesh;
             _last = Numbers(faces);
@@ -1089,7 +1103,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         }
         foreach (var edge in Mesh.SharpEdges)
             if (twin.TryGetValue(edge.A, out var a) && twin.TryGetValue(edge.B, out var b) && a != b) edit.SetSharp(a, b, true);
-        if (made.Count == 0 && gone == 0) throw new ArtException($"`{words.Text}`: all of it is there already on the other side");
+        if (made.Count == 0 && gone == 0) throw Idle(words, "all of it is there already on the other side", null);
         Commit(edit, made, $"{Of(made.Count, "faces")} mirrored{(gone > 0 ? $", {gone} replaced" : "")}");
     }
 
@@ -1147,7 +1161,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
                 var sum = free.Sum(w => w.Weight);
                 changed[p] = MeshFile.NormaliseWeights([.. held.Concat(free.Select(w => w with { Weight = w.Weight / sum * rest })).OrderByDescending(w => w.Weight).Take(RigImporter.MaxInfluences)]);
             }
-            if (changed.Count == 0) throw new ArtException($"`{words.Text}`: none of these hangs on {(words["only"] != null ? "" : "anything but ")}{words["only"] ?? words["not"]}");
+            if (changed.Count == 0) throw Idle(words, $"none of these hangs on {(words["only"] != null ? "" : "anything but ")}{words["only"] ?? words["not"]}", Numbers(faces));
             said = "smoothed" + (none > 0 ? $", {none} hang on none of these bones and stay" : "");
         }
         else if (words["without"] is { } off)
@@ -1163,7 +1177,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
                 else changed[p] = MeshFile.NormaliseWeights(rest);
             }
             var left = wholly.Count > 0 ? $"{Of(wholly.Count, "vertices")} hang on nothing else and stay as they are, {Near(wholly)}: `to=` or `smooth=` first" : "";
-            if (changed.Count == 0) throw new ArtException($"`{words.Text}`: {(left.Length > 0 ? left : $"none of these hangs on {off}")}");
+            if (changed.Count == 0) throw left.Length > 0 ? new ArtException($"`{words.Text}`: {left}") : Idle(words, $"none of these hangs on {off}", Numbers(faces));
             if (left.Length > 0) Doubts.Add(left);
             said = $"taken off {string.Join(", ", gone.Select(MeshWhole.LastOf))}, the rest made whole{(none > 0 ? $"; {none} did not hang on it" : "")}";
         }
@@ -1522,6 +1536,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             left.Add(f);
             split++;
         }
+        // Cut there before, or the place is wrong.
+        if (split == 0 && chosen.Any(f => edit.FaceVertices(f) is var v && Enumerable.Range(0, v.Length).Any(i => Side(v[i]) == 0f && Side(v[(i + 1) % v.Length]) == 0f))) throw Idle(words, $"there is an edge along {"xyz"[axis]} = {at} already, and no face of these crosses it", null);
         if (split == 0) throw new ArtException($"`{words.Text}`: no face of these crosses {"xyz"[axis]} = {at}");
         Slivers(edit, left);
         Commit(edit, left, $"{Of(split, "faces")} cut in two");

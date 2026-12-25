@@ -266,7 +266,10 @@ the other side), `inside:<line>@front` what it goes round. Only what faces you i
     edit zebra do="cut bone:Head line=0,1.9,0.1:0.05,1.86,0.12:0.1,1.9,0.08 view=front both=on" do="plane last side:0,1.9,0.1:0.05,1.86,0.12:0.1,1.9,0.08@front to=brow"
     edit zebra do="straight plane:brow corners=0,1.9,0.1:0.1,1.9,0.08 view=front"
 
-**Several meshes by the same steps:** `edit zebra,lion do=...` or `edit zebra_* do=...`, all or none.
+**A step that finds nothing to do** (no row can go, all is welded, the copy is there already) is told as *NOTHING TO DO* and the others are done all the same.
+One that is wrong, a name that names nothing or a place that is off, stops the whole call, and nothing is changed.
+
+**Several meshes by the same steps:** `edit zebra,lion do=...` or `edit zebra_* do=...`, all or none; one of them on which there is nothing to do stops none of the others.
 
 **Many steps, a table of planes:** in a file, a step a line, what follows a `#` is for the reader; one call, all or none, no letter too many for a command line.
 A face named by two lines is the later one's, so the rest of a patch comes first and what is cut out of it after it.

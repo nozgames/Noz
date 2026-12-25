@@ -206,6 +206,7 @@ public sealed partial class Steps
         }
         var where = left == 0 ? "" : $"{Of(left, "holes")} left open: nobody sees {(left == 1 ? "it" : "them")}, and an edge lies in the plane of faces:{string.Join(',', on.Order().Take(8))}, where it would show as a line (buried=on closes {(left == 1 ? "it" : "them")} all the same)";
         var weld = loose.Count == 0 ? "" : $"no hole {Where.Of(Mesh, loose)}: {Of(loose.Count, "vertices")} at its edge lie on others and are not welded. First `weld points {Near(loose)}`, then `fill` what is still open";
+        if (made.Count == 0 && !rims.Exists(r => r.Faces.Any(f => faces[f]))) throw Idle(words, "these faces border no hole", Numbers(faces));
         if (made.Count == 0) throw new ArtException($"`{words.Text}`: {(loose.Count > 0 ? weld : left > 0 ? where : outline ? "that is the outline of a sheet, no hole; `thicken` gives it a back and walls" : "these faces border no hole that has a closed rim")}");
         if (loose.Count > 0) Doubts.Add(weld);
         if (words["to"] is { Length: > 0 } to) MeshPlanes.Assign(edit, made, to);

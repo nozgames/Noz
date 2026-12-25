@@ -14,7 +14,10 @@ using NoZ.Editor.Graphics3D;
 namespace NoZ.Art;
 
 // What an agent did wrong or what isn't there: its message is the call's answer.
-public sealed class ArtException(string message) : Exception(message);
+public class ArtException(string message) : Exception(message);
+
+// A step that is right and finds nothing to do: `edit` says so and goes on with the others.
+public sealed class IdleException(string message) : ArtException(message);
 
 public sealed class Game
 {

@@ -518,7 +518,7 @@ public sealed partial class Steps
         {
             var its = along.SelectMany(p => Along(p.A, p.B, within)).ToHashSet();
             vertices = [.. vertices.Where(its.Contains)];
-            if (vertices.Length == 0) throw new ArtException(FormattableString.Invariant($"`{words.Text}`: no two points of that border lie within {within * 1000f:0.##} mm of one another: joined already, or farther (within=)"));
+            if (vertices.Length == 0) throw Idle(words, FormattableString.Invariant($"no two points of that border lie within {within * 1000f:0.##} mm of one another: joined already, or farther (within=)"), null);
             // What lies there, not all that was looked through.
             _took = [.. Numbers([.. Mesh.Faces.Select(f => f.Vertices.Any(vertices.Contains) && along.Any(p => f.Plane == p.A || f.Plane == p.B))])];
             _points = vertices;
@@ -539,7 +539,7 @@ public sealed partial class Steps
         // Those left apart are the very ones that tear in motion: said first, with the step.
         var apart = blend == null ? System.Text.RegularExpressions.Regex.Match(result.Message, $@"(\d+) {System.Text.RegularExpressions.Regex.Escape(MeshWeld.Describe(MeshWeldReason.Weights))}") : null;
         var differ = apart is { Success: true } ? $"{Of(int.Parse(apart.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), "places")} not welded, their weights differ, and there it tears in motion: `{words.Text} weights=mean` joins them (weights=first: the lower number's; weights=<a part or gradient>: that one's); " : "";
-        if (!result.Changed) throw new ArtException($"`{words.Text}`: {differ}{result.Message}");
+        if (!result.Changed) throw Idle(words, $"{differ}{result.Message}", null);
         Mesh = result.Mesh!;
         _renumbered = _moved = true;
         _last = [];

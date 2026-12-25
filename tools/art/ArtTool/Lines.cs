@@ -286,7 +286,7 @@ public sealed partial class Steps
         const float Off = 0.02f;
         Lay(line);
         if (words.On("both")) Lay(line.Mirrored(MeshMiddle.Of(Mesh.Vertices)));
-        if (moved.Count == 0) throw new ArtException($"`{words.Text}`: between these places the border has no point of its own: it is straight, or a `cut` with line= gives it points");
+        if (moved.Count == 0) throw Idle(words, "between these places the border has no point of its own: it is straight, or a `cut` with line= gives it points", Numbers(faces));
 
         var own = alone == null ? null : Used([.. all.Select(f => f.Plane == alone)]);
         var edit = Begin();

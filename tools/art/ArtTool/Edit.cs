@@ -15,7 +15,7 @@ namespace NoZ.Art;
 public static class Edit
 {
     public static readonly Call Call = new("edit",
-        "Changes a mesh by steps, all or none, and answers with what changed, what that broke and a picture before and after. It is a draft until `save` (or save=true): look, check and compare show the draft, the file and the game don't have it. "
+        "Changes a mesh by steps, all or none (one that finds nothing to do is told and passed over), and answers with what changed, what that broke and a picture before and after. It is a draft until `save` (or save=true): look, check and compare show the draft, the file and the game don't have it. "
         + "The steps, a line each; what else one takes: `guide <step>`, of all `guide steps`:\n" + Steps.InLines + "\n"
         + "<what> is as in look's `close`, bone:Spine not:bone:LeftArm,Neck too; `points` before places picks vertices, corner:brow_in a named one, ring:LeftUpLeg@0.3 the row of edges round a limb there; `last` is what the step before left. "
         + "look numbers=true shows the numbers for v12, faces:12 and vertices:3,7. both=on, on most steps, also does the other side of the middle.",
@@ -79,7 +79,11 @@ public static class Edit
         var (text, shown, at) = (new StringBuilder(), new List<(Model, Model, Difference)>(), 0);
         try
         {
-            for (; at < names.Length; at++) text.Append(One(studio, names[at], args.With("save", "false"), shown).Text).Append("\n\n");
+            var idle = 0;
+            for (; at < names.Length; at++)
+                // One where the steps find nothing to do stops none of the others.
+                try { text.Append(One(studio, names[at], args.With("save", "false"), shown).Text).Append("\n\n"); }
+                catch (IdleException e) when (++idle < names.Length) { text.Append($"{Path.GetFileNameWithoutExtension(names[at])}: {e.Message}\n\n"); }
         }
         catch (ArtException e)
         {
@@ -204,19 +208,27 @@ public static class Edit
         work.Painted = (MeshFile mesh, string sheet, bool[] faces, out string said) => SheetTones.Painted(studio, studio.Made(path, mesh.Write()), SheetLook.FileOf(studio, sheet, args.From), faces, out said);
         work.Uses = (bone, going) => BoneUse.Of(studio.Game, path, before.Source, bone, going);
         way?.Add(draft.Now);
+        var idle = 0;
         for (var i = 0; i < steps.Length; i++)
             try
             {
-                work.Do(steps[i]);
+                try { work.Do(steps[i]); }
+                catch (IdleException e)
+                {
+                    // Told, and on with the others; where all found nothing, nothing is done.
+                    work.Pass(e);
+                    if (++idle == steps.Length) throw steps.Length == 1 ? e : new IdleException(string.Join("; ", work.Said));
+                }
                 if (i == steps.Length - 1) work.Finish();
                 way?.Add(work.Mesh.Write());
             }
             catch (Exception e) when (e is ArtException or ArgumentException or InvalidOperationException)
             {
-                // All or none, what was taken back for them too.
+                // A wrong one stops all, what was taken back for them too.
                 keep?.Invoke();
                 draft.Failed(steps);
-                throw new ArtException($"{(work.Told ? "" : $"step {i + 1}{(e is ArtException ? "" : $" `{steps[i]}`")}: ")}{e.Message}{(steps.Length > 1 ? "\nNone of the steps is done." : "")}{(keep != null ? "\nNothing is taken back either." : "")}");
+                var why = $"{(work.Told || e is IdleException && steps.Length > 1 ? "" : $"step {i + 1}{(e is ArtException ? "" : $" `{steps[i]}`")}: ")}{e.Message}{(steps.Length > 1 ? "\nNone of the steps is done." : "")}{(keep != null ? "\nNothing is taken back either." : "")}";
+                throw e is IdleException ? new IdleException(why) : new ArtException(why);
             }
         var after = work.Mesh.Write();
         var made = studio.Made(path, after);
