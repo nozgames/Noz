@@ -1,0 +1,130 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  `ready zebra mend=light`: the steps the open rows of a kind name, all done as one draft with one `undo`. Whether a step helped is
+//  asked of the part it came from: one that didn't is taken back and its row named. Nothing is accepted by it.
+//
+
+using System.Numerics;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace NoZ.Art;
+
+public static partial class Ready
+{
+    private const int Rounds = 8;                       // a part is asked again after each, for a step can change the numbers the next is told by
+    private const float Helped = 0.9f, Worse = 1.05f;   // of its size: so much smaller is mended in part, so much larger is worse
+
+    private static Answer Mend(Studio studio, ReadySubject subject, Args args)
+    {
+        var (path, asked) = (subject.Model.File, args.Only("mesh"));
+        var before = Of(studio, subject, asked);
+        string[] kinds = [.. args.List("mend").Select(k => int.TryParse(k, out var n) ? before.Numbered.ElementAtOrDefault(n - 1).Row?.Id ?? throw new ArtException($"there is no row {n}") : k)];
+        bool Is(string part, ReadyRow row, string kind) => part == kind || row.Id == kind || BaseOf(row.Id) == kind;
+        // What is only to be looked at is mended where it is named itself.
+        List<(string Part, ReadyRow Row)> Meant(Report report) => [.. report.Open.Where(r => kinds.Any(k => Is(r.Part, r.Row, k))), .. report.Look.Where(r => kinds.Any(k => k == r.Row.Id || k == BaseOf(r.Row.Id)))];
+        var first = Meant(before);
+        if (first.Count == 0)
+        {
+            var there = before.Numbered.Where(r => Step(r.Row, out _, out _)).Select(r => r.Part).Distinct().ToArray();
+            throw new ArtException($"{subject.Name}: no open row is of {string.Join(", ", kinds)}{(there.Length > 0 ? $"; steps are named by {string.Join(", ", there)}" : ", and no other names a step")}");
+        }
+
+        var draft = studio.Drafts.Of(path);
+        var back = draft.Keep();
+        draft.Follow();
+        var was = draft.Now;
+        var parts = PartsOf(studio.Game, subject.Kind, subject.Name, subject.Owner).Where(p => first.Exists(f => f.Part == p.Id)).ToArray();
+        var (done, left, now) = (new List<string>(), new List<(ReadyRow Row, string Why)>(), first);
+        try
+        {
+            for (var round = 0; round < Rounds; round++)
+            {
+                var (tried, start) = (new List<(string Part, ReadyRow Row, string Step)>(), draft.Now);
+                foreach (var (part, row) in now)
+                {
+                    if (left.Exists(l => Alike(l.Row, row))) continue;
+                    if (!Step(row, out var mesh, out var step)) { left.Add((row, "it names no step")); continue; }
+                    if (!mesh.Equals(subject.Name, StringComparison.OrdinalIgnoreCase)) { left.Add((row, $"it is {mesh}'s: ready {mesh} mend={part}")); continue; }
+                    var counted = Counts(draft.Now);
+                    try { Edit.Call.Run(studio, new Args(new System.Text.Json.Nodes.JsonObject { ["mesh"] = path, ["do"] = step, ["picture"] = "false" }, args.From)); }
+                    catch (ArtException e) { left.Add((row, $"its step can't be done: {One(e.Message)}")); continue; }
+                    tried.Add((part, row, step));
+                    if (Counts(draft.Now) != counted) break;        // the numbers the others are told by are gone
+                }
+                if (tried.Count == 0) break;
+                now = Again();
+                var failed = tried.Where(t => now.Exists(n => Alike(n.Row, t.Row) && n.Row.Size >= t.Row.Size * Helped)).ToArray();
+                if (failed.Length > 0)
+                {
+                    left.AddRange(failed.Select(f => (f.Row, $"its step doesn't mend it: {f.Step}")));
+                    draft.Push(start, []);
+                    now = Again();
+                    continue;
+                }
+                done.AddRange(tried.Select(t => t.Step));
+            }
+            var made = draft.Now;
+            back();
+            if (done.Count > 0)
+            {
+                draft.Follow();
+                draft.Push(made, done);
+            }
+        }
+        catch { back(); throw; }
+
+        var text = new StringBuilder();
+        if (done.Count == 0) text.Append($"{subject.Name}: nothing is mended\n");
+        else
+        {
+            var after = Of(studio, Fresh(), asked);
+            string Said(Report report) => report.Counts() is { Length: > 0 } counts ? counts : "nothing open";
+            text.Append($"{subject.Name}: {done.Count} step{(done.Count > 1 ? "s" : "")} done as one draft (edit {subject.Name} undo=1 takes them back, save {subject.Name} keeps them)\n");
+            foreach (var step in done) text.Append($"- {step}\n");
+            text.Append($"before: {Said(before)}\nafter: {Said(after)}\n");
+            foreach (var line in new Difference(studio.Made(path, was), studio.Model(path, args.From)).Lines) text.Append($"- {line}\n");
+            var (old, its) = (before.Numbered.ToArray(), after.Numbered.Where(r => !r.Row.Id.StartsWith("look.", StringComparison.Ordinal)).ToArray());
+            var worse = its.Select(r => (r.Row, Was: old.Where(o => Alike(o.Row, r.Row)).Select(o => o.Row).FirstOrDefault())).Where(r => r.Was == null || r.Row.Size > r.Was.Size * Worse).ToArray();
+            text.Append(worse.Length == 0 ? "nothing is worse\n" : "WORSE than before:\n");
+            foreach (var (row, then) in worse) text.Append($"! {row.Id}{(then == null ? " is new" : FormattableString.Invariant($", {then.Size:0.##}{then.Unit} before, {row.Size:0.##}{row.Unit} now"))}: {row.Says}\n");
+            text.Append($"Look at it: compare {subject.Name}\n");
+            now = Meant(after);
+        }
+        // Whatever of these is open yet, with why.
+        foreach (var (_, row) in now) text.Append($"left: {row.Id}: {left.Where(l => Alike(l.Row, row)).Select(l => l.Why).FirstOrDefault() ?? "not reached: the same call again"}\n");
+        return new Answer { Text = text.ToString().TrimEnd(), Code = now.Count > 0 ? 1 : 0 };
+
+        ReadySubject Fresh() => Subjects(studio, path, asked).Single();
+        List<(string, ReadyRow)> Again()
+        {
+            var (record, work) = (new ReadyRecord { Subject = subject.Name }, new ReadyWork(studio, Fresh(), asked));
+            foreach (var part in parts)
+            {
+                List<ReadyRow> rows = [.. part.Rows(work)];
+                Number(rows, before.Record);
+                foreach (var row in rows) record.Rows.Add((part.Id, row));
+                record.Parts[part.Id] = before.Record.Parts.GetValueOrDefault(part.Id) ?? "";
+            }
+            // What is accepted stays so while it holds.
+            record.Said.AddRange(before.Record.Said);
+            var report = new Report(subject.Name, record);
+            report.Take(record);
+            return Meant(report);
+        }
+    }
+
+    // The step of a row that is an edit and complete: one to fill in, `<file>`, is nobody's to guess.
+    private static bool Step(ReadyRow row, out string mesh, out string step)
+    {
+        var its = Regex.Match(row.Try, "^edit (\\S+) do=\"([^\"<]+)\"$");
+        (mesh, step) = (its.Groups[1].Value, its.Groups[2].Value);
+        return its.Success;
+    }
+
+    // The same fault, before and after: by its name and place, for the numbers behind the names follow the order.
+    private static bool Alike(ReadyRow a, ReadyRow b) => BaseOf(a.Id) == BaseOf(b.Id) && (a.At is { } p && b.At is { } q ? Vector3.Distance(p, q) < Near : a.Id == b.Id);
+
+    private static (int, int) Counts(string mesh) => NoZ.Editor.Graphics3D.MeshFile.Parse(mesh, "") is var its ? (its.Vertices.Count, its.FaceCount) : default;
+}

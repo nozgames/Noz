@@ -30,6 +30,7 @@ public sealed class Leak
     public float Frame;
     public string Step = "";                            // what mends it, "" where none was found
     public string Mesh = "";                            // the file to do it on
+    public bool Seam;                                   // none was found but a border down the middle of the body
 }
 
 public sealed class LeakRows
@@ -286,6 +287,8 @@ public sealed class LeakRows
         if (leak.Kind == LeakKind.Runs) return text.Append($"\n   by its weights, no edge helps: {Pulled(leak.Island)}").ToString();
         var name = Path.GetFileNameWithoutExtension(mend.File);
         (leak.Step, leak.Mesh) = (mend.Step(leak.Kind, island), name);
+        leak.Seam = mend.Seam;
+        if (mend.Seam) return text.Append("\n   it would need a border down the middle, where both sides are alike: is it wanted there? Else a `cut` beside it, or it stays").ToString();
         text.Append(leak.Step.Length > 0 ? $"\n   to part it: edit {name} do=\"{leak.Step}\"" : mend.Ours ? "\n   no line along its edges parts it into even planes: it wants a `cut`" : $"\n   its faces are {name}'s: check {name} says the step");
         return text.ToString();
     }

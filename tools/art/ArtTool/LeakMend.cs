@@ -24,6 +24,9 @@ public sealed class LeakMend
     private readonly MeshFace[] _faces;
     private readonly Vector3[] _areas;                  // each face's normal, its area long
     private readonly float _middle;
+    private readonly Dictionary<int, int[]> _parts = [];
+
+    public bool Seam { get; private set; }              // of the last step sought: only a border down the middle of the body would part it
 
     public LeakMend(Model model, int face)
     {
@@ -64,7 +67,9 @@ public sealed class LeakMend
     private float Off(Leaks leaks, int[] its) => its.GroupBy(f => leaks.Of[f]).Where(g => g.Key >= 0).Sum(g => Off(leaks, _areas, leaks.Islands[g.Key], out _));
 
     // The parts an island falls in: by plane where it has several, else by the way its faces look. Each face's of `its`, 0 the largest.
-    public int[] Parts(int island)
+    public int[] Parts(int island) => _parts.TryGetValue(island, out var known) ? known : _parts[island] = Parted(island);
+
+    private int[] Parted(int island)
     {
         var its = _leaks.Islands[island];
         var planes = its.Select(f => _faces[f].Plane).ToArray();
@@ -74,15 +79,27 @@ public sealed class LeakMend
             var names = planes.Distinct().ToList();
             part = [.. planes.Select(p => names.IndexOf(p))];
         }
-        else part = Halves(its) ?? Split(its);
+        else part = Halves(its) ?? Rows(its) ?? Split(its);
         var size = part.Zip(its, (p, f) => (p, Area: _areas[f].Length())).GroupBy(p => p.p).OrderByDescending(g => g.Sum(x => x.Area)).Select(g => g.Key).ToList();
         return [.. part.Select(p => size.IndexOf(p))];
+    }
+
+    private const float Near = 1e-3f;                   // m
+
+    // An edge on the body's middle plane whose two sides are alike, the bridge of a nose: a border along it draws a seam down a face.
+    // Two planes that have names of their own are two on purpose.
+    private bool OnMiddle((int A, int B) edge, List<int> sides)
+    {
+        if (sides.Count != 2 || MathF.Abs(_mesh.Vertices[edge.A].X - _middle) > Near || MathF.Abs(_mesh.Vertices[edge.B].X - _middle) > Near) return false;
+        var (f, g) = (_faces[sides[0]], _faces[sides[1]]);
+        var (a, b) = (_areas[sides[0]], _areas[sides[1]]);
+        return f.Plane == g.Plane && f.Gradient == g.Gradient && IslandMap.Angle(a, new Vector3(-b.X, b.Y, b.Z)) < 10f;
     }
 
     // The two sides of the middle, where an island goes over it by edges alone and each side is even by itself.
     private int[]? Halves(int[] its)
     {
-        const float Near = 1e-3f;
+        if (_leaks.Edges.Any(e => _leaks.Of[e.Value[0]] == _leaks.Of[its[0]] && OnMiddle(e.Key, e.Value))) return null;
         var part = new int[its.Length];
         for (var i = 0; i < its.Length; i++)
         {
@@ -96,7 +113,153 @@ public sealed class LeakMend
         return Enumerable.Range(0, 2).Sum(p => Off(_leaks, _areas, its.Where((_, i) => part[i] == p), out _)) < whole * 0.1f ? part : null;
     }
 
+    // How much of a set of faces is off its own light, of 100; 180: it faces no way.
+    private float Bad(IEnumerable<int[]> parts) => parts.Max(mine =>
+    {
+        var off = Off(_leaks, _areas, mine, out var noWay);
+        return noWay ? 180f : off / MathF.Max(mine.Sum(f => _areas[f].Length()), 1e-12f) * 100f;
+    });
+
+    private const float BadMost = 5f;
+
+    // ---- along the rows of quads ----
+
+    // Where the faces are a grid, along its rows from border to border: one long line after the other, each the one that leaves the planes
+    // truest, and what is done on one side of the body done on the other. null: there is no grid, or its rows don't do it.
+    private int[]? Rows(int[] its)
+    {
+        var inside = its.ToHashSet();
+        var edges = _leaks.Edges.Where(e => e.Value.Count == 2 && inside.Contains(e.Value[0]) && inside.Contains(e.Value[1])).ToDictionary(e => e.Key, e => e.Value);
+        var middle = edges.Where(e => OnMiddle(e.Key, e.Value)).Select(e => e.Key).ToHashSet();
+        var around = new Dictionary<int, List<int>>();
+        foreach (var f in its) foreach (var v in _faces[f].Vertices) if (around.TryGetValue(v, out var there)) there.Add(f); else around[v] = [f];
+        var at = new Dictionary<int, List<(int A, int B)>>();
+        foreach (var e in edges.Keys) foreach (var v in new[] { e.A, e.B }) if (at.TryGetValue(v, out var there)) there.Add(e); else at[v] = [e];
+        // Inside the grid: four quads round it, and nothing else.
+        bool Grid(int v) => at.TryGetValue(v, out var there) && there.Count == 4 && around[v].Count == 4 && around[v].All(f => _faces[f].Vertices.Length == 4);
+        bool Open(int v) => !at.TryGetValue(v, out var there) || there.Count < around[v].Count;     // on the island's border
+
+        var lines = new List<HashSet<(int A, int B)>>();
+        var done = new HashSet<(int, int)>();
+        foreach (var first in edges.Keys)
+        {
+            if (!done.Add(first) || middle.Contains(first)) continue;
+            var (line, sound) = (new HashSet<(int, int)> { first }, true);
+            foreach (var start in new[] { first.A, first.B })
+                for (var (v, e) = (start, first); sound; )
+                {
+                    if (Open(v)) break;
+                    if (!Grid(v)) { sound = false; break; }
+                    var next = at[v].Find(n => n != e && !edges[n].Intersect(edges[e]).Any());
+                    if (next == default) { sound = false; break; }
+                    if (!line.Add(next)) break;         // round and closed
+                    done.Add(next);
+                    (v, e) = (next.A == v ? next.B : next.A, next);
+                }
+            if (sound && !line.Overlaps(middle)) lines.Add(line);
+        }
+        if (lines.Count == 0) return null;
+
+        // Its like on the other side goes with it.
+        var places = new Dictionary<(int, int, int), int>();
+        static (int, int, int) Cell(Vector3 p) => ((int)MathF.Round(p.X * 500f), (int)MathF.Round(p.Y * 500f), (int)MathF.Round(p.Z * 500f));
+        foreach (var v in around.Keys) places.TryAdd(Cell(_mesh.Vertices[v]), v);
+        int Over(int v) => _mesh.Vertices[v] is var p && places.TryGetValue(Cell(new Vector3(2f * _middle - p.X, p.Y, p.Z)), out var there) ? there : -1;
+        var cuts = new List<HashSet<(int A, int B)>>();
+        foreach (var line in lines)
+        {
+            var both = line.Select(e => MeshIslands.Key(Over(e.A), Over(e.B))).ToArray();
+            var cut = lines.Find(l => l.SetEquals(both)) is { } twin ? line.Union(twin).ToHashSet() : line;
+            if (!cuts.Exists(c => c.SetEquals(cut))) cuts.Add(cut);
+        }
+
+        var beside = its.ToDictionary(f => f, _ => new List<(int To, (int, int) Edge)>());
+        foreach (var (e, two) in edges) { beside[two[0]].Add((two[1], e)); beside[two[1]].Add((two[0], e)); }
+        List<int[]> Pieces(HashSet<(int A, int B)> apart)
+        {
+            var (pieces, seen) = (new List<int[]>(), new HashSet<int>());
+            foreach (var f in its)
+            {
+                if (!seen.Add(f)) continue;
+                var piece = new List<int> { f };
+                for (var i = 0; i < piece.Count; i++) foreach (var (to, e) in beside[piece[i]]) if (!apart.Contains(e) && seen.Add(to)) piece.Add(to);
+                pieces.Add([.. piece]);
+            }
+            return pieces;
+        }
+        // m2 that look another way than their plane, and what a metre of line costs.
+        float Untrue(List<int[]> pieces) => pieces.Sum(p =>
+        {
+            var sum = p.Aggregate(Vector3.Zero, (s, f) => s + _areas[f]);
+            return p.Sum(f => _areas[f].Length()) - sum.Length();
+        });
+        float Long(IEnumerable<(int A, int B)> line) => line.Sum(e => Vector3.Distance(_mesh.Vertices[e.A], _mesh.Vertices[e.B]) * (1f - TurnSaves * MathF.Min(1f, IslandMap.Angle(_areas[edges[e][0]], _areas[edges[e][1]]) / 30f)));
+
+        var (made, all) = (new HashSet<(int A, int B)>(), its.Sum(f => _areas[f].Length()));
+        var now = Pieces(made);
+        while (Bad(now) >= BadMost)
+        {
+            var (best, least, its_) = (default(HashSet<(int, int)>), float.MaxValue, now);
+            foreach (var cut in cuts)
+            {
+                if (cut.IsSubsetOf(made)) continue;
+                var pieces = Pieces([.. made, .. cut]);
+                if (pieces.Count <= now.Count || pieces.Count > PlanesMost || pieces.Exists(p => p.Sum(f => _areas[f].Length()) < LeastShare * all)) continue;
+                var cost = Untrue(pieces) + IslandMap.LineCost * Long(cut.Except(made));
+                if (cost < least) (best, least, its_) = (cut, cost, pieces);
+            }
+            if (best == null) return null;
+            made.UnionWith(best);
+            now = its_;
+        }
+        if (now.Count < 2) return null;
+        var part = now.SelectMany((p, i) => p.Select(f => (f, i))).ToDictionary(x => x.f, x => x.i);
+        return [.. its.Select(f => part[f])];
+    }
+
+    // ---- elsewhere ----
+
+    // Where the middle has to stay whole one side is parted, and the other as it; what lies on both sides of the middle is one.
     private int[] Split(int[] its)
+    {
+        var inside = its.ToHashSet();
+        if (!_leaks.Edges.Any(e => inside.Contains(e.Value[0]) && OnMiddle(e.Key, e.Value)) || Twins(its) is not { } twins) return SplitOf(its, p => p, its);
+        int[] half = [.. Enumerable.Range(0, its.Length).Where(i => twins[i] == i || Choice.Middle(_mesh, _faces[its[i]]).X > _middle)];
+        if (half.Length < 2 || half.Count(i => twins[i] != i) * 2 + half.Count(i => twins[i] == i) != its.Length) return SplitOf(its, p => p, its);
+        int[] Whole(int[] part)
+        {
+            var (most, whole) = (part.Max() + 1, new int[its.Length]);
+            for (var h = 0; h < half.Length; h++) (whole[twins[half[h]]], whole[half[h]]) = (part[h] + most, part[h]);
+            var both = new HashSet<int>();
+            for (var h = 0; h < half.Length; h++) if (twins[half[h]] == half[h] || _faces[its[half[h]]].Vertices.Count(v => MathF.Abs(_mesh.Vertices[v].X - _middle) <= Near) > 1) both.Add(part[h]);
+            var names = whole.Select(p => p >= most && both.Contains(p - most) ? p - most : p).ToArray();
+            var order = names.Distinct().ToList();
+            return [.. names.Select(p => order.IndexOf(p))];
+        }
+        return Whole(SplitOf([.. half.Select(i => its[i])], Whole, its));
+    }
+
+    // Each face's like across the middle, itself where it lies over it; null: one has none.
+    private int[]? Twins(int[] its)
+    {
+        static (int, int, int) Cell(Vector3 p, int x, int y, int z) => ((int)MathF.Round(p.X * 200f) + x, (int)MathF.Round(p.Y * 200f) + y, (int)MathF.Round(p.Z * 200f) + z);
+        var middles = its.Select(f => Choice.Middle(_mesh, _faces[f])).ToArray();
+        var at = Enumerable.Range(0, its.Length).ToLookup(i => Cell(middles[i], 0, 0, 0));
+        var twins = new int[its.Length];
+        for (var i = 0; i < its.Length; i++)
+        {
+            var (over, best, far) = (new Vector3(2f * _middle - middles[i].X, middles[i].Y, middles[i].Z), -1, 0.003f);
+            for (var c = 0; c < 27; c++)
+                foreach (var k in at[Cell(over, c % 3 - 1, c / 3 % 3 - 1, c / 9 - 1)])
+                    if (Vector3.Distance(middles[k], over) is var off && off < far && IslandMap.Angle(_areas[its[i]], new Vector3(-_areas[its[k]].X, _areas[its[k]].Y, _areas[its[k]].Z)) < 10f) (best, far) = (k, off);
+            if (best < 0) return null;
+            twins[i] = best;
+        }
+        return Enumerable.Range(0, twins.Length).All(i => twins[twins[i]] == i) ? twins : null;
+    }
+
+    // whole: the parts of all, of those of its.
+    private int[] SplitOf(int[] its, Func<int[], int[]> whole, int[] all)
     {
         var at = its.Select((f, i) => (f, i)).ToDictionary(x => x.f, x => x.i);
         var beside = its.Select(_ => new List<(int To, float Length, float Turn)>()).ToArray();
@@ -104,18 +267,18 @@ public sealed class LeakMend
         {
             if (sides.Count != 2 || !at.TryGetValue(sides[0], out var x) || !at.TryGetValue(sides[1], out var y)) continue;
             var (length, turn) = (Vector3.Distance(_mesh.Vertices[a], _mesh.Vertices[b]), IslandMap.Angle(_areas[sides[0]], _areas[sides[1]]));
+            // Unlike sides, or one of them on its own: dear enough that no line runs there while there is another way.
+            if (OnMiddle((a, b), sides)) (length, turn) = (length * 100f, 0f);
             beside[x].Add((y, length, turn));
             beside[y].Add((x, length, turn));
         }
         var unit = its.Select(f => _areas[f].LengthSquared() > 1e-24f ? Vector3.Normalize(_areas[f]) : Vector3.UnitY).ToArray();
         var area = its.Select(f => _areas[f].Length()).ToArray();
         return IslandMap.Split(unit, area, beside, BentMost, LeastShare * area.Sum(), PlanesMost, IslandMap.LineCost, part =>
-            Enumerable.Range(0, part.Max() + 1).Max(p =>
-            {
-                var mine = its.Where((_, i) => part[i] == p).ToArray();
-                var off = Off(_leaks, _areas, mine, out var noWay);
-                return noWay ? 180f : off / MathF.Max(mine.Sum(f => _areas[f].Length()), 1e-12f) * 100f + BentMost - 5f;      // within the limit while under 5 % of it is off
-            }));
+        {
+            var named = whole(part);
+            return Bad(all.Select((f, i) => (f, Part: named[i])).GroupBy(x => x.Part).Select(g => g.Select(x => x.f).ToArray())) + BentMost - BadMost;    // within the limit while under 5 % of it is off
+        });
     }
 
     // The edges between the parts.
@@ -128,12 +291,15 @@ public sealed class LeakMend
     // "" where none was found that does it.
     public string Step(LeakKind kind, int island)
     {
+        Seam = false;
         if (!Ours) return "";
         var its = _leaks.Islands[island];
         var before = Off(_leaks, _areas, its, out var noWay);
         var planes = its.Select(f => _faces[f].Plane).Distinct().ToArray();
         foreach (var step in Tried())
             if (step.Length > 0 && Mends(step)) return step;
+        // Nothing but the two sides of the middle: that is for a person to say.
+        if (kind != LeakKind.Stops && its.Length > 1 && _leaks.Edges.Any(e => e.Value.Count == 2 && _leaks.Of[e.Value[0]] == island && _leaks.Of[e.Value[1]] == island && OnMiddle(e.Key, e.Value))) Seam = true;
         return "";
 
         IEnumerable<string> Tried()
@@ -170,6 +336,9 @@ public sealed class LeakMend
                 if (made.Of.Length != _leaks.Of.Length) return false;
                 var islands = its.Select(f => made.Of[f]).Distinct().ToArray();
                 if (islands.Length < 2) return false;
+                // One that is on the middle already is taken on; a new one is not begun there.
+                if (!_leaks.Stops.Any(e => _leaks.Of[_leaks.Edges[e][0]] == island && OnMiddle(e, _leaks.Edges[e]))
+                    && _leaks.Edges.Any(e => e.Value.Count == 2 && _leaks.Of[e.Value[0]] == island && _leaks.Of[e.Value[1]] == island && made.Of[e.Value[0]] != made.Of[e.Value[1]] && OnMiddle(e.Key, e.Value))) return false;
                 if (kind == LeakKind.Stops) return true;
                 if (planes.Length > 1) return islands.All(i => made.Islands[i].Select(f => _faces[f].Plane).Distinct().Count() == 1);
                 return Off(made, its) <= before * (noWay ? 0.05f : 0.2f);

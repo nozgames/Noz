@@ -617,6 +617,10 @@ It goes through every clip by itself, where `check zebra` looks at the eight pos
   Points that go together, or part where nobody sees in, are not told
 - `creases`: an elbow or a knee drawn into the shade or between two planes, and the skin folds elsewhere: how far off, and the `move` that lays it there. A border of two colours
   near the joint, a sleeve's, is only to be looked at with the limb bent
+- many rows of one kind: `ready zebra mend=light` (or `quads`, a row's name, several with commas) does the steps they name as one draft, `edit zebra undo=1` takes all of it
+  back. It says what was open before and after and what got worse; a step that doesn't mend its row is put back and the row named. Look at it: `compare zebra`
+- `light`: its steps part a plane along whole rows of quads where there are any, so after `quads all`. None of them begins a border down the middle of the body where both sides
+  are alike, a seam down a face: a place that would need one is `light.middle`, to be looked at
 - `patches`: a few faces of one plane that lie among another of the same colour and face its way, so that the border runs in and out: `plane faces:.. to=` for each. To be looked at: a border may be meant so
 - `quads.rows`, once the triangles are quads: islands that would lose a fifth of their faces and more by `thin`, and which joint bends them. Only advice: rows may be there for what the game does with them
 - `rig` tells more than a row does: `rig zebra all=true`. A place in a test pose the game's clips come near is open like one of theirs; one they never come near is to be looked at

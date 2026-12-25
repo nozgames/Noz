@@ -23,13 +23,17 @@ public sealed class LeakTests : IDisposable
     //   0 1 2      z 1
     //   3 4 5      z 0
     //   6 7 8      z -1
-    internal static string Roof(float fold, string edges = "", string left = "", string right = "", string more = "", bool twice = false, string rig = "", Func<int, string>? weights = null)
+    internal static string Roof(float fold, string edges = "", string left = "", string right = "", string more = "", bool twice = false, string rig = "", bool middle = false, Func<int, string>? weights = null)
     {
         var text = new StringBuilder($"version 1\npalette paint\nsmooth_angle 180\nisland_normals 1\n{rig}vertices {{\n");
         var n = 0;
         foreach (var z in new[] { 1f, 0f, -1f })
             foreach (var x in twice ? new[] { -1f, 0f, 0f, 1f } : [-1f, 0f, 1f])
-                text.Append(FormattableString.Invariant($"    v {x} {(x == 0f ? 1f : 1f - fold)} {z}{weights?.Invoke(n++) ?? ""}\n"));
+            {
+                // Its ridge goes from side to side; middle: along the middle of a body, where nothing begins a border.
+                var (across, along) = middle ? (x, z) : (z, -x);
+                text.Append(FormattableString.Invariant($"    v {across} {(x == 0f ? 1f : 1f - fold)} {along}{weights?.Invoke(n++) ?? ""}\n"));
+            }
         text.Append("}\nfaces part=roof {\n");
         var wide = twice ? 4 : 3;
         for (var row = 0; row < 2; row++)
@@ -65,6 +69,39 @@ public sealed class LeakTests : IDisposable
         Assert.Contains("near:0,0,0,", said);
         Assert.Equal("sharp edges=1-4-7", Mended("roof", said));
         Assert.DoesNotContain("even tone", Check("roof"));
+    }
+
+    // An arch of quads over the middle, eight columns wide and five rows long.
+    internal static string Arch()
+    {
+        var text = new StringBuilder("version 1\npalette paint\nsmooth_angle 180\nisland_normals 1\nvertices {\n");
+        for (var row = 0; row <= 5; row++)
+            for (var column = 0; column <= 8; column++)
+                text.Append(FormattableString.Invariant($"    v {MathF.Sin((column - 4) * 0.35f):0.####} {MathF.Cos((column - 4) * 0.35f):0.####} {1f - row * 0.4f:0.##}\n"));
+        text.Append("}\nfaces part=arch {\n");
+        for (var row = 0; row < 5; row++)
+            for (var column = 0; column < 8; column++)
+                text.Append($"    f {row * 9 + column} {row * 9 + column + 9} {row * 9 + column + 10} {row * 9 + column + 1} gradient=green\n");
+        return text.Append("}\n").ToString();
+    }
+
+    [Fact]
+    public void NoBorderBeginsDownTheMiddleAndEachGoesAlongAWholeRow()
+    {
+        game.Write("assets/nose.mesh", Roof(2f, middle: true));
+        Assert.Contains("a border down the middle", Check("nose"));
+        Assert.DoesNotContain("edit nose do=", Check("nose"));
+        // One that is there and stops is taken on.
+        game.Write("assets/nose.mesh", Roof(0.6f, "    sharp 1 4\n", middle: true));
+        Assert.Equal("sharp edges=4-7", Mended("nose", Check("nose")));
+
+        game.Write("assets/arch.mesh", Arch());
+        var step = Mended("arch", Check("arch"));
+        Assert.DoesNotContain("even tone", Check("arch"));
+        var columns = Regex.Match(step, "^sharp edges=(.+)$").Groups[1].Value.Split(',').Select(l => l.Split('-').Select(int.Parse).ToArray()).ToArray();
+        Assert.All(columns, l => { Assert.Equal(6, l.Length); Assert.Single(l.Select(v => v % 9).Distinct()); Assert.NotEqual(4, l[0] % 9); });
+        // Alike on both sides.
+        Assert.Equal(columns.Select(l => l[0] % 9).Order(), columns.Select(l => 8 - l[0] % 9).Order());
     }
 
     [Fact]

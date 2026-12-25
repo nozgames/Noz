@@ -56,6 +56,7 @@ public static partial class Ready
         "The end of every job on a mesh or a clip: goes through everything there is to ask of it and says what is open, each with the step to try, and what a person has to look at, each with the call for its picture. It is ready when no row is open and none unseen. A row goes by a mend, or by a reason: `ready zebra accept=3 why=\"...\" by=<whose word>`; a look by saying what was seen: `ready zebra seen=4 saw=\"...\" picture=<file> by=<who looked>`. A second run asks only what has changed. Nothing is written into the sources but the file beside the mesh (zebra.ready) that accept=, seen= and keep=on make; a later run brings it up to date when something has changed. `list=true`: as it was at the last run.",
         [
             new("mesh", ParamKind.List, "a mesh by name or file, or clips: `zebra:run`, `zebra:*`, `*:run`", Main: true),
+            new("mend", ParamKind.List, "a kind of open rows (light, quads, rig), or rows by number or name: does the steps they name, as one draft with one undo, says what was open before and after and what got worse. What its step doesn't mend is put back and named; nothing is accepted"),
             new("accept", ParamKind.Text, "one open row, by its number or name, that stays as it is: with why= and by="),
             new("why", ParamKind.Text, "the reason, in a sentence that is true of this place alone: whoever judges it reads it"),
             new("seen", ParamKind.Text, "one row to look at, by its number or name: with saw=, picture= and by="),
@@ -75,6 +76,12 @@ public static partial class Ready
         if (args.List("mesh") is not { Length: > 0 } names) throw new ArtException("ready needs a mesh or a clip: `ready zebra`, `ready zebra:run`");
         var subjects = names.SelectMany(n => Subjects(studio, n, args)).DistinctBy(s => s.Record).ToArray();
         if (args.Flag("keep") && (args.Has("since") || args.Flag("list"))) throw new ArtException("keep=on keeps what a whole run found: without since= and list=");
+        if (args.Has("mend"))
+        {
+            if (subjects.Length != 1 || subjects[0].Kind != Mesh) throw new ArtException("mend= is for one mesh; a clip's rows name their steps, each to be looked at");
+            foreach (var other in new[] { "accept", "seen", "since", "list", "keep" }) if (args.Has(other)) throw new ArtException($"mend= goes without {other}=");
+            return Mend(studio, subjects[0], args);
+        }
         if (args.Has("accept") || args.Has("seen"))
         {
             if (subjects.Length != 1) throw new ArtException("one row of one mesh or clip at a time: each has its own reason");
@@ -299,7 +306,7 @@ public static partial class Ready
         }
 
         // How it stands, in one line.
-        private string Counts()
+        public string Counts()
         {
             var made = Accepted.Concat(Seen).Count(s => s.Said.Maker);
             string[] said = [.. new[] { Open.Count > 0 ? $"{Open.Count} open" : "", Look.Count > 0 ? $"{Look.Count} to look at" : "", Accepted.Count > 0 ? $"{Accepted.Count} accepted" : "", Seen.Count > 0 ? $"{Seen.Count} seen" : "" }.Where(s => s.Length > 0)];

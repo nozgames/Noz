@@ -45,7 +45,7 @@ public static class MeshReady
         new("patches", Ready.Mesh, "faces that lie among another plane than the one whose name they have", w => [w.Subject.Model.File], Patched),
         new("skeleton", Ready.Mesh, "whether its skeleton has test poses, and limits for its joints", w => [.. Body(w), "art.cfg#skeleton"], Known, Rule: 2),
         new("clips", Ready.Mesh, "whether each clip it plays is ready: `ready zebra:*` judges them", ClipRecords, Played, Rule: 2, Anew: true),
-        new("light", Ready.Mesh, "planes that are not one even tone at rest", w => [.. Body(w), "art.cfg#camera"], Uneven, Rule: 2),
+        new("light", Ready.Mesh, "planes that are not one even tone at rest", w => [.. Body(w), "art.cfg#camera"], Uneven, Rule: 3),
         new("smears", Ready.Mesh, "light that runs over a plane in its clips", Moved, Smeared),
         new("unlike", Ready.Mesh, "what is unlike the approved ones of its kind", w => [.. Body(w), "art.cfg#approved", .. Near(w).Select(n => w.Studio.Game.Mesh(n))], Unlike),
         new("look", Ready.Mesh, "what no number tells", w => [.. Body(w), "art.cfg#approved", "art.cfg#dress", "art.cfg#sheet", "art.cfg#moments", "art.cfg#needs", "art.cfg#skeleton"], Looks),
@@ -173,12 +173,16 @@ public static class MeshReady
     {
         var (model, rows) = (work.Subject.Model, LightOf(work));
         // Its step is sought as it is described.
-        var told = Leaks(rows, work, []).Select(l => (Leak: l, Says: rows.Describe(l).Split('\n')[0])).Where(l => l.Leak.Step.Length > 0).ToArray();
+        var told = Leaks(rows, work, []).Select(l => (Leak: l, Says: rows.Describe(l).Split('\n')[0])).ToArray();
+        var seams = told.Where(l => l.Leak.Seam).ToArray();
+        told = [.. told.Where(l => l.Leak.Step.Length > 0)];
         foreach (var (l, says) in told.Take(told.Length > Leading + 1 ? Leading : told.Length))
             yield return new ReadyRow { Id = "light." + l.Kind.ToString().ToLowerInvariant(), Says = says, At = l.At, Past = l.Pixels / Faults.Plainly, Size = l.Pixels, Unit = " px", Try = $"edit {(l.Mesh.Length > 0 ? l.Mesh : model.Name)} do=\"{l.Step}\"", Picture = $"look {model.Name} leaks=true" };
         if (told.Length > Leading + 1)
             yield return new ReadyRow { Id = "light.more", State = ReadyState.Look, Past = 1f, Size = told.Length - Leading, Unit = " planes", Says = $"{told.Length - Leading} more planes not in one tone, less seen: does any of it catch the eye?", Picture = $"look {model.Name} leaks=true" };
-        if (told.Length == 0) yield return new ReadyRow { Id = "light", State = ReadyState.Passed, Says = rows.Any ? "each plane in one tone" : MeshNormals.ForceFlat && !model.Source.OwnShading ? "every face is shaded flat by itself: no light runs over an edge" : "round shading, not lit by its planes" };
+        foreach (var (l, says) in seams.Take(Leading))
+            yield return new ReadyRow { Id = "light.middle", State = ReadyState.Look, Says = says + ". It would need a border down the middle, where both sides are alike: does it look uneven, and may a seam be there?", At = l.At, Past = l.Pixels / Faults.Plainly * 0.5f, Size = l.Pixels, Unit = " px", Picture = $"look {model.Name} leaks=true" };
+        if (told.Length + seams.Length == 0) yield return new ReadyRow { Id = "light", State = ReadyState.Passed, Says = rows.Any ? "each plane in one tone" : MeshNormals.ForceFlat && !model.Source.OwnShading ? "every face is shaded flat by itself: no light runs over an edge" : "round shading, not lit by its planes" };
     }
 
     // What comes from the weights and no step mends: one row, to be looked at. A part of its own, so that it can go.

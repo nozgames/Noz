@@ -358,6 +358,25 @@ public sealed class ReadyTests : IDisposable
     }
 
     [Fact]
+    public void The_steps_of_one_kind_are_done_in_one_call()
+    {
+        _game.Write("assets/arch.mesh", LeakTests.Arch());
+        var said = _game.Call("ready", "arch", "mend=light").Text;
+        Has("1 step done as one draft (edit arch undo=1", said);
+        Assert.True(System.Text.RegularExpressions.Regex.IsMatch(said, "before: 2 open.*\nafter: "), said);
+        Has("light (each plane in one tone)", Ready("arch").Text);
+        _game.Call("edit", "arch", "undo=1", "picture=false");
+        Has("light.bent", Ready("arch").Text);
+
+        // Two rows in a call; what is only to be looked at stays, and is mended by its own name alone.
+        Assert.Contains("no open row is of rig; steps are named by light", _game.Call("ready", "arch", "mend=rig").Text);
+        _game.Write("assets/nose.mesh", LeakTests.Roof(2f, middle: true));
+        Has("light.middle: ", Ready("nose").Text);
+        Assert.True(_game.Call("ready", "nose", "mend=light").Failed);
+        Assert.True(_game.Call("ready", "arch", "mend=light", "keep=on").Failed);
+    }
+
+    [Fact]
     public void An_elbow_drawn_into_the_shade_lies_where_the_skin_folds()
     {
         // The dark inside of an arm, wider from a height on: a step across the limb. The elbows are at 1.2.
