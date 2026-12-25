@@ -58,7 +58,7 @@ editor at any time: nothing of theirs is lost.
   `with=other_mesh`, `with=file` (your draft against what is saved). Made anew by a generator (*made anew*): its faces are paired by
   their corners, a millimetre is the same; what is left over is told with bone, colour, tone and place
 - is anything broken: `check zebra`, with pictures `picture=true`, only your own doing `since=HEAD`, all of a kind `check horse_*`;
-  of its clips it looks at the eight poses that show most, chosen from all of them (`poses=20` for more, `clip=run` for one of them alone).
+  of its clips it looks at the eight poses that show most, chosen from all of them (`poses=20` for more, `clip=run` for one of them alone; every clip by itself is what `ready` does).
   *an inner layer comes through*: a lining or what lies under a cloth stands out in that pose; move it in or give both the same `weights`.
   A joint that folds into itself in its own colour is not told: `rig` judges it;
   as a program it exits with 0 for nothing broken, 1 for something broken, 2 when something could not be looked at;
@@ -564,6 +564,31 @@ and how many more a body would need where there are too few. A clip the game lif
 measure from it too. A big heavy man out of anybody's hop: `do="push by=0.75; weight mass=2.2"`, for `push` below 1 is what makes the arms and the jump smaller, and `weight` leaves that as
 high as `push` made it. It names what it took for a hop: one so low that he might be on his toes needs its own `weight off=7 land=15` first. Arms still over his head, or two
 hops with no time between them: `pose` last, `hands by 0 -0.3 0` in the air, `hips by 0 -0.07 0` between, then `plant`. Then the steps for a dull clip, `pose` after them.
+
+## Ready: when a mesh or a clip is finished, and what the game's tests ask of it
+
+`ready zebra` is the end of every job: it goes through all there is to ask (what is broken, at rest, in its clips and bent into test poses; its faces; its rig;
+planes that are not one even tone; what the game needs of it; its clips; triangles that could be quads; what is unlike the approved ones) and through what no number tells, each a row to look at.
+The first run of a character with ninety clips takes about half a minute; the next asks only what has changed.
+It goes through every clip by itself, where `check zebra` looks at the eight poses that show most, and tells a place once, with the clips it shows in.
+
+- a row is **open**, with the step to try; **to look at**, with the call for its picture; or gone: mended, accepted or seen. There is no score. `list=true` reads it out
+  without a run, `since=HEAD` tells only what your own change brought
+- mend it: that is what a row is for. What is there once and stays has a reason: `ready zebra accept=rig.Hips why="the seat of the trousers is one plane, and creases" by=Ada`.
+  One row at a time, in words that are true of that place; "the others have it too", "small" and the same words twice are refused, or read by the judge, who
+  gets every reason (MeshConvert `judge`). It comes back when the fault has grown by a quarter or its clip has changed
+- a look: make the picture, look at it whole and close, and say what is to be seen: `ready zebra seen=look.far saw="known at 35 m by the two buns" picture=far.png by=Bea`.
+  A look ends with any change of the mesh. Whoever made it is no good witness: it is written down when maker and witness are the same as far as git knows it
+  (the branch the mesh was changed on); two names in one checkout it can't tell apart. Have it looked at by somebody who didn't make it
+- a place that opens in motion alone tells its cause at rest, where there is one: `rig.loose`, points of two edges that lie on each other and part, with the `weld` for them.
+  Points that go together, or part where nobody sees in, are not told
+- `rig` tells more than a row does: `rig zebra all=true`. A place in a test pose the game's clips come near is open like one of theirs; one they never come near is to be looked at
+- it is kept in `zebra.ready` beside the mesh (a clip's in `run.zebra.ready`), a line a thing: commit it with the mesh. Two branches' files merge line by line
+
+**In the game's own tests**: art.cfg `[ready] meshes = zebra, lion*` names what has to be ready, `clips = zebra:*` the clips; begin with one that is, and add the next when it is.
+`art.cmd ready kept=true` then goes by the kept files alone, in a fraction of a second and without a picture: exit code 0 when all are, 1 with a line for each that
+isn't, was never run, or has changed since. What only this game can ask are rows of its own: `[ready mesh zebra*] menu = look: he stands well in the menu | look {mesh} light=menu`,
+`hands = run: tools/hands.cmd {mesh}` (README).
 
 ## Show: before you show it to the user
 

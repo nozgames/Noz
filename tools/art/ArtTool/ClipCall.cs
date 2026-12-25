@@ -308,6 +308,8 @@ public static class ClipCall
             studio.Drafts.Saved(mesh);
             text += $", and listed in {Path.GetFileName(mesh)}";
         }
+        // Whose it is, is known of one that was made here.
+        if (recipe != null && File.Exists((string)recipe["mesh"]!)) text += "\n" + Ready.StandsClip(studio, (string)recipe["mesh"]!, (string)recipe["name"]!, draft.Path);
         return text + "\n";
     }
 

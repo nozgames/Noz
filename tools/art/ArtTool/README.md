@@ -77,6 +77,7 @@ follow = pitch 5..25 distance 7 fov 50      metres, degrees from top to bottom; 
 parts = body                it lacks. Lists, with * in them: parts, bones, sockets, props, clips, gradients (colours the game replaces), planes,
 bones = Swing_*             corners; meshes: files there have to be, {name} is its own
 meshes = {name}_calm, {name}_joy
+mix = LeftArm.. | Spine* within 0.17 of LeftArm      a corner that hangs on bones of both lies so near that joint; `..`: and all under it; several with `;`
 triangles = 4000..24000     and height, in metres. A section without a line counts as none: one that is let off gets a line it fulfils
 
 [sheet]                     where the views of its concept sheets lie, for `look sheet=` and MeshConvert's `concept`; [sheet zebra*] of those
@@ -254,6 +255,7 @@ none of this is named in the answer.
   and against those round it; `LimbRows.cs` the row of edges `ring:` means; `Rings.cs` how thin a limb gets at its joints, for `rig` and `check`; `Breaks.cs` which poses are looked at; `Streaks.cs` whether one sees what is drawn out there; `Blame.cs` why, from the weights;
   `Weights.cs` weights as colours, and an edit of them before and after in a pose.
 - `Skeleton.cs` what is known of a skeleton: feet, hips, head, how far its joints go; `TestPoses.cs` the poses it is bent into besides its clips; `Poses.cs` the call `poses`.
+- `Loose.cs` points of two open edges that lie on each other and part in motion, for `ready`.
 - `Ready.cs` the call `ready`: runs what there is to ask of a mesh (`MeshReady.cs`) or a clip (`ClipReady.cs`), a `ReadyPart` each: a name, the files its answer
   depends on, and its rows. A new check is an entry there. `ReadyRecord.cs` what is kept beside the mesh, the marks of the files, and who made it as git
   knows it; `ReadyGame.cs` the game's own rows, and the check by the kept files alone.

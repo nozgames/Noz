@@ -162,6 +162,8 @@ public static partial class Ready
                     rows = [new ReadyRow { Id = part.Id, Says = $"NOT LOOKED AT: {e.Message}", Past = float.MaxValue }];
                 }
                 Number(rows, record);
+                // By the names the record knows files by.
+                foreach (var row in rows) row.Held = [.. row.Held.Select(marks.Named)];
             }
             now.Parts[part.Id] = mark;
             foreach (var (path, its) in files) now.File(path, its, part.Id);

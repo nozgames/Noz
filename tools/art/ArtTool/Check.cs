@@ -92,7 +92,7 @@ public static class Check
             var shown = found.Where(f => f.Fault || all).ToList();
             var told = all ? shown.Count : several ? ToldOfMany : Told;
             var aside = found.Count - shown.Count;
-            var where = poses.Count > 0 ? $"at rest and in {(over > 0 ? "the worst " : "")}{poses.Count}{(over > 0 ? $" of {over}" : "")} poses of {poses.Select(p => p.Clip).Distinct().Count()} clips" : model.Clips.Any() ? "at rest only" : "";
+            var where = poses.Count > 0 ? $"at rest and in {poses.Count} poses of {poses.Select(p => p.Clip).Distinct().Count()}{(over > 0 ? $" of its {Steps.Of(model.Played.Count(), "clips")}, those that show most (every clip by itself: `ready {model.Name}`)" : " clips")}" : model.Clips.Any() ? "at rest only" : "";
             var idle = several || args.Has("since") ? 0 : Wires.Idle(model.Source);
             var unlike = args.Has("since") ? [] : Approved.Unlike(Measures.Of(model), [.. near.Select(n => Measures.Of(studio.Model(n, args.From)))]);
             if (shown.Count == 0 && unlike.Count == 0 && lacks.Count == 0 && several && uneven.Told.Count == 0 && changed.Length == 0) { good.Add(name); still |= poses.Count == 0 && model.Clips.Any(); continue; }
@@ -115,12 +115,14 @@ public static class Check
         }
         if (good.Count > 0) text.Append($"nothing broken{(still ? " (at rest: poses=8 looks at them in their clips too)" : "")}: {Look.Few([.. good], 60)}\n");
         Plays.Once(text, left);
+        // How the whole of it stands: this is one part of what there is to ask.
+        if (!several && missed == 0 && !names[0].Contains('@') && !args.Has("since") && studio.Game.Source(Path.GetFileNameWithoutExtension(names[0]), MeshFile.Extension) != null) text.Append(Ready.Stands(studio, studio.Model(names[0], args.From))).Append('\n');
         var answer = new Answer { Text = text.ToString().TrimEnd(), Failed = missed == names.Length, Code = missed > 0 ? 2 : broken > 0 ? 1 : 0 };
         if (args.Flag("picture") && pictured.Count > 0) studio.Sheet(answer, Rows(pictured, args), (several ? "several" : pictured[0].Model.Name) + "_check", args);
         return answer;
     }
 
-    private static Model Then(Studio studio, Model model, string since)
+    public static Model Then(Studio studio, Model model, string since)
     {
         try { return studio.At(model.File, since); }
         catch (ArtException e) when (e.Message.StartsWith("git has no ", StringComparison.Ordinal)) { throw new ArtException($"{model.Name} was not there at {since}: since=<the mesh it began as> tells what that one hasn't"); }

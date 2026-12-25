@@ -23,7 +23,7 @@ public sealed class LeakTests : IDisposable
     //   0 1 2      z 1
     //   3 4 5      z 0
     //   6 7 8      z -1
-    private static string Roof(float fold, string edges = "", string left = "", string right = "", string more = "", bool twice = false, string rig = "", Func<int, string>? weights = null)
+    internal static string Roof(float fold, string edges = "", string left = "", string right = "", string more = "", bool twice = false, string rig = "", Func<int, string>? weights = null)
     {
         var text = new StringBuilder($"version 1\npalette paint\nsmooth_angle 180\nisland_normals 1\n{rig}vertices {{\n");
         var n = 0;
@@ -41,7 +41,7 @@ public sealed class LeakTests : IDisposable
         return text.Append("}\n").Append(edges.Length > 0 ? $"edges {{\n{edges}}}\n" : "").Append(more).ToString();
     }
 
-    private const string Ridge = "    sharp 1 4\n    sharp 4 7\n";
+    internal const string Ridge = "    sharp 1 4\n    sharp 4 7\n";
     private string Check(string mesh, params string[] more) => game.Call("check", [mesh, "camera=any", .. more]).Text;
 
     // The step the row tells, done.

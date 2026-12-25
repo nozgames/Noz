@@ -24,6 +24,14 @@ public sealed class ReadyTests : IDisposable
 
     private void Rules(string more = "") => _game.Write("art.cfg", "[ready]\nmeshes = box\n\n[needs box]\nsockets = hinge\n" + more);
 
+    // Whatever there is to look at on it, seen.
+    private void Looked(string mesh)
+    {
+        _game.Write("seen.png", "a picture");
+        foreach (var line in Ready(mesh).Text.Split('\n').Select(l => l.Split(' ')).Where(w => w.Length > 1 && w[1].StartsWith("look.", StringComparison.Ordinal)).ToArray())
+            Assert.False(Ready(mesh, "seen=" + line[1].TrimEnd(':'), "by=Ada", $"saw=It stands there whole, as one looks for {line[1]}", "picture=seen.png").Failed);
+    }
+
     public ReadyTests() => _game.Write("assets/paint_box.mesh", TestGame.Box(3f));
 
     [Fact]
@@ -32,7 +40,7 @@ public sealed class ReadyTests : IDisposable
         Rules();
         var first = Ready("box");
         Assert.Equal(1, first.Code);
-        Has("box: NOT READY: 1 open", first.Text);
+        Has("box: NOT READY: 1 open, 3 to look at", first.Text);
         Has("1. needs.socket: the game needs of it what it has not: socket hinge", first.Text);
         Assert.True(File.Exists(Record));
         Has($"{NoZ.Art.Ready.Parts.Count(p => p.Kind == NoZ.Art.Ready.Mesh)} of them as kept", Ready("box").Text);
@@ -42,14 +50,15 @@ public sealed class ReadyTests : IDisposable
         Has("no reason", Ready("box", "accept=1", "by=Ada", "why=the other approved ones have this fault too").Text);
         Has("one row at a time", Ready("box", "accept=all", "by=Ada", Reason).Text);
         Has("one row of one mesh", Ready("box,paint_box", "accept=1", "by=Ada", Reason).Text);
-        Has("there is no row 4", Ready("box", "accept=4", "by=Ada", Reason).Text);
+        Has("there is no row 40", Ready("box", "accept=40", "by=Ada", Reason).Text);
+        Looked("box");
         Assert.Equal(1, Kept().Code);
 
         var accepted = Ready("box", "accept=1", "by=Ada", Reason);
         Assert.False(accepted.Failed, accepted.Text);
         Assert.Equal(0, accepted.Code);
         var text = Ready("box").Text;
-        Has("box: READY: 1 accepted", text);
+        Has("box: READY: 1 accepted, 3 seen", text);
         Has("nailed shut\", Ada on ", text);
         Assert.Equal(0, Kept().Code);
         Has("1 of 1 ready", Kept().Text);
@@ -64,6 +73,7 @@ public sealed class ReadyTests : IDisposable
         Has("box: never run", Kept().Text);
         Ready("box");
         Ready("box", "accept=needs.socket", "by=Ada", Reason);
+        Looked("box");
         Assert.Equal(0, Kept().Code);
         var file = Path.Combine(_game.Root, "assets/box.mesh");
         var sound = File.ReadAllText(file);
@@ -122,6 +132,120 @@ public sealed class ReadyTests : IDisposable
         _game.Git("checkout", "-q", "-b", "reader", "main");
         Assert.DoesNotContain("maker", Ready("box", "accept=needs.socket", "by=Bea", Reason).Text);
         Assert.DoesNotContain("ITS MAKER", Ready("box").Text);
+    }
+
+    // A call that comes later has to say here where `ready` asks it, or why it doesn't: nobody forgets a check.
+    [Fact]
+    public void Every_call_is_asked_by_a_part_or_says_why_not()
+    {
+        Assert.Equal(Calls.All.Select(c => c.Name).Order(StringComparer.Ordinal), MeshReady.Asks.Keys.Order(StringComparer.Ordinal));
+        var parts = MeshReady.Parts.Select(p => p.Id).ToArray();
+        foreach (var (call, asked) in MeshReady.Asks)
+            if (!asked.StartsWith('-')) Assert.All(asked.Split(", "), p => Assert.True(parts.Contains(p), $"{call}: no part {p}")); else Assert.True(asked.Length > 6, call);
+        Assert.Equal(parts.Length, parts.Distinct().Count());
+        // Each of them is asked by a call, or is ready's own.
+        Assert.All(parts, p => Assert.Contains(MeshReady.Asks.Values, a => a.Split(", ").Contains(p)));
+    }
+
+    [Fact]
+    public void A_rig_that_breaks_is_a_row_with_its_step_and_goes_by_the_mend()
+    {
+        // The elbow's two bones meet in one line.
+        static (string, float)[]? Hard(System.Numerics.Vector3 p, (string, float)[] sound) => p.X > 0.15f && p.Y is > 1.05f and < 1.36f ? [(p.Y > 1.2f ? "LeftArm" : "LeftForeArm", 1f)] : null;
+        _game.Write("assets/bend.anim", MotionTests.Clip("fps=30 end=30", ("LeftForeArm", "r 0 0 0 0; r 15 0 85 0; r 30 0 170 0")));
+        _game.Write("assets/tube.mesh", RigTests.Tubes(Hard, clips: "    clip bend \"bend.anim\"\n"));
+        var text = Ready("tube").Text;
+        Has("rig.Left", text);
+        Has("clip=bend", text);
+        Has("look.bent", text);
+        var row = text.Split('\n').First(l => l.Contains(" rig.Left", StringComparison.Ordinal)).Split(' ')[1].TrimEnd(':');
+        Has("accepted by Ada", Ready("tube", "accept=" + row, "by=Ada", "why=The elbow of this doll is a peg in a hole").Text);
+        Assert.DoesNotContain($" {row}:", Ready("tube").Text.Split("ACCEPTED")[0]);
+        // It bends otherwise now: whatever was said was said of another movement.
+        _game.Write("assets/bend.anim", MotionTests.Clip("fps=30 end=30", ("LeftForeArm", "r 0 0 0 0; r 15 0 84 0; r 30 0 168 0")));
+        Has("(accepted before by Ada", Ready("tube").Text);
+        _game.Write("assets/bend.anim", MotionTests.Clip("fps=30 end=30", ("LeftForeArm", "r 0 0 0 0; r 15 -60 0 0; r 30 0 0 0")));
+        _game.Write("assets/tube.mesh", RigTests.Tubes(clips: "    clip bend \"bend.anim\"\n"));
+        Assert.DoesNotContain($" {row}:", Ready("tube").Text);
+    }
+
+    [Fact]
+    public void What_is_broken_is_open_and_one_without_clips_is_bent_all_the_same()
+    {
+        // A box without its lid.
+        var lines = TestGame.Box().Split('\n');
+        _game.Write("assets/open.mesh", string.Join('\n', lines.Where(l => !l.Contains("f 3 2 6 7", StringComparison.Ordinal))));
+        Has("broken.hole: a hole", Ready("open").Text);
+        _game.Write("assets/still.mesh", RigTests.Tubes(clips: ""));
+        var still = Ready("still").Text;
+        Has("rig (0 clips and the test poses)", still);
+        Assert.DoesNotContain("skeleton.poses", still);
+    }
+
+    // Two halves of a post, one on the hips and one on the head, whose rims lie half a millimetre apart.
+    private static string Post(string upper)
+    {
+        var text = new System.Text.StringBuilder("version 1\npalette paint\nbones {\n    bone Hips { head 0 0 0; length 0.5 }\n    bone Head parent=Hips { head 0 1 0; length 0.5 }\n}\nclips {\n    clip nod \"nod.anim\"\n}\nvertices {\n");
+        foreach (var (y, bone) in new[] { (0f, "Hips"), (1f, "Hips"), (1.0005f, upper), (2f, upper) })
+            foreach (var (x, z) in new[] { (-0.3f, 0.3f), (0.3f, 0.3f), (0.3f, -0.3f), (-0.3f, -0.3f) }) text.Append(FormattableString.Invariant($"    v {x} {y} {z} {{ w {bone} 1 }}\n"));
+        text.Append("}\nfaces part=post {\n");
+        foreach (var half in new[] { 0, 8 })
+            for (var side = 0; side < 4; side++) text.Append($"    f {half + side} {half + (side + 1) % 4} {half + 4 + (side + 1) % 4} {half + 4 + side} gradient=green\n");
+        return text.Append("    f 3 2 1 0 gradient=green\n    f 12 13 14 15 gradient=green\n}\n").ToString();
+    }
+
+    [Fact]
+    public void Points_on_each_other_are_told_when_they_part_and_one_sees_in()
+    {
+        _game.Write("assets/nod.anim", "version 1\nanim fps=30 end=30\nbone Head {\n    r 0 0 0 0; r 30 40 0 0\n}\n");
+        _game.Write("assets/post.mesh", Post("Head"));
+        var said = Ready("post").Text;
+        Has("rig.loose: 8 points lie on others and are not welded: they part by ", said);
+        Has(" in nod frame 30", said);
+        Has("to try: edit post do=\"weld vertices:4,5,6,7,8,9,10,11 within=0.001 weights=mean\"", said);
+        // What one sees of it tells the cause.
+        Assert.Matches("broken\\.[a-z_]+: 8 points lie on others", said);
+        Assert.False(_game.Call("edit", "post", "do=weld vertices:4,5,6,7,8,9,10,11 within=0.001 weights=mean", "picture=false").Failed);
+        Assert.DoesNotContain("points lie on others", Ready("post").Text);
+        // Two that go together are meant to be two.
+        _game.Write("assets/post2.mesh", Post("Hips"));
+        Assert.DoesNotContain("points lie on others", Ready("post2").Text);
+    }
+
+    [Fact]
+    public void A_plane_that_is_not_one_tone_is_a_row_until_its_step()
+    {
+        _game.Write("assets/roof.mesh", LeakTests.Roof(2f));
+        var said = Ready("roof").Text;
+        Has("light.", said);
+        Has("to try: edit roof do=\"sharp edges=1-4-7\"", said);
+        Assert.False(_game.Call("edit", "roof", "do=sharp edges=1-4-7", "picture=false").Failed);
+        Has("light (each plane in one tone)", Ready("roof").Text);
+    }
+
+    [Fact]
+    public void Where_bones_may_share_a_corner_is_the_games_rule()
+    {
+        _game.Write("assets/arm.mesh", RigTests.Tubes(clips: ""));
+        _game.Write("art.cfg", "[needs arm]\nmix = LeftForeArm.. | LeftArm within 0.05 of LeftForeArm\n");
+        var said = _game.Call("check", "arm").Text;
+        Assert.Matches("mix LeftForeArm\\.\\. \\| LeftArm within 0.05 of LeftForeArm: [0-9]+ vertices hang on both and lie up to 0\\.[01][0-9]* from it: vertices:[0-9,]+", said);
+        Has("needs.mix: ", Ready("arm").Text);
+        _game.Write("art.cfg", "[needs arm]\nmix = LeftForeArm.. | LeftArm within 0.2 of LeftForeArm\n");
+        Assert.DoesNotContain("mix ", _game.Call("check", "arm").Text);
+        _game.Write("art.cfg", "[needs arm]\nmix = LeftForeArm near LeftArm\n");
+        Has("is no rule, as ", _game.Call("check", "arm").Text);
+    }
+
+    [Fact]
+    public void Save_and_check_end_with_how_it_stands_and_the_calls_lead_there()
+    {
+        Has("ready: never run: ready box", _game.Call("check", "box").Text);
+        Ready("box");
+        Has("ready: nothing open, 3 to look at: ready box list=true", _game.Call("check", "box").Text.Replace("0 open", "nothing open"));
+        Has("then `ready box`", _game.Call("edit", "box", "do=colour all gradient=red", "picture=false").Text);
+        Has("not run since (changed since: box.mesh): ready box", _game.Call("save", "box").Text);
+        Has("`ready crate`", _game.Call("new", "crate").Text);
     }
 
     [Fact]

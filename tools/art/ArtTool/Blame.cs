@@ -21,7 +21,7 @@ namespace NoZ.Art;
 
 public sealed class Blame
 {
-    private const float Apart = 0.1f, Jump = 0.35f, Border = 0.6f, Twin = 0.2f;       // shares of a vertex's weight that are elsewhere
+    private const float Apart = 0.1f, Jump = 0.35f, Border = 0.6f, Twin = 0.2f, Hair = 0.0025f;       // shares of a vertex's weight that are elsewhere
 
     private readonly MeshFile _mesh;
     private readonly MeshFace[] _faces;
@@ -122,6 +122,18 @@ public sealed class Blame
         {
             var worst = jumps.MaxBy(p => { Jumps(p, out var much); return much; });
             return ($"{Vertices(jumps)} {(Many(jumps) ? "are" : "is")} unlike {(Many(jumps) ? "their" : "its")} neighbours: {Words(_weights[worst])}, they {Words(Mean(worst))}", Repair(jumps));
+        }
+
+        // An edge as long as nothing beside its neighbours, its ends hung otherwise: what is a hair at rest is drawn out many times over.
+        var hairs = places.SelectMany(p => _near[p].Where(n => n > p || !places.Contains(n)).Select(n => (A: p, B: n, Long: Vector3.Distance(Rest(p), Rest(n)))))
+            .Where(e => e.Long < Hair * _height && Unlike(_weights[e.A], _weights[e.B]) > 0.02f && _near[e.A].Average(n => Vector3.Distance(Rest(e.A), Rest(n))) > e.Long * 4f).ToArray();
+        if (hairs.Length > 0)
+        {
+            int[] ends = [.. hairs.SelectMany(e => new[] { e.A, e.B }).Distinct()];
+            var most = hairs.Max(e => e.Long);
+            var (from, to) = (FormattableString.Invariant($"{hairs.Min(e => e.Long) * 1000f:0.#}"), FormattableString.Invariant($"{most * 1000f:0.#}"));
+            return ($"{Steps.Of(hairs.Length, "edges")} only {(from == to ? to : $"{from} to {to}")} mm long, as two cuts that crossed leave them, at {Vertices(ends)}: any bend draws them out many times over",
+                Edit(FormattableString.Invariant($"weld {Named(ends)} within={MathF.Ceiling(most * 1200f) / 1000f:0.###} weights=mean")));
         }
 
         var borders = places.Where(p => _near[p].Any(n => Unlike(_weights[p], _weights[n]) >= Border)).ToArray();
@@ -235,13 +247,18 @@ public sealed class Blame
     private string Repair(int[] places) =>
         Step(places, places.All(p => _twins[p] >= 0 && _twins[p] != p && Far(_twins[p]) == null && !Jumps(_twins[p], out _)) ? "mirror=on" : "smooth=3");
 
+    private string Step(int[] places, string how) => Edit($"weights {(places.Sum(p => _at[p].Count) <= Few ? "" : "points ")}{Named(places)} {how}");
+    private string Edit(string step) => $"edit {_name} do=\"{step}\"";
+
+    private const int Few = 16;
+
     // The vertices by number where they are few, else the place.
-    private string Step(int[] places, string how)
+    private string Named(int[] places)
     {
         int[] its = [.. places.SelectMany(p => _at[p]).Order()];
-        if (its.Length <= 16) return $"edit {_name} do=\"weights vertices:{string.Join(",", its)} {how}\"";
+        if (its.Length <= Few) return $"vertices:{string.Join(",", its)}";
         var middle = places.Aggregate(Vector3.Zero, (sum, p) => sum + Rest(p)) / places.Length;
         var reach = places.Max(p => Vector3.Distance(Rest(p), middle)) + 0.001f;
-        return FormattableString.Invariant($"edit {_name} do=\"weights points near:{middle.X:0.###},{middle.Y:0.###},{middle.Z:0.###},{reach:0.###} {how}\"");
+        return FormattableString.Invariant($"near:{middle.X:0.###},{middle.Y:0.###},{middle.Z:0.###},{reach:0.###}");
     }
 }

@@ -76,10 +76,13 @@ public sealed class LeakRows
         if (rows.Told.Count > 0)
         {
             var old = Of(older, sights, args, several).Told;
-            rows.Told = [.. rows.Told.Where(l => !old.Exists(o => o.Kind == l.Kind && (o.Key == l.Key || Vector3.Distance(o.At, l.At) < MathF.Sqrt(l.Area) * 0.5f) && l.Area < o.Area * 1.5f && l.Degrees < o.Degrees + 10f))];
+            rows.Told = New(rows.Told, old);
         }
         return (rows, state ? "" : new IslandChange(older.Whole.Mesh, model.Whole.Mesh).Describe(model.Name, model.Source.Vertices.Count, args.Flag("all") ? int.MaxValue : 6));
     }
+
+    public static List<Leak> New(List<Leak> now, List<Leak> old) =>
+        [.. now.Where(l => !old.Exists(o => o.Kind == l.Kind && (o.Key == l.Key || Vector3.Distance(o.At, l.At) < MathF.Sqrt(l.Area) * 0.5f) && l.Area < o.Area * 1.5f && l.Degrees < o.Degrees + 10f))];
 
     public string Describe(int most, bool all)
     {
@@ -269,7 +272,7 @@ public sealed class LeakRows
         text.Append(FormattableString.Invariant($", {leak.Area * 1e4f:0} cm2, {leak.Pixels:0} px{(leak.Clip.Length > 0 ? $", in {leak.Clip} frame {leak.Frame:0}" : "")}; near:{leak.At.X:0.###},{leak.At.Y:0.###},{leak.At.Z:0.###},{MathF.Max(MathF.Sqrt(leak.Area) * 1.2f, 0.05f):0.##}; {Check.Listed(leak.Faces)}"));
         if (leak.Kind == LeakKind.Runs) return text.Append($"\n   by its weights, no edge helps: {Pulled(leak.Island)}").ToString();
         var name = Path.GetFileNameWithoutExtension(mend.File);
-        leak.Step = mend.Step(leak.Kind, island);
+        (leak.Step, leak.Mesh) = (mend.Step(leak.Kind, island), name);
         text.Append(leak.Step.Length > 0 ? $"\n   to part it: edit {name} do=\"{leak.Step}\"" : mend.Ours ? "\n   no line along its edges parts it into even planes: it wants a `cut`" : $"\n   its faces are {name}'s: check {name} says the step");
         return text.ToString();
     }

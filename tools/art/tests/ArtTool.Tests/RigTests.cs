@@ -271,6 +271,24 @@ public sealed class RigTests : IClassFixture<TestGame>
     }
 
     [Fact]
+    public void Edges_a_hair_long_are_the_cause_of_what_is_drawn_out()
+    {
+        static MeshFile Strip(float hair)
+        {
+            var text = new StringBuilder("version 1\npalette paint\nbones {\n    bone Hips { head 0 0 0; length 0.9 }\n    bone Head parent=Hips { head 0 1 0; length 0.9 }\n}\nvertices {\n");
+            foreach (var (y, w) in new[] { (0f, 0f), (0.5f, 0.2f), (1f, 0.4f), (1f + hair, 0.6f), (1.5f, 0.8f), (2f, 1f) })
+                foreach (var x in new[] { -0.2f, 0.2f }) text.Append(FormattableString.Invariant($"    v {x} {y} 0 {{ w Hips {1f - w}; w Head {w} }}\n"));
+            text.Append("}\nfaces part=strip {\n");
+            for (var a = 0; a < 10; a += 2) text.Append($"    f {a} {a + 1} {a + 3} {a + 2} gradient=green\n");
+            return MeshFile.Parse(text.Append("}\n").ToString(), "strip.mesh");
+        }
+        var (why, step) = new Blame("strip", Strip(0.003f)).Of([2]);
+        Has("2 edges only 3 mm long, as two cuts that crossed leave them", why);
+        Assert.Equal("edit strip do=\"weld vertices:4,5,6,7 within=0.004 weights=mean\"", step);
+        Assert.DoesNotContain("mm long", new Blame("strip", Strip(0.2f)).Of([2]).Why);
+    }
+
+    [Fact]
     public void A_seam_with_two_weightings_tears_and_weights_not_one_in_sum_are_told()
     {
         _game.Write("assets/torn.mesh", Tubes(own: Forearm));

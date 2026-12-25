@@ -147,6 +147,17 @@ public static partial class Ready
         }
     }
 
+    // The records of the clips a mesh plays, and whether one is ready by its record alone.
+    public static IEnumerable<(string Clip, string Subject, string Record)> RecordsOf(Studio studio, Model model) =>
+        model.Played.Select(c => (c, $"{model.Name}:{c}", RecordOf(model.File, Path.GetFullPath(model.Source.ClipPath(model.Listed(c)!)))));
+
+    public static bool IsReady(Studio studio, string subject, string path)
+    {
+        var report = new Report(subject, ReadyRecord.Load(path));
+        report.Take(report.Record);
+        return report.IsReady && Behind(report.Record, new ReadyMarks(studio.Game, studio.Drafts), [.. Parts.Where(p => p.Kind == Clip), .. Game(studio.Game, Clip, subject)]).Length == 0;
+    }
+
     private static IEnumerable<(string Clip, string Anim)> Anims(Game game, string name, string file, string pattern)
     {
         var mesh = MeshFile.Resolve(MeshFile.Load(file));
@@ -155,7 +166,7 @@ public static partial class Ready
     }
 
     // How it stands, for the last line of `save` and `check`: files alone, no run.
-    public static string Stands(Studio studio, string name, string path, bool clip = false)
+    private static string Stands(Studio studio, string name, string path, bool clip)
     {
         var record = ReadyRecord.Load(path);
         if (record.Parts.Count == 0) return $"ready: never run: ready {name}";
@@ -166,5 +177,7 @@ public static partial class Ready
         return behind.Length > 0 ? $"ready: {counts} at its last run, not run since ({behind}): ready {name}" : $"ready: {counts}{(report.IsReady ? "" : $": ready {name} list=true")}";
     }
 
-    public static string Stands(Studio studio, Model model) => Stands(studio, model.Name, RecordOf(model.File));
+    public static string StandsClip(Studio studio, string mesh, string clip, string path) => Stands(studio, $"{Path.GetFileNameWithoutExtension(mesh)}:{clip}", RecordOf(mesh, path), clip: true);
+    public static string Stands(Studio studio, string name, string mesh) => Stands(studio, name, RecordOf(mesh), clip: false);
+    public static string Stands(Studio studio, Model model) => Stands(studio, model.Name, RecordOf(model.File), clip: false);
 }

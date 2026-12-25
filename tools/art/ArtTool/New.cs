@@ -125,9 +125,11 @@ public static class New
             studio.Drafts.Saved(path);
         }
         text.Insert(0, $"{string.Join(", ", paths.Select(game.Short))}: new\n");
-        if (mesh is null or { FaceCount: 0 }) return new Answer { Text = text.Append("`edit` makes its form: tube, corners and planes").ToString() };
+        var ready = $"ready {game.Again(paths[0], Path.GetFileNameWithoutExtension(paths[0]))}";
+        if (mesh is null or { FaceCount: 0 }) return new Answer { Text = text.Append($"`edit` makes its form: tube, corners and planes; at the end `{ready}`").ToString() };
 
         var rims = Rim.Of(mesh).Where(r => r.Closed && r.Vertices.Length > 2 && !(r.Vertices.Select(v => mesh.Vertices[v]).ToArray() is var its && before.Exists(b => b.IsSupersetOf(its)))).OrderByDescending(r => r.Vertices.Length).ToArray();
+        text.Append($"it is finished when `{ready}` says so: what is still open, each with its step\n");
         if (rims.Length > 0)
         {
             text.Append("open edges now, each with the words that name the faces at it:\n");

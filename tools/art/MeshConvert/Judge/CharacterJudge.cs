@@ -6,6 +6,7 @@
 //  folder; the judge itself is started by the agent that ran this.
 //
 
+using System.Text.RegularExpressions;
 using MeshConvert.AutoRig;
 using MeshConvert.Concept;
 using SixLabors.ImageSharp;
@@ -229,6 +230,15 @@ public static class CharacterJudge
         return FromCanvas(canvas);
     }
 
+    // The reasons in the record that `art ready` keeps beside a mesh (ArtTool/ReadyRecord.cs): `accept <place> .. why="..." ..`.
+    private static IEnumerable<string> Accepted(string mesh)
+    {
+        var record = Path.ChangeExtension(mesh, ".ready");
+        if (!File.Exists(record)) yield break;
+        foreach (var line in File.ReadLines(record))
+            if (Regex.Match(line, @"^accept (\S+) .*?\bwhy=""([^""]*)""") is { Success: true } its) yield return $"{its.Groups[1].Value}: {its.Groups[2].Value}";
+    }
+
     public static string Prompt(JudgeResult r, JudgeOptions o)
     {
         var sb = new System.Text.StringBuilder();
@@ -250,11 +260,14 @@ public static class CharacterJudge
         }
         foreach (var (clip, rows) in r.Clips)
             sb.Append($"- `clip_{Safe(clip.Name)}.png`: {clip.Name}, {rows.Count} row{(rows.Count > 1 ? "s" : "")} ({string.Join(", ", rows.Select(x => x.Letter))}), each the same movement made another way, {o.Frames} frames spread over it from first to last.\n");
+        var left = r.Versions.SelectMany(v => Accepted(v.Version.Mesh).Select(a => $"- {v.Letter}, {a}\n")).ToArray();
+        if (left.Length > 0) sb.Append("\n## Faults that were left as they are, and why\n\n").AppendJoin("", left);
         sb.Append("\n## What to answer\n\n");
         var n = 1;
         if (r.Versions.Count > 0)
         {
             sb.Append($"{n++}. For each version ({letters}): is it good enough to go into the game, **yes** or **not yet**. Then what is wrong, worst first: where (the part, the view or distance) and what you see, in plain words; the user's words where they apply.\n");
+            if (left.Length > 0) sb.Append($"{n++}. Of the faults that were left: which reasons do the pictures not bear out? A reason that says only that it is small, or that others have it, is none.\n");
             if (o.Concept != null) sb.Append($"{n++}. What the concept has that the best version lacks.\n");
             if (r.Versions.Count > 1) sb.Append($"{n++}. Rank the versions, best first, one line each.\n");
         }

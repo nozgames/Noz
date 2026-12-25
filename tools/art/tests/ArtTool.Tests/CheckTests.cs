@@ -291,7 +291,7 @@ public sealed class CheckTests(TestGame game) : IClassFixture<TestGame>
         var text = Text("lined");
         Assert.Contains("1. an inner layer comes through", text);
         Assert.Contains("in lean frame 7", text);
-        Assert.Contains("in the worst ", text);
+        Assert.Contains("those that show most (every clip by itself: `ready lined`)", text);
         // In its own colour nobody sees it.
         Lined("plain", 0.7f);
         Assert.StartsWith("plain: nothing broken", Text("plain"));

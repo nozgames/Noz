@@ -1,25 +1,240 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
-//  What `ready` asks of a mesh.
+//  What `ready` asks of a mesh: what the calls find that judge one, each whole, so that whatever they learn to see is asked here too; and
+//  what no number tells, each a look of its own. Which call is asked where, or why it isn't, is in Asks, and a test holds that to all calls.
 //
 
+using System.Numerics;
+using System.Text.RegularExpressions;
 using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
 
 public static class MeshReady
 {
+    private const int Bent = 4;                         // of the test poses, in which its surface is looked at
+    private const float Together = 0.12f;               // m
+
     private static IEnumerable<string> Body(ReadyWork work) => Ready.FilesOf(work);
+
+    // All it plays, and what art.cfg says of cameras and skeletons.
+    private static IEnumerable<string> Moved(ReadyWork work)
+    {
+        var (game, model) = (work.Studio.Game, work.Subject.Model);
+        foreach (var file in model.Files) yield return file;
+        foreach (var section in new[] { "camera", "plays", "skeleton" }) yield return "art.cfg#" + section;
+        if (model.Rigged && TestPoses.Of(game, model) is { } poses && !Skeleton.Of(game, model).Person) yield return Path.GetFullPath(model.Source.ClipPath(poses.Reference));
+    }
+
+    // Call by call: the parts that ask it, or why it is asked nothing here.
+    public static readonly Dictionary<string, string> Asks = new(StringComparer.Ordinal)
+    {
+        ["check"] = "broken, faces, needs, light, smears, unlike, clips", ["clips"] = "- finds clips", ["rig"] = "rig", ["poses"] = "skeleton", ["look"] = "look", ["edit"] = "quads", ["ready"] = "clips",
+        ["compare"] = "- what somebody changed is theirs to know: `compare` before `save`", ["stands"] = "- needs the game running: a row of the game's own (art.cfg [ready mesh])",
+        ["unused"] = "- about the game's files, not one mesh", ["guide"] = "- words", ["brief"] = "- words", ["new"] = "- makes one", ["clip"] = "- makes clips", ["save"] = "- files", ["import"] = "- files",
+    };
 
     public static readonly ReadyPart[] Parts =
     [
         new("needs", Ready.Mesh, "what the game needs of it (art.cfg [needs])", w => [.. Body(w), "art.cfg#needs", .. w.Subject.Model.Files.Where(f => f.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase))], Needed),
+        new("broken", Ready.Mesh, "holes, turned and doubled faces, flicker: at rest, in the moments of its clips that show most, and in test poses", Moved, Broken),
+        new("faces", Ready.Mesh, "the same of the meshes that belong to it (art.cfg [needs] meshes), as it wears them", w => [.. Body(w), "art.cfg#needs", "art.cfg#camera", .. Needs.Meshes(w.Studio.Game, w.Subject.Name).Select(m => w.Studio.Game.Mesh(m))], Faces),
+        new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows),
+        new("skeleton", Ready.Mesh, "whether its skeleton has test poses, and limits for its joints", w => [.. Body(w), "art.cfg#skeleton"], Known),
+        new("clips", Ready.Mesh, "whether each clip it plays is ready: `ready zebra:*` judges them", ClipRecords, Played),
+        new("light", Ready.Mesh, "planes that are not one even tone at rest", w => [.. Body(w), "art.cfg#camera"], Uneven),
+        new("smears", Ready.Mesh, "light that runs over a plane in its clips", Moved, Smeared),
+        new("unlike", Ready.Mesh, "what is unlike the approved ones of its kind", w => [.. Body(w), "art.cfg#approved", .. Near(w).Select(n => w.Studio.Game.Mesh(n))], Unlike),
+        new("look", Ready.Mesh, "what no number tells", w => [.. Body(w), "art.cfg#approved", "art.cfg#dress", "art.cfg#sheet", "art.cfg#moments", "art.cfg#needs"], Looks),
         new("quads", Ready.Mesh, "triangles that could be quads", w => [w.Subject.Model.File], Quads),
     ];
 
     private static IEnumerable<ReadyRow> Needed(ReadyWork work) =>
         Needs.Lacks(work.Studio, work.Subject.Model).Select(l => new ReadyRow { Id = "needs." + l.Split(' ')[0], Says = $"the game needs of it what it has not: {l}", Past = 10f });
+
+    // ---- its surface ----
+
+    private static IEnumerable<ReadyRow> Broken(ReadyWork work)
+    {
+        var (studio, model, args) = (work.Studio, work.Subject.Model, work.Args);
+        var cameras = Cameras.Of(studio.Game, args);
+        var sights = Cameras.For(model, cameras);
+        var scan = new Faults.Scanning([], []);
+        var poses = model.Rigged ? Faults.Every(model, sights, out scan) : [];
+        if (model.Rigged && TestPoses.Of(studio.Game, model) != null) poses = [.. poses, .. Faults.Poses(model, Bent, sights, out _, [TestPoses.Called])];
+        var found = Faults.Find(model, poses, sights);
+        if (args.Text("since") is { Length: > 0 } since)
+        {
+            var older = Check.Then(studio, model, since);
+            found = Check.New(older, older.Whole.Drawn == 0 ? [] : Faults.Find(older, [.. poses.Where(p => p.Clip == TestPoses.Called ? older.Rigged && TestPoses.Of(studio.Game, older) != null : older.Listed(p.Clip) != null)], Cameras.For(older, cameras)), model, found);
+        }
+        if (!model.Rigged && Worn.By(studio, model, null, args.From, Near(work)) is { } worn) Faults.Cover(found, model, worn, Cameras.For(worn.Body, cameras));
+        var rows = Rows(model, found, "broken", scan, Loose.Of(studio, model, sights));
+        return rows.Count > 0 ? rows : [new ReadyRow { Id = "broken", State = ReadyState.Passed, Says = $"at rest, and in each of its clips{(model.Rigged ? $", {scan.Moments.Count} moments" : "")}" }];
+    }
+
+    private static IEnumerable<ReadyRow> Faces(ReadyWork work)
+    {
+        var (studio, model) = (work.Studio, work.Subject.Model);
+        var cameras = Cameras.Of(studio.Game, work.Args);
+        var (rows, names) = (new List<ReadyRow>(), Needs.Meshes(studio.Game, model.Name));
+        foreach (var name in names)
+        {
+            var face = studio.Model(name, studio.Game.Root);
+            var found = Faults.Find(face, [], Cameras.For(face, cameras));
+            Worn? worn;
+            try { worn = Worn.By(studio, face, model.Source.PropBindings.Count > 0 ? model.Name : null, studio.Game.Root, []); }
+            catch (ArtException) { worn = null; }
+            if (worn != null) Faults.Cover(found, face, worn, Cameras.For(worn.Body, cameras));
+            rows.AddRange(Rows(face, found, "faces." + name));
+        }
+        return rows.Count > 0 || names.Length == 0 ? rows : [new ReadyRow { Id = "faces", State = ReadyState.Passed, Says = string.Join(", ", names) }];
+    }
+
+    // Each that one sees; the gaps of a few pixels, as any hem, collar and sole has them, in one row to look at, with how many and how large
+    // together, so that more of them come back.
+    private static List<ReadyRow> Rows(Model model, List<Finding> found, string id, Faults.Scanning? scan = null, Loose[]? loose = null)
+    {
+        var small = found.Where(f => f is { Fault: true, What: Faults.Hole or Faults.Through } && f.Share > 0f && f.Pixels < Faults.Plainly).OrderByDescending(f => f.Share).ToArray();
+        // What is the same within a hand's breadth is one place, told where it is largest.
+        // In whichever clips it shows.
+        var places = new List<(Finding First, List<Finding> All)>();
+        foreach (var f in found.Where(f => f.Fault).Except(small).OrderByDescending(f => f.Share).ThenByDescending(f => f.Area))
+            if (f.Faces.Length > 0 && places.FindIndex(p => p.First.What == f.What && p.First.Faces.Length > 0 && Vector3.Distance(p.First.At, f.At) < Together) is >= 0 and var at) places[at].All.Add(f);
+            else places.Add((f, [f]));
+        List<ReadyRow> rows = [.. places.Select(p => Row(model, p.First, id, p.All, scan, loose ?? []))];
+        if (small.Length > 0)
+            rows.Add(new ReadyRow
+            {
+                Id = id + ".gaps", State = ReadyState.Look, Past = 1f, Size = MathF.Sqrt(small.Sum(f => f.Share)) * 1080f, Unit = " px together", Picture = $"check {model.Name} picture=true",
+                Says = $"{small.Length} place{(small.Length > 1 ? "s" : "")} where one sees inside or a lining, less than {Faults.Plainly:0} px each: a hem, a collar, a sole, or a face that is missing? The largest: {string.Join("; ", small.Take(3).Select(f => FormattableString.Invariant($"{f.Pixels:0} px{(f.Clip.Length > 0 ? $" in {f.Clip} frame {f.Frame:0}" : "")} near:{f.At.X:0.###},{f.At.Y:0.###},{f.At.Z:0.###},0.05")))}",
+            });
+        return rows;
+    }
+
+    private static ReadyRow Row(Model model, Finding f, string id, List<Finding> all, Faults.Scanning? scan, Loose[] loose)
+    {
+        if (scan != null && f.Clip.Length > 0 && f.Clip != TestPoses.Called)
+        {
+            string[] others = [.. all.Where(o => o.Clip.Length > 0 && o.Clip != TestPoses.Called).SelectMany(o => scan.ClipsOf(o.Faces).Prepend(o.Clip)).Distinct().Where(c => c != f.Clip)];
+            f.Note = others.Length > 0 ? $"also in {(others.Length > 4 ? $"{others.Length} more clips: " : "")}{Look.Few(others, 4)}" : "";
+        }
+        var more = all.Count(o => o.Clip == f.Clip) - 1;
+        // What opens in motion alone because two edges are not one tells that, not the hole.
+        var cause = f.Clip.Length > 0 ? loose.FirstOrDefault(l => l.Faces.Overlaps(f.Faces)) : null;
+        return new()
+        {
+            Id = $"{id}." + Regex.Replace(Regex.Replace(f.What.ToLowerInvariant(), "^an? |[0-9]+ ?", ""), "[^a-z]+", "_").Trim('_'), Try = cause?.Step(model.Name) ?? "", Says = (cause != null ? $"{cause.Says}. What one sees of it: " : "") + Check.Describe(model, f) + (more > 0 ? $"; and {more} more beside it" : ""), At = f.Faces.Length > 0 ? f.At : null, Past = 1f + f.Pixels / 6f + (f.Pixels > 0f ? 0f : MathF.Sqrt(f.Area) * 20f),
+            Size = f.Share > 0f ? f.Pixels : MathF.Sqrt(f.Area) * 100f, Unit = f.Share > 0f ? " px" : " cm", Picture = $"check {model.Name}{(f.Clip.Length > 0 && f.Clip != TestPoses.Called ? $" clip={f.Clip}" : "")} picture=true",
+        };
+    }
+
+    // ---- its light ----
+
+    private const int Leading = 6;                      // so many planes have a row of their own; what is less seen is one row
+
+    // Those a step mends, the most seen first.
+    private static IEnumerable<ReadyRow> Uneven(ReadyWork work)
+    {
+        var (model, rows) = (work.Subject.Model, LightOf(work));
+        // Its step is sought as it is described.
+        var told = Leaks(rows, work, []).Select(l => (Leak: l, Says: rows.Describe(l).Split('\n')[0])).Where(l => l.Leak.Step.Length > 0).ToArray();
+        foreach (var (l, says) in told.Take(told.Length > Leading + 1 ? Leading : told.Length))
+            yield return new ReadyRow { Id = "light." + l.Kind.ToString().ToLowerInvariant(), Says = says, At = l.At, Past = l.Pixels / Faults.Plainly, Size = l.Pixels, Unit = " px", Try = $"edit {(l.Mesh.Length > 0 ? l.Mesh : model.Name)} do=\"{l.Step}\"", Picture = $"look {model.Name} leaks=true" };
+        if (told.Length > Leading + 1)
+            yield return new ReadyRow { Id = "light.more", State = ReadyState.Look, Past = 1f, Size = told.Length - Leading, Unit = " planes", Says = $"{told.Length - Leading} more planes not in one tone, less seen: does any of it catch the eye?", Picture = $"look {model.Name} leaks=true" };
+        if (told.Length == 0) yield return new ReadyRow { Id = "light", State = ReadyState.Passed, Says = rows.Any ? "each plane in one tone" : "round shading, not lit by its planes" };
+    }
+
+    // What comes from the weights and no step mends: one row, to be looked at. A part of its own, so that it can go.
+    private static IEnumerable<ReadyRow> Smeared(ReadyWork work)
+    {
+        var rows = LightOf(work);
+        var runs = Leaks(rows, work, null).Where(l => l.Kind == LeakKind.Runs).ToArray();
+        if (runs.Length == 0) return [new ReadyRow { Id = "smears", State = ReadyState.Passed }];
+        return [new ReadyRow { Id = "smears", State = ReadyState.Look, Past = 1f, Size = runs.Length, Unit = " planes", Says = $"light runs over {runs.Length} plane{(runs.Length > 1 ? "s" : "")} in its clips, most in {Look.Few([.. runs.Take(3).Select(l => FormattableString.Invariant($"{l.Clip} frame {l.Frame:0} near:{l.At.X:0.##},{l.At.Y:0.##},{l.At.Z:0.##},0.1"))])}: does it look like a smear?", Picture = $"look {work.Subject.Model.Name} leaks=true" }];
+    }
+
+    private static LeakRows LightOf(ReadyWork work) => new(work.Subject.Model, Cameras.For(work.Subject.Model, Cameras.Of(work.Studio.Game, work.Args)));
+
+    // clips: null for all it plays.
+    private static List<Leak> Leaks(LeakRows rows, ReadyWork work, string[]? clips)
+    {
+        var found = rows.Find(clips);
+        if (work.Args.Text("since") is not { Length: > 0 } since) return found;
+        var older = Check.Then(work.Studio, work.Subject.Model, since);
+        return LeakRows.New(found, new LeakRows(older, Cameras.For(older, Cameras.Of(work.Studio.Game, work.Args))).Find(clips));
+    }
+
+    // ---- what is known of it ----
+
+    private static IEnumerable<ReadyRow> Known(ReadyWork work)
+    {
+        var model = work.Subject.Model;
+        if (!model.Rigged || model.Skeleton.Vertices.Length == 0) yield break;
+        var its = Skeleton.Of(work.Studio.Game, model);
+        if (TestPoses.Of(work.Studio.Game, model) == null)
+            yield return new ReadyRow { Id = "skeleton.poses", Past = 5f, Says = "no test poses for this skeleton: nobody knows how it bends but in its clips", Try = $"poses {model.Name} draft=<file.anim>" };
+        if (its.Person) yield break;
+        var skinned = TestPoses.Skinned(model.Skeleton);
+        string[] none = [.. model.Skeleton.JointNames.Where((n, j) => skinned[j] && model.Skeleton.Parents[j] >= 0 && !n.Contains('/') && its.LimitOf(j) == null)];
+        if (none.Length > 0) yield return new ReadyRow { Id = "skeleton.limits", State = ReadyState.Look, Past = 1f, Says = $"not judged how far its joints go: no limits for {Look.Few(none, 6)} (art.cfg [skeleton ...] limits, or its ragdoll)", Picture = $"look {model.Name} clip={TestPoses.Called}" };
+    }
+
+    private static IEnumerable<string> ClipRecords(ReadyWork work) =>
+        ClipReady.Parts.Length == 0 ? [work.Subject.Model.File] : [work.Subject.Model.File, "art.cfg#plays", "art.cfg#ready clip", .. Ready.RecordsOf(work.Studio, work.Subject.Model).Select(r => r.Record).Where(File.Exists)];
+
+    // By the clips' own files: none is judged a second time.
+    private static IEnumerable<ReadyRow> Played(ReadyWork work)
+    {
+        var (studio, model) = (work.Studio, work.Subject.Model);
+        if (ClipReady.Parts.Length == 0 || work.Args.Has("since")) return [];
+        var all = Ready.RecordsOf(studio, model).ToArray();
+        string[] none = [.. all.Where(c => !Ready.IsReady(studio, c.Subject, c.Record)).Select(c => c.Clip)];
+        return none.Length == 0 ? [new ReadyRow { Id = "clips", State = ReadyState.Passed, Says = $"all {all.Length}" }]
+            : [new ReadyRow { Id = "clips", Past = 3f, Size = none.Length, Unit = " clips", Says = $"{none.Length} of the {all.Length} clips it plays are not ready: {Look.Few(none, 6)}", Try = $"ready {model.Name}:*" }];
+    }
+
+    private static string[] Near(ReadyWork work) => Approved.For(work.Studio, work.Subject.Model.File, []);
+
+    private static IEnumerable<ReadyRow> Unlike(ReadyWork work)
+    {
+        var (studio, model, near) = (work.Studio, work.Subject.Model, Near(work));
+        if (work.Args.Has("since")) yield break;
+        foreach (var said in Approved.Unlike(Measures.Of(model), [.. near.Select(n => Measures.Of(studio.Model(n, studio.Game.Root)))]))
+            yield return new ReadyRow { Id = "unlike." + (said.StartsWith("gradients", StringComparison.Ordinal) ? "gradients" : said.StartsWith("a middling edge", StringComparison.Ordinal) ? "edge" : said.Split(' ')[0]), State = ReadyState.Look, Past = 1f, Says = $"unlike the approved ones: {said}. Is it meant?", Picture = $"look {model.Name} {string.Join(' ', near.Take(2))}" };
+    }
+
+    // ---- what no number tells ----
+
+    private static IEnumerable<ReadyRow> Looks(ReadyWork work)
+    {
+        var (studio, model, near) = (work.Studio, work.Subject.Model, Near(work));
+        var (game, name) = (studio.Game, work.Subject.Name);
+        if (work.Args.Has("since")) yield break;
+        static ReadyRow Row(string id, string says, string picture) => new() { Id = "look." + id, State = ReadyState.Look, Says = says, Picture = picture };
+
+        yield return Row("near", "from all sides and from below, close: does each form read, does any border or shade stand where nothing is?", $"look {name} shots=\"front; right; back; left; below\"");
+        yield return Row("form", "in clay, without its colours: does the form hold by itself?", $"look {name} clay=true");
+        yield return Row("far", "as small as the game shows it: is it known at once for what it is?", $"look {name} shots=\"front 3m; front 12m; front 35m; back 12m\"");
+        if (near.Length > 0) yield return Row("beside", $"beside the approved ones, at one scale: is it one of them, and is it itself?", $"look {name} {string.Join(' ', near.Take(2))}");
+        string[] dresses = [.. game.Art.GetGroups().Where(g => g.StartsWith("dress ", StringComparison.OrdinalIgnoreCase)).Select(g => g[6..].Trim())];
+        if (dresses.Length > 0) yield return Row("teams", $"in the colours of each team: does every part take them, and nothing else?", $"look {name} dress=own,{string.Join(',', dresses)}");
+        if (Needs.Meshes(game, name) is { Length: > 0 } faces)
+        {
+            var prop = model.Source.PropBindings.Find(p => faces.Contains(Path.GetFileNameWithoutExtension(p.File), StringComparer.OrdinalIgnoreCase))?.Name;
+            yield return Row("faces", $"each of its {faces.Length} faces, near and small: is each mood read at once?", prop != null ? $"look {name} each={prop}:{string.Join(',', faces)}" : $"look {string.Join(' ', faces)}");
+        }
+        if (game.Art.GetGroups().Any(g => g.StartsWith("sheet", StringComparison.OrdinalIgnoreCase))) yield return Row("sheet", "beside its drawing: what is unlike, and is it better so?", $"look {name} sheet=<its drawing>");
+        if (!model.Rigged) yield break;
+        if (model.Listed(TestPoses.Called) != null || TestPoses.Of(game, model) != null) yield return Row("bent", "bent into the test poses: does each joint fold as a body's does?", $"look {name} clip={TestPoses.Called}");
+        string[] own = [.. model.Played.Where(c => model.Listed(c) is { Own: true } || c.Contains(name, StringComparison.OrdinalIgnoreCase)).DefaultIfEmpty(model.Played.FirstOrDefault() ?? "").Where(c => c.Length > 0)];
+        if (own.Length > 0) yield return Row("clips", $"in motion, its own clips above all: {Look.Few(own, 6)}", $"look {name} clip={own[0]} film=true");
+        string[] swings = [.. model.Skeleton.JointNames.Where(n => !n.Contains('/') && n.Contains("swing", StringComparison.OrdinalIgnoreCase)).Select(MeshWhole.LastOf)];
+        if (swings.Length > 0) yield return Row("swings", $"what swings, bent each way: does it take along what it shouldn't? {Look.Few(swings, 8)}", $"look {name} bend={swings[0]}:30");
+        if (game.Art.GetKeys("moments").Any(k => k == "run")) yield return Row("game", "in the running game, in a moment of it", $"look {name} clip=moment:<one>");
+    }
 
     // By the step `quads` itself, tried and thrown away: what it would leave is meant to be a triangle.
     private static IEnumerable<ReadyRow> Quads(ReadyWork work)

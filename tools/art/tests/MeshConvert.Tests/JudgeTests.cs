@@ -52,6 +52,21 @@ public class JudgeTests
             "--words", "the captain's pauldron reads as a box", "--seed", "1"]));
     }
 
+    // What somebody accepted (`art ready`) is said to whoever judges it, by the version's letter.
+    [Fact]
+    public void AReasonForAFaultIsReadByTheJudge()
+    {
+        var folder = Folder("judge_reasons");
+        Directory.CreateDirectory(folder + "_mesh");
+        var mesh = Path.Combine(folder + "_mesh", "one.mesh");
+        File.WriteAllText(Path.ChangeExtension(mesh, ".ready"), "subject one\naccept rig.Hips size=\"40px\" why=\"The seat of the trousers is one plane\" by=\"Ada\" on=2026-12-25\n");
+        var prompt = Judge.CharacterJudge.Prompt(new Judge.JudgeResult { Versions = [("A", new Judge.JudgeVersion("one", mesh))] }, new Judge.JudgeOptions());
+        Assert.Contains("- A, rig.Hips: The seat of the trousers is one plane", prompt);
+        Assert.Contains("which reasons do the pictures not bear out", prompt);
+        Assert.DoesNotContain("Ada", prompt);
+        Directory.Delete(folder + "_mesh", true);
+    }
+
     [Fact]
     public void AKeyInsideTheJudgesFolderIsRefused()
     {

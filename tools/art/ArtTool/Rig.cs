@@ -15,6 +15,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text;
+using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
 
@@ -69,15 +70,8 @@ public static class Rig
         var before = 0;
         if (args.Text("since") is { Length: > 0 } since)
         {
-            var older = studio.At(model.File, since);
-            if (!older.Rigged) throw new ArtException($"{model.Name} had no bones at {since}, so there is nothing to hold it against: leave since= away");
-            // In the same poses, so that nothing is new only because nobody looked; both in today's clips: what a clip's change does is for `compare`.
-            var clips = args.List("clip") is { Length: > 0 } only ? only : [.. model.Played];
-            var old = new Breaks(older, clips, Cameras.For(older, Cameras.Of(studio.Game, args)), found.Select(f => f.In), c => model.Listed(c) is { } listed ? older.Take(model.Read(listed)) : Clips.Find(studio, older, c, args.From, out _, args), breaks.Tested ? TestPoses.Of(studio.Game, older) : null);
+            before = Since(studio, model, breaks, found, since, args, out var old);
             Missed(text, old, $" at {since}");
-            var count = found.Count;
-            found.RemoveAll(f => WasThere(old, breaks, f));
-            before = count - found.Count;
         }
 
         // What the approved ones do as well, half of them at least: one may have a fault of its own there.
@@ -130,6 +124,57 @@ public static class Rig
         if (!args.Has("picture") || args.Flag("picture")) studio.Sheet(answer, Rows(breaks, [.. told.Select((t, i) => (t.Break, $"{i + 1}")).Concat(args.Flag("all") ? excused.Select((e, i) => (e.Break, Letter(i))) : []).OrderByDescending(t => t.Break.Share).ThenByDescending(t => t.Break.Area).Take(Told)], args), $"{model.Name}_rig", args);
         return answer;
     }
+
+    // Takes away what was there already, and says how many.
+    private static int Since(Studio studio, Model model, Breaks breaks, List<Break> found, string since, Args args, out Breaks old)
+    {
+        var older = studio.At(model.File, since);
+        if (!older.Rigged) throw new ArtException($"{model.Name} had no bones at {since}, so there is nothing to hold it against: leave since= away");
+        // In the same poses, so that nothing is new only because nobody looked; both in today's clips: what a clip's change does is for `compare`.
+        var clips = args.List("clip") is { Length: > 0 } only ? only : [.. model.Played];
+        var then = old = new Breaks(older, clips, Cameras.For(older, Cameras.Of(studio.Game, args)), found.Select(f => f.In), c => model.Listed(c) is { } listed ? older.Take(model.Read(listed)) : Clips.Find(studio, older, c, args.From, out _, args), breaks.Tested ? TestPoses.Of(studio.Game, older) : null);
+        return found.RemoveAll(f => WasThere(then, breaks, f));
+    }
+
+    // ---- for `ready` ----
+
+    // Every place, none left out for what the approved ones do: each is decided by itself. What only a test pose shows and its clips come
+    // nowhere near is to be looked at: it may be told of a pose the game never plays.
+    public static IEnumerable<ReadyRow> Rows(ReadyWork work)
+    {
+        var (studio, model, args) = (work.Studio, work.Subject.Model, work.Args.Only("since", Cameras.Param.Name));
+        if (!model.Rigged || model.Skeleton.Vertices.Length == 0) return [new ReadyRow { Id = "rig", State = ReadyState.Passed, Says = "it has no bones of its own that move a skin" }];
+        var (breaks, rows) = (Of(studio, model, [], args), new List<ReadyRow>());
+        if (breaks.Failed.Count > 0) rows.Add(new ReadyRow { Id = "rig.clips", Past = 100f, Says = $"{breaks.Failed.Count} of its clips could not be played: {string.Join("; ", breaks.Failed.Take(3))}" });
+        var found = breaks.Found.Where(f => Shows(breaks, f)).ToList();
+        if (args.Text("since") is { Length: > 0 } since) Since(studio, model, breaks, found, since, args, out _);
+        var blame = breaks.Blame;
+        if (!args.Has("since"))
+        {
+            if (blame.Facts().Torn is { Length: > 0 } torn) rows.Add(new ReadyRow { Id = "rig.torn", Past = 50f, Size = torn.Length, Unit = " vertices", Says = $"{blame.Vertices(torn)} lie on others and have not the same weights: the surface tears there", Try = $"edit {model.Name} do=\"weights {blame.Vertices(torn).Split(' ')[^1]} smooth=1\"" });
+            foreach (var loose in Loose.Of(studio, model, Cameras.For(model, Cameras.Of(studio.Game, args)))) rows.Add(new ReadyRow { Id = "rig.loose", Past = 45f, Size = loose.Gap * 100f, Unit = " cm", At = loose.At, Says = loose.Says, Try = loose.Step(model.Name), Picture = FormattableString.Invariant($"look {model.Name} clip={loose.Clip} frame={loose.Frame:0} close=near:{loose.At.X:0.###},{loose.At.Y:0.###},{loose.At.Z:0.###},{MathF.Max(loose.Reach, 0.05f):0.###}") });
+            foreach (var (why, step) in blame.Strays()) rows.Add(new ReadyRow { Id = "rig.stray", Past = 40f, Says = why, Try = step });
+            foreach (var (bone, twin, off) in blame.Aside() ?? []) rows.Add(new ReadyRow { Id = "rig.twin." + MeshWhole.LastOf(bone), State = ReadyState.Look, Past = 1f, Size = off * 100f, Unit = " cm", Says = FormattableString.Invariant($"{bone} lies {off * 100f:0.#} cm from the place opposite {twin}: does each lie where its limb bends?"), Picture = $"look {model.Name} bend={bone}:60" });
+        }
+        foreach (var (f, also) in Placed(found))
+        {
+            var near = !f.Test || breaks.Clips > 0 && breaks.Reach(f) is var reach && reach.Gone > reach.Asked - Close;
+            var line = Line(studio, breaks, blame, f, also, []).Split('\n', 2);
+            var to = line[1].IndexOf(ToTry, StringComparison.Ordinal);
+            var large = f.Share > 0f ? f.Pixels : MathF.Sqrt(f.Area / Squared(breaks) / Least) * LeastPixels;
+            rows.Add(new ReadyRow
+            {
+                Id = "rig." + MeshWhole.LastOf(f.Place), State = near ? ReadyState.Open : ReadyState.Look, Past = large / LeastPixels, Size = large, Unit = " px", At = f.Rest, Says = $"{line[0]}; {(to >= 0 ? line[1][..to] : line[1]).Trim()}", Try = to >= 0 ? line[1][(to + ToTry.Length)..] : "",
+                Picture = f.Test ? FormattableString.Invariant($"look {model.Name} clip={TestPoses.Called} frame={f.In.Frame:0}") : FormattableString.Invariant($"rig {model.Name} clip={f.In.Clip}"),
+                Held = f.Test ? [] : [.. Ready.ClipFiles(studio, model, f.In.Clip)],
+            });
+        }
+        if (rows.Count == 0) rows.Add(new ReadyRow { Id = "rig", State = ReadyState.Passed, Says = $"{breaks.Clips} clips{(breaks.Tested ? " and the test poses" : "")}" });
+        return rows;
+    }
+
+    private const string ToTry = ". To try: ";
+    private const float Close = 30f;                    // degrees: a clip that comes so near a test pose will show the same, or the next one will
 
     // A limb that is pinched is seen by its outline. What is drawn out, squashed or wrung is seen by its streaks (Streaks); where there
     // are none it is a fault only if the weights are wrong by themselves, which another clip or a colour would show.
@@ -237,7 +282,7 @@ public static class Rig
         text.Append(FormattableString.Invariant($"; near:{at.X:0.###},{at.Y:0.###},{at.Z:0.###},{reach:0.##}"));
         var (why, step) = blame.Of(f.Faces);
         text.Append($"\n   {why}");
-        return step.Length > 0 ? text.Append($". To try: {step}").ToString() : text.ToString();
+        return step.Length > 0 ? text.Append(ToTry).Append(step).ToString() : text.ToString();
     }
 
     private static string Gone(Breaks breaks, Break f) =>

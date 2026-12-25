@@ -113,16 +113,42 @@ public static class Faults
         static string KindOf(string what) => string.Concat(what.Where(c => !char.IsAsciiDigit(c))).Replace("faces", "face").Replace("edges", "edge").Trim();
     }
 
-    private const int Scanned = 160, RoughSize = 220;
+    private const int Scanned = 160, RoughSize = 220, OfEach = 5, Most = 48;
+    public const float Plainly = 12f;                   // px on a screen 1080 high: less is a hem, a collar or a sole
+    private const float LeastNew = 6e-4f;               // m2, about what 12 px of a person's picture are
 
     // The moments of its clips that show the most backs which neither rest nor one chosen before shows: many
-    // looked over from a few sides, small. looked: how many.
-    public static List<(string Clip, float Frame)> Poses(Model model, int count, IReadOnlyList<MeshBacks.Sight> sights, out int looked)
+    // looked over from a few sides, small. looked: how many. only: of these clips alone.
+    public static List<(string Clip, float Frame)> Poses(Model model, int count, IReadOnlyList<MeshBacks.Sight> sights, out int looked, string[]? only = null)
     {
-        looked = 0;
-        var clips = model.Played.ToArray();
+        var chosen = Scan(model, count, sights, only ?? [.. model.Played], Scanned, out var scan);
+        looked = scan.Moments.Count;
+        return chosen;
+    }
+
+    // Every clip by itself, five moments each or more: so many poses that each place that shows is in one of them, where it shows most.
+    public static List<(string Clip, float Frame)> Every(Model model, IReadOnlyList<MeshBacks.Sight> sights, out Scanning scan)
+    {
+        string[] clips = [.. model.Played];
+        return Scan(model, Most, sights, clips, Math.Max(Scanned, clips.Length * OfEach), out scan, LeastNew);
+    }
+
+    // What was looked over: the backs each face shows in each moment (m2).
+    public sealed record Scanning(List<(string Clip, float Frame)> Moments, float[][] Seen)
+    {
+        // The clips that show these faces' backs at least half as much as the one that shows most of them, that one first.
+        public string[] ClipsOf(int[] faces)
+        {
+            var each = Moments.Select((m, i) => (m.Clip, Area: faces.Sum(f => Seen[i][f]))).GroupBy(m => m.Clip, StringComparer.Ordinal).Select(g => (Clip: g.Key, Area: g.Max(m => m.Area))).OrderByDescending(c => c.Area).ToArray();
+            return [.. each.Where(c => c.Area > 0f && c.Area >= each[0].Area * 0.5f).Select(c => c.Clip)];
+        }
+    }
+
+    private static List<(string Clip, float Frame)> Scan(Model model, int count, IReadOnlyList<MeshBacks.Sight> sights, string[] clips, int scanned, out Scanning scan, float least = LeastArea)
+    {
+        scan = new([], []);
         if (count <= 0 || clips.Length == 0) return [];
-        var each = Math.Max(1, Scanned / clips.Length);
+        var each = Math.Max(1, scanned / clips.Length);
         var moments = new List<(string Clip, float Frame)>();
         for (var c = 0; c < clips.Length; c++)
         {
@@ -132,7 +158,6 @@ public static class Faults
             for (var i = 0; i < n; i++) moments.Add((clips[c], MathF.Round(last * (n == 1 ? 0.25f + 0.5f * (c * 0.618f % 1f) : i / (n - 1f)))));
         }
         moments = [.. moments.Distinct()];
-        looked = moments.Count;
 
         // From all round, or from what the cameras can be: spread over them.
         Vector3[] eyes = sights.Count == 0 ? [.. MeshBacks.Views.Where(v => v.Y > -0.1f)] : [.. sights.Select(s => s.From)];
@@ -140,6 +165,7 @@ public static class Faults
         var rest = MeshOf(model, model.Pose()).Rough(eyes, RoughSize);
         var seen = new float[moments.Count][];
         Parallel.For(0, moments.Count, Half, i => seen[i] = MeshOf(model, model.Pose(moments[i].Clip, moments[i].Frame)).Rough(eyes, RoughSize));
+        scan = new(moments, seen);
         var (chosen, known) = (new List<(string, float)>(), rest);
         while (chosen.Count < count)
         {
@@ -150,7 +176,7 @@ public static class Faults
                 for (var f = 0; f < known.Length - 1; f++) more += MathF.Max(0f, seen[i][f] - known[f]);
                 if (more > most) (best, most) = (i, more);
             }
-            if (best < 0 || most < LeastArea) break;
+            if (best < 0 || most < least) break;
             chosen.Add(moments[best]);
             for (var f = 0; f < known.Length; f++) known[f] = MathF.Max(known[f], seen[best][f]);
         }
@@ -161,7 +187,7 @@ public static class Faults
 
     public const string Through = "an inner layer comes through", Fold = "a fold through itself";
     private const float Inside = 0.25f;                 // how far round a place its surface goes: less is outside of it
-    private const float OneTone = 0.06f;
+    private const float OneTone = 0.06f, Gap = 24f;     // Gap: pixels on a screen 1080 high
     private const string FromBelow = "from below only", Hardly = "hardly seen";
 
     internal static MeshBacks MeshOf(Model model, List<Surface> surfaces)
@@ -202,27 +228,39 @@ public static class Faults
         var backs = MeshOf(model, surfaces);
         var places = backs.Find(LeastArea, 0, sights);
         var sources = model.Whole.Mesh.Faces.ToArray();
-        foreach (var place in places)
+        // A look close at each takes longest of all: several at a time.
+        _ = backs.Pieces;
+        var told = new Finding?[places.Count];
+        Parallel.For(0, places.Count, Half, n =>
         {
+            var place = places[n];
             // From the game's camera what counts is how large it is there.
             var small = sights.Count > 0 && !place.Hidden ? MathF.Sqrt(place.Share) * 1080f < MeshSight.LeastPixels : place.Area < worth;
             var own = place.Faces.Where(f => f < count).ToArray();
-            if (own.Length == 0) continue;
+            if (own.Length == 0) return;
             var fault = place.Kind != MeshBackKind.Sheet && !place.Hidden && !place.OnlyFromBelow && !small;
             // Nothing open: it runs through itself there. In its own colour nobody sees that, a lining in another one everybody.
-            var folded = fault && (place.Kind == MeshBackKind.Hole || clip.Length > 0 && place.Kind == MeshBackKind.Turned) && backs.LookAt(place) is var close && close.Room < Inside ? (Alike(sources, own, close.Around, count) ? 1 : 2) : 0;
-            found.Add(new Finding
+            var close = fault && (place.Kind == MeshBackKind.Hole || clip.Length > 0 && place.Kind == MeshBackKind.Turned) ? backs.LookAt(place) : default(MeshBacks.Close?);
+            var folded = close is { } near && near.Room < Inside ? (Alike(sources, own, near.Around, count) ? 1 : 2) : 0;
+            // A gap at a hem or a collar, a few pixels wide, whose inside has the colour of what is round it: there is nothing to be seen of it.
+            var plain = folded == 0 && close is { } round && place.Kind == MeshBackKind.Hole && place.Share > 0f && MathF.Sqrt(place.Share) * 1080f < Gap && Alike(sources, own, round.Around, count);
+            told[n] = new Finding
             {
                 What = folded > 0 ? folded > 1 ? Through : Fold : place.Kind switch { MeshBackKind.Turned => "wound backwards", MeshBackKind.Sheet => "a single layer, seen from behind", _ => Hole },
-                Fault = fault && folded != 1,
-                Note = place.Hidden ? NeverSeen : place.OnlyFromBelow ? FromBelow : small ? Hardly : folded == 1 ? "in its own colour" : "",
+                Fault = fault && folded != 1 && !plain,
+                Note = place.Hidden ? NeverSeen : place.OnlyFromBelow ? FromBelow : small ? Hardly : folded == 1 || plain ? "in its own colour" : "",
                 Hidden = place.Hidden, Share = place.Share, Area = place.Area, Faces = own, At = SourceOf(model, surfaces, own, place.At), Seen = place.At, From = place.From, Clip = clip, Frame = frame,
-            });
-        }
+            };
+        });
+        found.AddRange(told.OfType<Finding>());
         shown = backs.Shown;
         Array.Resize(ref shown, count);
         return found;
     }
+
+    // Whether one sees inside at one of these faces in that pose, plainly.
+    public static bool SeesIn(Model model, string clip, float frame, HashSet<int> faces, IReadOnlyList<MeshBacks.Sight> sights) =>
+        Backs(model, model.Pose(clip, frame), clip, frame, LeastArea, sights, out _).Exists(f => f.Fault && (f.Share <= 0f || f.Pixels >= Plainly) && f.Faces.Any(faces.Contains));
 
     // Is what stands beside it in the picture of its own colour?
     private static bool Alike(MeshFace[] sources, int[] own, IReadOnlyList<(int Face, int Pixels)> around, int count)

@@ -238,7 +238,7 @@ public static class Edit
         if (!wanted || difference.Shape || args.Has("view") || args.Has("close")) posed = null;
 
         if (args.Flag("save")) text.Append(SaveOne(studio, draft));
-        else text.Append(draft.Unsaved != null ? $"a draft, not in its file yet: save {studio.Game.Again(after.File, after.Name)}" : "as its file has it");
+        else text.Append(draft.Unsaved != null ? $"a draft, not in its file yet: save {studio.Game.Again(after.File, after.Name)}, then `ready {studio.Game.Again(after.File, after.Name)}`" : "as its file has it");
         var answer = new Answer { Text = text.ToString().TrimEnd() };
         if (shown != null)
         {
@@ -262,7 +262,7 @@ public static class Edit
         if (draft.Unsaved == null) return $"{name}: nothing to save\n";
         draft.Save();
         studio.Drafts.Saved(draft.Path);
-        return $"{name} saved to {studio.Game.Short(draft.Path)}{(clashes.Count > 0 ? $"; somebody else changed the same, yours is kept: {string.Join(", ", clashes)}" : "")}\n";
+        return $"{name} saved to {studio.Game.Short(draft.Path)}{(clashes.Count > 0 ? $"; somebody else changed the same, yours is kept: {string.Join(", ", clashes)}" : "")}\n{Ready.Stands(studio, name, draft.Path)}\n";
     }
 
     private static Answer Save(Studio studio, Args args)
