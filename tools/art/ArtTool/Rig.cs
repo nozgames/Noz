@@ -189,7 +189,7 @@ public static class Rig
     private static Breaks Of(Studio studio, Model model, string[] clips, Args args)
     {
         var known = Known.GetOrCreateValue(model);
-        var key = string.Join("|", args.List(Cameras.Param.Name)) + "||" + (clips.Length > 0 ? "" : string.Join("|", model.Played)) + "||" + string.Join("|", clips.Select(c => model.Listed(c) != null ? c : Clips.Find(studio, model, c, args.From, out _, args).Reference.Path is var path ? $"{path} {File.GetLastWriteTimeUtc(path).Ticks}" : "")) + "||" + string.Join("|", studio.Game.Art.GetKeys("camera").Select(k => studio.Game.Art.GetString("camera", k, "")));
+        var key = string.Join("|", args.List(Cameras.Param.Name)) + "||" + (clips.Length > 0 ? "" : string.Join("|", model.Played)) + "||" + string.Join("|", clips.Select(c => model.Listed(c) != null ? c : Clips.Find(studio, model, c, args.From, out _, args).Reference.Path is var path ? $"{path} {MeshConvert.FileMark.Of(path)}" : "")) + "||" + string.Join("|", studio.Game.Art.GetKeys("camera").Select(k => studio.Game.Art.GetString("camera", k, "")));
         return known.TryGetValue(key, out var its) ? its : known[key] = new Breaks(model, clips, Cameras.For(model, Cameras.Of(studio.Game, args)), null, c => Clips.Find(studio, model, c, args.From, out _, args));
     }
 

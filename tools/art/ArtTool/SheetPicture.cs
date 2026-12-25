@@ -93,16 +93,16 @@ public sealed class SheetPicture
     public readonly List<RectInt> Drawings = [];        // the same where they stand in rows: each by itself, row by row
     private readonly Func<int, int, Vector3> _paper;
 
-    private static (string Path, DateTime Time, SheetPicture Picture)? _last;
+    private static (string Path, string Mark, SheetPicture Picture)? _last;
 
     public static SheetPicture Load(string path)
     {
-        var time = File.GetLastWriteTimeUtc(path);
-        if (_last is { } last && last.Path == path && last.Time == time) return last.Picture;
+        var mark = MeshConvert.FileMark.Of(path);
+        if (_last is { } last && last.Path == path && last.Mark == mark) return last.Picture;
         SheetPicture picture;
         try { picture = new SheetPicture(path); }
         catch (Exception e) when (e is UnknownImageFormatException or InvalidImageContentException) { throw new ArtException($"sheet: `{path}` is no picture"); }
-        _last = (path, time, picture);
+        _last = (path, mark, picture);
         return picture;
     }
 

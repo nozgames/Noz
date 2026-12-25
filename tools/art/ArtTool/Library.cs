@@ -208,5 +208,5 @@ public sealed class Library(Game game)
     }
 
     private static string Stamp(LibraryClip clip) =>
-        string.Join(' ', new[] { clip.Path, clip.File.Layer, clip.File.Under?.Path, clip.Mesh }.OfType<string>().Select(f => File.GetLastWriteTimeUtc(f).Ticks).Append(Facts.Version));
+        string.Join(' ', new[] { clip.Path, clip.File.Layer, clip.File.Under?.Path, clip.Mesh }.OfType<string>().Select(MeshConvert.FileMark.Of).Append($"{Facts.Version}"));
 }

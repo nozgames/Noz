@@ -185,7 +185,7 @@ public static class Clips
     {
         var mesh = BonesOf(model);
         note = $"put onto `{model.Name}` from {(sourceMesh == null ? Path.GetFileName(path) : Path.GetFileNameWithoutExtension(sourceMesh))}, another skeleton";
-        var stamp = string.Join("|", new[] { path, mesh, sourceMesh }.Where(f => f != null).Select(f => FormattableString.Invariant($"{f} {File.GetLastWriteTimeUtc(f!).Ticks}"))) + "|" + fit + "|" + typeof(ClipPose).Module.ModuleVersionId;
+        var stamp = string.Join("|", new[] { path, mesh, sourceMesh }.Where(f => f != null).Select(f => $"{f} {MeshConvert.FileMark.Of(f!)}")) + "|" + fit + "|" + typeof(ClipPose).Module.ModuleVersionId;
         var kept = studio.KeptPath("brought|" + stamp, path);
         var about = Path.ChangeExtension(kept, ".txt");
         if (!File.Exists(kept) || !File.Exists(about))

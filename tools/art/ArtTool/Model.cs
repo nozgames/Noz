@@ -73,6 +73,7 @@ public sealed class Model
     public MeshWhole Whole { get; private set; }        // with all it holds, in its state: what every call names and measures
     public float Yaw => _options.Yaw + Front;           // where its front is, in degrees from +Z: the game's, and the import's turn
     public readonly List<MeshDiagnostic> Diagnostics = [];
+    private readonly List<string> _absent = [];         // ... where those would lie
     public readonly string[] Found;                     // what a draft names and does not lie beside it: the game's own
 
     private readonly Game _game;
@@ -117,7 +118,7 @@ public sealed class Model
         _at = at;
         Name = Path.GetFileNameWithoutExtension(file);
         var mesh = text == null ? MeshFile.Load(file) : MeshFile.Parse(text, file);
-        Found = game.Settle(mesh, parent);
+        Found = game.Settle(mesh, parent, _absent);
         Source = MeshFile.Resolve(mesh, drafts == null ? null : path => drafts(path) is { } its ? MeshFile.Parse(its, path) : null);
         Whole = new MeshWhole(Source);
         Diagnostics.AddRange(Source.Diagnostics);
@@ -227,7 +228,7 @@ public sealed class Model
     // A clip it doesn't list (Clips.cs): its files, as they are.
     public Take Take(MeshClipRef reference)
     {
-        var key = string.Join("|", Source.ClipFiles(reference).Select(f => FormattableString.Invariant($"{f} {System.IO.File.GetLastWriteTimeUtc(f).Ticks}")));
+        var key = string.Join("|", Source.ClipFiles(reference).Select(f => $"{f} {MeshConvert.FileMark.Of(f)}"));
         return _clips.TryGetValue(key, out var known) ? known : _clips[key] = Baked(reference);
     }
 
@@ -267,6 +268,7 @@ public sealed class Model
             yield return File + ".meta";
             if (Source.ParentPath is { } parent) { yield return parent; yield return parent + ".meta"; }
             foreach (var clip in Source.AllClipFiles()) yield return clip;
+            foreach (var file in _absent) yield return file;
             foreach (var prop in _props.Values) foreach (var file in prop.Files) yield return file;
         }
     }

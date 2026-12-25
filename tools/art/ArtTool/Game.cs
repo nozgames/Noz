@@ -23,7 +23,7 @@ public sealed class Game
     public readonly string[] Sources;                   // full paths, in the order a name is looked for
     public string Work => Path.Combine(Root, ".noz", "art");
 
-    private readonly Dictionary<string, (MeshPalette Palette, DateTime Time)> _palettes = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (MeshPalette Palette, string Mark)> _palettes = new(StringComparer.Ordinal);
 
     public Game(string root)
     {
@@ -38,14 +38,14 @@ public sealed class Game
         get
         {
             var file = Path.Combine(Root, "art.cfg");
-            var time = System.IO.File.GetLastWriteTimeUtc(file);
-            if (_art == null || time != _artTime) (_art, _artTime) = (PropertySet.LoadFile(file) ?? new PropertySet(), time);
+            var mark = MeshConvert.FileMark.Now(file);
+            if (_art == null || mark != _artMark) (_art, _artMark) = (PropertySet.LoadFile(file) ?? new PropertySet(), mark);
             return _art;
         }
     }
 
     private PropertySet? _art;
-    private DateTime _artTime;
+    private string _artMark = "";
 
     public static string? FindRoot(string from)
     {
@@ -123,8 +123,8 @@ public sealed class Game
 
     // A mesh that lies outside the game's folders, a draft of a script's, names its parent, props, items and
     // clips as if it lay in them: what is not beside it is the game's own. parent: another one than it names.
-    // The answer: what was found in the game so.
-    public string[] Settle(MeshFile mesh, string? parent)
+    // The answer: what was found in the game so. absent: where it was looked for first, and is taken from once it is there.
+    public string[] Settle(MeshFile mesh, string? parent, List<string> absent)
     {
         if (parent != null)
         {
@@ -135,7 +135,9 @@ public sealed class Game
         var found = new List<string>();
         string At(string path)
         {
-            if (System.IO.File.Exists(MeshFile.ResolvePath(mesh.File, path)) || Alike(path) is not { } own) return path;
+            var beside = MeshFile.ResolvePath(mesh.File, path);
+            if (System.IO.File.Exists(beside) || Alike(path) is not { } own) return path;
+            absent.Add(beside);
             if (!found.Contains(Short(own))) found.Add(Short(own));
             return own;
         }
@@ -214,10 +216,10 @@ public sealed class Game
         lock (_palettes)
         {
             if (Source(name, MeshPaletteDocument.Extension) is not { } path) return null;
-            var time = System.IO.File.GetLastWriteTimeUtc(path);
-            if (_palettes.TryGetValue(name, out var known) && known.Time == time) return known.Palette;
+            var mark = MeshConvert.FileMark.Of(path);
+            if (_palettes.TryGetValue(name, out var known) && known.Mark == mark) return known.Palette;
             var palette = MeshPalette.Load(path, name);
-            _palettes[name] = (palette, time);
+            _palettes[name] = (palette, mark);
             return palette;
         }
     }

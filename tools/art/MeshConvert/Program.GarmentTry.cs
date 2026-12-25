@@ -219,11 +219,7 @@ public static partial class Program
     {
         private static string Folder => Path.Combine(Path.GetTempPath(), "MeshConvert", "checks");
 
-        private static JsonArray Stamps(IEnumerable<string> files) => new(files.Select(f =>
-        {
-            var info = new FileInfo(f);
-            return (JsonNode)new JsonArray(Path.GetFullPath(f), info.Exists ? info.LastWriteTimeUtc.Ticks : 0, info.Exists ? info.Length : -1);
-        }).ToArray());
+        private static JsonArray Stamps(IEnumerable<string> files) => new(files.Select(f => (JsonNode)new JsonArray(Path.GetFullPath(f), FileMark.Of(f))).ToArray());
 
         private static string File(string key) => Path.Combine(Folder, Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(key)))[..16] + ".json");
 

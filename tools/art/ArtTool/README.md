@@ -192,6 +192,7 @@ none of this is named in the answer.
 
 ## The code
 
+- What is kept of a file (art.cfg, palettes, meshes, clips, levels) goes by what is in it, never by its time alone: `FileMark` (`../MeshConvert/FileMark.cs`).
 - `Game.cs` the project: names to files (`Settle`: those of a draft outside its folders), palettes, light. `Host.cs` the engine without an editor. `Model.cs` a `.mesh` made in memory
   into what the game draws, posed, with all it holds: `Whole` (the engine's `MeshWhole`) numbers the faces of a mesh and of its
   props through, and every call names, checks, compares and measures by it. The same at a git revision, its props as they were, is the engine's `MeshPast`.

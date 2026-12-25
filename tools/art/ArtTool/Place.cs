@@ -31,7 +31,7 @@ public sealed class Places(Game game) : IDisposable
 {
     public const string Studio = "plain";               // light=plain: no level, the sun over the camera's shoulder
 
-    private (string File, List<(string Path, long Time)> Made, Level3D Level)? _known;
+    private (string File, List<(string Path, string Mark)> Made, Level3D Level)? _known;
 
     // `light` as a call gives it: a level, level@spot or @spot; empty: art.cfg's. null: there is no level to
     // stand in, and why.
@@ -96,12 +96,12 @@ public sealed class Places(Game game) : IDisposable
             LevelDocument.EntitySources = asset => Mesh(asset) is { } mesh && EntityMeta.LoadFile(mesh + ".meta") != null ? mesh : null;
             try
             {
-                made = [.. new LevelDocument { Path = file, Name = name }.SourceDependencies.Concat([file, file + ".meta", Path.Combine(game.Root, "editor.cfg")]).Select(p => (p, TimeOf(p)))];
+                made = [.. new LevelDocument { Path = file, Name = name }.SourceDependencies.Concat([file, file + ".meta", Path.Combine(game.Root, "editor.cfg")]).Select(p => (p, MeshConvert.FileMark.Of(p)))];
                 var bytes = LevelDocument.Build(file, name, file + ".meta", game.Config).Bytes;
                 Directory.CreateDirectory(Path.GetDirectoryName(output)!);
                 File.Delete(stamp);
                 File.WriteAllBytes(output, bytes);
-                File.WriteAllLines(stamp, made.Select(m => $"{m.Time}|{m.Path}").Prepend(tool));
+                File.WriteAllLines(stamp, made.Select(m => $"{m.Mark}|{m.Path}").Prepend(tool));
             }
             catch (Exception e) when (e is KdlException or InvalidDataException) { throw new ArtException($"the level `{name}` whose light is wanted: {e.Message}"); }
             finally { (LevelDocument.PieceSources, LevelDocument.EntitySources) = (pieces, entities); }
@@ -114,14 +114,13 @@ public sealed class Places(Game game) : IDisposable
         return level;
     }
 
-    private static long TimeOf(string path) => File.Exists(path) ? File.GetLastWriteTimeUtc(path).Ticks : 0;
-    private static bool IsAsMade(List<(string Path, long Time)> made) => made.All(m => TimeOf(m.Path) == m.Time);
+    private static bool IsAsMade(List<(string Path, string Mark)> made) => made.All(m => MeshConvert.FileMark.Of(m.Path) == m.Mark);
 
-    private static List<(string Path, long Time)>? Stamped(string stamp, string tool)
+    private static List<(string Path, string Mark)>? Stamped(string stamp, string tool)
     {
         if (!File.Exists(stamp)) return null;
         var lines = File.ReadAllLines(stamp);
-        return lines.Length > 0 && lines[0] == tool ? [.. lines.Skip(1).Select(l => (l[(l.IndexOf('|') + 1)..], long.Parse(l.AsSpan(0, l.IndexOf('|')))))] : null;
+        return lines.Length > 0 && lines[0] == tool ? [.. lines.Skip(1).Select(l => (l[(l.IndexOf('|') + 1)..], l[..l.IndexOf('|')]))] : null;
     }
 
     // ---- in the engine ----

@@ -45,7 +45,6 @@ public sealed class DraftTests(TestGame game) : IClassFixture<TestGame>
 
             // One beside it comes first, and what is nowhere is said.
             File.WriteAllText(Path.Combine(outside, "figure.mesh"), TestGame.Rigged().Replace("    clip nod \"nod.anim\"\n", "", StringComparison.Ordinal));
-            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddSeconds(2));
             Assert.Equal(outside, Path.GetDirectoryName(game.Studio.Model(file, game.Root).Source.ParentPath));
             File.WriteAllText(file, Hat("nobody.mesh"));
             Assert.Contains("nobody.mesh", Assert.Throws<ArtException>(() => game.Studio.Model(file, game.Root)).Message);

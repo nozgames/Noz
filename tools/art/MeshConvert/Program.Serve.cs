@@ -184,7 +184,7 @@ public static partial class Program
 }
 
 // What `serve` keeps between commands: a value made from files (a rigged mesh as loaded), handed
-// out again while every file it was read from is unchanged (date and size) and made anew when one
+// out again while every file it was read from is unchanged (FileMark) and made anew when one
 // is not. Off in a process that runs one command, where it would only cost.
 //
 // A kept value is shared by the commands that ask for it, so none may change it. That is checked,
@@ -199,7 +199,7 @@ public static class Kept
     private sealed class Entry
     {
         public required object Value;
-        public required (string Path, DateTime Time, long Length)[] Files;
+        public required (string Path, string Mark)[] Files;
         public required Func<object, string>? Print;
         public string Printed = "";
         public long Used;
@@ -210,11 +210,7 @@ public static class Kept
     private static long _clock;
     private static int _hits, _loads, _changed;
 
-    private static (string, DateTime, long) Stamp(string path)
-    {
-        var info = new FileInfo(path);
-        return info.Exists ? (path, info.LastWriteTimeUtc, info.Length) : (path, default, -1);
-    }
+    private static (string Path, string Mark) Stamp(string path) => (path, FileMark.Of(path));
 
     // `files`: every file the value is read from (one that does not exist counts: its appearing
     // drops the value); `more`: files only the made value knows it was read from.

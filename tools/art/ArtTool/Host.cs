@@ -20,7 +20,7 @@ public sealed class Host : IApplication, IDisposable
     private static readonly string[] Shaders = ["text", "ui", "lit3d", "lit3d_textured", "lit3d_skinned", "vfx3d", Shadows3D.BlocksShaderName, Glow3D.ShaderName, Glow3D.BlurShaderName];
 
     private readonly Game _game;
-    private readonly Dictionary<string, (Texture Texture, DateTime Time)> _textures = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (Texture Texture, string Mark)> _textures = new(StringComparer.Ordinal);
     private readonly List<(IDisposable Resource, int Frames)> _retired = [];
     private readonly HashSet<IDisposable> _held = [];
     private readonly D3D12GraphicsDriver _driver = new();
@@ -185,8 +185,8 @@ public sealed class Host : IApplication, IDisposable
     public Texture? Palette(string name)
     {
         if (name.Length == 0 || _game.Source(name, MeshPaletteDocument.Extension) is not { } source) return null;
-        var time = File.GetLastWriteTimeUtc(source);
-        if (_textures.TryGetValue(name, out var known) && known.Time == time) return known.Texture;
+        var mark = MeshConvert.FileMark.Of(source);
+        if (_textures.TryGetValue(name, out var known) && known.Mark == mark) return known.Texture;
         var copy = Path.Combine(_game.Work, "palette", name + MeshPaletteDocument.Extension);
         var output = Path.Combine(_game.Work, "texture", name);
         Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
@@ -195,7 +195,7 @@ public sealed class Host : IApplication, IDisposable
         using (var document = new MeshPaletteDocument { Path = copy, Name = name }) document.Export(output, Meta(source));
         var texture = Asset.Load(AssetType.Texture, name, useRegistry: false, libraryPath: _game.Work) as Texture ?? throw new ArtException($"the palette `{name}` does not load");
         if (known.Texture != null) Retire(known.Texture);
-        _textures[name] = (texture, time);
+        _textures[name] = (texture, mark);
         return texture;
     }
 

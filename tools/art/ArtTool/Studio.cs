@@ -171,10 +171,10 @@ public sealed class Studio(Game game) : IDisposable
         // What was once never changes.
         if (!_past.Has(model.File)) 
         {
-            foreach (var file in model.Files) stamp.Append(File.GetLastWriteTimeUtc(file).Ticks).Append(' ');
+            foreach (var file in model.Files) stamp.Append(MeshConvert.FileMark.Of(file)).Append(' ');
             stamp.Append(Drafts.Stamp(model.Files)).Append(' ');
         }
-        if (Game.Source(model.Source.Palette, MeshPaletteDocument.Extension) is { } palette) stamp.Append(File.GetLastWriteTimeUtc(palette).Ticks);
+        if (Game.Source(model.Source.Palette, MeshPaletteDocument.Extension) is { } palette) stamp.Append(MeshConvert.FileMark.Of(palette));
         return stamp.ToString();
     }
 

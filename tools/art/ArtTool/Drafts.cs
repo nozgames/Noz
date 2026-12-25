@@ -235,7 +235,7 @@ public sealed class Drafts(Game game)
         return Said(Unsaved().Where(d => d.IsClip || its.Contains(d.Path)));
     }
 
-    private static string Said(IEnumerable<Draft> drafts) => string.Join(' ', drafts.Select(d => FormattableString.Invariant($"{d.Current} {File.GetLastWriteTimeUtc(d.Current).Ticks}")));
+    private static string Said(IEnumerable<Draft> drafts) => string.Join(' ', drafts.Select(d => $"{d.Current} {MeshConvert.FileMark.Of(d.Current)}"));
 
     // What this tool saved and nobody has imported yet.
     public string[] NotImported => File.Exists(ToImport) ? File.ReadAllLines(ToImport) : [];

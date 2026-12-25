@@ -75,12 +75,12 @@ public static class Plays
     private static string[] ClipsOf(Game game, string file)
     {
         lock (_clips) if (_clips.TryGetValue(file, out var known) && known.Stamp == Stamp(known.Stamp.Split('|').Where((_, i) => i % 2 == 0))) return known.Clips;
-        var files = new List<string> { file };
+        var (files, absent) = (new List<string> { file }, new List<string>());
         string[] clips = [];
         try
         {
             var mesh = MeshFile.Load(file);
-            game.Settle(mesh, null);
+            game.Settle(mesh, null, absent);
             for (var (at, up) = (file, mesh.Parent); up != null && files.Count < 8; )
             {
                 at = MeshFile.ResolvePath(at, up);
@@ -90,9 +90,9 @@ public static class Plays
             clips = [.. MeshFile.Resolve(mesh).Clips.Select(c => c.Name)];
         }
         catch (Exception e) when (e is KdlException or InvalidDataException or IOException) { }
-        lock (_clips) _clips[file] = (Stamp(files), clips);
+        lock (_clips) _clips[file] = (Stamp(files.Concat(absent)), clips);
         return clips;
     }
 
-    private static string Stamp(IEnumerable<string> files) => string.Join('|', files.SelectMany(f => new[] { f, $"{File.GetLastWriteTimeUtc(f).Ticks}" }));
+    private static string Stamp(IEnumerable<string> files) => string.Join('|', files.SelectMany(f => new[] { f, MeshConvert.FileMark.Of(f) }));
 }
