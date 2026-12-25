@@ -270,6 +270,7 @@ none of this is named in the answer.
   and against those round it; `LimbRows.cs` the row of edges `ring:` means; `Rings.cs` how thin a limb gets at its joints, for `rig` and `check`; `Breaks.cs` which poses are looked at; `Streaks.cs` whether one sees what is drawn out there; `Blame.cs` why, from the weights;
   `Weights.cs` weights as colours, and an edit of them before and after in a pose.
 - `Skeleton.cs` what is known of a skeleton: feet, hips, head, how far its joints go; `TestPoses.cs` the poses it is bent into besides its clips; `Poses.cs` the call `poses`.
+- `Creases.cs` whether the crease drawn at an elbow or a knee lies where the skin folds, for `ready`.
 - `Loose.cs` points of two open edges that lie on each other and part in motion, for `ready`.
 - `Ready.cs` the call `ready`: runs what there is to ask of a mesh (`MeshReady.cs`) or a clip (`ClipReady.cs`), a `ReadyPart` each: a name, the files its answer
   depends on, and its rows. A new check is an entry there. `ReadyRecord.cs` what is kept, in the tool's own folder and, once somebody accepted, saw or kept something, beside the mesh, the marks of the files, and who made it as git

@@ -1,0 +1,170 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  Whether the crease that is drawn at an elbow or a knee lies where the skin folds there: a border across the limb, between two
+//  planes or two colours, on the side the limb closes on. Where the skin folds is told by its weights:
+//  the middle of where they go over from the bone above to the one below. A person's, whose elbows close ahead and knees behind.
+//
+
+using System.Numerics;
+using NoZ.Editor.Graphics3D;
+
+namespace NoZ.Art;
+
+// Off, Wide: m along the limb, above the fold with plus; the limb there. Drawn: between two planes of one colour, a
+// crease and nothing else; else a border that may be meant to be there, a sleeve's.
+public sealed record Crease(string Joint, float Off, float Wide, bool Drawn, int[] Faces, int[] Points, Vector3 At, float Reach, Vector3 Way)
+{
+    private const float Lies = 0.25f, Near = 0.75f, Far = 1.4f;     // shares of the limb's width: so far off is off; farther is no crease of this joint
+    private const float Darker = 0.06f, Side = 0.3f, Steppy = 0.35f;
+
+    private static readonly (string Joint, string Above, string End, float Way)[] Hinges = [("leftforearm", "leftarm", "lefthand", 1f), ("rightforearm", "rightarm", "righthand", 1f), ("leftleg", "leftupleg", "leftfoot", -1f), ("rightleg", "rightupleg", "rightfoot", -1f)];
+
+    // Of each joint the drawn one that lies nearest to where it folds, when that is off.
+    public static List<Crease> Of(Model model)
+    {
+        var found = new List<Crease>();
+        if (!model.Rigged || model.Skeleton.Vertices.Length == 0) return found;
+        var (mesh, skeleton) = (model.Source, model.Skeleton);
+        var skin = new Skin(skeleton);
+        var faces = mesh.Faces.ToArray();
+        foreach (var (name, above, end, way) in Hinges)
+        {
+            int J(string its) => Array.IndexOf(skin.Canonical, its);
+            var (joint, up, down) = (J(name), J(above), J(end));
+            if (joint < 0 || up < 0 || down < 0) continue;
+            var (head, wide) = (skin.Heads[joint], skin.Radius[joint] * 2f);
+            var along = Vector3.Normalize(Vector3.Normalize(skin.Heads[up] - head) + Vector3.Normalize(head - skin.Heads[down]));
+            var closes = Vector3.UnitZ * way;
+            closes = Vector3.Normalize(closes - along * Vector3.Dot(closes, along));
+
+            // What hangs below the joint, twist bones and all, against what hangs on the bone above.
+            var below = new HashSet<string>(StringComparer.Ordinal);
+            var both = new HashSet<string>(StringComparer.Ordinal);
+            for (var j = 0; j < skeleton.JointNames.Length; j++)
+            {
+                for (var p = j; p >= 0; p = skeleton.Parents[p])
+                    if (p == joint) { below.Add(skeleton.JointNames[j]); both.Add(skeleton.JointNames[j]); break; }
+                    else if (p == up) { both.Add(skeleton.JointNames[j]); break; }
+            }
+            float High(Vector3 p) => Vector3.Dot(p - head, along);
+            bool IsIts(MeshFace face, float side)
+            {
+                if (!MeshFile.IsFaceUsable(face, mesh.Vertices.Count)) return false;
+                var normal = MeshNormals.Newell(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(mesh.Vertices), face.Vertices);
+                return normal.LengthSquared() > 1e-16f && Vector3.Dot(Vector3.Normalize(normal), closes) > side && MathF.Abs(High(Choice.Middle(mesh, face))) < wide * 1.6f
+                    && face.Vertices.Average(v => (mesh.WeightsOf(v) ?? []).Where(w => both.Contains(w.Bone)).Sum(w => w.Weight)) > 0.8f;
+            }
+            var its = Enumerable.Range(0, faces.Length).Where(f => IsIts(faces[f], Side)).ToHashSet();
+            if (its.Count == 0) continue;
+
+            var (sum, total) = (0f, 0f);
+            foreach (var v in its.SelectMany(f => faces[f].Vertices).Distinct())
+            {
+                var share = (mesh.WeightsOf(v) ?? []).Where(w => below.Contains(w.Bone)).Sum(w => w.Weight);
+                (sum, total) = (sum + High(mesh.Vertices[v]) * share * (1f - share), total + share * (1f - share));
+            }
+            if (total < 0.05f) continue;        // hung hard on one bone and the other: it folds at one edge
+            var fold = sum / total;
+
+            var drawn = new List<Crease>();
+            foreach (var row in Borders(mesh, faces, its, along, wide))
+            {
+                // It may run aslant: where it crosses the line the limb closes on is what one sees of it.
+                var middles = row.Select(e => (mesh.Vertices[e.A] + mesh.Vertices[e.B]) * 0.5f).OrderByDescending(p => Vector3.Dot(p - head, closes)).ToArray();
+                var at = middles.Where(p => Vector3.Dot(p - middles[0], closes) > -0.1f * wide).Aggregate((Sum: Vector3.Zero, N: 0), (s, p) => (s.Sum + p, s.N + 1)) is var front ? front.Sum / front.N : default;
+                // Two planes with names of their own in one colour: somebody drew an elbow there.
+                var named = row.Count(e => faces[e.F].Gradient == faces[e.G].Gradient && faces[e.F].Plane.Length > 0 && faces[e.G].Plane.Length > 0 && faces[e.F].Plane != faces[e.G].Plane) * 2 > row.Count;
+                Add(High(at), named, row, at, wide * 0.5f);
+            }
+            // A border that runs down the limb and steps across it: an elbow drawn into the shade, whatever else lies at the joint.
+            var round = Enumerable.Range(0, faces.Length).Where(f => IsIts(faces[f], -Side)).ToHashSet();
+            var steps = new List<Crease>();
+            foreach (var row in Steps(mesh, faces, round, along, wide))
+            {
+                var at = row.Aggregate(Vector3.Zero, (s, e) => s + (mesh.Vertices[e.A] + mesh.Vertices[e.B]) * 0.5f) / row.Count;
+                if (Vector3.Dot(at - head, closes) > 0f && MathF.Abs(High(at) - fold) < Far * wide) steps.Add(Of(High(at), true, row, at, wide * 0.5f));
+            }
+            if (steps.Count > 0 && steps.MinBy(c => MathF.Abs(c.Off))! is var step && MathF.Abs(step.Off) > Lies * wide) { found.Add(step); continue; }
+            if (drawn.Count > 0 && drawn.MinBy(c => MathF.Abs(c.Off)) is var near && MathF.Abs(near.Off) > Lies * wide) found.Add(drawn.Where(c => c.Drawn).MinBy(c => MathF.Abs(c.Off)) ?? near);
+
+            void Add(float high, bool dark, List<(int A, int B, int F, int G)> row, Vector3 at, float reach)
+            {
+                if (MathF.Abs(high - fold) < Near * wide) drawn.Add(Of(high, dark, row, at, reach));
+            }
+            Crease Of(float high, bool dark, List<(int A, int B, int F, int G)> row, Vector3 at, float reach) => new(skin.Names[joint], high - fold, wide, dark, [.. row.SelectMany(e => new[] { e.F, e.G }).Distinct().Order()], [.. row.SelectMany(e => new[] { e.A, e.B }).Distinct().Order()], at, reach, along * (fold - high));
+        }
+        return found;
+    }
+
+    private static Dictionary<(int, int), List<int>> EdgesOf(MeshFace[] faces, HashSet<int> its)
+    {
+        var edges = new Dictionary<(int, int), List<int>>();
+        foreach (var f in its)
+            for (var i = 0; i < faces[f].Vertices.Length; i++)
+            {
+                var (a, b) = (faces[f].Vertices[i], faces[f].Vertices[(i + 1) % faces[f].Vertices.Length]);
+                var key = (Math.Min(a, b), Math.Max(a, b));
+                if (!edges.TryGetValue(key, out var there)) edges[key] = there = [];
+                there.Add(f);
+            }
+        return edges;
+    }
+
+    private static float Tone(MeshFace face) => face.CornerTones is { Length: > 0 } tones ? tones.Average() : face.Tone;
+    private static bool Alike(MeshFace a, MeshFace b) => a.Gradient == b.Gradient && MathF.Abs(Tone(a) - Tone(b)) < 0.02f;
+
+    // Where the border of the same two patches runs down the limb for more than its width and somewhere across it for a good part.
+    private static IEnumerable<List<(int A, int B, int F, int G)>> Steps(MeshFile mesh, MeshFace[] faces, HashSet<int> its, Vector3 along, float wide)
+    {
+        var edges = EdgesOf(faces, its).Where(e => e.Value.Count == 2).ToArray();
+        var next = its.ToDictionary(f => f, _ => new List<int>());
+        foreach (var (_, two) in edges) if (Alike(faces[two[0]], faces[two[1]])) { next[two[0]].Add(two[1]); next[two[1]].Add(two[0]); }
+        var patch = new Dictionary<int, int>();
+        foreach (var f in its.Order())
+        {
+            if (patch.ContainsKey(f)) continue;
+            var all = new List<int> { f };
+            patch[f] = f;
+            for (var i = 0; i < all.Count; i++) foreach (var n in next[all[i]]) if (patch.TryAdd(n, f)) all.Add(n);
+        }
+        foreach (var pair in edges.Where(e => patch[e.Value[0]] != patch[e.Value[1]] && (faces[e.Value[0]].Gradient != faces[e.Value[1]].Gradient || MathF.Abs(Tone(faces[e.Value[0]]) - Tone(faces[e.Value[1]])) > Darker))
+            .GroupBy(e => (Math.Min(patch[e.Value[0]], patch[e.Value[1]]), Math.Max(patch[e.Value[0]], patch[e.Value[1]]))))
+        {
+            var (down, across) = (0f, new List<(int A, int B, int F, int G)>());
+            foreach (var (key, two) in pair)
+            {
+                var way = mesh.Vertices[key.Item2] - mesh.Vertices[key.Item1];
+                var high = MathF.Abs(Vector3.Dot(way, along));
+                if (high < 0.6f * way.Length()) across.Add((key.Item1, key.Item2, two[0], two[1])); else down += high;
+            }
+            if (down < wide) continue;
+            foreach (var row in Rows(across)) if (row.Sum(e => Vector3.Distance(mesh.Vertices[e.A], mesh.Vertices[e.B])) > wide * Steppy) yield return row;
+        }
+    }
+
+    // Edges between two colours that go across the limb, in rows that hang together.
+    private static List<List<(int A, int B, int F, int G)>> Borders(MeshFile mesh, MeshFace[] faces, HashSet<int> its, Vector3 along, float wide)
+    {
+        var left = EdgesOf(faces, its).Where(e => e.Value.Count == 2 && (faces[e.Value[0]].Gradient != faces[e.Value[1]].Gradient || faces[e.Value[0]].Plane != faces[e.Value[1]].Plane || MathF.Abs(faces[e.Value[0]].Tone - faces[e.Value[1]].Tone) > Darker)
+            && Vector3.Normalize(mesh.Vertices[e.Key.Item2] - mesh.Vertices[e.Key.Item1]) is var way && MathF.Abs(Vector3.Dot(way, along)) < 0.6f).Select(e => (A: e.Key.Item1, B: e.Key.Item2, F: e.Value[0], G: e.Value[1])).ToList();
+        return [.. Rows(left).Where(r => r.Sum(e => Vector3.Distance(mesh.Vertices[e.A], mesh.Vertices[e.B])) > wide * 0.5f)];
+    }
+
+    private static List<List<(int A, int B, int F, int G)>> Rows(List<(int A, int B, int F, int G)> edges)
+    {
+        var (left, rows) = (edges.ToList(), new List<List<(int A, int B, int F, int G)>>());
+        while (left.Count > 0)
+        {
+            var row = new List<(int A, int B, int F, int G)> { left[^1] };
+            left.RemoveAt(left.Count - 1);
+            for (var i = 0; i < row.Count; i++)
+                for (var n = left.Count - 1; n >= 0; n--)
+                    if (left[n].A == row[i].A || left[n].A == row[i].B || left[n].B == row[i].A || left[n].B == row[i].B) { row.Add(left[n]); left.RemoveAt(n); }
+            rows.Add(row);
+        }
+        return rows;
+    }
+
+    public string Says => FormattableString.Invariant($"{(Drawn ? "the crease drawn" : "a border")} at {Joint} lies {MathF.Abs(Off) * 100f:0.#} cm {(Off > 0f ? "above" : "below")} where the skin folds, {MathF.Abs(Off) / Wide * 100f:0} % of the limb's width; near:{At.X:0.###},{At.Y:0.###},{At.Z:0.###},{MathF.Max(Reach, 0.03f):0.###}; {Check.Listed(Faces)}");
+}

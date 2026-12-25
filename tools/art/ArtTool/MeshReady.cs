@@ -30,7 +30,7 @@ public static class MeshReady
     // Call by call: the parts that ask it, or why it is asked nothing here.
     public static readonly Dictionary<string, string> Asks = new(StringComparer.Ordinal)
     {
-        ["check"] = "broken, faces, needs, light, smears, unlike, clips", ["clips"] = "- finds clips", ["rig"] = "rig", ["poses"] = "skeleton", ["look"] = "look", ["edit"] = "quads", ["ready"] = "clips",
+        ["check"] = "broken, faces, needs, light, smears, unlike, clips, creases", ["clips"] = "- finds clips", ["rig"] = "rig", ["poses"] = "skeleton", ["look"] = "look", ["edit"] = "quads", ["ready"] = "clips",
         ["compare"] = "- what somebody changed is theirs to know: `compare` before `save`", ["stands"] = "- needs the game running: a row of the game's own (art.cfg [ready mesh])",
         ["unused"] = "- about the game's files, not one mesh", ["guide"] = "- words", ["brief"] = "- words", ["new"] = "- makes one", ["clip"] = "- makes clips", ["save"] = "- files", ["import"] = "- files",
     };
@@ -41,6 +41,7 @@ public static class MeshReady
         new("broken", Ready.Mesh, "holes, turned and doubled faces, flicker: at rest, in the moments of its clips that show most, and in test poses", Moved, Broken),
         new("faces", Ready.Mesh, "the same of the meshes that belong to it (art.cfg [needs] meshes), as it wears them", w => [.. Body(w), "art.cfg#needs", "art.cfg#camera", .. Needs.Meshes(w.Studio.Game, w.Subject.Name).Select(m => w.Studio.Game.Mesh(m))], Faces),
         new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows),
+        new("creases", Ready.Mesh, "whether the crease drawn at an elbow or a knee lies where it folds", Body, Creased),
         new("skeleton", Ready.Mesh, "whether its skeleton has test poses, and limits for its joints", w => [.. Body(w), "art.cfg#skeleton"], Known),
         new("clips", Ready.Mesh, "whether each clip it plays is ready: `ready zebra:*` judges them", ClipRecords, Played, Rule: 2, Anew: true),
         new("light", Ready.Mesh, "planes that are not one even tone at rest", w => [.. Body(w), "art.cfg#camera"], Uneven),
@@ -128,6 +129,21 @@ public static class MeshReady
             Id = $"{id}." + Regex.Replace(Regex.Replace(f.What.ToLowerInvariant(), "^an? |[0-9]+ ?", ""), "[^a-z]+", "_").Trim('_'), Try = cause?.Step(model.Name) ?? "", Says = (cause != null ? $"{cause.Says}. What one sees of it: " : "") + Check.Describe(model, f) + (more > 0 ? $"; and {more} more beside it" : ""), At = f.Faces.Length > 0 ? f.At : null, Past = 1f + f.Pixels / 6f + (f.Pixels > 0f ? 0f : MathF.Sqrt(f.Area) * 20f),
             Size = f.Share > 0f ? f.Pixels : MathF.Sqrt(f.Area) * 100f, Unit = f.Share > 0f ? " px" : " cm", Picture = $"check {model.Name}{(f.Clip.Length > 0 && f.Clip != TestPoses.Called ? $" clip={f.Clip}" : "")} picture=true",
         };
+    }
+
+    private static IEnumerable<ReadyRow> Creased(ReadyWork work)
+    {
+        var name = work.Subject.Model.Name;
+        var found = Crease.Of(work.Subject.Model);
+        // Alike on both sides: one row, and one step for both.
+        bool Too(Crease c, Crease o) => o.Drawn == c.Drawn && BoneSides.Side(o.Joint) == -BoneSides.Side(c.Joint) && BoneSides.Sideless(o.Joint) == BoneSides.Sideless(c.Joint) && MathF.Abs(o.Off - c.Off) < 0.01f;
+        foreach (var c in found.Where(c => BoneSides.Side(c.Joint) >= 0 || !found.Exists(o => Too(c, o))))
+            yield return new ReadyRow
+            {
+                Id = "creases." + c.Joint, State = c.Drawn ? ReadyState.Open : ReadyState.Look, Past = c.Drawn ? 2f : 0.5f, Size = MathF.Abs(c.Off) * 100f, Unit = " cm", At = c.At, Says = c.Says + (found.Exists(o => Too(c, o)) ? "; the other side alike" : "") + (c.Drawn ? "" : ": is it meant to be the fold, or an edge of its own?"),
+                Try = c.Drawn ? FormattableString.Invariant($"edit {name} do=\"move vertices:{string.Join(',', c.Points)} by={c.Way.X:0.###},{c.Way.Y:0.###},{c.Way.Z:0.###} soft={c.Wide * 0.5f:0.##}{(found.Exists(o => Too(c, o)) ? " both=on" : "")}\"") : "", Picture = $"look {name} bend={c.Joint}:90 close={c.Joint}",
+            };
+        if (found.Count == 0) yield return new ReadyRow { Id = "creases", State = ReadyState.Passed };
     }
 
     // ---- its light ----

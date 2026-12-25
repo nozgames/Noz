@@ -6,6 +6,7 @@
 //
 
 using NoZ.Art;
+using NoZ.Editor.Graphics3D;
 using Xunit;
 
 namespace ArtTool.Tests;
@@ -251,6 +252,29 @@ public sealed class ReadyTests : IDisposable
         Has("to try: edit roof do=\"sharp edges=1-4-7\"", said);
         Assert.False(_game.Call("edit", "roof", "do=sharp edges=1-4-7", "picture=false").Failed);
         Has("light (each plane in one tone)", Ready("roof").Text);
+    }
+
+    [Fact]
+    public void An_elbow_drawn_into_the_shade_lies_where_the_skin_folds()
+    {
+        // The dark inside of an arm, wider from a height on: a step across the limb. The elbows are at 1.2.
+        void Arms(string name, float step)
+        {
+            var mesh = MeshFile.Parse(RigTests.Tubes(clips: ""), name + ".mesh");
+            foreach (var face in mesh.Faces)
+                if (Choice.Middle(mesh, face) is var at && MathF.Abs(at.X) > 0.14f && at.Y > 0.8f) face.Tone = MathF.Abs(at.X) - 0.2f < (at.Y > step ? 0f : 0.04f) ? 0.3f : 0.6f;
+            _game.Write($"assets/{name}.mesh", mesh.Write());
+        }
+        Arms("high", 1.27f);
+        var said = Ready("high").Text;
+        Assert.Matches("creases.LeftForeArm: the crease drawn at LeftForeArm lies [6-8](\\.[0-9])? cm above where the skin folds, [0-9]+ % of the limb's width; .*; the other side alike", said);
+        Assert.DoesNotContain("creases.Right", said);
+        var step = System.Text.RegularExpressions.Regex.Match(said, "edit high do=\"(move vertices:[^\"]+ both=on)\"");
+        Assert.True(step.Success, said);
+        Assert.False(_game.Call("edit", "high", "do=" + step.Groups[1].Value, "picture=false").Failed);
+        Assert.DoesNotContain("the crease drawn", Ready("high").Text);
+        Arms("right", 1.2f);
+        Assert.DoesNotContain("creases.", Ready("right").Text);
     }
 
     [Fact]
