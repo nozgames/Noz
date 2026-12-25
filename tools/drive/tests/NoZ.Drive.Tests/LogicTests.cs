@@ -146,7 +146,7 @@ public class RootTests
     {
         var root = new GameRoot(@"E:\x", "000123");
         var host = Driver.GameArgs(root, "host", null, new JsonObject(), 4242);
-        Assert.Equal(["--diag", "sample-000123-host", "--diag-parent", "4242", "--diag-idle", "600", "--name", "host", "--log-console", "--host", "28291", "--background", "--mute"], host);
+        Assert.Equal(["--diag", "sample-000123-host", "--diag-parent", "4242", "--diag-idle", "600", "--name", "host", "--log-console", "--host", "28291", "--background", "--diag-fps", "60", "--mute"], host);
 
         // Silent unless sound is asked for.
         Assert.DoesNotContain("--mute", Driver.GameArgs(root, "host", null, new JsonObject { ["sound"] = true }, null));
@@ -157,6 +157,15 @@ public class RootTests
         Assert.DoesNotContain("--background", Driver.GameArgs(root, "host", null, new JsonObject { ["foreground"] = true }, null));
         Assert.DoesNotContain("--background", Driver.GameArgs(root, "host", null, new JsonObject { ["foreground"] = "true" }, null));
         Assert.Contains("--background", Driver.GameArgs(root, "host", null, new JsonObject { ["foreground"] = false }, null));
+
+        // What nobody watches leaves the graphics card to who plays on it; who measures says so.
+        static string? Fps(JsonObject a) => Driver.GameArgs(new GameRoot(@"E:\x", "000123"), "host", null, a, null).SkipWhile(x => x != "--diag-fps").ElementAtOrDefault(1);
+        Assert.Null(Fps(new JsonObject { ["fps"] = 0 }));
+        Assert.Null(Fps(new JsonObject { ["foreground"] = true }));
+        Assert.Equal("144", Fps(new JsonObject { ["fps"] = 144 }));
+        Assert.Equal("30", Fps(new JsonObject { ["fps"] = 30, ["foreground"] = true }));
+        Assert.Throws<ToolException>(() => Fps(new JsonObject { ["fps"] = 5 }));
+        Assert.Throws<ToolException>(() => Fps(new JsonObject { ["extraArgs"] = new JsonArray("--diag-fps", "0") }));
 
         var c1 = Driver.GameArgs(root, "c1", "host", new JsonObject { ["latency"] = 80, ["loss"] = 0.05, ["extraArgs"] = new JsonArray("--udp-local") }, null);
         Assert.DoesNotContain("--diag-parent", c1);

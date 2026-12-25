@@ -51,7 +51,7 @@ Code of the game's own is called in three places: `StartArgs`, `RefuseInput` and
 `ToolDef`; `using static NoZ.Drive.Driver;` gives them what the shared ones use (`Ask`, `Schema`, `Str`, `Num`, `CaptureView`,
 `RunEditorSteps`, `Pictures`). Tests of them set `Driver.Game` in a `[ModuleInitializer]`.
 
-The game answers the commands of `src/NoZ.Diagnostics`, and starts with `--diag <pipe>`, `--diag-parent <pid>`, `--diag-idle <s>`, `--name`,
+The game answers the commands of `src/NoZ.Diagnostics`, and starts with `--diag <pipe>`, `--diag-parent <pid>`, `--diag-idle <s>`, `--diag-fps <n>`, `--name`,
 `--log-console`, `--background`, `--mute`, `--latency`, `--jitter` and `--loss`. The picture tools ask its `level` for `name`,
 `generation` and `local` with `freecam`, `levelChanges` and a key per overlay, and use its console lines `freecam` and `hud`; the notes
 are those its F11 and the editor's write to `artifacts/notes`; `on=mac` runs its `eng/mac/mac.sh play`. A game without one of these has
@@ -73,6 +73,13 @@ An answer with pictures ends with `look: <png>`: all of them on one sheet, to be
 
 Each worktree has pipes, a UDP port and records of its own (`%TEMP%\<game>-mcp`). A game starts muted, in the background, and ends with
 the server that started it or after 10 minutes without a question.
+
+**At most 60 frames a second.** A game in the background shares the graphics card with whoever plays on it, so `game_start` holds it to
+60, here and on the Mac, whatever the game's own settings say (`--diag-fps`, which `NoZ.Diagnostics` reads). `game_start --fps 0` takes
+the cap off: only for measuring a frame rate (`perf` says `frameCap`). What counts frames, not time, then lasts as long as on a 60 Hz
+screen: `cmd --frames 60` a second, and so the `frames` of `sound_take`'s inputs and `query perf --args {"frames":120}`. A film in steps of
+its own should not wait: it sets `Graphics.PaceOccluded` off while it runs, as `--moments` does, and the cap doesn't hold it. The kept
+editor draws at most 60 between two calls and as before during one.
 
 ## Code map
 

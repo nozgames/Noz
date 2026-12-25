@@ -13,8 +13,9 @@
 //  for the price of well under a millisecond of a core a frame; the margin follows how late the
 //  timer has been waking (WakeLateMs).
 //
-//  Two caps meet here: Application.PowerMode's (the editor idling at 30 or 60) and FrameCap (the
-//  player's setting); the lower one wins. Nothing allocates.
+//  Three caps meet here: Application.PowerMode's (the editor idling at 30 or 60), FrameCap (the
+//  player's setting) and UnwatchedFps (a tool's, for a window nobody looks at); the lowest one
+//  wins. Nothing allocates.
 //
 
 using System.Diagnostics;
@@ -26,6 +27,7 @@ public static unsafe class FrameLimiter
 {
     private static double _capFps;
     private static int _powerFps;
+    private static double _unwatchedFps;
     private static long _deadline;
     private static nint _timer;
     private static bool _timerTried;
@@ -47,9 +49,19 @@ public static unsafe class FrameLimiter
         set => _powerFps = Math.Max(0, value);
     }
 
-    // The cap in force: the lower of the two, 0 = none.
-    public static double TargetFps =>
-        _capFps > 0 && _powerFps > 0 ? Math.Min(_capFps, _powerFps) : Math.Max(_capFps, _powerFps);
+    // What a tool started in the background may take of the graphics card (--diag-fps); 0 = none. Its
+    // own, so that a game applying its settings doesn't lift it. A film that goes in steps of its own
+    // is waited for: Graphics.PaceOccluded off, and it draws as fast as it can.
+    public static double UnwatchedFps
+    {
+        get => _unwatchedFps;
+        set => _unwatchedFps = value > 0 ? Math.Clamp(value, 10.0, 1000.0) : 0;
+    }
+
+    // The cap in force: the lowest there is, 0 = none.
+    public static double TargetFps => Lower(Lower(_capFps, _powerFps), Graphics.PaceOccluded ? _unwatchedFps : 0);
+
+    private static double Lower(double a, double b) => a > 0 && b > 0 ? Math.Min(a, b) : Math.Max(a, b);
 
     // How late the timer has been waking, smoothed (ms): the spin margin.
     public static float WakeLateMs => (float)(_lateTicks / TicksPerMs);

@@ -1085,7 +1085,8 @@ public static unsafe partial class Graphics
     // Of the last frame that drew anything, all its passes: for tools.
     public static int DrawCalls { get; private set; }
     public static long Triangles { get; private set; }
-    // Off: a window nobody sees draws as fast as it can, for a tool that times the GPU behind the others.
+    // Off: a window nobody sees draws as fast as it can, also past FrameLimiter.UnwatchedFps: for a tool that
+    // times the GPU behind the others, and for a film in steps of its own, which somebody waits for.
     public static bool PaceOccluded { get; set; } = true;
 
     // Hands batches to the driver: each render texture's pass, then the scene's. It reads

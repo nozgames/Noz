@@ -9,6 +9,7 @@
 //    --diag <pipeName>       attach
 //    --diag-idle <seconds>   quit when no request has arrived for that long
 //    --diag-parent <pid>     quit when that process exits
+//    --diag-fps <n>          at most n frames a second (FrameLimiter.UnwatchedFps): the card is shared
 //
 
 using System.Collections.Concurrent;
@@ -59,6 +60,7 @@ public static unsafe class Diag
 
         string? pipe = null;
         int parentPid = 0;
+        double fps = 0;
         for (var i = 0; i < args.Length; i++)
         {
             var hasValue = i + 1 < args.Length;
@@ -72,6 +74,9 @@ public static unsafe class Diag
                     break;
                 case "--diag-parent" when hasValue:
                     int.TryParse(args[++i], out parentPid);
+                    break;
+                case "--diag-fps" when hasValue:
+                    double.TryParse(args[++i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out fps);
                     break;
             }
         }
@@ -99,6 +104,7 @@ public static unsafe class Diag
 
         PipeName = pipe;
         IsAttached = true;
+        FrameLimiter.UnwatchedFps = fps;
         DiagBuiltins.Register();
         SetFeature("inputInjection", false);
         SetFeature("fixedDt", false);
@@ -344,6 +350,7 @@ public static unsafe class Diag
             ["mute"] = Audio.Muted,
             ["msaa"] = Graphics.SceneSampleCount,
             ["vsync"] = Application.VSync,
+            ["frameCap"] = Math.Round(FrameLimiter.TargetFps, 2),
             // focused: our window has keyboard focus; foreground: it is the OS foreground window.
             ["window"] = new JsonObject
             {

@@ -123,6 +123,7 @@ internal static class DiagPerf
             ["captures"] = Captures - w.CapturesStart,
             ["msaa"] = Graphics.SceneSampleCount,
             ["vsync"] = Application.VSync,
+            ["frameCap"] = Math.Round(FrameLimiter.TargetFps, 2),     // 0: none. With one, fps says nothing of the game's speed
             ["renderSize"] = $"{Graphics.RenderSize.X}x{Graphics.RenderSize.Y}",
             ["gc"] = new JsonObject
             {

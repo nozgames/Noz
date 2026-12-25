@@ -35,7 +35,7 @@ internal static class DiagBuiltins
         Diag.AddCommand("frame", "{path: absolute .png, width?: px (640)} Capture the next rendered frame, downscaled to width keeping aspect: {path, width, height}.",
             Frame);
 
-        Diag.AddCommand("perf", "{frames?: n (120)} Sample the next n frames: frame time p50/p95/p99/max ms, fps, game-span ms, managed bytes/frame (game span only), GC counts; profile (FrameProfiler over the last n frames, at most 2040): verdict (GPU-/CPU-bound, vsync/present-limited, spiky and why), cpu phases, driver stages (record, execute, present, fenceWait, acquire), cpuWork/preempt/wait, gpu ms/idle/latency and sections, counters (pso, shader, texture, assetLoad, serverTicks, snapshots, gc...), present (swap chain, composition, refresh, shown/not shown), spikes {count, byCause, log[frame, frameMs, cause, causeMs, events, parts]}, events (pipelines and assets made, by name).",
+        Diag.AddCommand("perf", "{frames?: n (120)} Sample the next n frames: frame time p50/p95/p99/max ms, fps, frameCap (the cap in force, 0 none), game-span ms, managed bytes/frame (game span only), GC counts; profile (FrameProfiler over the last n frames, at most 2040): verdict (GPU-/CPU-bound, vsync/present-limited, spiky and why), cpu phases, driver stages (record, execute, present, fenceWait, acquire), cpuWork/preempt/wait, gpu ms/idle/latency and sections, counters (pso, shader, texture, assetLoad, serverTicks, snapshots, gc...), present (swap chain, composition, refresh, shown/not shown), spikes {count, byCause, log[frame, frameMs, cause, causeMs, events, parts]}, events (pipelines and assets made, by name).",
             static r =>
             {
                 var frames = r.GetInt("frames", 120, 1, DiagPerf.MaxWindow);

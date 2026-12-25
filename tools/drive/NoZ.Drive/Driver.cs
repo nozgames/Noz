@@ -110,7 +110,7 @@ public static partial class Driver
         ,"yawDelta":{"type":"number","description":"Degrees turned per frame."}
         ,"pitch":{"type":"number","description":"Absolute view pitch, degrees."}
         ,"aimAt":{"type":"integer","description":"Entity number to keep the view on every frame, as this instance draws it (overrides yawDelta/pitch)."}
-        ,"frames":{"type":"integer","description":"Frames to hold the input. Default 60."}
+        ,"frames":{"type":"integer","description":"Frames to hold the input. Default 60: a second at game_start's 60 frames a second."}
         """;
 
     public const string MaxPxProp = """
@@ -144,6 +144,7 @@ public static partial class Driver
                 ,"config":{"type":"string","enum":["Debug","Release"],"description":"Default Debug."}
                 ,"foreground":{"type":"boolean","description":"Open a normal window that takes focus. Default false: the window opens in the background (--background), never takes keyboard focus and sits behind other windows; it still renders and screenshots work."}
                 ,"sound":{"type":"boolean","description":"Let the game make sound (for a human who wants to listen). Default false: the game runs with --mute, audio works as usual (voices, the 'sounds' query) but the output is silent."}
+                ,"fps":{"type":"number","description":"Most frames a second. Default 60 in the background, so that agents' games leave the graphics card to whoever plays on it; none in the foreground. 0: none, for measuring the frame rate."}
                 ,"extraArgs":{"type":"array","items":{"type":"string"},"description":"More game arguments, e.g. [\"--udp-local\"]."}
                 """ + Game.StartProps, "name"),
             ["name"], GameStart),
@@ -168,7 +169,7 @@ public static partial class Driver
             ["name", "cmd"], Query),
 
         new("cmd",
-            "Drive an instance's player input for N frames using the normal UserCmd path and return its result. forward/right are -1..1. Use capture or saveTo to request a rendered frame immediately after a successful input, for example to catch what is gone a moment later.",
+            "Drive an instance's player input for N frames (60 are a second, unless game_start had another fps) using the normal UserCmd path and return its result. forward/right are -1..1. Use capture or saveTo to request a rendered frame immediately after a successful input, for example to catch what is gone a moment later.",
             Schema(RootProp + "," + NameProp + InputProps + """
                 ,"capture":{"type":"boolean","description":"Request a frame as soon as cmd returns. Default false."}
                 ,"width":{"type":"integer","minimum":1,"maximum":4096,"description":"Capture width in pixels. Default 640."}
@@ -453,6 +454,10 @@ public static partial class Driver
         args.AddRange(Game.StartArgs(root, name, a));
         // The user is usually typing elsewhere: agent-started windows never take focus.
         if (!Bool(a, "foreground")) args.Add("--background");
+        // The graphics card is the user's too: what nobody watches draws no more than it needs.
+        var fps = Num(a, "fps") ?? (Bool(a, "foreground") ? 0 : BackgroundFps);
+        if (fps is not (0 or (>= 10 and <= 1000))) throw new ToolException("fps must be 0 (no cap) or from 10 to 1000.");
+        if (fps > 0) args.AddRange(["--diag-fps", Inv(fps)]);
         // The user hears whatever plays: agent-started games are silent unless sound is asked for.
         // Audio still runs (voices, the `sounds` query); only the output is muted.
         if (!Bool(a, "sound")) args.Add("--mute");
@@ -470,7 +475,7 @@ public static partial class Driver
                 var s = e?.ToString() ?? "";
                 if (s.Equals("--lan", StringComparison.OrdinalIgnoreCase))
                     throw new ToolException("--lan is not allowed: it triggers a Windows Firewall prompt.");
-                if (s is "--host" or "--connect" or "--diag" or "--diag-parent" or "--diag-idle" or "--name" or "--background" or "--mute" || Game.StartOwns.Contains(s))
+                if (s is "--host" or "--connect" or "--diag" or "--diag-parent" or "--diag-idle" or "--diag-fps" or "--name" or "--background" or "--mute" || Game.StartOwns.Contains(s))
                     throw new ToolException($"{s} is set by game_start; don't pass it in extraArgs.");
                 args.Add(s);
             }
@@ -552,11 +557,8 @@ public static partial class Driver
         {
             await using var client = await DiagClient.ConnectAsync(rec.Pipe, StartTimeout, rec.IsAlive, ct);
             var about = await client.RequestAsync("about", null, TimeSpan.FromSeconds(30), ct);
-            // A window in the background there is not held to the display's rate: 60 frames a second, so that a
-            // cmd's frames last as long as here and several games share the Mac.
-            if (mac && about.Ok) await client.RequestAsync("exec", new JsonObject { ["line"] = MacFrameCap }, TimeSpan.FromSeconds(30), ct);
             var r = ToolResult.Text(
-                $"{name} started{(mac ? " on the Mac" : "")} in {sw.Elapsed.TotalSeconds:0.0} s: pid {pid}, pipe {rec.Pipe}, port {rec.Port}, {config}{(mac ? $", {MacFrameCap}" : "")}, log {log}\n" +
+                $"{name} started{(mac ? " on the Mac" : "")} in {sw.Elapsed.TotalSeconds:0.0} s: pid {pid}, pipe {rec.Pipe}, port {rec.Port}, {config}{(about.Result?["frameCap"] is JsonValue cap && cap.TryGetValue<double>(out var most) && most > 0 ? $", at most {Inv(most)} frames a second" : "")}, log {log}\n" +
                 $"about: {FormatResponse(about)}", !about.Ok);
             return r;
         }
@@ -573,7 +575,7 @@ public static partial class Driver
         }
     }
 
-    public const string MacFrameCap = "gfx cap 60";
+    public const double BackgroundFps = 60;
 
     public static void KillTree(int pid)
     {

@@ -125,6 +125,8 @@ public static class EditorLive
             Application.Quit();
             return null;
         }
+        // Between two calls nobody waits for it and nobody looks: a playing effect need not draw at the display's rate.
+        FrameLimiter.UnwatchedFps = settled && _active == null && _calls.IsEmpty ? 60 : 0;
         if (_active != null || !settled || !_calls.TryDequeue(out var call)) return null;
         call.Watch.Start();
         _active = call;
