@@ -130,6 +130,8 @@ public class Vfx3DFormatTests
         Assert.Contains("not supported yet", Single("emitter \"a\" { collision { sendCollisionMessages #true } }").Message);
         Assert.Contains("not supported yet", Single("emitter \"a\" { textureSheetAnimation { mode sprites } }").Message);
         Assert.Contains("not supported yet", Single("emitter \"a\" { shape { shapeType mesh } }").Message);
+        Assert.Contains("not supported yet", Single("emitter \"a\" { shape { arcSpread 0.1 } }").Message);
+        Assert.Contains("is one of", Single("emitter \"a\" { shape { arcMode pingPong } }").Message);
     }
 
     [Fact]

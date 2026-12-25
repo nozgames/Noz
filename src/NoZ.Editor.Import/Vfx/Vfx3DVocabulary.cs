@@ -86,7 +86,7 @@ public static class Vfx3DVocabulary
         "triggers", "lights", "customData", "externalForces", "rotationBySpeed", "lifetimeByEmitterSpeed",
         "playOnAwake", "emitterVelocityMode", "autoRandomSeed", "randomSeed", "stopAction", "cullingMode", "ringBufferMode",
         "customSimulationSpace", "deltaTime", "gravitySource",
-        "radiusMode", "radiusSpread", "radiusSpeed", "arcMode", "arcSpread", "arcSpeed", "boxThickness", "meshShapeType", "meshRenderer",
+        "radiusMode", "radiusSpread", "radiusSpeed", "arcSpread", "arcSpeed", "boxThickness", "meshShapeType", "meshRenderer",
         "skinnedMeshRenderer", "sprite", "spriteRenderer", "alignToDirection",
         "quality", "remap",
         "mode2D", "collidesWith", "enableDynamicColliders", "maxCollisionShapes", "voxelSize", "sendCollisionMessages", "colliderForce",
@@ -151,6 +151,10 @@ public static class Vfx3DVocabulary
         t.Add(F(Shape, "radius", "Radius", "1", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.Radius = v.A, 0f, help: "sphere, hemisphere, cone base, circle, donut ring; edge: half its length"));
         t.Add(F(Shape, "radiusThickness", "Radius Thickness", "1", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.RadiusThickness = v.A, 0f, 1f, "0: from the surface only, 1: the whole volume"));
         t.Add(F(Shape, "arc", "Arc", "360", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.Arc = v.A, 0f, 360f, "degrees of the circle used (cone, circle, donut)"));
+        t.Add(En(Shape, "arcMode", "Arc Mode", "random", ["random", "burstSpread"], (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.ArcMode = (VfxArcMode3D)v.Index,
+            "burstSpread: a burst's particles at even angles round the arc (cone, circle, donut), evenly over a sphere or hemisphere, along an edge; those of a rate are born anywhere"));
+        t.Add(F(Shape, "arcJitter", "Arc Jitter", "0", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.ArcJitter = v.A, 0f, 1f, "burstSpread: how far off its even place each may be, 1 anywhere in its own share (NoZ's)"));
+        t.Add(C(Shape, "arcStart", "Arc Start", VfxCurveId3D.ArcStart, "0", help: "burstSpread: degrees where a burst begins; `0 .. 360` turns every burst another way (NoZ's)"));
         t.Add(F(Shape, "length", "Length", "5", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.Length = v.A, 0f, help: "coneVolume: how far up the cone"));
         t.Add(F(Shape, "donutRadius", "Donut Radius", "0.2", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.DonutRadius = v.A, 0f, help: "donut: the tube's radius"));
         t.Add(V3(Shape, "position", "Position", "0 0 0", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.ShapePosition = v.Vector, "offset of the shape"));

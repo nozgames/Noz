@@ -22,8 +22,10 @@ many and small; what is too small to see at the distance of play is left out. No
 edge of a danger is drawn where the danger ends.
 
 **Strength.** Too little is as wrong as too much. Judge it from where it is really seen, beside the thing it belongs to, in a still and at
-normal speed. Size counts against its owner, in one's own view as a share of the picture; strength is size and time together. The middle of
-one's own view stays clear, and so does whom one must follow. One event can need two effects, one's own view and the others'.
+normal speed. A few rays from one place go at even angles, no two clumped and no side empty: one emitter with `shape { arcMode burstSpread;
+arcJitter 0.3 }`, not one for each part of the circle; `arcStart 0 .. 360` turns every burst another way. Size counts against its owner, in
+one's own view as a share of the picture; strength is size and time together. The middle of one's own view stays clear, and so does whom one
+must follow. One event can need two effects, one's own view and the others'.
 
 Before starting, decide: what the player must learn from it, in which direction it goes, how long until it can happen again, which approved
 effect it should be as strong as. Start from that one's file. An aid to see (a mark that stays as long as something is true) is no effect.

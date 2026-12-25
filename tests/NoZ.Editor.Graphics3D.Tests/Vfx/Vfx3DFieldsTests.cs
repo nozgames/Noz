@@ -185,6 +185,14 @@ public class Vfx3DFieldsTests
         var said = Emitter("shape { shapeType sphere; angle 10 }");
         Assert.True(Vfx3DFields.IsShown(said, Term(Vfx3DVocabulary.Shape, "angle")));  // every line of the file shows
 
+        // How a burst lies on the arc: only where a shape has one, its jitter and start once it is spread.
+        Assert.True(Vfx3DFields.IsShown(cone, Term(Vfx3DVocabulary.Shape, "arcMode")));
+        Assert.False(Vfx3DFields.IsShown(cone, Term(Vfx3DVocabulary.Shape, "arcJitter")));
+        Assert.False(Vfx3DFields.IsShown(Emitter("shape { shapeType box }"), Term(Vfx3DVocabulary.Shape, "arcMode")));
+        var spread = Emitter("shape { arcMode burstSpread }");
+        Assert.True(Vfx3DFields.IsShown(spread, Term(Vfx3DVocabulary.Shape, "arcJitter")));
+        Assert.True(Vfx3DFields.IsShown(spread, Term(Vfx3DVocabulary.Shape, "arcStart")));
+
         Assert.False(Vfx3DFields.IsShown(Emitter(""), Term("", "startSizeY")));
         Assert.True(Vfx3DFields.IsShown(Emitter("startSize3D #true"), Term("", "startSizeY")));
         Assert.False(Vfx3DFields.IsShown(Emitter(""), Term(Vfx3DVocabulary.Renderer, "lengthScale")));

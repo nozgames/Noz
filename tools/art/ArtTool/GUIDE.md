@@ -176,6 +176,7 @@ picture at that moment, in milliseconds; the first row is close when it is small
 - `check` holds it to the limits of its group in the game's guide, both ways, and to the version approved there. *Unlike* means change
   it. *Not known* means nobody has judged that yet: put it beside its neighbours; never write a limit or an approval yourself, they
   come from the user's word. *NOT SEEN*: `art.cfg` lacks its place, give `at=` or `travel=`.
+- `check` also names rays left to chance: how wide an empty angle so few leave as a rule, against an even burst (`arcMode burstSpread`)
 - `compare` says clearly weaker or stronger from a third less or half as much again. Too weak is as wrong as too much.
 
 `art.cfg` knows where each plays and from where it is seen. An effect that its owner names in its own `effects` plays there, turned and as

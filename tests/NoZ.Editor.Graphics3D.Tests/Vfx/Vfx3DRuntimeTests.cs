@@ -693,6 +693,151 @@ public class Vfx3DRuntimeTests
         Assert.Equal(0f, VfxMath3D.Evaluate(effect.Emitters[2].Curves[(int)VfxCurveId3D.Hollow], effect.Curves, 0.5f, 0.5f), 4);
     }
 
+    // The tests' own effects, none of which knows arcMode: as many particles as before there were such, as far
+    // out. The numbers are those of the build before (17b6a92).
+    [Theory]
+    [InlineData("ember_aura", 12, 7.09f)]
+    [InlineData("ribbon_trail", 14, 4.99f)]
+    [InlineData("sample_bomb_blast", 30, 31.45f)]
+    [InlineData("sample_brazier_fire", 16, 8.07f)]
+    [InlineData("sample_heal_pulse", 21, 11.65f)]
+    [InlineData("sample_impact_sparks", 12, 7.48f)]
+    [InlineData("sample_muzzle_flash", 3, 0.83f)]
+    [InlineData("smoke_puff", 9, 2.85f)]
+    [InlineData("sparks", 7, 6.04f)]
+    [InlineData("stunned", 16, 5.76f)]
+    public void AnEffectWithoutTheNewWordsIsAsItWas(string name, int count, float reach)
+    {
+        using var effect = Effect(Own(name), name);
+        using var world = new VfxWorld3D(seed: 5);
+        world.Play(effect, Vector3.Zero);
+        Run(world, 0.2f);
+        var particles = Particles(world);
+        Assert.Equal((count, reach), (particles.Length, MathF.Round(particles.Sum(p => p.Position.Length()), 2)));
+    }
+
+    private static string Spreads(string shape, string burst = "count 9", string more = "") => $$"""
+        version 1
+        emitter "rays" {
+            looping #false; duration 0.1; startLifetime 5; startSpeed 1; {{more}}
+            emission { rateOverTime 0; burst { time 0; {{burst}} } }
+            shape { arcMode burstSpread; {{shape}} }
+        }
+        """;
+
+    private static VfxParticleState3D[] Burst(string text, uint seed)
+    {
+        using var effect = Effect(text);
+        using var world = new VfxWorld3D(maxInstances: 4, maxParticles: 256, seed: seed);
+        world.Play(effect, Vector3.Zero);
+        world.Update(1f / 60f);
+        return Particles(world);
+    }
+
+    // The way each goes round +Y, degrees 0 to 360, in order.
+    private static float[] Angles(VfxParticleState3D[] particles) =>
+        [.. particles.Select(p => MathF.Atan2(p.Velocity.Z, p.Velocity.X) * (180f / MathF.PI)).Select(a => a < -0.01f ? a + 360f : MathF.Max(a, 0f)).Order()];
+
+    // Unity's burst spread: a burst goes off at even angles, whatever the seed; on a part of the circle each in the
+    // middle of its equal share, so that parts beside each other make one whole.
+    [Theory]
+    [InlineData("shapeType circle", 0f, 40f)]
+    [InlineData("shapeType cone; angle 73; radiusThickness 0.38", 0f, 40f)]
+    [InlineData("shapeType coneVolume; angle 45; radiusThickness 0", 0f, 40f)]
+    [InlineData("shapeType circle; arcStart 15", 15f, 40f)]
+    [InlineData("shapeType circle; arc 180", 10f, 20f)]
+    [InlineData("shapeType circle; arc 180; arcStart 90", 100f, 20f)]
+    public void ABurstIsSpreadEvenlyRoundTheArc(string shape, float first, float step)
+    {
+        for (var seed = 1u; seed < 6; seed++)
+        {
+            var angles = Angles(Burst(Spreads(shape), seed));
+            Assert.Equal(9, angles.Length);
+            for (var i = 0; i < 9; i++) Assert.Equal(first + step * i, angles[i], 0.05f);
+        }
+    }
+
+    [Fact]
+    public void ABurstIsSpreadRoundADonutAndAlongAnEdge()
+    {
+        var ring = Burst(Spreads("shapeType donut; radius 2; donutRadius 0", "count 8", "startSpeed 0").Replace("startSpeed 1; ", ""), 3);
+        Assert.Equal([0f, 45f, 90f, 135f, 180f, 225f, 270f, 315f],
+            ring.Select(p => MathF.Atan2(p.Position.Z, p.Position.X) * (180f / MathF.PI)).Select(a => MathF.Round(a < -0.01f ? a + 360f : MathF.Abs(a))).Order());
+        var line = Burst(Spreads("shapeType edge; radius 2", "count 4"), 3);
+        Assert.Equal([-1.5f, -0.5f, 0.5f, 1.5f], line.Select(p => MathF.Round(p.Position.X, 3)).Order());
+    }
+
+    // Over a sphere no two are nearer to each other than half of what is even, and none has a wide empty place.
+    [Theory]
+    [InlineData("sphere", 2f)]
+    [InlineData("hemisphere", 1f)]
+    public void ABurstIsSpreadOverASphere(string shape, float part)
+    {
+        foreach (var count in (ReadOnlySpan<int>)[4, 9, 30])
+        {
+            var ways = Burst(Spreads($"shapeType {shape}", $"count {count}"), 7).Select(p => Vector3.Normalize(p.Velocity)).ToArray();
+            var even = MathF.Sqrt(part * MathF.Tau / count);
+            for (var i = 0; i < count; i++)
+                Assert.True(ways.Where((_, k) => k != i).Min(w => Vector3.Distance(w, ways[i])) > 0.5f * even, $"{shape} {count}: {i}");
+            if (part < 2f) Assert.All(ways, w => Assert.True(w.Y >= 0f));
+            else Assert.True(ways.Aggregate(Vector3.Zero, (a, b) => a + b).Length() / count < 0.25f);
+        }
+    }
+
+    // Jitter leaves each in its own share, so none can clump; without a fixed start every burst is turned another way.
+    [Fact]
+    public void JitterStaysInItsShareAndTheStartIsPickedABurst()
+    {
+        var moved = 0f;
+        for (var seed = 1u; seed < 20; seed++)
+        {
+            var angles = Angles(Burst(Spreads("shapeType circle; arc 180; arcJitter 0.5"), seed));
+            for (var i = 0; i < 9; i++)
+            {
+                Assert.InRange(angles[i], 10f + 20f * i - 5.05f, 10f + 20f * i + 5.05f);
+                moved = MathF.Max(moved, MathF.Abs(angles[i] - 10f - 20f * i));
+            }
+        }
+        Assert.True(moved > 4f);
+
+        // Two bursts of one play begin at two places, each even in itself.
+        var both = Burst(Spreads("shapeType circle; arcStart 0 .. 360", "count 4; cycles 2; interval 0.01"), 11);
+        Assert.Equal(8, both.Length);
+        var starts = both.GroupBy(p => MathF.Round(p.Age, 4)).Select(g => Angles([.. g])).ToArray();
+        Assert.Equal(2, starts.Length);
+        foreach (var four in starts)
+            for (var i = 1; i < 4; i++) Assert.Equal(90f, four[i] - four[i - 1], 0.05f);
+        Assert.True(MathF.Abs(starts[0][0] - starts[1][0]) > 1f);
+    }
+
+    // What no more fit are not born, and the others close up; what a rate gives has no burst to be even in.
+    [Fact]
+    public void SpreadCountsOnlyWhatIsBorn()
+    {
+        var angles = Angles(Burst(Spreads("shapeType circle", "count 9", "maxParticles 4"), 2));
+        Assert.Equal(4, angles.Length);
+        for (var i = 0; i < 4; i++) Assert.Equal(90f * i, angles[i], 0.05f);
+        const string Rate = "version 1\nemitter \"a\" { startSpeed 1; emission { rateOverTime 600 } shape { shapeType circle; MODE } }";
+        Assert.Equal(Burst(Rate.Replace("MODE", "arcMode random"), 4), Burst(Rate.Replace("MODE", "arcMode burstSpread; arcStart 90"), 4));
+    }
+
+    // Held bursts (Burst) are spread as played ones, and spreading allocates nothing.
+    [Fact]
+    public void AHeldBurstIsSpreadAndAllocatesNothing()
+    {
+        using var effect = Effect(Spreads("shapeType circle; arcJitter 0.3; arcStart 0 .. 360", "count 6", "simulationSpace world"));
+        using var world = new VfxWorld3D(maxInstances: 4, maxParticles: 4096, seed: 3);
+        var held = world.Hold(effect);
+        world.Burst(held, Matrix4x4.Identity, Vector4.One);
+        var angles = Angles(Particles(world));
+        Assert.Equal(6, angles.Length);
+        for (var i = 1; i < 6; i++) Assert.InRange(angles[i] - angles[i - 1], 60f - 18.1f, 60f + 18.1f);
+        world.Update(1f / 60f);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 100; i++) { world.Burst(held, Matrix4x4.Identity, Vector4.One); world.Update(1f / 60f); }
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
     private static string Shape(string renderer, string size = "curve { key 0 1; key 1 1 }") => $$"""
         version 1
         emitter "shape" {

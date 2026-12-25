@@ -280,7 +280,7 @@ public sealed partial class VfxWorld3D : IDisposable
                 ref readonly var burst = ref e.Bursts[b];
                 if (burst.Probability < 1f && VfxMath3D.NextFloat(ref run.Random) >= burst.Probability) continue;
                 var count = Math.Min(burst.CountMin + (int)(VfxMath3D.NextFloat(ref run.Random) * (burst.CountMax - burst.CountMin + 1)), burst.CountMax);
-                for (var n = 0; n < count; n++) Spawn(r, 0f, 1f);
+                SpawnBurst(r, count, 0f);
             }
         }
     }

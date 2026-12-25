@@ -35,6 +35,10 @@ public enum VfxScalingMode3D : byte { Shape, Hierarchy }
 // unrotated emitter sprays upward like a new Unity system in its scene).
 public enum VfxShapeType3D : byte { Sphere, Hemisphere, Cone, ConeVolume, Box, BoxShell, BoxEdge, Circle, Edge, Rectangle, Donut }
 
+// Where round its shape a burst's particles are born (Unity's arc Mode; its loop and ping-pong are
+// not here): anywhere, or each in its own equal share.
+public enum VfxArcMode3D : byte { Random, BurstSpread }
+
 public enum VfxRenderMode3D : byte { Billboard, StretchedBillboard, HorizontalBillboard, VerticalBillboard, Mesh, None }
 public enum VfxBlend3D : byte { Alpha, Additive, Premultiply }
 
@@ -99,6 +103,7 @@ public enum VfxCurveId3D
     TrailLifetime, TrailWidth,
     CollisionDampen, CollisionBounce, CollisionLifetimeLoss,
     Hollow,
+    ArcStart,
     Count
 }
 
@@ -187,6 +192,8 @@ public struct VfxEmitter3D
     // Shape.
     public VfxShapeType3D ShapeType;
     public float Angle, Radius, RadiusThickness, Arc, Length, DonutRadius;
+    public VfxArcMode3D ArcMode;        // burstSpread: from the curve ArcStart on
+    public float ArcJitter;             // ... each off its place by up to this share of its room
     public Vector3 ShapePosition;
     public Quaternion ShapeRotation;
     public Vector3 ShapeScale;
@@ -272,7 +279,7 @@ public struct VfxEmitter3D
 public sealed class Vfx3D : Asset
 {
     public static readonly AssetType Type = AssetType.FromString("VFX3");
-    public const ushort Version = 7;
+    public const ushort Version = 8;
     public const int MaxEmitters = 32;
     public const int MaxBursts = 8;
     public const int MaxSubEmitters = 4;
@@ -445,13 +452,13 @@ public sealed class Vfx3D : Asset
             Finite(e.Duration); Finite(e.SimulationSpeed); Finite(e.Position); Finite(e.Rotation);
             if (e.Duration < 0.001f || e.SimulationSpeed < 0 || e.MaxParticles is < 0 or > MaxParticlesPerEmitter)
                 Fail(i, "duration, simulation speed or max particles out of range");
-            if (!Enum.IsDefined(e.SimulationSpace) || !Enum.IsDefined(e.ScalingMode) || !Enum.IsDefined(e.ShapeType) || !Enum.IsDefined(e.RenderMode) || !Enum.IsDefined(e.Blend) || !Enum.IsDefined(e.Silhouette) ||
+            if (!Enum.IsDefined(e.SimulationSpace) || !Enum.IsDefined(e.ScalingMode) || !Enum.IsDefined(e.ShapeType) || !Enum.IsDefined(e.ArcMode) || !Enum.IsDefined(e.RenderMode) || !Enum.IsDefined(e.Blend) || !Enum.IsDefined(e.Silhouette) ||
                 !Enum.IsDefined(e.TrailBlend) || !Enum.IsDefined(e.SortMode) || !Enum.IsDefined(e.Alignment) || !Enum.IsDefined(e.SheetAnimation) ||
                 !Enum.IsDefined(e.SheetTimeMode) || !Enum.IsDefined(e.TrailMode) || !Enum.IsDefined(e.TrailTextureMode) || !Enum.IsDefined(e.InheritMode) ||
                 !Enum.IsDefined(e.VelocitySpace) || !Enum.IsDefined(e.LimitSpace) || !Enum.IsDefined(e.ForceSpace) ||
                 !Enum.IsDefined(e.CollisionType) || !Enum.IsDefined(e.CollisionQuality))
                 Fail(i, "unknown enum value");
-            Finite(e.Angle); Finite(e.Radius); Finite(e.RadiusThickness); Finite(e.Arc); Finite(e.Length); Finite(e.DonutRadius);
+            Finite(e.Angle); Finite(e.Radius); Finite(e.RadiusThickness); Finite(e.Arc); Finite(e.ArcJitter); Finite(e.Length); Finite(e.DonutRadius);
             Finite(e.ShapePosition); Finite(e.ShapeRotation); Finite(e.ShapeScale);
             Finite(e.RandomizeDirection); Finite(e.SpherizeDirection); Finite(e.RandomizePosition); Finite(e.FlipRotation); Finite(e.Ground.X); Finite(e.Ground.Y);
             Finite(e.Dampen); Finite(e.ColorSpeedRange); Finite(e.SizeSpeedRange); Finite(e.SheetSpeedRange);

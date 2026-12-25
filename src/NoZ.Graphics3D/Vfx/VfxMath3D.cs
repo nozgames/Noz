@@ -156,8 +156,40 @@ public static class VfxMath3D
         return Quaternion.CreateFromAxisAngle(axis, MathF.Acos(dot));
     }
 
+    // Which of its burst a particle is, for arcMode burstSpread; Count 0: of none (born of a rate), anywhere.
+    public struct BurstPlace
+    {
+        public int Index, Count;
+        public float Start;         // radians: where the burst begins
+    }
+
+    private const float GoldenAngle = 2.3999632f;
+
+    // Where along 0..1 the particle is born: anywhere, or in its own of Count equal shares, in the share's middle or
+    // (closed: the end is the beginning again) at its start, off that by up to half a share.
+    private static float Along(in VfxEmitter3D e, in BurstPlace place, bool closed, ref uint state)
+    {
+        var random = NextFloat(ref state);
+        if (place.Count <= 0) return random;
+        return (place.Index + (closed ? 0f : 0.5f) + (random - 0.5f) * Math.Clamp(e.ArcJitter, 0f, 1f)) / place.Count;
+    }
+
+    // A burst over a sphere (a spiral from its top down, each as far from the next); half: only the upper half.
+    private static Vector3 Spread(in VfxEmitter3D e, in BurstPlace place, bool half, ref uint state)
+    {
+        var share = (place.Index + 0.5f) / place.Count;
+        var y = half ? 1f - share : 1f - 2f * share;
+        var a = place.Start + place.Index * GoldenAngle;
+        var s = MathF.Sqrt(MathF.Max(0f, 1f - y * y));
+        // Half the way to a neighbour at most.
+        var room = 0.5f * MathF.Sqrt((half ? MathF.Tau : 2f * MathF.Tau) / place.Count);
+        return Vector3.Normalize(new Vector3(MathF.Cos(a) * s, y, MathF.Sin(a) * s) + InsideSphere(ref state) * (MathF.Min(room, 0.9f) * Math.Clamp(e.ArcJitter, 0f, 1f)));
+    }
+
     // A point and direction of an emitter's shape, in the emitter's space (shapes along +Y).
-    public static void Shape(in VfxEmitter3D e, ref uint state, out Vector3 position, out Vector3 direction)
+    public static void Shape(in VfxEmitter3D e, ref uint state, out Vector3 position, out Vector3 direction) => Shape(e, default, ref state, out position, out direction);
+
+    public static void Shape(in VfxEmitter3D e, in BurstPlace place, ref uint state, out Vector3 position, out Vector3 direction)
     {
         if (!e.Has(VfxModules3D.Shape))
         {
@@ -167,13 +199,15 @@ public static class VfxMath3D
         }
         var thickness = Math.Clamp(e.RadiusThickness, 0f, 1f);
         var arc = Math.Clamp(e.Arc, 0f, 360f) * (MathF.PI / 180f);
+        var closed = e.Arc >= 360f;
         switch (e.ShapeType)
         {
             case VfxShapeType3D.Sphere:
             case VfxShapeType3D.Hemisphere:
             {
-                var d = OnSphere(ref state);
-                if (e.ShapeType == VfxShapeType3D.Hemisphere) d.Y = MathF.Abs(d.Y);
+                var half = e.ShapeType == VfxShapeType3D.Hemisphere;
+                var d = place.Count > 0 ? Spread(e, place, half, ref state) : OnSphere(ref state);
+                if (half) d.Y = MathF.Abs(d.Y);
                 position = d * ShellRadius(e.Radius, thickness, 3, ref state);
                 direction = d;
                 break;
@@ -181,7 +215,7 @@ public static class VfxMath3D
             case VfxShapeType3D.Cone:
             case VfxShapeType3D.ConeVolume:
             {
-                var a = NextFloat(ref state) * arc;
+                var a = place.Start + Along(e, place, closed, ref state) * arc;
                 var r = ShellRadius(1f, thickness, 2, ref state);
                 var ring = new Vector3(MathF.Cos(a), 0f, MathF.Sin(a));
                 var spread = Math.Clamp(e.Angle, 0f, 90f) * (MathF.PI / 180f) * r;
@@ -209,14 +243,14 @@ public static class VfxMath3D
             }
             case VfxShapeType3D.Circle:
             {
-                var a = NextFloat(ref state) * arc;
+                var a = place.Start + Along(e, place, closed, ref state) * arc;
                 var ring = new Vector3(MathF.Cos(a), 0f, MathF.Sin(a));
                 position = ring * ShellRadius(e.Radius, thickness, 2, ref state);
                 direction = ring;
                 break;
             }
             case VfxShapeType3D.Edge:
-                position = new Vector3((NextFloat(ref state) * 2f - 1f) * e.Radius, 0f, 0f);
+                position = new Vector3((Along(e, place, closed: false, ref state) * 2f - 1f) * e.Radius, 0f, 0f);
                 direction = Vector3.UnitY;
                 break;
             case VfxShapeType3D.Rectangle:
@@ -225,7 +259,7 @@ public static class VfxMath3D
                 break;
             default:    // Donut: a ring of radius Radius around Y, the tube DonutRadius thick
             {
-                var a = NextFloat(ref state) * arc;
+                var a = place.Start + Along(e, place, closed, ref state) * arc;
                 var ring = new Vector3(MathF.Cos(a), 0f, MathF.Sin(a));
                 var b = NextFloat(ref state) * MathF.Tau;
                 var tube = ring * MathF.Cos(b) + Vector3.UnitY * MathF.Sin(b);

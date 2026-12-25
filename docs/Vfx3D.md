@@ -62,6 +62,7 @@ inspector's value model `Vfx3DFields`, the document), `src/NoZ.Editor.Graphics3D
 | in a colour given when it plays | `tint` of `Play` or `Burst`; an emitter with `renderer { tinted #false }` keeps its own |
 | on a body that moves | `VfxSystem3D.SetTransform(handle, ...)` every frame; `simulationSpace local` for what goes along with it |
 | in a wall's plane | `VfxSystem3D.PlayFacing(effect, point, normal)`, and the emitter `rotation 90 0 0` with `renderer { renderAlignment local }`: +Y is the normal, the shape lies across it |
+| with its few pieces evenly round it, not clumped | `shape { arcMode burstSpread; arcJitter 0.3; arcStart 0 .. 360 }` in the one emitter |
 | many times a second | `VfxSystem3D.Hold` once, then `Burst` at each place |
 | judged from pictures and numbers | [Moments](#moments) |
 
@@ -121,6 +122,15 @@ emitter "name" {
   than what leaves the sphere free, at least a fifth of its size, and grows again as it drifts off. It
   begins at 0.05 s of its age and is whole at 0.13 s, so a burst shows its first pictures as they are.
   Nothing is simulated otherwise; without `KeepClear` it changes nothing.
+- **`arcMode burstSpread`** (Unity's Burst Spread) puts the particles of a burst at even places instead of anywhere:
+  round the arc for `cone`, `coneVolume`, `circle` and `donut`; ours also spreads them evenly over a `sphere` or
+  `hemisphere` and along an `edge` (Unity's `radiusMode` there). A box and a rectangle have no way round and take no
+  notice. Nine at a whole circle go every 40 degrees, the first at 0 (+X, toward +Z); on a part of one each stands in the
+  middle of its equal share. So that it doesn't look machined: `arcJitter` (ours) moves each off its place, at 1 to
+  anywhere in its own share, never into its neighbour's (0.3 is a good start), and `arcStart` (ours) is where
+  a burst begins, `30` always there, `0 .. 360` every burst another way (over a sphere it turns it about +Y).
+  Each burst is spread by itself; particles born of a rate have no burst and are born anywhere. Unity's `arcSpread` is something
+  else (steps the angles snap to) and not supported.
 - Untextured particles draw a soft round dot (Unity's Default-Particle); untextured trails are
   soft across their width.
 - Our additions: `renderer { lit #true }` (lit by the level's sun, ambient and point lights;
@@ -247,6 +257,9 @@ Also: any number (up to 8) of `burst { time t; count n | a .. b; cycles n | infi
 | `radius` | Radius | number ≥ 0 | `1` | sphere, hemisphere, cone base, circle, donut ring; edge: half its length |
 | `radiusThickness` | Radius Thickness | number 0 .. 1 | `1` | 0: from the surface only, 1: the whole volume |
 | `arc` | Arc | number 0 .. 360 | `360` | degrees of the circle used (cone, circle, donut) |
+| `arcMode` | Arc Mode | `random` or `burstSpread` | `random` | burstSpread: a burst's particles at even angles round the arc (cone, circle, donut), evenly over a sphere or hemisphere, along an edge; those of a rate are born anywhere |
+| `arcJitter` | Arc Jitter | number 0 .. 1 | `0` | burstSpread: how far off its even place each may be, 1 anywhere in its own share (NoZ's) |
+| `arcStart` | Arc Start | curve | `0` | burstSpread: degrees where a burst begins; `0 .. 360` turns every burst another way (NoZ's) |
 | `length` | Length | number ≥ 0 | `5` | coneVolume: how far up the cone |
 | `donutRadius` | Donut Radius | number ≥ 0 | `0.2` | donut: the tube's radius |
 | `position` | Position | x y z | `0 0 0` | offset of the shape |
@@ -477,7 +490,7 @@ These Unity words are known and give a clear "not supported yet" error: the
 Triggers, Lights, Custom Data, External Forces, Rotation by Speed and Lifetime by Emitter Speed
 modules; `scalingMode local`, `playOnAwake`, `emitterVelocityMode`, random seeds, `stopAction`,
 `cullingMode`, `ringBufferMode`, custom simulation spaces; shape modes (`radiusMode`,
-`arcMode` and spreads/speeds), mesh/sprite/skinned shapes, `alignToDirection`; noise
+`arcMode loop` and `pingPong`, spreads/speeds), mesh/sprite/skinned shapes, `alignToDirection`; noise
 `quality` and remapping; sprite-mode texture sheets, `affectedUVChannels`, `flipU/V`; ribbon
 counts and `textureScale`, `generateLightingData`, `shadowBias`; renderer `freeformStretching`,
 `rotateWithStretch`, multiple meshes, normals, masking, custom vertex streams, shadows,

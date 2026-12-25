@@ -20,7 +20,7 @@ public sealed partial class VfxWorld3D
         SaltSize = 17, SaltAngular = 18, SaltNoise = 19, SaltColorLife = 20, SaltFrame = 21, SaltStartFrame = 22, SaltRow = 23,
         SaltTrail = 24, SaltTrailLife = 25, SaltSub = 26, SaltInherit = 27, SaltSpeedMod = 28, SaltRadial = 29, SaltSpeedSize = 30,
         SaltColorSpeed = 31, SaltTrailWidth = 32,
-        SaltChip = 36, SaltHollow = 37;       // 33 to 35: the collision's (VfxWorld3D.Collision.cs)
+        SaltChip = 36, SaltHollow = 37, SaltArcStart = 38;       // 33 to 35: the collision's (VfxWorld3D.Collision.cs)
 
     private void Emit(int runIndex, float dt)
     {
@@ -75,7 +75,7 @@ public sealed partial class VfxWorld3D
                         if (burst.Probability < 1f && VfxMath3D.NextFloat(ref run.Random) >= burst.Probability) continue;
                         var count = burst.CountMin + (int)(VfxMath3D.NextFloat(ref run.Random) * (burst.CountMax - burst.CountMin + 1));
                         count = Math.Min(count, burst.CountMax);
-                        for (var n = 0; n < count; n++) Spawn(runIndex, age, 1f);
+                        SpawnBurst(runIndex, count, age);
                     }
                 }
             }
@@ -110,9 +110,25 @@ public sealed partial class VfxWorld3D
         }
     }
 
+    // A burst's particles, each told its place among them where the shape spreads them.
+    private void SpawnBurst(int runIndex, int count, float age)
+    {
+        ref var run = ref _runs[runIndex];
+        var effect = _instances[run.Instance].Effect!;
+        ref readonly var e = ref effect.Emitters[run.Emitter];
+        var place = default(VfxMath3D.BurstPlace);
+        if (e.ArcMode == VfxArcMode3D.BurstSpread)
+        {
+            place.Count = Math.Min(count, e.MaxParticles - run.Particles);      // those beyond are dropped: they leave no gap
+            place.Start = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.ArcStart], effect.Curves, Math.Clamp(run.Time / e.Duration, 0f, 1f),
+                VfxMath3D.Random(run.Random, SaltArcStart)) * (MathF.PI / 180f);
+        }
+        for (; place.Index < count; place.Index++) Spawn(runIndex, age, 1f, place);
+    }
+
     // along: where in this frame's emitter movement the birth happens (0: last frame's origin,
     // 1: now), so fast emitters lay their particles along their path.
-    private int Spawn(int runIndex, float age, float along)
+    private int Spawn(int runIndex, float age, float along, in VfxMath3D.BurstPlace place = default)
     {
         ref var run = ref _runs[runIndex];
         var effect = _instances[run.Instance].Effect!;
@@ -142,7 +158,7 @@ public sealed partial class VfxWorld3D
         p.Lifetime = lifetime;
         p.NoiseSize = 1f;
 
-        VfxMath3D.Shape(e, ref _random, out var position, out var direction);
+        VfxMath3D.Shape(e, place, ref _random, out var position, out var direction);
         var speed = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.StartSpeed], curves, tn, VfxMath3D.Random(seed, SaltSpeed));
         var sizeX = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.StartSizeX], curves, tn, VfxMath3D.Random(seed, SaltSizeX));
         p.StartSize = e.StartSize3D != 0

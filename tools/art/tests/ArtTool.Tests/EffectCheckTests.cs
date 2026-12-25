@@ -167,6 +167,17 @@ public sealed class EffectCheckTests : IClassFixture<TestGame>
     }
 
     [PictureFact]
+    public void Rays_left_to_chance_are_named_and_a_spread_burst_is_not()
+    {
+        string Rays(string arc) => Pop(0.2f, 0.6f, "silhouette diamond; renderAlignment velocity", emission: "burst { time 0; count 9 }")
+            .Replace("startSpeed 0", "startSpeed 2").Replace("shape { enabled #false }", $"shape {{ angle 73; radius 0.2{arc} }}");
+        _game.Write("assets/pop_rays.vfx3d", Rays(""));
+        Assert.Contains("rays thrown at angles left to chance, they clump: pop, 9 of them, an empty 113 degrees as a rule and 40 if even", Check("pop_rays"));
+        _game.Write("assets/pop_spread.vfx3d", Rays("; arcMode burstSpread; arcJitter 0.3"));
+        Assert.DoesNotContain("left to chance", Check("pop_spread"));
+    }
+
+    [PictureFact]
     public void What_cannot_be_known_is_named_and_nothing_seen_is_broken()
     {
         _game.Write("assets/odd.vfx3d", Pop(1f, 0.6f));

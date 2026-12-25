@@ -207,13 +207,33 @@ public static class EffectCheck
 
     // ---- what it is made of ----
 
+    private const int FewestRays = 4, MostRays = 14;    // fewer have no way round, more fill it anyhow
+
+    // A burst of a few rays, long shapes along their way, thrown sideways round a circle at random angles: the widest empty
+    // angle it has on the average, against the one of an even burst. Null: no such.
+    private static (int Rays, float Likely, float Even)? Gaps(in VfxEmitter3D e)
+    {
+        if (!e.Has(VfxModules3D.Emission) || !e.Has(VfxModules3D.Shape) || e.ArcMode != VfxArcMode3D.Random || e.Arc < 180f) return null;
+        if (e.ShapeType != VfxShapeType3D.Circle && !(e.ShapeType is VfxShapeType3D.Cone or VfxShapeType3D.ConeVolume && e.Angle >= 45f)) return null;
+        if (e.RenderMode != VfxRenderMode3D.StretchedBillboard && !(e.RenderMode == VfxRenderMode3D.Billboard && e.Alignment == VfxAlignment3D.Velocity)) return null;
+        if (e.RandomizeDirection >= 0.5f) return null;
+        var rays = 0;
+        for (var b = 0; b < e.BurstCount; b++) rays = Math.Max(rays, e.Bursts[b].CountMax);
+        rays = Math.Min(rays, e.MaxParticles);
+        if (rays is < FewestRays or > MostRays) return null;
+        // The longest of n pieces a circle is cut into at random is 1 + 1/2 + ... + 1/n times the even one.
+        var longest = 0f;
+        for (var n = 1; n <= rays; n++) longest += 1f / n;
+        return (rays, e.Arc / rays * longest, e.Arc / rays);
+    }
+
     private static void MadeOf(Effect effect, List<Film> films, Judged judged)
     {
         var (asset, setting) = (effect.Asset, effect.Setting);
         var not = new Dictionary<string, List<string>>();
         void Add(string what, string emitter) { if (!not.TryGetValue(what, out var list)) not[what] = list = []; if (!list.Contains(emitter)) list.Add(emitter); }
         var (foreign, families, glow, white) = (new Dictionary<string, List<string>>(), new List<string>(), 0f, false);
-        var (strokes, specks) = (new List<string>(), new List<string>());
+        var (strokes, specks, chance) = (new List<string>(), new List<string>(), new List<string>());
         // How many pixels a metre is from the nearest place.
         var nearest = setting.From.Where(s => !s.Own).MinBy(s => s.Distance * MathF.Tan(setting.FovOf(s) * MathF.PI / 360f));
         var near = nearest?.Distance ?? 0f;
@@ -236,6 +256,7 @@ public static class EffectCheck
                 var colours = VfxFacts.ColoursOf(asset, e, trail: false);
                 // A flash may go at once; what drifts or lies about shrinks, opens or thins.
                 if (life is > 0.25f and < 10f && VfxFacts.Left(asset, e) is > Stroke and var left && colours[10].W > 0.3f) strokes.Add($"{name} at {left * 100f:0} %");
+                if (Gaps(e) is { } gaps) chance.Add(FormattableString.Invariant($"{name}, {gaps.Rays} of them, an empty {gaps.Likely:0} degrees as a rule and {gaps.Even:0} if even"));
                 if (sizes.AcrossMost > 0f && pixels > 0f && sizes.AcrossMost * pixels < Speck) specks.Add(name);
                 Colours(colours, name, e.OwnColor != 0);
             }
@@ -289,6 +310,7 @@ public static class EffectCheck
         }
 
         if (strokes.Count > 0) judged.See.Add($"gone at a stroke instead of shrinking: {Look.Few([.. strokes], 3)} of its size");
+        if (chance.Count > 0) judged.See.Add($"rays thrown at angles left to chance, they clump: {Look.Few([.. chance], 3)}; `arcMode burstSpread` in its `shape`, with some `arcJitter`");
         if (specks.Count > 0) judged.See.Add($"under {Speck:0} pixels from {near:0.#} m: {Look.Few([.. specks], 3)}");
         if (glow > Bright) judged.See.Add(FormattableString.Invariant($"it glows, colours up to {glow:0.#} times white"));
         if (!white && films.Select(f => f.Course.White).DefaultIfEmpty(0f).Max() is >= Burnt and var burnt) judged.See.Add($"{burnt * 100f:0} % of it is burnt out to white, and no colour in it is white");
