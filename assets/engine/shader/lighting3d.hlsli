@@ -82,7 +82,7 @@ cbuffer environment : register(b2)
     float4 env_cloud_color;     // rgb: sunlit clouds; w: coverage
     float4 env_cloud_shade;     // rgb: shaded clouds; w: scale
     float4x4 env_shadow_matrix[4];  // world -> each cascade's light clip (Shadows3D)
-    float4 env_shadow;          // x: strength (0 = no shadows), y: distance (view depth, m), z: cascade blend band, w: 1 = shadow_blocks is this frame's
+    float4 env_shadow;          // x: strength (0 = no shadows), y: distance (view depth, m), z: cascade blend band, w: 1 = shadow_blocks is this frame's, + 2 the small filter, + 4 the single read (Shadows3D.Filter)
     float4 env_shadow_splits;   // far view depth of cascades 0..3
     float4 env_shadow_cascade[4];   // x: texel (m), y: depth range (m), z: normal offset (m), w: depth bias (depth units)
     float4 env_shadow_filter;   // x: smallest penumbra (m), y: largest (m), z: penumbra per meter of blocker distance, w: 1 / atlas width
@@ -292,6 +292,60 @@ float shadow_tent_cdf(float t)
     return t < 0.0 ? 0.5 * (1.0 + t) * (1.0 + t) : 1.0 - 0.5 * (1.0 - t) * (1.0 - t);
 }
 
+// The shadow filter of the lower qualities (Shadows3D.Quality): no search for how far off the blocker is, so an
+// edge is as soft everywhere. A tent 3 texels wide over 4 x 4 depths, 4 gathers in place of 16 (Medium), or the
+// 2 x 2 depths round the pixel, one gather (`one`, Low). Compared with the receiver's plane like the full one.
+float shadow_small(uint c, float2 tc, float z0, float2 slope, bool one)
+{
+    float4 tile = env_shadow_tile[c];
+    float2 atlas = float2(env_shadow_filter.w, tile.w);
+    uint2 cell = uint2(saturate(tc / tile.z) * 15.999);
+    uint bit = cell.y * 16u + cell.x;
+    bool moving = ((env_shadow_live[(c < 2u ? 0u : 2u) + (bit >> 7)][(bit >> 5) & 3u] >> (bit & 31u)) & 1u) != 0u;
+    float2 base = floor(tc) - (one ? 0.0 : 1.0);
+    float2 off = base - tc;         // the first texel's center from the pixel
+    float4 wx;                      // how much each column counts, and each row
+    float4 wy;
+    if (one)
+    {
+        wx = float4(1.0 + off.x, -off.x, 0.0, 0.0);
+        wy = float4(1.0 + off.y, -off.y, 0.0, 0.0);
+    }
+    else
+    {
+        float2 before = float2(shadow_tent_cdf((off.x - 0.5) / 1.5), shadow_tent_cdf((off.y - 0.5) / 1.5));
+        [unroll]
+        for (uint k = 0; k < 4; k++)
+        {
+            float2 upto = float2(shadow_tent_cdf((off.x + k + 0.5) / 1.5), shadow_tent_cdf((off.y + k + 0.5) / 1.5));
+            wx[k] = upto.x - before.x;
+            wy[k] = upto.y - before.y;
+            before = upto;
+        }
+    }
+    float4 zx = slope.x * (off.x + float4(0.0, 1.0, 2.0, 3.0));
+    float4 zy = slope.y * (off.y + float4(0.0, 1.0, 2.0, 3.0));
+    float lit = 0.0;
+    [unroll]
+    for (uint g = 0; g < 4; g++)
+    {
+        uint i = (g & 1u) * 2u;
+        uint j = (g >> 1) * 2u;
+        [branch]
+        if (g == 0u || !one)
+        {
+            float2 at = (tile.xy + base + 1.0 + float2(i, j)) * atlas;
+            float4 depth = shadow_base().GatherRed(shadow_sampler(), at);
+            if (moving)
+                depth = max(depth, shadow_map().GatherRed(shadow_sampler(), at));
+            float4 z = z0 + float4(zx[i] + zy[j + 1], zx[i + 1] + zy[j + 1], zx[i + 1] + zy[j], zx[i] + zy[j]);
+            float4 w = float4(wx[i] * wy[j + 1], wx[i + 1] * wy[j + 1], wx[i + 1] * wy[j], wx[i] * wy[j]);
+            lit += dot(w, step(z, 1.0 - depth));
+        }
+    }
+    return saturate(lit);
+}
+
 // 1 lit .. 0 in shadow, from cascade c, or tile c of the fixed map. dpdx, dpdy: screen derivatives
 // of the world position.
 float shadow_cascade(uint c, float3 world_position, float3 n, float ndl, float3 dpdx, float3 dpdy)
@@ -333,7 +387,7 @@ float shadow_cascade(uint c, float3 world_position, float3 n, float ndl, float3 
     // gathers. The margin is for rounding: a tenth of a millimetre and less.
     int2 first_texel = int2(tile.xy + base);
     int2 block = first_texel >> 3;
-    if (env_shadow.w > 0.5 && all(first_texel >= 0) && all(block < (int2(round(1.0 / atlas)) >> 3)))
+    if ((uint(env_shadow.w) & 1u) != 0u && all(first_texel >= 0) && all(block < (int2(round(1.0 / atlas)) >> 3)))
     {
         float4 held = shadow_blocks().Load(int3(block, 0));
         float2 rise = (slope - held.xy) * 7.0;
@@ -344,6 +398,10 @@ float shadow_cascade(uint c, float3 world_position, float3 n, float ndl, float3 
             return 0.0;
     }
 #endif
+
+    [branch]
+    if (env_shadow.w >= 2.0)
+        return shadow_small(c, tc, z0, slope, env_shadow.w >= 4.0);
 
     Texture2D<float> map = shadow_map();
     Texture2D<float> base_map = shadow_base();

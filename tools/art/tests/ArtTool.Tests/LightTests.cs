@@ -121,6 +121,38 @@ public sealed class LightTests(TestGame game) : IClassFixture<TestGame>
         finally { Shadows3D.Blocks = Shadows3D.StaticEnabled = true; }
     }
 
+    // The lower qualities look the shadow up with fewer reads: other edges, the same shadows.
+    [PictureTheory]
+    [InlineData(ShadowQuality.Medium, true)]
+    [InlineData(ShadowQuality.Medium, false)]
+    [InlineData(ShadowQuality.Low, true)]
+    [InlineData(ShadowQuality.Low, false)]
+    public void A_lower_shadow_quality_changes_the_edges_alone(ShadowQuality quality, bool fixedMap)
+    {
+        game.Write("assets/posts.mesh", Posts());
+        game.Write("assets/shade.level", Yard());
+        try
+        {
+            Shadows3D.StaticEnabled = fixedMap;
+            using var high = game.Picture("look", "posts", "size=700", "view=front34", "light=shade@17,0,4");
+            Shadows3D.Quality = quality;
+            using var low = game.Picture("look", "posts", "size=700", "view=front34", "light=shade@17,0,4");
+            int any = 0, far = 0;
+            for (var y = 0; y < high.Height; y++)
+                for (var x = 0; x < high.Width; x++)
+                {
+                    var (a, b) = (high[x, y], low[x, y]);
+                    var by = Math.Max(Math.Abs(a.R - b.R), Math.Max(Math.Abs(a.G - b.G), Math.Abs(a.B - b.B)));
+                    if (by > 0) any++;
+                    if (by > 24) far++;
+                }
+            var all = high.Width * high.Height;
+            Assert.True(any > 0, "the same picture: the quality changes nothing");
+            Assert.True(far < all / 50, $"{far} of {all} pixels are far off");
+        }
+        finally { (Shadows3D.Quality, Shadows3D.StaticEnabled) = (ShadowQuality.High, true); }
+    }
+
     [PictureFact]
     public void A_changed_level_and_what_the_game_says_of_it_are_seen_at_once()
     {

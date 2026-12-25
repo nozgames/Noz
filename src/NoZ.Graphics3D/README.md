@@ -527,6 +527,12 @@ server.
   | `Low` | 2 | 1024² | 0.4375 of it (35 m) | 7, 35 m | 2048 x 1024 (8 MB) |
   | `Off` | 0 | | | | none: no pass, no lookups |
 
+  The map's size changes little of what a shadow costs: that is the lookup in every lit pixel. So
+  the quality sets that too (`Shadows3D.Filter`): High takes the full filter, 16 gathers, sharp
+  where the blocker is near and softer with its distance; Medium takes 4, an edge three texels
+  wide and as soft everywhere; Low one, an edge a texel wide. Only edges change: what is wholly lit
+  or wholly in shadow is the same (`LightTests.A_lower_shadow_quality_changes_the_edges_alone`).
+
   High is the look every level is made with (pixel-identical to before the setting existed).
   At 74 degrees and 16:9 the texels are about 1.2 / 3.2 / 7.2 / 16 cm at High, 1.8 / 4.8 / 10.8 /
   24 cm at Medium and 2.8 / 14 cm at Low (`ShadowCascades.CascadeCount`, `Resolution`,

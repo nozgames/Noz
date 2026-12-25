@@ -88,6 +88,14 @@ public enum ShadowQuality : byte
     High,
 }
 
+// How a lit pixel looks the shadow up (Shadows3D.Filter).
+public enum ShadowFilter : byte
+{
+    One,        // one read: an edge a texel wide
+    Small,      // four: an edge three texels wide, as soft everywhere
+    Full,       // sixteen: sharp where the blocker is near, softer with its distance
+}
+
 public static class ShadowCascades
 {
     // The most cascades (the shaders' and the constants'); a quality may use fewer.
@@ -259,6 +267,13 @@ public static unsafe partial class Shadows3D
     // The player's setting: taken at the next Prepare (remaking the map when its size changes;
     // Off frees it). High is the look every level is made with.
     public static ShadowQuality Quality { get; set; } = ShadowQuality.High;
+    // What a lit pixel costs, which is most of a shadow's cost: the map's size changes little of it.
+    public static ShadowFilter Filter => Quality switch
+    {
+        ShadowQuality.High => ShadowFilter.Full,
+        ShadowQuality.Medium => ShadowFilter.Small,
+        _ => ShadowFilter.One,
+    };
     // The cascades and texels per side in use (the quality the map was last made for).
     public static int CascadeCount => _cascadeCount;
     public static int Resolution => _resolution;
@@ -451,7 +466,7 @@ public static unsafe partial class Shadows3D
         c.ShadowMatrix1 = _cascades[1].ViewProjection;
         c.ShadowMatrix2 = _cascades[2].ViewProjection;
         c.ShadowMatrix3 = _cascades[3].ViewProjection;
-        c.Shadow = new Vector4(_strength, _distance, BlendBand, BlocksActive ? 1f : 0f);
+        c.Shadow = new Vector4(_strength, _distance, BlendBand, (BlocksActive ? 1f : 0f) + Filter switch { ShadowFilter.One => 4f, ShadowFilter.Small => 2f, _ => 0f });
         c.ShadowSplits = new Vector4(_cascades[0].SplitFar, _cascades[1].SplitFar, _cascades[2].SplitFar, _cascades[3].SplitFar);
         if (_cascadeCount < ShadowCascades.Count && !_staticActive)
         {
