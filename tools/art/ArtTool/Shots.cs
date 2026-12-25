@@ -65,8 +65,8 @@ public sealed partial record Ask(View View, string Clip, float Frame, string Clo
         var light = "";
         if (LightIn().Match(text) is { Success: true } lit) (light, text) = (lit.Groups[1].Value, text.Remove(lit.Index, lit.Length));
         if (CloseOn().Match(text) is { Success: true } on) (text, close) = (text[..on.Index], text[(on.Index + on.Length)..].Trim());
-        else if (text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Choice.Spelt).ToLookup(w => Choice.IsPlace(w) && !AtFrame().IsMatch(w)) is var words && words[true].Any())
-            (text, close) = (string.Join(' ', words[false]), string.Join(' ', words[true]));         // but inside:6 is a clip of that name
+        else if (text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Choice.Spelt).ToLookup(w => Choice.IsPlace(w) && (w.Contains(',') || !AtFrame().IsMatch(w))) is var words && words[true].Any())
+            (text, close) = (string.Join(' ', words[false]), string.Join(' ', words[true]));         // near:0.2,1,0,0.1 is no clip at four frames, inside:6 is one of that name
         foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
             var name = word;
