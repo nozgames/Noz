@@ -83,7 +83,8 @@ the `.metal` must use the same numbers:
 The translation rules (cbuffer packing and `packed_float3`, matrix order, `Load` vs `read`,
 `SV_Position.w`, intrinsics) are at the top of `assets/engine/shader/noz.metali`.
 `lighting3d.metali` is the twin of `lighting3d.hlsli`. Every `X.hlsl` has a hand-written
-`X.metal` beside it that does exactly the same thing. Change both together, re-import
+`X.metal` beside it that does exactly the same thing. The import warns when the two don't hold together
+(`ShaderTwin.cs`), and `tools/shaders` compiles them on a Mac without a game. Change both together, re-import
 (`import`; the compiled shaders are imported output, not in git).
 
 ## Checking and debugging on a Mac

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- shadercheck: the .metal twins of the engine's shaders or a game's (README.md). Builds and runs anywhere; compiles
+       them on a Mac, with the engine's own code: its includes as the import inlines them (Msl.cs), the system's Metal
+       as the driver calls it (Metal.cs). In no solution. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>shadercheck</AssemblyName>
+    <RootNamespace>NoZ.Shaders</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NoZ.Engine\NoZ.Engine.csproj" />
+    <Compile Include="..\..\src\NoZ.Editor.Import\Shaders\Msl.cs;..\..\src\NoZ.Editor.Import\Shaders\Dxc.cs;..\..\src\NoZ.Editor.Import\Shaders\ShaderTwin.cs" LinkBase="editor" />
+    <Compile Include="..\..\src\NoZ.Metal\Metal.cs;..\..\src\NoZ.Apple\ObjC.cs" LinkBase="metal" />
+  </ItemGroup>
+
+</Project>

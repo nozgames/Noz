@@ -138,6 +138,8 @@ public class ShaderDocument : Document, IBackgroundImportDocument
     private static Compiled Compile(string path)
     {
         var source = StripComments(Dxc.Preprocess(path));
+        if (File.Exists(Msl.SourcePath(path)))
+            foreach (var wrong in ShaderTwin.Check(path)) Log.Warning($"Shader {System.IO.Path.GetFileName(Msl.SourcePath(path))} is no twin of its .hlsl: {wrong}.");
         return new Compiled(Dxc.ParseBindings(source), Dxc.ComputeVertexInputHash(source), Dxc.CompileContainer(path), Msl.Pack(path));
     }
 

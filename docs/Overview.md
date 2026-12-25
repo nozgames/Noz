@@ -32,7 +32,7 @@ NoZ/
 │   └── Hosts/NoZ.Editor.Desktop/    # the editor's program
 ├── assets/                          # engine/ and graphics3d/ (shaders, .hlsl with a .metal twin), editor/
 ├── tests/                           # a project for each one tested
-├── tools/                           # programs of their own: art/, design/, drive/, sound/; migration scripts
+├── tools/                           # programs of their own: art/, design/, drive/, shaders/, sound/; migration scripts
 └── docs/
 ```
 

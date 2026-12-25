@@ -36,6 +36,7 @@ winget install Microsoft.DotNet.SDK.11
   - `tools/design` a design site for a game and its agents' tools ([README](tools/design/README.md))
   - `tools/drive` drives a running game and the editor for agents: an MCP server and a shell command, for a small
     program of the game's own ([README](tools/drive/README.md))
+  - `tools/shaders` holds each `.metal` against its `.hlsl` and compiles it on a Mac ([README](tools/shaders/README.md))
   - `tools/sound` finds, judges and exports sounds from a library on your PC; Python ([README](tools/sound/README.md))
 
 Inside a project a folder is a feature, in PascalCase; a new project is only for something that ships or
