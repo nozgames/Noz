@@ -613,13 +613,15 @@ public static partial class RigImporter
         var faceVertexCount = sources.Count;
         var faceIndexCount = imported.Indices.Length;
         var vertices = new SkinnedVertex3D[faceVertexCount];
+        var own = imported.Islands is { } shares ? IslandWeights.Sets(shares, imported.VertexFaces, sources, rig.VertexJoints, rig.VertexWeights) : null;
         for (var i = 0; i < faceVertexCount; i++)
         {
             ref readonly var v = ref imported.Vertices[i];
             var source = sources[i];
             var j = source * 4;
             vertices[i] = new SkinnedVertex3D(v.Position, v.Normal, v.TexCoord0, v.Color0,
-                rig.VertexJoints[j], rig.VertexJoints[j + 1], rig.VertexJoints[j + 2], rig.VertexJoints[j + 3], rig.VertexWeights[source]);
+                rig.VertexJoints[j], rig.VertexJoints[j + 1], rig.VertexJoints[j + 2], rig.VertexJoints[j + 3], rig.VertexWeights[source],
+                own?[i].Joints ?? 0, own?[i].Weights ?? 0);
         }
 
         var anims = new List<AnimFile>();

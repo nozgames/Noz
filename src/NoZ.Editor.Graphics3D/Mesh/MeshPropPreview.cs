@@ -38,6 +38,7 @@ internal sealed class MeshPropPreview : IDisposable
         public MeshDocument? Document;          // whose import it is (null: imported here)
         public int Revision;                    // the document's import revision it is made from
         public bool Live;                       // made from the document's unsaved edits (MeshPropImports.Live)
+        public (uint Joints, uint Weights)[]? Own;     // of a plane that turns as one (IslandWeights)
         public int[] Map = [];                  // prop joint -> holder joint
         public Matrix4x4[] Skin = [];
         public int Joint = -1;                  // the bind joint (static)
@@ -220,7 +221,9 @@ internal sealed class MeshPropPreview : IDisposable
         {
             prop.Map = [.. binding.JointNames.Select(rig.FindJoint)];
             prop.Skin = new Matrix4x4[propRig.JointCount];
-            return prop.Map.All(j => j >= 0) && prop.Sources.Length == prop.Rest.Length;
+            if (prop.Sources.Length != prop.Rest.Length) return false;
+            prop.Own = prop.Import.Mesh.Islands is { } shares ? IslandWeights.Sets(shares, prop.Import.Mesh.VertexFaces, prop.Sources, propRig.VertexJoints, propRig.VertexWeights) : null;
+            return prop.Map.All(j => j >= 0);
         }
         prop.Joint = binding.Bone != null ? rig.FindJoint(binding.Bone) : -1;
         return true;
@@ -243,7 +246,8 @@ internal sealed class MeshPropPreview : IDisposable
                 var rest = prop.Rest[i];
                 var source = prop.Sources[i];
                 var position = propRig.SkinVertex(rest.Position, source, prop.Skin);
-                var normal = Vector3.TransformNormal(rest.Normal, prop.Skin[propRig.VertexJoints[source * 4]]);
+                var normal = prop.Own?[i] is { Weights: > 0 } own ? SkinnedMesh.SkinNormal(rest.Normal, own.Joints, own.Weights, prop.Skin)
+                    : Vector3.TransformNormal(rest.Normal, prop.Skin[propRig.VertexJoints[source * 4]]);
                 prop.Vertices[i] = With(rest, position, normal);
             }
         }

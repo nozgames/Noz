@@ -114,6 +114,7 @@ public static partial class Ready
         if (record.Wrong.Length > 0) return $"a line of its file is none: `{record.Wrong}`";
         var changed = record.Files.Where(f => marks.Of(f.Key) != f.Value.Mark).Select(f => Path.GetFileName(f.Key)).ToArray();
         if (changed.Length > 0) return $"changed since: {Look.Few(changed, 4)}";
+        if (parts != null && parts.Any(p => p.Turned && record.AskedOf(p.Id) is var its && !its.Any(f => f.Path == ReadyMarks.Turned) && marks.Turns(its.Select(f => f.Path)))) return "changed since: editor.cfg [mesh] island_weights";
         bool Games(string id) => id.StartsWith("game.", StringComparison.Ordinal);
         if (parts?.FirstOrDefault(p => !record.Parts.ContainsKey(p.Id) && (step || Games(p.Id))) is { } none) return $"never asked: {none.Id}";
         // A line that a merge lost: files are still named as asked by it.

@@ -447,7 +447,7 @@ public static class MeshPicture
         {
             ref readonly var v = ref source[i];
             var position = Vector3.Zero;
-            var normal = Vector3.Zero;
+            var normal = SkinnedMesh.SkinNormal(v, skin);
             var total = 0f;
             for (var k = 0; k < 4; k++)
             {
@@ -455,7 +455,6 @@ public static class MeshPicture
                 if (w <= 0) continue;
                 ref readonly var m = ref skin[v.GetJoint(k)];
                 position += Vector3.Transform(v.Position, m) * w;
-                normal += Vector3.TransformNormal(v.Normal, m) * w;
                 total += w;
             }
             if (total <= 0) { position = v.Position; normal = v.Normal; }

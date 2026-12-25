@@ -21,7 +21,7 @@ struct Globals
 struct VertexInput
 {
     float3 position [[attribute(0)]];
-    int4 joints [[attribute(5)]];
+    int4 joints [[attribute(5)]];   // the joint in each one's lowest byte (SkinnedVertex3D)
     float4 weights [[attribute(6)]];
 };
 
@@ -41,10 +41,10 @@ vertex HiddenVarying vs_main(VertexInput input [[stage_in]],
 {
     int row = int(globals.thing.y);
     float4 p = float4(input.position, 1.0);
-    float3 position = joint_position(joint_palette, row, input.joints.x, input.weights.x, p);
-    position += joint_position(joint_palette, row, input.joints.y, input.weights.y, p);
-    position += joint_position(joint_palette, row, input.joints.z, input.weights.z, p);
-    position += joint_position(joint_palette, row, input.joints.w, input.weights.w, p);
+    float3 position = joint_position(joint_palette, row, input.joints.x & 255, input.weights.x, p);
+    position += joint_position(joint_palette, row, input.joints.y & 255, input.weights.y, p);
+    position += joint_position(joint_palette, row, input.joints.z & 255, input.weights.z, p);
+    position += joint_position(joint_palette, row, input.joints.w & 255, input.weights.w, p);
     return hidden_vertex(position, globals.projection, globals.model);
 }
 

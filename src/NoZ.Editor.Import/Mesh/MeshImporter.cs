@@ -20,7 +20,8 @@
 //  normal and UV share a vertex; in a rigged mesh only corners of the same source vertex do
 //  (coincident vertices may carry different weights), and sourceVertices, when asked for, gets
 //  each vertex's source vertex (-1 for a socket's).
-//  A mesh with `island_normals` then turns them towards their islands' (MeshNormals.ApplyIslands).
+//  A mesh with `island_normals` then turns them towards their islands' (MeshNormals.ApplyIslands); a rigged one in a
+//  project with `island_weights` also says which vertices turn as one (ImportedMesh.Islands, IslandWeights).
 //  Sockets: each is a primitive of one degenerate triangle named after the socket (what the game
 //  reads a static mesh's sockets from), its vertices at the socket position with
 //  normal = the socket's +Y and tangent = its +X. Only a static mesh's: a rigged mesh's sockets
@@ -124,8 +125,11 @@ public static class MeshImporter
         }
         var cornerNormals = new Vector3[faceStart[^1]];
         MeshNormals.CornerNormals(span, faceVertices, smooth, usable, normals, faceStart, fans, cornerNormals);
-        if (MeshNormals.Islands(faceVertices, smooth, usable, mesh.SharpEdges, normals, minDot, mesh.FaceIslands()) is { } islands)
-            MeshNormals.ApplyIslands(islands, span, faceVertices, faceStart, cornerNormals);
+        var islands = MeshNormals.Islands(faceVertices, smooth, usable, mesh.SharpEdges, normals, minDot, mesh.FaceIslands());
+        if (islands != null) MeshNormals.ApplyIslands(islands, span, faceVertices, faceStart, cornerNormals);
+        // Planes that turn as one: two islands then never share a vertex, even in one plane.
+        var shares = IslandWeights.For(mesh) ? IslandWeights.Shares(islands, span, faceVertices) : null;
+        var vertexFaces = shares != null ? new List<int>(faceStart[^1]) : null;
         var t2 = System.Diagnostics.Stopwatch.GetTimestamp();
 
         // Corners with equal position, normal and UV (and source vertex, rigged) share a
@@ -168,6 +172,7 @@ public static class MeshImporter
                 var f = faceIndex++;
                 if (!usable[f]) continue;
                 var v = face.Vertices;
+                var island = shares?.Face[f] ?? -1;
                 var uv = Vector2.Zero;
                 for (var k = 0; k < v.Length; k++)
                 {
@@ -175,13 +180,14 @@ public static class MeshImporter
                     // Every corner has the face's tone unless it has its own: one lookup a face.
                     if (k == 0 || face.CornerTones != null) uv = CornerUv(mesh, palette, face, k, unknownGradients, diagnostics);
                     var position = positions[v[k]];
-                    var key = new WeldKey(position, normal, uv, weldBySource ? v[k] : -1);
+                    var key = new WeldKey(position, normal, uv, weldBySource ? v[k] : -1, island);
                     if (!lookup.TryGetValue(key, out var index))
                     {
                         index = (uint)(vertices.Count - vertexStart);
                         lookup.Add(key, index);
                         vertices.Add(new MeshVertex3D(position, normal, tangent, uv, Vector4.One, default, default, group.Emission));
                         sourceVertices?.Add(v[k]);
+                        vertexFaces?.Add(f);
                     }
                     cornerIndex[k] = index + (uint)vertexStart;
                 }
@@ -246,6 +252,8 @@ public static class MeshImporter
             Primitives = [.. primitives],
             BoundsMin = boundsMin,
             BoundsMax = boundsMax,
+            Islands = shares,
+            VertexFaces = vertexFaces?.ToArray() ?? [],
         };
     }
 
@@ -418,14 +426,15 @@ public static class MeshImporter
 
     // The weld's key: what differs between corners (the tangent and the colour are the same
     // for every one). Equal as the vertices' floats compare (==), so 0 and -0 weld, NaN never does.
-    private readonly struct WeldKey(Vector3 position, Vector3 normal, Vector2 uv, int source) : IEquatable<WeldKey>
+    private readonly struct WeldKey(Vector3 position, Vector3 normal, Vector2 uv, int source, int island) : IEquatable<WeldKey>
     {
         private readonly Vector3 _position = position;
         private readonly Vector3 _normal = normal;
         private readonly Vector2 _uv = uv;
         private readonly int _source = source;
+        private readonly int _island = island;
 
-        public bool Equals(WeldKey o) => _source == o._source && _position == o._position && _normal == o._normal && _uv == o._uv;
+        public bool Equals(WeldKey o) => _source == o._source && _island == o._island && _position == o._position && _normal == o._normal && _uv == o._uv;
         public override bool Equals(object? obj) => obj is WeldKey o && Equals(o);
 
         public override int GetHashCode()

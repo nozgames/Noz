@@ -95,13 +95,17 @@ public struct Lit3DLighting
 public struct SkinnedLit3DParams
 {
     public Lit3DParams Lit;
-    public Vector4 Skin;            // x: joint palette row
+    public Vector4 Skin;            // x: joint palette row; y: 1 = the normals turn by their own weights (Shapes3D.IslandWeights)
     public Vector4 Shine;           // the palette's materials, as TexturedLit3DParams.Shine
 }
 
 public static unsafe class Shapes3D
 {
     public const string ShaderName = "lit3d";
+
+    // Off, a mesh whose planes have weights of their own (SkinnedMesh.HasNormalWeights) is drawn as if it had none: to
+    // see the two beside each other in a running game. Other meshes it doesn't touch.
+    public static bool IslandWeights = true;
 
     private const int DefaultMaxVertices = 65536;
     private const int DefaultMaxIndices = 98304;
@@ -1232,7 +1236,7 @@ public static unsafe class Shapes3D
             BindShadows(dissolve ? _skinnedDissolveShadows : _skinnedShadows);
             BindShafts(dissolve ? _skinnedDissolveShaftsSlot : _skinnedShaftsSlot);
             BindSsao(dissolve ? _skinnedDissolveSsaoSlot : _skinnedSsaoSlot);
-            var p = new SkinnedLit3DParams { Lit = _params, Skin = new Vector4(row, 0, 0, 0), Shine = mesh.Shines ? _shine : default };
+            var p = new SkinnedLit3DParams { Lit = _params, Skin = new Vector4(row, IslandWeights && mesh.HasNormalWeights ? 1f : 0f, 0, 0), Shine = mesh.Shines ? _shine : default };
             p.Lit.Surface.Z = Gloss;
             p.Lit.Surface.W = shift;
             p.Lit.NormalToWorld = Matrix4x4.Transpose(inverse);

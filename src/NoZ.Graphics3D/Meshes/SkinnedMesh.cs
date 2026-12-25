@@ -36,6 +36,14 @@
 //        "EFCT" (uint FourCC), the effects it carries (MeshEffect.cs), only when it has one
 //        "CLOP" (uint FourCC), the clips' loop flags (AnimationClip3D.Loop), last, only when a
 //        clip loops: per clip a byte (1 loops)
+//        "NRMW" (uint FourCC), the normals' own weights, only when a vertex has them: the chunk's own number
+//        (int, 1; another is refused), then per vertex four joints and four weights, a byte each, the largest
+//        first, the weights 255 together or all 0 (none of its own). A mesh without them has the bytes it always
+//        had, so the asset's version says nothing of them
+//
+//  A normal is turned by its vertex's weights, or by a second set where the vertex has one (NormalWeights), the same
+//  for a whole plane: its corners, one normal at rest, have one in every pose. The import makes it where the project
+//  asks (IslandWeights there). In a vertex it lies in the joints' unused bits, so a vertex is as large as without it.
 //
 
 using System.Numerics;
@@ -51,24 +59,45 @@ public readonly struct SkinnedVertex3D : IVertex
     public readonly Vector3 Normal;
     public readonly Vector2 TexCoord0;
     public readonly Vector4 Color0;
-    public readonly int Joint0;
-    public readonly int Joint1;
-    public readonly int Joint2;
-    public readonly int Joint3;
+    // Each: the joint in the lowest byte, then a joint and a weight (of 255) of the normal's own set, 0 without one.
+    // The skinned shaders read the joint as `& 255`.
+    private readonly int _joint0;
+    private readonly int _joint1;
+    private readonly int _joint2;
+    private readonly int _joint3;
     public readonly Vector4 Weights;
 
-    public SkinnedVertex3D(Vector3 position, Vector3 normal, Vector2 texCoord0, Vector4 color0, int joint0, int joint1, int joint2, int joint3, Vector4 weights)
+    public int Joint0 => _joint0 & 255;
+    public int Joint1 => _joint1 & 255;
+    public int Joint2 => _joint2 & 255;
+    public int Joint3 => _joint3 & 255;
+    // The normal's own set, four bytes each, the first lowest: weights that sum to 255, largest first; 0: it turns by Weights.
+    public uint NormalJoints => Bytes(8);
+    public uint NormalWeights => Bytes(16);
+
+    private uint Bytes(int from) =>
+        ((uint)_joint0 >> from & 255) | ((uint)_joint1 >> from & 255) << 8 | ((uint)_joint2 >> from & 255) << 16 | ((uint)_joint3 >> from & 255) << 24;
+
+    public SkinnedVertex3D(Vector3 position, Vector3 normal, Vector2 texCoord0, Vector4 color0, int joint0, int joint1, int joint2, int joint3, Vector4 weights,
+        uint normalJoints = 0, uint normalWeights = 0)
     {
+        if ((uint)(joint0 | joint1 | joint2 | joint3) > 255)
+            throw new InvalidDataException($"A vertex references joints {joint0}, {joint1}, {joint2}, {joint3}; a skinned mesh has at most {SkinnedMesh.MaxJoints}.");
+        int Packed(int joint, int k) => joint | (int)(normalJoints >> (8 * k) & 255) << 8 | (int)(normalWeights >> (8 * k) & 255) << 16;
         Position = position;
         Normal = normal;
         TexCoord0 = texCoord0;
         Color0 = color0;
-        Joint0 = joint0;
-        Joint1 = joint1;
-        Joint2 = joint2;
-        Joint3 = joint3;
+        _joint0 = Packed(joint0, 0);
+        _joint1 = Packed(joint1, 1);
+        _joint2 = Packed(joint2, 2);
+        _joint3 = Packed(joint3, 3);
         Weights = weights;
     }
+
+    // The same vertex with a set of its own for the normal.
+    public SkinnedVertex3D WithNormalWeights(uint joints, uint weights) =>
+        new(Position, Normal, TexCoord0, Color0, Joint0, Joint1, Joint2, Joint3, Weights, joints, weights);
 
     public int GetJoint(int i) => i switch { 0 => Joint0, 1 => Joint1, 2 => Joint2, _ => Joint3 };
 
@@ -81,7 +110,7 @@ public readonly struct SkinnedVertex3D : IVertex
             new VertexAttribute(1, 3, VertexAttribType.Float, (int)Marshal.OffsetOf<SkinnedVertex3D>(nameof(Normal))),
             new VertexAttribute(3, 2, VertexAttribType.Float, (int)Marshal.OffsetOf<SkinnedVertex3D>(nameof(TexCoord0))),
             new VertexAttribute(4, 4, VertexAttribType.Float, (int)Marshal.OffsetOf<SkinnedVertex3D>(nameof(Color0))),
-            new VertexAttribute(5, 4, VertexAttribType.Int, (int)Marshal.OffsetOf<SkinnedVertex3D>(nameof(Joint0))),
+            new VertexAttribute(5, 4, VertexAttribType.Int, (int)Marshal.OffsetOf<SkinnedVertex3D>(nameof(_joint0))),
             new VertexAttribute(6, 4, VertexAttribType.Float, (int)Marshal.OffsetOf<SkinnedVertex3D>(nameof(Weights))),
         ]
     };
@@ -130,6 +159,8 @@ public sealed partial class SkinnedMesh : Asset
     private const uint MarkersTag = 0x534B524D;     // "MRKS" little-endian
     private const uint ClipLoopsTag = 0x504F4C43;   // "CLOP" little-endian
     private const uint ClipAdditiveTag = 0x44444143; // "CADD", one byte per clip
+    private const uint NormalWeightsTag = 0x574D524E; // "NRMW"
+    private const int NormalWeightsNumber = 1;
     private RenderMesh _renderMesh;
 
     public SkinnedVertex3D[] Vertices { get; private set; } = [];
@@ -159,6 +190,8 @@ public sealed partial class SkinnedMesh : Asset
     internal (Vector3 Center, Vector3 Extents)[] JointBoxes { get; private set; } = [];
     // Every vertex' weights sum to 1; otherwise a posed one may lie nearer to the model's origin.
     internal bool WholeWeights { get; private set; }
+    // Some vertex has weights of its own for its normal (the header's "NRMW").
+    public bool HasNormalWeights { get; private set; }
     public RenderMesh RenderMesh => _renderMesh;
 
     public SkinnedMesh() : base(Type)
@@ -300,6 +333,7 @@ public sealed partial class SkinnedMesh : Asset
         SkinnedMeshProp[] props = [];
         SkinnedMeshCamera[] cameras = [];
         MeshEffect[] effects = [];
+        var normalWeights = false;
         while (stream.CanSeek && stream.Length - stream.Position >= 4)
         {
             var tag = reader.ReadUInt32();
@@ -339,6 +373,12 @@ public sealed partial class SkinnedMesh : Asset
                     clips[c].Additive = reader.ReadByte() != 0;
                 continue;
             }
+            if (tag == NormalWeightsTag)
+            {
+                ReadNormalWeights(reader, vertices, jointCount);
+                normalWeights = true;
+                continue;
+            }
             if (tag == ClipLoopsTag)
             {
                 for (var c = 0; c < clipCount; c++)
@@ -374,6 +414,7 @@ public sealed partial class SkinnedMesh : Asset
             skinJoints = Math.Max(skinJoints, Math.Max(Math.Max(v.Joint0, v.Joint1), Math.Max(v.Joint2, v.Joint3)) + 1);
         SkinJointCount = skinJoints;
         (JointBoxes, WholeWeights) = MakeJointBoxes(vertices, skinJoints);
+        HasNormalWeights = normalWeights;
         Indices = indices;
         Clips = clips;
         Ragdoll = ragdoll;
@@ -408,6 +449,27 @@ public sealed partial class SkinnedMesh : Asset
         for (var j = 0; j < joints; j++)
             boxes[j] = min[j].X > max[j].X ? (default, new Vector3(-1f)) : ((min[j] + max[j]) * 0.5f, (max[j] - min[j]) * 0.5f);
         return (boxes, whole);
+    }
+
+    private static void ReadNormalWeights(BinaryReader reader, SkinnedVertex3D[] vertices, int jointCount)
+    {
+        var number = reader.ReadInt32();
+        if (number != NormalWeightsNumber)
+            throw new InvalidDataException($"The mesh's normal weights (NRMW) are number {number}, this engine reads {NormalWeightsNumber}: import it again with this engine, or update the engine.");
+        for (var i = 0; i < vertices.Length; i++)
+        {
+            uint joints = reader.ReadUInt32(), weights = reader.ReadUInt32();
+            var sum = 0u;
+            for (var k = 0; k < 32; k += 8)
+            {
+                if ((joints >> k & 255) >= jointCount)
+                    throw new InvalidDataException($"Vertex {i}'s normal references a joint outside the skeleton.");
+                sum += weights >> k & 255;
+            }
+            if (sum is not (0 or 255))
+                throw new InvalidDataException($"Vertex {i}'s normal has weights that sum to {sum} of 255.");
+            if (sum > 0) vertices[i] = vertices[i].WithNormalWeights(joints, weights);
+        }
     }
 
     // Puts the triangles that follow nothing but these joints first and says how many indices they are, to draw that
@@ -503,6 +565,26 @@ public sealed partial class SkinnedMesh : Asset
     public static Vector3 SkinPosition(in SkinnedVertex3D vertex, ReadOnlySpan<Matrix4x4> skin) =>
         SkinPosition(vertex.Position, vertex.Joint0, vertex.Joint1, vertex.Joint2, vertex.Joint3, vertex.Weights, skin);
 
+    // A vertex's normal turned as lit3d_skinned turns it, not normalised: by its own set of weights where it has one,
+    // else by the position's.
+    public static Vector3 SkinNormal(in SkinnedVertex3D vertex, ReadOnlySpan<Matrix4x4> skin)
+    {
+        if (vertex.NormalWeights is > 0 and var own) return SkinNormal(vertex.Normal, vertex.NormalJoints, own, skin);
+        var n = Vector3.Zero;
+        for (var i = 0; i < 4; i++)
+            if (vertex.Weights[i] is > 0f and var weight) n += Vector3.TransformNormal(vertex.Normal, skin[vertex.GetJoint(i)]) * weight;
+        return n;
+    }
+
+    // By a set of bytes (SkinnedVertex3D.NormalJoints, NormalWeights).
+    public static Vector3 SkinNormal(Vector3 normal, uint joints, uint weights, ReadOnlySpan<Matrix4x4> skin)
+    {
+        var n = Vector3.Zero;
+        for (; weights != 0; joints >>= 8, weights >>= 8)
+            n += Vector3.TransformNormal(normal, skin[(int)(joints & 255)]) * ((weights & 255) * (1f / 255f));
+        return n;
+    }
+
     public static void Write(
         Stream stream,
         IReadOnlyList<SkinnedVertex3D> vertices,
@@ -521,7 +603,8 @@ public sealed partial class SkinnedMesh : Asset
         IReadOnlyList<SkinnedMeshProp>? props = null,
         IReadOnlyList<SkinnedMeshCamera>? cameras = null,
         IReadOnlyList<MeshEffect>? effects = null,
-        bool shines = false)
+        bool shines = false,
+        bool islandWeights = false)     // MeshFlags.IslandWeights
     {
         var jointCount = parents.Count;
         if (jointCount is < 1 or > MaxJoints)
@@ -539,7 +622,7 @@ public sealed partial class SkinnedMesh : Asset
                 throw new InvalidDataException($"Clip '{clip.Name}' animates {clip.JointCount} joints, the skeleton has {jointCount}.");
 
         using var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true);
-        writer.WriteAssetHeader(Type, Version, shines ? MeshFlags.Shines : (ushort)0);
+        writer.WriteAssetHeader(Type, Version, (ushort)((shines ? MeshFlags.Shines : 0) | (islandWeights ? MeshFlags.IslandWeights : 0)));
         Write(writer, boundsMin);
         Write(writer, boundsMax);
         writer.Write(texture ?? "");
@@ -629,6 +712,16 @@ public sealed partial class SkinnedMesh : Asset
             writer.Write(ClipLoopsTag);
             foreach (var clip in clips)
                 writer.Write((byte)(clip.Loop ? 1 : 0));
+        }
+        if (vertices.Any(v => v.NormalWeights != 0))
+        {
+            writer.Write(NormalWeightsTag);
+            writer.Write(NormalWeightsNumber);
+            foreach (var v in vertices)
+            {
+                writer.Write(v.NormalJoints);
+                writer.Write(v.NormalWeights);
+            }
         }
     }
 

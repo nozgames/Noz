@@ -55,6 +55,9 @@ public class EditorConfig
     // [mesh] flat_normals: every face of every mesh shaded flat at import and in the editor,
     // whatever the mesh says (MeshNormals.ForceFlat; a style test, off by default).
     public bool FlatNormals { get; }
+    // [mesh] island_weights = mean: in a rigged mesh lit by its islands (`island_normals`) a whole plane's normal turns by
+    // the mean of its weights, so it is one tone in every pose (IslandWeights). Off by default.
+    public bool IslandWeights { get; }
     // [look]: what the game sets in code when it starts, so that the editor's views and pictures show it too.
     public float ModelNeutral { get; }      // model_neutral (Environment3D.ModelNeutral), 0 by default
     public bool SkyGrain { get; }           // sky_grain (Environment3D.SkyGrain), off by default
@@ -83,6 +86,9 @@ public class EditorConfig
         PixelsPerUnitInv = 1.0f / PixelsPerUnit;
         FrameRate = props.GetInt("animation", "frame_rate", 12);
         FlatNormals = props.GetBool("mesh", "flat_normals", false);
+        var islandWeights = props.GetString("mesh", "island_weights", "");
+        IslandWeights = islandWeights == "mean";
+        if (islandWeights is not ("" or "mean" or "off")) Log.Error($"editor.cfg [mesh] island_weights = {islandWeights}: it is `mean` or `off`; taken as off");
         PictureLevel = props.GetString("mesh", "picture_level", "");
         ModelNeutral = props.GetFloat("look", "model_neutral", 0f);
         SkyGrain = props.GetBool("look", "sky_grain", false);

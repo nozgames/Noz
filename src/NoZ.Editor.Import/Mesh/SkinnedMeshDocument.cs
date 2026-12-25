@@ -106,6 +106,18 @@ public sealed partial class SkinnedMeshDocument : MeshDocument
         }
     }
 
+    // Made with another `island_weights` than the project has now: such a mesh, and no other, is imported again.
+    public override bool IsExportIncomplete(string targetPath)
+    {
+        try
+        {
+            using var stream = File.OpenRead(targetPath);
+            stream.Position = 10;       // signature, type, version, then the flags
+            return stream.ReadByte() is >= 0 and var flags && (flags & MeshFlags.IslandWeights) != 0 != IslandWeights.For(Source);
+        }
+        catch (IOException) { return false; }
+    }
+
     // The static import (MeshDocument.ImportFile: a consumer's) adds what the rig says.
     protected override void AddImportDiagnostics(MeshFile mesh, List<MeshDiagnostic> diagnostics)
     {
@@ -161,7 +173,7 @@ public sealed partial class SkinnedMeshDocument : MeshDocument
         using (var stream = File.Create(outputPath))
             SkinnedMesh.Write(stream, imported.Vertices, imported.Indices, imported.JointNames, imported.Parents,
                 imported.InverseBindMatrices, imported.RestPose, imported.RootTransform, clips,
-                imported.BoundsMin, imported.BoundsMax, options.Texture ? imported.SharedTexture : null, imported.Ragdoll, imported.Sockets, imported.Props, imported.Cameras, imported.Effects, options.Shine);
+                imported.BoundsMin, imported.BoundsMax, options.Texture ? imported.SharedTexture : null, imported.Ragdoll, imported.Sockets, imported.Props, imported.Cameras, imported.Effects, options.Shine, IslandWeights.For(Source));
         Log.Info($"{Name}: {imported.Vertices.Length} vertices, {imported.JointNames.Length} joints, " +
             (imported.Ragdoll != null ? $"ragdoll {imported.Ragdoll.BodyCount} bodies, " : "") +
             (imported.Sockets.Length > 0 ? $"{imported.Sockets.Length} sockets, " : "") +

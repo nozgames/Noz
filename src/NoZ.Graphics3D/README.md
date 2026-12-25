@@ -252,6 +252,13 @@ bound at texture slot 2 (slot 1 is the engine's 2D bone texture). Each draw writ
 with `UpdateTextureRegion` into the frame being recorded, so draws never overwrite each
 other's matrices. Further skinned draws in a frame are skipped with one warning.
 
+A vertex may have a second set of weights that turns only its normal (`NormalJoints`, `NormalWeights`; `SkinnedMesh.HasNormalWeights`): a
+whole plane of a mesh with `island_normals` has one, so that it is one tone in every pose. The import makes them where the project's
+`editor.cfg` says `[mesh] island_weights = mean` (docs/MeshFormat.md "Island normals"). They lie in the upper bytes of the four `int` joints, so the
+vertex stays 80 bytes, and is the same bits without them: **a skinned shader reads a joint as `joints & 255`**, one of a game's own too.
+`Shapes3D.IslandWeights = false` draws as if there were none, for looking at both in the running game; it changes nothing else. On the CPU:
+`SkinnedMesh.SkinNormal(vertex, skin)`.
+
 `SkinnedMesh`'s last argument, `shift`, moves the texture's v for that draw: a palette whose rows repeat
 the same columns in other colours recolours the mesh (a game's team colours,
 `docs/MeshFormat.md` "Team colours").

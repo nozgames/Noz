@@ -59,6 +59,7 @@ internal sealed class MeshBodyPreview : IDisposable
     private Rig? _mapRig;             // the rig _map is made for
     private int[] _map = [];                // body joint -> the view's rig's joint
     private Matrix4x4[] _skin = [];
+    private (uint Joints, uint Weights)[]? _own;    // of a plane that turns as one (IslandWeights)
 
     // worn: the parent's faces hidden under the variant, for these lists of the variant's.
     private bool[]? _hidden;
@@ -198,6 +199,8 @@ internal sealed class MeshBodyPreview : IDisposable
                 Error = $"the body's rig doesn't build ({e.Message}): it is shown at rest";
             }
             _skin = new Matrix4x4[_rig?.JointCount ?? 0];
+            _own = _rig != null && import.Mesh.Islands is { } shares && import.Sources is { } its && its.Length == import.Mesh.Vertices.Length
+                ? IslandWeights.Sets(shares, import.Mesh.VertexFaces, its, _rig.VertexJoints, _rig.VertexWeights) : null;
             _mapRig = null;
         }
         _document = document;
@@ -355,6 +358,7 @@ internal sealed class MeshBodyPreview : IDisposable
                 if (w.Y > 0f) { position += Vector3.Transform(v.Position, _skin[joints[j + 1]]) * w.Y; normal += Vector3.TransformNormal(v.Normal, _skin[joints[j + 1]]) * w.Y; }
                 if (w.Z > 0f) { position += Vector3.Transform(v.Position, _skin[joints[j + 2]]) * w.Z; normal += Vector3.TransformNormal(v.Normal, _skin[joints[j + 2]]) * w.Z; }
                 if (w.W > 0f) { position += Vector3.Transform(v.Position, _skin[joints[j + 3]]) * w.W; normal += Vector3.TransformNormal(v.Normal, _skin[joints[j + 3]]) * w.W; }
+                if (_own?[i] is { Weights: > 0 } own) normal = SkinnedMesh.SkinNormal(v.Normal, own.Joints, own.Weights, _skin);
                 var length = normal.Length();
                 _vertices[i] = new MeshVertex3D(position, length > 1e-12f ? normal / length : v.Normal, v.Tangent, v.TexCoord0, v.Color0, v.TexCoord1, v.TexCoord2, v.EmissionStrength);
             }

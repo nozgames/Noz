@@ -10,7 +10,8 @@
 //  group, the palette as the texture.
 //
 //  A mesh with `island_normals` turns them towards its islands' normals (MeshNormals.Islands: found at
-//  the build, their normals again with every pose).
+//  the build, their normals again with every pose). In a project with `island_weights` a plane's normal at rest is
+//  turned by the plane's weights in place of that, as the game does it (IslandWeights; SetPositions with the pose's joints).
 //
 //  Unlike the export it keeps one vertex per corner (no welding), and every corner knows its
 //  vertex and its fan: a transform's preview (SetPositions) writes positions and normals in place
@@ -81,6 +82,10 @@ public sealed class MeshEditSurface : IDisposable
     private int[] _fanCorners = [];
     private Vector3[] _fanSums = [];
     private MeshIslandSet? _islands;            // the source's `island_normals` (null: off)
+    private IslandShares? _shares;              // its planes that turn as one (null: the project doesn't ask, or none)
+    private Vector3[] _restNormals = [];        // with _shares: each corner's at rest
+    private Rig? _poseRig;                      // the pose last given (null: positions alone), and its skin matrices
+    private Matrix4x4[] _poseSkin = [];
 
     private MeshVertex3D[] _vertices = [];
     // The corners' parts (MeshVertex3D is read-only: _vertices is made again from them).
@@ -187,8 +192,15 @@ public sealed class MeshEditSurface : IDisposable
 
     // A transform's preview: every vertex where it shows it (as many as Source's), shown from
     // the next Prepare.
-    public void SetPositions(ReadOnlySpan<Vector3> positions)
+    // rig, world: the pose that put them there, joint by joint, where one did.
+    public void SetPositions(ReadOnlySpan<Vector3> positions, Rig? rig = null, ReadOnlySpan<Matrix4x4> world = default)
     {
+        _poseRig = rig != null && world.Length == rig.JointCount ? rig : null;
+        if (_poseRig != null)
+        {
+            if (_poseSkin.Length != world.Length) _poseSkin = new Matrix4x4[world.Length];
+            for (var j = 0; j < world.Length; j++) _poseSkin[j] = rig!.InverseBind[j] * world[j];
+        }
         if (_pending.Length != positions.Length) _pending = new Vector3[positions.Length];
         positions.CopyTo(_pending);
         _hasPending = true;
@@ -448,6 +460,8 @@ public sealed class MeshEditSurface : IDisposable
         }
         var fans = MeshNormals.Fans(positions.Count, _faceVertices, _smooth, MeshNormals.SharpSet(source.SharpEdges), _usable, exportStart, _faceNormals, minDot);
         _islands = MeshNormals.Islands(_faceVertices, _smooth, _usable, source.SharpEdges, _faceNormals, minDot, source.FaceIslands());
+        _shares = IslandWeights.For(source) ? IslandWeights.Shares(_islands, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(positions), _faceVertices) : null;
+        _poseRig = null;
 
         var vertices = new List<MeshVertex3D>();
         var indices = new List<uint>();
@@ -519,6 +533,7 @@ public sealed class MeshEditSurface : IDisposable
         }
         _indices = [.. indices];
         WriteNormals(positions);
+        _restNormals = _shares != null ? [.. _cornerNormals] : [];
         ComposeVertices();
         if (_vertices.Length == 0 || _indices.Length == 0 || !_upload) return;
         _mesh = Mesh.Create($"{name}_edit", _vertices, _indices, [.. primitives], palette?.Name ?? source.Palette);
@@ -641,6 +656,12 @@ public sealed class MeshEditSurface : IDisposable
             for (var k = 0; k < _faceVertices[f].Length; k++)
                 _cornerNormals[first + k] = MeshIslands.Blend(_cornerNormals[first + k], normals[islands.Face[f]], islands.Strength[f]);
         }
+        // From the rig as it is now: a weight stroke changes it in place.
+        if (_shares is not { } shares || _poseRig is not { } rig || rig.VertexWeights.Length != positions.Length) return;
+        var sets = IslandWeights.Sets(shares, _cornerFace, _cornerVertex, rig.VertexJoints, rig.VertexWeights);
+        for (var c = 0; c < sets.Length; c++)
+            if (sets[c].Weights != 0 && SkinnedMesh.SkinNormal(_restNormals[c], sets[c].Joints, sets[c].Weights, _poseSkin) is var normal && normal.LengthSquared() > 1e-12f)
+                _cornerNormals[c] = Vector3.Normalize(normal);
     }
 
     private void ComposeVertices()

@@ -36,6 +36,7 @@ public sealed class ReadyRow
     public bool Fresh;                                  // a plane off its light that wasn't so, or less, in the last commit (ReadyMaker.Before): its maker's word doesn't close it
     public int Asked = 1;                               // raised when a look asks something else, so that what was seen is no answer to it; its part's Rule with it
     public string Since = "";                           // ... and since when, for whoever has to look again
+    public bool Turned;                                 // a look at the light in a pose: another once planes turn as one (ReadyMarks.Turned)
 }
 
 // Record: the file it is kept in. Owner: the mesh whose clip it is, where that is another (ReadyShared.cs).
@@ -48,7 +49,8 @@ public sealed record ReadyWork(Studio Studio, ReadySubject Subject, Args Args);
 // asked again then, and what somebody saw or accepted stays (ReadyRow.Asked).
 // Anew: as long as it is open it is asked at each run: what mends it may be in the tool's own folder, where no mark tells of it.
 // Once: of a clip that many play, asked on the mesh whose clip it is and on none of the others.
-public sealed record ReadyPart(string Id, string Kind, string About, Func<ReadyWork, IEnumerable<string>> Files, Func<ReadyWork, IEnumerable<ReadyRow>> Rows, int Rule = 1, bool Once = false, bool Anew = false);
+// Turned: it tells of the light in a pose, which is another once planes turn as one (ReadyMarks.Turned).
+public sealed record ReadyPart(string Id, string Kind, string About, Func<ReadyWork, IEnumerable<string>> Files, Func<ReadyWork, IEnumerable<ReadyRow>> Rows, int Rule = 1, bool Once = false, bool Anew = false, bool Turned = false);
 
 public static partial class Ready
 {
@@ -181,7 +183,12 @@ public static partial class Ready
             var clock = Stopwatch.StartNew();
             (string Path, string Mark)[] files = [];
             Exception? none = null;
-            try { files = [.. part.Files(work).Select(marks.Named).Distinct().Order(StringComparer.Ordinal).Select(f => (f, marks.Of(f)))]; }
+            try
+            {
+                var asked = part.Files(work).Select(marks.Named).ToHashSet(StringComparer.Ordinal);
+                if (part.Turned && marks.Turns(asked)) asked.Add(ReadyMarks.Turned);
+                files = [.. asked.Order(StringComparer.Ordinal).Select(f => (f, marks.Of(f)))];
+            }
             catch (Exception e) { none = e; }
             var mark = ReadyMarks.Together(files, part.Rule);
             var kept = since || args.Flag("again") || none != null ? null : new[] { record, beside }.FirstOrDefault(r => r.Parts.GetValueOrDefault(part.Id) == mark && !r.Rows.Exists(o => o.Part == part.Id && (IsFailed(o.Row) || part.Anew && o.Row.State == ReadyState.Open)));
@@ -198,7 +205,8 @@ public static partial class Ready
                 }
                 Number(rows, record);
                 // By the names the record knows files by.
-                foreach (var row in rows) row.Held = [.. row.Held.Select(marks.Named)];
+                var turned = files.Any(f => f.Path == ReadyMarks.Turned);
+                foreach (var row in rows) row.Held = [.. row.Held.Select(marks.Named), .. turned && row.Turned ? [ReadyMarks.Turned] : Array.Empty<string>()];
             }
             now.Parts[part.Id] = mark;
             foreach (var (path, its) in files) now.File(path, its, part.Id);
@@ -266,8 +274,9 @@ public static partial class Ready
         {
             var word = said.Seen ? "seen" : "accepted";
             if (row.Fresh && said.Maker) { why = $"{word} before by {said.By}, who made it: {News}"; continue; }
-            // What the tool no longer asks of the row, or asks besides, is no change.
-            var changed = said.Lapsed || said.Of.Any(f => (row.Held.Length == 0 || row.Held.Contains(f.Path)) && record.Files.TryGetValue(f.Path, out var now) && now.Mark != f.Mark);
+            // What the tool no longer asks of the row, or asks besides, is no change; planes that turn as one now, or no longer, are.
+            var changed = said.Lapsed || said.Of.Any(f => (row.Held.Length == 0 || row.Held.Contains(f.Path)) && record.Files.TryGetValue(f.Path, out var now) && now.Mark != f.Mark)
+                || said.Of.Any(f => f.Path == ReadyMarks.Turned) != record.About(part, row, said.Seen).Any(f => f.Path == ReadyMarks.Turned);
             if (said.Seen && said.Asked > 0 && said.Asked != row.Asked) { why = $"{word} before by {said.By}, and asked otherwise since{(row.Since.Length > 0 ? " " + row.Since : "")}"; continue; }
             if (!changed && (said.Seen || (said.At is not { } was || row.At is not { } at || Vector3.Distance(was, at) <= Near * 2f) && (said.Size <= 0f || row.Size <= said.Size * Grown))) return said;
             why = $"{word} before by {said.By}, {(!said.Seen && said.Size > 0f && row.Size > said.Size * Grown ? FormattableString.Invariant($"at {said.Size:0.##}{said.Unit}: it is {row.Size:0.##}{row.Unit} now") : "and what it was said of has changed since")}";

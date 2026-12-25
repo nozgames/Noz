@@ -23,6 +23,10 @@ public sealed class ImportedMesh
     public required Vector3 BoundsMax { get; init; }
     // The effects it carries (a static .mesh's `effects`, model space; MeshFile.BuildEffects).
     public MeshEffect[] Effects { get; set; } = [];
+    // A rigged mesh's planes that turn as one (IslandWeights), and a face of each vertex; null: none, or not asked for.
+    // The weights are worked out from them and the rig (IslandWeights.Sets).
+    public IslandShares? Islands { get; init; }
+    public int[] VertexFaces { get; init; } = [];
 }
 
 public sealed class ImportedSkinnedMesh

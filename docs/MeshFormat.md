@@ -158,9 +158,27 @@ editor they follow a drag as it goes, and a mark made or cleared at once. The ma
   sharp edges and draws a colour an island (tools/art/MeshConvert/README.md "Islands").
 - `art look <mesh> leaks=true` shows where a plane is not one even tone, `art check` lists it with the step that mends it (tools/art/ArtTool/GUIDE.md "Planes").
 - The islands are found at rest. In the game a corner's normal follows its own weights, so an island across a joint
-  shades a little apart when the joint bends; the editor's surface averages them again in each pose.
+  shades a little apart when the joint bends; the editor's surface averages them again in each pose. Unless the project turns
+  its planes as one:
 
-Code: `src/NoZ.Editor.Graphics3D.Kernel/MeshIslands.cs`, `MeshNormals.Islands`, `ApplyIslands`.
+```ini
+[mesh]
+island_weights = mean
+```
+
+in `editor.cfg` (off by default) has a rigged mesh's islands keep **one tone in every pose**. The import works out one more set of weights
+for each island, the mean of its corners' (each face's by its area at rest; the four largest bones, 255 parts together), and every corner's normal is
+turned by that set in place of its own; where a corner lies stays its own weights'. The same in the game, the editor and the art tool, and after
+`ArmTurns3D` has shared an arm's twist out, since it is the same bones that turn it.
+
+- It asks more of the planes. One that folds over a joint can't face two ways: in place of a smear it is one wrong tone. So there is **a border at each
+  fold** (`edit <mesh> do="border a/b to=<joint>"`), and on either side a plane that goes with its bone.
+- An island that faces no way (a ring round a limb) is lit round and keeps its corners' own weights. A strength between 0 and 1 mixes the two sets as it mixes the normals.
+- Two islands never share a vertex then, even in one plane, so a mesh may get a few vertices more. No vertex is larger.
+- Only rigged meshes with `island_normals` change, and only they are imported again when the setting changes. In the imported mesh the sets are the optional chunk
+  `NRMW`, with a number of its own at its start; a mesh without them has the bytes it always had (the layout: the head of `src/NoZ.Graphics3D/Meshes/SkinnedMesh.cs`).
+
+Code: `src/NoZ.Editor.Graphics3D.Kernel/MeshIslands.cs`, `MeshNormals.Islands`, `ApplyIslands`; `src/NoZ.Editor.Import/Rig/IslandWeights.cs`.
 
 ### Planes
 

@@ -238,6 +238,7 @@ public sealed class Game
     public void Use()
     {
         MeshNormals.ForceFlat = Config.FlatNormals;
+        IslandWeights.On = Config.IslandWeights;
         MeshDocument.Palettes = Palette;
         MeshPropImports.Documents = _ => null;
         Environment3D.ModelNeutral = Config.ModelNeutral;

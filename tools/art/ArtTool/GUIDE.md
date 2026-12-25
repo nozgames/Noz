@@ -461,6 +461,11 @@ A dark patch that `leaks=true` does not show is a shadow something throws, or pa
 one plane go with different joints. An edge does not help there either; the fade belongs on the line between two planes, or the plane whole to one joint
 (`weights <faces> to=Bone`), and `rig` says whether it still bends well. At a joint a little of it is always there.
 
+**One tone in every pose.** With `[mesh] island_weights = mean` in `editor.cfg` a plane's light turns as one, by the mean of its corners' weights: no magenta in any clip,
+in the game and in every picture here. For a project whose bodies are planes with a border at each fold. Before turning it on, look at each body bent: a plane that
+goes over a joint can't face two ways and becomes one wrong tone where it was a smear. `border a/b to=LeftForeArm both=on` puts the border at the fold; a smaller plane on
+either side turns more as its surface does. `ready` then asks again what tells of light in a pose, and wants the looks in motion seen anew.
+
 Weights changed are shown before and after in the pose where it is seen most, in the colours of `rig`: grey is well, yellow at the limit, red
 at twice it. More yellow after than before: `undo=1`. A smoothing takes one place's fault to the next: `rig zebra since=file` after it.
 

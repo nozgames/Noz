@@ -78,6 +78,9 @@ public readonly record struct MeshPrimitive(
 public static class MeshFlags
 {
     public const ushort Shines = 1;     // Mesh.Shines, SkinnedMesh.Shines
+    // A skinned mesh lit by its planes, imported with the project's `island_weights`: for the import alone, which so
+    // sees an asset made with another setting. Whether it has such weights SkinnedMesh.HasNormalWeights says.
+    public const ushort IslandWeights = 2;
 }
 
 /// <summary>

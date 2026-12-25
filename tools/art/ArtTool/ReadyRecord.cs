@@ -196,7 +196,7 @@ public sealed class ReadyMarks(Game game, Drafts? drafts)
     // As the record names it: from the game's folder; a draft's own file as what it is a draft of.
     public string Named(string path)
     {
-        if (path.StartsWith("art.cfg#", StringComparison.Ordinal)) return path;
+        if (path.StartsWith("art.cfg#", StringComparison.Ordinal) || path == Turned) return path;
         var full = Path.GetFullPath(Path.Combine(game.Root, path));
         return game.Short(_drafts.FirstOrDefault(d => d.Current.Equals(full, StringComparison.OrdinalIgnoreCase)).Path ?? full);
     }
@@ -204,6 +204,7 @@ public sealed class ReadyMarks(Game game, Drafts? drafts)
     public string Of(string named)
     {
         if (_known.TryGetValue(named, out var mark)) return mark;
+        if (named == Turned) return _known[named] = Hash($"island_weights = {(game.Config.IslandWeights ? "mean" : "off")}");
         if (named.StartsWith("art.cfg#", StringComparison.Ordinal))
         {
             // `art.cfg#ready mesh zebra*#menu`: one line of one section.
@@ -219,6 +220,22 @@ public sealed class ReadyMarks(Game game, Drafts? drafts)
             mark = _drafts.FirstOrDefault(d => d.Path.Equals(full, StringComparison.OrdinalIgnoreCase)).Text is { } text ? Hash(text) : OfFile(full);
         }
         return _known[named] = mark;
+    }
+
+    // Among a part's files while the project's planes turn as one (editor.cfg [mesh] island_weights) and one of its meshes has such: without the
+    // setting nothing names it, so what was kept before there was one still holds.
+    public const string Turned = "editor.cfg#mesh#island_weights";
+
+    public bool Turns(IEnumerable<string> named) => game.Config.IslandWeights && named.Any(f => f.EndsWith(MeshFile.Extension, StringComparison.OrdinalIgnoreCase) && HasIslands(f));
+
+    private readonly Dictionary<string, bool> _islands = new(StringComparer.Ordinal);
+
+    private bool HasIslands(string named)
+    {
+        if (_islands.TryGetValue(named, out var has)) return has;
+        var full = Path.GetFullPath(Path.Combine(game.Root, named));
+        var text = _drafts.FirstOrDefault(d => d.Path.Equals(full, StringComparison.OrdinalIgnoreCase)).Text ?? (System.IO.File.Exists(full) ? System.IO.File.ReadAllText(full) : "");
+        return _islands[named] = text.Contains("island_normals", StringComparison.Ordinal);
     }
 
     private static readonly ConcurrentDictionary<string, (string Mark, string Text)> _texts = new(StringComparer.OrdinalIgnoreCase);

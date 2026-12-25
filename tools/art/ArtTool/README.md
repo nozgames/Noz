@@ -206,7 +206,7 @@ What a game does to its light by code the tool can't know, it has to say it here
 
 Effects are seen in the level's environment and glow, without its lamps, shadows and baked light.
 
-The rest is `editor.cfg`'s: `[source]`, `[mesh] flat_normals`, `[look] model_neutral`.
+The rest is `editor.cfg`'s: `[source]`, `[mesh] flat_normals`, `[mesh] island_weights` (planes that turn as one: every picture, `check`'s leaks, and the marks `ready` keeps of what tells of light in a pose follow it), `[look] model_neutral`.
 
 ### The guide of its effects
 

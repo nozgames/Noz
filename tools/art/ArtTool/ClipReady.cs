@@ -96,7 +96,7 @@ public static class ClipReady
         new("life", Ready.Clip, "still, all at once, both arms alike, no wind-up, dead stops (advice)", Files, Life, Once: true),
         new("fit", Ready.Clip, "the loop's seam, markers, and what art.cfg [motion] says of it: length, speed, from, to, touch", w => [.. Files(w), .. Neighbours(w)], Fit),
         new("skin", Ready.Clip, "where the skin breaks in it", w => [.. Files(w), "art.cfg#camera"], Skin, Once: true),
-        new("light", Ready.Clip, "planes meant to be one even tone whose light runs in it (island_normals; advice)", w => [.. Files(w), "art.cfg#camera"], Light, Once: true),
+        new("light", Ready.Clip, "planes meant to be one even tone whose light runs in it (island_normals; advice)", w => [.. Files(w), "art.cfg#camera"], Light, Once: true, Turned: true),
         new("others", Ready.Clip, "others who play it and weigh otherwise (art.cfg [mass]); what each makes of it is asked there: ready *:<clip>", w => [.. Files(w), "art.cfg#mass", "art.cfg#plays"], OnOthers, Rule: 2, Once: true),
         new("take", Ready.Clip, "what the clip leaves to the game's code: a take of the game (art.cfg [motion] take = moment:chase)", Files, Take, Rule: 2),
         new("look", Ready.Clip, "eyes: does one read it as small as the game shows it, does it tell what he does, does it feel heavy", Files, Looks, Once: true),

@@ -338,7 +338,7 @@ internal sealed partial class MeshEditor
         {
             NoteRestNormals();
             _reskinnedSurface = false;
-            _surface.SetPositions(_pose.Positions);
+            _surface.SetPositions(_pose.Positions, _pose.Rig, _pose.World);
             _surfacePose = _pose.Revision;
             changed = true;
         }
@@ -362,7 +362,7 @@ internal sealed partial class MeshEditor
         {
             if (_surfacePoseRebuilds >= 0)
             {
-                _surface.SetPositions(_pose.Positions);
+                _surface.SetPositions(_pose.Positions, _pose.Rig, _pose.World);
                 again = true;
             }
             _surfacePoseRebuilds = _surface.Rebuilds;

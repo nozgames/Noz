@@ -40,7 +40,7 @@ struct Globals
     float4 probe_zp;
     float4 probe_zn;
     float4 probe_lamps;         // how much of each lamp channel gets there
-    float4 skin;                // x: joint palette row (SkinnedLit3DParams.Skin, after the whole Lit3DParams)
+    float4 skin;                // x: joint palette row, y: 1 = a normal turns by its own weights where it has them (SkinnedLit3DParams.Skin, after the whole Lit3DParams)
     float4 shine;               // the palette's materials (SkinnedLit3DParams.Shine, after the skin; Shapes3D.Shine): xyz the point the draw's view and lamps are taken from, w its strength (0: none)
 };
 
@@ -50,7 +50,7 @@ struct VertexInput
     float3 normal [[attribute(1)]];
     float2 uv0 [[attribute(3)]];
     float4 color [[attribute(4)]];
-    int4 joints [[attribute(5)]];
+    int4 joints [[attribute(5)]];           // each: the joint in the lowest byte, then the normal's own joint and weight of 255 (SkinnedVertex3D)
     float4 weights [[attribute(6)]];
 };
 
@@ -77,6 +77,16 @@ static void accumulate(texture2d<float> palette, int row, int joint, float weigh
     normal += weight * float3(dot(c0, n), dot(c1, n), dot(c2, n));
 }
 
+// A normal by one joint of its own set (SkinnedMesh.SkinNormal sums the same): one for a whole plane.
+static float3 turned(texture2d<float> palette, int row, int packed_joint, float4 n)
+{
+    int weight = (packed_joint >> 16) & 255;
+    if (weight == 0)
+        return float3(0.0, 0.0, 0.0);
+    uint at = uint((packed_joint >> 8) & 255) * 3;
+    return (float(weight) / 255.0) * float3(dot(palette.read(uint2(at, row)), n), dot(palette.read(uint2(at + 1, row)), n), dot(palette.read(uint2(at + 2, row)), n));
+}
+
 vertex VertexOutput vs_main(VertexInput input [[stage_in]],
                             constant Globals& globals [[buffer(0)]],
                             texture2d<float> joint_palette [[texture(5)]])
@@ -86,10 +96,12 @@ vertex VertexOutput vs_main(VertexInput input [[stage_in]],
     float4 n = float4(input.normal, 0.0);
     float3 position = float3(0.0, 0.0, 0.0);
     float3 normal = float3(0.0, 0.0, 0.0);
-    accumulate(joint_palette, row, input.joints.x, input.weights.x, p, n, position, normal);
-    accumulate(joint_palette, row, input.joints.y, input.weights.y, p, n, position, normal);
-    accumulate(joint_palette, row, input.joints.z, input.weights.z, p, n, position, normal);
-    accumulate(joint_palette, row, input.joints.w, input.weights.w, p, n, position, normal);
+    accumulate(joint_palette, row, input.joints.x & 255, input.weights.x, p, n, position, normal);
+    accumulate(joint_palette, row, input.joints.y & 255, input.weights.y, p, n, position, normal);
+    accumulate(joint_palette, row, input.joints.z & 255, input.weights.z, p, n, position, normal);
+    accumulate(joint_palette, row, input.joints.w & 255, input.weights.w, p, n, position, normal);
+    if (globals.skin.y > 0.5 && input.joints.x > 255)
+        normal = turned(joint_palette, row, input.joints.x, n) + turned(joint_palette, row, input.joints.y, n) + turned(joint_palette, row, input.joints.z, n) + turned(joint_palette, row, input.joints.w, n);
 
     VertexOutput output;
     output.position = globals.projection * float4(position, 1.0);

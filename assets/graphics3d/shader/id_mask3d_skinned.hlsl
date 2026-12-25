@@ -25,7 +25,7 @@ struct VertexInput
     float3 normal : LOC1;
     float2 uv0 : LOC3;
     float4 color : LOC4;
-    int4 joints : LOC5;
+    int4 joints : LOC5;         // the joint in each one's lowest byte (SkinnedVertex3D)
     float4 weights : LOC6;
 };
 
@@ -44,10 +44,10 @@ float4 vs_main(VertexInput input) : SV_Position
 {
     int row = (int)thing.y;
     float4 p = float4(input.position, 1.0);
-    float3 position = joint_position(row, input.joints.x, input.weights.x, p);
-    position += joint_position(row, input.joints.y, input.weights.y, p);
-    position += joint_position(row, input.joints.z, input.weights.z, p);
-    position += joint_position(row, input.joints.w, input.weights.w, p);
+    float3 position = joint_position(row, input.joints.x & 255, input.weights.x, p);
+    position += joint_position(row, input.joints.y & 255, input.weights.y, p);
+    position += joint_position(row, input.joints.z & 255, input.weights.z, p);
+    position += joint_position(row, input.joints.w & 255, input.weights.w, p);
     return mul(projection, float4(position, 1.0));
 }
 

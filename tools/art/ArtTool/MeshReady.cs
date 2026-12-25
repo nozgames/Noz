@@ -44,11 +44,11 @@ public static class MeshReady
         new("creases", Ready.Mesh, "whether the crease drawn at an elbow or a knee lies where it folds", w => [.. Body(w), "art.cfg#skeleton"], Creased),
         new("patches", Ready.Mesh, "faces that lie among another plane than the one whose name they have", w => [w.Subject.Model.File], Patched),
         new("skeleton", Ready.Mesh, "whether its skeleton has test poses, and limits for its joints", w => [.. Body(w), "art.cfg#skeleton"], Known, Rule: 2),
-        new("clips", Ready.Mesh, "whether each clip it plays is ready: `ready zebra:*` judges them", ClipRecords, Played, Rule: 2, Anew: true),
+        new("clips", Ready.Mesh, "whether each clip it plays is ready: `ready zebra:*` judges them", ClipRecords, Played, Rule: 2, Anew: true, Turned: true),
         new("light", Ready.Mesh, "planes that are not one even tone at rest", w => [.. Body(w), "art.cfg#camera"], Uneven, Rule: 4),
-        new("smears", Ready.Mesh, "light that runs over a plane in its clips", Moved, Smeared, Rule: 2),
+        new("smears", Ready.Mesh, "light that runs over a plane in its clips", Moved, Smeared, Rule: 2, Turned: true),
         new("unlike", Ready.Mesh, "what is unlike the approved ones of its kind", w => [.. Body(w), "art.cfg#approved", .. Near(w).Select(n => w.Studio.Game.Mesh(n))], Unlike),
-        new("look", Ready.Mesh, "what no number tells", w => [.. Body(w), "art.cfg#approved", "art.cfg#dress", "art.cfg#sheet", "art.cfg#moments", "art.cfg#needs", "art.cfg#skeleton"], Looks),
+        new("look", Ready.Mesh, "what no number tells", w => [.. Body(w), "art.cfg#approved", "art.cfg#dress", "art.cfg#sheet", "art.cfg#moments", "art.cfg#needs", "art.cfg#skeleton"], Looks, Turned: true),
         new("quads", Ready.Mesh, "triangles that could be quads, and then islands with more rows than their form or a joint needs", w => [w.Subject.Model.File], Quads, Rule: 2),
     ];
 
@@ -294,6 +294,7 @@ public static class MeshReady
         // about: what the look is about besides the mesh. Nothing else that changes makes anybody look again.
         string[] body = [.. Body(work)];
         ReadyRow Row(string id, string says, string picture, params string[] about) => new() { Id = "look." + id, State = ReadyState.Look, Says = says, Picture = picture, Held = [.. body, .. about.Select(a => "art.cfg#" + a)] };
+        ReadyRow Turning(ReadyRow row) { row.Turned = true; return row; }
 
         yield return Row("near", "from all sides and from below, close: does each form read, does any border or shade stand where nothing is?", $"look {name} shots=\"front; right; back; left; below\"");
         yield return Row("form", "in clay, without its colours: does the form hold by itself?", $"look {name} clay=true");
@@ -308,12 +309,12 @@ public static class MeshReady
         }
         if (game.Art.GetGroups().Any(g => g.StartsWith("sheet", StringComparison.OrdinalIgnoreCase))) yield return Row("sheet", "beside its drawing: what is unlike, and is it better so?", $"look {name} sheet=<its drawing>", "sheet");
         if (!model.Rigged) yield break;
-        if (!Skeleton.Of(game, model).Stiff && (model.Listed(TestPoses.Called) != null || TestPoses.Of(game, model) != null)) yield return Row("bent", "bent into the test poses: does each joint fold as a body's does?", $"look {name} clip={TestPoses.Called}", "skeleton");
+        if (!Skeleton.Of(game, model).Stiff && (model.Listed(TestPoses.Called) != null || TestPoses.Of(game, model) != null)) yield return Turning(Row("bent", "bent into the test poses: does each joint fold as a body's does?", $"look {name} clip={TestPoses.Called}", "skeleton"));
         string[] own = [.. model.Played.Where(c => model.Listed(c) is { Own: true } || c.Contains(name, StringComparison.OrdinalIgnoreCase)).DefaultIfEmpty(model.Played.FirstOrDefault() ?? "").Where(c => c.Length > 0)];
-        if (own.Length > 0) yield return Row("clips", $"in motion, its own clips above all: {Look.Few(own, 6)}", $"look {name} clip={own[0]} film=true");
+        if (own.Length > 0) yield return Turning(Row("clips", $"in motion, its own clips above all: {Look.Few(own, 6)}", $"look {name} clip={own[0]} film=true"));
         string[] swings = [.. model.Skeleton.JointNames.Where(n => !n.Contains('/') && n.Contains("swing", StringComparison.OrdinalIgnoreCase)).Select(MeshWhole.LastOf)];
         if (swings.Length > 0) yield return Row("swings", $"what swings, bent each way: does it take along what it shouldn't? {Look.Few(swings, 8)}", $"look {name} bend={swings[0]}:30");
-        if (game.Art.GetKeys("moments").Any(k => k == "run")) yield return Row("game", "in the running game, in a moment of it", $"look {name} clip=moment:<one>", "moments");
+        if (game.Art.GetKeys("moments").Any(k => k == "run")) yield return Turning(Row("game", "in the running game, in a moment of it", $"look {name} clip=moment:<one>", "moments"));
     }
 
     // By the step `quads` itself, tried and thrown away: what it would leave is meant to be a triangle.

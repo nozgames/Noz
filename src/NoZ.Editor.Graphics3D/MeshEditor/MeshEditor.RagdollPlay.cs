@@ -372,7 +372,7 @@ internal sealed partial class MeshEditor
         _ragdollPlay.Advance(dt);
         if (_playSurfaceRevision != _ragdollPlay.Revision || _playRebuilds != _surface.Rebuilds)
         {
-            _surface.SetPositions(_ragdollPlay.Positions);
+            _surface.SetPositions(_ragdollPlay.Positions, _document.Rig, _ragdollPlay.World);
             _playSurfaceRevision = _ragdollPlay.Revision;
             _playRebuilds = _surface.Rebuilds;
         }

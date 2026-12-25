@@ -167,6 +167,66 @@ public sealed class LeakTests : IDisposable
         Assert.DoesNotContain("light:", game.Call("ready", "all:nod").Text);
     }
 
+    private const string AsOne = "[mesh]\nisland_weights = mean\n";
+
+    // editor.cfg with these lines more, or as it was.
+    private void Config(string more)
+    {
+        var path = Path.Combine(game.Root, "editor.cfg");
+        _config ??= File.Exists(path) ? File.ReadAllText(path) : "";
+        game.Write("editor.cfg", _config.TrimEnd() + "\n" + more);
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(++_written));
+    }
+    private string? _config;
+    private int _written;
+
+    [Fact]
+    public void WhereThePlanesTurnAsOneNoLightRuns()
+    {
+        game.Write("assets/nod.anim", "version 1\nanim fps=30 end=30\nbone Head {\n    r 0 0 0 0; r 30 0 0 40\n}\n");
+        game.Write("assets/half.mesh", Roof(0f, rig: Rig, weights: n => n % 3 == 0 ? " { w Head 1 }" : " { w Hips 1 }"));
+        Assert.Contains("the light runs inside", Check("half"));
+        Config(AsOne);
+        Assert.DoesNotContain("the light runs inside", Check("half"));
+        Config("");
+        Assert.Contains("the light runs inside", Check("half"));
+    }
+
+    // What `ready` keeps goes by the setting where it tells of light in a pose, and by nothing else; off, no file of it names the setting.
+    [Fact]
+    public void WhatReadyKeepsNoticesTheSetting()
+    {
+        game.Write("assets/nod.anim", "version 1\nanim fps=30 end=30\nbone Head {\n    r 0 0 0 0; r 30 0 0 40\n}\n");
+        game.Write("assets/half.mesh", Roof(0f, rig: Rig, weights: n => n % 3 == 0 ? " { w Head 1 }" : " { w Hips 1 }"));
+        game.Write("assets/plain.mesh", TestGame.Rigged());
+        game.Write("seen.png", "a picture");
+        string Ready(params string[] words) => game.Call("ready", words).Text;
+        string Kept(string mesh) => File.ReadAllText(Path.Combine(game.Root, $"assets/{mesh}.ready"));
+        foreach (var mesh in new[] { "half", "plain" }) Ready(mesh, "keep=on");
+        foreach (var look in new[] { "look.clips", "look.form" }) Assert.Contains("seen by Ada", Ready("half", "seen=" + look, "by=Ada", $"saw=It moves there as a roof does, for {look}", "picture=seen.png"));
+        Assert.DoesNotContain("island_weights", Kept("half"));
+        var plain = Kept("plain");
+
+        Config(AsOne);
+        Assert.Contains("island_weights", Ready("kept=true", "half"));
+        Assert.DoesNotContain("changed since", Ready("kept=true", "plain"));
+        // What is still to do stands before what was seen.
+        string ToDo() => Ready("half").Split("\nSEEN")[0];
+        var said = ToDo();
+        Assert.Contains("look.clips", said);
+        Assert.DoesNotContain("look.form", said);
+        Assert.Contains("editor.cfg#mesh#island_weights", Kept("half"));
+        Ready("plain");
+        Assert.Equal(plain, Kept("plain"));
+
+        Ready("half", "seen=look.clips", "by=Ada", "saw=It moves there as one plane does, all of it", "picture=seen.png");
+        Assert.DoesNotContain("look.clips", ToDo());
+        Config("");
+        Assert.Contains("island_weights", Ready("kept=true", "half"));
+        Assert.Contains("look.clips", ToDo());
+        Assert.DoesNotContain("file editor.cfg", Kept("half"));
+    }
+
     [Fact]
     public void SinceTellsIslandsThatBecameOneOrFellApart()
     {
