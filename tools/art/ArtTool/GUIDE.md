@@ -611,7 +611,9 @@ It goes through every clip by itself, where `check zebra` looks at the eight pos
 - a place that opens in motion alone tells its cause at rest, where there is one: `rig.loose`, points of two edges that lie on each other and part, with the `weld` for them.
   Points that go together, or part where nobody sees in, are not told
 - `rig` tells more than a row does: `rig zebra all=true`. A place in a test pose the game's clips come near is open like one of theirs; one they never come near is to be looked at
-- it is kept in `zebra.ready` beside the mesh (a clip's in `run.zebra.ready`), a line a thing: commit it with the mesh. Two branches' files merge line by line
+- a plain `ready` changes nothing in the sources; what it worked out stays in the tool's own folder, and the next run is quick. `zebra.ready` beside the mesh (a clip's:
+  `run.zebra.ready`) is written by `accept=`, `seen=` and, at the end of a job, `ready zebra keep=on`: a line a thing, commit it with the mesh. Where it is there, a run
+  brings it up to date when the mesh or its clips have changed. Two branches' files merge line by line
 
 **A clip**, `ready zebra:cheer`, is asked the same way: bones, limbs through him, ground, weight, life, fit, skin, light, the running game, eyes.
 A draft is asked as it stands, before `save`.
@@ -634,7 +636,7 @@ A draft is asked as it stands, before `save`.
 
 **In the game's own tests**: art.cfg `[ready] meshes = zebra, lion*` names what has to be ready, `clips = zebra:*` the clips; begin with one that is, and add the next when it is.
 `art.cmd ready kept=true` then goes by the kept files alone, in a fraction of a second and without a picture: exit code 0 when all are, 1 with a line for each that
-isn't, was never run, or has changed since. What only this game can ask are rows of its own: `[ready mesh zebra*] menu = look: he stands well in the menu | look {mesh} light=menu`,
+isn't, has no file (with the call that writes it: `ready zebra keep=on`), or has changed since. What only this game can ask are rows of its own: `[ready mesh zebra*] menu = look: he stands well in the menu | look {mesh} light=menu`,
 `hands = run: tools/hands.cmd {mesh}` (README).
 
 ## Show: before you show it to the user

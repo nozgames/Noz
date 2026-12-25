@@ -71,9 +71,10 @@ public static partial class Ready
 
     public static Standing Stand(Studio studio, string subject, string path, string? owner)
     {
-        var report = new Report(subject, ReadyRecord.Load(path));
+        var (marks, parts) = (new ReadyMarks(studio.Game, studio.Drafts), PartsOf(studio.Game, Clip, subject, owner));
+        var report = new Report(subject, Last(studio.Game, path, marks, parts));
         report.Take(report.Record);
-        if (report.Record.Parts.Count == 0 || Behind(report.Record, new ReadyMarks(studio.Game, studio.Drafts), PartsOf(studio.Game, Clip, subject, owner)).Length > 0) return Standing.Behind;
+        if (report.Record.Parts.Count == 0 || Behind(report.Record, marks, parts).Length > 0) return Standing.Behind;
         return report.IsReady ? Standing.Ready : Standing.Open;
     }
 

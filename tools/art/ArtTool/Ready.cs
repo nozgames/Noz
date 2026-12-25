@@ -3,8 +3,9 @@
 //
 //  ready: the end of a job on a mesh or a clip: everything the tool knows to ask of it (its parts), a row for each thing
 //  that is open, to be looked at or accepted. There is no score: it is ready when no row is open and none unseen.
-//  What a row said, who accepted or looked, and the marks of the files it was asked of are kept beside it
-//  (ReadyRecord), so that the next run asks only what has changed, and a game's test needs no engine (ReadyKept.cs).
+//  What a run worked out stays in the tool's own folder, so that the next asks only what has changed, and nobody who only wants to
+//  look changes a source. Beside the mesh (ReadyRecord) is what somebody accepted, saw or kept: for the others, and for a game's
+//  test, which needs no engine. Once it is there, a run brings it up to date when it no longer says what is so.
 //  The parts of a mesh are in MeshReady.cs, those of a clip in ClipReady.cs, the game's own in ReadyGame.cs; a clip many bodies share: ReadyShared.cs.
 //
 
@@ -40,8 +41,9 @@ public sealed record ReadyWork(Studio Studio, ReadySubject Subject, Args Args);
 
 // Files: what its answer depends on; while none of them changes it is not asked again. `art.cfg#motion` is what art.cfg says
 // under every heading that begins so. Rule: raised when the part tells other things of the same files than it did.
+// Anew: as long as it is open it is asked at each run: what mends it may be in the tool's own folder, where no mark tells of it.
 // Once: of a clip that many play, asked on the mesh whose clip it is and on none of the others.
-public sealed record ReadyPart(string Id, string Kind, string About, Func<ReadyWork, IEnumerable<string>> Files, Func<ReadyWork, IEnumerable<ReadyRow>> Rows, int Rule = 1, bool Once = false);
+public sealed record ReadyPart(string Id, string Kind, string About, Func<ReadyWork, IEnumerable<string>> Files, Func<ReadyWork, IEnumerable<ReadyRow>> Rows, int Rule = 1, bool Once = false, bool Anew = false);
 
 public static partial class Ready
 {
@@ -51,7 +53,7 @@ public static partial class Ready
     public static readonly ReadyPart[] Parts = [.. MeshReady.Parts, .. ClipReady.Parts];
 
     public static readonly Call Call = new("ready",
-        "The end of every job on a mesh or a clip: goes through everything there is to ask of it and says what is open, each with the step to try, and what a person has to look at, each with the call for its picture. It is ready when no row is open and none unseen. A row goes by a mend, or by a reason: `ready zebra accept=3 why=\"...\" by=<whose word>`; a look by saying what was seen: `ready zebra seen=4 saw=\"...\" picture=<file> by=<who looked>`. Kept beside the mesh (zebra.ready), so a second run asks only what has changed. `list=true`: as it was at the last run.",
+        "The end of every job on a mesh or a clip: goes through everything there is to ask of it and says what is open, each with the step to try, and what a person has to look at, each with the call for its picture. It is ready when no row is open and none unseen. A row goes by a mend, or by a reason: `ready zebra accept=3 why=\"...\" by=<whose word>`; a look by saying what was seen: `ready zebra seen=4 saw=\"...\" picture=<file> by=<who looked>`. A second run asks only what has changed. Nothing is written into the sources but the file beside the mesh (zebra.ready) that accept=, seen= and keep=on make; a later run brings it up to date when something has changed. `list=true`: as it was at the last run.",
         [
             new("mesh", ParamKind.List, "a mesh by name or file, or clips: `zebra:run`, `zebra:*`, `*:run`", Main: true),
             new("accept", ParamKind.Text, "one open row, by its number or name, that stays as it is: with why= and by="),
@@ -60,6 +62,7 @@ public static partial class Ready
             new("saw", ParamKind.Text, "what is to be seen there, in a sentence"),
             new("picture", ParamKind.Text, "with seen: the picture's file that was looked at"),
             new("by", ParamKind.Text, "with accept, seen: whose word it is"),
+            new("keep", ParamKind.Flag, "writes the file beside the mesh or the clip that a game's tests go by, also where nothing was accepted or seen: at the end of a job, and commit it"),
             new("list", ParamKind.Flag, "the list as the last run left it, nothing asked anew"),
             new("kept", ParamKind.Flag, "for a game's tests: whether all that art.cfg [ready] names, or what is named here, is ready by its kept files alone. No engine; exit code 1 when one is not"),
             new("since", ParamKind.Text, "only what a git revision (HEAD) didn't have yet, as `check` and `rig` take it; nothing of it is kept"),
@@ -71,6 +74,7 @@ public static partial class Ready
         if (args.Flag("kept")) return Kept(studio.Game, args.List("mesh"), studio.Drafts);
         if (args.List("mesh") is not { Length: > 0 } names) throw new ArtException("ready needs a mesh or a clip: `ready zebra`, `ready zebra:run`");
         var subjects = names.SelectMany(n => Subjects(studio, n, args)).DistinctBy(s => s.Record).ToArray();
+        if (args.Flag("keep") && (args.Has("since") || args.Flag("list"))) throw new ArtException("keep=on keeps what a whole run found: without since= and list=");
         if (args.Has("accept") || args.Has("seen"))
         {
             if (subjects.Length != 1) throw new ArtException("one row of one mesh or clip at a time: each has its own reason");
@@ -87,6 +91,8 @@ public static partial class Ready
         text.Insert(0, $"{all.Count(r => r.IsReady)} of {subjects.Length} ready\n");
         foreach (var report in all.OrderBy(r => r.IsReady).ThenByDescending(r => r.Open.Count)) text.Append(report.Line()).Append('\n');
         text.Append(Owners(studio, subjects));
+        // Of a shared clip with nothing open on it there is nothing to keep.
+        if (!args.Has("since") && all.Count(r => r.IsReady && !r.Beside && r.Shared.Length == 0) is > 0 and var loose) text.Append($"{loose} ready and without a file for the game's tests: the same with keep=on, then commit\n");
         return new Answer { Text = text.ToString().TrimEnd(), Code = missed > 0 || all.Exists(r => !r.IsReady) ? 1 : 0 };
     }
 
@@ -135,11 +141,11 @@ public static partial class Ready
 
     private static Report Of(Studio studio, ReadySubject subject, Args args)
     {
-        var (since, record) = (args.Has("since"), ReadyRecord.Load(subject.Record));
-        var report = new Report(subject.Name, record) { Shared = SharedWith(studio, subject) };
-        var work = new ReadyWork(studio, subject, args);
-        var marks = new ReadyMarks(studio.Game, studio.Drafts);
         var parts = PartsOf(studio.Game, subject.Kind, subject.Name, subject.Owner);
+        var marks = new ReadyMarks(studio.Game, studio.Drafts);
+        var (since, record, beside) = (args.Has("since"), Last(studio.Game, subject.Record, marks, parts), ReadyRecord.Load(subject.Record));
+        var report = new Report(subject.Name, record) { Shared = SharedWith(studio, subject), Beside = since || File.Exists(subject.Record) };
+        var work = new ReadyWork(studio, subject, args);
         if (args.Flag("list"))
         {
             if (record.Parts.Count == 0) report.Note = "never run: " + string.Join("; ", parts.Select(p => p.About));
@@ -153,9 +159,9 @@ public static partial class Ready
             var clock = Stopwatch.StartNew();
             (string Path, string Mark)[] files = [.. part.Files(work).Select(marks.Named).Distinct().Order(StringComparer.Ordinal).Select(f => (f, marks.Of(f)))];
             var mark = ReadyMarks.Together(files, part.Rule);
-            var kept = !since && !args.Flag("again") && record.Parts.GetValueOrDefault(part.Id) == mark;
+            var kept = since || args.Flag("again") ? null : new[] { record, beside }.FirstOrDefault(r => r.Parts.GetValueOrDefault(part.Id) == mark && !(part.Anew && r.Rows.Exists(o => o.Part == part.Id && o.Row.State == ReadyState.Open)));
             List<ReadyRow> rows;
-            if (kept) rows = [.. record.Rows.Where(r => r.Part == part.Id).Select(r => r.Row)];
+            if (kept != null) rows = [.. kept.Rows.Where(r => r.Part == part.Id).Select(r => r.Row)];
             else
             {
                 try { rows = [.. part.Rows(work)]; }
@@ -170,12 +176,17 @@ public static partial class Ready
             now.Parts[part.Id] = mark;
             foreach (var (path, its) in files) now.File(path, its, part.Id);
             foreach (var row in rows) now.Rows.Add((part.Id, row));
-            report.Took.Add((part.Id, kept ? null : clock.Elapsed.TotalSeconds));
+            report.Took.Add((part.Id, kept != null ? null : clock.Elapsed.TotalSeconds));
         }
         // What is said of a row that is no more goes with it.
-        foreach (var said in record.Said.Where(s => now.Rows.Exists(r => r.Row.Id == s.Id))) now.Said.Add(said);
+        foreach (var said in beside.Said.Where(s => now.Rows.Exists(r => r.Row.Id == s.Id))) now.Said.Add(said);
         report.Take(now);
-        if (!since) now.Save(subject.Record);
+        if (since) return report;
+        now.Save(Worked(studio.Game, subject.Record));
+        // One that says what is still so is left alone.
+        static IEnumerable<string> Said(ReadyRecord its) => its.Rows.Select(r => $"{r.Row.Id} {r.Row.State}").Order(StringComparer.Ordinal);
+        if (args.Flag("keep") || report.Beside && (Behind(beside, marks, parts).Length > 0 || !Said(beside).SequenceEqual(Said(now)))) now.Save(subject.Record);
+        report.Beside |= args.Flag("keep");
         return report;
     }
 
@@ -227,7 +238,7 @@ public static partial class Ready
         var seen = args.Has("seen");
         var which = args.Text(seen ? "seen" : "accept")!.Trim();
         // A number is one of the list that was shown.
-        var before = new Report(subject.Name, ReadyRecord.Load(subject.Record));
+        var before = new Report(subject.Name, Last(studio.Game, subject.Record, new ReadyMarks(studio.Game, studio.Drafts), PartsOf(studio.Game, subject.Kind, subject.Name, subject.Owner)));
         before.Take(before.Record);
         var id = int.TryParse(which, out var number) ? before.Numbered.ElementAtOrDefault(number - 1).Row?.Id ?? throw new ArtException($"there is no row {number} in the list of the last run: `ready {subject.Name}`") : which;
         var by = args.Text("by")?.Trim() ?? "";
@@ -258,6 +269,7 @@ public static partial class Ready
             Mark = seen || row.Size <= 0f ? record.Parts[found.Part] : "", Held = seen ? "" : record.HeldBy(row),
         });
         record.Save(subject.Record);
+        report.Beside = true;
         report.Take(record);
         return new Answer { Text = $"{id}: {(seen ? "seen" : "accepted")} by {by}{(maker ? ", who made it or works where it was made: whoever reads the list sees that" : "")}. {report.Line()}", Code = report.IsReady ? 0 : 1 };
     }
@@ -270,6 +282,7 @@ public static partial class Ready
     {
         public ReadyRecord Record = record;
         public string Note = "", Shared = "";            // Shared: told, and nothing that is open
+        public bool Beside;                             // its file is there
         public readonly List<(string Part, ReadyRow Row)> Open = [], Look = [];
         public readonly List<(ReadyRow Row, ReadySaid Said)> Accepted = [], Seen = [];
         public readonly List<(string Part, double? Seconds)> Took = [];
@@ -315,6 +328,7 @@ public static partial class Ready
             if (slow.Length > 0) text.Append($"took: {string.Join(", ", slow.Select(t => FormattableString.Invariant($"{t.Part} {t.Seconds:0.0} s")))}\n");
             if (Open.Count > 0) text.Append($"A row goes by its mend, or by a reason: ready {name} accept=<row> why=\"...\" by=<whose word>\n");
             if (Look.Count > 0) text.Append($"Seen: ready {name} seen=<row> saw=\"...\" picture=<file> by=<who looked>; best by somebody who didn't make it\n");
+            if (IsReady && !Beside && Took.Count > 0) text.Append($"For the game's tests: ready {name} keep=on, and commit the file it writes\n");
             return text.ToString().TrimEnd();
 
             void Rows(string title, List<(string Part, ReadyRow Row)> rows)

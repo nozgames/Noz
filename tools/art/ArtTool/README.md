@@ -19,7 +19,7 @@ connect again (`/mcp`).
 that is never shown, ended by `art stop`, by half an hour without a call and when its game's folder is gone. It runs from a copy of the
 build in the user's local app data (`Away.cs`) and keeps no file of the game open, so a worktree can be removed while it runs. A character of 20,000 faces then takes about 0.3 s a sheet, 1 to
 2 s when its file has changed. Calls that only read run side by side in it, three at a time on about six cores, and their pictures are drawn one after
-the other on the thread that has the engine (`Studio.Take`); every other call, and one with an effect or a film, runs alone (`Calls.Beside`). Before a call it looks whether the shaders or `editor.cfg` have changed (`Studio.Fresh`): the engine is then started anew. What it writes is in `<game>/.noz/art`: compiled shaders and palettes, `pictures/`, `log.txt`.
+the other on the thread that has the engine (`Studio.Take`); every other call, and one with an effect or a film, runs alone (`Calls.Beside`). Before a call it looks whether the shaders or `editor.cfg` have changed (`Studio.Fresh`): the engine is then started anew. What it writes is in `<game>/.noz/art`: compiled shaders and palettes, `pictures/`, what `ready` worked out, `log.txt`.
 
 ## What a game says
 
@@ -272,7 +272,7 @@ none of this is named in the answer.
 - `Skeleton.cs` what is known of a skeleton: feet, hips, head, how far its joints go; `TestPoses.cs` the poses it is bent into besides its clips; `Poses.cs` the call `poses`.
 - `Loose.cs` points of two open edges that lie on each other and part in motion, for `ready`.
 - `Ready.cs` the call `ready`: runs what there is to ask of a mesh (`MeshReady.cs`) or a clip (`ClipReady.cs`), a `ReadyPart` each: a name, the files its answer
-  depends on, and its rows. A new check is an entry there. `ReadyRecord.cs` what is kept beside the mesh, the marks of the files, and who made it as git
+  depends on, and its rows. A new check is an entry there. `ReadyRecord.cs` what is kept, in the tool's own folder and, once somebody accepted, saw or kept something, beside the mesh, the marks of the files, and who made it as git
   knows it; `ReadyShared.cs` what is asked where of a clip many bodies take from one parent; `ReadyGame.cs` the game's own rows, and the check by the kept files alone.
 - `Steps.cs` what an edit can do, a step an entry of `Verbs` with its one line for the call's text (the rest of its words: GUIDE.md, `guide steps`, a line there too), with `Join.cs` (two pieces made one, on the editor's `MeshEdit`), `Make.cs` (a face, what closes a hole, a sheet's thickness), `Lines.cs` (cuts and borders by a line drawn in a view, `Drawn.cs`), `Like.cs` (another mesh's planes), `Form.cs` (named corners and the planes between them; `FormFile.cs`: out of a file) and `Shapes.cs` (a tube, a cloth), both on the editor's `MeshForm`, `Swing.cs` (a bone and the weights that lead onto it), the weights of another body in `Steps.cs` itself (`Copied`, on MeshConvert's `AutoRig/WeightReach.cs`), `Astray.cs` (corners a step hung on the other side's bone; which bone that is: the engine's `BoneSides`, nowhere else), `Islands.cs` (islands of light: listed, made planes), `New.cs` the call `new`,
   `Drafts.cs` what is not saved yet, meshes and clips: under `.noz/art/drafts`, put together with what others wrote

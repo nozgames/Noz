@@ -65,11 +65,13 @@ public sealed class ReadySharedTests : IDisposable
         var ann = Ready("ann:sways");
         Assert.Equal(0, ann.Code);
         Has("ann:sways: READY", ann.Text);
+        Assert.EndsWith("ready ann:sways keep=on, and commit the file it writes", ann.Text);
         Has("a clip of troupe, looked at there (not ready: ready troupe:sways)", ann.Text);
         Has("looked at there", Ready("ann:sways", "seen=look.tells", "by=Ada", "saw=He sways from the hips up", "picture=x.png").Text);
         // Asked of bodies alone, the owner is told once for all of them.
         var some = Ready("ann:*", "ben:*").Text;
         Has("4 of 4 ready", some);
+        Assert.False(File.Exists(Path.Combine(_game.Root, "assets/troupe/sways.ann.ready")));
         Assert.Equal(1, Times("ready troupe:*", some));
         Looked("troupe:sways");
         Has("looked at there (ready)", Ready("ann:sways").Text);
@@ -97,7 +99,8 @@ public sealed class ReadySharedTests : IDisposable
     public void A_changed_clip_asks_its_looks_again_on_its_owner_alone()
     {
         _game.Write("art.cfg", Touch + "[ready]\nclips = ann:sways, ben:sways\n");
-        Ready("*:sways");
+        Has("ann:sways: no file of it: art ready ann:sways keep=on", Ready("kept=true").Text);
+        Ready("*:sways", "keep=on");
         var kept = Ready("kept=true");
         Has("2 of 3 ready", kept.Text);
         Assert.Equal(1, Times("troupe:sways: NOT READY", kept.Text));
@@ -107,6 +110,9 @@ public sealed class ReadySharedTests : IDisposable
         Has("0 of 3 ready", Ready("kept=true").Text);
         Has("ann:sways: READY", Ready("ann:sways").Text);
         Has("(seen before by Ada", Ready("troupe:sways").Text);
+        Has("ben:sways: out of date", Ready("kept=true").Text);
+        Ready("ben:sways");
+        Has("2 of 3 ready", Ready("kept=true").Text);
         // Of a mesh its clips' looks have to be there too.
         _game.Write("art.cfg", Touch + "[ready]\nmeshes = ann, ben\n");
         Assert.Equal(1, Times("troupe:sways: ", Ready("kept=true").Text));

@@ -93,6 +93,20 @@ public static partial class Ready
 
     // ---- by the kept files alone ----
 
+    // Where the tool keeps what it worked out, in the game's .noz.
+    private static string Worked(Game game, string record) => Path.Combine(game.Work, "ready", $"{Path.GetFileNameWithoutExtension(record)}.{ReadyMarks.Hash(game.Short(record).ToLowerInvariant())[..8]}{ReadyRecord.Extension}");
+
+    // How it stood last: as the tool worked it out or as the file beside has it, whichever is of what the mesh is now. What somebody said is in the file alone.
+    private static ReadyRecord Last(Game game, string path, ReadyMarks marks, IReadOnlyList<ReadyPart> parts)
+    {
+        var (beside, worked) = (ReadyRecord.Load(path), ReadyRecord.Load(Worked(game, path)));
+        if (worked.Parts.Count == 0 || beside.Parts.Count > 0 && Behind(worked, marks, parts).Length > 0 && Behind(beside, marks, parts).Length == 0) return beside;
+        worked.Said.Clear();
+        worked.Said.AddRange(beside.Said);
+        worked.Wrong = beside.Wrong;
+        return worked;
+    }
+
     // Why a record can't be gone by, "": it can. parts: what is asked today.
     private static string Behind(ReadyRecord record, ReadyMarks marks, IReadOnlyList<ReadyPart>? parts)
     {
@@ -147,7 +161,7 @@ public static partial class Ready
             if (!seen.Add(Path.GetFullPath(path))) return;
             count++;
             var why = "";
-            if (!File.Exists(path)) why = $"never run: art ready {subject}";
+            if (!File.Exists(path)) why = $"no file of it: art ready {subject} keep=on";
             else
             {
                 var record = ReadyRecord.Load(path);
@@ -175,11 +189,12 @@ public static partial class Ready
     // How it stands, for the last line of `save` and `check`: files alone, no run.
     private static string Stands(Studio studio, string name, string path, bool clip, string? owner = null)
     {
-        var record = ReadyRecord.Load(path);
+        var (marks, parts) = (new ReadyMarks(studio.Game, studio.Drafts), PartsOf(studio.Game, clip ? Clip : Mesh, name, owner));
+        var record = Last(studio.Game, path, marks, parts);
         if (record.Parts.Count == 0) return $"ready: never run: ready {name}";
         var report = new Report(name, record);
         report.Take(record);
-        var behind = Behind(record, new ReadyMarks(studio.Game, studio.Drafts), PartsOf(studio.Game, clip ? Clip : Mesh, name, owner));
+        var behind = Behind(record, marks, parts);
         var counts = report.Open.Count + report.Look.Count == 0 ? "nothing open" : $"{report.Open.Count} open{(report.Look.Count > 0 ? $", {report.Look.Count} to look at" : "")}";
         return behind.Length > 0 ? $"ready: {counts} at its last run, not run since ({behind}): ready {name}" : $"ready: {counts}{(report.IsReady ? "" : $": ready {name} list=true")}";
     }

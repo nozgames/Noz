@@ -1,7 +1,7 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
-//  What `ready` keeps beside a mesh (zebra.ready) or a clip (run.zebra.ready), in git with it: text, a line a thing, sorted, so
+//  What `ready` keeps beside a mesh (zebra.ready) or a clip (run.zebra.ready), in git with it, once somebody accepted, saw or kept something: text, a line a thing, sorted, so
 //  that two branches' go together line by line.
 //
 //      subject zebra
@@ -138,6 +138,7 @@ public sealed class ReadyRecord
         foreach (var (file, (mark, parts)) in Files) text.Append($"file {file} {mark} {string.Join(',', parts)}\n");
         // Nothing new: the file keeps its time, and git its peace.
         if (System.IO.File.Exists(path) && System.IO.File.ReadAllText(path).Replace("\r\n", "\n") == text.ToString()) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var beside = path + ".new";
         System.IO.File.WriteAllText(beside, text.ToString());
         System.IO.File.Move(beside, path, overwrite: true);
@@ -198,7 +199,7 @@ public sealed class ReadyMarks(Game game, Drafts? drafts)
 
     public static string Together(IEnumerable<(string Path, string Mark)> files, int rule) => Hash($"{rule}\n" + string.Join('\n', files.Select(f => $"{f.Path} {f.Mark}")));
 
-    private static string Hash(string text) => Hash(Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n")));
+    public static string Hash(string text) => Hash(Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n")));
     private static string Hash(ReadOnlySpan<byte> bytes) => Convert.ToHexString(SHA256.HashData(bytes))[..16].ToLowerInvariant();
 }
 

@@ -42,7 +42,7 @@ public sealed class ReadyTests : IDisposable
         Assert.Equal(1, first.Code);
         Has("box: NOT READY: 1 open, 3 to look at", first.Text);
         Has("1. needs.socket: the game needs of it what it has not: socket hinge", first.Text);
-        Assert.True(File.Exists(Record));
+        Assert.False(File.Exists(Record));
         Has($"{NoZ.Art.Ready.Parts.Count(p => p.Kind == NoZ.Art.Ready.Mesh)} of them as kept", Ready("box").Text);
 
         Has("by= is missing", Ready("box", "accept=1", Reason).Text);
@@ -70,8 +70,9 @@ public sealed class ReadyTests : IDisposable
     {
         Has("nothing has to be ready", Kept().Text);
         Rules();
-        Has("box: never run", Kept().Text);
+        Has("box: no file of it: art ready box keep=on", Kept().Text);
         Ready("box");
+        Has("box: no file of it", Kept().Text);
         Ready("box", "accept=needs.socket", "by=Ada", Reason);
         Looked("box");
         Assert.Equal(0, Kept().Code);
@@ -94,6 +95,35 @@ public sealed class ReadyTests : IDisposable
         File.WriteAllText(Record, kept);
         Rules("bones = Tail\n");
         Has("out of date", Kept().Text);
+    }
+
+    [Fact]
+    public void Whoever_only_looks_changes_no_source()
+    {
+        _game.Write("art.cfg", "[ready]\nmeshes = box\n");
+        string[] Sources() => [.. Directory.EnumerateFiles(Path.Combine(_game.Root, "assets"), "*", SearchOption.AllDirectories).Order().Select(f => $"{f} {File.GetLastWriteTimeUtc(f).Ticks}")];
+        var before = Sources();
+        Ready("box");
+        var parts = NoZ.Art.Ready.Parts.Count(p => p.Kind == NoZ.Art.Ready.Mesh);
+        Has($"{parts} of them as kept", Ready("box").Text);
+        Ready("box", "list=true");
+        Assert.Equal(before, Sources());
+        Has("keep=on keeps", Ready("box", "keep=on", "list=true").Text);
+
+        Has("box: NOT READY", Ready("box", "keep=on").Text);
+        Has("box: NOT READY: 3 to look at", Kept().Text);
+        // As it is there it is left alone, also by one whose own folder is empty.
+        before = Sources();
+        Directory.Delete(Path.Combine(_game.Root, ".noz/art/ready"), true);
+        Has($"{parts} of them as kept", Ready("box").Text);
+        Assert.Equal(before, Sources());
+        // It follows the mesh.
+        _game.Write("assets/box.mesh", TestGame.Box(2.5f));
+        Has("out of date", Kept().Text);
+        Ready("box");
+        Has("box: NOT READY: 3 to look at", Kept().Text);
+        Looked("box");
+        Assert.Equal(0, Kept().Code);
     }
 
     [Fact]

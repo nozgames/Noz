@@ -42,7 +42,7 @@ public static class MeshReady
         new("faces", Ready.Mesh, "the same of the meshes that belong to it (art.cfg [needs] meshes), as it wears them", w => [.. Body(w), "art.cfg#needs", "art.cfg#camera", .. Needs.Meshes(w.Studio.Game, w.Subject.Name).Select(m => w.Studio.Game.Mesh(m))], Faces),
         new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows),
         new("skeleton", Ready.Mesh, "whether its skeleton has test poses, and limits for its joints", w => [.. Body(w), "art.cfg#skeleton"], Known),
-        new("clips", Ready.Mesh, "whether each clip it plays is ready: `ready zebra:*` judges them", ClipRecords, Played, Rule: 2),
+        new("clips", Ready.Mesh, "whether each clip it plays is ready: `ready zebra:*` judges them", ClipRecords, Played, Rule: 2, Anew: true),
         new("light", Ready.Mesh, "planes that are not one even tone at rest", w => [.. Body(w), "art.cfg#camera"], Uneven),
         new("smears", Ready.Mesh, "light that runs over a plane in its clips", Moved, Smeared),
         new("unlike", Ready.Mesh, "what is unlike the approved ones of its kind", w => [.. Body(w), "art.cfg#approved", .. Near(w).Select(n => w.Studio.Game.Mesh(n))], Unlike),
@@ -183,7 +183,7 @@ public static class MeshReady
     }
 
     private static IEnumerable<string> ClipRecords(ReadyWork work) =>
-        ClipReady.Parts.Length == 0 ? [work.Subject.Model.File] : [work.Subject.Model.File, "art.cfg#plays", "art.cfg#ready clip", .. Ready.RecordsOf(work.Studio, work.Subject.Model).Select(r => r.Record).Where(File.Exists)];
+        ClipReady.Parts.Length == 0 ? [work.Subject.Model.File] : [.. work.Subject.Model.Files, .. new[] { "plays", "ready clip", "motion", "skeleton", "mass", "weight", "camera" }.Select(s => "art.cfg#" + s), .. Ready.RecordsOf(work.Studio, work.Subject.Model).Select(r => r.Record).Where(File.Exists)];
 
     // By the clips' own files: none is judged a second time.
     private static IEnumerable<ReadyRow> Played(ReadyWork work)
