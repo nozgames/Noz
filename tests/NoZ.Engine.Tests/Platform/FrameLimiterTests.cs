@@ -44,11 +44,18 @@ public class FrameLimiterTests : IDisposable
     [Theory]
     [InlineData(null)]
     [InlineData("a/bad/name")]
-    [InlineData("taken")]
-    public void AToolsCapNeedsNoPipe(string? pipe)
+    public void AToolsCapNeedsNoPipe(string? pipe) => CapHoldsWithoutAPipe(pipe);
+
+    [Fact, Trait("Binds", "loopback")]
+    public void AToolsCapHoldsWhenThePipeIsTaken()
     {
-        if (pipe == "taken") pipe = $"noz-taken-{Environment.ProcessId}";
-        using var taken = pipe != null && !pipe.Contains('/') ? new NamedPipeServerStream(pipe, PipeDirection.InOut, 1) : null;
+        var pipe = $"noz-taken-{Environment.ProcessId}";
+        using var taken = new NamedPipeServerStream(pipe, PipeDirection.InOut, 1);
+        CapHoldsWithoutAPipe(pipe);
+    }
+
+    private static void CapHoldsWithoutAPipe(string? pipe)
+    {
         Diag.Init(pipe == null ? ["--diag-fps", "60"] : ["--diag", pipe, "--diag-fps", "60"]);
         Assert.False(Diag.IsAttached);
         Assert.Equal(60, FrameLimiter.TargetFps);

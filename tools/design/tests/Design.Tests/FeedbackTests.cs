@@ -26,7 +26,7 @@ public sealed class FeedbackTests
         site.File($"{at}artifacts/notes/{name}/shot.png", Picture);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task ANoteIsTakenInByItself()
     {
         await using var site = await TestSite.Sample();
@@ -57,7 +57,7 @@ public sealed class FeedbackTests
         Assert.DoesNotContain("net is too stiff", await site.Get("/for-you"));
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task OneWithoutWordsOrWithABrokenPictureComesInToo()
     {
         await using var site = await TestSite.Sample();
@@ -70,7 +70,7 @@ public sealed class FeedbackTests
         Assert.Contains("no words", await site.Get("/for-agents"));
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task TheMainAgentGetsThemTogetherOnceTheUserPauses()
     {
         await using var site = await TestSite.Sample();
@@ -96,7 +96,7 @@ public sealed class FeedbackTests
         Assert.Contains("testball has it", await site.Get("/for-agents"));
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task ATodoTakesItsNotesAlongAndFinishesThem()
     {
         await using var site = await TestSite.Sample();

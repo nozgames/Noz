@@ -13,7 +13,7 @@ namespace ArtTool.Tests;
 
 public sealed class AwayTests
 {
-    [PictureFact]
+    [PictureFact, Trait("Binds", "loopback")]
     public void A_folder_can_be_removed_while_the_program_runs()
     {
         var game = new TestGame();

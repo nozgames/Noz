@@ -70,7 +70,7 @@ public sealed class OwnFolderTests
         }
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task TheSecondCheckoutOnTheSamePortTakesTheNext()
     {
         await using var site = await TestSite.Start("a");

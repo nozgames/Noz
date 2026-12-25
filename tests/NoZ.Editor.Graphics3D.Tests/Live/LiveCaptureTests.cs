@@ -128,7 +128,7 @@ public class LiveCaptureTests(ITestOutputHelper output)
         Assert.Equal(0, receiver.ParseErrors);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public void ReceiverListensOnLoopback()
     {
         using var receiver = new VmcReceiver();
@@ -604,7 +604,7 @@ public class LiveCaptureTests(ITestOutputHelper output)
         Assert.Equal("NO FRAMES FOR 3 S", cues.Overlay(90, true, 3.2).Stall);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public void TimedTakeFromTheTestSenderStopsByItself()
     {
         var rig = FigureRig();

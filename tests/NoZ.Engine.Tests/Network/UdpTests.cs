@@ -44,7 +44,7 @@ public class UdpTests
         Assert.Equal(1, len);
     }
 
-    [Fact, Trait("Only", "PC"), Trait("Why", "binds a socket on every interface")]
+    [Fact, Trait("Only", "PC"), Trait("Why", "binds a socket on every interface"), Trait("Binds", "loopback")]
     public void DualStack_Socket_TalksIPv4()
     {
         using var a = new UdpTransport(0);

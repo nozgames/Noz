@@ -54,7 +54,7 @@ public class ToolTests : IDisposable
     }
 
     // On a full PC a game's pipe, or this program, can take seconds: a game that lives is waited for.
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task AGameThatLivesIsWaitedForAndOneThatIsGoneIsNot()
     {
         Register("host");
@@ -83,7 +83,7 @@ public class ToolTests : IDisposable
         (await second.WaitAsync(TimeSpan.FromSeconds(10))).Dispose();
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task QueryPassesAnyCommandThrough()
     {
         Register("host");
@@ -94,7 +94,7 @@ public class ToolTests : IDisposable
         Assert.Equal("""{"echo":"log","since":3}""", r.Texts[0]);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task CmdCapturesTransientFeedbackOnSuccessOnly()
     {
         Register("host");
@@ -131,7 +131,7 @@ public class ToolTests : IDisposable
         Assert.Equal(["cmd", "frame", "cmd"], calls);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task TypedCmdAndExecBuildTheirArgs()
     {
         Register("c1");
@@ -150,7 +150,7 @@ public class ToolTests : IDisposable
         Assert.Equal("""{"cmd":"exec","args":{"line":"setpos 0 1 0"}}""", r.Texts[0]);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task GameErrorIsAToolError()
     {
         Register("host");
@@ -160,7 +160,7 @@ public class ToolTests : IDisposable
         Assert.Equal("error: no such command", r.Texts[0]);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task WaitPollsUntilTheConditionHolds()
     {
         Register("host");
@@ -184,7 +184,7 @@ public class ToolTests : IDisposable
         Assert.True(game.Connections == 1, "wait reuses one connection");
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task WaitReportsNotMetAfterTimeout()
     {
         Register("host");
@@ -257,7 +257,7 @@ public class ToolTests : IDisposable
         return path;
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task SoundTakeChecksOnlyNewEventsPreservesRepeatsAndWritesBrowserPcm()
     {
         Register("host");
@@ -348,7 +348,7 @@ public class ToolTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_root, "mismatch", "events.json")));
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task CameraSheetValidatesEveryPoseBeforeMovingAndSavesInOrder()
     {
         Register("host");
@@ -371,7 +371,7 @@ public class ToolTests : IDisposable
         Assert.Empty(actions);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task RepeatedStillsHoldEachCameraAndRecordSamplingTimes()
     {
         Register("host");
@@ -405,7 +405,7 @@ public class ToolTests : IDisposable
         }
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task CameraSheetWithHudRestoresTheViewOnFailure()
     {
         Register("host");
@@ -417,7 +417,7 @@ public class ToolTests : IDisposable
         Assert.Equal(["viewmodel 0", "freecam 0 0 0 0 0 60", "freecam 1 2 3 -4 5", "viewmodel 1"], actions);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task AReviewPutsBackWhatTheNoteSavedAndClearsOnlyItsGroupEvenIfTheCameraFails()
     {
         Register("host");
@@ -440,7 +440,7 @@ public class ToolTests : IDisposable
         Assert.Contains("freecam 1 2 3 -4 5", actions);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task CleanReviewSelectivelyKeepsTheHudAndRestoresCameraOnReplay()
     {
         Register("host");
@@ -460,7 +460,7 @@ public class ToolTests : IDisposable
         Assert.Equal(original, actions);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task TimeSensitiveCaptureRequiresTheSameCameraAndOverlayStateAndReplaysLive()
     {
         Register("host");
@@ -518,7 +518,7 @@ public class ToolTests : IDisposable
         });
     });
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task ReviewCapturesOnlyTheLoadedLevelAndSafelyEmbedsTheNotes()
     {
         Register("host");
@@ -557,7 +557,7 @@ public class ToolTests : IDisposable
         Assert.Equal(2, game.Requests.Count(line => JsonNode.Parse(line)!["cmd"]!.ToString() == "exec"));
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task ReviewUsesTheNamedBaselineAndDetailForAChosenNote()
     {
         Register("host");
@@ -585,7 +585,7 @@ public class ToolTests : IDisposable
         Assert.Equal("closer", File.ReadAllText(Path.Combine(dir, view["detail"]!.ToString())));
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task ReviewCopiesOnlyNamedGalleryFramesBesideTheCaptions()
     {
         Register("host");
@@ -613,7 +613,7 @@ public class ToolTests : IDisposable
         Assert.Equal("side", File.ReadAllText(Path.Combine(dir, shots[1]!["image"]!.ToString())));
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task ReviewCapturesACloseupAndLeavesTheOriginalCameraHeld()
     {
         Register("host");
@@ -635,7 +635,7 @@ public class ToolTests : IDisposable
         Assert.Equal(["freecam -1.3 2.37 14.03 -2 142 41", view["camera"]!.ToString()], moves);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task ReviewReplaysClosedNotesFromNumericStateAndIgnoresNewerNotes()
     {
         Register("host");
@@ -668,7 +668,7 @@ public class ToolTests : IDisposable
         Assert.True(Directory.Exists(Path.Combine(_root, "artifacts", "notes", "done", name)));
     }
 
-    [Theory]
+    [Theory, Trait("Binds", "loopback")]
     [InlineData("bridge", "132943")]
     [InlineData("crypt", "20261216-132943-game")]
     public async Task ReplayRequiresTheOriginalNoteAndLevel(string level, string id)
@@ -687,7 +687,7 @@ public class ToolTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(_root, "review")));
     }
 
-    [Theory]
+    [Theory, Trait("Binds", "loopback")]
     [InlineData("mismatch", "crypt")]
     [InlineData("repeated", "Multiple notes")]
     [InlineData("camera", "invalid camera")]
@@ -722,7 +722,7 @@ public class ToolTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(_root, "review")));
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task NoteShotUsesTheEyeAndCapturesTheFrameWithoutPlayingCommandsFromTheNote()
     {
         Register("host");
@@ -747,7 +747,7 @@ public class ToolTests : IDisposable
         Assert.True(Directory.Exists(note));
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task NoteShotLeavesAnUnrelatedLevelAlone()
     {
         Register("host");
@@ -772,7 +772,7 @@ public class ToolTests : IDisposable
         Assert.Contains(reason, r.Texts[0]);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task ScreenshotReturnsThePngAndCopiesIt()
     {
         Register("host");

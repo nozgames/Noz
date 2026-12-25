@@ -86,7 +86,7 @@ public sealed class HostTests : IDisposable
     }
 
     // `stop` has answered while the program is still ending.
-    [PictureFact]
+    [PictureFact, Trait("Binds", "loopback")]
     public void A_call_right_after_stop_is_done_by_another_one()
     {
         AwayTests.WithShaders(_game);

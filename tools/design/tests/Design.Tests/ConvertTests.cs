@@ -11,7 +11,7 @@ public sealed class ConvertTests
         return (OldItems.Run(paths, output), output.ToString());
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task QuestionParagraphsBecomeItemsAndLeaveThePage()
     {
         await using var site = await TestSite.Start("look");
@@ -61,7 +61,7 @@ public sealed class ConvertTests
     }
 
     // As some games had them: a folder each, the done ones named after their time.
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task ReviewsBecomeItemsWithTheirAnswersAndPictures()
     {
         await using var site = await TestSite.Sample();

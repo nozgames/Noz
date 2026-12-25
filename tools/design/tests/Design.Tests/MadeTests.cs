@@ -21,7 +21,7 @@ public sealed class MadeTests
         return site;
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task AThingHasTheGamesTilesAndBodyAndItsFilesWords()
     {
         await using var site = await Guns();
@@ -39,7 +39,7 @@ public sealed class MadeTests
         Assert.Contains("Only in the table.", await site.Get("/guns/bow"));
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task AnAreaIsDrawnByTheGameOrIsOneThing()
     {
         await using var site = await Guns();
@@ -55,7 +55,7 @@ public sealed class MadeTests
         Assert.Empty(site.Data.Errors);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task OneWithoutAPageHasAStateAndIsOnItsParents()
     {
         await using var site = await Guns();
@@ -93,7 +93,7 @@ public sealed class MadeTests
         Assert.Contains("pages/part.rifle_holo.md:1: no header", errors);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task ItsPictureItsLookAndItsNotesAreTheGames()
     {
         await using var site = await Guns();

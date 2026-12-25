@@ -111,6 +111,13 @@ dotnet test NoZ.slnx --no-build
 
 The benchmarks among the tests stay out; `NOZ_BENCH=1` runs them.
 
+A test that binds a pipe, a socket or a port has `[Trait("Binds", "loopback")]`, in every test project, those under `tools/` too.
+All of them run by default; where a sandbox refuses it (on macOS a named pipe is a socket as well), leave them out:
+
+```
+dotnet test NoZ.slnx --no-build --filter "Binds!=loopback"
+```
+
 The output goes to `artifacts/` (not in git). The engine uses no packages, the editor a few from NuGet
 (images, polygon clipping), which the build fetches by itself.
 

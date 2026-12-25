@@ -12,7 +12,7 @@ public class DiagClientTests
     static string NewPipe() => "sample-test-" + Guid.NewGuid().ToString("N")[..12];
     static readonly TimeSpan T = TimeSpan.FromSeconds(5);
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task RequestGetsMatchingResponse()
     {
         var pipe = NewPipe();
@@ -28,7 +28,7 @@ public class DiagClientTests
         Assert.True(line["id"]!.GetValue<int>() > 0);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task OutOfOrderResponsesAreMatchedById()
     {
         var pipe = NewPipe();
@@ -52,7 +52,7 @@ public class DiagClientTests
         Assert.NotEqual(slowResp.Id, fastResp.Id);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task ErrorsAndNewLogErrorsAreSurfaced()
     {
         var pipe = NewPipe();
@@ -74,7 +74,7 @@ public class DiagClientTests
         Assert.Contains("error: other", text);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task ConnectRetriesUntilThePipeAppears()
     {
         var pipe = NewPipe();
@@ -101,7 +101,7 @@ public class DiagClientTests
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5));
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task NoAnswerTimesOut()
     {
         var pipe = NewPipe();
@@ -111,7 +111,7 @@ public class DiagClientTests
         Assert.Contains("no answer", ex.Message);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task PipeClosingFailsPendingRequests()
     {
         var pipe = NewPipe();

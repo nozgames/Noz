@@ -82,7 +82,7 @@ public class EditorToolTests : IDisposable
         return o;
     }
 
-    [Theory]
+    [Theory, Trait("Binds", "loopback")]
     [InlineData(false)]
     [InlineData(true)]
     public async Task LevelCheckKeepsTheOpenDocumentAndChecksThePreview(bool draft)
@@ -106,7 +106,7 @@ public class EditorToolTests : IDisposable
         Assert.Single(r.Images);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task LevelClearanceChecksNamedPropsOrAWorldBoxWithoutChangingTheDocument()
     {
         Register();
@@ -131,7 +131,7 @@ public class EditorToolTests : IDisposable
         Assert.Equal(["level expect pieces", "level clearance box -2 0 4 3 2.5 14 0 all"], steps[1]);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task SeamsAndSupportsValidateGeometryRequestsBeforeUsingTheEditor()
     {
         Register();
@@ -162,7 +162,7 @@ public class EditorToolTests : IDisposable
         Assert.Equal(["level expect pieces", "level seams all 0.0001 all expect-clear"], steps[3]);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task LevelShotsSendsAnAxisAnEyeOrAMarker()
     {
         Register();
@@ -197,7 +197,7 @@ public class EditorToolTests : IDisposable
         Assert.Equal("level shots walk names hangar", JsonNode.Parse(editor.Requests[^1])!["args"]!["steps"]![1]!.ToString());
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task LevelShotsAsksForTheRecheckOnlyWhenTold()
     {
         Register();
@@ -221,7 +221,7 @@ public class EditorToolTests : IDisposable
         ], editor.Requests.Select(r => JsonNode.Parse(r)!["args"]!["steps"]![1]!.ToString()).ToArray());
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task LevelSupportSendsTheWorldNormalSeparatelyFromLocalContactPoints()
     {
         Register();
@@ -246,7 +246,7 @@ public class EditorToolTests : IDisposable
             steps[1]!.ToString());
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task LevelCheckPropagatesAFailedEffectCheck()
     {
         Register();
@@ -257,7 +257,7 @@ public class EditorToolTests : IDisposable
         Assert.Contains("level effects expect 2", r.Texts[0]);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task ExecSendsStepsAndReturnsEachStepAndItsPictures()
     {
         Register();
@@ -283,7 +283,7 @@ public class EditorToolTests : IDisposable
         Assert.EndsWith("a.png", o["pictures"]![0]!["path"]!.GetValue<string>());
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task AFailedStepIsTheToolsErrorWithWhatRanBeforeIt()
     {
         Register();
@@ -296,7 +296,7 @@ public class EditorToolTests : IDisposable
         Assert.Equal(2, o["steps"]!.AsArray().Count);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task ScreenshotIsAFrameThenAShot()
     {
         Register();

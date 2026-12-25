@@ -98,7 +98,7 @@ public class MacGameTests
                      "'/Users/me/sample-work/tmp/1a2b3c4d' 'Debug' '--name' 'it'\\''s me'", args[^1]);
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task ConnectWaitsForTheGameBehindThePortAndKeepsItsWarnings()
     {
         var pipe = NewPipe();
@@ -121,7 +121,7 @@ public class MacGameTests
     }
 
     // One try's greeting never answered: the next try gets through, well inside the time given.
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task ALostGreetingCostsOneTryAndNotAllTheTimeThereIs()
     {
         var pipe = NewPipe();
@@ -132,7 +132,7 @@ public class MacGameTests
         Assert.Equal("about", (await client.RequestAsync("about", null, T)).Result!.GetValue<string>());
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task ConnectGivesUpWhenTheGameIsGone()
     {
         using var ssh = new Forward(NewPipe());
@@ -152,7 +152,7 @@ public class MacGameTests
         Assert.Null(mac.Reroute(cmd, new JsonObject()));        // the game says what is missing
     }
 
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task AFramesFileIsWrittenThereAndFetchedToThePathAskedFor()
     {
         var pipe = NewPipe();

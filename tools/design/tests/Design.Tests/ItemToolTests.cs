@@ -95,7 +95,7 @@ public sealed class ItemToolTests
     }
 
     // Denied, put right, and to try again: with what the user said the last time.
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task ANextRoundShowsTheLastAnswer()
     {
         await using var site = await TestSite.Sample();
@@ -203,7 +203,7 @@ public sealed class ItemToolTests
     }
 
     // From a worktree the item goes to the main checkout, where the user reads it.
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task AWorktreesItemIsTheMainCheckouts()
     {
         await using var site = await TestSite.Sample();

@@ -138,7 +138,7 @@ public sealed class CourierTests
     }
 
     // They were in its box when an agent finished it: their word still goes to the agent, once.
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task WhatTheySendToAFinishedOneStillArrives()
     {
         await using var site = await TestSite.Sample();
@@ -166,7 +166,7 @@ public sealed class CourierTests
     }
 
     // Removed under their hands: a note for the main agent.
-    [Fact]
+    [Fact, Trait("Binds", "loopback")]
     public async Task WhatTheySendToARemovedOneIsANote()
     {
         await using var site = await TestSite.Sample();
