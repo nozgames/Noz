@@ -92,9 +92,11 @@ public static class Check
             var before = 0;
             var uneven = LeakRows.Of(model, Cameras.For(model, cameras), args, several);
             IslandChange? changed = null;
+            Model? past = null;
             if (args.Text("since") is { Length: > 0 } since)
             {
                 var older = since == "whole" ? studio.Model(name, args.From, args) : other != null ? State.Of(studio, studio.Model(other, args.From), args) : State.Of(studio, Then(studio, model, since), args, since);
+                past = older;
                 (uneven, changed) = LeakRows.Since(older, model, uneven, Cameras.For(older, cameras), args, several, since == "whole");
                 var old = older.Whole.Drawn == 0 ? [] : Faults.Find(older, [.. poses.Where(p => older.Clips.Contains(p.Clip, StringComparer.OrdinalIgnoreCase))], Cameras.For(older, cameras));
                 if (older.Whole.Drawn > 0 && found.Exists(f => f.What == Under.What)) old.AddRange(Under.In(studio.Game, older, Cameras.For(older, cameras), args.List("clip"), model, still: poses.Count == 0));
@@ -112,7 +114,8 @@ public static class Check
             // What the game asks of it is not what somebody broke.
             var lacks = args.Has("since") ? [] : Needs.Lacks(studio, model);
             var held = args.Has("since");
-            string[] light = [.. new[] { uneven.Verdict(), changed?.Verdict() ?? "" }.Where(s => s.Length > 0)];
+            var rough = new RoughRows(model, past);
+            string[] light = [.. new[] { uneven.Verdict(), changed?.Verdict() ?? "", rough.Verdict() }.Where(s => s.Length > 0)];
             // One's own change of the light is a fault of it; what is so of the whole mesh is told, and may be meant.
             if (faults > 0 || lacks.Count > 0 || held && light.Length > 0) broken++;
             var shown = found.Where(f => f.Fault || all).ToList();
@@ -121,7 +124,7 @@ public static class Check
             var where = poses.Count > 0 ? $"at rest and in {poses.Count} poses of {poses.Select(p => p.Clip).Distinct().Count()}{(over > 0 ? $" of its {Steps.Of(model.Played.Count(), "clips")}, those that show most (every clip by itself: `ready {model.Name}`)" : " clips")}" : model.Clips.Any() ? "at rest only" : "";
             var idle = several || args.Has("since") ? 0 : Wires.Idle(model.Source);
             var unlike = args.Has("since") ? [] : Approved.Unlike(Measures.Of(model), [.. near.Select(n => Measures.Of(studio.Model(n, args.From)))]);
-            if (shown.Count == 0 && unlike.Count == 0 && lacks.Count == 0 && several && uneven.Told.Count == 0 && changed is not { Joined.Count: > 0 } and not { Parted.Count: > 0 }) { good.Add(name); still |= poses.Count == 0 && model.Clips.Any(); return; }
+            if (shown.Count == 0 && unlike.Count == 0 && lacks.Count == 0 && several && uneven.Told.Count == 0 && rough.Told.Count == 0 && changed is not { Joined.Count: > 0 } and not { Parted.Count: > 0 }) { good.Add(name); still |= poses.Count == 0 && model.Clips.Any(); return; }
             // The first line is the verdict on all below it: "nothing broken" stands before nothing that one sees.
             var places = faults == 0 ? "" : faults == 1 ? "broken in 1 place" : $"broken in {faults} places";
             string[] first = [.. held ? light : [], .. faults > 0 ? new[] { places } : [], .. held ? [] : light, .. lacks.Count > 0 ? new[] { $"the game needs {Steps.Of(lacks.Count, "things")} it has not" } : [], .. unlike.Count > 0 ? new[] { $"unlike the approved ones in {Steps.Of(unlike.Count, "things")}" } : []];
@@ -144,6 +147,7 @@ public static class Check
             if (shown.Count > told) text.Append($"and {shown.Count - told} more, smaller (all=true)\n");
             if (!held) text.Append(uneven.Describe(most, all));
             else text.Append(changed?.Describe(model.Name, ours, most, false));
+            text.Append(rough.Describe(most, !several));
             if (uneven.Before > 0) text.Append($"so before, and no worse: {Steps.Of(uneven.Before, "planes")} not one even tone (`check {model.Name}` names them)\n");
             if (unlike.Count > 0) text.Append($"unlike {Look.Few(near, 6)}: {string.Join("; ", unlike)}\n");
             else if (near.Length == 0 && !several && !args.Has("since")) text.Append("not known: whether it is like the approved ones, none are named for its kind (beside=, or art.cfg [approved])\n");

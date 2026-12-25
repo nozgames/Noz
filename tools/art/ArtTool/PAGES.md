@@ -56,6 +56,7 @@ A step's words: `guide plane`, any step by its name.
 | a rim or a doubled sheet that *cancels out* in the light | `plane all by=direction to=rim` |
 | a paint that wavers | `colour all tone=mean except=eyes`; another colour as bright: `colour part:cap gradient=cloth tone=match` |
 | a border that wavers | `straight plane:brow corners=0,1.9,0.1:0.1,1.9,0.08 view=front` |
+| a border in stairs, with a tooth, with a point off its line | `check zebra` names it with the step: `plane faces:12,31 to=chest`, `straight border=chest/flank corners=..` |
 | a border round a limb, off its joint | `border sleeve_*/sleeve_low_* to=LeftForeArm both=on` |
 | a border where there is no edge | `cut bone:Head line=0,1.9,0.1:0.05,1.86,0.12 view=front`, then `plane last side:0,1.9,0.1:0.05,1.86,0.12@front to=brow` |
 | borders sharp again after a cut or a move | `plane all` |

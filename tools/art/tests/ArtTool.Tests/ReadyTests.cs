@@ -297,7 +297,7 @@ public sealed class ReadyTests : IDisposable
             Has("the tool itself failed here", said.Text);
             Has("the given key was not there (KeyNotFoundException", said.Text);
             Has("needs.socket: the game needs", said.Text);
-            Has("PASSED: broken", said.Text);
+            Has("PASSED: borders, broken (at rest", said.Text);
             Looked("box");
             Has("a fault of the tool itself", Ready("box", "accept=tool.quads", "by=Ada", Reason).Text);
             Has("a fault of the tool itself", Ready("box", "accept=1", "by=Ada", Reason).Text);

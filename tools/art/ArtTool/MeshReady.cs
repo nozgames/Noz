@@ -30,7 +30,7 @@ public static class MeshReady
     // Call by call: the parts that ask it, or why it is asked nothing here.
     public static readonly Dictionary<string, string> Asks = new(StringComparer.Ordinal)
     {
-        ["check"] = "broken, faces, needs, light, smears, unlike, clips, creases, patches", ["clips"] = "- finds clips", ["rig"] = "rig", ["poses"] = "skeleton", ["look"] = "look", ["edit"] = "quads", ["ready"] = "clips",
+        ["check"] = "broken, faces, needs, light, smears, unlike, clips, creases, patches, borders", ["clips"] = "- finds clips", ["rig"] = "rig", ["poses"] = "skeleton", ["look"] = "look", ["edit"] = "quads", ["ready"] = "clips",
         ["compare"] = "- what somebody changed is theirs to know: `compare` before `save`", ["stands"] = "- needs the game running: a row of the game's own (art.cfg [ready mesh])",
         ["unused"] = "- about the game's files, not one mesh", ["guide"] = "- words", ["brief"] = "- words", ["new"] = "- makes one", ["clip"] = "- makes clips", ["save"] = "- files", ["import"] = "- files",
     };
@@ -43,6 +43,7 @@ public static class MeshReady
         new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows, Rule: 6),
         new("creases", Ready.Mesh, "whether the crease drawn at an elbow or a knee lies where it folds", w => [.. Body(w), "art.cfg#skeleton"], Creased),
         new("patches", Ready.Mesh, "faces that lie among another plane than the one whose name they have", w => [w.Subject.Model.File], Patched),
+        new("borders", Ready.Mesh, "borders that go in stairs, have a tooth or a point off their line", Body, w => [new RoughRows(w.Subject.Model, w.Args.Text("since") is { Length: > 0 } since ? Check.Then(w.Studio, w.Subject.Model, since) : null).Row()]),
         new("skeleton", Ready.Mesh, "whether its skeleton has test poses, and limits for its joints", w => [.. Body(w), "art.cfg#skeleton"], Known, Rule: 2),
         new("clips", Ready.Mesh, "whether each clip it plays is ready: `ready zebra:*` judges them", ClipRecords, Played, Rule: 2, Anew: true, Turned: true),
         new("light", Ready.Mesh, "planes that are not one even tone at rest", w => [.. Body(w), "art.cfg#camera"], Uneven, Rule: 4),

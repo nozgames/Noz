@@ -281,6 +281,7 @@ none of this is named in the answer.
   `Weights.cs` weights as colours, and an edit of them before and after in a pose.
 - `Skeleton.cs` what is known of a skeleton: feet, hips, head, how far its joints go; `TestPoses.cs` the poses it is bent into besides its clips; `Moves.cs` every frame of all of them at once, for `thin`; `Fades.cs` where a limb bends; `Spare.cs` which faces nobody would miss, for `ready` and `look density=idle`; `Poses.cs` the call `poses`.
 - `Creases.cs` whether the crease drawn at an elbow or a knee lies where the skin folds, for `ready`.
+- `Rough.cs` borders that aren't clean, stairs, teeth and points off their line, with the step that was tried for each, for `check` and `ready`.
 - `Patches.cs` faces that lie among another plane than the one whose name they have, for `ready`.
 - `Loose.cs` points of two open edges that lie on each other and part in motion, for `ready`.
 - `Ready.cs` the call `ready`: runs what there is to ask of a mesh (`MeshReady.cs`) or a clip (`ClipReady.cs`), a `ReadyPart` each: a name, the files its answer

@@ -69,6 +69,8 @@ editor at any time: nothing of theirs is lost.
   *an inner layer comes through*: a lining or what lies under a cloth stands out in that pose; move it in or give both the same `weights`.
   A joint that folds into itself in its own colour is not told: `rig` judges it;
   The first line is the verdict on all below it: *nothing broken* stands only where nothing follows that one sees, else it names what does (*4 planes are not one even tone at rest*).
+  *the border a/b goes in stairs* (down one column of faces, a face aside, on in the next), *has a tooth*, or *a point of it lies off the line of its neighbours*: the step below
+  it gives the few faces to the other plane that make one column run through, or lays the point straight. A corner, a zigzag, a hem that bends are not told. *A hint*: a border that ends a face beside where it was going;
   With `since=` the planes your change turned off their light, those that are further off than before and the islands that became one across 15 degrees and more come first and are a fault of it, like a hole;
   what was so and is no worse is counted at the end;
   as a program it exits with 0 for nothing broken, 1 for something broken, 2 when something could not be looked at;
@@ -660,6 +662,7 @@ It goes through every clip by itself, where `check zebra` looks at the eight pos
   are alike, a seam down a face: a place that would need one is `light.middle`, to be looked at. Where there are no such rows it is a drawn line, `cut island:.. line=` and the plane
   beside it, and whole faces only where no line does it without slivers
 - `patches`: a few faces of one plane that lie among another of the same colour and face its way, so that the border runs in and out: `plane faces:.. to=` for each. To be looked at: a border may be meant so
+- `borders`: stairs, teeth and points off the line, as `check` tells them. To be looked at
 - `quads.rows`, once the triangles are quads: how many faces `thin all keep=joints` would take out, and where most. Only advice: rows may be there for what the game does with them
 - `rig` tells more than a row does: `rig zebra all=true`. A place in a test pose the game's clips come near is open like one of theirs; one they never come near is to be looked at
 - a plain `ready` changes nothing in the sources; what it worked out stays in the tool's own folder, and the next run is quick. `zebra.ready` beside the mesh (a clip's:
