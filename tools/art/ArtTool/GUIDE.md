@@ -59,6 +59,10 @@ editor at any time: nothing of theirs is lost.
 - what may it be, and what is there already: `brief frost_burst`, `brief hits` (a group of the game's guide), `brief effects`
 - is it as the guide and the approved version ask: `check frost_burst`, all of them `check *.vfx3d`
 
+- does it stand out where it is, in the running game: `stands with=a.png bare=empty.png painted=a-runner.png against=a-crates.png`. The game takes
+  the pictures, all of one still moment from one place: as it is, without the things, and with one thing at a time painted in a colour it
+  doesn't have. The limits are the game's (`least`, `lost`, `ahead`)
+
 ## Effects
 
 `brief` first: how one is made, the palette, how large and how long, the approved ones in a picture, the file to start a copy from.

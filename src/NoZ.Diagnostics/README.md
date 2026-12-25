@@ -33,5 +33,10 @@ nothing.
   it on and what the player's setting says).
 - **A film of the game's effects** (`--moments`): a project of its own, `src/NoZ.Diagnostics.Graphics3D`, as it needs the
   3D engine: [docs/Vfx3D.md "Moments"](../../docs/Vfx3D.md#moments).
+- **Does it stand out** (`StandOut.cs`, on the colours, blurs and masks of `EyePixels.cs`): from pictures of one still moment, with a
+  thing and without it, how well it stands off its ground, for everybody's eyes, in lightness alone and to red-green blind eyes, how much
+  of its outline is lost, and how much it draws the eye against others. A game says which pixels are the thing's (`StandOut.Painted`
+  finds them between two pictures, or ids it draws), what counts as its ground, and which numbers are good enough. From a shell:
+  `art stands` (tools/art).
 - `JsonArray.AddNode` (`JsonArrayExtensions.cs`) adds to an array without the reflection that `Add(text)` needs
   (docs/Annotate.md "JSON without reflection").

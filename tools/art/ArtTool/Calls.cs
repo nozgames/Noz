@@ -14,6 +14,7 @@ public static class Calls
     [
         new("guide", "How to work with these calls, and which to use when. Read it first.", [], (_, _) => new Answer { Text = Guide }),
         Brief.Call, Look.Call, Check.Call, Compare.Call, Search.Call, Rig.Call, Edit.Call, ClipCall.Call, Edit.SaveCall, Edit.ImportCall,
+        Stands.Call,
     ];
 
     public static string Guide => Read("GUIDE.md");
