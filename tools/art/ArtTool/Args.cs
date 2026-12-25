@@ -52,6 +52,13 @@ public sealed class Args(JsonObject values, string from)
     public bool Has(string name) => values[name] != null;
     public JsonNode? Node(string name) => values[name];
 
+    public Args With(string name, string value)
+    {
+        var all = values.DeepClone().AsObject();
+        all[name] = value;
+        return new Args(all, From);
+    }
+
     private static string One(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : node?.ToJsonString() ?? "";
 
     // Refuses what the call doesn't know, so that a misspelt entry is not passed over.

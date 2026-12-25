@@ -46,33 +46,9 @@ public sealed class Planes
     public static void Name(Shot shot)
     {
         if (shot.Surfaces.FirstOrDefault(s => s.Planes != null)?.Planes is not { } planes || shot.Game != null) return;
-        var camera = shot.From;
-        camera.Axes(out var right, out var up);
-        var toEye = camera.ToEye;
-        var eye = camera.Target + toEye * camera.Distance;
-        var scale = shot.Height * 0.5f / MathF.Tan(Viewpoint.FieldOfView * 0.5f) * shot.Zoom;
-        Vector3 On(Vector3 p)
-        {
-            var at = p - camera.Target;
-            var depth = MathF.Max(camera.Distance - Vector3.Dot(at, toEye), 0.01f);
-            return new Vector3(shot.Width * 0.5f + Vector3.Dot(at, right) * scale / depth, shot.Height * 0.5f - Vector3.Dot(at, up) * scale / depth, depth);
-        }
-
-        // What hides what, on a coarse picture of the depths.
         const int Coarse = 4;
-        var (wide, high) = (shot.Width / Coarse + 1, shot.Height / Coarse + 1);
-        var depths = new float[wide * high];
-        var seen = new int[wide * high];
-        Array.Fill(depths, float.MaxValue);
-        Array.Fill(seen, -1);
-        foreach (var surface in shot.Surfaces)
-            for (var t = 0; t < surface.Indices.Length / 3; t++)
-            {
-                var face = surface.Faces != null ? surface.Faces[t] : -1;
-                var plane = surface.Planes != null && (uint)face < (uint)planes.Of.Length ? planes.Of[face] : -1;
-                Fill(On(surface.Vertices[surface.Indices[t * 3]].Position) / new Vector3(Coarse, Coarse, 1f), On(surface.Vertices[surface.Indices[t * 3 + 1]].Position) / new Vector3(Coarse, Coarse, 1f), On(surface.Vertices[surface.Indices[t * 3 + 2]].Position) / new Vector3(Coarse, Coarse, 1f), plane);
-            }
-
+        var depths = new Depths(shot, Coarse, (surface, face) => surface.Planes != null && (uint)face < (uint)planes.Of.Length ? planes.Of[face] : -1);
+        var (seen, wide) = (depths.Tag, depths.Wide);
         var sums = new (Vector2 Sum, int Count)[planes.All.Length];
         for (var i = 0; i < seen.Length; i++)
             if (seen[i] >= 0) sums[seen[i]] = (sums[seen[i]].Sum + new Vector2(i % wide, i / wide), sums[seen[i]].Count + 1);
@@ -89,25 +65,6 @@ public sealed class Planes
             taken.Add(box);
             Letters.Fill(shot.Image!, box.X, box.Y, box.Width, box.Height, new Rgba32(20, 20, 24));
             Letters.Draw(shot.Image!, box.X + 2, box.Y + 2, name, 1, new Rgba32(255, 255, 255));
-        }
-
-        void Fill(Vector3 a, Vector3 b, Vector3 c, int plane)
-        {
-            var area = (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
-            if (MathF.Abs(area) < 1e-6f) return;
-            var (x0, x1) = (Math.Max((int)MathF.Min(a.X, MathF.Min(b.X, c.X)), 0), Math.Min((int)MathF.Max(a.X, MathF.Max(b.X, c.X)), wide - 1));
-            var (y0, y1) = (Math.Max((int)MathF.Min(a.Y, MathF.Min(b.Y, c.Y)), 0), Math.Min((int)MathF.Max(a.Y, MathF.Max(b.Y, c.Y)), high - 1));
-            for (var y = y0; y <= y1; y++)
-                for (var x = x0; x <= x1; x++)
-                {
-                    var (px, py) = (x + 0.5f, y + 0.5f);
-                    var u = ((b.X - px) * (c.Y - py) - (b.Y - py) * (c.X - px)) / area;
-                    var v = ((c.X - px) * (a.Y - py) - (c.Y - py) * (a.X - px)) / area;
-                    if (u < 0f || v < 0f || u + v > 1f) continue;
-                    var depth = u * a.Z + v * b.Z + (1f - u - v) * c.Z;
-                    if (depth >= depths[y * wide + x]) continue;
-                    (depths[y * wide + x], seen[y * wide + x]) = (depth, plane);
-                }
         }
     }
 

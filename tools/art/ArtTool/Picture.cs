@@ -218,6 +218,7 @@ public sealed class Photographer(Host host, Game game)
             if (some[i].Glow is { } glow) Add(some[i], glow.Result);
             foreach (var path in some[i].Paths) Trace(some[i], path);
             Planes.Name(some[i]);
+            Numbers.Write(some[i]);
         });
 
     // Where a mesh's camera is, and what it sees through.

@@ -31,6 +31,10 @@ editor at any time: nothing of theirs is lost.
   the back dark when the sun is ahead. *No tone can be judged*: the game names no level; add `light=<level>`, and never set a colour by
   such a picture. Another place: `light=harbour`, `light=@spawn_3`, `light=harbour@4,0,-7`; a character has to be readable in the darkest too
 - the form without its colours: add `clay=true`; `light=plain` lights every side alike
+- what is there: `look zebra what=0.2,1.1,0`: the face at that spot, its number, corners, colour and weights, and what the place is called
+  (`left ear, lower back`: say it so to the user). The numbers round it, on the picture and as a list, for steps that join or add:
+  `look zebra close=near:0.2,1.1,0,0.06 numbers=true`, from where most is seen; yellow is a face, blue an open edge, whose vertices are listed in order.
+  Look before an `add`, a `weld` or a `join`, not after it. Most steps renumber: look again then
 - its named planes, each in a colour with its name: add `planes=true`
 - what did I, or somebody else, change: `compare zebra` (since the last commit), `compare zebra with=HEAD~3`, `with=<hash>`,
   `with=other_mesh`, `with=file` (your draft against what is saved)
@@ -99,7 +103,7 @@ the moments it names itself and ends; a game someone plays is not touched. The a
 
 ## Naming faces
 
-In `close`, `mark` and an edit's steps: a part, a prop, a bone, a gradient or a plane by its name (`plane:thigh` when the name is another's too), `near:x,y,z,radius`, `patch:x,y,z` (all joined
+In `close`, `mark` and an edit's steps: a part, a prop, a bone, a gradient or a plane by its name (`plane:thigh` when the name is another's too), `near:x,y,z,radius` (faces with their middle in it, and always the one the place lies on), `patch:x,y,z` (all joined
 in one colour to the face there: what was drawn as one plane), `tone:0.4`, `box:x,y,z,x,y,z`,
 `x>0.1`, `facing:up`, `faces:12,30-41`; several with a space between them have to hold together. Places are the file's: metres,
 up +Y. Front is +Z and its left +X, unless the game says otherwise (art.cfg `[look] front`): `front`, `left` and the views follow it,

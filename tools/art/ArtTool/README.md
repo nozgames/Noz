@@ -160,6 +160,8 @@ none of this is named in the answer.
 - `Place.cs` a spot in a level, with all of the light the game has there.
 - `Stage.cs` every sheet is lanes (meshes or versions) at some moments (rest, a clip's frames) from some views. `Picture.cs` takes the
   pictures, `Sheet.cs` puts them together. `Shots.cs`: pictures asked for one by one, on one sheet. `Choice.cs` names faces by words. `Difference.cs` says what changed.
+- `Numbers.cs` numbers of vertices and faces on a picture and what lies at a spot, `Rims.cs` open edges in their order, `Where.cs` a place in words, `Depths.cs` where
+  a place is on a picture and what hides it.
 - `Cameras.cs` where the game sees its things from, and the state a mesh is in (`without`, `with`).
 - `Faults.cs` what is broken in a mesh, `Approved.cs` what is unlike the approved ones.
 - `ClipFaults.cs` what is broken in a clip (feet, seam, pops, shakes (`ClipFaults.Shake.cs`), jerks, joints bent backward) and the numbers it is held to the approved ones by;

@@ -17,6 +17,8 @@ namespace NoZ.Art;
 public sealed record Surface(string Name, MeshVertex3D[] Vertices, uint[] Indices, string Texture, int[]? Faces)
 {
     public Planes? Planes;                              // drawn in its planes' colours, with their names
+    public Numbers? Numbers;                            // drawn with its vertices' and faces' numbers
+    public int[]? Corners;                              // each drawn vertex's number in the mesh itself, for them
 
     // The triangles of all that have a face in the model.
     public static IEnumerable<(int Face, MeshVertex3D A, MeshVertex3D B, MeshVertex3D C)> Triangles(IEnumerable<Surface> surfaces)
@@ -77,9 +79,11 @@ public sealed class Model
     private readonly ImportedMesh? _still;
     private readonly SkinnedMesh? _rest;
     private readonly int[] _faces;
+    private readonly int[]? _corners;                   // each drawn vertex's number in Source; null: not known, the import crops it
     private readonly Dictionary<string, Take> _clips = new(StringComparer.OrdinalIgnoreCase);
     private readonly Func<string, string>? _at;         // where a file is as it was at this mesh's revision
     private Planes? _planes;
+    private Numbers? _numbers;
     private IReadOnlyList<Model> _others = [];          // what stands with it in its state (Whole.Others)
     private readonly Dictionary<string, Model> _props = new(StringComparer.OrdinalIgnoreCase);
 
@@ -112,20 +116,21 @@ public sealed class Model
         Diagnostics.AddRange(Source.Diagnostics);
         _options = MeshImportOptions.FromMeta(MetaOf(game));
         _palette = MeshDocument.ResolvePalette(Source.Palette, Source.File, Diagnostics);
-        var faces = new List<int>();
+        var (faces, corners) = (new List<int>(), new List<int>());
         if (Source.IsRigged)
         {
             // Without its clips, which take most of the time: each is baked when a picture asks for it.
-            _rest = Bake([], faces);
+            _rest = Bake([], faces, corners: corners);
             foreach (var prop in Source.PropBindings)
                 if (!_props.ContainsKey(prop.File)) _props[prop.File] = new Model(game, prop.File);
         }
         else
         {
-            _still = _options.Apply(MeshImporter.Import(Source, _palette, Name, Diagnostics, null, null, faces));
+            _still = _options.Apply(MeshImporter.Import(Source, _palette, Name, Diagnostics, corners, null, faces));
             if (!_options.Texture) _still.Texture = "";
         }
         _faces = [.. faces];
+        if (corners.Count == (_still?.Vertices.Length ?? _rest!.Vertices.Length)) _corners = [.. corners];
     }
 
     // The same in a state: joints or props hidden, others at its place (State).
@@ -146,8 +151,17 @@ public sealed class Model
         return model;
     }
 
+    // The same, with the numbers of these of its faces, and of their vertices (Numbers.cs).
+    public Model InNumbers(Numbers numbers)
+    {
+        var model = (Model)MemberwiseClone();
+        model._numbers = _corners != null ? numbers : throw new ArtException($"numbers: `{Name}` is cropped by its import, so what is drawn has no numbers in its file");
+        return model;
+    }
+
     private List<Surface> Shown(List<Surface> surfaces)
     {
+        if (_numbers != null) surfaces[0] = surfaces[0] with { Numbers = _numbers, Corners = _corners };
         if (_planes != null) surfaces = [.. surfaces.Select(s => s with { Planes = _planes })];
         for (var i = 0; i < _others.Count; i++)
             surfaces.AddRange(_others[i].Pose().Select(s => s with { Faces = Array.ConvertAll(s.Faces!, f => f < 0 ? f : f + Whole.Others[i].First) }));
@@ -160,11 +174,11 @@ public sealed class Model
     }
 
     // The asset the game loads, with these clips. rate: another than the game's import has.
-    private SkinnedMesh Bake(List<MeshClipRef> clips, List<int>? faces, float rate = 0f)
+    private SkinnedMesh Bake(List<MeshClipRef> clips, List<int>? faces, float rate = 0f, List<int>? corners = null)
     {
         var source = Source.Copy();
         source.Clips = clips;
-        var imported = _options.Apply(RigImporter.Import(source, _palette, Name, MathF.Max(_options.AnimationRate, rate), faces != null ? Diagnostics : [], null, faces));
+        var imported = _options.Apply(RigImporter.Import(source, _palette, Name, MathF.Max(_options.AnimationRate, rate), faces != null ? Diagnostics : [], corners != null ? (_, sources) => corners.AddRange(sources) : null, faces));
         using var stream = new MemoryStream();
         SkinnedMesh.Write(stream, imported.Vertices, imported.Indices, imported.JointNames, imported.Parents,
             imported.InverseBindMatrices, imported.RestPose, imported.RootTransform, imported.Clips,

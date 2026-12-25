@@ -18,7 +18,7 @@ public static class Edit
         "Changes a mesh by steps, all or none, and answers with what changed, what that broke and a picture before and after. It is a draft until `save` (or save=true): look, check and compare show the draft, the file and the game don't have it. "
         + "Steps: move <what> by=x,y,z|by=n (outward)|to=x,y,z [soft=radius]; rotate <what> by=degrees x,y,z [about=x,y,z]; scale <what> by=n|x,y,z [about=]; extrude <faces> by=n; colour <faces> gradient=name tone=0..1 (+0.1 is lighter); delete, flip, fill <faces> (fill closes the hole they border); "
         + "cut <faces> across=x at=0.1; mirror <faces> [across=x] [replace=on]; weld <what> [within=0.0005]; shade <faces> smooth=on|off|angle; sharp <faces> (marks their rim), soften <faces>; part <faces> to=name; plane <faces> to=name [gradient=] [tone=0.6|+0.1|mean] (names them as one plane: its border sharp, no mark inside, one colour; without to=: closes their planes' borders again); add <corner> <corner> <corner>.. [gradient= tone= part=] (x,y,z or v12, against the clock from its front); set island_normals=1 smooth_angle=30 shading=own; weights <what> smooth=n (toward their neighbours, n times)|mirror=on (as their twins on the other side)|from=mesh (as an approved one is weighted there) [share=0..1]: its answer shows the pose of its clips where that is seen most. "
-        + "<what> is as in look's `close`; `points` before places picks vertices; `last` is what the step before left; both=on also does the other side of its middle.",
+        + "<what> is as in look's `close`; `points` before places picks vertices; `last` is what the step before left; look numbers=true shows the numbers for v12, faces:12 and vertices:3,7; both=on also does the other side of its middle.",
         [
             new("mesh", ParamKind.Text, "the mesh, by name or file", Main: true, Needed: true),
             new("do", ParamKind.List, "the steps in their order, one a string (or with `;` between them): \"extrude lid by=0.02\", \"scale last by=0.9\""),
@@ -88,6 +88,7 @@ public static class Edit
         var made = studio.Made(path, after);
         draft.Push(after);
         text.Append($"{name}: {string.Join("; ", work.Said)}\n");
+        if (work.Last.Count > 0) text.Append($"last is {Check.Listed(work.Last)}\n");
         return Told(studio, args, text, before, made, draft);
     }
 

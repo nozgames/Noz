@@ -34,8 +34,10 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette, List<MeshBone>? b
     public readonly List<string> Said = [];
     private List<MeshBone> Bones => bones ?? Mesh.Bones;
     private int[] _last = [];
+    public IReadOnlyList<int> Last => _last;            // what `last` would name now
     private bool _renumbered;
     private int[] _took = [];
+    private int[] _points = [];                         // the vertices it took, where those were named
 
     private sealed class Words
     {
@@ -94,8 +96,8 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette, List<MeshBone>? b
         var (count, mesh) = (Said.Count, Mesh);
         verb.Run(this, words);
         // What the words took, so that a wrong pick is seen at once.
-        if (_took.Length > 0 && Said.Count > count) Said[^1] += $" ({Named(mesh, _took)})";
-        _took = [];
+        if (_took.Length > 0 && Said.Count > count) Said[^1] += $" ({Named(mesh, _took, _points)})";
+        (_took, _points) = ([], []);
         if (Mesh.FaceCount == 0) throw new ArtException($"`{words.Text}`: no face would be left");
     }
 
@@ -123,20 +125,27 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette, List<MeshBone>? b
             }
             vertices = [.. Enumerable.Range(0, used.Length).Where(v => used[v])];
             if (vertices.Length == 0) throw new ArtException("no vertex fits");
-            _took = Numbers(faces);
+            (_took, _points) = (Numbers(faces), points ? vertices : []);
             return faces;
         }
         catch (ArtException e) { throw new ArtException($"`{words.Text}`: {e.Message}"); }
     }
 
-    private static string Named(MeshFile mesh, int[] faces)
+    // The colours it took and the place: of what was named by points these, not all that hangs on them.
+    private static string Named(MeshFile mesh, int[] faces, int[] points)
     {
         var all = mesh.Faces.ToArray();
         var parts = mesh.Groups.SelectMany(g => g.Faces.Select(_ => g.Part ?? "")).ToArray();
+        if (points.Length > 0)
+        {
+            var its = points.ToHashSet();
+            faces = [.. faces.Where(f => all[f].Vertices.Any(its.Contains))];
+        }
+        else points = [.. faces.SelectMany(f => all[f].Vertices).Where(v => (uint)v < (uint)mesh.Vertices.Count).Distinct()];
         var names = faces.Select(f => parts[f]).Where(p => p.Length > 0).Distinct().Take(3).Concat(faces.GroupBy(f => all[f].Gradient).OrderByDescending(g => g.Count()).Select(g => g.Key).Take(3));
         var box = Box.Empty;
-        foreach (var f in faces) foreach (var v in all[f].Vertices) if ((uint)v < (uint)mesh.Vertices.Count) box = box.With(mesh.Vertices[v]);
-        return FormattableString.Invariant($"{string.Join(", ", names)}, round {box.Middle.X:0.##},{box.Middle.Y:0.##},{box.Middle.Z:0.##}");
+        foreach (var v in points) box = box.With(mesh.Vertices[v]);
+        return FormattableString.Invariant($"{string.Join(", ", names)}; {Where.Of(mesh, points)}, round {box.Middle.X:0.##},{box.Middle.Y:0.##},{box.Middle.Z:0.##}");
     }
 
     public static string Of(int count, string thing) => $"{count} {(count != 1 ? thing : thing == "vertices" ? "vertex" : thing[..^1])}";
@@ -229,7 +238,7 @@ public sealed class Steps(MeshFile mesh, MeshPalette? palette, List<MeshBone>? b
         return twins;
     }
 
-    private static Vector3? Three(string text)
+    public static Vector3? Three(string text)
     {
         var parts = text.Split(',');
         return parts.Length == 3 && Text.Number(parts[0], out var x) && Text.Number(parts[1], out var y) && Text.Number(parts[2], out var z) ? new Vector3(x, y, z) : null;

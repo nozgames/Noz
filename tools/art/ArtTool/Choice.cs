@@ -6,7 +6,7 @@
 //
 //      jacket                      a part, a prop, a bone (its last word is enough: Head), a gradient or a plane, looked for in this order
 //      part:jacket  prop:face  bone:Head  gradient:skin*  plane:thigh       one of them by kind; * at the end: whatever starts so
-//      near:0,1.7,0.1,0.05         a face with its middle within 5 cm of a place (without the radius: the nearest)
+//      near:0,1.7,0.1,0.05         a face with its middle within 5 cm of a place, and the one the place lies on (without the radius: that one)
 //      box:-0.1,1.5,0,0.1,1.8,0.3  its middle in a box
 //      x>0.1  y<=0.5  z>0          its middle on one side of a plane
 //      tone:0.4                    of this tone (what is drawn in one tone is mostly one plane)
@@ -66,7 +66,7 @@ public sealed class Choice
             Func<int, bool>? fits = null;
             if (term.Equals("all", StringComparison.OrdinalIgnoreCase)) fits = _ => true;
             else if (kind == "vertices") throw new ArtException($"`{term}`: vertices are for an edit's move, rotate, scale and weld; here faces are named");
-            else if (IsPlace(term)) fits = PlaceOf(term, middles);
+            else if (IsPlace(term)) fits = PlaceOf(term, middles, at => Nearest(mesh, faces, at));
             else if (kind == "tone")
             {
                 var tone = Numbers(term, value, 1, 1)[0];
@@ -76,7 +76,7 @@ public sealed class Choice
             {
                 var (edges, patch) = (Edges(faces), new HashSet<int>());
                 foreach (var n in value.Split('+').Select(p => Numbers(term, p, 3, 3)))
-                    patch.UnionWith(Patch(faces, edges, Enumerable.Range(0, faces.Length).MinBy(f => Vector3.DistanceSquared(middles[f], new Vector3(n[0], n[1], n[2])))));
+                    patch.UnionWith(Patch(faces, edges, Nearest(mesh, faces, new Vector3(n[0], n[1], n[2])).Face));
                 fits = patch.Contains;
             }
             else if (kind == "facing")
@@ -141,17 +141,62 @@ public sealed class Choice
     // Whether a term says where, and which of these places it means: faces' middles, or vertices.
     public static bool IsPlace(string term) => AsPlane(term).Success || new[] { "near:", "box:", "vertices:" }.Any(k => term.StartsWith(k, StringComparison.OrdinalIgnoreCase));
 
-    public static Func<int, bool> PlaceOf(string term, IReadOnlyList<Vector3> places)
+    // on: of faces, the one a place lies on.
+    public static Func<int, bool> PlaceOf(string term, IReadOnlyList<Vector3> places, Func<Vector3, (int Face, float Distance)>? on = null)
     {
         if (AsPlane(term) is { Success: true } plane) return Plane(plane, places);
         var value = term[(term.IndexOf(':') + 1)..];
-        if (term.StartsWith("near:", StringComparison.OrdinalIgnoreCase)) return Near(Numbers(term, value, 3, 4), places);
+        if (term.StartsWith("near:", StringComparison.OrdinalIgnoreCase)) return Near(Numbers(term, value, 3, 4), places, on);
         if (term.StartsWith("vertices:", StringComparison.OrdinalIgnoreCase)) return Listed(term, value);
         var n = Numbers(term, value, 6, 6);
         var (a, b) = (new Vector3(n[0], n[1], n[2]), new Vector3(n[3], n[4], n[5]));
         var (min, max) = (Vector3.Min(a, b), Vector3.Max(a, b));
         return i => Vector3.Clamp(places[i], min, max) == places[i];
     }
+
+    // The face whose surface is nearest to a place; of several alike (it lies on their edge) the one with the nearer middle.
+    public static (int Face, float Distance) Nearest(MeshFile mesh, MeshFace[] faces, Vector3 at, Func<int, bool>? of = null)
+    {
+        const float Alike = 1e-5f;
+        var (best, nearest, middle) = (-1, float.MaxValue, float.MaxValue);
+        for (var f = 0; f < faces.Length; f++)
+        {
+            if (of != null && !of(f) || !MeshFile.IsFaceUsable(faces[f], mesh.Vertices.Count)) continue;
+            var (min, max) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
+            foreach (var v in faces[f].Vertices) (min, max) = (Vector3.Min(min, mesh.Vertices[v]), Vector3.Max(max, mesh.Vertices[v]));
+            if (Vector3.Distance(Vector3.Clamp(at, min, max), at) > nearest + Alike) continue;
+            var far = Off(mesh, faces[f], at);
+            var its = Vector3.DistanceSquared(Middle(mesh, faces[f]), at);
+            if (far < nearest - Alike || far <= nearest + Alike && its < middle) (best, nearest, middle) = (f, MathF.Min(far, nearest), its);
+        }
+        return (best, nearest);
+    }
+
+    // How far a place is from a face's surface.
+    private static float Off(MeshFile mesh, MeshFace face, Vector3 at)
+    {
+        var normal = Normal(mesh, face);
+        if (normal == Vector3.Zero) return face.Vertices.Min(v => Vector3.Distance(mesh.Vertices[v], at));
+        var nearest = float.MaxValue;
+        foreach (var (a, b, c) in MeshImporter.Triangulate(mesh.Vertices, face.Vertices, normal))
+            nearest = MathF.Min(nearest, Vector3.Distance(OnTriangle(at, mesh.Vertices[face.Vertices[a]], mesh.Vertices[face.Vertices[b]], mesh.Vertices[face.Vertices[c]]), at));
+        return nearest;
+    }
+
+    public static Vector3 OnTriangle(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
+    {
+        var normal = Vector3.Cross(b - a, c - a);
+        if (normal.LengthSquared() > 1e-24f)
+        {
+            var on = p - normal * (Vector3.Dot(p - a, normal) / normal.LengthSquared());
+            if (Vector3.Dot(Vector3.Cross(b - a, on - a), normal) >= 0f && Vector3.Dot(Vector3.Cross(c - b, on - b), normal) >= 0f && Vector3.Dot(Vector3.Cross(a - c, on - c), normal) >= 0f) return on;
+        }
+        Vector3[] sides = [OnLine(p, a, b), OnLine(p, b, c), OnLine(p, c, a)];
+        return sides.MinBy(s => Vector3.DistanceSquared(s, p));
+    }
+
+    public static Vector3 OnLine(Vector3 p, Vector3 a, Vector3 b) =>
+        Vector3.DistanceSquared(a, b) is var size && size < 1e-20f ? a : Vector3.Lerp(a, b, Math.Clamp(Vector3.Dot(p - a, b - a) / size, 0f, 1f));
 
     public static Vector3 Middle(MeshFile mesh, MeshFace face)
     {
@@ -197,9 +242,11 @@ public sealed class Choice
         };
     }
 
-    private static Func<int, bool> Near(float[] n, IReadOnlyList<Vector3> middles)
+    private static Func<int, bool> Near(float[] n, IReadOnlyList<Vector3> middles, Func<Vector3, (int Face, float Distance)>? on)
     {
         var at = new Vector3(n[0], n[1], n[2]);
+        // A large face covers many places that are far from its middle.
+        if (on?.Invoke(at) is { Face: >= 0 } its) return f => f == its.Face ? n.Length < 4 || its.Distance <= n[3] : n.Length == 4 && Vector3.Distance(middles[f], at) <= n[3];
         if (n.Length == 4) return f => Vector3.Distance(middles[f], at) <= n[3];
         var nearest = Enumerable.Range(0, middles.Count).MinBy(f => Vector3.DistanceSquared(middles[f], at));
         return f => f == nearest;

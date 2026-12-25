@@ -20,11 +20,28 @@ public static class Look
             new("mark", ParamKind.Text, "faces to paint magenta, named as in `close`"),
             new("together", ParamKind.Flag, "several meshes at one place, as the game draws a thing of parts, not side by side"),
             new("props", ParamKind.Flag, "false: without what it holds or wears as a prop"),
-            Planes.Param,
+            Planes.Param, Numbers.Param, Numbers.What,
             State.Without, State.With, Studio.Parent, Studio.Set,
         ], Run);
 
-    private static readonly string[] Around = ["front34", "front", "right", "back34"];
+    private static readonly string[] Sides = ["front34", "front", "right", "back34"];
+
+    // What is close to these places: a sphere of a twelfth of the mesh, and what the places lie on.
+    private static string Around(Model model, System.Numerics.Vector3[] spots)
+    {
+        var box = Box.Empty;
+        foreach (var p in model.Whole.Mesh.Vertices) box = box.With(p);
+        var near = Box.Empty;
+        foreach (var p in spots) near = near.With(p);
+        var (at, reach) = (near.Middle, near.Size.Length() * 0.5f + box.Size.Length() / 12f);
+        return FormattableString.Invariant($"near:{at.X},{at.Y},{at.Z},{reach}");
+    }
+
+    private static string On(Model model, System.Numerics.Vector3[] spots)
+    {
+        var faces = model.Whole.Mesh.Faces.ToArray();
+        return "faces:" + string.Join(',', spots.Select(s => Choice.Nearest(model.Whole.Mesh, faces, s, f => !model.Whole.IsHidden(f)).Face));
+    }
 
     public static Answer Run(Studio studio, Args args)
     {
@@ -37,6 +54,22 @@ public static class Look
         models = [.. models.Select(m => State.Of(studio, m, args))];
         if (args.Flag("planes")) models = [.. models.Select(m => m.InPlanes())];
         var several = models.Length > 1;
+        var spots = args.Lines("what").Select(w => Steps.Three(w) ?? throw new ArtException($"what: `{w}` is no place, x,y,z")).ToArray();
+        var wanted = args.Has("numbers") && args.Text("numbers") is not ("false" or "off" or "0" or "no") ? args.Text("numbers")! : "";
+        if ((wanted.Length > 0 || spots.Length > 0) && several) throw new ArtException("`numbers` and `what` are for one mesh at a time");
+        if (spots.Length > 0 && !args.Has("close")) args = args.With("close", Around(models[0], spots));
+        if (spots.Length > 0 && !args.Has("mark")) args = args.With("mark", On(models[0], spots));
+        Numbers? numbers = null;
+        if (wanted.Length > 0)
+        {
+            string[] named = [.. new[] { args.Text("close") }.Concat(Ask.Of(args).Select(a => a.Close)).Where(c => c is { Length: > 0 }).Distinct()!];
+            if (args.Text("mark") is { Length: > 0 } marked && spots.Length == 0) named = [marked];
+            if (named.Length == 0) throw new ArtException("numbers: of which? Name them with `close` or `mark`: all of a mesh's could not be read");
+            var chosen = new bool[models[0].Whole.Mesh.FaceCount];
+            foreach (var one in named) for (var (its, f) = (new Choice(models[0].Whole, one).Faces, 0); f < its.Length; f++) chosen[f] |= its[f];
+            numbers = new Numbers(models[0], wanted, chosen);
+            models = [models[0].InNumbers(numbers)];
+        }
         if (Ask.Of(args) is { Length: > 0 } asks)
         {
             if (args.Has("neighbour")) throw new ArtException("beside `shots` a neighbour is another mesh of the call, its clip as `lion:run:4`");
@@ -45,8 +78,8 @@ public static class Look
             studio.Sheet(told, Ask.Rows(asks, rows, several, args, Stage.HeightOf(args, 620)), string.Join("_", each.Take(3).Select(m => m.Name)) + "_shots", args);
             return told;
         }
-        string Told() => string.Join("\n", each.Zip(names, (m, n) => Describe(m, n, !several) + (args.Flag("planes") ? "\n" + Planes.Describe(m.Body) : "")));
-        bool[]? Marks(Model m) => args.Text("mark") is { Length: > 0 } mark ? new Choice(m.Whole, mark).Faces : null;
+        string Told() => string.Join("\n", each.Zip(names, (m, n) => Describe(m, n, !several) + (args.Flag("planes") ? "\n" + Planes.Describe(m.Body) : ""))) + string.Concat(spots.Select(s => "\n" + Numbers.At(models[0], s))) + (numbers != null ? "\n" + numbers.Describe() : "");
+        bool[]? Marks(Model m) => args.Text("mark") is { Length: > 0 } mark && numbers == null ? new Choice(m.Whole, mark).Faces : null;
         if (args.List("clip").Length > 0) return Moving(studio, args, names, models);
         if (args.Has("neighbour")) throw new ArtException("`neighbour` needs a `clip`");
         var lanes = models.Select((m, i) => Stage.LaneOf(m, several ? names[i] : "", args, Marks(m))).ToArray();
@@ -54,8 +87,8 @@ public static class Look
         var stage = new Stage
         {
             Lanes = lanes,
-            Views = Stage.ViewsOf(args, several ? ["front34", "back34"] : models[0].Rigged || close ? Around : [.. Around, "top", "below"]),
-            Apart = several, Clay = args.Flag("clay"), Height = Stage.HeightOf(args, 620),
+            Views = numbers != null && !args.Has("view") ? numbers.Views(lanes[0].Moments[0], models[0].Yaw) : Stage.ViewsOf(args, several ? ["front34", "back34"] : models[0].Rigged || close ? Sides : [.. Sides, "top", "below"]),
+            Apart = several, Clay = args.Flag("clay"), Height = Stage.HeightOf(args, numbers != null ? 1000 : 620),
         };
         if (!several && !close && !args.Has("view") && Face(models[0]) is { } face)
         {
