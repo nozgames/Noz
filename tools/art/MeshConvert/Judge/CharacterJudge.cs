@@ -57,7 +57,7 @@ public static class CharacterJudge
             result.Clips.Add((clip, rows.Select((r, i) => (RowLetters[i].ToString(), r)).ToList()));
         }
 
-        var layout = new ConceptLayout { Scale = o.Scale };
+        var layout = ConceptLayout.Of(o.Concept, o.Scale);
         var figures = result.Versions.Select(v => (v.Letter, Figure: ConceptFigure.Load(v.Version.Mesh))).ToList();
         var concept = o.Concept == null ? null : Picture.Load(o.Concept, layout.W, layout.H, nearest: false);
 
@@ -65,19 +65,20 @@ public static class CharacterJudge
         if (figures.Count > 0)
         {
             var cells = new List<(string Caption, Picture Picture, Mask Mask)>();
-            var front = layout.Columns(layout.W)[0];
+            var front = layout.Views.First(v => v.Name == "front");
+            var (x0, x1) = ((int)MathF.Round(front.X0), (int)MathF.Round(front.X1));
             if (concept != null)
             {
-                var crop = Crop(concept, front.X0, front.X1);
+                var crop = Crop(concept, x0, x1);
                 cells.Add(("concept", crop, ConceptChecks.Figure(crop, 0, crop.W)));
             }
             foreach (var (letter, figure) in figures)
             {
-                var (c, part, w, h) = figure.Draw("front", layout.Px, front.X1 / layout.Px, layout.Height, layout.Floor, layout.Scale);
-                cells.Add((letter, Picture.Of(c, w, h), MaskOf(part, w, h)));
+                var (c, part) = figure.Draw(front with { Middle = front.Middle - x0 }, x1 - x0, layout.H, layout.Scale);
+                cells.Add((letter, Picture.Of(c, x1 - x0, layout.H), MaskOf(part, x1 - x0, layout.H)));
             }
             var path = Path.Combine(folder, "look.png");
-            Ranges(cells, layout, o).Save(path, 1600);
+            Ranges(cells, front, layout.H, o).Save(path, 1600);
             result.Files.Add(path);
         }
 
@@ -176,20 +177,20 @@ public static class CharacterJudge
     // widest figure's columns, at focal / distance pixels a metre: what a 1440 px tall screen with a
     // 74 degree field of view shows of it (the sheet is drawn flat; at 5 m and more the difference
     // from a perspective camera is a few pixels).
-    private static Picture Ranges(List<(string Caption, Picture Picture, Mask Mask)> cells, ConceptLayout layout, JudgeOptions o)
+    private static Picture Ranges(List<(string Caption, Picture Picture, Mask Mask)> cells, PlacedView front, int high, JudgeOptions o)
     {
         var focal = 0.5f * o.Screen / MathF.Tan(o.Fov * MathF.PI / 360);
         int x0 = int.MaxValue, x1 = -1, y0 = int.MaxValue;
         foreach (var (_, p, m) in cells)
             if (m.Box() is { } b) { x0 = Math.Min(x0, b.X0); x1 = Math.Max(x1, b.X1); y0 = Math.Min(y0, b.Y0); }
-        var floorRow = (int)MathF.Round(layout.H - layout.Floor * layout.Px);
+        var floorRow = (int)MathF.Round(front.Floor);
         x0 = Math.Max(0, x0 - 12); y0 = Math.Max(0, y0 - 12);
-        var y1 = Math.Min(layout.H, floorRow + 8);
+        var y1 = Math.Min(high, floorRow + 8);
         const int gap = 10, line = 30, left = 70;
         var rows = new List<(string Label, List<(string, Image<Rgb24>)> Cells)>();
         foreach (var d in o.Distances)
         {
-            var k = focal / d / layout.Px;
+            var k = focal / d / front.Px;
             var list = new List<(string, Image<Rgb24>)>();
             foreach (var (caption, p, m) in cells)
             {

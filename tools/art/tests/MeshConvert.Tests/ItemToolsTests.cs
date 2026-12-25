@@ -1,6 +1,6 @@
 //
 //  The item tools: --cut (caps, spikes, places; the openings and the warnings), render --sheet,
-//  picture-box (an item's box on the body from its pictures), front-check and --view (which side
+//  picture-box (an item's box on the body from its pictures) and --view (which side
 //  of a one-picture model its picture shows, turned to the side of the character it showed). On
 //  meshes and pictures made here: a tube closed at one end by a fan, a ring sheet with a cone on
 //  its hole, rectangles on a grey canvas, an L of two boxes.
@@ -309,34 +309,6 @@ public class ItemToolsTests
         Box(new Vector3(0, 0, 0), new Vector3(0.2f, 1, 0.2f));
         Box(new Vector3(0.2f, 0.8f, 0), new Vector3(0.6f, 1, 0.2f));
         return b;
-    }
-
-    [Fact]
-    public void FrontCheckFindsTheSideThePictureShows()
-    {
-        var fbx = TestPaths.Scratch("ell.fbx");
-        File.WriteAllText(fbx, Ell().Fbx());
-        // Seen from the file's +z (the picture's right +X): the arm to the right. 100 px a metre.
-        var arm = Picture("arm_right.png", (40, 100, 60, 200), (60, 100, 100, 120));
-        var result = FrontCheck.Run(fbx, [("front", arm)], 40, null, _ => { });
-        Assert.Equal("+z", (string)result["front"]!);
-        Assert.True((double)result["overlap"]! > 0.95);
-        Assert.False((bool)result["mirrorAmbiguous"]!);
-        // The arm to the left: the picture looks at the file's -z side.
-        var left = Picture("arm_left.png", (140, 100, 160, 200), (100, 100, 140, 120));
-        Assert.Equal("-z", (string)FrontCheck.Run(fbx, [("front", left)], 40, null, _ => { })["front"]!);
-        // The first picture as the character's left side: its front is 90 degrees back from it.
-        var side = FrontCheck.Run(fbx, [("left", arm)], 40, null, _ => { });
-        Assert.Equal("-x", (string)side["front"]!);
-        Assert.Equal("--front +z --view left", (string)side["withView"]!);
-        // Turned 30 degrees about the vertical: the angle itself.
-        var b = Ell();
-        for (var i = 0; i < b.Vertices.Count; i++) b.Vertices[i] = Converter.TurnAngle(b.Vertices[i], -30);
-        var turned = TestPaths.Scratch("turned.fbx");
-        File.WriteAllText(turned, b.Fbx());
-        var t = FrontCheck.Run(turned, [("front", arm)], 40, null, _ => { });
-        Assert.Equal("30", (string)t["front"]!);
-        Assert.Equal(30, (double)t["offAngle"]!);
     }
 
     [Fact]

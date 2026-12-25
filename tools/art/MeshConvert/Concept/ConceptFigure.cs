@@ -98,21 +98,21 @@ public sealed class ConceptFigure
 
     public static readonly Rgb24 Background = new(214, 214, 218);
 
-    // `w` x `h` metres at `px` a metre, the floor `floor` metres up from the bottom edge, the figure
+    // One view in a picture of its own, `width` x `height`, placed in it as `at` says, the figure
     // scaled by `scale` about its origin. Drawn at twice the size and boxed down; the parts at the
     // final size by each pixel's centre.
-    public (Rgb24[] Colour, int[] Part, int W, int H) Draw(string view, float px, float w, float h, float floor, float scale, bool light = true)
+    public (Rgb24[] Colour, int[] Part) Draw(PlacedView at, int width, int height, float scale, bool light = true)
     {
         const int ss = 2;
-        var k = px * ss;
-        int W = (int)MathF.Round(w * k), H = (int)MathF.Round(h * k);
+        var k = at.Px * ss;
+        int W = width * ss, H = height * ss;
         var col = new Vector3[W * H];
         Array.Fill(col, new Vector3(Background.R, Background.G, Background.B));
         var depth = new float[W * H];
         Array.Fill(depth, float.NegativeInfinity);
         var ids = new int[W * H];
         Array.Fill(ids, -1);
-        var (r, e) = Camera(view);
+        var (r, e) = Camera(at.Name);
         var lightDir = Vector3.Normalize(r * -0.45f + new Vector3(0, 0.75f, 0) + e * 0.65f);
         foreach (var (a0, b0, c0, colour, part) in Tris)
         {
@@ -123,8 +123,8 @@ public sealed class ConceptFigure
             var side = Vector3.Dot(n, e) < 0 ? -1 : 1;
             var shade = light ? 0.52f + 0.40f * Math.Clamp(Vector3.Dot(n, lightDir) * side, 0, 1) + 0.13f * Math.Clamp(n.Y * side, -0.6f, 1) : 1;
             var c = Vector3.Clamp(colour * shade, Vector3.Zero, new Vector3(255));
-            float X(Vector3 p) => (Vector3.Dot(p, r) + w / 2) * k;
-            float Y(Vector3 p) => H - (p.Y + floor) * k;
+            float X(Vector3 p) => at.Middle * ss + Vector3.Dot(p, r) * k;
+            float Y(Vector3 p) => at.Floor * ss - p.Y * k;
             float xa = X(A), xb = X(B), xc = X(C), ya = Y(A), yb = Y(B), yc = Y(C);
             float za = Vector3.Dot(A, e), zb = Vector3.Dot(B, e), zc = Vector3.Dot(C, e);
             var area = (xb - xa) * (yc - ya) - (xc - xa) * (yb - ya);
@@ -147,73 +147,18 @@ public sealed class ConceptFigure
                     ids[i] = part;
                 }
         }
-        int w2 = W / ss, h2 = H / ss;
-        var outCol = new Rgb24[w2 * h2];
-        var outIds = new int[w2 * h2];
-        for (var y = 0; y < h2; y++)
-            for (var x = 0; x < w2; x++)
+        var outCol = new Rgb24[width * height];
+        var outIds = new int[width * height];
+        for (var y = 0; y < height; y++)
+            for (var x = 0; x < width; x++)
             {
                 var sum = Vector3.Zero;
                 for (var dy = 0; dy < ss; dy++)
                     for (var dx = 0; dx < ss; dx++) sum += col[(y * ss + dy) * W + x * ss + dx];
                 sum /= ss * ss;
-                outCol[y * w2 + x] = new Rgb24((byte)MathF.Round(sum.X), (byte)MathF.Round(sum.Y), (byte)MathF.Round(sum.Z));
-                outIds[y * w2 + x] = ids[(y * ss + ss / 2) * W + x * ss + ss / 2];
+                outCol[y * width + x] = new Rgb24((byte)MathF.Round(sum.X), (byte)MathF.Round(sum.Y), (byte)MathF.Round(sum.Z));
+                outIds[y * width + x] = ids[(y * ss + ss / 2) * W + x * ss + ss / 2];
             }
-        return (outCol, outIds, w2, h2);
-    }
-}
-
-// The sheet: front 2.6 m, left 1.52 m, back 2.6 m on one floor line, 3.2 m high, 300 px a
-// metre (2016 x 960), the floor 0.20 m up from the bottom; a concept is painted on it at the size
-// the character is to be (a chief 1.30 of the body he is built on).
-public sealed class ConceptLayout
-{
-    public float Px = 300, Height = 3.2f, Floor = 0.20f, Scale = 1;
-    public (string View, float Width)[] Views = [("front", 2.6f), ("left", 1.52f), ("back", 2.6f)];
-
-    public int W => (int)MathF.Round(Views.Sum(v => v.Width) * Px);
-    public int H => (int)MathF.Round(Height * Px);
-
-    // Each view's columns on the sheet.
-    public List<(string View, int X0, int X1)> Columns(int width)
-    {
-        var total = Views.Sum(v => v.Width);
-        var o = new List<(string, int, int)>();
-        var at = 0f;
-        foreach (var (view, w) in Views)
-        {
-            o.Add((view, (int)MathF.Round(width * at / total), (int)MathF.Round(width * (at + w) / total)));
-            at += w;
-        }
-        return o;
-    }
-
-    // A pixel of the sheet to his model space: across (his left in the front view, forward in the
-    // left view) and up, in metres, the sheet's scale taken off.
-    public (float Across, float Up) ToModel(string view, int x0, int x1, float x, float y, int height)
-    {
-        var across = (x - (x0 + x1) / 2f) / Px / Scale;
-        var up = ((height - y) / Px - Floor) / Scale;
-        return (view == "front" ? across : -across, up);
-    }
-
-    public (Rgb24[] Colour, int[] Part) Draw(ConceptFigure figure, bool light = true)
-    {
-        var colour = new Rgb24[W * H];
-        var part = new int[W * H];
-        var x = 0;
-        foreach (var (view, w) in Views)
-        {
-            var (c, p, vw, vh) = figure.Draw(view, Px, w, Height, Floor, Scale, light);
-            for (var y = 0; y < Math.Min(vh, H); y++)
-                for (var i = 0; i < vw && x + i < W; i++)
-                {
-                    colour[y * W + x + i] = c[y * vw + i];
-                    part[y * W + x + i] = p[y * vw + i];
-                }
-            x += vw;
-        }
-        return (colour, part);
+        return (outCol, outIds);
     }
 }

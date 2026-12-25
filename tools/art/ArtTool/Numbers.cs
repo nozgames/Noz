@@ -155,11 +155,11 @@ public sealed class Numbers
         var dots = _corners.Concat(_rims.SelectMany(r => r.Vertices)).Distinct().Where(v => on.TryGetValue(v, out var p) && In(p) && depths.Sees(p)).ToArray();
         // No number on a vertex: which one is meant would be hidden by it.
         var points = _vertices ? dots.Select(v => new Vector2(on[v].X, on[v].Y)).ToArray() : [];
-        var (taken, without) = (new List<RectInt>(), 0);
+        var tags = new Tags(image, scale, points);
         if (_vertices)
         {
             var rim = _rims.SelectMany(r => r.Vertices).ToHashSet();
-            foreach (var v in dots.OrderBy(v => rim.Contains(v) ? 0 : 1).ThenBy(v => v)) Label(_mesh.NameOf(v) is { Length: > 0 } name ? name : $"{v}", new Vector2(on[v].X, on[v].Y), Dark, rim.Contains(v) ? Open : Light, 3 * scale);
+            foreach (var v in dots.OrderBy(v => rim.Contains(v) ? 0 : 1).ThenBy(v => v)) tags.Put(_mesh.NameOf(v) is { Length: > 0 } name ? name : $"{v}", new Vector2(on[v].X, on[v].Y), Dark, rim.Contains(v) ? Open : Light, 3 * scale);
             foreach (var p in points) Letters.Fill(image, (int)p.X - scale, (int)p.Y - scale, 2 * scale + 1, 2 * scale + 1, Light);
         }
         if (_faces)
@@ -173,11 +173,11 @@ public sealed class Numbers
             var best = middles.Keys.ToDictionary(f => f, _ => (At: default(Vector2), Far: float.MaxValue));
             for (var i = 0; i < depths.Tag.Length; i++)
                 if (middles.TryGetValue(depths.Tag[i], out var m) && new Vector2(i % depths.Wide, i / depths.Wide) is var p && Vector2.DistanceSquared(p, m) is var far && far < best[depths.Tag[i]].Far) best[depths.Tag[i]] = (p, far);
-            foreach (var f in middles.Keys) Label($"{f}", best[f].At, Yellow, Dark, 0);
+            foreach (var f in middles.Keys) tags.Put($"{f}", best[f].At, Yellow, Dark, 0);
         }
-        if (without > 0)
+        if (tags.Without > 0)
         {
-            var words = $"{without} numbers had no room: name less, or size=";
+            var words = $"{tags.Without} numbers had no room: name less, or size=";
             Letters.Fill(image, 0, image.Height - Letters.High - 4, Letters.Width(words, 1) + 6, Letters.High + 4, Dark);
             Letters.Draw(image, 3, image.Height - Letters.High - 1, words, 1, Light);
         }
@@ -194,28 +194,35 @@ public sealed class Numbers
                 if (In(p) && depths.Sees(p)) Letters.Fill(image, (int)p.X - thick / 2, (int)p.Y - thick / 2, thick, thick, ink);
             }
         }
+    }
+}
 
-        // As near to its point as there is room, a line to it where that is not beside it.
-        void Label(string text, Vector2 at, Rgba32 ground, Rgba32 ink, int gap)
-        {
-            var (w, h) = (Letters.Width(text, scale) + 2 * scale, Letters.High * scale + scale);
-            for (var ring = 0; ring < 7; ring++)
-                for (var way = 0; way < (ring == 0 && gap == 0 ? 1 : 12); way++)
-                {
-                    var (sin, cos) = MathF.SinCos((way * 30f - 30f) * (MathF.PI / 180f));
-                    var out_ = ring == 0 && gap == 0 ? 0f : gap + ring * 9f * scale;
-                    var middle = at + new Vector2(cos * (out_ + (gap + ring > 0 ? w * 0.5f : 0f)), sin * (out_ + (gap + ring > 0 ? h * 0.5f : 0f)));
-                    var box = new RectInt((int)(middle.X - w * 0.5f), (int)(middle.Y - h * 0.5f), w, h);
-                    if (box.X < 0 || box.Y < Sheet.Band || box.X + w > image.Width || box.Y + h > image.Height) continue;
-                    if (taken.Exists(o => box.X < o.X + o.Width && o.X < box.X + w && box.Y < o.Y + o.Height && o.Y < box.Y + h)) continue;
-                    if (points.Any(p => p.X >= box.X - scale && p.X <= box.X + w + scale && p.Y >= box.Y - scale && p.Y <= box.Y + h + scale)) continue;
-                    taken.Add(box);
-                    if (ring > 0) Timeline.Stroke(image, at.X, at.Y, Math.Clamp(at.X, box.X, box.X + w), Math.Clamp(at.Y, box.Y, box.Y + h), ground, 1);
-                    Letters.Fill(image, box.X, box.Y, w, h, ground);
-                    Letters.Draw(image, box.X + scale, box.Y + scale, text, scale, ink);
-                    return;
-                }
-            without++;
-        }
+// Words at points of a picture, none over another and none on a point.
+internal sealed class Tags(Image<Rgba32> image, int scale, Vector2[] points)
+{
+    private readonly List<RectInt> _taken = [];
+    public int Without { get; private set; }            // had no room
+
+    // As near to its point as there is room, a line to it where that is not beside it.
+    public void Put(string text, Vector2 at, Rgba32 ground, Rgba32 ink, int gap)
+    {
+        var (w, h) = (Letters.Width(text, scale) + 2 * scale, Letters.High * scale + scale);
+        for (var ring = 0; ring < 7; ring++)
+            for (var way = 0; way < (ring == 0 && gap == 0 ? 1 : 12); way++)
+            {
+                var (sin, cos) = MathF.SinCos((way * 30f - 30f) * (MathF.PI / 180f));
+                var out_ = ring == 0 && gap == 0 ? 0f : gap + ring * 9f * scale;
+                var middle = at + new Vector2(cos * (out_ + (gap + ring > 0 ? w * 0.5f : 0f)), sin * (out_ + (gap + ring > 0 ? h * 0.5f : 0f)));
+                var box = new RectInt((int)(middle.X - w * 0.5f), (int)(middle.Y - h * 0.5f), w, h);
+                if (box.X < 0 || box.Y < Sheet.Band || box.X + w > image.Width || box.Y + h > image.Height) continue;
+                if (_taken.Exists(o => box.X < o.X + o.Width && o.X < box.X + w && box.Y < o.Y + o.Height && o.Y < box.Y + h)) continue;
+                if (points.Any(p => p.X >= box.X - scale && p.X <= box.X + w + scale && p.Y >= box.Y - scale && p.Y <= box.Y + h + scale)) continue;
+                _taken.Add(box);
+                if (ring > 0) Timeline.Stroke(image, at.X, at.Y, Math.Clamp(at.X, box.X, box.X + w), Math.Clamp(at.Y, box.Y, box.Y + h), ground, 1);
+                Letters.Fill(image, box.X, box.Y, w, h, ground);
+                Letters.Draw(image, box.X + scale, box.Y + scale, text, scale, ink);
+                return;
+            }
+        Without++;
     }
 }

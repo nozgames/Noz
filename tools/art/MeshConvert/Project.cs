@@ -54,6 +54,7 @@ public sealed class Project
     public List<ProjectCharacter> Characters = [];
     public Dictionary<string, ProjectGun> Guns = new(StringComparer.Ordinal);
     private PropertySet _set = new();
+    public PropertySet Set => _set;
     private readonly Dictionary<string, string?> _bodies = new(StringComparer.OrdinalIgnoreCase);
 
     // ---- which project ----

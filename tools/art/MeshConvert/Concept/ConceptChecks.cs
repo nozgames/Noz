@@ -1,9 +1,7 @@
 //
-//  A concept laid on our body (README "Concept sheets").
+//  A concept's part map against our body and our mesh (README "Concept sheets"). Whether the painted figure
+//  lies on our mesh, and where not: the art tool's `look <mesh> sheet=<concept>`.
 //
-//  over:  the painted figure against our sheet, view by view: the skin both show (the body's own
-//         colour), the shift that lays the concept's best on ours, and how much of
-//         the concept's skin then lies on ours.
 //  parts: a part map (one flat colour a piece, the legend's) read piece by piece: each piece's box
 //         per view in metres of our body, and the concept's colour under it as the nearest palette
 //         gradient and tone.
@@ -154,45 +152,6 @@ public static class ConceptChecks
         return m;
     }
 
-    // A green skin: green over red and blue.
-    public static bool Green(Rgb24 c) => c.G > c.R * 1.06 && c.G > c.B * 1.5 && c.G > 40;
-
-    public sealed record ViewOver(string View, float Kept, int Dx, int Dy, float ShiftCm, int FeetOurs, int FeetConcept, int SkinOurs, int SkinConcept);
-
-    // How the concept lies on our sheet, view by view.
-    public static List<ViewOver> Over(Picture ours, Picture concept, ConceptLayout layout, Func<Rgb24, bool> skin)
-    {
-        var o = new List<ViewOver>();
-        var gb = Mask.Where(ours.W, ours.H, (x, y) => skin(ours[x, y]));
-        var gc = Mask.Where(concept.W, concept.H, (x, y) => skin(concept[x, y]));
-        foreach (var (view, x0, x1) in layout.Columns(ours.W))
-        {
-            // The shift (2 px steps, 12 px at most) that lays the concept's skin best on ours.
-            (float Iou, int Dx, int Dy) best = (-1, 0, 0);
-            for (var dy = -12; dy <= 12; dy += 2)
-                for (var dx = -12; dx <= 12; dx += 2)
-                {
-                    var v = Mask.Iou(gb, gc, x0, x1, dx, dy, 3);
-                    if (v > best.Iou) best = (v, dx, dy);
-                }
-            long kept = 0, all = 0;
-            for (var y = 0; y < ours.H; y++)
-                for (var x = x0; x < x1; x++)
-                {
-                    int cx = x - best.Dx, cy = y - best.Dy;
-                    if (cx < x0 || cx >= x1 || cy < 0 || cy >= ours.H || !gc[cx, cy]) continue;
-                    all++;
-                    if (gb[x, y]) kept++;
-                }
-            var fb = Figure(ours, x0, x1).Box(x0, x1);
-            var fc = Figure(concept, x0, x1).Box(x0, x1);
-            int Count(Mask m) { var n = 0; for (var y = 0; y < m.H; y++) for (var x = x0; x < x1; x++) if (m[x, y]) n++; return n; }
-            o.Add(new(view, all == 0 ? 0 : (float)kept / all, best.Dx, best.Dy, MathF.Sqrt(best.Dx * best.Dx + best.Dy * best.Dy) / (layout.Px / 100),
-                fb?.Y1 ?? -1, fc?.Y1 ?? -1, Count(gb), Count(gc)));
-        }
-        return o;
-    }
-
     // ---- part maps ----
 
     // The legend: a piece a flat colour, white the background.
@@ -262,12 +221,12 @@ public static class ConceptChecks
                         if (labels[(y + dy) * map.W + x + dx] != k) return false;
                 return true;
             });
-            foreach (var (view, x0, x1) in layout.Columns(map.W))
+            foreach (var (view, x0, x1) in layout.Columns())
             {
                 var n = KeepLarge(m, x0, x1, 0.05f);
                 if (n < 60 || m.Box(x0, x1) is not { } b) continue;
-                var a = layout.ToModel(view, x0, x1, b.X0, b.Y1, map.H);
-                var c = layout.ToModel(view, x0, x1, b.X1, b.Y0, map.H);
+                var a = layout.ToModel(view, b.X0, b.Y1);
+                var c = layout.ToModel(view, b.X1, b.Y0);
                 views.Add(new(view, MathF.Min(a.Across, c.Across), MathF.Max(a.Across, c.Across), a.Up, c.Up, n));
             }
             if (views.Count == 0) continue;
@@ -381,7 +340,7 @@ public static class ConceptChecks
             var a = Mask.Where(w, map.H, (x, y) => ours[y * w + x] >= 0 && oursPieces[ours[y * w + x]] == name);
             var b = Mask.Where(w, map.H, (x, y) => labels[y * w + x] == k);
             var views = new List<(string, float)>();
-            foreach (var (view, x0, x1) in layout.Columns(w))
+            foreach (var (view, x0, x1) in layout.Columns())
             {
                 var n = 0;
                 for (var y = 0; y < b.H; y++) for (var x = x0; x < x1; x++) if (b[x, y]) n++;

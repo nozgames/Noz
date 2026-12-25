@@ -1,10 +1,11 @@
 using MeshConvert.Concept;
+using NoZ;
 using SixLabors.ImageSharp.PixelFormats;
 using Xunit;
 
 namespace MeshConvert.Tests;
 
-// Concept sheets (README "Concept sheets"): concept sheet / over / parts / diff on the guard and the captain,
+// Concept sheets (README "Concept sheets"): concept sheet / parts / diff on the guard and the captain,
 // its own drawing standing in for a concept and a part map.
 public class ConceptTests
 {
@@ -32,7 +33,7 @@ public class ConceptTests
         var p = Picture.Load(sheet, 2016, 960, nearest: true);
         Assert.Equal((2016, 960), p.Source);
         var layout = new ConceptLayout();
-        foreach (var (view, x0, x1) in layout.Columns(p.W))
+        foreach (var (view, x0, x1) in layout.Columns())
         {
             var box = ConceptChecks.Figure(p, x0, x1).Box(x0, x1);
             Assert.NotNull(box);
@@ -42,20 +43,22 @@ public class ConceptTests
     }
 
     [Fact]
-    public void AConceptOfTheBodyItselfLiesOnIt()
+    public void ASheetLiesWhereArtCfgSaysAndAsLargeAsItIs()
     {
-        var concept = TestPaths.Scratch("as_concept.png");
-        Assert.Equal(0, Program.Run(["concept", "sheet", Character("guard"), "--out", concept]));
-        Assert.Equal(0, Program.Run(["concept", "over", Character("guard"), concept]));
-    }
-
-    [Fact]
-    public void AConceptPaintedForAnotherSizeFails()
-    {
-        // Painted on the guard's sheet, laid on a body 1.3 times his size: the skin is not where it was.
-        var concept = TestPaths.Scratch("small_concept.png");
-        Assert.Equal(0, Program.Run(["concept", "sheet", Character("guard"), "--out", concept]));
-        Assert.Equal(2, Program.Run(["concept", "over", Character("guard"), concept, "--scale", "1.3"]));
+        var art = new PropertySet();
+        art.SetString("sheet", "size", "1000x500"); art.SetString("sheet", "pixels", "200"); art.SetString("sheet", "floor", "450");
+        art.SetString("sheet", "front", "150"); art.SetString("sheet", "left", "400, 210"); art.SetString("sheet", "back", "650");
+        art.SetString("sheet hero*", "pixels", "100"); art.SetString("sheet hero*", "floor", "90"); art.SetString("sheet hero*", "front", "50");
+        // Twice as large a picture: all of it doubled, a view's own size kept apart.
+        var layout = ConceptLayout.Read(art, "fox", 2000, 1000)!;
+        Assert.Equal([("front", 300f, 400f, 900f, 50f, 550f), ("left", 800f, 420f, 900f, 550f, 1050f), ("back", 1300f, 400f, 900f, 1050f, 1550f)], layout.Views.Select(v => (v.Name, v.Middle, v.Px, v.Floor, v.X0, v.X1)));
+        Assert.Equal((0.5f, 1f), layout.ToModel("front", 500, 500));
+        Assert.Equal(-0.5f, layout.ToModel("back", 1500, 500).Across);
+        // Of another shape it is another sheet; one of a name has its own.
+        Assert.Null(ConceptLayout.Read(art, "fox", 1000, 700));
+        Assert.Equal(100f, ConceptLayout.Read(art, "hero_2", 120, 100)!.Views.Single().Px);
+        art.SetString("sheet hero*", "front", "wide");
+        Assert.Throws<ArgumentException>(() => ConceptLayout.Read(art, "hero_2", 120, 100));
     }
 
     [Fact]

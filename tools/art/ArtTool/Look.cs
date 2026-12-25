@@ -20,7 +20,7 @@ public static class Look
             new("mark", ParamKind.Text, "faces to paint magenta, named as in `close`"),
             new("together", ParamKind.Flag, "several meshes at one place, as the game draws a thing of parts, not side by side"),
             new("props", ParamKind.Flag, "false: without what it holds or wears as a prop"),
-            Flipbook.Param, Planes.Param, Islands.Param, new("all", ParamKind.Flag, "with `planes` or `islands`: every one in the words, however small"), Numbers.Param, Numbers.What,
+            Flipbook.Param, Planes.Param, Islands.Param, new("all", ParamKind.Flag, "with `planes` or `islands`: every one in the words, however small"), Numbers.Param, Numbers.What, .. SheetLook.Params, Bend.Param,
             State.Without, State.With, Studio.Parent, Studio.Set,
         ], Run);
 
@@ -53,6 +53,8 @@ public static class Look
         if (models.Length > 1 && args.Flag("together")) models = [models[0].In([], [.. models[1..].Select(m => (m, (string[]?)null))])];
         models = [.. models.Select(m => State.Of(studio, m, args))];
         if (args.Flag("planes")) models = [.. models.Select(m => m.InPlanes())];
+        if (args.Has("sheet")) return SheetLook.Run(studio, models, names, args);
+        foreach (var its in new[] { "least", "colours" }) if (args.Has(its)) throw new ArtException($"`{its}` belongs to `sheet`");
         var several = models.Length > 1;
         var spots = args.Lines("what").Select(w => Steps.Three(w) ?? throw new ArtException($"what: `{w}` is no place, x,y,z")).ToArray();
         var wanted = args.Has("numbers") && args.Text("numbers") is not ("false" or "off" or "0" or "no") ? args.Text("numbers")! : "";
@@ -81,6 +83,15 @@ public static class Look
         string Told() => string.Join("\n", each.Zip(names, (m, n) => Describe(m, n, !several) + (args.Flag("planes") ? "\n" + Planes.Describe(m.Body, args.Flag("all")) : "") + (args.Flag("islands") ? "\n" + Islands.Describe(m.Body, args.Flag("all")) : ""))) + string.Concat(spots.Select(s => "\n" + Numbers.At(models[0], s))) + (numbers != null ? "\n" + numbers.Describe() : "");
         bool[]? Marks(Model m) => args.Text("mark") is { Length: > 0 } mark && numbers == null ? new Choice(m.Whole, mark).Faces : null;
         if (args.Flag("film") && args.List("clip").Length == 0) throw new ArtException("`film` needs a `clip`");
+        if (args.Text("bend") is { Length: > 0 } bend)
+        {
+            foreach (var other in new[] { "clip", "neighbour", "frame" }) if (args.Has(other)) throw new ArtException($"`{other}` does not go with `bend`: it is the mesh at rest with a bone turned");
+            if (several) throw new ArtException("`bend` is for one mesh at a time");
+            var bent = new Stage { Lanes = [Bend.LaneOf(models[0], bend, args, Marks(models[0]))], Views = Stage.ViewsOf(args, "front", "right"), Clay = args.Flag("clay"), Height = Stage.HeightOf(args, 620) };
+            var shown = new Answer { Text = Told() };
+            studio.Sheet(shown, bent.Rows(), models[0].Name + "_bend", args);
+            return shown;
+        }
         if (args.List("clip").Length > 0) return Moving(studio, args, names, models);
         if (args.Has("neighbour")) throw new ArtException("`neighbour` needs a `clip`");
         var lanes = models.Select((m, i) => Stage.LaneOf(m, several ? names[i] : "", args, Marks(m))).ToArray();

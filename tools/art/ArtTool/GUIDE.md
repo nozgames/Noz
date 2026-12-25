@@ -19,6 +19,15 @@ editor at any time: nothing of theirs is lost.
 - several places at once, each close by itself: `look zebra shots="front; right; front34 close=Head; left close=near:0.2,0.4,0,0.1"`; moments
   of several clips the same way, `clip=run:4@left,throw:14@left`, or in `shots` with a place: `run:4 left close=LeftHand`. One sheet and one
   call: ask for all you want to see. In `compare` the version before stands above it
+- is it like its concept: `look zebra sheet=concept.png`: the mesh over the sheet's own front, side and back at one scale, blue its outline,
+  magenta the sheet's, and a list, the largest first: *left thigh, outer side, 0.61 m up: 2.3 cm too thin*, the first three with the
+  `edit` that would put them right. `close=Head` for one part, larger, from 2 mm on: brows, eyes, mouth and the borders of colours too. Put the
+  first right, look again: the rest is measured anew. What it says of the sheet itself (a view drawn larger, an arm held otherwise) is not the mesh's to
+  follow. *A GUESS*: write the lines it gives into `art.cfg`, once a game. The last line says what it doesn't compare: look at that yourself
+- has it the concept's colours: add `colours=true`: which gradient and tone each named plane has on the sheet, the painter's light taken out, each with
+  the `edit` for it. A proposal: a plane with a shadow painted into it comes out too dark
+- does a new part swing well: `look zebra bend=LeftEar:30`: at rest, then the bone's end 30 degrees ahead, back, to its left and to its right;
+  `bend=LeftEar:30:back` one way, `bend=LeftUpLeg:40:ahead,LeftLeg:60:back` a pose, `close=LeftEar` its root
 - does it move well: `look zebra clip=run neighbour=lion:run`: always from ahead and from the side, beside an approved clip of its kind
 - one frame of it: `look zebra clip=run frame=12 close=LeftHand`; two clips: `clip=walk,run`
 - how it is timed: `look zebra clip=run,lion:run film=true`, `compare zebra clip=cheer with=HEAD film=true`: a sheet with a dot on the paths of hands,

@@ -117,7 +117,7 @@ GLB with `--kind character`: its bones, weights and animations are kept (`Rig/Ch
 
 1. **Placed**: scaled to `--height` (or `--length`), standing on y = 0; a weapon's grip at the origin
    (`--grip`: where along it), its muzzle to -Z. `--front +x|-x|-z`: which side of the file is the front.
-   `front-check <model> <picture>` says which by comparing its outline with a picture.
+   converted wrongly, the art tool's `look <mesh> sheet=<picture>` says which by its outline.
 2. **Coloured**: the texture's colours are gathered into at most `--materials` clusters, each matched to a
    row of the palette; every face gets that row's gradient and its tone. `--hints` names the rows meant,
    `--prefer` likes some. A rows file (`PaletteMatch.cs` has its format) gives each row its colours, its
@@ -456,10 +456,13 @@ the tool wrote says so in its first line; changed by hand since, it is a master 
 
 ```
 concept sheet <mesh> --out body.png                     the body flat: front, left, back, at a known scale: paint on it
-concept over <mesh> <concept.png> --skin green          did the painter move the body
 concept parts <part_map.png>                            the painting again, one flat colour a piece: each in metres
 concept diff <mesh> <part_map.png>                      the mesh against it
 ```
+
+Whether a painted figure lies on the mesh, and where not, in cm and with the step to take: the art tool's `look <mesh> sheet=<concept.png>`
+(tools/art/ArtTool/GUIDE.md). Where a sheet's views lie is art.cfg's `[sheet]` for all of them (tools/art/ArtTool/README.md); without it
+as `concept sheet` draws.
 
 `--legend name=#rrggbb,...` names the part map's colours; `Concept/ConceptChecks.cs` has the default.
 
@@ -498,12 +501,11 @@ Where each command starts and where its work is done.
 | `sprite-render` | Program.cs: `SpriteRenderCommand` | Icon/SpriteWriter.cs |
 | `roundness` | Program.cs: `RoundnessCommand` | Roundness.cs |
 | `picture-box` | Program.cs: `PictureBoxCommand` | PictureBox.cs |
-| `front-check` | Program.cs: `FrontCheckCommand` | FrontCheck.cs |
 | `anim-diff` | Program.cs: `AnimDiffCommand` | Rig/Rig.cs (`RigMath.ReadAnim`) |
 | `measure` | Program.Measure.cs: `MeasureCommand` | Measure.cs (`MeasureMesh`, `Measures`; a model placed: Placement.cs); `overlaps`, `contacts`: MeasureOverlaps.cs, MeasureContacts.cs over DrawnSurface.cs; `inside`: MeasureInside.cs; `landmarks`: Landmarks.cs; `section`, `edges`: Garment/GarmentRope.cs (`Section`, `OpenEdges`, the same code the check's rope facts use) |
 | `serve` | Program.Serve.cs: `ServeCommand` | Program.Serve.cs (`Kept`: loaded meshes kept while their files are unchanged) |
 | `clip`, `clip guide` | Program.BodyKeys.cs: `ClipCommand`, Program.BodyGuide.cs: `ClipGuideCommand` | Body/BodyGuide.cs (the warp, the means and gains, the arms by reach, the steps laid again), Body/BodyClip.cs (`ToKeys`, `Plants`, the refinement; `Build`: the curves, the feet's lock; `Write`), Body/BodyKeys.cs (the tracks, `Reduce`), Body/BodyPose.cs (`Read`; `Solve`: two-bone limbs, fingers, shares), Body/BodyRig.cs (the body's joints), Body/BodyLimitsTable.cs |
-| `concept` (sheet, over, parts, diff) | Program.Concept.cs: `ConceptCommand` | Concept/ConceptFigure.cs (the mesh or kit drawn flat by part, `ConceptLayout`: the sheet's views and its metres), Concept/ConceptChecks.cs (`Over`: the skin and the shift; `Parts`: the part map's pieces in metres and palette colours; `Diff`: the outlines against ours) |
+| `concept` (sheet, parts, diff) | Program.Concept.cs: `ConceptCommand` | Concept/ConceptFigure.cs (the mesh or kit drawn flat by part), Concept/ConceptLayout.cs (where a sheet's views lie: art.cfg `[sheet]`, for the art tool as well), Concept/ConceptChecks.cs (`Parts`: the part map's pieces in metres and palette colours; `Diff`: the outlines against ours) |
 | `judge` | Program.Judge.cs: `JudgeCommand` (the versions, the clip rows, the leak check, the key) | Judge/CharacterJudge.cs (`Make`: the range rows beside the concept, the views, the strips without markers or frame numbers, `Prompt`) |
 | `rig` | Program.Rig.cs: `RigRunCommand` | AutoRig/AutoRigger.cs (BodyScan.cs, JointScan.cs, RigFit.cs, RigWeights.cs, RigTemplate.cs, RigRecipe.cs), AutoRig/RigCheck.cs |
 | `rig template` | Program.Rig.cs: `RigTemplateCommand` | AutoRig/TemplateBuilder.cs |

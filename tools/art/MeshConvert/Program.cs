@@ -58,7 +58,6 @@ public static partial class Program
                 "anim-diff" => AnimDiffCommand(args[1..]),
                 "roundness" => RoundnessCommand(args[1..]),
                 "picture-box" => PictureBoxCommand(args[1..]),
-                "front-check" => FrontCheckCommand(args[1..]),
                 "arms" => ArmsCommand(args[1..]),
                 "hand" => HandCommand(args[1..]),
                 "pose" => PoseCommand(args[1..]),
@@ -79,7 +78,7 @@ public static partial class Program
                 "concept" => ConceptCommand(args[1..]),
                 "judge" => JudgeCommand(args[1..]),
                 "silhouettes" => SilhouettesCommand(args[1..]),
-                _ => throw new ArgumentException($"unknown command {args[0]} (glb, fbx, fbx-info, clip, rig, garment, measure, stats, render, icon, weapon-icon, sprite-render, roundness, picture-box, front-check, accept, weights, move, gradient, close, planar, weld, surface, join, shade, concept, judge, silhouettes)"),
+                _ => throw new ArgumentException($"unknown command {args[0]} (glb, fbx, fbx-info, clip, rig, garment, measure, stats, render, icon, weapon-icon, sprite-render, roundness, picture-box, accept, weights, move, gradient, close, planar, weld, surface, join, shade, concept, judge, silhouettes)"),
             };
         }
     }
@@ -129,7 +128,6 @@ public static partial class Program
         "MeshConvert sprite-render <x.sprite> <out.png> [--size 256]\n" +
         "MeshConvert roundness <in.glb|in.mesh> [--json out.json]\n" +
         "MeshConvert " + PictureBoxUsage + "\n" +
-        "MeshConvert " + FrontCheckUsage + "   (which --front the pictures say)\n" +
         BodyGuideUsage + ConceptUsage + JudgeUsage +
         RigUsage + "MeshConvert garment: worn items and kits" + (char)10 + GarmentUsage + GarmentTryUsage + MeasureUsage + InPlaceUsage + PlanarUsage + "\n" + WeldUsage + "\n" + SurfaceUsage + "\n" + Close.Usage + Join.Usage + "\n" + ShadeUsage);
 
@@ -161,30 +159,6 @@ public static partial class Program
         Log.Info($"RESULT {result.ToJsonString()}");
         return 0;
     }
-
-    // Which side of a model its pictures show: the --front (FrontCheck.cs).
-    private static int FrontCheckCommand(string[] args)
-    {
-        var (positional, opts) = Parse(args);
-        if (positional.Count < 2) throw new ArgumentException(FrontCheckUsage);
-        if (!File.Exists(positional[0])) throw new ArgumentException($"front-check: no {positional[0]}");
-        var pictures = new List<(string, string)>();
-        foreach (var arg in positional.Skip(1))
-        {
-            var at = arg.IndexOf('=');
-            var (view, path) = at > 0 && PictureBox.Views.Contains(arg[..at]) ? (arg[..at], arg[(at + 1)..]) : ("front", arg);
-            if (!File.Exists(path)) throw new ArgumentException($"front-check: no {path}");
-            pictures.Add((view, path));
-        }
-        var threshold = Num(opts, "threshold", PictureBox.DefaultThreshold);
-        var png = Take(opts, "png");
-        if (opts.Count > 0) throw new ArgumentException($"unknown option(s): {string.Join(", ", opts.Keys.Select(k => "--" + k))}");
-        var result = FrontCheck.Run(positional[0], pictures, threshold, png, text => Log.Info("[front-check] " + text));
-        Log.Info($"RESULT {result.ToJsonString()}");
-        return 0;
-    }
-
-    private const string FrontCheckUsage = "front-check <model.fbx|.glb|.mesh> [front|left|back|right=]<picture.png> ... [--png check.png] [--threshold 40]";
 
     private const string PictureBoxUsage = "picture-box --height <m> --front <item.png>,<body.png> [--left ...] [--back ...] [--right ...] [--skip back,left] [--json box.json] [--png check.png] [--threshold 40]   (a view showing only part of the item is left out of the box, and said so)";
 

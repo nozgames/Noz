@@ -75,6 +75,14 @@ bones = Swing_*             corners; meshes: files there have to be, {name} is i
 meshes = {name}_calm, {name}_joy
 triangles = 4000..24000     and height, in metres. A section without a line counts as none: one that is let off gets a line it fulfils
 
+[sheet]                     where the views of its concept sheets lie, for `look sheet=` and MeshConvert's `concept`; [sheet zebra*] of those
+size = 2016x960             of a name, the last that fits. The picture the numbers are of: one of another size and the same shape is scaled
+pixels = 402                a metre
+floor = 850                 the row the soles stand on, from the top
+front = 250                 the column of each view's middle: front, left, back, right; one the sheet has not is left out
+left = 764, 408             a view drawn larger: its own pixels a metre, and its own floor after them
+back = 1261                 without all this `look sheet=` guesses, and gives the lines to write here
+
 [brief]                     what `brief` tells before a work begins: sections of the game's own texts,
 all = docs/art.md#Rules     commas between; a heading may have some in it. 150 lines in all, more is said to be cut off
 vfx = docs/effects.md#Words
@@ -192,6 +200,9 @@ none of this is named in the answer.
   pictures, `Sheet.cs` puts them together. `Shots.cs`: pictures asked for one by one, on one sheet. `Choice.cs` names faces by words. `Difference.cs` says what changed: by the vertices, or by the faces where a mesh was made anew. `MotionChange.cs` the same of two motions: places, turns, sizes, the file's header.
 - `Numbers.cs` numbers of vertices and faces on a picture and what lies at a spot, `Rims.cs` open edges in their order, `Where.cs` a place in words, `Depths.cs` where
   a place is on a picture and what hides it.
+- `SheetLook.cs` the picture and the answer of `look sheet=`. `SheetPicture.cs` a sheet's figures and their outlines, finer than a pixel; `Flat.cs` the mesh
+  seen flat, as a sheet is drawn, with the face at every point; `SheetFit.cs` where the views lie (MeshConvert's `ConceptLayout` reads `[sheet]`) and what of
+  it is the painter's; `SheetUnlike.cs` what is unlike: limbs held otherwise, pieces moved, runs of the outline, patches of colour inside it. `SheetTones.cs` which colours of the palette its planes have there. `Bend.cs` a bone turned.
 - `Cameras.cs` where the game sees its things from, and the state a mesh is in (`without`, `with`).
 - `Faults.cs` what is broken in a mesh, `Needs.cs` what the game needs and it lacks, `Approved.cs` what is unlike the approved ones.
 - `Flipbook.cs` `film=true` of look and compare: the page that plays clips (`Flipbook.html`) and the sheet with the spacing on their paths.

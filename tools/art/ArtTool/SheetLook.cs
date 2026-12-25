@@ -1,0 +1,188 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  look zebra sheet=concept.png: the mesh over the sheet's own views at one scale, both outlines on it, and what is
+//  unlike, the largest first, each with the step that would put it right.
+//
+
+using System.Numerics;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
+
+namespace NoZ.Art;
+
+public static class SheetLook
+{
+    public static readonly Param[] Params =
+    [
+        new("sheet", ParamKind.Text, "a concept sheet's picture (front, side, back; or a head): the mesh over it, both outlines, and what is unlike in cm, the largest first; `close=Head` for one part, larger. Where its views lie: art.cfg [sheet]"),
+        new("least", ParamKind.Number, "with `sheet`: differences from so many millimetres on are told (default 4, close 2)"),
+        SheetTones.Param,
+    ];
+
+    private const int Told = 12, Numbered = 9;
+    private static readonly Rgba32 Ours = new(0, 225, 255), Theirs = new(255, 0, 200), Dark = new(20, 20, 24), Light = new(255, 255, 255);
+
+    // All but the picture: what a test asks for.
+    public sealed record Judged(SheetPicture Sheet, SheetFit Fit, Standing Standing, SheetUnlike Unlike, Choice? Close, string Text);
+
+    public static Judged Judge(Studio studio, Model model, Args args, string name)
+    {
+        var sheet = SheetPicture.Load(FileOf(studio, args.Text("sheet")!, args.From));
+        var standing = new Standing(model);
+        var palettes = standing.Surfaces.Select(s => s.Texture).Distinct().ToDictionary(t => t, t => new Flat.Palette(t.Length == 0 ? null : studio.Game.Palette(Path.GetFileNameWithoutExtension(t))));
+        Flat.Palette[] each = [.. standing.Surfaces.Select(s => palettes[s.Texture])];
+        var close = args.Text("close") is { Length: > 0 } named ? new Choice(model.Whole, named) : null;
+        Func<int, bool>? part = close == null ? null : f => f < close.Faces.Length && close.Faces[f];
+        var fit = new SheetFit(sheet, studio.Game.Art, standing, each, part);
+        var least = args.Number("least") is { } mm ? MathF.Max(mm, 0.5f) / 1000f : close == null ? 0.004f : 0.002f;
+        var rects = close == null ? null : fit.Views.Select(v => RectOf(standing, v, part!)).ToArray();
+        var unlike = new SheetUnlike(sheet, fit, standing, each, least, part, rects);
+
+        var text = new List<string> { Look.Describe(model, name, false) };
+        text.AddRange(fit.Words);
+        text.AddRange(unlike.Words);
+        if (fit.Lost) text.Add("nothing is told of what is unlike before the views lie right: in another pose, or as a sheet of a part (`close=Head`), nobody can guess that; measure pixels, floor and the middles on the sheet and write them down");
+        else if (!unlike.Compared) text.Add("no view could be compared: another pose, another sheet, or its views lie elsewhere; look at the picture");
+        else if (unlike.All.Count == 0) text.Add(FormattableString.Invariant($"nothing is off by {least * 1000:0.#} mm or more"));
+        for (var i = 0; i < Math.Min(unlike.All.Count, Told); i++)
+        {
+            var u = unlike.All[i];
+            text.Add($"{i + 1}. {u.Place}: {u.What}{(u.Both ? "; the other side the same" : "")} ({string.Join(", ", u.Seen)}){(u.Note.Length > 0 ? "; " + u.Note : "")}");
+            if (i < 3 && unlike.Step(u) is { } step) text.Add("   " + step);
+        }
+        if (unlike.All.Count > Told) text.Add($"and {unlike.All.Count - Told} smaller ones");
+        if (args.Flag("colours") && !fit.Lost) text.AddRange(SheetTones.Of(studio, sheet, fit, standing, part));
+        text.Add("not compared: folds, light and shadow, borders between two tones that are nearly one, what a view hides (an arm before the side), " + (fit.Views.All(v => v.Name is "front" or "back") ? "how deep anything is (no side view), " : "") + (args.Flag("colours") ? "" : "and the colours themselves (`colours=true`)"));
+        return new Judged(sheet, fit, standing, unlike, close, string.Join("\n", text));
+    }
+
+    private static string FileOf(Studio studio, string which, string from)
+    {
+        foreach (var folder in new[] { from, studio.Game.Root })
+            if (Path.GetFullPath(Path.Combine(folder, which)) is var path && File.Exists(path)) return path;
+        throw new ArtException($"sheet: no picture `{which}`");
+    }
+
+    // What a view shows of a part, or of all of it, in its metres.
+    private static RectM RectOf(Standing standing, SheetView view, Func<int, bool>? part)
+    {
+        var (x0, x1, y0, y1) = (float.MaxValue, float.MinValue, float.MaxValue, float.MinValue);
+        foreach (var (face, a, b, c) in Surface.Triangles(standing.Surfaces))
+        {
+            if (part != null && !part(face)) continue;
+            foreach (var p in new[] { a.Position, b.Position, c.Position })
+            {
+                var x = Vector3.Dot(p, view.Flat.Right);
+                (x0, x1, y0, y1) = (MathF.Min(x0, x), MathF.Max(x1, x), MathF.Min(y0, p.Y), MathF.Max(y1, p.Y));
+            }
+        }
+        if (x0 > x1) throw new ArtException("what is named is not drawn here");
+        return new RectM(x0, x1, y0, y1);
+    }
+
+    public static Answer Run(Studio studio, Model[] models, string[] names, Args args)
+    {
+        if (models.Length != 1) throw new ArtException("`sheet` is for one mesh at a time");
+        foreach (var other in new[] { "clip", "neighbour", "view", "numbers", "what", "shots", "mark", "bend", "frame" }) if (args.Has(other)) throw new ArtException($"`{other}` does not go with `sheet`");
+        var judged = Judge(studio, models[0], args, names[0]);
+        var (sheet, fit, standing) = (judged.Sheet, judged.Fit, judged.Standing);
+
+        // One scale for all views.
+        Func<int, bool>? part = judged.Close is { } close ? f => f < close.Faces.Length && close.Faces[f] : null;
+        var rects = fit.Views.Select(v =>
+        {
+            var rect = RectOf(standing, v, part);
+            if (part == null && v.ToMetres(new Vector2(v.Figure.X, v.Figure.Y)) is var a && v.ToMetres(new Vector2(v.Figure.X + v.Figure.Width, v.Figure.Y + v.Figure.Height)) is var b)
+                rect = new RectM(MathF.Min(rect.X0, a.X), MathF.Max(rect.X1, b.X), MathF.Min(rect.Y0, b.Y), MathF.Max(rect.Y1, a.Y));
+            return rect.Grown(part == null ? 0.03f : MathF.Max(rect.X1 - rect.X0, rect.Y1 - rect.Y0) * 0.12f);
+        }).ToArray();
+        var (top, bottom) = (rects.Max(r => r.Y1), rects.Min(r => r.Y0));
+        rects = [.. rects.Select(r => r with { Y0 = bottom, Y1 = top })];
+        // Close, the two are seen by themselves as well.
+        var rows = part == null ? 1 : 3;
+        var px = MathF.Min((Sheet.Side - 8f * rects.Length) / rects.Sum(r => r.X1 - r.X0), (Sheet.Side - 40f) / rows / (top - bottom));
+        if (args.Number("size") is { } size) px = MathF.Min(px, size / (top - bottom));
+
+        var shots = fit.Views.Select((v, i) => ShotOf(models[0], v, rects[i], px)).ToArray();
+        new Photographer(studio.Host, studio.Game).Take(shots, args.Text("light") ?? Places.Studio);
+        var over = new List<Cell>();
+        var (theirs, ours) = (new List<Cell>(), new List<Cell>());
+        for (var i = 0; i < shots.Length; i++)
+        {
+            var (view, rect) = (fit.Views[i], rects[i]);
+            var under = Cut(sheet, view, rect, px, shots[i].Width, shots[i].Height);
+            ours.Add(new Cell($"{view.Name}: the mesh", shots[i]));
+            theirs.Add(new Cell($"{view.Name}: the sheet", new Shot { Surfaces = [], Width = shots[i].Width, Height = shots[i].Height, Image = under }));
+            var both = Mixed(shots[i].Image!, under);
+            Vector2 At(Vector2 metres) => new((metres.X - rect.X0) * px, (rect.Y1 - metres.Y) * px);
+            foreach (var loop in view.TheirsInMetres()) Line(both, loop, At, Theirs);
+            foreach (var loop in view.Ours) Line(both, loop, At, Ours);
+            var its = judged.Unlike.All.Take(Numbered).Select((u, n) => (Unlike: u, Number: n + 1)).Where(u => u.Unlike.View == view.Name).ToArray();
+            var tags = new Tags(both, 2, [.. its.Select(u => At(u.Unlike.Spot))]);
+            foreach (var (u, number) in its) tags.Put($"{number}", At(u.Spot), Dark, Light, 8);
+            over.Add(new Cell(view.Name, new Shot { Surfaces = [], Width = both.Width, Height = both.Height, Image = both }));
+        }
+        var answer = new Answer { Text = judged.Text + "\nblue: the mesh's outline, magenta: the sheet's; the numbers are the list's" };
+        List<List<Cell>> all = part == null ? [over] : [over, theirs, ours];
+        answer.Pictures.Add(studio.Sheet(all, models[0].Name + "_sheet" + (part != null ? "_close" : ""), args));
+        return answer;
+    }
+
+    // From so far off that nothing is nearer than another: flat, as a sheet is drawn.
+    private static Shot ShotOf(Model model, SheetView view, RectM rect, float px)
+    {
+        const float Away = 200f;
+        var yaw = view.Name switch { "left" => 90f, "back" => 180f, "right" => -90f, _ => 0f } + model.Yaw;
+        var (w, h) = (Math.Clamp((int)((rect.X1 - rect.X0) * px), 32, 2048), Math.Clamp((int)((rect.Y1 - rect.Y0) * px), 32, 2048));
+        var eye = new Viewpoint(default, yaw, 0f, Away);
+        eye.Axes(out var right, out _);
+        var target = right * ((rect.X0 + rect.X1) * 0.5f) + Vector3.UnitY * ((rect.Y0 + rect.Y1) * 0.5f);
+        var surfaces = model.Pose();
+        return new Shot { Surfaces = surfaces, From = eye with { Target = target }, Width = w, Height = h, Front = model.Yaw, Zoom = px * Away * MathF.Tan(Viewpoint.FieldOfView * 0.5f) * 2f / h };
+    }
+
+    private static Image<Rgba32> Cut(SheetPicture sheet, SheetView view, RectM rect, float px, int w, int h)
+    {
+        var image = new Image<Rgba32>(w, h);
+        image.ProcessPixelRows(rows =>
+        {
+            for (var y = 0; y < h; y++)
+            {
+                var row = rows.GetRowSpan(y);
+                for (var x = 0; x < w; x++)
+                {
+                    var c = sheet.Rgb(view.ToPixel(new Vector2(rect.X0 + (x + 0.5f) / px, rect.Y1 - (y + 0.5f) / px)));
+                    row[x] = new Rgba32((byte)c.X, (byte)c.Y, (byte)c.Z);
+                }
+            }
+        });
+        return image;
+    }
+
+    private static Image<Rgba32> Mixed(Image<Rgba32> mesh, Image<Rgba32> sheet)
+    {
+        var image = new Image<Rgba32>(mesh.Width, mesh.Height);
+        image.ProcessPixelRows(mesh, sheet, (to, a, b) =>
+        {
+            for (var y = 0; y < to.Height; y++)
+            {
+                var row = to.GetRowSpan(y);
+                var one = a.GetRowSpan(y);
+                var other = b.GetRowSpan(y);
+                for (var x = 0; x < row.Length; x++) row[x] = new Rgba32((byte)((one[x].R + other[x].R) / 2), (byte)((one[x].G + other[x].G) / 2), (byte)((one[x].B + other[x].B) / 2));
+            }
+        });
+        return image;
+    }
+
+    private static void Line(Image<Rgba32> image, Loop loop, Func<Vector2, Vector2> at, Rgba32 ink)
+    {
+        for (var i = 0; i < loop.P.Length; i++)
+        {
+            var (a, b) = (at(loop.P[i]), at(loop.P[(i + 1) % loop.P.Length]));
+            if (Vector2.Distance(loop.P[i], loop.P[(i + 1) % loop.P.Length]) > 0.02f || MathF.Max(a.X, b.X) < 0 || MathF.Max(a.Y, b.Y) < 0 || MathF.Min(a.X, b.X) > image.Width || MathF.Min(a.Y, b.Y) > image.Height) continue;
+            Timeline.Stroke(image, a.X, a.Y, b.X, b.Y, ink, 1);
+        }
+    }
+}

@@ -116,7 +116,7 @@ public static class Converter
             "+z" or "z" => "+z", "+x" or "x" => "+x", "-x" => "-x", "-z" => "-z",
             var a when double.TryParse(a, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var deg) && double.IsFinite(deg) =>
                 deg.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture),
-            _ => throw new ArgumentException("--front: +z, +x, -x, -z, or an angle in degrees from +z toward +x (front-check's)"),
+            _ => throw new ArgumentException("--front: +z, +x, -x, -z, or an angle in degrees from +z toward +x (the art tool's `look <mesh> sheet=` says it)"),
         };
         if (double.TryParse(front, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var frontDeg) && frontDeg % 360 == 0) front = "+z";
         if (front != "+z")

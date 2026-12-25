@@ -305,6 +305,9 @@ public sealed class Model
         return Skinned(take.Mesh, pose, props);
     }
 
+    // At rest but for what a call turned (Bend.cs).
+    public List<Surface> Pose(JointPose[] pose, bool props) => Skinned(Skeleton, pose, props);
+
     private List<Surface> Skinned(SkinnedMesh mesh, JointPose[] pose, bool props)
     {
         var world = new Matrix4x4[pose.Length];
