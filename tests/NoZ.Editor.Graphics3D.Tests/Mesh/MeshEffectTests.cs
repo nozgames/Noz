@@ -354,6 +354,30 @@ public class MeshEffectTests
         Assert.Equal(text[..start], saved[..start]);
     }
 
+    // What the import does to a static mesh (its size, its turn, its origin) is done to its effects' places, and to nothing
+    // else of them: a manual one stays manual.
+    [Fact]
+    public void AnImportMovesAStaticMeshsEffectsAndLeavesTheRestOfThem()
+    {
+        MeshVertex3D V(float x, float y, float z) => new(new Vector3(x, y, z), Vector3.UnitY, Vector4.Zero, default, Vector4.One);
+        var local = Matrix4x4.CreateScale(0.5f) * Matrix4x4.CreateTranslation(1, 2, 3);
+        var mesh = new ImportedMesh
+        {
+            BoundsMin = new Vector3(0, 1, 0), BoundsMax = new Vector3(2, 3, 4), Texture = "", Vertices = [V(0, 1, 0), V(2, 1, 0), V(0, 3, 4)], Indices = [0, 1, 2], Primitives = [new MeshPrimitive { IndexCount = 3, VertexCount = 3 }],
+            Effects = [new MeshEffect("flash", "a", "muzzle", -1, local, 2, auto: false), new MeshEffect("smoke", "b", "", -1, local, -1)],
+        };
+        var cropped = new MeshImportOptions { Crop = true, CropMin = new Vector3(-9), CropMax = new Vector3(9), Height = 4, Yaw = 90, Origin = MeshOrigin.Base };
+        foreach (var options in new[] { new MeshImportOptions { Height = 4 }, new MeshImportOptions { Yaw = 90 }, new MeshImportOptions { Origin = MeshOrigin.Base }, cropped })
+        {
+            var moved = options.Apply(mesh);
+            Assert.Equal(mesh.Effects.Select(e => (e.Name, e.Asset, e.Socket, e.Joint, e.Prop, e.Auto)), moved.Effects.Select(e => (e.Name, e.Asset, e.Socket, e.Joint, e.Prop, e.Auto)));
+            // Its place lies to the mesh's points as before.
+            var scale = options.Height > 0 ? 2f : 1f;
+            Assert.Equal(Vector3.Distance(local.Translation, mesh.Vertices[2].Position) * scale, Vector3.Distance(moved.Effects[0].Local.Translation, moved.Vertices[2].Position), 1e-4f);
+            Assert.Equal(0.5f * scale, new Vector3(moved.Effects[0].Local.M11, moved.Effects[0].Local.M12, moved.Effects[0].Local.M13).Length(), 1e-4f);
+        }
+    }
+
     // Alt+G / Alt+R at the Bind Pose (MeshRestEdit.ClearOffset): an own effect's offset position,
     // then its rotation, back to 0 0 0 through SetOffset; a prop's effect refused with its file.
     [Fact]

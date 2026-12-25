@@ -154,7 +154,7 @@ public sealed class MeshImportOptions
             BoundsMax = max * scale + offset,
             // Model space, moved as the vertices are.
             Effects = [.. mesh.Effects.Select(e => new MeshEffect(e.Name, e.Asset, e.Socket, e.Joint,
-                e.Local * rotation * Matrix4x4.CreateScale(scale) * Matrix4x4.CreateTranslation(offset), e.Prop))],
+                e.Local * rotation * Matrix4x4.CreateScale(scale) * Matrix4x4.CreateTranslation(offset), e.Prop, e.Auto))],
         };
     }
 
