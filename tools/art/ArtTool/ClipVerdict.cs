@@ -149,7 +149,7 @@ public static partial class ClipFaults
                 _since = true;
                 var was = Motion.Of(studio, motion.Model, $"{motion.Take.Reference.Name}@{since}", args);
                 Know([was], 1, through != null, $"at {since}");
-                Dull = [.. (Dulls(motion) ?? []).Where(d => d.Told && !d.As(Dulls(was) ?? []))];
+                Dull = [.. (Dulls(studio.Game, motion) ?? []).Where(d => d.Told && !d.As(Dulls(studio.Game, was) ?? []))];
                 return;
             }
             var name = AssetOf(motion);
@@ -189,17 +189,18 @@ public static partial class ClipFaults
             else if (rings.Unseen is { Length: > 0 } bare) _unknown.Add($"whether it is wrung thin at {string.Join(", ", bare)}: no ring of skin there");
             if (motion.Stance == null) _unknown.Add("how he holds himself: its bones are no person's");
             if (_joints.Why.Length > 0) _unknown.Add($"whether a joint is folded further than a body's can be: {_joints.Why}");
-            if (Dulls(motion) is not { } dulls) _unknown.Add("whether he moves lifelessly: its bones are no person's");
+            if (Dulls(studio.Game, motion, out var sky) is not { } dulls) _unknown.Add("whether he moves lifelessly: its bones are no person's");
             else
             {
                 // The approved ones may be meant so, or be as dull: said, not silent.
-                var theirs = them.SelectMany(t => Dulls(t) ?? []).ToArray();
+                var theirs = them.SelectMany(t => Dulls(studio.Game, t) ?? []).ToArray();
                 var meant = Meant(studio.Game, motion);
                 _meant = [.. dulls.Where(d => d.Told && meant.Contains(d.Kind))];
                 _theirs = [.. dulls.Where(d => d.Told && !_approved && d.As(theirs)).Except(_meant)];
                 Dull = [.. dulls.Where(d => d.Told).Except(_theirs).Except(_meant)];
                 _lively = string.Join(", ", dulls.Where(d => !d.Told).Select(d => $"{d.Kind} {d.Figure}"));
             }
+            if (sky is var (up, down)) _unknown.Add($"whether he falls as a body does: from frame {motion.Course.Call(up)} to {motion.Course.Call(down)} he is in the air and the clip leaves going up and down to the game; a take of it shows it");
             if (motion.Taken) _unknown.Add(motion.Uneven ? "whether a foot sinks or hangs over the ground: it isn't level where he goes" : "how high the ground is under him: it is taken to be level from where he stood first");
             if (Unstood(motion) is var (off, on)) _unknown.Add($"whether his feet slide from frame {motion.Course.Call(off)} to {motion.Course.Call(on)}: he goes, and none is on the ground long enough to measure");
             if (FeetAreTheGames(studio.Game, motion)) _unknown.Add("whether the feet slide or sink: the game puts them on the ground itself (art.cfg [motion] feet); a take of the game shows it");

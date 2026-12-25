@@ -34,9 +34,9 @@ public sealed record Dull(string Kind, string What, string People, float Value, 
     // One of those does it as well, or a little less.
     public bool As(IEnumerable<Dull> others) => others.Any(o => o.Kind == Kind && !Past(Less ? o.Value * 0.9f - 0.01f : o.Value * 1.1f + 0.01f));
     private bool Past(float limit) => Less ? Value < limit : Value > limit;
-    public string Figure => FormattableString.Invariant($"{(Kind == "clock" ? Value * 360f : Value * 100f):0.#} {(Kind == "clock" ? "deg" : "%")}");
+    public string Figure => FormattableString.Invariant($"{(Kind == "clock" ? Value * 360f : Kind == "fall" ? Value : Value * 100f):0.#} {(Kind == "clock" ? "deg" : Kind == "fall" ? "x" : "%")}");
     // Named only when `clip` has it.
-    public string Mend => System.Text.RegularExpressions.Regex.IsMatch(ClipWork.About, $@"\b{Step.Split(' ')[0]}\b") ? Step : "";
+    public string Mend => Step.Length > 0 && System.Text.RegularExpressions.Regex.IsMatch(ClipWork.About, $@"\b{Step.Split(' ')[0]}\b") ? Step : "";
 }
 
 public static partial class ClipFaults
@@ -59,11 +59,14 @@ public static partial class ClipFaults
         return kinds.FirstOrDefault(k => !DullKinds.Contains(k)) is { } none ? throw new ArtException($"art.cfg [motion] dull: `{none}` is none of {string.Join(", ", DullKinds)}") : kinds;
     }
 
-    private static readonly string[] DullKinds = ["still", "stops", "together", "beat", "alike", "windup", "settle", "clock"];
+    private static readonly string[] DullKinds = ["still", "stops", "together", "beat", "alike", "windup", "settle", "clock", "fall", "arc", "about", "over", "landing"];
 
     // Every measure this clip has, told or not; null: its bones are no person's.
-    public static List<Dull>? Dulls(Motion motion)
+    public static List<Dull>? Dulls(Game game, Motion motion) => Dulls(game, motion, out _);
+
+    private static List<Dull>? Dulls(Game game, Motion motion, out (float From, float To)? unseen)
     {
+        unseen = null;
         var joints = Skeleton.Select(p => motion.Joint(p.Name)).ToArray();
         if (joints[0] < 0 || joints[LeftArm] < 0 || joints[LeftHand] < 0 || joints[RightArm] < 0 || joints[RightHand] < 0) return null;
         var found = new List<Dull>();
@@ -103,6 +106,7 @@ public static partial class ClipFaults
         if (moving.Length > 3) Moves();
         Hands();
         Turning();
+        Weights(game, motion, found, out unseen);
         return found;
 
         void Moves()

@@ -75,7 +75,8 @@ editor at any time: nothing of theirs is lost.
   its own limit, with the reason: art.cfg `[motion zebra] limits = neck.back 120 (a long neck)`; that a clip looks odd is none
 - is it lifeless: the same `check zebra:cheer` says so as *dull, as advice*, never as broken: a body quite still, joints that go from pose to
   pose and rest between or all arrive in one frame, moves equally long, both arms alike, a fastest move without a wind-up or that stops dead, a turn
-  as even as a clock. Each with its frames, its number beside that of recorded people, and the step of `clip` that mends it. A robot may be
+  as even as a clock. And does he weigh anything: a jump snatched down, a middle that leaves its arc in the air, a flip about another place than
+  the middle, one foot he isn't over, a landing the legs don't give under (`weight` mends most of it). Each with its frames, its number beside that of recorded people, and the step of `clip` that mends it. A robot may be
   meant so: art.cfg `[motion robot:*] dull = still, stops` says it for good. Told by none is not lively yet: look at it. What the game's code turns or moves is not in the clip:
   film it, `check zebra:moment:flip`
 - does he move well in the game itself, where he turns, blends and has the game's speed: `check zebra:moment:chase`, `look zebra

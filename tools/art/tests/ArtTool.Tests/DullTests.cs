@@ -59,7 +59,7 @@ public sealed class DullTests : IClassFixture<TestGame>
         return answer.Text;
     }
 
-    private Dull One(string clip, string kind) => ClipFaults.Dulls(Motion.Of(_game.Studio, _game.Studio.Model("mime", _game.Root), clip, new Args([], _game.Root)))!.First(d => d.Kind == kind);
+    private Dull One(string clip, string kind) => ClipFaults.Dulls(_game.Studio.Game, Motion.Of(_game.Studio, _game.Studio.Model("mime", _game.Root), clip, new Args([], _game.Root)))!.First(d => d.Kind == kind);
     private static void Has(string expected, string text) => Assert.True(text.Contains(expected, StringComparison.Ordinal), $"`{expected}` is not in: {text}");
 
     [Fact]

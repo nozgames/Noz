@@ -112,6 +112,7 @@ sink = 2.5                  how far it may go into the ground
 air = 3                     how far over the ground it may stand
 limits = neck.back 120 (a long neck)      how far its joints may go instead of what a body's can, each with the reason in brackets: without
                             one it is refused. The names: `pose check <mesh> --limits 1`
+dull = still, stops         what looks lifeless or weightless on purpose: still, stops, together, beat, alike, windup, settle, clock, fall, arc, about, over, landing
 feet = game                 the game puts the feet on the ground itself: of a clip alone they are not known, in a take they are judged
 
 [stands]                    what `stands` holds a thing to; a call can say otherwise. Without a limit it tells numbers only
