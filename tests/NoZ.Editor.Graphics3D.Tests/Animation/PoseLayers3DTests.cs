@@ -32,6 +32,14 @@ public class PoseLayers3DTests
     }
 
     [Fact]
+    public void AJointIsScaledThenTurnedThenMoved()
+    {
+        var turn = Quaternion.Normalize(new Quaternion(0.3f, -0.5f, 0.2f, 0.7f));
+        var joint = new JointPose(new Vector3(0.4f, -1.2f, 3f), turn, new Vector3(1.5f, 0.5f, 2f));
+        Assert.Equal(Matrix4x4.CreateScale(joint.Scale) * Matrix4x4.CreateFromQuaternion(turn) * Matrix4x4.CreateTranslation(joint.Translation), joint.ToMatrix());
+    }
+
+    [Fact]
     public void LayerWeightCoversTheSubtreeOnly()
     {
         var weights = new float[Parents.Length];

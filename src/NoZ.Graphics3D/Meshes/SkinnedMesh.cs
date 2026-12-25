@@ -133,8 +133,16 @@ public struct JointPose
 
     public static JointPose Identity => new(Vector3.Zero, Quaternion.Identity, Vector3.One);
 
-    public readonly Matrix4x4 ToMatrix() =>
-        Matrix4x4.CreateScale(Scale) * Matrix4x4.CreateFromQuaternion(Rotation) * Matrix4x4.CreateTranslation(Translation);
+    // Scaled, turned, then moved; written out, as every joint of every figure is asked for it several times a frame.
+    public readonly Matrix4x4 ToMatrix()
+    {
+        var m = Matrix4x4.CreateFromQuaternion(Rotation);
+        m.X *= Scale.X;
+        m.Y *= Scale.Y;
+        m.Z *= Scale.Z;
+        m.W = new Vector4(Translation, 1f);
+        return m;
+    }
 
     // Linear on translation and scale, normalized-linear on rotation (shortest arc).
     public static JointPose Lerp(in JointPose a, in JointPose b, float t)

@@ -103,9 +103,13 @@ public struct TurnInertia
     private const float Gone = 1e-4f;
 
     public Quaternion Shown;                // last frame's
-    public Vector3 Speed;                   // of what is shown, rad/s
+    private Quaternion _before;             // the one's before
+    private float _dt;                      // s between them
     public Vector3 Off, OffSpeed;           // what is left of the switches
     private bool _switched;
+
+    // Of what is shown, rad/s. Only a switch asks for it: it is worked out then, not every frame.
+    public readonly Vector3 Speed => _dt > 0f ? Spring3D.Between(_before, Shown) / _dt : Vector3.Zero;
 
     public void Reset(in Quaternion target)
     {
@@ -139,8 +143,8 @@ public struct TurnInertia
         }
         if (Off != Vector3.Zero)
             shown = Quaternion.Normalize(Spring3D.Exp(Off) * target);
-        if (dt > 0f)
-            Speed = Spring3D.Between(Shown, shown) / dt;
+        // No time has passed: the speed stays what it was.
+        (_before, _dt) = dt > 0f ? (Shown, dt) : (_before * Quaternion.Conjugate(Shown) * shown, _dt);
         Shown = shown;
         return shown;
     }
