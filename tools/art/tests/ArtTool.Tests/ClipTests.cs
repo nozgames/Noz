@@ -74,7 +74,14 @@ public sealed class ClipTests : IDisposable
         Assert.Equal([10f, 14f], now.Take("wave").File.Markers.Select(m => m.Frame));
 
         // A key outside goes, what it did inside stays; places by marker and in seconds.
+        // A call that failed costs no good one, and an undo whose steps fail takes nothing.
+        Assert.True(_game.Call("clip", "doll:wave", "do=cut 5..40", "picture=0").Failed);
+        Assert.Contains("failed and left nothing to undo", _game.Call("clip", "doll:wave", "undo=1").Text);
+        Assert.Contains("Nothing is taken back either", _game.Call("clip", "doll:wave", "undo=1", "do=cut 5..400").Text);
+        Assert.Equal(16f, Doll().Take("wave").File.EndFrame);
+        _game.Call("clip", "doll:wave", "undo=1");
         answer = Clip("doll:wave", "cut start..0.4s", "undo=1");
+        Assert.Contains("taken back: `cut 6..22`", answer.Text);
         Assert.Contains("1 of the 3 keys edited by hand lay outside", answer.Text);
         Assert.Contains("without the markers", answer.Text);
         for (var f = 0; f <= 12; f++) Same(At(was, "wave", f / 30f), At(Doll(), "wave", f / 30f));

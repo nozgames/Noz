@@ -22,7 +22,7 @@ public static class Edit
         [
             new("mesh", ParamKind.Text, "the mesh, by name or file", Main: true, Needed: true),
             new("do", ParamKind.List, "the steps in their order, one a string (or with `;` between them): \"extrude lid by=0.02\", \"scale last by=0.9\""),
-            new("undo", ParamKind.Text, "before the steps, take back this many edit calls (1), or `all`"),
+            new("undo", ParamKind.Text, "before the steps, take back this many edit calls (1), or `all`: it names their steps; after a call that failed it takes nothing back and says so"),
             new("save", ParamKind.Flag, "write it to its file at once"),
             new("picture", ParamKind.Flag, "false: words only"),
             new("view", ParamKind.List, "of the picture, as in look"),
@@ -52,15 +52,14 @@ public static class Edit
         var steps = args.Lines("do");
         var undo = args.Text("undo") ?? "";
         var text = new StringBuilder();
+        Action? keep = null;
         if (undo.Length > 0)
         {
-            if (undo != "all" && !(int.TryParse(undo, out var n) && n > 0)) throw new ArtException($"undo: `{undo}` is a number of calls or `all`");
             var was = draft.Last >= 0 ? draft.Now : null;
-            // `all` leaves the file's own text, whatever became of it.
-            var undone = undo == "all" ? draft.Unsaved != null ? -1 : 0 : draft.Undo(int.Parse(undo));
-            if (undone == -1) draft.Drop();
-            if (undone == 0) throw new ArtException($"{name}: nothing to undo");
-            text.Append(undone < 0 ? $"{name} is as its file has it\n" : $"{name}: {undone} call{(undone > 1 ? "s" : "")} taken back\n");
+            if (steps.Length > 0) keep = draft.Keep();
+            var (said, taken) = draft.TakeBack(undo, name, steps.Length > 0);
+            text.Append(said).Append('\n');
+            if (!taken) return new Answer { Text = said };
             if (steps.Length == 0)
             {
                 var back = studio.Model(path, args.From);
@@ -82,11 +81,16 @@ public static class Edit
         var work = new Steps(own, studio.Game.Palette(before.Source.Palette), before.Source.Bones, other => Reference(studio, other, args.From));
         for (var i = 0; i < steps.Length; i++)
             try { work.Do(steps[i]); }
-            catch (ArtException e) { throw new ArtException($"step {i + 1}: {e.Message}{(steps.Length > 1 ? "\nNone of the steps is done." : "")}"); }
-            catch (Exception e) when (e is ArgumentException or InvalidOperationException) { throw new ArtException($"step {i + 1} `{steps[i]}`: {e.Message}{(steps.Length > 1 ? "\nNone of the steps is done." : "")}"); }
+            catch (Exception e) when (e is ArtException or ArgumentException or InvalidOperationException)
+            {
+                // All or none, what was taken back for them too.
+                keep?.Invoke();
+                draft.Failed(steps);
+                throw new ArtException($"step {i + 1}{(e is ArtException ? "" : $" `{steps[i]}`")}: {e.Message}{(steps.Length > 1 ? "\nNone of the steps is done." : "")}{(keep != null ? "\nNothing is taken back either." : "")}");
+            }
         var after = work.Mesh.Write();
         var made = studio.Made(path, after);
-        draft.Push(after);
+        draft.Push(after, steps);
         text.Append($"{name}: {string.Join("; ", work.Said)}\n");
         if (work.Last.Count > 0) text.Append($"last is {Check.Listed(work.Last)}\n");
         return Told(studio, args, text, before, made, draft);

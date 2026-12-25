@@ -208,12 +208,12 @@ public sealed partial class Steps
         return found;
     }
 
-    private MeshRayTree Tree(MeshFace[] all)
+    private MeshRayTree Tree(MeshFace[] all, bool[]? only = null)
     {
         var (corners, of) = (new List<int>(), new List<int>());
         for (var f = 0; f < all.Length; f++)
         {
-            if (!MeshFile.IsFaceUsable(all[f], Mesh.Vertices.Count) || Choice.Normal(Mesh, all[f]) is var normal && normal == Vector3.Zero) continue;
+            if (only is { } its && !its[f] || !MeshFile.IsFaceUsable(all[f], Mesh.Vertices.Count) || Choice.Normal(Mesh, all[f]) is var normal && normal == Vector3.Zero) continue;
             foreach (var (a, b, c) in MeshImporter.Triangulate(Mesh.Vertices, all[f].Vertices, normal))
             {
                 corners.AddRange([all[f].Vertices[a], all[f].Vertices[b], all[f].Vertices[c]]);

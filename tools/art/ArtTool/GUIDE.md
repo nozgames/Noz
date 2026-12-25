@@ -58,7 +58,8 @@ editor at any time: nothing of theirs is lost.
   `since=whole` tells only what that state adds to the whole mesh's faults
 - as the game's camera sees it: that is what `check` goes by, where the game says its cameras; `camera=any` for every side, or
   `camera="pitch 30 distance 18 fov 46"`. px is how large a fault is on the screen
-- take it back: `edit zebra undo=1`, everything not saved `edit zebra undo=all`
+- take it back: `edit zebra undo=1`, everything not saved `edit zebra undo=all`. It names the steps it took back. A call that failed did nothing:
+  `undo=1` after it says so and leaves the good one before it alone
 - a setting tried, nothing written: `look zebra set=island_normals=1`, beside the last commit `compare zebra set=island_normals=1`
 - a change in motion: `compare zebra clip=run` (since the last commit), `with=HEAD~3`, or two clips `with=walk`: in step, and what is different in words
 
@@ -127,6 +128,9 @@ as it is (`moves=to` the other way, `moves=both` half way); the seam is a sharp 
 `weights=to`). Name of the other only what is meant, `bone:Head skin*` and not the hat beside it. What is further than `within` stays open: close it
 with `add` or `fill` if it is seen. After it look at the place in a clip, and `weights points near:... smooth=2` where it creases. Vertices that lie at one
 place already: `weld`.
+
+`both=on` where the two sides are cut otherwise: `delete`, `colour`, `shade` and `part` take the faces there that lie wholly on yours and name those
+that reach past; the other steps say so and do nothing.
 
 **Making faces.** `add` with the corners in order round the face, from `look ... numbers=true`: it faces as its neighbours do, whichever way round
 you wrote it, and `both=on` makes the other side's. Four corners not in one plane are cut by a diagonal, and the answer says which: near

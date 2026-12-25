@@ -106,7 +106,9 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             else words.What.Add(word);
         }
         var (count, mesh) = (Said.Count, Mesh);
+        _besides = "";
         verb.Run(this, words);
+        if (_besides.Length > 0 && Said.Count > count) Said[^1] += _besides;
         // What the words took, so that a wrong pick is seen at once.
         if (_took.Length > 0 && Said.Count > count) Said[^1] += $" ({Named(mesh, _took, _points)})";
         (_took, _points) = ([], []);
@@ -173,7 +175,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     }
 
     // Faces alone, with their twins when `both`. alike: where the halves aren't made of the same faces, the ones that lie there.
-    private bool[] Faces(Words words, bool alike = false)
+    private bool[] Faces(Words words, bool alike = false, bool covered = false)
     {
         if (words.What.Exists(t => t.Equals("points", StringComparison.OrdinalIgnoreCase) || t.StartsWith("vertices:", StringComparison.OrdinalIgnoreCase)))
             throw new ArtException($"`{words.Text}`: {words.Verb} takes faces, not points");
@@ -191,7 +193,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             else without++;
         }
         if (without > 0 && alike) return Alike(faces);
-        if (without > 0) throw new ArtException($"`{words.Text}`: {without} of {faces.Count(f => f)} faces have no twin on the other side, so not both");
+        if (without > 0 && covered) return Covered(words, faces, result);
+        if (without > 0) throw new ArtException($"`{words.Text}`: {without} of {faces.Count(f => f)} faces have no twin on the other side, so not both. Name the other side's faces too: `look` with what=x,y,z says which lie there");
         return result;
     }
 
@@ -217,6 +220,37 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             foreach (var n in (Vector3[])[way, -way])
                 if (tree.Raycast(at + n * Off, -n, nearest, out var far, out var face) && Vector3.Dot(normals[face], way) > 0.5f && all[face].Gradient == all[f].Gradient) (nearest, result[f]) = (far, faces[face]);
         }
+        return result;
+    }
+
+    private string _besides = "";                       // what a step says beside what it did
+
+    // Where the other side is cut otherwise: with the twins there each face that lies wholly on these, mirrored.
+    // One that reaches past them is left, and named.
+    private bool[] Covered(Words words, bool[] faces, bool[] twins)
+    {
+        const float Reach = 0.004f, Off = 1e-4f;
+        var (all, middle, across) = (Mesh.Faces.ToArray(), MeshMiddle.Of(Mesh.Vertices), new Vector3(-1f, 1f, 1f));
+        var its = Tree(all, faces);
+        var (result, partly) = ((bool[])twins.Clone(), new List<(int Face, float Share)>());
+        for (var f = 0; f < all.Length; f++)
+        {
+            if (twins[f] || !MeshFile.IsFaceUsable(all[f], Mesh.Vertices.Count) || Choice.Normal(Mesh, all[f]) * across is var way && way == Vector3.Zero) continue;
+            var (hit, tried, centre) = (0, 0, Choice.Middle(Mesh, all[f]));
+            foreach (var place in all[f].Vertices.SelectMany((v, k) => new[] { Mesh.Vertices[v], (Mesh.Vertices[v] + Mesh.Vertices[all[f].Vertices[(k + 1) % all[f].Vertices.Length]]) * 0.5f }).SelectMany(p => new[] { Vector3.Lerp(centre, p, 0.9f), Vector3.Lerp(centre, p, 0.5f) }).Append(centre))
+            {
+                tried++;
+                var at = place * across + new Vector3(2f * middle, 0f, 0f);
+                foreach (var n in (Vector3[])[way, -way])
+                    if (its.Raycast(at + n * Off, -n, Reach, out _, out var face) && Vector3.Dot(Choice.Normal(Mesh, all[face]), way) > 0.7f) { hit++; break; }
+            }
+            if (hit == tried) result[f] = true;
+            else if (hit * 10 > tried) partly.Add((f, hit / (float)tried));
+        }
+        var left = string.Join(", ", partly.OrderByDescending(p => p.Share).Take(8).Select(p => $"faces:{p.Face} ({p.Share * 100f:0} % on them)"));
+        var found = Enumerable.Range(0, all.Length).Count(f => result[f] && !faces[f]);
+        if (found == 0) throw new ArtException($"`{words.Text}`: the other side is cut otherwise and no face lies wholly where these are{(left.Length > 0 ? $"; partly there: {left}. Name those you mean" : "")}");
+        _besides = $"; the other side is cut otherwise: {Of(found, "faces")} there lie wholly on yours{(left.Length > 0 ? $", left because they reach past: {left}" : "")}";
         return result;
     }
 
@@ -376,7 +410,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
 
     private void Colour(Words words)
     {
-        var faces = Faces(words);
+        var faces = Faces(words, covered: true);
         var gradient = words["gradient"];
         if (gradient != null) CheckGradient(words, gradient);
         var (tone, add) = Tone(words);
@@ -404,7 +438,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
 
     private void Shade(Words words)
     {
-        var faces = Faces(words);
+        var faces = Faces(words, covered: true);
         bool? smooth = words["smooth"] switch { "on" or "true" or "1" => true, "off" or "false" or "0" => false, "angle" => null, _ => throw new ArtException($"`{words.Text}`: shade needs smooth=on (up to marked edges), off (flat) or angle (by the mesh's angle)") };
         Change(faces, face => Copy(face, face.Vertices, face.CornerTones, smooth));
         var flat = MeshNormals.ForceFlat && !Mesh.OwnShading ? ", but the game draws every face flat (editor.cfg flat_normals; `set shading=own` keeps this mesh its own marks)" : "";
@@ -528,7 +562,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
 
     private void Part(Words words)
     {
-        var faces = Faces(words);
+        var faces = Faces(words, covered: true);
         var name = words["to"] is { Length: > 0 } to ? to : throw new ArtException($"`{words.Text}`: part needs to=name");
         var groups = new List<MeshFaceGroup>();
         var taken = new List<(MeshFaceGroup From, MeshFace Face)>();
@@ -600,7 +634,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
 
     private void Delete(Words words)
     {
-        var faces = Faces(words);
+        var faces = Faces(words, covered: true);
         var edit = Begin();
         foreach (var f in Numbers(faces)) edit.RemoveFace(f);
         Commit(edit, [], $"{Of(faces.Count(f => f), "faces")} deleted");

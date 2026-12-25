@@ -35,7 +35,7 @@ public static class ClipCall
             new("fit", ParamKind.Text, Clips.FitAbout),
             new("source", ParamKind.Flag, "a second picture: the skeleton it was made for above, this mesh below, the same frames, and how far off its bones are"),
             new("do", ParamKind.List, "the steps in their order, one a string (or with `;` between them): \"cut 12..40\", \"loop\""),
-            new("undo", ParamKind.Text, "before the steps, take back this many clip calls (1), or `all`"),
+            new("undo", ParamKind.Text, "before the steps, take back this many clip calls (1), or `all`: it names their steps; after a call that failed it takes nothing back and says so"),
             new("save", ParamKind.Flag, "write it to its file at once, and list it in the mesh"),
             new("picture", ParamKind.Flag, "false: words only"),
             .. Stage.Params.Where(p => p.Name is "view" or "close" or "frame" or "size" or "light" or "clay" or "out"),
@@ -76,21 +76,22 @@ public static class ClipCall
         if (from.Length == 0 && !args.Has("do") && !args.Has("undo")) foreach (var name in names) text.Append(Round(studio, model, name, args));
         else
         {
-            var done = new List<string>();
+            // All or none, what was taken back for it too; a failed call is every one's, so that `undo` takes no good one of any.
+            var all = names.Select(n => studio.Drafts.Of(FileOf(model, n))).ToArray();
+            var back = all.Select(d => d.Keep()).ToArray();
+            var at = 0;
             try
             {
-                foreach (var name in names)
-                {
-                    text.Append(One(studio, model, name, from.Length > 0 ? $"{owner.Name}:{name}" : "", args, few: true).Text).Append('\n');
-                    done.Add(name);
-                }
+                for (; at < names.Length; at++) text.Append(One(studio, model, names[at], from.Length > 0 ? $"{owner.Name}:{names[at]}" : "", args, few: true).Text).Append('\n');
             }
             catch (ArtException e)
             {
-                if (!args.Has("undo")) foreach (var name in done) studio.Drafts.Of(FileOf(model, name)).Undo(1);
-                throw new ArtException($"{model.Name}:{names[done.Count]}: {e.Message}{(done.Count > 0 && !args.Has("undo") ? "\nNone of them is made." : "")}");
+                var failed = all[at].HasFailed;
+                foreach (var put in back) put();
+                if (failed) foreach (var draft in all) draft.Failed(Called(from, args.Lines("do")));
+                throw new ArtException($"{model.Name}:{names[at]}: {e.Message}{(names.Length > 1 ? "\nNone of them is changed." : "")}");
             }
-            var drafts = names.Select(n => studio.Drafts.Of(FileOf(model, n))).Where(d => d.Unsaved != null).ToArray();
+            var drafts = all.Where(d => d.Unsaved != null).ToArray();
             if (args.Flag("save")) foreach (var draft in drafts) text.Append(Save(studio, draft));
             else if (drafts.Length > 0) text.Append($"{drafts.Length} drafts, not in their files yet: save {model.Name}; to see some: look {model.Name} clip={string.Join(',', names.Take(3))}\n");
         }
@@ -123,15 +124,16 @@ public static class ClipCall
         var fit = args.Text("fit") ?? "";
         var undo = args.Text("undo") ?? "";
         var text = new StringBuilder();
+        Action? keep = null;
         if (undo.Length > 0)
         {
-            if (undo != "all" && !(int.TryParse(undo, out var n) && n > 0)) throw new ArtException($"undo: `{undo}` is a number of calls or `all`");
             var was = draft.Last >= 0 ? draft.Now : "";
-            var undone = undo == "all" ? draft.Unsaved != null ? -1 : 0 : draft.Last < 0 ? 0 : draft.Undo(int.Parse(undo));
-            if (undone == 0 && few) return new Answer { Text = $"{model.Name}:{name}: nothing to undo" };
-            if (undone == 0) throw new ArtException($"{model.Name}:{name}: nothing to undo");
-            if (undone < 0) draft.Drop();
-            text.Append(undone < 0 ? $"{model.Name}:{name} is as its file has it\n" : $"{model.Name}:{name}: {undone} call{(undone > 1 ? "s" : "")} taken back\n");
+            if (few && !draft.Undoable(undo)) return new Answer { Text = $"{model.Name}:{name}: nothing to undo" };
+            var goesOn = steps.Length > 0 || source.Length > 0;
+            if (goesOn) keep = draft.Keep();
+            var (said, taken) = draft.TakeBack(undo, $"{model.Name}:{name}", goesOn);
+            text.Append(said).Append('\n');
+            if (!taken) return new Answer { Text = said };
             if (steps.Length == 0 && source.Length == 0)
             {
                 var now = draft.Last >= 0 ? draft.Now : File.Exists(draft.Path) ? File.ReadAllText(draft.Path) : "";
@@ -145,7 +147,15 @@ public static class ClipCall
         if (steps.Length == 0 && source.Length == 0) throw new ArtException("clip needs `from`, the clip it is made of, or `do`, its steps: do=\"cut 12..40; loop\"");
 
         if (draft.Last >= 0) foreach (var line in Follow(studio, draft)) text.Append(line).Append('\n');
-        var made = Make(studio, model, name, source, fit, steps, args.From, TextOf(draft), FileText(draft), out var before);
+        (string Name, ClipWork Work)[] made;
+        Motion before;
+        try { made = Make(studio, model, name, source, fit, steps, args.From, TextOf(draft), FileText(draft), out before); }
+        catch (ArtException e)
+        {
+            keep?.Invoke();
+            draft.Failed(Called(source, steps));
+            throw keep == null ? e : new ArtException($"{e.Message}\nNothing is taken back either.");
+        }
         // Every one of them is there and can be played before any is kept.
         var all = made.Select(m => (m.Name, m.Work, Draft: studio.Drafts.Of(FileOf(model, m.Name)), Text: m.Work.Write(m.Name))).ToArray();
         var after = all.Select(m => (m.Name, m.Draft, Motion: Motion(studio, model, m.Name, m.Text, args), (Func<float, float>)m.Work.Back, m.Work.Turned)).ToArray();
@@ -159,7 +169,7 @@ public static class ClipCall
                 ["mesh"] = model.File, ["name"] = part, ["folder"] = args.From, ["part"] = made.Length > 1 || part != name,
                 ["from"] = source.Length > 0 || part == name ? source : name, ["fit"] = fit, ["do"] = new JsonArray([.. steps.Select(s => (JsonNode)s)]),
             };
-            its.Push(now, recipe);
+            its.Push(now, Called(source, steps), recipe);
         }
         for (var i = 0; i < made.Length; i++) foreach (var (time, seam) in made[i].Work.Seams) after[i].Motion.Course.Picks.Add(new Pick(time, seam, 200f));
         foreach (var (part, work) in made) text.Append($"{model.Name}:{part}: {string.Join("; ", work.Said.DefaultIfEmpty("as it was"))}\n");
@@ -183,6 +193,8 @@ public static class ClipCall
         }
         return text;
     }
+
+    private static string[] Called(string source, string[] steps) => source.Length > 0 ? [$"from={source}", .. steps] : steps;
 
     private static Motion Motion(Studio studio, Model model, string name, string text, Args args) =>
         new(model, model.Take(new MeshClipRef { Name = name, Path = studio.Kept(name, text) }), name) { Props = true, Close = args.Text("close") is { Length: > 0 } close ? new Choice(model.Whole, close) : null };

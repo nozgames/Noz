@@ -7,10 +7,13 @@
 //      path.txt     the .mesh
 //      base.mesh    its text as it was read (or saved) last
 //      0.mesh ...   as it was before the first edit, and after each call; the highest is what it is now
+//      1.steps ...  that call's steps, a line each
+//      failed.txt   the steps of the last call, when it failed and so left nothing to take back
 //
 //  A clip's (`clip`) the same with .anim, and beside each text what made it:
 //
 //      1.json ...   the mesh, the clip's name and the steps of that call
+//
 //      saved.txt    the last one that is in the file
 //
 //  Another program may write the file at any time. What it wrote is put together with the draft
@@ -35,6 +38,8 @@ public sealed class Draft(string folder, string path)
     private string Base => System.IO.Path.Combine(folder, "base" + _kind);
     private string At(int n) => System.IO.Path.Combine(folder, n + _kind);
     private string RecipeOf(int n) => System.IO.Path.Combine(folder, $"{n}.json");
+    private string StepsOf(int n) => System.IO.Path.Combine(folder, $"{n}.steps");
+    private string FailedFile => System.IO.Path.Combine(folder, "failed.txt");
     private string SavedFile => System.IO.Path.Combine(folder, "saved.txt");
     private int SavedLast => File.Exists(SavedFile) && int.TryParse(File.ReadAllText(SavedFile), out var n) ? n : 0;
     // A new clip has no file yet.
@@ -64,8 +69,10 @@ public sealed class Draft(string folder, string path)
         var merged = MeshMerge.Merge(known, mine, disk, Path);
         if (merged.Text == null)
             throw new ArtException($"{System.IO.Path.GetFileName(Path)} was written by somebody else since, and the two can't be put together: {merged.Why}. Nothing is written. `compare {Name} with=file` shows the two; `edit {Name} undo=all` drops yours");
+        // From here on it is one call: what came before was made on another file.
+        var steps = Enumerable.Range(First, Last - First + 1).SelectMany(Steps).ToArray();
         Start(disk);
-        Push(merged.Text);
+        Push(merged.Text, steps);
         return merged.Clashes;
     }
 
@@ -82,12 +89,13 @@ public sealed class Draft(string folder, string path)
         var recipes = Enumerable.Range(SavedLast + 1, Math.Max(Last - SavedLast, 0)).Where(n => File.Exists(RecipeOf(n))).Select(n => JsonNode.Parse(File.ReadAllText(RecipeOf(n)))!.AsObject()).ToArray();
         if (recipes.Length == 0 || recipes.Length != Last - SavedLast)
             throw new ArtException($"{System.IO.Path.GetFileName(Path)} was written by somebody else since you took back steps that were saved: nothing is written. undo=all takes the file as it is");
+        var steps = Enumerable.Range(SavedLast + 1, recipes.Length).Select(Steps).ToArray();
         var made = new List<string>();
         var text = disk;
         try { foreach (var recipe in recipes) made.Add(text = again(text, disk, recipe)); }
         catch (ArtException e) { throw new ArtException($"{System.IO.Path.GetFileName(Path)} was written by somebody else since, and your steps can't be done on it: {e.Message}. Nothing is written; undo=all drops yours"); }
         Start(disk);
-        for (var i = 0; i < made.Count; i++) Push(made[i], recipes[i]);
+        for (var i = 0; i < made.Count; i++) Push(made[i], steps[i], recipes[i]);
         return ["somebody else wrote it meanwhile: your steps are done again on that, look at it once more"];
     }
 
@@ -104,21 +112,72 @@ public sealed class Draft(string folder, string path)
 
     public string Now => File.ReadAllText(At(Last));
 
-    public void Push(string text, JsonObject? recipe = null)
+    private string[] Steps(int n) => File.Exists(StepsOf(n)) ? File.ReadAllLines(StepsOf(n)) : [];
+
+    // A call's steps as undo names them.
+    private string Called(int n) => Steps(n) is { Length: > 0 } steps ? string.Join("; ", steps.Take(6).Select(Shown)) + (steps.Length > 6 ? $" and {steps.Length - 6} more" : "") : $"call {n}";
+    private static string Shown(string step) => $"`{(step.Length > 120 ? step[..120] + "..." : step)}`";
+
+    public void Push(string text, IReadOnlyList<string> steps, JsonObject? recipe = null)
     {
         var n = Last + 1;
+        File.Delete(FailedFile);
+        File.WriteAllLines(StepsOf(n), steps);
         if (recipe != null) File.WriteAllText(RecipeOf(n), recipe.ToJsonString());
         File.WriteAllText(At(n), text);
         // A clip's are few and small, and all of them are needed to do it again.
-        while (!IsClip && Last - First >= Kept) File.Delete(At(First));
+        while (!IsClip && Last - First >= Kept) { File.Delete(StepsOf(First)); File.Delete(At(First)); }
     }
 
-    // Back by this many calls; what is left is still a draft when it isn't the file's text.
-    public int Undo(int count)
+    // A call that did nothing: `undo` after it must not take the good one before it.
+    public void Failed(IReadOnlyList<string> steps)
     {
-        var undone = 0;
-        while (undone < count && Last > First) { File.Delete(RecipeOf(Last)); File.Delete(At(Last)); undone++; }
-        return undone;
+        if (Last >= 0 && Last > First) File.WriteAllLines(FailedFile, steps);
+    }
+
+    public bool HasFailed => File.Exists(FailedFile);
+    public bool Undoable(string undo) => undo == "all" ? Unsaved != null : Last >= 0 && Last > First;
+
+    // The draft with all its calls as it is now, to be put back when what follows an undo fails.
+    public Action Keep()
+    {
+        var files = Directory.Exists(folder) ? Directory.EnumerateFiles(folder).Where(f => f != FailedFile).Select(f => (Name: f, Bytes: File.ReadAllBytes(f))).ToArray() : [];
+        return () =>
+        {
+            Drop();
+            // Without a failed call's mark: what is said about that is said once.
+            foreach (var (name, bytes) in files) File.WriteAllBytes(name, bytes);
+        };
+    }
+
+    // `undo` of a call, a number or `all`, in words: what each call taken back had done. goesOn: steps follow it.
+    // Taken false: it took nothing back, for the last call had failed.
+    public (string Said, bool Taken) TakeBack(string undo, string name, bool goesOn)
+    {
+        var count = 0;
+        if (undo != "all" && !(int.TryParse(undo, out count) && count > 0)) throw new ArtException($"undo: `{undo}` is a number of calls or `all`");
+        if (undo == "all")
+        {
+            if (Unsaved == null) throw new ArtException($"{name}: nothing to undo");
+            var gone = Enumerable.Range(Math.Max(First, SavedLast) + 1, Math.Max(0, Last - Math.Max(First, SavedLast))).Reverse().Select(Called).ToArray();
+            Drop();
+            return ($"{name} is as its file has it{(gone.Length > 0 ? $", without {string.Join(", ", gone)}" : "")}", true);
+        }
+        if (Last < 0 || Last <= First) throw new ArtException($"{name}: nothing to undo");
+        if (File.Exists(FailedFile))
+        {
+            var failed = string.Join("; ", File.ReadAllLines(FailedFile).Take(3).Select(Shown));
+            File.Delete(FailedFile);
+            var said = $"{name}: the last call failed and left nothing to undo ({failed}), so nothing is taken back. The last one that did something is {Called(Last)}: undo=1 again takes that back";
+            return goesOn ? throw new ArtException($"{said}; without undo your steps go on from it. None of them is done") : (said, false);
+        }
+        var taken = new List<string>();
+        while (taken.Count < count && Last > First)
+        {
+            taken.Add(Called(Last));
+            foreach (var file in new[] { RecipeOf(Last), StepsOf(Last), At(Last) }) File.Delete(file);
+        }
+        return ($"{name}: {taken.Count} call{(taken.Count > 1 ? "s" : "")} taken back: {string.Join(", ", taken)}{(Last > First ? $". The last is now {Called(Last)}" : "")}", true);
     }
 
     // Writes it, unless somebody wrote the file since Follow.
@@ -134,6 +193,7 @@ public sealed class Draft(string folder, string path)
         }
         finally { File.Delete(temporary); }
         File.WriteAllText(Base, text);
+        File.Delete(FailedFile);
         File.WriteAllText(SavedFile, Last.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
