@@ -66,6 +66,19 @@ public sealed class EditTests(TestGame game) : IClassFixture<TestGame>
         return edges.All(e => edges.Contains((e.Item2, e.Item1)));
     }
 
+    // A piece named with replace=on takes away its own twin, not all of the other side.
+    [Fact]
+    public void Mirror_replaces_a_piece_by_its_copy_and_leaves_the_rest()
+    {
+        var name = New();
+        var before = Done(name, "cut all across=x at=0");
+        var after = Done(name, "colour facing:up x>0 tone=0.9", "mirror facing:up x>0 replace=on");
+        Assert.Equal(before.FaceCount, after.FaceCount);
+        Assert.Equal(2, after.Faces.Count(f => f.Tone > 0.85f));
+        Assert.True(Closed(after));
+        Assert.Contains("nothing is taken away", Edit(New(), "cut all across=x at=0", "move points x<-0.4 by=-0.3,0,0", "mirror facing:left x>0 replace=on").Text);
+    }
+
     [Fact]
     public void Move_scale_and_rotate_change_what_is_named()
     {

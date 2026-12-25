@@ -14,6 +14,7 @@
 //      inside:p:p:p@40/10          its middle in what the line goes round, seen from there
 //      tone:0.4                    of this tone (what is drawn in one tone is mostly one plane)
 //      patch:0,1.2,0.2             the face nearest there and all joined to it in one gradient, the tone going on over the edge; more places with + between
+//      island:0,1.2,0.2            the island of light the face nearest there is in (no sharp edge between them); more places with + between
 //      facing:up                   its normal within 45 degrees of up, down, front, back, left, right
 //      corner:brow_in,lid*         the faces round a named corner; in an edit the corners themselves
 //      ring:LeftUpLeg@0.3         the faces at the closed row of edges round a limb there (LimbRow); in an edit the row itself
@@ -88,6 +89,12 @@ public sealed class Choice
                     patch.UnionWith(Patch(faces, edges, Nearest(mesh, faces, new Vector3(n[0], n[1], n[2])).Face));
                 fits = patch.Contains;
             }
+            else if (kind == "island")
+            {
+                Difference.Islands(mesh, out var of);
+                var its = value.Split('+').Select(p => Numbers(term, p, 3, 3)).Select(n => of[Nearest(mesh, faces, new Vector3(n[0], n[1], n[2])).Face]).ToHashSet();
+                fits = f => of[f] >= 0 && its.Contains(of[f]);
+            }
             else if (kind == "facing")
             {
                 var direction = Direction(term, value);
@@ -115,7 +122,7 @@ public sealed class Choice
                 var any = value.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(one => Named(term, kind, one)).ToArray();
                 fits = any.Length > 0 ? f => any.Any(of => of(f)) : throw new ArtException($"`{term}`: a name comes after the colon");
             }
-            else throw new ArtException($"`{term}`: a term is a name, part:, prop:, bone:, gradient:, plane:, near:x,y,z[,r], patch:x,y,z, box:x,y,z,x,y,z, side:x,y,z:x,y,z@front, inside:, tone:, facing:, corner:, ring:, faces:, x>n, not:<term> or all");
+            else throw new ArtException($"`{term}`: a term is a name, part:, prop:, bone:, gradient:, plane:, near:x,y,z[,r], patch:x,y,z, island:x,y,z, box:x,y,z,x,y,z, side:x,y,z:x,y,z@front, inside:, tone:, facing:, corner:, ring:, faces:, x>n, not:<term> or all");
             for (var f = 0; f < Faces.Length; f++) Faces[f] &= fits(f);
         }
         for (var f = 0; whole?.Hidden != null && f < Faces.Length; f++) Faces[f] &= !whole.Hidden[f];

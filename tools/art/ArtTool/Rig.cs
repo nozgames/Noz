@@ -67,11 +67,15 @@ public static class Rig
 
         var found = breaks.Found.Where(f => args.Flag("all") || Shows(breaks, f)).ToList();
         var small = breaks.Found.Count - found.Count;
+        // All places at their worst, one number to hold a change against.
+        float Sum(Breaks b) => Placed(b.Found.Where(f => args.Flag("all") || Shows(b, f))).Sum(p => p.Break.Area) * 1e4f;
+        var sum = FormattableString.Invariant($"{Sum(breaks):0} cm2 past the limits in all");
         var before = 0;
         if (args.Text("since") is { Length: > 0 } since)
         {
             before = Since(studio, model, breaks, found, since, args, out var old);
             Missed(text, old, $" at {since}");
+            sum += FormattableString.Invariant($", {Sum(old):0} at {since}");
         }
 
         // What the approved ones do as well, half of them at least: one may have a fault of its own there.
@@ -83,6 +87,9 @@ public static class Rig
             try { if (studio.Model(name, args.From) is { Rigged: true } other && Of(studio, other, [], args) is { Looked: > 0 } its) beside.Add((name, its)); }
             catch (ArtException e) { text.Append($"NOT HELD AGAINST {name}: {e.Message}\n"); }
         }
+        // Where only some clips are asked for, theirs too.
+        var sums = beside.Select(b => (b.Name, Breaks: args.List("clip") is not { Length: > 0 } some ? b.Breaks : some.Where(c => b.Breaks.Model.Listed(c) != null).ToArray() is { Length: > 0 } its ? Of(studio, b.Breaks.Model, its, args) : null)).Where(b => b.Breaks != null).Select(b => FormattableString.Invariant($"{b.Name} {Sum(b.Breaks!):0}")).ToArray();
+        if (sums.Length > 0) sum += $" ({string.Join(", ", sums)})";
         // One's own change is told whoever else has the like, with their numbers beside it.
         bool Does(Breaks other, Break f) => other.Found.Exists(o => Same(o, other, f, breaks) && AsBad(o, f, Alike) && f.Area / Squared(breaks) <= MathF.Max(o.Area / Squared(other) * AsLarge, o.Area / Squared(other) + AndSo));
         var excused = beside.Count == 0 || args.Has("since") ? [] : Placed(found.Where(f => beside.Count(b => Does(b.Breaks, f)) * 2 >= beside.Count));
@@ -99,7 +106,7 @@ public static class Rig
         text.Insert(0, $"{model.Name}: " + (told.Count == 0 ? "nothing past the limits" : $"past the limits in {places}")
             + (args.Has("since") ? $" that wasn't at {args.Text("since")}{(before > 0 ? $" ({before} there already)" : "")}" : "")
             + (alike > 0 ? $"{(told.Count == 0 ? " but" : ";")} {alike} more that {string.Join(", ", beside.Select(b => b.Name))} have too{(beside.Count > 1 ? " (half of them or more)" : "")}, no fault of the rig" : told.Count > 0 && beside.Count > 0 && !args.Has("since") ? $" and worse there than {string.Join(", ", beside.Select(b => b.Name))}" : "")
-            + $"; {where}{(small > 0 ? $"; {small} places left out that are specks or show no streaks (all=true)" : "")}\n");
+            + $"; {where}{(small > 0 ? $"; {small} places left out that are specks or show no streaks (all=true)" : "")}; {sum}\n");
         Missed(text, breaks);
         if (!args.Has("clip")) text.Append(Plays.Note(studio.Game, model));
         var blame = breaks.Blame;

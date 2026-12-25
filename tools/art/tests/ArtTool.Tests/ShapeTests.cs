@@ -239,12 +239,27 @@ public sealed class ShapeTests(TestGame game) : IClassFixture<TestGame>
         var list = game.Call("look", name, "islands=true").Text;
         Assert.Contains("6 islands of light", list);
         Assert.Contains("faces:5  red 0.3, 1600 cm2", list);
+        Assert.Matches(@"faces left, twin \d", list);
         var (mesh, said) = Done(name, "plane all by=island tone=mean");
         Assert.Contains("planes made of the islands of 6 faces", said);
         Assert.All(mesh.Faces, f => Assert.NotEqual("", f.Plane));
         // The two sides share one, the other four are each their own.
         Assert.Equal(5, mesh.Faces.Select(f => f.Plane).Distinct().Count());
         Assert.Contains("in planes already", Edit(name, "plane all by=island").Text);
+    }
+
+    [Fact]
+    public void An_island_that_cancels_out_is_named_and_split_by_direction()
+    {
+        var name = Empty();
+        Done(name, "tube along=0,0,0:0,1,0 rows=0.4,0.4 sides=4 ends=closed to=box gradient=red tone=0.7", "tube along=2,0,0:2,1,0 rows=0.4,0.4 sides=4 ends=closed to=post gradient=red tone=0.7", "plane all to=none", "soften x>1", "shade x>1 smooth=on");
+        Assert.Contains("7 islands of light (`plane all by=island` names them all), 1 whose faces cancel out", game.Call("look", name, "islands=true").Text);
+        Assert.Contains("a large surface without borders", Edit(name, "plane all by=direction to=rim").Text);
+        var (mesh, said) = Done(name, "plane island:2.2,0.5,0 by=direction to=rim");
+        Assert.Matches("1 islands? whose faces cancelled out", said);
+        Assert.Equal(["rim_back", "rim_down", "rim_front", "rim_left", "rim_right", "rim_up"], mesh.Faces.Select(f => f.Plane).Where(p => p.Length > 0).Order(StringComparer.Ordinal));
+        Assert.DoesNotContain("cancel out", game.Call("look", name, "islands=true").Text);
+        Assert.Contains("cancels out", Edit(name, "plane all by=direction to=rim").Text);
     }
 
     [Fact]

@@ -18,7 +18,7 @@ public readonly record struct View(string Name, float Yaw, float Pitch)
 {
     public static readonly View[] Named =
     [
-        new("front34", -35f, 20f), new("front", 0f, 5f), new("right", -90f, 5f), new("left34", 35f, 20f), new("back34", 145f, 20f), new("back", 180f, 5f), new("left", 90f, 5f),
+        new("front34", -35f, 20f), new("front", 0f, 5f), new("right", -90f, 5f), new("left34", 35f, 20f), new("right34", -35f, 20f), new("back34", 145f, 20f), new("back", 180f, 5f), new("left", 90f, 5f),
         new("top", 0f, 89.5f), new("below", -35f, -35f), new("bottom", 0f, -89.5f),
     ];
 

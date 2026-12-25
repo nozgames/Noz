@@ -81,7 +81,7 @@ public sealed class GuideTests
 
     private static IEnumerable<string> Step(string[] words, Dictionary<string, string[]> steps, bool known)
     {
-        if (words[0] is "..." or "..") yield break;
+        if (words[0] is "..." or ".." || words[0].EndsWith(".steps", StringComparison.Ordinal)) yield break;
         if (!steps.TryGetValue(words[0], out var options)) { if (known) yield return $"no step `{words[0]}`"; yield break; }
         if (words[0] is "corners" or "planes") yield break;     // every other name is one of theirs
         foreach (var word in words[1..])

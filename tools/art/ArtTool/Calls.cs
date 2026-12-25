@@ -28,7 +28,10 @@ public static class Calls
         {
             var call = Find(name);
             Args.Check(call, values);
-            return call.Run(studio, new Args(values, from));
+            var args = new Args(values, from);
+            var answer = call.Run(studio, args);
+            foreach (var hint in Outside(studio, call, args)) answer.Text = $"{answer.Text.TrimEnd()}\n{hint}";
+            return answer;
         }
         catch (ArtException e) { return new Answer { Text = e.Message, Failed = true, Code = CodeOf(name) }; }
         catch (Exception e)
@@ -37,6 +40,19 @@ public static class Calls
             return new Answer { Text = $"{name} failed: {e.Message} ({e.GetType().Name}; .noz/art/log.txt has the rest)", Failed = true, Code = CodeOf(name) };
         }
         finally { studio.Settle(); }
+    }
+
+    // Of the meshes a call names one by one, their files as they are now.
+    private static IEnumerable<string> Outside(Studio studio, Call call, Args args)
+    {
+        if (!call.Params.Any(p => p.Name == "mesh")) yield break;
+        foreach (var name in args.List("mesh").Where(n => n.IndexOfAny(['@', '*']) < 0 && n.LastIndexOf(':') <= 1).Take(8))
+        {
+            string path;
+            try { path = studio.Game.Mesh(name, args.From); }
+            catch (ArtException) { continue; }
+            if (studio.Drafts.Hints.Outside(path) is { } hint) yield return hint;
+        }
     }
 
     // When it couldn't be done. A check's 1 says that it found a fault, as `mesh holes` has it.

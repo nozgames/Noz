@@ -114,6 +114,9 @@ public sealed class Draft(string folder, string path)
 
     private string[] Steps(int n) => File.Exists(StepsOf(n)) ? File.ReadAllLines(StepsOf(n)) : [];
 
+    // The steps of the calls that aren't saved yet.
+    public string[] Waiting => Last < 0 ? [] : [.. Enumerable.Range(Math.Max(First, SavedLast) + 1, Math.Max(0, Last - Math.Max(First, SavedLast))).SelectMany(Steps)];
+
     // A call's steps as undo names them.
     private string Called(int n) => Steps(n) is { Length: > 0 } steps ? string.Join("; ", steps.Take(6).Select(Shown)) + (steps.Length > 6 ? $" and {steps.Length - 6} more" : "") : $"call {n}";
     private static string Shown(string step) => $"`{(step.Length > 120 ? step[..120] + "..." : step)}`";
@@ -208,6 +211,7 @@ public sealed class Draft(string folder, string path)
 public sealed class Drafts(Game game)
 {
     private string Folder => Path.Combine(game.Work, "drafts");
+    public readonly Hints Hints = new(game);
     private string ToImport => Path.Combine(game.Work, "to_import.txt");
 
     public Draft Of(string path)
@@ -243,6 +247,7 @@ public sealed class Drafts(Game game)
     {
         if (!game.IsOwn(path)) return;               // no import takes it
         Directory.CreateDirectory(game.Work);        // `new` may be a game's very first call
+        Hints.Wrote(path);
         File.WriteAllLines(ToImport, NotImported.Append(Path.GetFullPath(path)).Distinct(StringComparer.OrdinalIgnoreCase));
     }
     public void Imported(IEnumerable<string> paths) => File.WriteAllLines(ToImport, NotImported.Except(paths, StringComparer.OrdinalIgnoreCase).ToArray());

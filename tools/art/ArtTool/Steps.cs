@@ -105,7 +105,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             ["across", "replace"], (s, w) => s.Mirror(w)),
         ["part"] = new("<faces> to=name",
             ["to", "both"], (s, w) => s.Part(w)),
-        ["plane"] = new("<faces> to=name [gradient=] [tone=] | by=island | like=mesh: one plane, its border sharp, one colour",
+        ["plane"] = new("<faces> to=name [gradient=] [tone=] | by=island|direction | like=mesh: one plane, its border sharp, one colour",
             ["to", "gradient", "tone", "like", "by", "within", "both"], (s, w) => { if (w["like"] != null) s.PlaneLike(w); else if (w["by"] != null) s.PlaneIslands(w); else s.Plane(w); }),
         ["border"] = new("<plane>/<plane> to=LeftForeArm|LeftArm@0.9: where two planes meet round a limb, laid on the row of edges there",
             ["to", "both"], (s, w) => s.Border(w)),
@@ -1033,8 +1033,18 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             var side = MathF.Sign(chosen.Sum(f => Choice.Middle(Mesh, all[f])[axis] - middle));
             var of = chosen.Select(f => parts[f]).ToHashSet();
             if (side == 0) throw new ArtException($"`{words.Text}`: these faces are on both sides, so which is to be replaced? Add {"xyz"[axis]}>0 or {"xyz"[axis]}<0");
+            float Side(int f) => (Choice.Middle(Mesh, all[f])[axis] - middle) * side;
+            bool[]? opposite = null;
+            // A piece of a part and not all of its side: only what lies where the copy comes, never the rest.
+            if (Enumerable.Range(0, all.Length).Any(f => !faces[f] && edit.IsFaceLive(f) && of.Contains(parts[f]) && Side(f) > 1e-4f))
+            {
+                float Large(IEnumerable<int> which) => which.Sum(f => Choice.Area(Mesh, all[f]).Length());
+                if (axis == 0) opposite = Alike(faces);
+                if (opposite == null || Large(Numbers(opposite).Where(f => !faces[f])) < 0.7f * Large(chosen))
+                    throw new ArtException($"`{words.Text}`: what lies there on the other side is too unlike to be told from the rest, so nothing is taken away: `delete` it by name first and mirror without replace=on; or name all of this side, part:{of.First()} {"xyz"[axis]}{(side > 0 ? ">" : "<")}0");
+            }
             for (var f = 0; f < all.Length; f++)
-                if (!faces[f] && edit.IsFaceLive(f) && of.Contains(parts[f]) && (Choice.Middle(Mesh, all[f])[axis] - middle) * side < -1e-4f) { edit.RemoveFace(f); gone++; }
+                if (!faces[f] && edit.IsFaceLive(f) && of.Contains(parts[f]) && Side(f) < -1e-4f && opposite?[f] != false) { edit.RemoveFace(f); gone++; }
         }
         var at = new Dictionary<(int, int, int), int>();
         static (int, int, int) Key(Vector3 p) => ((int)MathF.Round(p.X * 5000f), (int)MathF.Round(p.Y * 5000f), (int)MathF.Round(p.Z * 5000f));

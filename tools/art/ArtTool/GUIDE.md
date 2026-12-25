@@ -73,6 +73,8 @@ editor at any time: nothing of theirs is lost.
   well is no fault of the rig: it is named all the same, in full with `all=true`, for then it is the clip's, and `check zebra:run` judges that. Only your own doing `since=HEAD`, only one clip `clip=run`, one bone's weights in colours `view=weights bone=LeftArm`.
   Beside its clips it is bent into test poses, elbows and knees to the end, arms up and across, trunk and head turned: what only they show is said to be so,
   with how far the clips go that way. So one without clips is judged too
+  The first line ends with all of it in one number, before your change and beside the approved ones: `rig zebra clip=run,jump,throw since=file` after a step for
+  weights, `undo=1` when it has grown. It knows nothing of a crack between two layers nor of a cloth pulled off its limb, which much smoothing makes: look at that frame as well
 - what is the same for every game: the rules, the poses of a person's skeleton and the list of `ready`. What a game gives: its clips, `[plays]`, `[needs]`, `[mass]`,
   `[motion]`, `[moments]`, rows of its own, and for a skeleton that is no person's its test poses, feet and limits, once (`poses horse` says what is missing and
   drafts them, art.cfg `[skeleton horse*]`). What is kept a mesh: the reasons and looks in its `.ready`
@@ -217,7 +219,7 @@ A head, or all of a character, from its concept sheet. The sheet leads: every lo
 ## Naming: which faces and corners a step means, a line drawn in a view, several meshes at once
 
 In `close`, `mark` and an edit's steps: a part, a prop, a bone (with all that hangs from it: `bone:Spine` has the arms and the head), a gradient or a plane by its name (`plane:thigh` when the name is another's too; several with commas, `bone:LeftArm,LeftHand`, are any of them), `not:bone:Head,LeftArm` (none of these), `near:x,y,z,radius` (faces with their middle in it, and always the one the place lies on), `patch:x,y,z` (all joined
-in one colour to the face there: what was drawn as one plane), `tone:0.4`, `box:x,y,z,x,y,z`,
+in one colour to the face there: what was drawn as one plane), `island:x,y,z` (all that is lit as one with it: no sharp edge between), `tone:0.4`, `box:x,y,z,x,y,z`,
 `x>0.1`, `facing:up`, `faces:12,30-41`, `side:` and `inside:` of a line drawn in a view (below); several with a space between them have to hold together. Places are the file's: metres,
 up +Y. Front is +Z and its left +X, unless the game says otherwise (art.cfg `[look] front`): `front`, `left` and the views follow it,
 x, y and z never do. `check` and `compare` name places in these words. In an edit also `last` (what the step before left) and
@@ -244,6 +246,16 @@ the other side), `inside:<line>@front` what it goes round. Only what faces you i
     edit zebra do="straight plane:brow corners=0,1.9,0.1:0.1,1.9,0.08 view=front"
 
 **Several meshes by the same steps:** `edit zebra,lion do=...` or `edit zebra_* do=...`, all or none.
+
+**Many steps, a table of planes:** in a file, a step a line, what follows a `#` is for the reader; one call, all or none, no letter too many for a command line.
+A face named by two lines is the later one's, so the rest of a patch comes first and what is cut out of it after it.
+
+    edit zebra do=zebra.steps
+
+    # the jacket
+    plane island:0.05,1.3,0.12 to=chest tone=0.5 both=on
+    plane island:0.05,1.3,0.12 x>0.18 facing:back to=chest_side tone=0.44 both=on
+    plane patch:0,1.02,0.14+0.12,1.02,0.1 to=stripe gradient=light tone=0.8
 
 ## Joining: two pieces made one
 
@@ -410,7 +422,9 @@ edges at that joint, `to=LeftArm@0.9` at that share of the bone. Where no row li
 
 A paint that wavers inside its planes: `colour all tone=mean except=eyes,bone:Jaw` gives every plane, and where none is named every island of light,
 its own mean tone, each colour of the palette for itself. `plane all by=island tone=mean` names every island there is in no plane yet as well, by the bone it hangs
-on or `to=name`, twins alike. `look zebra islands=true` lists them, each with its faces as a step takes them (`all=true`: the small ones too). `colour <faces> gradient=other tone=match`: another colour, each face as bright as it was. `except=` leaves parts out (names with commas between); the answer names faces that were far
+on or `to=name`, twins alike. `look zebra islands=true` lists them, each with its faces as a step takes them, where it is, which way it faces and which is its twin (`all=true`: the small ones too).
+One that *cancels out*, a ring's rim or a sheet with its back in one island, is lit wrongly from every side: `plane all by=direction to=rim` splits these, and
+no others, into `rim_up`, `rim_front` and so on. A large surface that has no borders yet cancels out as well: that one it leaves, its planes want names. `colour <faces> gradient=other tone=match`: another colour, each face as bright as it was. `except=` leaves parts out (names with commas between); the answer names faces that were far
 from the rest, a painted mark perhaps.
 
 **One even tone each.** With `island_normals` an island, the faces between sharp edges, gets one light. It is wrong where that is no one plane, and hard
@@ -465,8 +479,8 @@ moved most; `undo` takes it back.
 - `bridge <faces> to <faces> [name=] [gradient=] [tone=]`
 - `quads <faces|all> [bend=20]` degrees between the two, though it shows, `[flat=0.001]` metres its points may move, `[rows=keep|all]` leaves every edge between quads there or takes those out too, `[polygons=on]` faces of more than four corners
 - `thin <island|faces> [border=on] [to=120]` faces left, `[within=0.002] [rows=along|across]`
-- `mirror <faces> [across=x] [replace=on]` takes away what is there
-- `plane <faces> to=name [gradient=] [tone=0.6|+0.1|mean]`; without `to=` closes their planes' borders again; `by=island [to=name] [tone=mean]`; `like=<mesh> [within=0.001] [tone=keep]`
+- `mirror <faces> [across=x] [replace=on]` takes away what is there: of a whole side of a part the whole other side, of a piece only what lies opposite it
+- `plane <faces> to=name [gradient=] [tone=0.6|+0.1|mean]`; without `to=` closes their planes' borders again; `by=island [to=name] [tone=mean]`; `by=direction to=name` the islands that cancel out, split into name_up, name_front ..; `like=<mesh> [within=0.001] [tone=keep]`
 - `border <plane>/<plane> to=LeftForeArm|LeftArm@0.9 [both=on]` where the two meet round a limb, on the row of edges there; `sleeve_*/sleeve_low_*` each two that fit
 - `add <corner> <corner> <corner>.. [gradient=] [tone=] [part=] [turn=keep]` as told and not as its neighbours face, `[diagonal=1-3|2-4]`
 - `corners [new] [on=Bone] name=x,y,z ..`, with `new` a name that is there is refused; or `corners head.form` and `planes head.form`, out of a file; `planes [part=] [gradient=]` for all that name none, `name=corner,corner,corner:gradient/tone ..`
@@ -480,7 +494,7 @@ moved most; `undo` takes it back.
 - `bone name on=Head at=x,y,z to=x,y,z`; the same name again moves it
 - `set [island_normals=1] [smooth_angle=30] [shading=own]`
 
-A `.mesh` made or changed by a script of your own is as good: write the file, then `look` and `check` it. It need not lie in the game's
+A `.mesh` out of a generator, or somebody's draft: `look` and `check` read any file. It need not lie in the game's
 folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in the game when they are not beside it, and says so;
 `compare D:/try/zebra.mesh with=zebra` holds it against the game's. `parent=horse`: for this call on another one's bones and clips.
 

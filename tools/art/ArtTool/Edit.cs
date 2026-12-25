@@ -21,7 +21,7 @@ public static class Edit
         + "look numbers=true shows the numbers for v12, faces:12 and vertices:3,7. both=on, on most steps, also does the other side of the middle.",
         [
             new("mesh", ParamKind.Text, "the mesh, by name or file; several by the same steps, all or none: `zebra,lion` or `zebra_*`", Main: true, Needed: true),
-            new("do", ParamKind.List, "the steps in their order, one a string (or with `;` between them): \"extrude lid by=0.02\", \"scale last by=0.9\""),
+            new("do", ParamKind.List, "the steps in their order, one a string (or with `;` between them): \"extrude lid by=0.02\", \"scale last by=0.9\"; or a file of them, a step a line: zebra.steps"),
             new("also", ParamKind.List, "meshes made out of this one that keep what is their own: the other faces of a head, `okapi_*`. What the steps did here is carried to them, each keeps its look; `undo` with it takes back theirs too"),
             new("undo", ParamKind.Text, "before the steps, take back this many edit calls (1), or `all`: it names their steps; after a call that failed it takes nothing back and says so"),
             new("save", ParamKind.Flag, "write it to its file at once"),
@@ -45,9 +45,29 @@ public static class Edit
         "Imports the game's changed sources, once, when all the work is done: until then the game doesn't have it. Says what was imported and every warning and error about it.",
         [], Import);
 
+    private const string StepsFile = ".steps";
+
     private static Answer Run(Studio studio, Args args)
     {
+        var typed = args.Lines("do");
+        if (typed.Any(s => s.EndsWith(StepsFile, StringComparison.OrdinalIgnoreCase) && !s.Contains(' '))) args = args.With("do", typed.SelectMany(s => s.EndsWith(StepsFile, StringComparison.OrdinalIgnoreCase) && !s.Contains(' ') ? LinesOf(Read(studio, null, s, args.From), s) : [s]));
         var which = args.Text("mesh")!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var answer = Changed(studio, args, which);
+        // What was read from a file is the short way already.
+        var first = which[0].Contains('*') ? Fitting(studio, which[0], args.From)[0] : which[0];
+        if (!answer.Failed && typed.Length > 0 && Hints.Again(studio.Drafts.Of(studio.Split(first, args.From).Path).Waiting.SkipLast(args.Lines("do").Length), typed) is { } hint) answer.Text = $"{answer.Text.TrimEnd()}\n{hint}";
+        return answer;
+    }
+
+    // A step a line; what follows a # is for the reader.
+    private static string[] LinesOf(string text, string file)
+    {
+        var lines = text.Split('\n').Select(l => System.Text.RegularExpressions.Regex.Replace(l, @"(^|\s)#.*$", "").Trim()).Where(l => l.Length > 0).ToArray();
+        return lines.Length > 0 ? lines : throw new ArtException($"{file}: no step is in it");
+    }
+
+    private static Answer Changed(Studio studio, Args args, string[] which)
+    {
         if (args.List("also") is { Length: > 0 } also) return which.Length == 1 && !which[0].Contains('*') ? Carried(studio, which[0], also, args) : throw new ArtException("also= goes with one mesh, the one the steps are made on");
         if (which.Length == 1 && !which[0].Contains('*')) return One(studio, which[0], args);
         var names = which.SelectMany(w => w.Contains('*') ? Fitting(studio, w, args.From) : [w]).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -207,8 +227,8 @@ public static class Edit
     }
 
     // From where the call was made, from the game's folder, or beside the mesh.
-    private static string Read(Studio studio, string mesh, string file, string from) =>
-        new[] { from, studio.Game.Root, Path.GetDirectoryName(mesh)! }.Select(f => Path.GetFullPath(Path.Combine(f, file))).FirstOrDefault(File.Exists) is { } there ? File.ReadAllText(there) : throw new ArtException($"there is no {file} in {from}");
+    private static string Read(Studio studio, string? mesh, string file, string from) =>
+        new[] { from, studio.Game.Root, Path.GetDirectoryName(mesh) ?? from }.Select(f => Path.GetFullPath(Path.Combine(f, file))).FirstOrDefault(File.Exists) is { } there ? File.ReadAllText(there) : throw new ArtException($"there is no {file} in {from}");
 
     private static MeshConvert.AutoRig.Rigged Reference(Studio studio, string name, string from)
     {

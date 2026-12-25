@@ -217,6 +217,8 @@ public sealed class RigTests : IClassFixture<TestGame>
         Has("nothing past the limits", Rig("far", "clip=bend"));
         // The draft is the better one: the file has faults the draft hasn't, and none the other way.
         Has("nothing past the limits that wasn't at file", Rig("far", "clip=bend", "since=file"));
+        // All of it in one number, after and before.
+        Assert.Matches(@"; 0 cm2 past the limits in all, [1-9]\d* at file", Rig("far", "clip=bend", "since=file"));
         _game.Call("edit", "far", "undo=all", "picture=false");
         Has("past the limits in", Rig("far", "clip=bend"));
     }

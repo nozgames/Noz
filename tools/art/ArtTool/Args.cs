@@ -59,6 +59,13 @@ public sealed class Args(JsonObject values, string from)
         return new Args(all, From);
     }
 
+    public Args With(string name, IEnumerable<string> lines)
+    {
+        var all = values.DeepClone().AsObject();
+        all[name] = new JsonArray([.. lines.Select(l => (JsonNode)l)]);
+        return new Args(all, From);
+    }
+
     // These entries and no others: for a call made out of another, whose words mean other things there.
     public Args Only(params string[] names)
     {
