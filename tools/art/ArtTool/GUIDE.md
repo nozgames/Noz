@@ -227,9 +227,9 @@ sixty corners and sixty planes as well as six. `both=on` makes the other side: g
   one plane of two polygons (a cheek round an eye): the colour once is enough, and between them is no sharp edge.
 - the answer says which planes are not flat and by how much, and which edges are open, by the corners' names. Is something wrong, all of it is said at once
   and nothing is done.
-- the same names again, without `new`, move the corners (`?`: that number stays, one or two of them), the answer says each by name and how far; and a plane named again takes the place of the old one, of all its polygons.
-  Other planes than before on the same corners: `delete plane:mouth*`, then `planes`, in one call, for a corner that no plane has at the end of it is gone. That is how a
-  head is brought into form: ten corners in one call and not ten calls. One alone: `move corner:brow by=0,0.004,0 both=on`.
+- the same names again, without `new`, move the corners (`?`: that number stays, one or two of them), the answer says each by name and how far; and a plane named again takes the place of the old one, of all its polygons. That is
+  how a head is brought into form: ten corners in one call and not ten calls. One alone: `move corner:brow by=0,0.004,0 both=on`.
+- other planes than before on the same corners: `delete plane:mouth*`, then `planes`, in one call: a corner that no plane has at the end of it is gone.
 - `brow` means the left one, `brow.R` the right, `corner:lid*` all that begin so. `look zebra close=corner:brow numbers=true` shows the names.
   They stay in the file, the user sees and changes them in the editor.
 
