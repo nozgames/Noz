@@ -1,10 +1,9 @@
 //
-//  `rig doctor`: the one check that can fail. It runs the rig's static rules (RigCheck), then
-//  every test pose and every frame of the clips the mesh has, and judges each joint by its own
-//  worst case in its own zone (JointScan), never by an average over the mesh. What comes out is a
-//  short ranked list of faults: the joint, the pose or the clip's frame, the number against its
-//  limit, where to look (a cropped close-up of that spot) and the command most likely to put it
-//  right.
+//  What `rig tune` steers by: every joint judged by its own worst case, never by an average over the
+//  mesh. The rig's static rules (RigCheck), then every test pose and every frame of the clips the mesh
+//  has, each joint in its own zone (JointScan). What comes out are the joints' worst numbers and a
+//  ranked list of faults: the joint, the pose or the clip's frame, the number against its limit. To
+//  look at a character and find what is wrong with it, the art tool's `rig` and `check`.
 //
 //  The limits are what characters known to be good show over the test poses and every frame of
 //  their own clips (the generated biped on the joints it was built on, and hand-made bodies;
@@ -70,17 +69,11 @@ public sealed class Fault
     public Vector3 At, Rest;                // the place, posed and at rest
     public float Radius;                    // of the joint's zone (0: none)
     public string Text = "";
-    public string Fix = "";                 // a command to run as it stands, or none
-    public string Advice = "";              // what to do when no one command does it
-    public string? CropFile;                // its own close-up, when the run wrote one
     public bool Hard;                       // found in a pose marked hard
     public string Blame = "rig";            // rig | clip | pose: whose it is to fix (a clip's or a pose's never fails the rig)
     public Posed? Posed;
     public (int A, int B)? Edge;            // the edge it is read on
-    public List<(int A, int B)>? Edges;     // a patch's edges, drawn in red (the score tools' faces)
     public Vector3? Look;                   // a place on the surface to look at (the fault's own when it is on the surface)
-    public int Painted, Near;               // of the vertices within the joint's radius of the spot (at rest), how many were painted by hand
-    public int Crop = -1;                   // its tile on the sheet
     public View? View;
 }
 
@@ -95,14 +88,8 @@ public sealed class DoctorReport
 {
     public List<Fault> Faults = [];
     public Dictionary<string, JointWorst> Joints = new(StringComparer.Ordinal);
-    public List<string> Poses = [], Clips = [];
-    public int States;
-    public int Painted;                     // vertices with weights painted by hand (RigPaint.cs)
-    public double Seconds;
     public int Fails => Faults.Count(f => f.Level == "fail");
     public int Warns => Faults.Count(f => f.Level == "warn");
-    public int NotTheRigs => Faults.Count(f => f.Blame != "rig");
-    public double Score => Math.Max(0, 100 - 25 * Fails - 5 * Warns);
 }
 
 public sealed class DoctorOptions
@@ -133,18 +120,11 @@ public static partial class RigDoctor
         return clips;
     }
 
-    // A fix that acts on a body's weights as they are (Program.InPlace.cs: RigWeightInPlace).
-    public static bool InPlaceFix(string fix) =>
-        System.Text.RegularExpressions.Regex.IsMatch(fix, @"^MeshConvert rig weight .+ (smooth|blend|assign|mirror|copy)( |$)");
-
-    private static string Mesh(Rigged rig) => rig.Path.Contains(' ') ? $"\"{rig.Path}\"" : rig.Path;
     private static string Side(string side) => side switch { "out" => "on its outer side", "in" => "on its inner side", "above" => "above it", "below" => "below it", "front" => "in front of it", "back" => "behind it", _ => side };
-    private static string P(Vector3 p) => FormattableString.Invariant($"{p.X:0.###} {p.Y:0.###} {p.Z:0.###}");
 
     public static DoctorReport Run(Rigged rig, DoctorOptions o)
     {
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        var report = new DoctorReport { Painted = rig.PaintedCount };
+        var report = new DoctorReport();
         var mesh = rig.Mesh;
         var h = mesh.H;
         var zones = JointScan.Zones(rig);
@@ -169,14 +149,12 @@ public static partial class RigDoctor
         }
 
         // ---- at rest ----
-        var lowShoulders = new HashSet<string>();
-        var shoulderFix = "";
         if (o.Static)
         {
             foreach (var rule in RigCheck.Run(rig))
             {
                 if (rule.Status == "pass") continue;
-                var fault = new Fault { Level = rule.Status, Kind = "check", Joint = rule.Name, Value = (float)rule.Value, Severity = rule.Status == "fail" ? 1.5f : 0.6f, Text = rule.Detail, Fix = rule.Fix ?? "", At = (mesh.Min + mesh.Max) * 0.5f };
+                var fault = new Fault { Level = rule.Status, Kind = "check", Joint = rule.Name, Value = (float)rule.Value, Severity = rule.Status == "fail" ? 1.5f : 0.6f, Text = rule.Detail, At = (mesh.Min + mesh.Max) * 0.5f };
                 fault.Rest = fault.At;
                 if (rule.Name == "shoulders in the cap")
                 {
@@ -187,8 +165,6 @@ public static partial class RigDoctor
                     fault.Radius = worst.Shape.Radius;
                     fault.Severity = 2;
                     fault.Text = "shoulders in the cap: " + rule.Detail;
-                    foreach (var r in rows) lowShoulders.Add(r.Side + "Arm");
-                    shoulderFix = rule.Fix ?? "";
                 }
                 report.Faults.Add(fault);
             }
@@ -200,7 +176,6 @@ public static partial class RigDoctor
                 {
                     Kind = "jump", Joint = zone.Name, Value = zone.Jump, Limit = DoctorLimits.JumpWarn, Severity = 0.5f * zone.Jump / DoctorLimits.JumpWarn, At = at, Rest = at, Radius = zone.Radius, Edge = zone.JumpEdge,
                     Text = $"{zone.Name}'s share of the weight steps {zone.Jump:0.00} across one edge {zone.JumpLength:0.0} radii long: the two sides move as separate pieces",
-                    Fix = $"MeshConvert rig weight {Mesh(rig)} blend --bone {zone.Name} --width {2 * zone.Radius:0.###}",
                 });
             }
         }
@@ -209,7 +184,6 @@ public static partial class RigDoctor
         float[]? insideAtRest = null;
         void State(string where, bool hard, Posed posed, bool through)
         {
-            report.States++;
             foreach (var zone in zones)
             {
                 var r = JointScan.Read(rig, zone, posed);
@@ -278,7 +252,6 @@ public static partial class RigDoctor
                     Kind = "through", Joint = rig.Short[own], Where = where + (hard ? " (hard case)" : ""), Hard = hard, Blame = where.Contains(':') ? "clip" : "pose", Value = depth, Limit = DoctorLimits.ThroughDepth, Severity = 0.4f + depth, At = posed.P[deep], Rest = mesh.P[deep],
                     Radius = 0.04f * h, Posed = posed,
                     Text = $"{pair.Item1} and {pair.Item2} pass through each other: {count} vertices inside, {rig.Short[own]} {inside[deep] * 100:0.0} cm ({depth * 100:0.0} % of the height) under {rig.Short[other]}'s surface",
-                    Advice = "the pose's or the clip's doing when both parts follow their bones: change the pose or the clip; a joint to move only if the parts already meet at rest",
                 };
             }
         }
@@ -293,55 +266,20 @@ public static partial class RigDoctor
 
         foreach (var pose in o.Poses)
         {
-            report.Poses.Add(pose.Name);
             State(pose.Name, pose.Hard, PoseTest.Apply(rig, pose), true);
         }
         if (o.Clips)
             foreach (var (name, path) in ClipsOf(o.ClipsFrom ?? rig.Path))
             {
                 var play = ClipPlayback.Load(rig, path);
-                report.Clips.Add(name);
                 for (var f = 0; f < play.Frames; f++) State($"{name}:{f}", false, play.Skin(f), o.ThroughEvery > 0 && f % o.ThroughEvery == 0);
             }
 
         // ---- the list ----
         foreach (var fault in best.Values)
         {
-            if (fault.Kind != "through" && report.Joints.TryGetValue(fault.Joint, out var worst))
-            {
-                var zone = worst.Zone;
-                (fault.Fix, fault.Advice) = fault.Kind switch
-                {
-                    _ when fault.Blame != "rig" => ("", $"the {fault.Blame}'s to change: keep this joint's turn under {DoctorLimits.Turn(zone.Name):0} degrees and its roll about its own length under {DoctorLimits.TwistClip:0} (a forearm's roll belongs along the forearm, not at the wrist)"),
-                    _ when lowShoulders.Contains(zone.Name) => (shoulderFix, "the joint's place first: the `shoulders in the cap` fault"),
-                    "stretch" => ($"MeshConvert rig weight {Mesh(rig)} smooth --select \"sphere {P(fault.Rest)} {zone.Radius:0.###}\" --iterations 2", ""),
-                    _ when zone.Jump >= 0.6f => ($"MeshConvert rig weight {Mesh(rig)} blend --bone {zone.Name} --width {2 * zone.Radius:0.###}", $"its weight steps {zone.Jump:0.00} across one edge"),
-                    _ => ($"MeshConvert rig tune {Mesh(rig)} --joint {zone.Name}", ""),
-                };
-            }
             report.Faults.Add(fault);
         }
-        // A fault on weights painted by hand: no tune, blend or smooth moves them (they are the last weight step).
-        if (rig.PaintedCount > 0)
-            foreach (var fault in report.Faults)
-            {
-                if (fault.Kind == "check" || fault.Radius <= 0) continue;
-                var reach = fault.Radius;
-                for (var v = 0; v < mesh.P.Length; v++)
-                {
-                    if ((mesh.P[v] - fault.Rest).Length() > reach) continue;
-                    fault.Near++;
-                    if (rig.Painted[v]) fault.Painted++;
-                }
-                var onEdge = fault.Edge is { } e && (rig.Painted[e.A] || rig.Painted[e.B]);
-                if (fault.Painted == 0 && !onEdge) continue;
-                fault.Text += $"; {fault.Painted} of the {fault.Near} vertices within {reach * 100:0.#} cm of it have weights painted by hand{(onEdge ? " (the edge's own among them)" : "")}";
-                if (fault.Blame != "rig" || 2 * fault.Painted < fault.Near && !onEdge) continue;
-                // Mostly the hand's: the recipe's commands change nothing there.
-                fault.Advice = "painted by hand there: a tune, a blend or a smooth leaves those weights as they are. Paint them again in the editor (weight paint, T for the stretch overlay), or give them back to the recipe" +
-                               (fault.Fix.Length > 0 ? $" and then: {fault.Fix}" : "");
-                fault.Fix = $"MeshConvert rig unpaint {Mesh(rig)} --select \"sphere {P(fault.Rest)} {reach:0.###}\"";
-            }
         // The same spot found from two joints: the nearer joint's (the smaller zone) stays.
         var kept = new List<Fault>();
         foreach (var fault in report.Faults.OrderBy(f => f.Radius))
@@ -360,26 +298,7 @@ public static partial class RigDoctor
             stays.Text += FormattableString.Invariant($" ({goes.Joint} the same: {goes.Value:+0.00;-0.00})");
             kept.Remove(goes);
         }
-        // A body without its rig recipe (a hand-edited master) is not rigged again: a fix is an edit of
-        // its weights in place (`rig weight smooth|blend` act on them as they are), else by hand.
-        if (rig.Recipe == null && rig.Parent.Length == 0)
-            foreach (var fault in kept)
-            {
-                if (fault.Fix.Length == 0 || InPlaceFix(fault.Fix)) continue;
-                var was = fault.Fix;
-                if (fault.Kind != "check" && fault.Radius > 0)
-                {
-                    fault.Fix = $"MeshConvert rig weight {Mesh(rig)} smooth --select \"sphere {P(fault.Rest)} {fault.Radius:0.###}\" --iterations 2";
-                    fault.Advice = $"no rig recipe: the body is a hand-edited master and is not rigged again; its weights are fixed in place (this smooth, or blend / assign / copy on a selection) or painted by hand (what a rigged body's command would do: {was})" + (fault.Advice.Length > 0 ? "; " + fault.Advice : "");
-                }
-                else
-                {
-                    fault.Fix = "";
-                    fault.Advice = $"no rig recipe: the body is a hand-edited master and its joints are not placed again by the tool; move the joint by hand in the mesh editor (what a rigged body's command would do: {was})" + (fault.Advice.Length > 0 ? "; " + fault.Advice : "");
-                }
-            }
         report.Faults =[.. kept.OrderBy(f => f.Level == "fail" ? 0 : 1).ThenBy(f => f.Blame == "rig" ? 0 : 1).ThenByDescending(f => f.Severity).ThenBy(f => f.Joint, StringComparer.Ordinal).ThenBy(f => f.Kind, StringComparer.Ordinal)];
-        report.Seconds = watch.Elapsed.TotalSeconds;
         return report;
     }
 
@@ -415,120 +334,5 @@ public static partial class RigDoctor
         }
         var radius = Math.Clamp(3.2f * fault.Radius, 0.09f * h, 0.25f * h);
         return fault.View = new View { Name = FormattableString.Invariant($"at:{look.X:0.####},{look.Y:0.####},{look.Z:0.####}:{best.X:0.###},{best.Y:0.###},{best.Z:0.###}:{radius:0.###}"), Centre = look, Radius = radius, Back = best };
-    }
-
-    // The command that draws a fault's close-up again (larger, another mode, other bones shown).
-    public static string ShotCommand(Rigged rig, Fault fault)
-    {
-        var where = fault.Where.Replace(" (hard case)", "");
-        var pose = where == "rest" ? "" : where.LastIndexOf(':') is var c and > 0 ? $" --clip {where[..c]} --frame {where[(c + 1)..]}" : $" --pose {where}";
-        return $"MeshConvert rig shot {Mesh(rig)} --view {LookFrom(rig, fault).Name}{pose} --bones 0 --out <png>";
-    }
-
-    // The fault's spot as the eye sees it, the spot marked.
-    public static Canvas Crop(Rigged rig, Fault fault, int rank, int size = 420)
-    {
-        var view = LookFrom(rig, fault);
-        var look = fault.Look ?? fault.At;
-        var number = fault.Kind == "check" ? "" : FormattableString.Invariant($" {fault.Value:+0.00;-0.00}");
-        var o = new ShotOptions
-        {
-            Width = size, Height = size, Positions = fault.Posed?.P, Heads = fault.Posed?.Heads, Tails = fault.Posed?.Tails, Bones = false, Wire = true, CaptionScale = 2,
-            Caption = string.Join('\n', $"{rank} {fault.Level.ToUpperInvariant()} {fault.Joint}", $"{fault.Kind}{number}", fault.Where),
-        };
-        if (fault.Edges is { Count: > 0 } edges) o.MarkEdges = edges;
-        else if (fault.Edge is { } edge) o.MarkEdges = [edge];
-        else o.Rings = [(look, size * 0.11f)];
-        return RigRender.Shot(rig, view, o);
-    }
-
-    // One small close-up a fault, each in its own file.
-    public static void Crops(Rigged rig, DoctorReport report, string dir, int most = 12, int size = 320)
-    {
-        Directory.CreateDirectory(dir);
-        // An earlier run's close-ups go: the folder holds this run's faults only.
-        foreach (var old in Directory.GetFiles(dir, "??_*_*.png"))
-            if (char.IsAsciiDigit(Path.GetFileName(old)[0]) && char.IsAsciiDigit(Path.GetFileName(old)[1])) File.Delete(old);
-        for (var k = 0; k < report.Faults.Count && k < most; k++)
-        {
-            var fault = report.Faults[k];
-            if (fault.Kind == "check" && fault.Radius <= 0) continue;
-            var file = Path.GetFullPath(Path.Combine(dir, $"{k + 1:00}_{fault.Joint.Replace(' ', '_').Replace(':', '_')}_{fault.Kind}.png")).Replace('\\', '/');
-            Crop(rig, fault, k + 1, size).Save(file);
-            fault.CropFile = file;
-        }
-    }
-
-    public static Canvas Sheet(Rigged rig, DoctorReport report, int most = 16)
-    {
-        var tiles = new List<Canvas>();
-        for (var k = 0; k < report.Faults.Count && tiles.Count < most; k++)
-        {
-            var fault = report.Faults[k];
-            if (fault.Kind == "check" && fault.Radius <= 0) continue;
-            fault.Crop = tiles.Count;
-            tiles.Add(Crop(rig, fault, k + 1));
-        }
-        if (tiles.Count == 0) tiles.Add(RigRender.Shot(rig, RigRender.NamedView(rig, "front"), new ShotOptions { Width = 420, Height = 420, Caption = "no fault" }));
-        return RigRender.Sheet($"{Path.GetFileNameWithoutExtension(rig.Path)}: rig doctor, {report.Fails} fail, {report.Warns} warn (each tile: rank, level, joint; measure and number; pose or clip:frame; the spot in red)", tiles, Math.Min(4, tiles.Count));
-    }
-
-    public static string Table(DoctorReport report, int most = 12)
-    {
-        var sb = new StringBuilder();
-        sb.Append($"rig doctor: {report.Fails} fail, {report.Warns} warn{(report.NotTheRigs > 0 ? $" ({report.NotTheRigs} of them a clip's or a pose's, not the rig's)" : "")}; {report.Poses.Count} poses, {report.Clips.Count} clips, {report.States} states, {report.Joints.Count} joints{(report.Painted > 0 ? $", {report.Painted} vertices painted by hand" : "")} ({report.Seconds:0.0} s)\n");
-        for (var k = 0; k < report.Faults.Count && k < most; k++)
-        {
-            var f = report.Faults[k];
-            var number = f.Kind is "check" ? "" : FormattableString.Invariant($" {f.Value:+0.00;-0.00} (limit {f.Limit:0.00})");
-            sb.Append($"{k + 1,3} {(f.Blame == "rig" ? f.Level : f.Blame).ToUpperInvariant(),-4} {f.Joint} {f.Kind}{number} in {f.Where}, at ({P(f.At)})\n");
-            sb.Append($"         {f.Text}\n");
-            if (f.Fix.Length > 0) sb.Append($"         try: {f.Fix}{(f.Advice.Length > 0 ? "   (" + f.Advice + ")" : "")}\n");
-            else if (f.Advice.Length > 0) sb.Append($"         {f.Advice}\n");
-        }
-        if (report.Faults.Count > most) sb.Append($"    and {report.Faults.Count - most} more ({report.Faults.Skip(most).Count(f => f.Level == "fail")} fail): --top {report.Faults.Count}, or the JSON\n");
-        if (report.Faults.Count == 0) sb.Append("    no fault\n");
-        return sb.ToString();
-    }
-
-    private static double R(double v, int decimals = 3) => Math.Round(v, decimals);
-    private static JsonArray A(Vector3 p) => new(R(p.X, 4), R(p.Y, 4), R(p.Z, 4));
-
-    public static JsonObject Json(Rigged rig, DoctorReport report, string? sheet = null)
-    {
-        var faults = new JsonArray();
-        for (var k = 0; k < report.Faults.Count; k++)
-        {
-            var f = report.Faults[k];
-            faults.Add(new JsonObject
-            {
-                ["rank"] = k + 1, ["level"] = f.Level, ["blame"] = f.Blame, ["kind"] = f.Kind, ["joint"] = f.Joint, ["where"] = f.Where, ["value"] = R(f.Value), ["limit"] = R(f.Limit),
-                ["at"] = A(f.At), ["rest"] = A(f.Rest), ["text"] = f.Text, ["fix"] = f.Fix.Length > 0 ? f.Fix : null, ["advice"] = f.Advice.Length > 0 ? f.Advice : null,
-                ["crop"] = f.CropFile, ["tile"] = f.Crop >= 0 ? f.Crop + 1 : null, ["painted"] = f.Painted, ["near"] = f.Near,
-                ["shot"] = f.Kind == "check" && f.Radius <= 0 ? null : ShotCommand(rig, f),
-            });
-        }
-        var joints = new JsonObject();
-        foreach (var (name, w) in report.Joints)
-        {
-            static JsonObject Worst((float Value, string Where) m) => new() { ["value"] = R(m.Value), ["where"] = m.Where ?? "" };
-            joints[name] = new JsonObject
-            {
-                ["radius"] = R(w.Zone.Radius, 4), ["vertices"] = w.Zone.Vertices.Length, ["minor"] = w.Zone.Minor, ["jump"] = R(w.Zone.Jump), ["jumpEdgeRadii"] = R(w.Zone.JumpLength, 2),
-                ["volume"] = Worst(w.Volume), ["gain"] = Worst(w.Gain), ["loss"] = Worst(w.Loss), ["stretch"] = Worst(w.Stretch), ["squash"] = Worst(w.Squash), ["crease"] = Worst(w.Crease), ["ridge"] = Worst(w.Ridge), ["twisted"] = Worst(w.Twisted),
-            };
-        }
-        return new JsonObject
-        {
-            ["mesh"] = rig.Path, ["result"] = report.Fails > 0 ? "fail" : report.Warns > 0 ? "warn" : "pass", ["sheet"] = sheet, ["score"] = R(report.Score, 1), ["fails"] = report.Fails, ["warns"] = report.Warns, ["notTheRigs"] = report.NotTheRigs, ["paintedVertices"] = rig.PaintedCount, ["states"] = report.States, ["seconds"] = R(report.Seconds, 2),
-            ["poses"] = new JsonArray(report.Poses.Select(p => (JsonNode)p).ToArray()), ["clips"] = new JsonArray(report.Clips.Select(p => (JsonNode)p).ToArray()),
-            ["limits"] = new JsonObject
-            {
-                ["volume"] = new JsonArray(DoctorLimits.VolumeWarn, DoctorLimits.VolumeFail),
-                ["stretch"] = new JsonArray(DoctorLimits.StretchWarn, DoctorLimits.StretchFail), ["crease"] = DoctorLimits.CreaseWarn, ["ridge"] = DoctorLimits.RidgeWarn,
-                ["jump"] = DoctorLimits.JumpWarn, ["through"] = DoctorLimits.ThroughDepth,
-            },
-            ["faults"] = faults, ["joints"] = joints,
-        };
     }
 }

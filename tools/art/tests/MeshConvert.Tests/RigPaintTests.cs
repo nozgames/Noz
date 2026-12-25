@@ -174,9 +174,9 @@ public class RigPaintTests(BipedFixture biped) : IClassFixture<BipedFixture>
     }
 
     [Fact]
-    public void TheDoctorAndTheCheckSayWhereWeightsWerePainted()
+    public void TheCheckSaysWhereWeightsWerePainted()
     {
-        var mesh = biped.Copy("paint_doctor");
+        var mesh = biped.Copy("paint_check");
         var rig = Rigged.Load(mesh);
         var shoulder = Near(mesh, rig.Head[rig.Need("LeftArm")], 40);
         // Painted badly: the whole shoulder on the collar bone, so a raised arm leaves it behind.
@@ -184,12 +184,6 @@ public class RigPaintTests(BipedFixture biped) : IClassFixture<BipedFixture>
         AutoRigger.Run(new RigOptions { In = mesh, Out = mesh });
         rig = Rigged.Load(mesh);
         Assert.Equal(40, rig.PaintedCount);
-        var report = RigDoctor.Run(rig, new DoctorOptions { Poses = PoseSet.Load(null), Clips = false });
-        Assert.Equal(40, report.Painted);
-        var onPaint = report.Faults.Where(f => f.Painted > 0).ToList();
-        Assert.NotEmpty(onPaint);
-        Assert.Contains(onPaint, f => f.Fix.Contains("rig unpaint", StringComparison.Ordinal));
-        Assert.All(onPaint, f => Assert.Contains("painted by hand", f.Text, StringComparison.Ordinal));
         var symmetric = RigCheck.Run(rig).Single(r => r.Name == "weights: symmetric");
         Assert.Contains("painted by hand", symmetric.Detail, StringComparison.Ordinal);
         Assert.NotEqual("fail", symmetric.Status);

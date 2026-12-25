@@ -39,7 +39,7 @@ public sealed class Fault
     public bool IsPose => Row.StartsWith("pose ", StringComparison.Ordinal);
     public string Stage => Frame >= 0 ? $"{Row} f{Frame}" : Row;
 
-    // In `rig doctor`'s form (rank, level, blame, kind, where: the pose or clip:frame, value, limit,
+    // A row (rank, level, blame, kind, where: the pose or clip:frame, value, limit,
     // at, text, fix, crop: the close-up's full path) so one reader shows both lists, and the
     // garment's own fields beside them (row, frame, unit, whose, what, place, why, also, picture).
     public JsonObject Json(int rank = 0, string? folder = null) => new()
@@ -263,7 +263,7 @@ public static class GarmentFaults
                     },
                     Fix = whose switch
                     {
-                        "body" => $"the body: its weights around {m.LimbBone} (MeshConvert rig doctor {c.Body} --joint {m.LimbBone}, rig tune), then MeshConvert garment {c.Item}",
+                        "body" => $"the body: its weights around {m.LimbBone} (MeshConvert rig tune {c.Body} --joint {m.LimbBone}), then MeshConvert garment {c.Item}",
                         "clip" => m.Name.StartsWith("pose ", StringComparison.Ordinal)
                             ? $"the pose ({m.Name[5..]}: where {m.LimbBone} is held): nothing in the item helps"
                             : $"the clip ({m.Name}.anim{(m.LimbFrame >= 0 ? $" around frame {m.LimbFrame}" : "")}): nothing in the item helps",
@@ -323,7 +323,7 @@ public static class GarmentFaults
                 "%" => $"{F(f.Value, "0")}% (limit {F(f.Limit, "0")}%)",
                 _ => $"{F(f.Value, "0.0")} mm (limit {F(f.Limit, "0.0")})",
             };
-            // The head line and `try:` as `rig doctor` writes its faults (rank, level, what is
+            // The head line and `try:` of a fault (rank, level, what is
             // measured, value against limit, the pose or clip:frame, the place), so one reader
             // takes both lists; everything here is over a limit, so every level is FAIL.
             var state = f.Frame >= 0 ? $"{f.Row}:{f.Frame}" : f.IsPose ? f.Row["pose ".Length..] : f.Row;

@@ -5,7 +5,7 @@ using Xunit;
 
 namespace MeshConvert.Tests;
 
-// `rig through` (Score/ThroughScan.cs, Score/Held.cs) on the generated biped: a clip that holds
+// What goes through what (Score/ThroughScan.cs, Score/Held.cs) on the generated biped: a clip that holds
 // still finds nothing; an arm swung into the chest is the body through the body, the clip's; a
 // thigh kicked up through a worn tunic is skin through cloth; a stick held in the hand and
 // reaching under the feet is a prop under the floor, and not while the game has it thrown.

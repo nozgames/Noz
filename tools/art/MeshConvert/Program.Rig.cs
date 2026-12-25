@@ -24,13 +24,7 @@ public static partial class Program
         "MeshConvert rig limb <rigged.mesh> <JointA|x,y,z> <JointB|x,y,z> [--steps 20] [--json file]\n" +
         "MeshConvert rig joints <rigged.mesh> [--json file]\n" +
         "MeshConvert rig shoulders <rigged.mesh>   (where each upper arm's joint sits in its shoulder)\n" +
-        "MeshConvert rig doctor <rigged.mesh> [--poses file] [--clips 0] [--check 0] [--crops dir] [--joint \"Bone ...\"] [--top 12] [--json file] [--sheet png] [--table 1]   (every joint's worst case over the poses and the mesh's clips; exit code 2 when a fault fails)\n" +
         "MeshConvert rig tune <rigged.mesh> [--joint \"Bone ...\"] [--knobs \"above blend reach place\"] [--clips-from character.mesh] [--hard guard|report] [--seconds 120] [--write 1] [--json file] [--sheet png]   (settings at a joint tried against the doctor; exit code 2 while it still fails)\n" +
-        "MeshConvert rig twist|faces|through|feet|heft|rings|flicker <rigged.mesh> ...   (what the eye sees on the posed character; each alone prints its usage; README \"Scoring a posed character\")\n" +
-        "MeshConvert rig score <rigged.mesh> [--against <mesh | git rev>] [--sheet png]   (all of them, before and after, row by row)\n" +
-        "MeshConvert rig fix <rigged.mesh> faces|through <rank> [--plan 1]   (a ranked patch fixed in place through gate; README \"Fixing by the score\")\n" +
-        "MeshConvert rig ready <rigged.mesh> [--game foot_run.json] [--all 1]   (the character's checklist: PASS, FAIL or LOOK a row, worst first; README \"Is a character ready\")\n" +
-        "MeshConvert rig ready look|waive <rigged.mesh> <row id> ...   (somebody's look at a LOOK row, a waiver of a row: recorded against the files' hash)\n" +
         "MeshConvert rig check <rigged.mesh> [--json file]   (exit code 2 when a rule fails)\n" +
         "MeshConvert rig pose <rigged.mesh> [--poses file] [--json file] [--sheet png] [--stretch png]\n" +
         "MeshConvert rig compare <before.json> <after.json>   (two `rig pose --json` runs)\n" +
@@ -95,20 +89,8 @@ public static partial class Program
             "limb" => RigLimbCommand(args[1..]),
             "joints" => RigJointsCommand(args[1..]),
             "shoulders" => RigShouldersCommand(args[1..]),
-            "doctor" => RigDoctorCommand(args[1..]),
-            "twist" => RigTwistCommand(args[1..]),
-            "faces" => RigFacesCommand(args[1..]),
-            "through" => RigThroughCommand(args[1..]),
-            "feet" => RigFeetCommand(args[1..]),
-            "heft" => RigHeftCommand(args[1..]),
-            "carriage" => RigCarriageCommand(args[1..]),
             "outline" => RigOutlineCommand(args[1..]),
-            "rings" => RigRingsCommand(args[1..]),
             "arms" => RigArmsCommand(args[1..]),
-            "flicker" => RigFlickerCommand(args[1..]),
-            "score" => RigScoreCommand(args[1..]),
-            "fix" => RigFixCommand(args[1..]),
-            "ready" => RigReadyCommand(args[1..]),
             "tune" => RigTuneCommand(args[1..]),
             "check" => RigCheckCommand(args[1..]),
             "carry" => RigCarryCommand(args[1..]),

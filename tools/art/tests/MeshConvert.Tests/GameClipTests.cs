@@ -100,7 +100,7 @@ public class GameClipTests
         Assert.True(editsMoved > 0.01, $"{header}: its edits move a joint only {editsMoved * 1000:0.#} mm (the test needs a clip whose edits matter)");
     }
 
-    // ClipPlayback (what clip check, render --clip, measure --clip and the doctor pose) plays the
+    // ClipPlayback (what render --clip, measure --clip and the doctor pose) plays the
     // edits too.
     [Fact]
     public void ClipPlaybackPlaysTheEdits()

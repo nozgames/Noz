@@ -76,11 +76,10 @@ public static partial class Program
                 "surface" => SurfaceCommand(args[1..]),
                 "join" => JoinCommand(args[1..]),
                 "shade" => ShadeCommand(args[1..]),
-                "gate" => GateCommand(args[1..]),
                 "concept" => ConceptCommand(args[1..]),
                 "judge" => JudgeCommand(args[1..]),
                 "silhouettes" => SilhouettesCommand(args[1..]),
-                _ => throw new ArgumentException($"unknown command {args[0]} (glb, fbx, fbx-info, clip, rig, garment, measure, stats, render, icon, weapon-icon, sprite-render, roundness, picture-box, front-check, accept, weights, move, gradient, close, planar, weld, surface, join, shade, gate, concept, judge, silhouettes)"),
+                _ => throw new ArgumentException($"unknown command {args[0]} (glb, fbx, fbx-info, clip, rig, garment, measure, stats, render, icon, weapon-icon, sprite-render, roundness, picture-box, front-check, accept, weights, move, gradient, close, planar, weld, surface, join, shade, concept, judge, silhouettes)"),
             };
         }
     }
@@ -132,7 +131,7 @@ public static partial class Program
         "MeshConvert " + PictureBoxUsage + "\n" +
         "MeshConvert " + FrontCheckUsage + "   (which --front the pictures say)\n" +
         BodyKeysUsage + BodyGuideUsage + ConceptUsage + JudgeUsage +
-        RigUsage + "MeshConvert garment: worn items and kits" + (char)10 + GarmentUsage + GarmentTryUsage + MeasureUsage + InPlaceUsage + PlanarUsage + "\n" + WeldUsage + "\n" + SurfaceUsage + "\n" + Close.Usage + Join.Usage + "\n" + ShadeUsage + "\n" + GateUsage + "\n" + RigFixUsage);
+        RigUsage + "MeshConvert garment: worn items and kits" + (char)10 + GarmentUsage + GarmentTryUsage + MeasureUsage + InPlaceUsage + PlanarUsage + "\n" + WeldUsage + "\n" + SurfaceUsage + "\n" + Close.Usage + Join.Usage + "\n" + ShadeUsage);
 
     // An item's box on the body from its "in place" pictures (PictureBox.cs).
     private static int PictureBoxCommand(string[] args)

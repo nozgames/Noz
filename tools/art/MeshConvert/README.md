@@ -6,7 +6,7 @@ to look at, and checks that measure what an eye would mind. The editor imports o
 
 ```
 MeshConvert help                      every command and its options
-MeshConvert rig twist                 a command alone (most of them): its own usage
+MeshConvert rig carry                 a command alone (most of them): its own usage
 ```
 
 Build and run it from the repository's root, or from a game's with the engine at `src/noz`:
@@ -48,9 +48,7 @@ name = Guard
 model = assets/character/guard.mesh
 height = 1.8
 scale = 1.1
-speed = 4.5
 weapon = club assets/prop/club.mesh mixamorig:RightHand 0 0.08 0.03
-turns = turn_left 90, turn_right -90
 
 [character hero]
 model = assets/character/hero.mesh
@@ -65,9 +63,6 @@ line_up camp = player, guard, giant
 [judge]
 game = a quiet village
 words = art/look.md#Words for bad
-
-[ready]
-records = art/records
 
 [arms]
 guns = rifle pistol
@@ -86,19 +81,15 @@ eye_relief = 0.09
 | `character <id>` | `model` | its `.mesh` or kit, the only entry it must have. A file is somebody's by its name, so a draft elsewhere is too |
 | | `name` | shown; default the id's last part |
 | | `height`, `scale` | metres at rest, and how much larger the game draws it. A check measures it at this size |
-| | `speed` | its run in m/s, for `rig heft`'s pace |
 | | `player` | `true` for the measure in a line-up |
-| | `weapon` | `<name> <file> <bone> [x y z]`: a thing the game's code puts in its fist. `weighed = false`: not in `rig heft`'s mass |
+| | `weapon` | `<name> <file> <bone> [x y z]`: a thing the game's code puts in its fist. |
 | | `aims` | the gun it holds at the shoulder as the first-person arms hold it (`silhouettes`) |
 | | `throws`, `empty_in` | the prop that leaves its hand from a clip's `release` marker to its `grab`; clips with the prop gone |
 | | `carries_high` | the prop it is known by (`rig outline`) |
-| | `staged` | props drawn only in one stage of a fight: left out of its weight and its line-up |
-| | `turns` | `<clip> <degrees>`, by commas: how far the game turns it in one cycle of the clip, + to its left (`rig feet`) |
+| | `staged` | props drawn only in one stage of a fight: left out of its line-up |
 | `silhouettes` | `raised` | `<clip> <marker>`: a clip held on the upper body at that marker by whoever has it (a shield up) |
 | | `line_up <name>` | a list for `silhouettes --line-up <name>` |
 | `judge` | `game`, `words` | one line about the game for the judge's prompt; the file, and after `#` the heading, with the project's words for what is bad |
-| `ready` | `records` | the folder of the looks and waivers |
-| | `run`, `game.<row>`, `look.<row>` | what the checklist says to run for the rows only the game can answer |
 | `arms` | `guns` | the guns looked at when none are named |
 | | `body`, `against` | the player's own body, and the bodies `arms style` compares the arms with |
 | | `fitted`, `attachments` | parts on every gun; parts `arms check --only inside` puts on |
@@ -172,9 +163,8 @@ its mesh and traces that. A bare name goes to art.cfg's `icons` folder.
 
 ```
 rig <in.mesh> [<out.mesh>] [--height m] [--fingers n] [--extra ears]        a standing biped, arms out or hanging
-rig doctor <mesh> [--sheet png]                                             what is wrong with it, worst first, with the command that helps
 rig joint <mesh> LeftArm nudge 0 0.01 0 --mirror 1                          a joint moved, the rig made again
-rig tune <mesh> --joint LeftArm --write 1                                   settings at a joint tried against the doctor
+rig tune <mesh> --joint LeftArm --write 1                                   settings at a joint tried, what folds it least kept
 rig sheet <mesh> --kind rest|pose|weights|closeups|clip --out png           looked at
 ```
 
@@ -186,10 +176,10 @@ What is particular to a character lies in `<mesh>.recipe` beside it (`AutoRig/Ri
 format): joints set by hand, extra bones, weight rules. The same mesh and recipe give the same bytes.
 `rig joint`, `rig extra` and `rig weight` edit the recipe and rig again; a text editor does as well.
 
-The order that works: `rig`, look at `rig sheet --kind closeups`, `rig doctor`, mend the worst fault it
-names, again. `rig check` holds the rules of a rig at rest, `rig pose` measures the test poses,
-`rig compare` two of its runs, `rig versus` draws versions beside each other. `rig rom` writes the test poses
-as one clip to scrub in the editor. `rig bench` rigs figures with known joints and says how far off it was.
+The order that works: `rig`, then the art tool's `rig` (`../ArtTool/GUIDE.md`), mend the worst it names,
+again. `rig check` holds the rules of a rig at rest, `rig pose` measures the test poses, `rig compare` two of
+its runs, `rig versus` draws versions beside each other. `rig rom` writes the test poses as one clip to scrub
+in the editor. `rig bench` rigs figures with known joints and says how far off it was.
 
 ### Weights from a reference
 
@@ -353,52 +343,15 @@ floor, an item on its kits, a character over its clips, a gun in the hands) and 
 `joints`, `weights`, `faces`, `contacts` (loose pieces), `overlaps` (faces that will flicker), `section`, `edges`.
 It takes a selection, a pose or a clip's frame.
 
-## Scoring a posed character
+## Looking at a character's shape
 
-Each of these reads a character's clips as the game plays them, every frame, and prints a short table, worst
-first; exit 2 when a row fails. A body is judged in the kit that wears it (`--kit`, `--bare 1`) at the size the
-game draws it. The limits are at the top of each file in `Score/`.
-
-```
-rig score <mesh> [--against <mesh | git revision>] [--sheet png]     all of them, on two versions, row by row
-```
-
-### Twist
-
-`rig twist`: the roll about each bone's length, per limb. A wrist that takes all of a forearm's turn wrings the
-skin; spread over the joints it doesn't show. Two joints that each stay under their limit can still fail together.
-
-### Posed faces
-
-`rig faces`: faces turned over, folded, creased, caved in, stretched, ranked by how much of each a player sees.
-
-### What goes through what
-
-`rig through`: skin through cloth, cloth through cloth, the body through itself, a prop through the body or
-the floor. What touches at rest already is not counted.
-
-### Foot slide
-
-`rig feet`: how far a foot that stands moves over the ground, for a clip played in place against its
-`root_speed`, and for one played while the game turns the character against its `turns` in art.cfg.
-
-### Facet flicker
-
-`rig flicker`: faces that swing out and back faster than their bone, which flash in a faceted style.
+What is wrong with a character or a clip is what `rig`, `check` and `look` of the art tool say
+(`../ArtTool/GUIDE.md`). What is here looks at one thing more; exit 2 when a row fails.
 
 ### Arms
 
 `rig arms`: does an arm read as bone and muscle or as a hose: its outline at the elbow, how sharp the bend
 is, and whether it bends about the hinge its shape has.
-
-### Shape along a limb
-
-`rig rings`: a limb at rest that is a tube, or a stack of rings.
-
-### The whole body
-
-`rig carriage`: does all of it do the clip. A chest frozen over striding legs, an arm carried like a tray, a
-blow without weight or follow-through, a stooped walk, a foot off the floor.
 
 ### The outline at a distance
 
@@ -411,29 +364,6 @@ against the idle. A character known by a thing it `carries_high` must show it.
 small as a player sees them, and says for every two how much of their shapes differs. Under 20% they are taken
 for each other (exit 2); under 30% look. `guard=<file>` puts a draft, or a picture of its front, in its place.
 
-### How heavy it moves
-
-`rig heft`: the mass from the volume (the body as water, a prop by what its name says it is made of), the
-centre of mass each frame, and from that balance, the push from the ground, the give after a footfall, the
-pace for its size.
-
-### One score of a character
-
-`rig score` runs them all on two versions: before, after, better or worse a row, never a total. It says what
-changed, not whether it is good. Look at the sheet.
-
-### Fixing by the score
-
-`rig fix <mesh> faces|through <rank>` turns a ranked fault into the in-place command that mends it, `--plan 1`
-only says it. `gate <mesh> -- <command>` runs any in-place command between two scores and puts the files back
-when it made something worse.
-
-### Is a character ready
-
-`rig ready <mesh>` is the checklist: a row a check and a clip, PASS, FAIL or LOOK, each with what shows it and
-what fixes it. LOOK is for an eye: `rig ready look <mesh> <row> pass --line "<what was seen>" --picture <png>`
-records it against the files' hash, so a change asks again. `rig ready waive` lets a row through with a reason.
-Whoever made the files on their branch can't record a look at them.
 
 ## Joints
 
@@ -446,7 +376,7 @@ the limits and where each comes from.
 
 `hand check <mesh>` does the same for each finger's joints, the thumb as a whole, and the skin at each joint.
 `--pose flat|fist|point|pinch|grip|curl:40` tries the mesh in a known hand. `hand fix <mesh> <clip>` brings finger
-joints back inside their limits with the least turn. The limits and their sources: `Hands/HandLimits.cs`.
+joints back inside their limits with the least turn, and puts the clip back when a finger got worse. The limits and their sources: `Hands/HandLimits.cs`.
 
 ## First-person arms
 
@@ -588,22 +518,11 @@ Where each command starts and where its work is done.
 | `rig limb` | Program.RigTools.cs: `RigLimbCommand` | AutoRig/RigCheck.cs |
 | `rig joints` | Program.RigTools.cs: `RigJointsCommand` | AutoRig/RigCheck.cs |
 | `rig shoulders` | Program.RigTools.cs: `RigShouldersCommand` | AutoRig/ShoulderProbe.cs |
-| `rig doctor` | Program.RigTools.cs: `RigDoctorCommand` | AutoRig/RigDoctor.cs, AutoRig/PoseTest.cs |
-| `rig twist` | Program.Score.cs: `RigTwistCommand` | Score/TwistScan.cs over Score/ScoreClips.cs (the clips as the game plays them, Rig/GameClip.cs) |
-| `rig faces` | Program.Score.cs: `RigFacesCommand` | Score/FaceScan.cs, Score/ScoreSheet.cs (the close-ups on one picture), Score/ScoreTarget.cs (the kit, the drawn size) |
-| `rig feet` | Program.Score.cs: `RigFeetCommand` | Score/FootScan.cs , Score/ClipTurns.cs (the clips the game plays while it turns the character: `turns` in art.cfg) |
-| `rig flicker` | Program.Score.cs: `RigFlickerCommand` | Score/FlickerScan.cs |
-| `rig rings` | Program.Score.cs: `RigRingsCommand` | Score/RingScan.cs (cuts along each limb, the surface's distance from the bone line on 16 sides), AutoRig/RigCheck.cs (`RigProbe.Section`) |
-| `rig arms` | Program.Score.cs: `RigArmsCommand` | Score/ArmShapeScan.cs (the outline, the elbow's hinge, its sharpness, how long it is straight, the hand's turn), AutoRig/RigCheck.cs (`RigProbe.Section`) |
-| `rig score` | Program.Score.cs: `RigScoreCommand` | Score/ScoreCompare.cs (every score tool on two versions, the rows, the picture, a git revision taken out) |
-| `rig fix`, `gate` | Program.Gate.cs: `RigFixCommand`, `GateCommand` | Score/RigFix.cs (a ranked patch's in-place command), Score/ScoreCompare.cs (the rows before and after) |
-| `rig carriage`, `rig outline` | Program.Carriage.cs: `RigCarriageCommand`, `RigOutlineCommand` | Score/CarriageScan.cs (chest, arms, hips and feet in each clip), Score/OutlineScan.cs (the shapes at 10 and 20 m) |
+| `rig arms` | Program.Shape.cs: `RigArmsCommand` | Score/ArmShapeScan.cs (the outline, the elbow's hinge, its sharpness, how long it is straight, the hand's turn), AutoRig/RigCheck.cs (`RigProbe.Section`) |
+| `rig outline` | Program.Shape.cs: `RigOutlineCommand` | Score/OutlineScan.cs (the shapes at 10 and 20 m), Score/ScoreTarget.cs (the kit, the drawn size) |
 | `silhouettes` | Program.Silhouettes.cs: `SilhouettesCommand` | Silhouettes/Cast.cs (who, posed and sized as the game draws them), Silhouettes/Silhouettes.cs (the shapes, the sheets, the pairs) |
 | `hand` (check, fix) | Program.Hand.cs: `HandCommand` | Hands/HandCheck.cs (where the hands come from: arms, clips, poses), Hands/HandScan.cs over Hands/HandLimits.cs (the limits), Hands/HandFix.cs, Hands/HandSheet.cs |
 | `pose` (check) | Program.Pose.cs: `PoseCommand` | Joints/PoseCheck.cs, Joints/PoseScan.cs over Joints/PoseLimits.cs (the limits), Joints/BodyRig.cs (the joints found), Joints/PoseSheet.cs |
-| `rig ready` | Program.Ready.cs: `RigReadyCommand` | Score/Ready.cs (the checklist, the looks and waivers recorded on its rows) |
-| `rig heft` | Program.Score.cs: `RigHeftCommand` | Score/HeftScan.cs (the mass, the centre of mass, the measures), Score/HeftSheet.cs (the picture), Score/ScoreTarget.cs (`RunSpeed`: the character's `speed` in art.cfg) |
-| `rig through` | Program.Score.cs: `RigThroughCommand` | Score/ThroughScan.cs, Score/Held.cs (the props as the game holds them), Garment/TriSurface.cs (`Moved`: a posed copy of a tree) |
 | `arms` (check, shot, strip, key, grip) | Program.Arms.cs: `ArmsCommand` | Arms/ArmsScene.cs (the arms and one gun on one skeleton), Arms/ArmScan.cs (the measures, `Limits`), Arms/ArmsHold.cs, ArmsThrough.cs (an arm in the gun), ArmsCarry.cs, ArmsMoves.cs, ArmsMotion.cs, ArmsAim.cs (what the player reads), Arms/ArmsView.cs (the pictures), Arms/ArmsKeys.cs (the recipe, the bake), Arms/ArmsHand.cs (a hand on its hold, the fingers closed), Arms/ArmsSolve.cs (the arm behind it), Arms/ArmsGrip.cs (a hold seated on the gun) |
 | `rig tune` | Program.RigTools.cs: `RigTuneCommand` | AutoRig/RigTune.cs |
 | `rig check` | Program.RigTools.cs: `RigCheckCommand` | AutoRig/RigCheck.cs |

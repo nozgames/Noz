@@ -3,7 +3,7 @@
 //  surface for `pad`), a rigged character's clips as the engine plays them (ScoreClips), a fist
 //  made by curling every finger about its own hinge (Fist: what a game closes on a weapon), a
 //  body's third-person holds taken from the first-person arms (HeldAsArms), a clip frame as a pose.
-//  And the calls other tools make: `arms check` and `rig ready`.
+//  And the call another tool makes: `arms check`.
 //
 
 using System.Numerics;
@@ -103,21 +103,6 @@ public static class HandCheck
         foreach (var c in ScoreClips.Load(rig, only))
             clips.Add(new HandClip { Name = c.Name, Owner = rig.Path, Fps = c.Fps, Loop = c.Loops, World = c.Play.World });
         return clips;
-    }
-
-    // The rig ready rows of one clip: one row, `clip.<clip>.hands`, its worst finger.
-    public static (string Status, string Text, string Show) Ready(Rigged rig, ScoreClip clip, string mesh)
-    {
-        var hands = HandRig.Find(rig.Bones);
-        if (hands.Hands.Count == 0) return ("PASS", $"no fingers to judge ({hands.Why})", "");
-        var rows = HandScan.Clip(hands, new HandClip { Name = clip.Name, Owner = rig.Path, Fps = clip.Fps, Loop = clip.Loops, World = clip.Play.World });
-        var faults = HandScan.Faults(HandScan.Rank(rows));
-        var show = $"MeshConvert hand check {Q(mesh)} --clips {clip.Name} --sheet hands_{clip.Name}.png";
-        if (faults.Count == 0) return ("PASS", "every finger within what a hand can do", show);
-        var worst = faults[0].Worst;
-        var fails = faults.Count(f => f.Worst.Status == "FAIL");
-        var looks = faults.Count(f => f.Worst.Status == "LOOK");
-        return (worst.Status, $"{worst.Place} @{worst.Frame}: {worst.Text} ({fails} FAIL, {looks} LOOK faults)", show);
     }
 
     // Poses that are not a clip: `rest`, `gamefist` (Fist), a curl or a named shape, `<clip>@<frame>`.

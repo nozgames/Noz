@@ -20,14 +20,11 @@ public sealed class ProjectCharacter
     public string Id = "", Name = "", Model = "";       // Model: from the root
     public float Height;                                // m, at rest; 0: as built
     public float Scale = 1;                             // drawn at this size against the model
-    public float Speed;                                 // m/s, its run
     public bool Player;                                 // the measure of a line-up
     public string Aims = "";                            // the gun it holds at the shoulder as the first-person arms hold it
     public ProjectWeapon? Weapon;                       // put in the fist by the game's code
-    public bool Weighed = true;                         // that weapon counts in `rig heft`
     public string Throws = "", CarriesHigh = "";        // props
     public string[] EmptyIn = [], Staged = [];          // clips with the thrown prop gone; props drawn in one stage of a fight only
-    public Dictionary<string, float> Turns = [];        // clip -> degrees the game turns it a cycle, + to its left
 
     public string Short => Id[(Id.LastIndexOf('.') + 1)..];
     public float DrawnHeight => Height * Scale;
@@ -107,8 +104,8 @@ public sealed class Project
         var id = group["character ".Length..].Trim();
         var c = new ProjectCharacter
         {
-            Id = id, Model = Text(group, "model"), Name = Text(group, "name"), Height = Number(group, "height", 0), Scale = Number(group, "scale", 1), Speed = Number(group, "speed", 0),
-            Player = Yes(group, "player", false), Aims = Text(group, "aims"), Weighed = Yes(group, "weighed", true), Throws = Text(group, "throws"), CarriesHigh = Text(group, "carries_high"),
+            Id = id, Model = Text(group, "model"), Name = Text(group, "name"), Height = Number(group, "height", 0), Scale = Number(group, "scale", 1),
+            Player = Yes(group, "player", false), Aims = Text(group, "aims"), Throws = Text(group, "throws"), CarriesHigh = Text(group, "carries_high"),
             EmptyIn = Words(group, "empty_in"), Staged = Words(group, "staged"),
         };
         if (c.Model.Length == 0) throw Bad(group, "model", "a character needs its .mesh");
@@ -116,12 +113,6 @@ public sealed class Project
         var weapon = Words(group, "weapon");
         if (weapon.Length is not (0 or 3 or 6)) throw Bad(group, "weapon", "<name> <file.mesh> <bone> [x y z]");
         if (weapon.Length > 0) c.Weapon = new ProjectWeapon(weapon[0], weapon[1], weapon[2], weapon.Length == 6 ? Point(group, "weapon", weapon, 3) : Vector3.Zero);
-        foreach (var turn in List(group, "turns"))
-        {
-            var words = turn.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (words.Length != 2) throw Bad(group, "turns", "<clip> <degrees a cycle>, ...");
-            c.Turns[words[0]] = Float(group, "turns", words[1]);
-        }
         return c;
     }
 

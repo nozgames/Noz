@@ -1,5 +1,5 @@
 //
-//  `rig through`: what goes through what on the dressed character, in every clip frame (the clips
+//  What goes through what on the dressed character, in every clip frame (the clips
 //  as the game plays them), ranked by what a player sees of it. The surfaces: the whole body (its
 //  faces the kit leaves out under the items too), each worn item, each held prop (Score/Held.cs,
 //  placed as the game places it). The faults, each a triangle's, found by a cheap test every frame:
@@ -22,7 +22,7 @@
 //                  the body: a cuff hanging in the air
 //
 //  Each found triangle is read at its patch's worst frame: what a player sees of the place, as
-//  `rig faces` reads it (Views from outside, the drawn surface and the props in the way), at the
+//  read from outside (Views, the drawn surface and the props in the way), at the
 //  drawn size. What shows of a face pushed out is the face itself; of one swallowed, the surface
 //  that swallowed it, where it went in. A floating grip or piece counts by the air seen beside it
 //  (its gap times its girth). Patches per clip and kind, one row a place (the same part near at
@@ -519,7 +519,7 @@ public static class ThroughScan
                 // it went in; of a large patch, at most ReadMost of its triangles evenly spread,
                 // their share seen standing for all.
                 float area = 0, weighed = 0, crease = 0, sampled = 0, sampledSeen = 0;
-                var byView = new float[FaceScan.Views.Length];
+                var byView = new float[Views.Length];
                 var others = new Dictionary<int, float>();
                 var verts = new HashSet<int>();
                 var leadHit = looked ? hits![lead * kinds + k] : null;
@@ -563,16 +563,14 @@ public static class ThroughScan
                 foreach (var v in verts) { centre += posed.P[v]; restCentre += mesh.P[v]; }
                 centre /= verts.Count;
                 restCentre /= verts.Count;
-                var edges = new List<(int, int)>();
-                foreach (var t in patch.Tris) { edges.Add((tri[t].A, tri[t].B)); edges.Add((tri[t].B, tri[t].C)); edges.Add((tri[t].C, tri[t].A)); }
                 var lookAt = leadHit?.At ?? centre;
                 patch.Spot = new Fault
                 {
                     Level = patch.Level, Kind = patch.Kind, Joint = patch.Part + (patch.Other.Length > 0 ? $" / {patch.Other}" : ""), Where = patch.Where, Value = patch.Depth * scale * 1000,
-                    At = centre, Look = lookAt, Rest = restCentre, Radius = MathF.Max(0.02f * h, verts.Max(v => (posed.P[v] - centre).Length()) * 1.2f), Posed = posed, Edges = edges,
+                    At = centre, Look = lookAt, Rest = restCentre, Radius = MathF.Max(0.02f * h, verts.Max(v => (posed.P[v] - centre).Length()) * 1.2f), Posed = posed,
                     Blame = patch.Whose, Text = $"{patch.Kind} {patch.Part}",
                 };
-                var bestView = byView.Max() > 0 ? FaceScan.Views[Array.IndexOf(byView, byView.Max())] : Vector3.UnitZ;
+                var bestView = byView.Max() > 0 ? Views[Array.IndexOf(byView, byView.Max())] : Vector3.UnitZ;
                 patch.Spot.View = new View
                 {
                     Name = FormattableString.Invariant($"at:{lookAt.X:0.####},{lookAt.Y:0.####},{lookAt.Z:0.####}:{bestView.X:0.###},{bestView.Y:0.###},{bestView.Z:0.###}:{0.3f * h:0.###}"),
@@ -972,6 +970,23 @@ public static class ThroughScan
         return (p - (a + ab * s)).Length();
     }
 
+    // The views a player has of a figure: around it at eye height (a little above level), and from
+    // above; each the direction from the figure toward the eye.
+    private static readonly Vector3[] Views = MakeViews();
+
+    private static Vector3[] MakeViews()
+    {
+        var views = new List<Vector3>();
+        foreach (var (count, elevation) in new[] { (12, 10f), (6, 40f) })
+            for (var k = 0; k < count; k++)
+            {
+                var yaw = (k + (elevation > 20 ? 0.5f : 0)) * 2 * MathF.PI / count;
+                var e = elevation * MathF.PI / 180;
+                views.Add(new Vector3(MathF.Cos(e) * MathF.Sin(yaw), MathF.Sin(e), MathF.Cos(e) * MathF.Cos(yaw)));
+            }
+        return [.. views];
+    }
+
     // The share of the views that see where a fault shows: the face itself (a few points on it)
     // or the point it went in at, a little off the surface, facing the eye, nothing drawn between.
     private static float Seen(RigMesh drawn, Hit hit, (int A, int B, int C) tri, Vector3[] p, float h, float[] byView, float area)
@@ -991,9 +1006,9 @@ public static class ThroughScan
         }
         var lift = 0.003f * h;
         int seen = 0, tried = 0;
-        for (var k = 0; k < FaceScan.Views.Length; k++)
+        for (var k = 0; k < Views.Length; k++)
         {
-            var view = FaceScan.Views[k];
+            var view = Views[k];
             var facing = Vector3.Dot(hit.Normal, view);
             for (var i = 0; i < count; i++)
             {
@@ -1007,51 +1022,4 @@ public static class ThroughScan
         }
         return tried > 0 ? seen / (float)tried : 0;
     }
-
-    private static string Value(ThroughPatch p, float scale) => p.Kind switch
-    {
-        "grip" => $"{p.Depth * scale * 1000:0} mm from the hand",
-        "standing_off" => $"{p.Depth * scale * 1000:0} mm off the body",
-        "hole" => $"the item {p.Depth * scale * 1000:0} mm off faces the kit leaves out",
-        "prop_floor" => $"{p.Depth * scale * 1000:0} mm under the floor",
-        "prop_out" => $"its root {p.Depth * scale * 1000:0} mm out of the skin",
-        _ => $"{p.Depth * scale * 1000:0} mm deep",
-    };
-
-    public static string Table(Rigged rig, ThroughReport report, int top = 12)
-    {
-        var sb = new StringBuilder();
-        sb.Append($"through: {report.Fails} fail, {report.Warns} warn; {report.Patches.Count} places over {report.Tris} triangles ({report.Items} items, {report.Props} props) x {report.Frames} frames, {report.Clips} clips, drawn x{report.Scale:0.##} (" +
-                  string.Join(", ", report.Found.Where(kv => kv.Value > 0).Select(kv => $"{kv.Key} {kv.Value}")) + $") ({report.Seconds:0.0} s)\n");
-        var shown = report.Patches.Where(p => p.Level != "pass").Take(top).ToList();
-        foreach (var p in shown)
-        {
-            var part = p.Part + (p.Other.Length > 0 ? $" / {p.Other}" : "");
-            sb.Append($"  {p.Level.ToUpperInvariant(),-4} {p.Kind,-13} {part,-26} {p.Where,-18} {p.SeenCm2,6:0} of {p.AreaCm2,6:0} cm2 seen{(p.Crease ? " (a crease at a joint)" : "")} {p.FrameCount,4} frames  score {p.Score:0}: {Value(p, report.Scale)}; whose: {p.Whose}" +
-                      $"{(p.Also.Count > 0 ? $"; also {string.Join(", ", p.Also.Take(3))}{(p.Also.Count > 3 ? $" (+{p.Also.Count - 3})" : "")}" : "")}\n");
-            if (p.Spot != null) sb.Append($"         look: {RigDoctor.ShotCommand(rig, p.Spot)}\n");
-        }
-        if (shown.Count == 0) sb.Append("  nothing through anything would be seen\n");
-        return sb.ToString();
-    }
-
-    public static JsonObject Json(ThroughReport report, int top = 40) => new()
-    {
-        ["fails"] = report.Fails, ["warns"] = report.Warns, ["places"] = report.Patches.Count, ["tris"] = report.Tris, ["frames"] = report.Frames, ["clips"] = report.Clips,
-        ["items"] = report.Items, ["props"] = report.Props, ["scale"] = report.Scale, ["seconds"] = Math.Round(report.Seconds, 2),
-        ["found"] = new JsonObject(report.Found.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))),
-        ["limits"] = new JsonObject
-        {
-            ["depth"] = ThroughLimits.Depth, ["reach"] = ThroughLimits.Reach, ["holeGap"] = ThroughLimits.HoleGap, ["gripGap"] = ThroughLimits.GripGap, ["standOff"] = ThroughLimits.StandOff,
-            ["insideWeight"] = ThroughLimits.InsideWeight, ["score"] = new JsonArray(ThroughLimits.SeenWarn, ThroughLimits.SeenFail), ["ofHeight"] = Math.Round(report.H, 4),
-        },
-        ["worst"] = new JsonArray([.. report.Patches.Take(top).Select(p => (JsonNode)new JsonObject
-        {
-            ["level"] = p.Level, ["kind"] = p.Kind, ["part"] = p.Part, ["other"] = p.Other, ["at"] = p.Where, ["tris"] = p.Tris.Count,
-            ["depthMm"] = Math.Round(p.Depth * report.Scale * 1000, 1), ["areaCm2"] = Math.Round(p.AreaCm2, 1), ["seenCm2"] = Math.Round(p.SeenCm2, 1),
-            ["crease"] = p.Crease, ["frames"] = p.FrameCount, ["score"] = Math.Round(p.Score, 1), ["whose"] = p.Whose,
-            ["centre"] = p.Spot is { } spot ? new JsonArray(Math.Round(spot.At.X, 3), Math.Round(spot.At.Y, 3), Math.Round(spot.At.Z, 3)) : null,
-            ["also"] = new JsonArray([.. p.Also.Select(a => (JsonNode)a)]),
-        })]),
-    };
 }

@@ -1,5 +1,5 @@
 //
-//  What every score tool reads (rig twist, faces, limbs, flicker, score): the rigged mesh and its
+//  What the tools that look at a posed character read (`rig arms`, `rig outline`, `hand check`, `pose check`): the rigged mesh and its
 //  clips posed as the game plays them (ClipPlayback over GameClip: keys and edits, a layer on its
 //  parent clip), loaded once. A clip is named as the mesh lists it (MeshClip: a kit's or a
 //  variant's own, its parent's, its body's), --clips picks some by name.

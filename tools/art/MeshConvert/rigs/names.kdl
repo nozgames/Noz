@@ -1,4 +1,4 @@
-// Joint names of other skeletons, and which bones keep their own rest (`MeshConvert clip`,
+// Joint names of other skeletons, and which bones keep their own rest (putting a clip on, AutoRig/ClipPose.cs;
 // AutoRig/ClipRule.cs). A clip's joints and a character's bones are matched by canonical name:
 // the name without its "namespace:" prefix, lower case, without spaces, dots, dashes and
 // underscores, then through this table. Canonical names are Mixamo's (hips, leftarm, ...). A

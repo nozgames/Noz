@@ -2,7 +2,7 @@
 //  `hand fix`: finger joints brought back inside their limits with the least turn (README
 //  "Fingers"). Each joint's angles are clamped to its comfortable range (the LOOK limits) frame by
 //  frame, the phalanx turned about its joint to them (HandPose.Set), and only those bones' keys
-//  written (ClipFix.Write). The command scores the clip before and after and puts the file back when
+//  written (ClipFix.Write). The command judges the hands before and after and puts the file back when
 //  anything got worse.
 //
 

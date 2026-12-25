@@ -1,8 +1,7 @@
 //
 //  Where bodies come from for `pose check`: a rigged character's clips as the game plays them
 //  (ScoreClips), the first-person arms with each gun's clips, a clip frame or the rest as a pose.
-//  And the calls other tools make: `arms check` (the joint table from the fingertips to the elbow)
-//  and `rig ready` (the `skeleton` row).
+//  And the call another tool makes: `arms check` (the joint table from the fingertips to the elbow).
 //
 
 using System.Numerics;
@@ -114,19 +113,6 @@ public static class PoseCheck
     public static HandClip Pose(Rigged rig, string pose) => PoseKit.Names.Contains(pose)
         ? new HandClip { Name = pose, Owner = rig.Path, World = [PoseKit.Make(BodyRig.Find(rig.Bones), pose)] }
         : HandCheck.Pose(rig, pose);
-
-    // The rig ready row of one clip: `clip.<clip>.skeleton`, its worst fault.
-    public static (string Status, string Text, string Show) Ready(Rigged rig, ScoreClip clip, string mesh)
-    {
-        var body = BodyRig.Find(rig.Bones);
-        if (body.Why.Length > 0) return ("PASS", $"no body to judge ({body.Why})", "");
-        var rows = PoseScan.Clip(body, new HandClip { Name = clip.Name, Owner = rig.Path, Fps = clip.Fps, Loop = clip.Loops, World = clip.Play.World });
-        var faults = HandScan.Faults(rows);
-        var show = $"MeshConvert pose check {Q(mesh)} --clips {clip.Name} --sheet skeleton_{clip.Name}.png";
-        if (faults.Count == 0) return ("PASS", "every joint within what a body can do", show);
-        var worst = faults[0].Worst;
-        return (worst.Status, $"{worst.Place} @{worst.Frame}: {worst.Text} ({faults.Count(f => f.Worst.Status == "FAIL")} FAIL, {faults.Count(f => f.Worst.Status == "LOOK")} LOOK faults)", show);
-    }
 
     // The nearest allowed pose for a row's joint: the joint's bone turned back toward its rest
     // (slerped on its parent) until the rule reads no more than its LOOK limit. Null when the row is

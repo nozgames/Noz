@@ -1,11 +1,10 @@
 //
-//  The checks that can fail (AutoRig/RigDoctor.cs, JointScan.cs) on the generated biped, rigged
+//  What `rig tune` steers by (AutoRig/RigDoctor.cs, JointScan.cs) on the generated biped, rigged
 //  twice: as the tool rigs it, and with both arm joints down at the armpit, where the arm leaves
 //  the torso (the fault this was written for: a raised arm then turns about a point under the
 //  shoulder's cap and the cap folds into the chest). The static rule fails the low joint and says
 //  where to put it, a pose that collapses a shoulder cannot score well, the doctor names the joint,
-//  the pose, the number and its limit, gives a command and a close-up, and its exit code says
-//  fail. Then the commands beside it: `rig weight blend`, `rig carry`, the views by place.
+//  the pose, the number and its limit. Then the commands beside it: `rig weight blend`, `rig carry`, the views by place.
 //
 
 using System.Numerics;
@@ -102,7 +101,7 @@ public class RigDoctorTests(ShoulderFixture made) : RigDoctorCases(made), IClass
     }
 
     [Fact]
-    public void TheDoctorNamesTheJointThePoseTheNumberAndACommand()
+    public void TheDoctorNamesTheJointThePoseAndTheNumber()
     {
         var options = new DoctorOptions { Poses = PoseSet.Load(null), Clips = false };
         var report = RigDoctor.Run(figure.LowRig, options);
@@ -112,35 +111,17 @@ public class RigDoctorTests(ShoulderFixture made) : RigDoctorCases(made), IClass
         var place = report.Faults.First(f => f.Kind == "check" && f.Text.StartsWith("shoulders in the cap", StringComparison.Ordinal));
         Assert.Equal("fail", place.Level);
         Assert.Equal("LeftArm", place.Joint);
-        Assert.Contains("rig joint", place.Fix);
         var volume = report.Faults.First(f => f.Kind == "volume" && f.Joint is "LeftArm" or "RightArm");
         Assert.Equal("fail", volume.Level);
         Assert.Equal("arms_overhead", volume.Where);
         Assert.True(volume.Value < -DoctorLimits.VolumeFail);
         Assert.Equal(DoctorLimits.VolumeFail, volume.Limit);
         Assert.Contains("the same", volume.Text);                       // its mirror twin on the same line
-        Assert.Contains("rig joint", volume.Fix);                       // the joint's place before any weight
         Assert.True(report.Faults.IndexOf(place) < report.Faults.IndexOf(volume));
         Assert.True((volume.At - figure.LowRig.Head[figure.LowRig.Need(volume.Joint)]).Length() < 0.5f);
         // The hard case is measured and never fails.
         Assert.DoesNotContain(report.Faults, f => f.Level == "fail" && f.Where.Contains("hard", StringComparison.Ordinal));
         Assert.DoesNotContain(report.Faults, f => f.Level == "fail" && f.Joint.Contains("Hand", StringComparison.Ordinal) && f.Kind != "check");
-
-        // For agents: the same list as JSON, each fault with the command that shows its spot.
-        var json = RigDoctor.Json(figure.LowRig, report);
-        Assert.Equal(report.Fails, (int)json["fails"]!);
-        var entry = json["faults"]!.AsArray().First(f => (string)f!["kind"]! == "volume")!;
-        Assert.Equal("arms_overhead", (string)entry["where"]!);
-        Assert.Contains("rig shot", (string)entry["shot"]!);
-        Assert.Contains("--pose arms_overhead", (string)entry["shot"]!);
-        Assert.Contains("--view at:", (string)entry["shot"]!);
-        Assert.NotNull(json["joints"]!["LeftArm"]!["volume"]!["value"]);
-        Assert.Equal(DoctorLimits.VolumeFail, (float)json["limits"]!["volume"]![1]!);
-
-        // For people: one sheet of crops, the worst first.
-        var sheet = RigDoctor.Sheet(figure.LowRig, report, 4);
-        Assert.True(sheet.W > 400 && sheet.H > 400);
-        Assert.True(volume.Crop >= 0);
 
         // The figure as rigged: no joint fails in any pose (what fails on it are static rules about its mitten hands).
         var good = RigDoctor.Run(figure.GoodRig, options);
@@ -153,19 +134,6 @@ public class RigDoctorTests(ShoulderFixture made) : RigDoctorCases(made), IClass
     }
 
     [Fact]
-    public void TheDoctorsExitCodeSaysFail()
-    {
-        var json = TestPaths.Scratch("doctor.json");
-        var sheet = Path.ChangeExtension(json, ".png");
-        Assert.Equal(2, Program.Main(["rig", "doctor", figure.Low, "--check", "0", "--json", json, "--sheet", sheet]));
-        Assert.True(File.Exists(sheet));
-        var faults = JsonNode.Parse(File.ReadAllText(json))!["faults"]!.AsArray();
-        Assert.Contains(faults, f => (string)f!["level"]! == "fail" && (string)f["kind"]! == "volume" && (string)f["where"]! == "arms_overhead");
-        Assert.Equal(0, Program.Main(["rig", "doctor", figure.Good, "--check", "0"]));
-        Assert.Equal(2, Program.Main(["rig", "doctor", figure.Low]));
-    }
-
-    [Fact]
     public void AClipsFramesAreJudgedLikeThePoses()
     {
         // The figure raises its arms in a clip of its own: the frame where the shoulder goes is named.
@@ -174,7 +142,6 @@ public class RigDoctorTests(ShoulderFixture made) : RigDoctorCases(made), IClass
         var pose = PoseSet.Load(null).Single(p => p.Name == "arms_overhead");
         Assert.Equal(0, Program.Main(["rig", "rom", mesh]));
         var report = RigDoctor.Run(Rigged.Load(mesh), new DoctorOptions { Poses = [], Clips = true, Static = false });
-        Assert.Single(report.Clips);
         var fault = report.Faults.First(f => f.Kind == "volume" && f.Level == "fail");
         Assert.StartsWith("rom:", fault.Where);
         Assert.NotNull(pose);
@@ -303,32 +270,8 @@ public class RigDoctorTests(ShoulderFixture made) : RigDoctorCases(made), IClass
         // Edges folded in (a crease) and out (a ridge: a shelf or a lobe) that are not folded at rest, in arm radii of length.
         Assert.True(lowArm.Crease.Value + lowArm.Ridge.Value > goodArm.Crease.Value + goodArm.Ridge.Value + 1f,
             $"low {lowArm.Crease.Value:0.0}+{lowArm.Ridge.Value:0.0}, good {goodArm.Crease.Value:0.0}+{goodArm.Ridge.Value:0.0}");
-        var json = RigDoctor.Json(figure.LowRig, low);
-        Assert.Equal(DoctorLimits.RidgeWarn, (float)json["limits"]!["ridge"]!);
-        Assert.NotNull(json["joints"]!["LeftArm"]!["ridge"]);
         // A fold never fails a rig on its own: it is the eye's measure, and the references have long ones in their swings.
         Assert.DoesNotContain(low.Faults, f => f.Kind is "crease" or "ridge" && f.Level == "fail");
-    }
-
-    [Fact]
-    public void TheCropFolderHoldsThisRunsFaultsOnly()
-    {
-        var dir = Path.Combine(Path.GetDirectoryName(figure.Low)!, "crops_once");
-        Directory.CreateDirectory(dir);
-        string stale = Path.Combine(dir, "07_Stale_volume.png"), other = Path.Combine(dir, "notes.png");
-        File.WriteAllText(stale, "x");
-        File.WriteAllText(other, "x");
-        var report = RigDoctor.Run(figure.LowRig, new DoctorOptions { Poses = PoseSet.Load(null), Clips = false, Static = false, Only = ["LeftArm"] });
-        RigDoctor.Crops(figure.LowRig, report, dir, 3, 160);
-        var wrote = report.Faults.Count(f => f.CropFile != null);
-        Assert.True(wrote >= 1 && wrote <= 3);
-        Assert.False(File.Exists(stale));
-        Assert.True(File.Exists(other));
-        foreach (var fault in report.Faults.Where(f => f.CropFile != null)) Assert.True(File.Exists(fault.CropFile), fault.CropFile);
-        Assert.Equal(wrote, Directory.GetFiles(dir, "??_*_*.png").Length);
-        // One small picture a fault, and its path in the JSON beside the fault it belongs to.
-        var first = RigDoctor.Json(figure.LowRig, report)["faults"]!.AsArray()[0]!;
-        Assert.Equal(report.Faults[0].CropFile, (string)first["crop"]!);
     }
 
     [Fact]
@@ -354,27 +297,21 @@ public class RigDoctorTests(ShoulderFixture made) : RigDoctorCases(made), IClass
         File.WriteAllText(poses, "version 1\npose rest\npose forearm_roll {\n    turn LeftForeArm 0.695 -0.719 0 150\n}\n");
         var set = PoseSet.Load(poses);
         var rig = Rigged.Load(mesh);
-        // As a pose: the pose's fault, a warning however large, never a failure of the rig, and no command offered against the rig.
+        // As a pose: the pose's fault, a warning however large, never a failure of the rig.
         var report = RigDoctor.Run(rig, new DoctorOptions { Poses = set, Clips = false, Static = false, Only = ["LeftForeArm"] });
         var fault = report.Faults.Single(f => f.Kind == "volume");
         Assert.Equal("pose", fault.Blame);
         Assert.Equal("warn", fault.Level);
         Assert.True(MathF.Abs(fault.Value) > DoctorLimits.VolumeFail, $"{fault.Value}");
         Assert.Contains("about its own length", fault.Text);
-        Assert.Equal("", fault.Fix);
-        Assert.Contains("pose's to change", fault.Advice);
         Assert.Equal(0, report.Fails);
         // Not in the joint's own worst case (what `rig tune` works against), kept beside it.
         Assert.Equal(0f, report.Joints["LeftForeArm"].Volume.Value);
         Assert.True(MathF.Abs(report.Joints["LeftForeArm"].Twisted.Value) > DoctorLimits.VolumeFail);
-        // As a clip's frame: the clip's. The JSON says whose, and the exit code is not the rig's failure.
+        // As a clip's frame: the clip's.
         Assert.Equal(0, Program.Main(["rig", "rom", mesh, "--poses", poses]));
         var clip = RigDoctor.Run(Rigged.Load(mesh), new DoctorOptions { Poses = [], Clips = true, Static = false, Only = ["LeftForeArm"] });
         Assert.Equal("clip", clip.Faults.Single(f => f.Kind == "volume").Blame);
-        var json = RigDoctor.Json(rig, clip);
-        Assert.Contains(json["faults"]!.AsArray(), f => (string)f!["blame"]! == "clip" && (string)f["kind"]! == "volume");
-        Assert.True((int)json["notTheRigs"]! >= 1);
-        Assert.Equal(0, Program.Main(["rig", "doctor", mesh, "--joint", "LeftForeArm"]));
         // A turn past the joint's range is the same kind of fault: a wrist turns 100 degrees at most, a finger is not judged.
         Assert.Equal(100, DoctorLimits.Turn("RightHand"));
         Assert.Equal(155, DoctorLimits.Turn("LeftLeg"));

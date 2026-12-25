@@ -209,6 +209,13 @@ without a verdict: "back rounded, head pushed ahead". Then put it beside the use
 an old man is a matter of taste: asked for a verdict at once, one finds a reason why it fits. A clip can be clean here and slide in the
 game: blends, turning and speed are not in it, but in a take of it (`zebra:moment:chase`). `check` can't say whether it is good, only that nothing is broken and what is unlike.
 
+Four things nobody measures, so look for them:
+
+- a blow or a throw: the hips turn before the hand gets there, not with it or after it;
+- after a blow: the body goes on with it for a moment, and doesn't stop dead where it hit;
+- a raised arm: from the front the shoulder isn't hidden behind the head;
+- a raised arm: the elbow isn't locked straight.
+
 ## Before you show it to the user
 
 1. `check` it: what is broken in any style, and what is unlike the approved ones of its kind. A place it names goes into `look` as it

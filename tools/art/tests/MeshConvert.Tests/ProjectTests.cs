@@ -26,7 +26,6 @@ public class ProjectTests
             height = 1.7
             scale = 1.1
             weapon = axe assets/prop/axe.mesh RightHand 0 0.1 0
-            turns = turn_left 90, turn_right -90
 
             [gun rifle]
             optic = 0 0.1 0 0 0.1 0.2
@@ -38,9 +37,8 @@ public class ProjectTests
             converge = 20
             """);
         var captain = project.ById("npc.captain")!;
-        Assert.Equal(("captain", 1.7f * 1.1f, true, false), (captain.Name, captain.DrawnHeight, captain.Weighed, captain.Player));
+        Assert.Equal(("captain", 1.7f * 1.1f, false), (captain.Name, captain.DrawnHeight, captain.Player));
         Assert.Equal(new ProjectWeapon("axe", "assets/prop/axe.mesh", "RightHand", new Vector3(0, 0.1f, 0)), captain.Weapon);
-        Assert.Equal(-90, captain.Turns["turn_right"]);
         Assert.Same(captain, project.Of("D:/drafts/captain.mesh"));
         Assert.Null(project.Of("other.mesh"));
 

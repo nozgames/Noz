@@ -1,6 +1,7 @@
 //
-//  rig carriage (Score/CarriageScan.cs): does the whole body do it; rig outline
-//  (Score/OutlineScan.cs): is he known, and his wind-up seen, by his outline at a distance.
+//  What a character looks like by a rule of its own: rig arms (Score/ArmShapeScan.cs), does an arm
+//  read as bone and muscle or as a hose; rig outline (Score/OutlineScan.cs), is he known, and his
+//  wind-up seen, by his outline at a distance.
 //
 
 using System.Text.Json.Nodes;
@@ -11,24 +12,22 @@ namespace MeshConvert;
 
 public static partial class Program
 {
-    private static int RigCarriageCommand(string[] args)
+    private static int RigArmsCommand(string[] args)
     {
-        const string usage = "rig carriage <rigged.mesh> [--clips a,b] [--json file] [--bare 1 | --kit <kit.mesh>] [--scale s]   (does the whole body do it: a gait's chest and arms frozen over its legs, an arm held out for a whole loop, a walk stooped over short steps, an empty hand held open on a swinging arm, a blow or throw without weight, hip-to-hand order or follow-through, an arm raised on a run with its shoulder behind the head or its elbow straight, a standing foot off the floor; exit 2 on a fail)";
         var (positional, opts) = Parse(args);
+        const string usage = "rig arms <rigged.mesh> [--clips a,b] [--json file]   (does an arm read as bone and muscle or as a hose: its outline at the elbow, how sharply it bends, the elbow's hinge, how long it is straight, the hand's turn, in every clip; exit 2 on a fail)";
         if (positional.Count != 1) throw new ArgumentException(usage);
         var only = Take(opts, "clips");
         var json = Take(opts, "json");
-        var bare = Num(opts, "bare", 0) != 0;
-        var kit = Take(opts, "kit");
-        var scale = Take(opts, "scale");
         NoMore(opts);
-        var target = ScoreTarget.Of(positional[0], bare, kit);
-        if (scale != null) target.Scale = float.Parse(scale, System.Globalization.CultureInfo.InvariantCulture);
-        if (target.Note.Length > 0) Log.Info($"judged {target.Note}");
-        var rig = Rigged.Load(target.Path);
-        var report = CarriageScan.Run(rig, ScoreClips.Load(rig, only), target.Scale, only != null ? ScoreClips.Load(rig) : null);
-        Log.Info(CarriageScan.Table(report).TrimEnd());
-        return Report(CarriageScan.Json(report), target, json, report.Fails);
+        var rig = Rigged.Load(positional[0]);
+        var rows = ArmShapeScan.Run(rig, ScoreClips.Load(rig, only));
+        Log.Info(ArmShapeScan.Table(rows).TrimEnd());
+        var result = ArmShapeScan.Json(rows);
+        result["mesh"] = rig.Path;
+        if (json != null) File.WriteAllText(json, result.ToJsonString(Indented));
+        Log.Info($"RESULT {result.ToJsonString()}");
+        return rows.Any(r => r.Level == "fail") ? 2 : 0;
     }
 
     private static int RigOutlineCommand(string[] args)
@@ -40,7 +39,7 @@ public static partial class Program
         var only = Take(opts, "clips");
         var json = Take(opts, "json");
         NoMore(opts);
-        var target = ScoreTarget.Of(positional[0], false, null);
+        var target = ScoreTarget.Of(positional[0]);
         if (target.Note.Length > 0) Log.Info($"judged {target.Note}");
         var report = OutlineScan.Run(target.Path, against?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(), only);
         Log.Info(OutlineScan.Table(report).TrimEnd());

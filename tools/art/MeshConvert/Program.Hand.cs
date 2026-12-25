@@ -22,7 +22,7 @@ public static partial class Program
         "hand check <mesh> [--clips a,b] [--pose rest|fist|<clip>@<frame>] [--trace <clip>] [--guns a,b] [--from <folder>] [--holds 1] [--top 40] [--all 1] [--rules skin,thumb] [--sheet out.png] [--json file]\n" +
         "  every hand's fingers in every clip against what fingers can do (exit 2 on a FAIL); the first-person arms with each gun's clips, any rigged character or kit with its clips\n" +
         "hand fix <mesh> <clip> [--frames a-b] [--force 1] [--dry 1] [--keys ignore] [--json file]\n" +
-        "  the finger joints (not the thumb's) brought back inside their limits with the least turn, only those bones' keys; scored before and after, put back when worse (exit 3);\n" +
+        "  the finger joints (not the thumb's) brought back inside their limits with the least turn, only those bones' keys; judged before and after, put back when worse (exit 3);\n" +
         "  a first-person clip is refused (its fingers are its .keys recipe's holds: the key and the hold's line named) unless --keys ignore, for a copy";
 
     private static int HandCommand(string[] args) => args.Length == 0
@@ -149,10 +149,10 @@ public static partial class Program
     // `hand fix`: a character's clip with its finger joints brought inside their comfortable limits
     // (HandFix: each joint clamped with the least turn, the end joint kept within its lead of the
     // middle one; the thumb left alone, its hinge being estimated; what the rig's own rest already
-    // breaks kept), only those bones' keys rewritten (ClipFix.Write). Scored before and after: the
-    // hands' rows and `rig score`'s; put back (exit 3) when a hand row FAILs that did not, a score row
-    // got worse, or no FAIL went, unless --force 1. A first-person clip made from a `.keys` recipe is
-    // refused: its fingers are the recipe's holds, which it names with the key's time.
+    // breaks kept), only those bones' keys rewritten (ClipFix.Write). Judged before and after
+    // by the hands' own rows; put back (exit 3) when one FAILs that did not or none got better, unless
+    // --force 1. A first-person clip made from a `.keys` recipe is refused: its fingers are the
+    // recipe's holds, which it names with the key's time.
     private static int HandFixCommand(string[] args)
     {
         var (positional, opts) = Parse(args);
@@ -196,7 +196,6 @@ public static partial class Program
         var original = File.ReadAllBytes(anim);
         List<HandRow> Hands() => HandScan.Rank(HandCheck.Clips(body, clip).SelectMany(c => HandScan.Clip(rig, c, r => HandCheck.ShowMesh(mesh, r))).ToList());
         var handsBefore = Hands();
-        var before = ScoreCompare.Run(mesh, "before", false, null, null, clip);
         var locals = ClipFix.Locals(body, play);
         var world = locals.Select(l => ClipFix.World(body, l)).ToArray();
         int first = 0, last = play.Frames - 1;
@@ -215,25 +214,20 @@ public static partial class Program
                 var p = body.Bones[j].ParentIndex;
                 locals[f][j] = p >= 0 && Matrix4x4Invert(world[f][p], out var inverse) ? world[f][j] * inverse : world[f][j];
             }
-        ScoreSide after;
         List<HandRow> handsAfter;
         try
         {
             File.WriteAllText(anim, ClipFix.Write(File.ReadAllText(anim), body, play, locals, changed));
             handsAfter = Hands();
-            after = ScoreCompare.Run(mesh, "after", false, null, null, clip);
         }
         catch
         {
             File.WriteAllBytes(anim, original);
             throw;
         }
-        var rows2 = ScoreCompare.Rows(before, after);
-        var worse = rows2.Where(r => r.Verdict == "worse").Select(r => $"{r.Tool} {r.Measure}").ToList();
         string Key(HandRow r) => $"{r.Rule} {r.Place}";
         var failedBefore = handsBefore.Where(r => r.Status == "FAIL").Select(Key).ToHashSet();
-        var newFails = handsAfter.Where(r => r.Status == "FAIL" && !failedBefore.Contains(Key(r))).Select(r => $"hands {Key(r)}").ToList();
-        worse.AddRange(newFails);
+        var worse = handsAfter.Where(r => r.Status == "FAIL" && !failedBefore.Contains(Key(r))).Select(r => Key(r)).ToList();
         int fb = handsBefore.Count(r => r.Status == "FAIL"), fa = handsAfter.Count(r => r.Status == "FAIL");
         int lb = handsBefore.Count(r => r.Status == "LOOK"), la = handsAfter.Count(r => r.Status == "LOOK");
         var kept = !dry && (force || (worse.Count == 0 && (fa < fb || (fa == fb && la < lb))));
@@ -243,7 +237,6 @@ public static partial class Program
         foreach (var note in notes.Take(16)) Log.Info($"  {note}");
         if (notes.Count > 16) Log.Info($"  ... {notes.Count - 16} more");
         Log.Info($"fingers: {fb} FAIL, {lb} LOOK before; {fa} FAIL, {la} LOOK after");
-        Log.Info(ScoreCompare.Table(before, after, rows2).TrimEnd());
         foreach (var w in worse) Log.Info($"  worse: {w}");
         Log.Info(outcome);
         var result = new JsonObject
@@ -252,7 +245,6 @@ public static partial class Program
             ["bones"] = new JsonArray(changed.OrderBy(j => j).Select(j => (JsonNode)body.Short[j]).ToArray()), ["frames"] = new JsonArray(first, last),
             ["fingers"] = new JsonObject { ["failBefore"] = fb, ["failAfter"] = fa, ["lookBefore"] = lb, ["lookAfter"] = la },
             ["worse"] = new JsonArray(worse.Select(w => (JsonNode)w).ToArray()),
-            ["score"] = ScoreCompare.Json(before, after, rows2),
         };
         if (json != null) File.WriteAllText(json, result.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         Log.Info($"RESULT {result.ToJsonString()}");

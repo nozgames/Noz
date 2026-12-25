@@ -450,7 +450,7 @@ public static class RigTune
             result.Commands = current.Commands.Select(c => c.Command).ToList();
             if (result.Cut) result.Notes.Add(FormattableString.Invariant($"cut short by the time limit ({o.Seconds:0} s) after {result.Tries.Count} settings: --seconds raises it"));
             if (result.Moved && o.Clips && RigDoctor.ClipsOf(clipsFrom).Count > 0)
-                result.Notes.Add("a joint moved: the clip frames were judged with the clips' keys on the new rest pose; make them again (`art.exe clip <mesh>:* from=<source mesh> fit=align=build`), then `rig doctor`");
+                result.Notes.Add("a joint moved: the clip frames were judged with the clips' keys on the new rest pose; make them again (`art.exe clip <mesh>:* from=<source mesh> fit=align=build`), then `art.exe rig <mesh>`");
             if (o.Sheet != null && all.Count > 0)
             {
                 Sheet(first, baseline, current, names, o, clipsFrom).Save(o.Sheet);

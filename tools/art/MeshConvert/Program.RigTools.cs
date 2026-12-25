@@ -465,59 +465,6 @@ public static partial class Program
         return result.StillFails ? 2 : 0;
     }
 
-    private static int RigDoctorCommand(string[] args)
-    {
-        var (positional, opts) = Parse(args);
-        const string usage = "rig doctor <rigged.mesh> [--poses file] [--clips 0] [--check 0] [--joint \"Bone ...\"] [--top 12] [--json file] [--sheet png] [--crops dir] [--table 1] [--clips-from character.mesh]   (exit code 2 when a fault fails)";
-        if (positional.Count != 1) throw new ArgumentException(usage);
-        var o = new DoctorOptions { Poses = PoseSet.Load(Take(opts, "poses")), Clips = Num(opts, "clips", 1) != 0, Static = Num(opts, "check", 1) != 0, ThroughEvery = (int)Num(opts, "through-every", 4), ClipsFrom = Take(opts, "clips-from") };
-        var only = Take(opts, "joint");
-        var top = (int)Num(opts, "top", 12);
-        var json = Take(opts, "json");
-        var sheet = Take(opts, "sheet");
-        var crops = Take(opts, "crops");
-        var table = Num(opts, "table", 0) != 0;
-        NoMore(opts);
-        var rig = Rigged.Load(positional[0]);
-        if (only != null)
-        {
-            o.Only = [.. Recipe.Words(only).Select(name => rig.Short[rig.Need(name)])];
-            o.Static = false;
-        }
-        if (table)
-        {
-            // Every reading of the named joints (or of all), pose by pose: what the faults are picked from.
-            var clips = o.Clips ? RigDoctor.ClipsOf(o.ClipsFrom ?? rig.Path).Select(c => (c.Name, Play: ClipPlayback.Load(rig, c.Path))).ToList() : [];
-            foreach (var zone in JointScan.Zones(rig).Where(z => o.Only == null || o.Only.Contains(z.Name)))
-            {
-                Log.Info($"{zone.Name}: radius {zone.Radius * 100:0.0} cm, {zone.Vertices.Length} vertices, weight jump {zone.Jump:0.00} across an edge {zone.JumpLength:0.00} radii long");
-                Log.Info($"  {"pose",-18} {"bend",5} {"volume",7} {"gain",12} {"loss",12} {"stretch",8} {"squash",7} {"crease",7} {"radii",5} {"ridge",6} {"radii",5}");
-                void Row(string where, Posed posed)
-                {
-                    var r = JointScan.Read(rig, zone, posed);
-                    if (r.Bend < JointScan.MinBend) return;
-                    Log.Info($"  {where,-18} {r.Bend,5:0} {r.Volume,7:+0.00;-0.00} {r.Gain,6:0.00} {r.GainSide,-5} {r.Loss,6:0.00} {r.LossSide,-5} {r.Stretch,8:0.00} {r.Squash,7:0.00} {r.Crease,7:0} {r.CreaseLength,5:0.0} {r.Ridge,6:0} {r.RidgeLength,5:0.0}");
-                }
-                foreach (var pose in o.Poses) Row(pose.Name, PoseTest.Apply(rig, pose));
-                foreach (var (name, play) in clips)
-                {
-                    // A clip's worst frame for this joint.
-                    var worst = Enumerable.Range(0, play.Frames).MaxBy(f => JointScan.Read(rig, zone, play.Skin(f)) is var r && r.Bend >= JointScan.MinBend ? MathF.Abs(r.Volume) : -1);
-                    Row($"{name}:{worst}", play.Skin(worst));
-                }
-            }
-            return 0;
-        }
-        var report = RigDoctor.Run(rig, o);
-        if (sheet != null) RigDoctor.Sheet(rig, report).Save(sheet);
-        if (crops != null) RigDoctor.Crops(rig, report, crops, top);
-        Log.Info(RigDoctor.Table(report, top).TrimEnd());
-        if (sheet != null) Log.Info($"wrote {sheet}");
-        if (crops != null) Log.Info($"wrote {report.Faults.Count(f => f.CropFile != null)} close-ups into {crops}");
-        if (json != null) File.WriteAllText(json, RigDoctor.Json(rig, report, sheet == null ? null : Path.GetFullPath(sheet).Replace('\\', '/')).ToJsonString(Indented));
-        return report.Fails > 0 ? 2 : 0;
-    }
-
     private static int RigRomCommand(string[] args)
     {
         var (positional, opts) = Parse(args);

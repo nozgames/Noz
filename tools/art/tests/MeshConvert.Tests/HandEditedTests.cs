@@ -153,11 +153,6 @@ public class HandEditedTests(TunicFixture tunic) : IClassFixture<TunicFixture>
         }
         // Read-only commands work on it.
         Assert.True(Program.Main(["rig", "check", body]) is 0 or 2);
-        var json = Path.Combine(folder, "doctor.json");
-        Assert.True(Program.Main(["rig", "doctor", body, "--clips", "0", "--json", json]) is 0 or 2);
-        // Its faults' fixes are edits in place (or none: by hand), never a re-rig.
-        foreach (var fault in JsonNode.Parse(File.ReadAllText(json))!["faults"]!.AsArray())
-            if (fault!["fix"]?.GetValue<string>() is { } fix) Assert.True(RigDoctor.InPlaceFix(fix), fix);
         Assert.Equal(0, Program.Main(["measure", body, "bounds"]));
         Assert.Equal(bytes, File.ReadAllBytes(body));
         // Rigged again from the template on purpose: --start-over 1 (a recipe again).

@@ -6,7 +6,7 @@ using Xunit;
 namespace MeshConvert.Tests;
 
 // A clip changed in place (Score/ClipFix.cs) on the generated biped: the bones that changed get new
-// keys, every other line stays; `gate` puts back a weight change that pulls the legs to the head.
+// keys, every other line stays.
 public class ClipFixTests(ScoreFixture figure) : IClassFixture<ScoreFixture>
 {
     private static (Rigged Rig, ClipPlayback Play, string Anim) Open(string mesh, string clip)
@@ -42,15 +42,5 @@ public class ClipFixTests(ScoreFixture figure) : IClassFixture<ScoreFixture>
         }
         var (a, b) = (Blocks(before), Blocks(File.ReadAllText(anim)));
         Assert.Contains("RightForeArm", Assert.Single(b.Keys.Union(a.Keys), k => a.GetValueOrDefault(k) != b.GetValueOrDefault(k)));
-    }
-
-    [Fact]
-    public void GatePutsBackAWeightChangeThatPullsTheLegsToTheHead()
-    {
-        var mesh = figure.With("fix_gate", new() { ["bend"] = new() { ["Spine"] = [(0, 0, 0, 0), (10, 40, 0, 0)] } });
-        var original = File.ReadAllBytes(mesh);
-        var code = Program.Run(["gate", mesh, "--bare", "1", "--", "weights", mesh, "assign", "Head", "1", "--where", "below Hips"]);
-        Assert.Equal(3, code);
-        Assert.Equal(original, File.ReadAllBytes(mesh));
     }
 }

@@ -80,6 +80,9 @@ public static class OutlineScan
         }
     }
 
+    private static bool Reaction(string clip) => clip.Contains("stagger", StringComparison.Ordinal) || clip.Contains("reel", StringComparison.Ordinal) || clip.Contains("recover", StringComparison.Ordinal) || clip.Contains("flinch", StringComparison.Ordinal) || clip == "hit";
+    private static bool Contact(string marker) => marker is "hit" or "impact" or "contact" or "strike" or "slam" or "release";
+
     public static OutlineReport Run(string path, List<string>? others = null, string? only = null)
     {
         var report = new OutlineReport();
@@ -111,8 +114,8 @@ public static class OutlineScan
 
             foreach (var clip in ScoreClips.Load(me.Rig, only))
             {
-                var marks = clip.Play.Markers.Where(m => CarriageScan.Contact(m.Name)).ToList();
-                if (marks.Count == 0 || CarriageScan.Reaction(clip.Name)) continue;
+                var marks = clip.Play.Markers.Where(m => Contact(m.Name)).ToList();
+                if (marks.Count == 0 || Reaction(clip.Name)) continue;
                 var last = Math.Clamp((int)Math.Round(marks[^1].Frame), 0, clip.Play.Frames - 1);
                 var still = Shape(me, "idle", me.Idle, 0, 0, perMetre);
                 var (best, at) = (0f, 0);

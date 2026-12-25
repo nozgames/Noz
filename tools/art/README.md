@@ -5,7 +5,7 @@ needs only to have the engine at `src/noz`.
 
 - [`ArtTool`](ArtTool/README.md), started by `art.cmd`: a headless editor for agents: a `.mesh` seen as the game draws it, without an
   import, checked, compared with what it was, and changed
-- [`MeshConvert`](MeshConvert/README.md) models made elsewhere (GLB, FBX) to `.mesh`, rigs, clips, worn items, icons, pictures, scores
+- [`MeshConvert`](MeshConvert/README.md) models made elsewhere (GLB, FBX) to `.mesh`, rigs, clips, worn items, icons, pictures
 - `tests/ArtTool.Tests`, `tests/MeshConvert.Tests` their tests, on models and clips made by code
 
 ```

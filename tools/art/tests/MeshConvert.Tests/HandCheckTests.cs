@@ -173,4 +173,45 @@ public class HandCheckTests
         Assert.NotEmpty(skin.RestRows(rig, Guard));
         Assert.DoesNotContain(rows, r => r.Status == "FAIL");
     }
+
+    // `hand fix` goes by the hands' own rows: a finger bent back is mended and only its bones change; a clip
+    // with nothing to mend stays as it is, and so does a mended one of a dry run.
+    [Fact]
+    public void HandFixMendsAFingerAndLeavesTheRest()
+    {
+        var mesh = TestPaths.Scratch("hand_fix.mesh");
+        File.Copy(Guard, mesh);
+        var anim = Path.Combine(Path.GetDirectoryName(mesh)!, "guard", "idle.anim");
+        Directory.CreateDirectory(Path.GetDirectoryName(anim)!);
+        File.Copy(TestProject.Clip("guard", "idle"), anim, true);
+        Assert.Equal(0, Program.Run(["hand", "fix", mesh, "idle"]));
+        var sound = File.ReadAllText(anim);
+
+        var body = Rigged.Load(mesh);
+        var rig = HandRig.Find(body.Bones);
+        var hand = rig.Hands.First(h => h.Side == "right");
+        var index = hand.Fingers.FindIndex(f => f.Name == "index");
+        var bones = hand.Fingers[index].Bones;
+        var (_, play) = ClipFix.Open(body, "idle");
+        var locals = ClipFix.Locals(body, play);
+        foreach (var frame in locals)
+        {
+            var world = ClipFix.World(body, frame);
+            HandPose.Set(rig, hand, index, 1, world, -60, 0, 0);
+            foreach (var j in bones)
+            {
+                Matrix4x4.Invert(world[body.Bones[j].ParentIndex], out var inverse);
+                frame[j] = world[j] * inverse;
+            }
+        }
+        File.WriteAllText(anim, ClipFix.Write(sound, body, play, locals, bones));
+        int Fails() => HandCheck.Clips(body, "idle").Sum(c => HandScan.Clip(rig, c).Count(r => r.Status == "FAIL"));
+        Assert.True(Fails() > 0);
+        var bent = File.ReadAllText(anim);
+        Assert.Equal(0, Program.Run(["hand", "fix", mesh, "idle", "--dry", "1"]));
+        Assert.Equal(bent, File.ReadAllText(anim));
+        Assert.Equal(0, Program.Run(["hand", "fix", mesh, "idle"]));
+        Assert.NotEqual(bent, File.ReadAllText(anim));
+        Assert.Equal(0, Fails());
+    }
 }

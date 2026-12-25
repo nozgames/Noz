@@ -224,7 +224,7 @@ public static class Clips
         var its = File.ReadAllLines(about);
         var run = Put(its[1], its[0], its[2].Length > 0 ? its[2] : null, its[3]).Run;
         var play = ClipPlayback.Load(Rigged.Load(its[1]), take.Reference.Path);
-        var words = ClipCheck.Run(play, run).Rules.Find(r => r.Name == "directions")!.Detail;
+        var words = ClipCheck.Directions(play, run).Words;
         var path = take.Reference.Path + ".png";
         ClipCheck.Strip(play, run, 8, "threequarter,left", $"{Path.GetFileName(its[0])}: its own skeleton above, {Path.GetFileNameWithoutExtension(its[1])} below").Save(path);
         try { return (Image.Load<Rgba32>(path), words); }

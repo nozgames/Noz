@@ -3,7 +3,7 @@
 //  GarmentPairs.cs) on the generated biped: a cap held by the head, sat on the skin with its rim
 //  where asked; a tube modelled tilted and off the body, laid along the forearm; its mirror on
 //  the other arm; a part moved and flattened by the recipe; the hang between the model's flare
-//  and the legs; several items in one kit, item against item; the fault list in `rig doctor`'s
+//  and the legs; several items in one kit, item against item; the fault list in RigDoctor's
 //  form; limits by region; the attribution of skin through cloth to the skin's own bones.
 //
 
@@ -342,7 +342,7 @@ public class GarmentItemsKitTests(TunicFixture made) : GarmentItemsCases(made), 
         var itemPairs = report["itemPairs"]!;
         Assert.Contains(itemPairs["pairs"]!.AsArray(), p => (string)p!["a"]! == "wrap_l" && (string)p["b"]! == "wrap_over");
         var fault = itemPairs["faults"]!.AsArray().First(x => (string)x!["kind"]! == "items")!;
-        // The fault list's form is `rig doctor`'s: rank, level, blame, kind, where, value, limit, at, text, fix, crop.
+        // The fault list's form: rank, level, blame, kind, where, value, limit, at, text, fix, crop.
         foreach (var key in new[] { "rank", "level", "blame", "kind", "where", "value", "limit", "at", "text", "fix" }) Assert.NotNull(fault[key]);
         Assert.Equal("fail", (string)fault["level"]!);
         Assert.Equal(1, (int)fault["rank"]!);

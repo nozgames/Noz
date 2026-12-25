@@ -1,8 +1,8 @@
 //
 //  What a score tool judges, and at what size. A body that a kit wears is judged dressed, as the
 //  game draws it: the kit beside it (a .mesh in the same folder whose parent is the body and that
-//  has items) that comes first among art.cfg's characters, else the first by name; --bare 1 judges
-//  the body alone. The drawn size and the run speed are the character's in art.cfg, else 1 and 0.
+//  has items) that comes first among art.cfg's characters, else the first by name.
+//  The drawn size is the character's in art.cfg, else 1.
 //
 
 namespace MeshConvert.AutoRig;
@@ -11,15 +11,13 @@ public sealed class ScoreTarget
 {
     public string Path = "";            // what is judged: the mesh named, or the kit that wears it
     public string Named = "";           // the mesh named
-    public string Note = "";            // "on the kit guard.mesh (also ...); --bare 1 judges the body alone"
+    public string Note = "";            // "on the kit guard.mesh (also ...)"
     public float Scale = 1;             // the size it is drawn at against the model
-    public float Speed;                 // its character's run speed (m/s), 0 with none
 
-    public static ScoreTarget Of(string path, bool bare = false, string? kit = null)
+    public static ScoreTarget Of(string path)
     {
         var target = new ScoreTarget { Path = path, Named = path };
-        if (kit != null) { target.Path = kit; target.Note = $"on the kit {System.IO.Path.GetFileName(kit)}"; }
-        else if (!bare && Garment.Worn.Read(path) == null)
+        if (Garment.Worn.Read(path) == null)
         {
             var kits = KitsOf(path);
             if (kits.Count > 0)
@@ -28,11 +26,10 @@ public sealed class ScoreTarget
                 var chosen = kits.OrderBy(k => models.IndexOf(System.IO.Path.GetFileName(k)) is var i and >= 0 ? i : int.MaxValue).ThenBy(k => k, StringComparer.Ordinal).First();
                 target.Path = chosen;
                 var others = kits.Where(k => k != chosen).Select(System.IO.Path.GetFileName).ToList();
-                target.Note = $"on the kit {System.IO.Path.GetFileName(chosen)}{(others.Count > 0 ? $" (also {string.Join(", ", others)}: --kit <path>)" : "")}; --bare 1 judges the body alone";
+                target.Note = $"on the kit {System.IO.Path.GetFileName(chosen)}{(others.Count > 0 ? $" (also {string.Join(", ", others)})" : "")}";
             }
         }
         target.Scale = DrawScale(target.Path);
-        target.Speed = RunSpeed(target.Path);
         // A body judged bare is still drawn at its kit's size.
         if (target.Scale == 1 && Garment.Worn.Read(path) == null)
             foreach (var worn in KitsOf(path))
@@ -57,7 +54,6 @@ public sealed class ScoreTarget
         return kits;
     }
 
-    public static float RunSpeed(string path) => Project.Current.Of(path)?.Speed ?? 0;
 
     public static float DrawScale(string path) => Project.Current.Of(path)?.Scale ?? 1;
 }
