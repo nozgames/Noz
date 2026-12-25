@@ -283,6 +283,7 @@ none of this is named in the answer.
 - `Creases.cs` whether the crease drawn at an elbow or a knee lies where the skin folds, for `ready`.
 - `Rough.cs` borders that aren't clean, stairs, teeth and points off their line, with the step that was tried for each, for `check` and `ready`.
 - `Folds.cs` an elbow or a knee that folds beside its joint, by its weights, for `ready`'s part `creases`.
+- `Reach.cs` `rig drag=`: the shares of an arm and its collar bone on the trunk by distance from the joint, as a table.
 - `Patches.cs` faces that lie among another plane than the one whose name they have, for `ready`.
 - `Loose.cs` points of two open edges that lie on each other and part in motion, for `ready`.
 - `Ready.cs` the call `ready`: runs what there is to ask of a mesh (`MeshReady.cs`) or a clip (`ClipReady.cs`), a `ReadyPart` each: a name, the files its answer

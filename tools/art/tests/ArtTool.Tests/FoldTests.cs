@@ -37,4 +37,18 @@ public sealed class FoldTests(TestGame game) : IClassFixture<TestGame>
         Assert.False(done.Failed, done.Text);
         Assert.Empty(Fold.Of(game.Studio.Model("below", game.Root)));
     }
+
+    [Fact]
+    public void How_far_an_arm_reaches_into_the_trunk_is_a_table_beside_another_version()
+    {
+        // Points on a trunk 0.1 m wide whose arm hangs beside it: every one within 12 cm of the joint goes a fifth with the arm.
+        static string Collared(string mesh) => mesh.Replace("bone LeftArm parent=Spine2 {", "bone LeftShoulder parent=Spine2 { head 0.05 1.45 0; length 0.1 }\n    bone LeftArm parent=LeftShoulder {");
+        game.Write("assets/calm.mesh", Collared(RigTests.Tubes(clips: "")));
+        game.Write("assets/dragged.mesh", Collared(RigTests.Tubes((p, its) => its[0].Bone == "Spine2" && p.X > 0.02f && Vector3.Distance(p, MotionTests.Bones.First(b => b.Name == "LeftArm").Head) < 0.17f ? [("Spine2", 0.8f), ("LeftArm", 0.2f)] : its, clips: "")));
+        var said = game.Call("rig", "dragged", "drag=LeftArm", "beside=calm");
+        Assert.False(said.Failed, said.Text);
+        Assert.Matches("(?m)^(chest|blade|top|flank) .* 20/0/[0-9]", said.Text);
+        Assert.Contains("under it calm", said.Text);
+        Assert.Contains("takes an upper arm", game.Call("rig", "dragged", "drag=Head").Text);
+    }
 }

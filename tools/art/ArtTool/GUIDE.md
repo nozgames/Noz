@@ -82,7 +82,8 @@ editor at any time: nothing of theirs is lost.
 - does its rig hold in motion: `rig zebra` (several `rig zebra_*`, in some clips `rig zebra:run_*`): first what is wrong in the weights whatever the pose (corners that hang on a bone of the other side), then,
   every clip measured and the worst poses looked at: pinched joints, and skin that is stretched, squashed or wrung so that one sees it: streaks, or folds
   where another colour begins (cloth of one colour that stretches smoothly shows nothing: `all=true` tells it), a joint that isn't opposite its twin, the largest first, with the step to try; what the approved ones do as
-  well is no fault of the rig: it is named all the same, in full with `all=true`, for then it is the clip's, and `check zebra:run` judges that. Only your own doing `since=HEAD`, only one clip `clip=run`, one bone's weights in colours `view=weights bone=LeftArm`.
+  well is no fault of the rig: it is named all the same, in full with `all=true`, for then it is the clip's, and `check zebra:run` judges that. Only your own doing `since=HEAD`, only one clip `clip=run`, one bone's weights in colours `view=weights bone=LeftArm`;
+  how far an arm and its collar bone reach into chest, blade, top and flank, every 2 cm from the joint, beside the last commit: `rig zebra drag=LeftArm since=HEAD` (or `beside=lion`).
   Beside its clips it is bent into test poses, elbows and knees to the end, arms up and across, trunk and head turned: what only they show is said to be so,
   with how far the clips go that way. So one without clips is judged too
   The first line ends with all of it in one number, before your change and beside the approved ones: `rig zebra clip=run,jump,throw since=file` after a step for

@@ -36,6 +36,7 @@ public static class Rig
             new("view", ParamKind.Text, "`weights`: how much each place hangs on one bone, blue nothing, red all of it"),
             new("bone", ParamKind.Text, "with view=weights: which bone"),
             new("frame", ParamKind.Number, "with view=weights and one clip: in that frame of it (default: at rest)"),
+            new("drag", ParamKind.Text, "an upper arm, LeftArm: a table of what it and its collar bone hold of chest, blade, top and flank by distance from the joint, and how far that moves; with since= or beside= the same of those under it"),
             new("all", ParamKind.Flag, "also specks, and skin that is drawn out, squashed or wrung without a line to be seen of it"),
             new("picture", ParamKind.Flag, "false: words only"),
             new("light", ParamKind.Text, "a level whose light the picture is in, as in `look`"),
@@ -67,7 +68,7 @@ public static class Rig
         if (asked.Exists(a => a.Clips.Count > 0) && args.Has("clip")) throw new ArtException("the clips either behind the mesh, `zebra:run`, or as clip=run");
         Args Of((string Mesh, List<string> Clips) one) => one.Clips.Count > 0 ? args.With("mesh", one.Mesh).With("clip", string.Join(',', one.Clips)) : args.With("mesh", one.Mesh);
         // Of the clips asked for, or of all it plays.
-        string Unread() => args.Has("view") ? "" : ClipFaults.Unread(studio.Game, asked.SelectMany(a =>
+        string Unread() => args.Has("view") || args.Has("drag") ? "" : ClipFaults.Unread(studio.Game, asked.SelectMany(a =>
         {
             try
             {
@@ -107,6 +108,7 @@ public static class Rig
         if (model.Skeleton.Vertices.Length == 0) throw new ArtException($"`{model.Name}` has bones and no skin of its own, so nothing to break");
         if (args.Text("view") is { Length: > 0 } view)
             return view.Equals("weights", StringComparison.OrdinalIgnoreCase) ? Weights.Shown(studio, model, args) : throw new ArtException($"rig has no view `{view}`, only weights");
+        if (args.Has("drag")) return Reach.Shown(studio, model, args);
         if (args.Has("bone") || args.Has("frame")) throw new ArtException("bone= and frame= are for view=weights; clip= takes whole clips");
         var left = new StringBuilder();
         if (args.List("clip") is { Length: > 0 } named && named.Any(c => c.Contains('*'))) args = args.With("clip", string.Join(',', named.SelectMany(c => Clips.Fitting(studio, model, c, args, left)).Distinct()));
