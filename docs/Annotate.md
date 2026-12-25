@@ -37,7 +37,9 @@ Scripts and live calls (`editor_exec`) go on, so automation can drive the note i
 ## A note
 
 `<project>/artifacts/notes/<yyyyMMdd-HHmmss>-<game|editor>/` (ignored by git). The folder is
-written under a name that begins with a dot and renamed when it is whole.
+written under a name that begins with a dot and renamed when it is whole. `NOZ_NOTES_DIR=<folder>` in the
+environment of the game or the editor puts the notes there instead: a test that makes one gives a folder of
+its own, or whoever collects the notes takes it for the user's, and says `annotate expect notes <folder>` before it.
 
 | File | Holds |
 |---|---|
@@ -124,7 +126,7 @@ annotate undo
 annotate done [click]                Enter, or the button; answers when the note is on disk
 annotate cancel
 annotate state
-annotate expect open|closed|strokes <n>|text <words>|place <words>
+annotate expect open|closed|strokes <n>|text <words>|place <words>|notes <folder>
 ```
 
 ## What a game's tools do with a note

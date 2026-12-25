@@ -97,11 +97,15 @@ public static unsafe class Annotate
     public static string? Error { get; private set; }
     public static bool IsWriting => _writing;
 
-    // root: the project's folder, where artifacts/notes is.
+    // Where they are written (NOZ_NOTES_DIR, else the project's artifacts/notes).
+    public static string Notes { get; private set; } = "";
+
+    // root: the project's folder.
     public static void Init(AnnotateRecorder recorder, string root)
     {
         _recorder = recorder;
         _root = Path.GetFullPath(root);
+        Notes = AnnotateNote.NotesOf(_root);
         ToolFrame.OnBegin = &Begin;
         ToolFrame.OnDraw = &Draw;
         ToolFrame.OnDrawOver = &DrawOver;
@@ -261,7 +265,7 @@ public static unsafe class Annotate
     {
         try
         {
-            LastNote = note.Write(_root);
+            LastNote = note.Write(_root, Notes);
             Error = null;
             Log.Info($"annotate: saved {LastNote}");
             _notice = "Saved";

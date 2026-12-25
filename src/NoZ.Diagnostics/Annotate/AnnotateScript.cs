@@ -12,7 +12,7 @@
 //    undo                          Ctrl+Z
 //    done [click]                  Enter, or the Done button; waits until the note is on disk
 //    cancel                        Esc
-//    expect open|closed|strokes <n>|text <words>|place <words>
+//    expect open|closed|strokes <n>|text <words>|place <words>|notes <folder>
 //    state                         nothing but the answer (Info)
 //
 
@@ -198,7 +198,8 @@ public static class AnnotateScript
             "strokes" => int.TryParse(rest, out var n) && Annotate.StrokeCount == n ? null : $"expected {rest} strokes, there are {Annotate.StrokeCount}",
             "text" => Annotate.Text == rest ? null : $"expected the text '{rest}', it is '{Annotate.Text}'",
             "place" => Annotate.State.Place.Contains(rest, StringComparison.OrdinalIgnoreCase) ? null : $"expected '{rest}' in the place, it is '{Annotate.State.Place}'",
-            _ => "expect open|closed|strokes <n>|text <words>|place <words>",
+            "notes" => Path.GetFullPath(rest).Equals(Annotate.Notes, StringComparison.OrdinalIgnoreCase) ? null : $"expected the notes to go to '{rest}', they go to '{Annotate.Notes}'",
+            _ => "expect open|closed|strokes <n>|text <words>|place <words>|notes <folder>",
         };
     }
 

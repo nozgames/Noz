@@ -116,6 +116,20 @@ public sealed class AnnotateTests : IDisposable
     }
 
     [Fact]
+    public void ANoteGoesToTheFolderAskedForAndNotToTheProjects()
+    {
+        var project = Path.Combine(_root, "project");
+        var own = Path.Combine(_root, "own");
+        Assert.Equal(Path.Combine(project, "artifacts", "notes"), AnnotateNote.NotesOf(project));
+        Environment.SetEnvironmentVariable("NOZ_NOTES_DIR", own);
+        try { Assert.Equal(own, AnnotateNote.NotesOf(project)); }
+        finally { Environment.SetEnvironmentVariable("NOZ_NOTES_DIR", null); }
+
+        Assert.Equal(own, Path.GetDirectoryName(Note("a test's").Write(project, own)));
+        Assert.False(Directory.Exists(project));
+    }
+
+    [Fact]
     public void ANoteThatCannotBeWrittenLeavesNothingBehind()
     {
         var note = Note("broken");

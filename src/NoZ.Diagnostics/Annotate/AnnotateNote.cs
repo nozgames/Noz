@@ -77,10 +77,15 @@ public sealed partial class AnnotateNote
 
     internal static JsonArray Pixels(Vector2 p) => [(JsonNode)(int)MathF.Round(p.X), (JsonNode)(int)MathF.Round(p.Y)];
 
-    // Writes the note under root (the project) and returns its folder.
-    public string Write(string root)
+    // Where the notes of the project at `root` go: its artifacts/notes, or the folder NOZ_NOTES_DIR names. A test
+    // gives one of its own, where nobody takes its notes for the user's.
+    public static string NotesOf(string root) =>
+        Environment.GetEnvironmentVariable("NOZ_NOTES_DIR") is { Length: > 0 } own ? Path.GetFullPath(own) : Path.Combine(root, Folder.Replace('/', Path.DirectorySeparatorChar));
+
+    // Writes the note into `notes` (NotesOf(root) without one) and returns its folder.
+    public string Write(string root, string? notes = null)
     {
-        var notes = Path.Combine(root, Folder.Replace('/', Path.DirectorySeparatorChar));
+        notes ??= NotesOf(root);
         Directory.CreateDirectory(notes);
         var name = $"{Time:yyyyMMdd-HHmmss}-{App}";
         var folder = Path.Combine(notes, name);
