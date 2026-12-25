@@ -284,6 +284,19 @@ public class CliTests
             Assert.Contains(t.Name, Cli.Help(t.Name));
         }
     }
+
+    // A game's own build script goes before the engine's.
+    [Fact]
+    public void TheEditorIsBuiltByTheEnginesScriptUnlessTheGameHasItsOwn()
+    {
+        var root = new GameRoot(TestRoots.Make(), "000123");
+        Assert.Equal(Path.Combine(root.Path, "src", "noz", "tools", "eng", "build-if-needed.ps1"), Driver.BuildScript(root));
+        var own = Path.Combine(root.Path, "eng", "build-if-needed.ps1");
+        Directory.CreateDirectory(Path.GetDirectoryName(own)!);
+        File.WriteAllText(own, "");
+        Assert.Equal(own, Driver.BuildScript(root));
+        Directory.Delete(root.Path, true);
+    }
 }
 
 public static class TestRoots

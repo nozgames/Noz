@@ -140,6 +140,11 @@ public static partial class Driver
 
     // ---- editor_start ----
 
+    // The engine's (tools/eng), or the game's own while it has one. Both write the stamp <Short>.build.<configuration>.
+    public static string BuildScript(GameRoot root) =>
+        Path.Combine(root.Path, "eng", "build-if-needed.ps1") is var own && File.Exists(own) ? own
+            : Path.Combine(root.Path, "src", "noz", "tools", "eng", "build-if-needed.ps1");
+
     public static async Task<ToolResult> EditorStart(JsonObject a, CancellationToken ct)
     {
         var root = GameRoot.Resolve(Str(a, "root"));
@@ -166,7 +171,7 @@ public static partial class Driver
             var project = Path.Combine(root.Path, "src", "noz", "src", "Hosts", "NoZ.Editor.Desktop", "NoZ.Editor.Desktop.csproj");
             var buildLog = Path.Combine(Instances.LogsDir, $"{root.Hash}-{EditorName}-build.log");
             var built = Stopwatch.StartNew();
-            var code = await Launcher.RunAsync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(root.Path, "eng", "build-if-needed.ps1"), project, config],
+            var code = await Launcher.RunAsync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", BuildScript(root), project, config],
                 root.Path, buildLog, TimeSpan.FromMinutes(10), ct);
             if (code != 0) throw new ToolException($"The editor's build failed (exit {code?.ToString() ?? "timeout"}). {buildLog}:\n{Instances.LogTail(buildLog, 30)}");
             var stamp = Path.Combine(GameRoot.BuildDirOf(project, "obj"), $"{Game.Short}.build.{config}");
