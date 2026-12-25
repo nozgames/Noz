@@ -34,7 +34,8 @@ public static class Check
             new("out", ParamKind.Text, "the .png to write"),
         ], Run);
 
-    private const int Told = 6, ToldOfMany = 3, Pictured = 6;
+    private const int Told = 6, ToldOfMany = 3;
+    internal const int Pictured = 6;
 
     public static Answer Run(Studio studio, Args args)
     {
@@ -88,7 +89,7 @@ public static class Check
             var other = args.Text("since") is { Length: > 0 } than ? (than == "whole" ? "the whole mesh" : studio.Game.Source(than, MeshFile.Extension) != null ? than : null) : null;
             var before = 0;
             var uneven = LeakRows.Of(model, Cameras.For(model, cameras), args, several);
-            var changed = "";
+            IslandChange? changed = null;
             if (args.Text("since") is { Length: > 0 } since)
             {
                 var older = since == "whole" ? studio.Model(name, args.From, args) : other != null ? State.Of(studio, studio.Model(other, args.From), args) : State.Of(studio, Then(studio, model, since), args, since);
@@ -108,28 +109,39 @@ public static class Check
             var faults = found.Count(f => f.Fault);
             // What the game asks of it is not what somebody broke.
             var lacks = args.Has("since") ? [] : Needs.Lacks(studio, model);
-            if (faults > 0 || lacks.Count > 0) broken++;
+            var held = args.Has("since");
+            string[] light = [.. new[] { uneven.Verdict(), changed?.Verdict() ?? "" }.Where(s => s.Length > 0)];
+            // One's own change of the light is a fault of it; what is so of the whole mesh is told, and may be meant.
+            if (faults > 0 || lacks.Count > 0 || held && light.Length > 0) broken++;
             var shown = found.Where(f => f.Fault || all).ToList();
             var told = all ? shown.Count : several ? ToldOfMany : Told;
             var aside = found.Count - shown.Count;
             var where = poses.Count > 0 ? $"at rest and in {poses.Count} poses of {poses.Select(p => p.Clip).Distinct().Count()}{(over > 0 ? $" of its {Steps.Of(model.Played.Count(), "clips")}, those that show most (every clip by itself: `ready {model.Name}`)" : " clips")}" : model.Clips.Any() ? "at rest only" : "";
             var idle = several || args.Has("since") ? 0 : Wires.Idle(model.Source);
             var unlike = args.Has("since") ? [] : Approved.Unlike(Measures.Of(model), [.. near.Select(n => Measures.Of(studio.Model(n, args.From)))]);
-            if (shown.Count == 0 && unlike.Count == 0 && lacks.Count == 0 && several && uneven.Told.Count == 0 && changed.Length == 0) { good.Add(name); still |= poses.Count == 0 && model.Clips.Any(); return; }
-            text.Append($"{name}: {(faults == 0 ? "nothing broken" : faults == 1 ? "broken in 1 place" : $"broken in {faults} places")}{(before > 0 ? $" {(other != null ? $"that {other} doesn't have" : "that wasn't before")} ({before} {(other != null ? "it has too" : "there already")})" : "")}{(model.Found.Length > 0 ? $" (from the game's folders: {Look.Few(model.Found, 6)})" : "")}");
+            if (shown.Count == 0 && unlike.Count == 0 && lacks.Count == 0 && several && uneven.Told.Count == 0 && changed is not { Joined.Count: > 0 } and not { Parted.Count: > 0 }) { good.Add(name); still |= poses.Count == 0 && model.Clips.Any(); return; }
+            // The first line is the verdict on all below it: "nothing broken" stands before nothing that one sees.
+            var places = faults == 0 ? "" : faults == 1 ? "broken in 1 place" : $"broken in {faults} places";
+            string[] first = [.. held ? light : [], .. faults > 0 ? new[] { places } : [], .. held ? [] : light, .. lacks.Count > 0 ? new[] { $"the game needs {Steps.Of(lacks.Count, "things")} it has not" } : [], .. unlike.Count > 0 ? new[] { $"unlike the approved ones in {Steps.Of(unlike.Count, "things")}" } : []];
+            text.Append($"{name}: {(first.Length == 0 ? "nothing broken" : string.Join("; ", first) + (faults == 0 ? "; no other fault" : ""))}{(before > 0 ? $" {(other != null ? $"that {other} doesn't have" : "that wasn't before")} ({before} {(other != null ? "it has too" : "there already")})" : "")}{(model.Found.Length > 0 ? $" (from the game's folders: {Look.Few(model.Found, 6)})" : "")}");
             if (where.Length > 0 && !several) text.Append($", {where}");
             if (cameras.Length > 0 && !several) text.Append($", as the game's camera sees it ({string.Join(", ", cameras.Select(c => c.Name.Length > 0 ? c.Name : "the one named"))}; px on a screen 1080 high)");
             text.Append('\n');
             if (lacks.Count > 0) text.Append($"the game needs of it what it has not (art.cfg [needs]): {string.Join("; ", lacks)}\n");
+            var (most, ours) = (all ? int.MaxValue : several ? ToldOfMany : Told, model.Source.Vertices.Count);
+            if (held) text.Append(changed?.Describe(model.Name, ours, most, true)).Append(uneven.Describe(most, all));
             for (var i = 0; i < Math.Min(told, shown.Count); i++)
             {
                 text.Append($"{i + 1}. {Describe(model, shown[i])}\n");
+                if (shown[i].What == Faults.BentFace) text.Append($"   to try: edit {model.Name} do=\"split {Listed(shown[i].Faces, 400)}\"; the test of the project's mesh files refuses it\n");
                 if (shown[i].Faces.Length > 0) pictured.Add((model, shown[i], several ? $"{model.Name} {i + 1}" : $"{i + 1}"));
             }
             if (model.Rigged && found.Exists(f => f.Fault && f.What == Faults.Hole && f.Clip.Length > 0) && new Blame(model.Name, model.Source) is var blame && blame.Facts().Torn is { Length: > 0 } torn)
                 text.Append($"a hole only in motion: {blame.Vertices(torn)} lie on others and have not the same weights, so they part there. That first, before a `fill`: edit {model.Name} do=\"weld all weights=mean\"\n");
             if (shown.Count > told) text.Append($"and {shown.Count - told} more, smaller (all=true)\n");
-            text.Append(changed).Append(uneven.Describe(several ? ToldOfMany : Told, all));
+            if (!held) text.Append(uneven.Describe(most, all));
+            else text.Append(changed?.Describe(model.Name, ours, most, false));
+            if (uneven.Before > 0) text.Append($"so before, and no worse: {Steps.Of(uneven.Before, "planes")} not one even tone (`check {model.Name}` names them)\n");
             if (unlike.Count > 0) text.Append($"unlike {Look.Few(near, 6)}: {string.Join("; ", unlike)}\n");
             else if (near.Length == 0 && !several && !args.Has("since")) text.Append("not known: whether it is like the approved ones, none are named for its kind (beside=, or art.cfg [approved])\n");
             if (idle > 0) text.Append($"{idle} of its triangles could be quads, which are easier to change by hand and look the same: edit {studio.Game.Again(model.File, model.Name)} do=\"quads all\"\n");
@@ -240,7 +252,7 @@ public static class Check
         return "faces:" + string.Join(',', runs.Take(most).Select(r => r.From == r.To ? $"{r.From}" : $"{r.From}-{r.To}")) + (runs.Count > most ? $" ... {sorted.Length} in all" : "");
     }
 
-    private static List<List<Cell>> Rows(List<(Model Model, Finding Finding, string Label)> found, Args args)
+    internal static List<List<Cell>> Rows(List<(Model Model, Finding Finding, string Label)> found, Args args)
     {
         var rows = new List<List<Cell>>();
         var shown = found.Take(Pictured).ToArray();
@@ -263,7 +275,9 @@ public static class Check
                 }
                 var whole = Stage.PointsOf(surfaces);
                 var from = finding.From != default ? finding.From : normal.LengthSquared() > 1e-6f ? Vector3.Normalize(normal) : Vector3.Normalize(new Vector3(-0.5f, 0.4f, 1f));
-                var seen = finding.From != default ? finding.Seen : points.Count > 0 ? points[0] : whole[0];
+                // On it, and about its middle.
+                var middle = points.Aggregate(Vector3.Zero, (s, p) => s + p) / Math.Max(points.Count, 1);
+                var seen = finding.From != default ? finding.Seen : points.Count > 0 ? points.MinBy(p => Vector3.DistanceSquared(p, middle)) : whole[0];
                 const float Degrees = 180f / MathF.PI;
                 var view = new View("", MathF.Atan2(from.X, from.Z) * Degrees, Math.Clamp(MathF.Asin(Math.Clamp(from.Y, -1f, 1f)) * Degrees, -89.5f, 89.5f));
                 var aspect = 1f;

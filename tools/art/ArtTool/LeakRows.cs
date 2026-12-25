@@ -30,6 +30,7 @@ public sealed class Leak
     public float Frame;
     public string Step = "";                            // what mends it, "" where none was found
     public string Mesh = "";                            // the file to do it on
+    public bool Worse;                                  // it was so before, and less
     public bool Seam;                                   // none was found but a border down the middle of the body
 }
 
@@ -70,19 +71,46 @@ public sealed class LeakRows
         return rows;
     }
 
-    // Only what the older one hasn't, and which islands became one or fell apart. state: the same mesh, less of it.
-    public static (LeakRows Rows, string Changed) Since(Model older, Model model, LeakRows rows, IReadOnlyList<MeshBacks.Sight> sights, Args args, bool several, bool state)
+    public int Before { get; private set; }             // so many are left out, that were so before and are no worse
+    private bool _held;                                 // against an older one
+
+    // Only what the older one hasn't or has less of, and which islands became one or fell apart. state: the same mesh, less of it.
+    public static (LeakRows Rows, IslandChange? Changed) Since(Model older, Model model, LeakRows rows, IReadOnlyList<MeshBacks.Sight> sights, Args args, bool several, bool state)
     {
+        rows._held = true;
         if (rows.Told.Count > 0)
         {
-            var old = Of(older, sights, args, several).Told;
-            rows.Told = New(rows.Told, old);
+            var now = rows.Told.Count;
+            rows.Told = New(rows.Told, Of(older, sights, args, several).Told);
+            rows.Before = now - rows.Told.Count;
         }
-        return (rows, state ? "" : new IslandChange(older.Whole.Mesh, model.Whole.Mesh).Describe(model.Name, model.Source.Vertices.Count, args.Flag("all") ? int.MaxValue : 6));
+        return (rows, state ? null : new IslandChange(older.Whole.Mesh, model.Whole.Mesh));
     }
 
-    public static List<Leak> New(List<Leak> now, List<Leak> old) =>
-        [.. now.Where(l => !old.Exists(o => o.Kind == l.Kind && (o.Key == l.Key || Vector3.Distance(o.At, l.At) < MathF.Sqrt(l.Area) * 0.5f) && l.Area < o.Area * 1.5f && l.Degrees < o.Degrees + 10f))];
+    public static List<Leak> New(List<Leak> now, List<Leak> old)
+    {
+        var found = new List<Leak>();
+        foreach (var l in now)
+        {
+            var were = old.Where(o => o.Kind == l.Kind && (o.Key == l.Key || Vector3.Distance(o.At, l.At) < MathF.Sqrt(l.Area) * 0.5f)).ToArray();
+            if (were.Any(o => l.Area < o.Area * 1.5f && l.Degrees < o.Degrees + 10f)) continue;
+            l.Worse = were.Length > 0;
+            found.Add(l);
+        }
+        return found;
+    }
+
+    // What the first line of a call says of them, "" for nothing.
+    public string Verdict()
+    {
+        string Count(int n, string one, string many) => n == 0 ? "" : $"{Steps.Of(n, "planes")} {(n == 1 ? one : many)}";
+        var (rest, runs) = (Told.Where(l => l.Kind != LeakKind.Runs).ToArray(), Told.Where(l => l.Kind == LeakKind.Runs).ToArray());
+        return string.Join(", ", (_held ? new[]
+        {
+            Count(rest.Count(l => !l.Worse), "goes round a corner that didn't", "go round a corner that didn't"), Count(rest.Count(l => l.Worse), "goes further round one than before", "go further round one than before"),
+            Count(runs.Count(l => !l.Worse), "runs in its clips that didn't", "run in its clips that didn't"), Count(runs.Count(l => l.Worse), "runs further than before", "run further than before"),
+        } : [Count(rest.Length, "is not one even tone", "are not one even tone") + (rest.Length > 0 && _model.Rigged ? " at rest" : ""), rest.Length > 0 && runs.Length > 0 ? $"{runs.Length} in its clips" : Count(runs.Length, "is not one even tone in its clips", "are not one even tone in its clips")]).Where(s => s.Length > 0));
+    }
 
     public string Describe(int most, bool all)
     {

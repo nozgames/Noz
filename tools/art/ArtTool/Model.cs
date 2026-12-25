@@ -79,6 +79,8 @@ public sealed class Model
     public MeshWhole Whole { get; private set; }        // with all it holds, in its state: what every call names and measures
     public float Yaw => _options.Yaw + Front;           // where its front is, in degrees from +Z: the game's, and the import's turn
     public readonly List<MeshDiagnostic> Diagnostics = [];
+    private List<MeshFileFault>? _refused;
+    public List<MeshFileFault> Refused => _refused ??= MeshFileCheck.Of(Source, File, _palette);     // by the test of a project's mesh files
     private readonly List<string> _absent = [];         // ... where those would lie
     public readonly string[] Found;                     // what a draft names and does not lie beside it: the game's own
 

@@ -32,6 +32,8 @@ public sealed class ReadyRow
     public Vector3? At;                                 // on the body, where it has a place
     public string Try = "", Picture = "";               // calls to copy, without `art`
     public string[] Held = [];                          // files whose change ends what was said of it: an acceptance, of the same size too, or a look. Without: Size, and of a look all files of its part
+    public bool Firm;                                   // the test of the project's meshes refuses it: mended, never accepted
+    public bool Fresh;                                  // a plane off its light that wasn't so, or less, in the last commit (ReadyMaker.Before): its maker's word doesn't close it
     public int Asked = 1;                               // raised when a look asks something else, so that what was seen is no answer to it; its part's Rule with it
     public string Since = "";                           // ... and since when, for whoever has to look again
 }
@@ -214,6 +216,8 @@ public static partial class Ready
 
     // The row of a part in which the tool itself failed: asked again at each run, and nobody's to accept.
     private const string Failed = "tool.";
+    private const string Refused = "the test of the project's mesh files refuses it";
+    private const string News = "it is new or worse than in the last commit, so its maker's word doesn't close it";
     private static bool IsFailed(ReadyRow row) => row.Id.StartsWith(Failed, StringComparison.Ordinal);
 
     // Rows of one name keep their numbers from run to run, each by its place.
@@ -244,9 +248,15 @@ public static partial class Ready
     {
         why = "";
         if (IsFailed(row)) return null;
+        if (row.Firm)
+        {
+            if (record.Said.Find(s => s.Id == row.Id) is { } word) why = $"accepted before by {word.By}, but {Refused}";
+            return null;
+        }
         foreach (var said in record.Said.Where(s => s.Id == row.Id))
         {
             var word = said.Seen ? "seen" : "accepted";
+            if (row.Fresh && said.Maker) { why = $"{word} before by {said.By}, who made it: {News}"; continue; }
             // What the tool no longer asks of the row, or asks besides, is no change.
             var changed = said.Lapsed || said.Of.Any(f => (row.Held.Length == 0 || row.Held.Contains(f.Path)) && record.Files.TryGetValue(f.Path, out var now) && now.Mark != f.Mark);
             if (said.Seen && said.Asked > 0 && said.Asked != row.Asked) { why = $"{word} before by {said.By}, and asked otherwise since{(row.Since.Length > 0 ? " " + row.Since : "")}"; continue; }
@@ -281,6 +291,7 @@ public static partial class Ready
             throw new ArtException(which.Contains('*') || which == "all" ? "one row at a time: each has its own reason" : before.Record.Rows.Exists(r => r.Row.Id == id) ? $"`{id}` is no more: nothing to say of it" : $"there is no row `{id}`; there is {string.Join(", ", report.Numbered.Select(r => r.Row.Id))}{(report.Shared.Length > 0 ? $"; {report.Shared}" : "")}");
         if (row.State == ReadyState.Passed) throw new ArtException($"`{id}` has passed");
         if (IsFailed(row)) throw new ArtException($"`{id}` is a fault of the tool itself, nothing of {subject.Name} to accept: whoever keeps the tool mends it, and the next run asks it again");
+        if (row.Firm) throw new ArtException($"`{id}` is not to be accepted: {Refused}. Mend it{(row.Try.Length > 0 ? $": {row.Try}" : "")}");
         if (seen && row.State != ReadyState.Look) throw new ArtException($"`{id}` is measured, not looked at: mend it, or accept={id}");
         if (record.Said.Exists(s => s.Id != id && s.Words.Equals(words, StringComparison.OrdinalIgnoreCase))) throw new ArtException("the same words stand at another row already: what is it at this one?");
         var picture = "";
@@ -291,6 +302,7 @@ public static partial class Ready
             picture = $"{Path.GetFileName(path)} {ReadyMarks.OfFile(path)}";
         }
         var (branch, maker) = ReadyMaker.Who(studio.Game.Root, subject.Record, record.Paths(found.Part).Select(p => Path.Combine(studio.Game.Root, p)));
+        if (row.Fresh && maker) throw new ArtException($"`{id}` is not yours to accept: {News}. Mend it{(row.Try.Length > 0 ? $": {row.Try}" : "")}; or commit, and somebody who didn't make it looks at it and accepts it in a checkout of their own");
         record.Said.RemoveAll(s => s.Id == id);
         record.Said.Add(new ReadySaid(id, seen, words, by)
         {

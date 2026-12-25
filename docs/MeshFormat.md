@@ -69,7 +69,7 @@ node) are allowed when hand-editing; the editor doesn't keep them when it saves 
 
 A file read and written again by the editor (`MeshFile.Write`) is the same bytes: that text is the
 canonical form, and every `.mesh` in a project is kept in it (a game's `MeshFileTests.ProjectMeshes`
-fails on one that isn't). It is what the editor's save and every MeshConvert command write. Its rules:
+fails on one that isn't, and names all that is wrong with every file at once: `MeshFileCheck`, which the art tool's `check` and `ready` ask too). It is what the editor's save and every MeshConvert command write. Its rules:
 
 - the nodes in one order: `parent`, `palette`, `smooth_angle`, `shading`, `island_normals`, a rig's `bones`, `clips`, `props`, `cameras` (and a
   rigged mesh's `effects`), `ragdoll`, then `vertices`, the `faces` groups as they come, `edges`,

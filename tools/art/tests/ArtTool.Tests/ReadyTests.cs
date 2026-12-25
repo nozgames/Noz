@@ -296,6 +296,36 @@ public sealed class ReadyTests : IDisposable
         Has("box: READY", Ready("box").Text);
     }
 
+    // The same measure as the test of a project's mesh files (MeshFileTests.ProjectMeshes).
+    [Fact]
+    public void What_the_test_of_the_mesh_files_refuses_is_nobodys_to_accept()
+    {
+        Rules();
+        var file = Path.Combine(_game.Root, "assets/box.mesh");
+        List<NoZ.Editor.Graphics3D.MeshFileFault> Refused() => NoZ.Editor.Graphics3D.MeshFileCheck.Of(file, name => NoZ.Editor.Graphics3D.MeshPalette.Load(Directory.GetFiles(_game.Root, name + ".palette", SearchOption.AllDirectories)[0]));
+        Assert.Empty(Refused());
+        _game.Write("assets/box.mesh", TestGame.Box().Replace("v 0.5 2 0.5", "v -0.9 3 -1"));
+        Assert.NotEmpty(Refused());
+        var text = Ready("box").Text;
+        Has("broken.bent_face: a bent face, ", text);
+        var step = Regex.Match(text, "edit box do=\"(split faces:[0-9,-]+)\"").Groups[1].Value;
+        Assert.NotEmpty(step);
+        var no = Ready("box", "accept=broken.bent_face", "by=Ada", Reason);
+        Has("the test of the project's mesh files refuses it", no.Text);
+        Has(step, no.Text);
+        Has(step, _game.Call("check", "box").Text);
+        // Accepted by an older tool: it holds no more.
+        Ready("box", "keep=on");
+        File.WriteAllText(Record, File.ReadAllText(Record).TrimEnd('\n') + "\naccept broken.bent_face size=\"9999 cm\" why=\"The lid is meant to be warped by the rain\" by=Ada on=2026-12-20 asked=1\n");
+        Has("accepted before by Ada, but the test of the project's mesh files refuses it", Ready("box").Text);
+
+        Assert.False(_game.Call("edit", "box", "do=split all").Failed);
+        Assert.False(_game.Call("save", "box").Failed);
+        Assert.Empty(Refused());
+        Assert.DoesNotContain("bent_face", Ready("box").Text);
+        Has("none of these is bent", _game.Call("edit", "box", "do=split all").Text);
+    }
+
     // The tool asks by another rule, of more files, and nothing of the mesh is another: what somebody saw and accepted stays, and the file is left alone.
     [Fact]
     public void What_somebody_saw_outlives_a_step_of_the_tool()

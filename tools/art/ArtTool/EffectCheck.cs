@@ -81,7 +81,7 @@ public static class EffectCheck
             if (judged.Unseen && several) unseen.Add(name);
             if (judged.Good && judged.Unseen && several) return;
             if (judged.Good && several) { (effect is Filmed ? strong : effect.Rows.Length > 0 ? good : unjudged).Add(judged.See.Count > 0 ? $"{name} (look at it: {judged.See[0]})" : name); return; }
-            text.Append($"{name}: {(judged.Broken.Count > 0 ? "broken" : judged.Unseen ? "NOT SEEN, only its file is looked at" : "nothing broken")}\n");
+            text.Append($"{name}: {(judged.Broken.Count > 0 ? "broken" : judged.Unseen ? "NOT SEEN, only its file is looked at" : judged.Unlike.Count > 0 ? "" : "nothing broken")}{(judged.Unlike.Count > 0 ? $"{(judged.Broken.Count > 0 || judged.Unseen ? "; " : "")}unlike the approved ones in {Steps.Of(judged.Unlike.Count, "things")}" : "")}\n");
             var most = several ? ToldOfMany : Told;
             foreach (var one in judged.Broken.Take(most)) text.Append($"- {one}\n");
             most = Math.Max(most - judged.Broken.Count, 1);

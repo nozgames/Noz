@@ -184,6 +184,83 @@ public sealed class LeakTests : IDisposable
         Assert.DoesNotContain("island", Check("roof", "since=HEAD"));
     }
 
+    private void Commit(string words)
+    {
+        game.Git("add", ".");
+        game.Git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", words);
+    }
+
+    // A shoulder worked over: the mark between two planes is gone and light runs in a third. Nobody reads on under "nothing broken".
+    [Fact]
+    public void TheFirstLineSaysWhichPlanesAreNewlyOffTheirLight()
+    {
+        game.Write("assets/nod.anim", "version 1\nanim fps=30 end=30\nbone Head {\n    r 0 0 0 0; r 30 0 0 120\n}\n");
+        string Body(string edges, bool pulled) => Roof(2f, edges, " plane=chest", " plane=chest", rig: Rig, weights: n => pulled && n % 3 == 0 ? " { w Head 1 }" : " { w Hips 1 }");
+        string Sheet(bool pulled) => Roof(0f, rig: Rig, weights: n => pulled && n % 3 == 0 ? " { w Head 1 }" : " { w Hips 1 }");
+        game.Write("assets/shoulder.mesh", Body(Ridge, false));
+        game.Write("assets/sleeve.mesh", Sheet(false));
+        game.Write("assets/old.mesh", Body("", false));
+        Commit("bodies");
+        Answer Since(string mesh) => game.Call("check", mesh, "camera=any", "since=HEAD");
+        Assert.StartsWith("shoulder: nothing broken that wasn't before", Since("shoulder").Text);
+        Assert.Equal(0, Since("shoulder").Code);
+
+        game.Write("assets/shoulder.mesh", Body("", false));
+        var (said, first) = (Since("shoulder"), Since("shoulder").Text.Split('\n')[0]);
+        Assert.Matches("^shoulder: 1 plane goes round a corner that didn't; 1 island is one now with what lies beside, up to [0-9]+ degrees apart; no other fault that wasn't before", first);
+        Assert.Equal(1, said.Code);
+        Assert.StartsWith("now one island, lit as one", said.Text.Split('\n')[1]);
+        Assert.Contains("\n~ chest is one island where its form is 2 planes", said.Text);
+
+        game.Write("assets/sleeve.mesh", Sheet(true));
+        Assert.StartsWith("sleeve: 1 plane runs in its clips that didn't; no other fault that wasn't before", Since("sleeve").Text);
+        Assert.Equal(1, Since("sleeve").Code);
+
+        // What was so and is no worse is no news, and said apart, below.
+        game.Write("assets/old.mesh", Body("", false).Replace("v 1 1 ", "v 1.001 1 ", StringComparison.Ordinal));
+        said = Since("old");
+        Assert.StartsWith("old: nothing broken that wasn't before", said.Text);
+        Assert.Contains("\nso before, and no worse: 1 plane not one even tone", said.Text);
+        Assert.Equal(0, said.Code);
+        // Without since= the line names what follows it.
+        Assert.StartsWith("old: broken in 1 place; 1 plane is not one even tone at rest, ", Check("old"));
+    }
+
+    // Its maker's word closes no plane that is newly off its light, also when it is committed on the maker's branch; the word of somebody who took the branch into their own does.
+    [Fact]
+    public void APlaneNewlyOffItsLightIsNotItsMakersToAccept()
+    {
+        game.Write("assets/roof.mesh", Roof(2f, Ridge));
+        Commit("a roof");
+        game.Git("checkout", "-q", "-b", "job");
+        game.Write("assets/roof.mesh", Roof(2f));
+        game.Write("assets/shed.mesh", Roof(2f));
+        Answer Ready(string mesh, params string[] more) => game.Call("ready", [mesh, .. more]);
+        string Open(string mesh) => Regex.Match(Ready(mesh).Text, "[0-9]+\\. (light\\.[a-z:0-9]+): .*").Groups[1].Value;
+        const string Why = "why=The ridge is worn so round that it has no line";
+        Assert.Contains("NEW since the last commit", Ready("roof").Text);
+        var row = Open("roof");
+        for (var i = 0; i < 2; i++)
+        {
+            var no = Ready("roof", "accept=" + row, "by=Ada", Why);
+            Assert.True(no.Failed, no.Text);
+            Assert.Contains("is not yours to accept", no.Text);
+            Assert.Contains("do=\"sharp edges=1-4-7\"", no.Text);
+            if (i == 0) Commit("worn");
+        }
+        // One the last commit doesn't know has nothing to be held against.
+        game.Git("checkout", "-q", "-b", "review", "job~1");
+        game.Git("-c", "user.name=test", "-c", "user.email=test@example.com", "merge", "-q", "--no-ff", "-m", "Merge branch 'job'", "job");
+        var yes = Ready("roof", "accept=" + row, "by=Eve", Why);
+        Assert.False(yes.Failed, yes.Text);
+        Assert.DoesNotContain("who made it", yes.Text);
+        Assert.DoesNotContain(row + ": chest", Regex.Match(Ready("roof").Text, "OPEN[\\s\\S]*?ACCEPTED").Value);
+
+        game.Write("assets/hut.mesh", Roof(2f));
+        Assert.False(Ready("hut", "accept=" + Open("hut"), "by=Ada", Why).Failed);
+        Assert.DoesNotContain("NEW since", Ready("hut").Text);
+    }
+
     [Fact]
     public void AWeldKeepsPlanesApartThatLookDifferentWaysAndTellsOfThoseThatDoNot()
     {

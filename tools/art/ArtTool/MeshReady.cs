@@ -38,15 +38,15 @@ public static class MeshReady
     public static readonly ReadyPart[] Parts =
     [
         new("needs", Ready.Mesh, "what the game needs of it (art.cfg [needs])", w => [.. Body(w), "art.cfg#needs", .. w.Subject.Model.Files.Where(f => f.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase))], Needed),
-        new("broken", Ready.Mesh, "holes, turned and doubled faces, flicker, what lies under a cloth and comes through: at rest, in the moments of its clips that show most, and in test poses", Moved, Broken, Rule: 2),
-        new("faces", Ready.Mesh, "the same of the meshes that belong to it (art.cfg [needs] meshes), as it wears them", w => [.. Body(w), "art.cfg#needs", "art.cfg#camera", .. Needs.Meshes(w.Studio.Game, w.Subject.Name).Select(m => w.Studio.Game.Mesh(m))], Faces, Rule: 2),
-        new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows, Rule: 5),
+        new("broken", Ready.Mesh, "holes, turned and doubled faces, flicker, what lies under a cloth and comes through: at rest, in the moments of its clips that show most, and in test poses", Moved, Broken, Rule: 3),
+        new("faces", Ready.Mesh, "the same of the meshes that belong to it (art.cfg [needs] meshes), as it wears them", w => [.. Body(w), "art.cfg#needs", "art.cfg#camera", .. Needs.Meshes(w.Studio.Game, w.Subject.Name).Select(m => w.Studio.Game.Mesh(m))], Faces, Rule: 3),
+        new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows, Rule: 6),
         new("creases", Ready.Mesh, "whether the crease drawn at an elbow or a knee lies where it folds", w => [.. Body(w), "art.cfg#skeleton"], Creased),
         new("patches", Ready.Mesh, "faces that lie among another plane than the one whose name they have", w => [w.Subject.Model.File], Patched),
         new("skeleton", Ready.Mesh, "whether its skeleton has test poses, and limits for its joints", w => [.. Body(w), "art.cfg#skeleton"], Known, Rule: 2),
         new("clips", Ready.Mesh, "whether each clip it plays is ready: `ready zebra:*` judges them", ClipRecords, Played, Rule: 2, Anew: true),
-        new("light", Ready.Mesh, "planes that are not one even tone at rest", w => [.. Body(w), "art.cfg#camera"], Uneven, Rule: 3),
-        new("smears", Ready.Mesh, "light that runs over a plane in its clips", Moved, Smeared),
+        new("light", Ready.Mesh, "planes that are not one even tone at rest", w => [.. Body(w), "art.cfg#camera"], Uneven, Rule: 4),
+        new("smears", Ready.Mesh, "light that runs over a plane in its clips", Moved, Smeared, Rule: 2),
         new("unlike", Ready.Mesh, "what is unlike the approved ones of its kind", w => [.. Body(w), "art.cfg#approved", .. Near(w).Select(n => w.Studio.Game.Mesh(n))], Unlike),
         new("look", Ready.Mesh, "what no number tells", w => [.. Body(w), "art.cfg#approved", "art.cfg#dress", "art.cfg#sheet", "art.cfg#moments", "art.cfg#needs", "art.cfg#skeleton"], Looks),
         new("quads", Ready.Mesh, "triangles that could be quads, and then islands with more rows than their form or a joint needs", w => [w.Subject.Model.File], Quads, Rule: 2),
@@ -129,7 +129,7 @@ public static class MeshReady
         var cause = f.Clip.Length > 0 ? loose.FirstOrDefault(l => l.Faces.Overlaps(f.Faces)) : null;
         return new()
         {
-            Id = $"{id}." + Regex.Replace(Regex.Replace(f.What.ToLowerInvariant(), "^an? |[0-9]+ ?", ""), "[^a-z]+", "_").Trim('_'), Try = cause?.Step(model.Name) ?? (f.By.Length > 0 ? $"edit {model.Name} do=\"weights {Check.Listed(f.Faces, 400)} like={Check.Listed(f.By, 400)}\"" : ""), Says = (cause != null ? $"{cause.Says}. What one sees of it: " : "") + Check.Describe(model, f) + (more > 0 ? $"; and {more} more beside it" : ""), At = f.Faces.Length > 0 ? f.At : null, Past = 1f + f.Pixels / 6f + (f.Pixels > 0f ? 0f : MathF.Sqrt(f.Area) * 20f),
+            Id = $"{id}." + Regex.Replace(Regex.Replace(f.What.ToLowerInvariant(), "^an? |[0-9]+ ?", ""), "[^a-z]+", "_").Trim('_'), Firm = all.Exists(o => o.Firm), Try = cause?.Step(model.Name) ?? (f.What == Faults.BentFace ? $"edit {model.Name} do=\"split {Check.Listed([.. all.SelectMany(o => o.Faces).Distinct().Order()], 400)}\"" : null) ?? (f.By.Length > 0 ? $"edit {model.Name} do=\"weights {Check.Listed(f.Faces, 400)} like={Check.Listed(f.By, 400)}\"" : ""), Says = (cause != null ? $"{cause.Says}. What one sees of it: " : "") + Check.Describe(model, f) + (more > 0 ? $"; and {more} more beside it" : ""), At = f.Faces.Length > 0 ? f.At : null, Past = 1f + f.Pixels / 6f + (f.Pixels > 0f ? 0f : MathF.Sqrt(f.Area) * 20f),
             Size = f.Share > 0f ? f.Pixels : MathF.Sqrt(f.Area) * 100f, Unit = f.Share > 0f ? " px" : " cm", Picture = $"check {model.Name}{(f.Clip.Length > 0 && f.Clip != TestPoses.Called ? $" clip={f.Clip}" : "")} picture=true",
         };
     }
@@ -173,16 +173,20 @@ public static class MeshReady
     {
         var (model, rows) = (work.Subject.Model, LightOf(work));
         // Its step is sought as it is described.
-        var told = Leaks(rows, work, []).Select(l => (Leak: l, Says: rows.Describe(l).Split('\n')[0])).ToArray();
+        var found = Leaks(rows, work, []);
+        var (fresh, joined) = Fresh(work, found, []);
+        var told = found.OrderByDescending(fresh.Contains).Select(l => (Leak: l, Says: rows.Describe(l).Split('\n')[0] + (fresh.Contains(l) ? l.Worse ? ". WORSE than in the last commit" : ". NEW since the last commit" : ""))).ToArray();
         var seams = told.Where(l => l.Leak.Seam).ToArray();
-        told = [.. told.Where(l => l.Leak.Step.Length > 0)];
+        // One without a step is told where it is new: it wants a `cut`.
+        told = [.. told.Where(l => l.Leak.Step.Length > 0 || fresh.Contains(l.Leak) && !l.Leak.Seam)];
+        foreach (var one in joined) yield return one;
         foreach (var (l, says) in told.Take(told.Length > Leading + 1 ? Leading : told.Length))
-            yield return new ReadyRow { Id = "light." + l.Kind.ToString().ToLowerInvariant(), Says = says, At = l.At, Past = l.Pixels / Faults.Plainly, Size = l.Pixels, Unit = " px", Try = $"edit {(l.Mesh.Length > 0 ? l.Mesh : model.Name)} do=\"{l.Step}\"", Picture = $"look {model.Name} leaks=true" };
-        if (told.Length > Leading + 1)
-            yield return new ReadyRow { Id = "light.more", State = ReadyState.Look, Past = 1f, Size = told.Length - Leading, Unit = " planes", Says = $"{told.Length - Leading} more planes not in one tone, less seen: does any of it catch the eye?", Picture = $"look {model.Name} leaks=true" };
+            yield return new ReadyRow { Fresh = fresh.Contains(l), Id = "light." + l.Kind.ToString().ToLowerInvariant(), Says = says + (l.Step.Length > 0 ? "" : ". No line along its edges parts it into even planes: it wants a `cut`"), At = l.At, Past = l.Pixels / Faults.Plainly, Size = l.Pixels, Unit = " px", Try = l.Step.Length == 0 ? "" : $"edit {(l.Mesh.Length > 0 ? l.Mesh : model.Name)} do=\"{l.Step}\"", Picture = $"look {model.Name} leaks=true" };
+        if (told.Length > Leading + 1 && told[Leading..].Count(l => fresh.Contains(l.Leak)) is var news)
+            yield return new ReadyRow { Id = "light.more", State = news > 0 ? ReadyState.Open : ReadyState.Look, Fresh = news > 0, Past = 1f, Size = told.Length - Leading, Unit = " planes", Says = $"{told.Length - Leading} more planes not in one tone, less seen{(news > 0 ? $", {news} of them new or worse than in the last commit" : "")}: does any of it catch the eye?", Picture = $"look {model.Name} leaks=true" };
         foreach (var (l, says) in seams.Take(Leading))
-            yield return new ReadyRow { Id = "light.middle", State = ReadyState.Look, Says = says + ". It would need a border down the middle, where both sides are alike: does it look uneven, and may a seam be there?", At = l.At, Past = l.Pixels / Faults.Plainly * 0.5f, Size = l.Pixels, Unit = " px", Picture = $"look {model.Name} leaks=true" };
-        if (told.Length + seams.Length == 0) yield return new ReadyRow { Id = "light", State = ReadyState.Passed, Says = rows.Any ? "each plane in one tone" : MeshNormals.ForceFlat && !model.Source.OwnShading ? "every face is shaded flat by itself: no light runs over an edge" : "round shading, not lit by its planes" };
+            yield return new ReadyRow { Id = "light.middle", State = fresh.Contains(l) ? ReadyState.Open : ReadyState.Look, Fresh = fresh.Contains(l), Says = says + ". It would need a border down the middle, where both sides are alike: does it look uneven, and may a seam be there?", At = l.At, Past = l.Pixels / Faults.Plainly * 0.5f, Size = l.Pixels, Unit = " px", Picture = $"look {model.Name} leaks=true" };
+        if (told.Length + seams.Length + joined.Count == 0) yield return new ReadyRow { Id = "light", State = ReadyState.Passed, Says = rows.Any ? "each plane in one tone" : MeshNormals.ForceFlat && !model.Source.OwnShading ? "every face is shaded flat by itself: no light runs over an edge" : "round shading, not lit by its planes" };
     }
 
     // What comes from the weights and no step mends: one row, to be looked at. A part of its own, so that it can go.
@@ -190,11 +194,34 @@ public static class MeshReady
     {
         var rows = LightOf(work);
         var runs = Leaks(rows, work, null).Where(l => l.Kind == LeakKind.Runs).ToArray();
+        var fresh = Fresh(work, runs, null).Leaks;
+        runs = [.. runs.OrderByDescending(fresh.Contains)];
         if (runs.Length == 0) return [new ReadyRow { Id = "smears", State = ReadyState.Passed }];
-        return [new ReadyRow { Id = "smears", State = ReadyState.Look, Past = 1f, Size = runs.Length, Unit = " planes", Says = $"light runs over {runs.Length} plane{(runs.Length > 1 ? "s" : "")} in its clips, most in {Look.Few([.. runs.Take(3).Select(l => FormattableString.Invariant($"{l.Clip} frame {l.Frame:0} near:{l.At.X:0.##},{l.At.Y:0.##},{l.At.Z:0.##},0.1 ({l.Degrees:0} degrees over {l.Pixels:0} px)"))])}: does it look like a smear?", Picture = $"look {work.Subject.Model.Name} leaks=true" }];
+        return [new ReadyRow { Id = "smears", State = fresh.Count > 0 ? ReadyState.Open : ReadyState.Look, Fresh = fresh.Count > 0, Past = 1f, Size = runs.Length, Unit = " planes", Says = $"light runs over {runs.Length} plane{(runs.Length > 1 ? "s" : "")} in its clips{(fresh.Count > 0 ? $", {fresh.Count} of them new or worse than in the last commit" : "")}, most in {Look.Few([.. runs.Take(3).Select(l => FormattableString.Invariant($"{l.Clip} frame {l.Frame:0} near:{l.At.X:0.##},{l.At.Y:0.##},{l.At.Z:0.##},0.1 ({l.Degrees:0} degrees over {l.Pixels:0} px)"))])}: does it look like a smear?", Picture = $"look {work.Subject.Model.Name} leaks=true" }];
     }
 
     private static LeakRows LightOf(ReadyWork work) => new(work.Subject.Model, Cameras.For(work.Subject.Model, Cameras.Of(work.Studio.Game, work.Args)));
+
+    // Of these what the last commit hasn't or has less of, and a row for each island that has become one with what lies beside it, where one sees that. Nothing of a
+    // mesh that commit doesn't know: there it is all its maker's.
+    private static (HashSet<Leak> Leaks, List<ReadyRow> Joined) Fresh(ReadyWork work, IReadOnlyList<Leak> found, string[]? clips)
+    {
+        var (studio, model) = (work.Studio, work.Subject.Model);
+        var than = ReadyMaker.Before(studio.Game.Root);
+        if (studio.Drafts.Of(model.File).Unsaved == null && MeshPast.Git(studio.Game.Root, ["diff", "--quiet", than, "--", .. model.Files]).Code == 0) return ([], []);
+        Model older;
+        try { older = studio.At(model.File, than); }
+        catch (ArtException) { return ([], []); }
+        var fresh = found.Count == 0 ? [] : LeakRows.New([.. found], new LeakRows(older, Cameras.For(older, Cameras.Of(studio.Game, work.Args))).Find(clips)).ToHashSet();
+        if (clips == null) return (fresh, []);
+        // One that is told as a plane off its light is told once.
+        var change = new IslandChange(older.Whole.Mesh, model.Whole.Mesh);
+        return (fresh, [.. change.Joined.Where(j => j.Angle >= IslandChange.Shown && !fresh.Any(l => l.Island == j.Is)).Take(Leading).Select(j => new ReadyRow
+        {
+            Id = "light.one", Fresh = true, Says = change.Says(j) + ". NEW since the last commit", At = change.At(j), Past = j.Angle / IslandChange.Shown, Size = j.Angle, Unit = " degrees", Picture = $"look {model.Name} leaks=true",
+            Try = IslandChange.Step(j, model.Source.Vertices.Count) is { Length: > 0 } step ? $"edit {model.Name} do=\"{step}\"" : "",
+        })]);
+    }
 
     // clips: null for all it plays.
     private static List<Leak> Leaks(LeakRows rows, ReadyWork work, string[]? clips)

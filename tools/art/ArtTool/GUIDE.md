@@ -67,6 +67,9 @@ editor at any time: nothing of theirs is lost.
   the weights of what covers it (`weights <faces> like=<the cloth's>`), or goes further in (`tuck`).
   *an inner layer comes through*: a lining or what lies under a cloth stands out in that pose; move it in or give both the same `weights`.
   A joint that folds into itself in its own colour is not told: `rig` judges it;
+  The first line is the verdict on all below it: *nothing broken* stands only where nothing follows that one sees, else it names what does (*4 planes are not one even tone at rest*).
+  With `since=` the planes your change turned off their light, those that are further off than before and the islands that became one across 15 degrees and more come first and are a fault of it, like a hole;
+  what was so and is no worse is counted at the end;
   as a program it exits with 0 for nothing broken, 1 for something broken, 2 when something could not be looked at;
   parts of one thing cover each other: `check cart with=horse,wheel`, and are seen together with `look cart horse together=true`
 - a head that is a mesh of its own: `check okapi_*` puts each on the body that holds it (or its calm one): where that covers its open neck is no fault,
@@ -450,7 +453,7 @@ from the rest, a painted mark perhaps.
 to see under paint and shadow. `look zebra leaks=true` leaves both away: a grey an island, **orange** where a face looks elsewhere than it is lit (two
 planes in one, or one bent too far), **magenta** where the light changes inside an island, a **yellow** line where a sharp edge stops half way. Also in
 motion: `shots="run:12 front34"`, `clip=run`, `each=face`. `check zebra` has the same as rows, the largest on the screen first, each with the step that parts it,
-tried before it is told: copy it, then look again. `check since=HEAD` tells every island that became one or fell apart, however flat. A weld, a join or
+tried before it is told: copy it, then look again. `check since=HEAD` begins with the planes that are newly off their light and tells every island that became one or fell apart, however flat. A weld, a join or
 a bridge marks the new edge itself where planes meet that look different ways, and says so.
 
 `look zebra suns=8` is head and body with the sun from eight sides, with its shadows (any number; with `close=`, `view=`, `shots=`): a shadow that is wrong on a face shows only from some.
@@ -506,6 +509,7 @@ moved most; `undo` takes it back.
 - `corners [new] [on=Bone] name=x,y,z ..`, with `new` a name that is there is refused; or `corners head.form` and `planes head.form`, out of a file; `planes [part=] [gradient=]` for all that name none, `name=corner,corner,corner:gradient/tone ..`
 - `tube along=x,y,z:x,y,z|LeftArm,LeftForeArm rows=0.1x0.08,0.09,0 to=name gradient= [sides=6] [tone=] [ends=open|closed|start|end] [on=Bone] [turn=degrees] [part=]`
 - `cloth <faces> off=0.015 to=name [edge=0.008] [gradient=] [tone=] [lining=dark/0.2] [part=]`
+- `split <faces>` the bent ones among them, over the line across that lies furthest out
 - `thicken <faces> by=0.01` (as `cloth`, `planes` and the walls of `extrude`: a face bent by more than 1 mm is split where it lies furthest out, alike in both layers and on both sides, and told) a back so far behind it, `[rim=0.03]` only so deep from the open edge (a mask with a mouth, a sleeve's end), `by=-0.01` grows forward; `[gradient=] [tone=]` the back's
 - `weights <what>` one of `smooth=3` toward their neighbours so many times (`[only=Spine,Spine1]` or `[not=Head]` what these hold alone), `without=LeftArm,Cap_L` those bones taken out and the rest made whole, `mirror=on` as their twins on the other side, `from=mesh [like=<its faces>] [within=0.05] [limb=on]` as an approved one is weighted there, of these faces only, no farther than so many metres, `like=<faces of this mesh>`
   as a lining is as its cloth (`+` between words), each corner only from its own limb, the bone it hangs on most and the next of that chain (what finds none keeps its weights and is told; `limb=off` the nearest of any), `fade=Spine,Spine1,Spine2 [over=0.05]` metres from each bone onto the next, all of them in one step, `to=Head`, `to=Head:0.7,LeftEar:0.3`; `[share=0..1]` only so far.
@@ -617,7 +621,8 @@ It goes through every clip by itself, where `check zebra` looks at the eight pos
   without a run, `since=HEAD` tells only what your own change brought
 - mend it: that is what a row is for. What is there once and stays has a reason: `ready zebra accept=rig.Hips why="the seat of the trousers is one plane, and creases" by=Ada`.
   One row at a time, in words that are true of that place; "the others have it too", "small" and the same words twice are refused, or read by the judge, who
-  gets every reason (MeshConvert `judge`). It comes back when the fault has grown by a quarter or its clip has changed
+  gets every reason (MeshConvert `judge`). It comes back when the fault has grown by a quarter or its clip has changed.
+  Not every row is its maker's to accept: `guide word`
 - a look: make the picture, look at it whole and close, and say what is to be seen: `ready zebra seen=look.far saw="known at 35 m by the two buns" picture=far.png by=Bea`.
   A look ends when what it is about has changed, the mesh, for `look.teams` the dresses, for `look.sheet` the drawing's lines; not because the tool asks more by now or by
   another rule. Only where it asks something else is it to be made again, and the row says so: *asked otherwise since*. Whoever made it is no good witness: it is written down when maker and witness are the same as far as git knows it
@@ -662,6 +667,13 @@ A draft is asked as it stands, before `save`.
 `art.cmd ready kept=true` then goes by the kept files alone, in a fraction of a second and without a picture: exit code 0 when all are, 1 with a line for each that
 isn't, has no file (with the call that writes it: `ready zebra keep=on`), or has changed since. What only this game can ask are rows of its own: `[ready mesh zebra*] menu = look: he stands well in the menu | look {mesh} light=menu`,
 `hands = run: tools/hands.cmd {mesh}` (README).
+
+## Word: whose word closes a row of `ready`, and what was let stand of the light
+
+- What the test of the project's mesh files refuses (a bent face: `split`) nobody can accept. A plane off its light (`light...`, `smears`) that is new or worse than in the last commit
+  is accepted by somebody who didn't make it, never by its maker. Any other row by anybody, with a reason.
+- The last commit is, on a branch, the one the branch began at: committing your own work makes it no older. A mesh that commit doesn't have is held against nothing:
+  there its maker may accept what the test lets pass.
 
 ## Show: before you show it to the user
 

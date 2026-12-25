@@ -43,6 +43,7 @@ public sealed class Finding
     public string Clip = "";                            // in a pose, "" at rest
     public float Frame;
     public string Note = "";
+    public bool Firm;                                   // the test of a project's mesh files refuses it (MeshFileCheck): nobody's to accept
     public int[] By = [];                               // what it comes through (Under)
     public float Share;                                 // of the picture of the camera that shows it best, whose height is 1
     public bool Hidden;                                 // no camera of the game shows it
@@ -53,6 +54,7 @@ public sealed class Finding
 
 public static class Faults
 {
+    public const string BentFace = "a bent face";
     private const float LeastArea = 1e-4f;              // of what is seen, m2
     private const float LeastShare = 5e-4f;             // ... and of what one sees of the whole mesh: less is a peep
     private const float OnePlane = 3e-4f;               // m
@@ -103,7 +105,7 @@ public static class Faults
         found.AddRange(Flicker(model, rest, sights));
         foreach (var built in Built(model))
         {
-            if (sights.Count > 0 && built.Faces.Length > 0 && !built.Faces.Any(f => shown[f])) (built.Fault, built.Hidden, built.Note) = (false, true, NeverSeen);
+            if (sights.Count > 0 && !built.Firm && built.Faces.Length > 0 && !built.Faces.Any(f => shown[f])) (built.Fault, built.Hidden, built.Note) = (false, true, NeverSeen);
             found.Add(built);
         }
         return [.. found.OrderByDescending(f => f.Fault).ThenByDescending(f => f.Share).ThenByDescending(f => sights.Count == 0 ? f.Area : 0f)];
@@ -529,14 +531,16 @@ public static class Faults
         var against = new MeshBacks([.. mesh.Vertices], [.. corners], [.. of]).Against();
         if (against.Count > 0) found.Add(Named([.. against.SelectMany(e => new[] { e.A, e.B }).Distinct()], $"neighbours wound against each other, along {against.Count} edge{(against.Count > 1 ? "s" : "")}"));
 
+        // What the test of a project's meshes refuses, by the same measure and no other.
+        var refused = model.Refused;
         var bent = new List<(int Face, float Off, float Across)>();
-        for (var f = 0; f < faces.Length; f++)
-            if (usable[f] && MeshNormals.Newell(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(mesh.Vertices), faces[f].Vertices) is var normal && normal.LengthSquared() > 1e-20f
-                && MeshImporter.Bent(mesh.Vertices, faces[f].Vertices, Vector3.Normalize(normal), out var off, out var across)) bent.Add((f, off, across));
+        foreach (var fault in refused)
+            if (fault.Bent && fault.Face >= 0 && !model.Whole.IsHidden(fault.Face) && MeshFileCheck.IsBent(mesh.Vertices, faces[fault.Face].Vertices, out var off, out var across)) bent.Add((fault.Face, off, across));
         foreach (var (f, off, across) in bent.OrderByDescending(b => b.Off))
-            found.Add(new Finding { What = "a bent face", Note = FormattableString.Invariant($"a corner {Difference.Length(off)} off its plane, {Difference.Length(across)} across"), Area = Choice.Area(mesh, faces[f]).Length() * 0.5f, Faces = [f], At = Choice.Middle(mesh, faces[f]) });
+            found.Add(new Finding { What = BentFace, Firm = true, Note = FormattableString.Invariant($"a corner {Difference.Length(off)} off its plane, {Difference.Length(across)} across"), Area = Choice.Area(mesh, faces[f]).Length() * 0.5f, Faces = [f], At = Choice.Middle(mesh, faces[f]) });
 
-        foreach (var said in model.Diagnostics.Where(d => !d.Message.StartsWith(MeshImporter.NotPlanar, StringComparison.Ordinal)).Select(d => $"{d.Where(model.File)} {d.Message}".Trim()).Distinct()) found.Add(new Finding { What = "the importer: " + said });
+        foreach (var said in refused.Where(r => !r.Bent).Select(r => $"{r.At.Where(model.File)} {r.Says}".Trim()).Concat(model.Diagnostics.Where(d => !refused.Exists(r => r.At == d) && !d.Message.StartsWith(MeshImporter.NotPlanar, StringComparison.Ordinal)).Select(d => $"{d.Where(model.File)} {d.Message}".Trim())).Distinct())
+            found.Add(new Finding { What = "the importer: " + said, Firm = true });
 
         var used = new bool[mesh.Vertices.Count];
         foreach (var face in faces) foreach (var v in face.Vertices) if (v >= 0 && v < used.Length) used[v] = true;

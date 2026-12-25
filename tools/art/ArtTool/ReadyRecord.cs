@@ -116,7 +116,7 @@ public sealed class ReadyRecord
                 Rows.Add((Of("part"), new ReadyRow
                 {
                     Id = words[1], State = Enum.Parse<ReadyState>(Of("state"), true), Says = Of("says"), Past = Of("past") is { Length: > 0 } past ? Number(past) : 0f, Size = size, Unit = unit, At = Place(Of("at")),
-                    Try = Of("try").Replace('`', '"'), Picture = Of("picture").Replace('`', '"'), Asked = Of("asked") is { Length: > 0 } asked ? int.Parse(asked, CultureInfo.InvariantCulture) : 1, Since = Of("since"), Held = Of("held").Split(',', StringSplitOptions.RemoveEmptyEntries),
+                    Try = Of("try").Replace('`', '"'), Picture = Of("picture").Replace('`', '"'), Asked = Of("asked") is { Length: > 0 } asked ? int.Parse(asked, CultureInfo.InvariantCulture) : 1, Since = Of("since"), Firm = Of("firm") == "yes", Fresh = Of("fresh") == "yes", Held = Of("held").Split(',', StringSplitOptions.RemoveEmptyEntries),
                 }));
                 break;
             case "accept" or "seen":
@@ -148,6 +148,8 @@ public sealed class ReadyRecord
             Put("held", string.Join(',', row.Held));
             if (row.Asked > 1) text.Append($" asked={row.Asked}");
             Put("since", row.Since);
+            if (row.Firm) text.Append(" firm=yes");
+            if (row.Fresh) text.Append(" fresh=yes");
             text.Append('\n');
         }
         foreach (var said in Said.OrderBy(s => s.Id, StringComparer.Ordinal))
@@ -249,6 +251,15 @@ public sealed class ReadyMarks(Game game, Drafts? drafts)
 // on main itself is nobody's. `by` is what they say themselves.
 public static class ReadyMaker
 {
+    private static string MainOf(Func<string[], string> git) => new[] { "origin/main", "main", "origin/master", "master" }.FirstOrDefault(b => git(["rev-parse", "--verify", "--quiet", b]).Length > 0) ?? "";
+
+    // What a change is held against: the last commit; on a branch of one's own the one it began at, for its commits are the maker's work as much as what lies uncommitted.
+    public static string Before(string root)
+    {
+        string Git(params string[] words) => MeshPast.Git(root, words) is (0, var text, _) ? text.Trim() : "";
+        return Git("symbolic-ref", "--short", "-q", "HEAD") is not ("" or "main" or "master") && MainOf(Git) is { Length: > 0 } main && Git("merge-base", "HEAD", main) is { Length: > 0 } began ? began : "HEAD";
+    }
+
     public static (string Branch, bool Maker) Who(string root, string record, IEnumerable<string> files)
     {
         string Git(params string[] words) => MeshPast.Git(root, words) is (0, var text, _) ? text.Trim() : "";
@@ -260,9 +271,11 @@ public static class ReadyMaker
         if (own.Length == 0) return (here, false);
         if (Git(["status", "--porcelain", "--", .. own]).Length > 0) return (here, true);
         var last = Git(["log", "-1", "--format=%H", "--", .. own]);
-        var main = new[] { "origin/main", "main", "origin/master", "master" }.FirstOrDefault(b => Git("rev-parse", "--verify", "--quiet", b).Length > 0);
-        if (last.Length == 0 || main == null || here is "main" or "master") return (here, false);
-        if (MeshPast.Git(root, "merge-base", "--is-ancestor", last, main).Code != 0) return (here, true);
+        var main = MainOf(Git);
+        if (last.Length == 0 || main.Length == 0 || here is "main" or "master") return (here, false);
+        if (MeshPast.Git(root, "merge-base", "--is-ancestor", last, main).Code != 0)
+            // One that takes another's branch into its own didn't make what came with it.
+            return (here, Git("rev-list", "--first-parent", $"{main}..HEAD").Split('\n').Any(c => c.Trim() == last));
         // On main since: by a merge that names the branch, where there was one.
         var merged = Git("log", "--merges", "--ancestry-path", "--reverse", "--format=%s", $"{last}..{main}").Split('\n')[0];
         return (here, merged.Contains($"'{here}'", StringComparison.Ordinal));

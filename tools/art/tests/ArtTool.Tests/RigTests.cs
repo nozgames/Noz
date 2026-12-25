@@ -358,7 +358,7 @@ public sealed class RigTests : IClassFixture<TestGame>
     {
         _game.Write("assets/bones.mesh", "version 1\nparent \"tube.mesh\"\n");
         var text = _game.Call("check", "bones:bend").Text;
-        Has("bones:bend: nothing broken", text);
+        Has("bones:bend: dull in 1 thing; no fault besides", text);
         Has("not known: whether a limb is wrung thin", text);
         Has("has bones and no skin of its own", _game.Call("rig", "bones").Text);
     }

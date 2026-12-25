@@ -164,18 +164,22 @@ public static class Rig
         (Holds.Hold Hold, bool Twin)[] pairs = [.. Holds.Paired(model, caved)];
         var formed = args.Has("clip") ? [] : Formed(studio, model, them, args);
         var where = FormattableString.Invariant($"{(breaks.Clips == 0 && breaks.Failed.Count == 0 ? $"it has no clips, so by {(TestPoses.ByLimits(studio.Game, model) ? "its joints' limits" : "the test poses")} alone" : $"{breaks.Frames:n0} frames of {breaks.Clips} clip{(breaks.Clips == 1 ? "" : "s")}{(breaks.Tested ? " and the test poses" : "")} measured")}, {breaks.Looked} poses looked at");
+        // The first line is the verdict on all below it. An older one's own are no news.
+        var blame = breaks.Blame;
+        var (torn, uneven) = blame.Facts();
+        var strays = blame.Strays();
+        var past = args.Text("since") is { Length: > 0 } earlier && studio.At(model.File, earlier) is var was ? new Blame(was.Name, was.Source) : null;
+        var (tears, stray) = (past != null && torn.Length <= past.Facts().Torn.Length ? 0 : torn.Length, past != null && strays.Count <= past.Strays().Count ? 0 : strays.Count);
         var places = told.Count == 1 ? "1 place" : $"{told.Count} places";
-        text.Insert(0, $"{model.Name}: " + (caved.Count > 0 ? $"{caved.Count} joint{(caved.Count > 1 ? "s cave" : " caves")} in; " : "") + Headline(formed) + (told.Count == 0 ? "nothing past the limits" : $"past the limits in {places}")
+        text.Insert(0, $"{model.Name}: " + (caved.Count > 0 ? $"{caved.Count} joint{(caved.Count > 1 ? "s cave" : " caves")} in; " : "") + Headline(formed) + (tears > 0 ? $"tears where {tears} vertices lie on others and have not the same weights; " : "") + (stray > 0 ? $"weights that belong elsewhere in {Steps.Of(stray, "places")}; " : "") + (told.Count == 0 ? "nothing past the limits" : $"past the limits in {places}")
             + (args.Has("since") ? $" that wasn't at {args.Text("since")}{(before > 0 ? $" ({before} there already)" : "")}" : "")
             + (alike > 0 ? $"{(told.Count == 0 ? " but" : ";")} {alike} more that {string.Join(", ", beside.Select(b => b.Name))} have too{(beside.Count > 1 ? " (half of them or more)" : "")}, no fault of the rig" : told.Count > 0 && beside.Count > 0 && !args.Has("since") ? $" and worse there than {string.Join(", ", beside.Select(b => b.Name))}" : "")
             + $"; {where}{(small > 0 ? $"; {small} places left out that are specks or show no streaks (all=true)" : "")}; {sum}\n");
         Missed(text, breaks);
         text.Append(left);
         if (!args.Has("clip")) text.Append(Plays.Note(studio.Game, model));
-        var blame = breaks.Blame;
-        var (torn, uneven) = blame.Facts();
         if (torn.Length > 0) text.Append($"broken: {blame.Vertices(torn)} lie on others and have not the same weights: the surface tears there\n");
-        foreach (var (why, step) in blame.Strays().Take(4)) text.Append($"broken: {why}. To try: {step}\n");
+        foreach (var (why, step) in strays.Take(4)) text.Append($"broken: {why}. To try: {step}\n");
         if (uneven.Length > 0) text.Append($"the weights of {blame.Vertices(uneven)} are not 1 in sum; the importer evens them out\n");
         if (blame.Aside() is not { } aside) text.Append("not known: whether a joint lies where the limb bends: left and right are not alike at rest\n");
         else foreach (var (bone, twin, off) in aside.Take(4)) text.Append(FormattableString.Invariant($"to look at: {bone} lies {off * 100f:0.#} cm from the place opposite {twin}: one of the two is not where the limb bends\n"));

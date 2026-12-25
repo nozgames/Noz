@@ -79,6 +79,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             ["both"], (s, w) => { if (w.What is ["bone", _]) s.DeleteBones(w); else s.Delete(w); }),
         ["flip"] = new("<faces>: their other side out",
             ["both"], (s, w) => s.Flip(w)),
+        ["split"] = new("<faces>: the bent ones among them, over the line across that lies furthest out",
+            ["both"], (s, w) => s.Split(w)),
         ["shade"] = new("<faces> smooth=on|off|angle",
             ["smooth", "both"], (s, w) => s.Shade(w)),
         ["sharp"] = new("<faces>: marks their rim | edges=3-4-5,8-9: these, by their vertices",

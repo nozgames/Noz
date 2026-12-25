@@ -245,41 +245,28 @@ public class MeshFileTests
         var files = Directory.GetFiles(Path.Combine(root, "assets"), "*" + MeshFile.Extension, SearchOption.AllDirectories);
         var palettes = Directory.GetFiles(Path.Combine(root, "assets"), "*.palette", SearchOption.AllDirectories)
             .Select(p => MeshPalette.Load(p)).ToDictionary(p => p.Name);
-        // Every file that does not write back as it reads, each with its first differing line, so
-        // one run shows them all (a file written by hand or by a script: `1.0`, `2e-05`, `-0.0`).
-        var notCanonical = new List<string>();
-        foreach (var file in files)
+        // All that is wrong with all of them in one go, by the measure the art tool's `check` and `ready` have too.
+        var wrong = files.SelectMany(f => MeshFileCheck.Of(f, palettes.GetValueOrDefault)).ToArray();
+        Assert.True(wrong.Length == 0, $"{wrong.Length} in {wrong.Select(w => w.At.File).Distinct().Count()} files:\n" + string.Join("\n", wrong));
+    }
+
+    [Fact]
+    public void WhatIsWrongWithAFileIsSaidAtOnce()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"mesh_{Guid.NewGuid():n}.mesh");
+        try
         {
-            var text = File.ReadAllText(file);
-            var back = MeshFile.Parse(text, file).Write();
-            if (text != back) notCanonical.Add(FileFormatCommand.FirstDifference(file, text, back));
+            File.WriteAllText(file, Lf(Cube));
+            Assert.Empty(MeshFileCheck.Of(file, _ => Palette));
+            // A corner out of its three planes, a number as no save writes it, a gradient the palette hasn't.
+            File.WriteAllText(file, Lf(Cube).Replace("v -0.5 1 0.5", "v 0.9 1.5 -0.90").Replace("f 0 1 2 3 gradient=stone_grey", "f 0 1 2 3 gradient=none"));
+            var found = MeshFileCheck.Of(file, _ => Palette);
+            Assert.Equal([1, 4, 5], found.Where(f => f.Bent).Select(f => f.Face).Order());
+            Assert.Contains(found, f => f.Says.Contains("does not write back", StringComparison.Ordinal));
+            Assert.Contains(found, f => f.Says.Contains("no gradient `none`", StringComparison.Ordinal) && f.Face == 0);
+            Assert.Contains(MeshFileCheck.Of(file, _ => null), f => f.Says == "no palette palette");
         }
-        // `editor mesh format <file>` rewrites one into the canonical form, formatting only (MeshFileFormat).
-        Assert.True(notCanonical.Count == 0, "does not write back as it reads (`editor mesh format <file>` rewrites it):\n" + string.Join("\n", notCanonical));
-        foreach (var file in files)
-        {
-            var text = File.ReadAllText(file);
-            var mesh = MeshFile.Parse(text, file);
-            // A variant is imported resolved: its parent's bones under its own surface, and a
-            // kit (no surface of its own) as its body and items composed.
-            if (mesh.IsVariant) mesh = MeshFile.Resolve(mesh);
-            Assert.True(palettes.TryGetValue(mesh.Palette, out var palette), $"{file}: no palette {mesh.Palette}");
-            var diagnostics = new List<MeshDiagnostic>(mesh.Diagnostics);
-            if (mesh.IsRigged)
-            {
-                // Its sockets are on its bones (its props' come with them), not primitives.
-                var rigged = RigImporter.Import(mesh, palette, Path.GetFileNameWithoutExtension(file), 30, diagnostics);
-                Assert.True(diagnostics.Count == 0, file + ":\n" + string.Join("\n", diagnostics));
-                Assert.True(rigged.Sockets.Length >= mesh.Sockets.Count(s => s.Prop == null), $"{file}: sockets lost");
-                Assert.Equal(mesh.Props.Count, rigged.Props.Count(p => p.Parent < 0));
-                Assert.True(rigged.Indices.Length > 0);
-                continue;
-            }
-            var imported = MeshImporter.Import(mesh, palette, Path.GetFileNameWithoutExtension(file), diagnostics);
-            Assert.True(diagnostics.Count == 0, file + ":\n" + string.Join("\n", diagnostics));
-            Assert.Equal(mesh.Sockets.Count, imported.Primitives.Count(p => p.Material.Length == 0 && p.IndexCount == 3));
-            Assert.True(imported.Indices.Length > 0);
-        }
+        finally { File.Delete(file); }
     }
 
     private static string? FindProjectRoot()

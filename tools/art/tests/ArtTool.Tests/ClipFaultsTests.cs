@@ -100,7 +100,9 @@ public sealed class ClipFaultsTests : IClassFixture<TestGame>
     public void A_sound_clip_is_clean_and_what_nobody_knows_is_said(string clip)
     {
         var text = Check("walker:" + clip);
-        Has($"walker:{clip}: nothing broken\n", text);
+        // What follows as advice is named in the first line.
+        Has(clip is "snap" or "blow" ? $"walker:{clip}: dull in " : $"walker:{clip}: nothing broken\n", text);
+        if (clip is "snap" or "blow") Has("; no fault besides\n", text);
         Has("not known: whether it is like the approved ones", text);
         Has("not known: whether a limb goes through another", text);
     }
@@ -133,7 +135,7 @@ public sealed class ClipFaultsTests : IClassFixture<TestGame>
         Has("the head bent back 110 degrees, no body's goes past 100, most at 15, frames ", back);
         Has("broken in 1 place", back);
         var up = Check("walker:assets/walker/nod_up.anim");
-        Has("nothing broken", up);
+        Has("strained in 1 place; no fault besides", up);
         Has("strained, as advice, no joint of these is broken: the head bent back 70 degrees, usual up to 60", up);
 
         var own = With("[motion walker:*nod_back*]\nlimits = neck.back 120 (a long neck)", () => Check("walker:assets/walker/nod_back.anim"));
@@ -195,7 +197,7 @@ public sealed class ClipFaultsTests : IClassFixture<TestGame>
     public void What_the_approved_ones_do_otherwise_is_told_with_both_numbers(string clip, string expected)
     {
         var text = With("[approved]\nwalks = walker:walk", () => Check("walker:" + clip));
-        Has("nothing broken\nunlike walker:walk: ", text);
+        Assert.Matches("unlike its kind in [0-9]+ things?; no fault besides\nunlike walker:walk: ", text);
         Has(expected, text);
         Has("like the approved ones", Check("walker:" + clip));          // and without them it is not known
     }

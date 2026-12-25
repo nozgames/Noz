@@ -76,10 +76,11 @@ public static partial class ClipFaults
                 if (several && verdict.Strained > 0) strained.Add($"{name} ({verdict.Strained})");
                 if (several && verdict.Crossed) crossed.Add(name);
                 if (verdict.Good && several) { good.Add((name, verdict.Why)); continue; }
-                text.Append(verdict.Text(name, several ? ToldOfMany : args.Flag("all") ? 100 : Told, several));
+                var (skins, skin) = several ? (0, "") : Skins(studio, motion, args);
+                text.Append(verdict.Text(name, several ? ToldOfMany : args.Flag("all") ? 100 : Told, several, skins));
                 pictured.Add((group.Key, clip, verdict));
                 broken |= verdict.Broken;
-                if (!several) text.Append(Skins(studio, motion, args));
+                text.Append(skin);
             }
             if (several && motions.Count > 0) text.Append($"not looked at of {group.Key}: where the skin breaks for other reasons than a limb wrung thin (one clip alone, or `rig {group.Key} all=true`)\n");
             if (unseen.Length > 0 && motions.Count > 0) text.Append($"not known{(several ? $" of {group.Key}" : "")}: whether a limb goes through another, {unseen}\n");
@@ -108,14 +109,15 @@ public static partial class ClipFaults
     public static string Tell(Studio studio, Motion motion, Args args, string name, int told = Told)
     {
         var (scan, unseen) = Scan(studio, motion.Model, [motion], args, true);
-        return (new Verdict(studio, motion, args, scan?[motion], unseen).Text(name, told, false) + Skins(studio, motion, args) + (unseen.Length > 0 ? $"not known: whether a limb goes through another, {unseen}\n" : "")).TrimEnd();
+        var (skins, skin) = Skins(studio, motion, args);
+        return (new Verdict(studio, motion, args, scan?[motion], unseen).Text(name, told, false, skins) + skin + (unseen.Length > 0 ? $"not known: whether a limb goes through another, {unseen}\n" : "")).TrimEnd();
     }
 
     // What `rig` finds in this clip: it excuses what the approved characters have as well, so it is told here too.
-    private static string Skins(Studio studio, Motion motion, Args args)
+    private static (int Places, string Says) Skins(Studio studio, Motion motion, Args args)
     {
         var places = Rig.In(studio, motion.Model, motion.Take, args);
-        return places.Length == 0 ? "" : $"to look at, the clip's or the rig's: {string.Join("; ", places.Take(3))}{(places.Length > 3 ? $"; and {places.Length - 3} more (`rig {motion.Model.Name} clip={motion.Take.Reference.Name} all=true`)" : "")}\n";
+        return (places.Length, places.Length == 0 ? "" : $"to look at, the clip's or the rig's: {string.Join("; ", places.Take(3))}{(places.Length > 3 ? $"; and {places.Length - 3} more (`rig {motion.Model.Name} clip={motion.Take.Reference.Name} all=true`)" : "")}\n");
     }
 
     private static (Dictionary<Motion, List<ClipFault>>? Found, string Unseen) Scan(Studio studio, Model model, Motion[] motions, Args args, bool through)
@@ -241,9 +243,16 @@ public static partial class ClipFaults
             }
         }
 
-        public string Text(string name, int told, bool several)
+        // skins: how many places of the skin the call names below.
+        public string Text(string name, int told, bool several, int skins = 0)
         {
-            var text = new StringBuilder($"{name}: {(_found.Count == 0 ? "nothing broken" : _found.Count == 1 ? "broken in 1 place" : $"broken in {_found.Count} places")}");
+            // The first line is the verdict on all below it: "nothing broken" stands before nothing that one sees.
+            string[] first = [.. new[]
+            {
+                _unlike.Count > 0 ? $"unlike its kind in {Steps.Of(_unlike.Count, "things")}" : "", !several && skins > 0 ? $"its skin to look at in {Steps.Of(skins, "places")}" : "", !several && _crossed.Count > 0 ? "a hand through what the other holds" : "",
+                !several && Dull.Count > 0 ? $"dull in {Steps.Of(Dull.Count, "things")}" : "", !several && !_since && _joints.Strained.Count > 0 ? $"strained in {Steps.Of(_joints.Strained.Count, "places")}" : "",
+            }.Where(s => s.Length > 0)];
+            var text = new StringBuilder($"{name}: {(_found.Count == 0 ? first.Length > 0 ? string.Join(", ", first) + "; no fault besides" : "nothing broken" : _found.Count == 1 ? "broken in 1 place" : $"broken in {_found.Count} places")}");
             if (_since) text.Append(_known.Count > 0 ? $" that wasn't before ({_known.Count} there already)" : " that wasn't before");
             else if (_approved) text.Append(", and approved");
             if (_motion.Note.Length > 0) text.Append($" ({_motion.Note})");

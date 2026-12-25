@@ -14,10 +14,11 @@ namespace NoZ.Art;
 
 public sealed class IslandChange
 {
+    public const float Shown = 15f;                     // degrees between two that are one now: that much is seen
     private const float Most = 0.5f;                    // of an island's area: where that went, it went
 
     // Edges: those to mark to have them apart again; Angle: degrees between the ways they looked.
-    public sealed record Joining(int[] Were, (int A, int B)[] Edges, float Angle, float Area);
+    public sealed record Joining(int[] Were, int Is, (int A, int B)[] Edges, float Angle, float Area);
 
     public readonly List<Joining> Joined = [];
     public readonly List<(int Was, int[] Are, float Area)> Parted = [];
@@ -45,7 +46,7 @@ public sealed class IslandChange
             if (edges.Length == 0) continue;            // two faces that are one now
             Vector3[] ways = [.. were.Select(w => MeshIslands.Normal((_before.Islands[w].Aggregate(Vector3.Zero, (s, f) => s + old[f]), size[w])))];
             var angle = ways.Any(w => w == Vector3.Zero) ? 180f : ways.Max(a => ways.Max(b => Leaks.Angle(a, b)));
-            Joined.Add(new Joining(were, edges, angle, were.Sum(w => size[w])));
+            Joined.Add(new Joining(were, its.Key, edges, angle, were.Sum(w => size[w])));
         }
         foreach (var its in share.Where(s => s.Value > sizes[s.Key.Is] * Most).GroupBy(s => s.Key.Was).Where(g => g.Count() > 1))
             if (_before.Strength[its.Key] > 0f) Parted.Add((its.Key, [.. its.OrderByDescending(s => s.Value).Select(s => s.Key.Is)], size[its.Key]));
@@ -53,20 +54,30 @@ public sealed class IslandChange
         Parted.Sort((a, b) => b.Area.CompareTo(a.Area));
     }
 
+    public Vector3 At(Joining one) => one.Edges.Aggregate(Vector3.Zero, (s, e) => s + (_after.Mesh.Vertices[e.A] + _after.Mesh.Vertices[e.B]) * 0.5f) / one.Edges.Length;
     public string Names(Joining one) => And([.. one.Were.Select(w => Name(_before, w))]);
     public string Through(Joining one) => Through(_after, one.Edges);
 
-    // ours: how many of the vertices are the file's own, so that its edges can be named.
-    public string Describe(string mesh, int ours, int most)
+    public string Says(Joining one) => FormattableString.Invariant($"now one island, lit as one: {Names(one)}, {one.Angle:0} degrees between them, {Through(one)}");
+    public static string Step(Joining one, int ours) => one.Edges.All(e => e.A < ours && e.B < ours) ? $"sharp edges={EdgeLines.Write(one.Edges)}" : "";
+    public int Seen => Joined.Count(j => j.Angle >= Shown);
+
+    // What the first line of a call says of those one sees, "" for nothing.
+    public string Verdict() => Seen == 0 ? "" : FormattableString.Invariant($"{(Seen == 1 ? "1 island is" : $"{Seen} islands are")} one now with what lies beside, up to {Joined.Max(j => j.Angle):0} degrees apart");
+
+    // ours: how many of the vertices are the file's own, so that its edges can be named. seen: those one sees, or the others and what fell apart.
+    public string Describe(string mesh, int ours, int most, bool seen)
     {
         var text = new StringBuilder();
-        foreach (var one in Joined.Take(most))
+        Joining[] joined = [.. Joined.Where(j => j.Angle >= Shown == seen)];
+        foreach (var one in joined.Take(most))
         {
-            text.Append(FormattableString.Invariant($"now one island, lit as one: {Names(one)}, {one.Angle:0} degrees between them, {Through(one)}"));
-            if (one.Edges.All(e => e.A < ours && e.B < ours)) text.Append($"; to part them again: edit {mesh} do=\"sharp edges={EdgeLines.Write(one.Edges)}\"");
+            text.Append(Says(one));
+            if (Step(one, ours) is { Length: > 0 } step) text.Append($"; to part them again: edit {mesh} do=\"{step}\"");
             text.Append('\n');
         }
-        if (Joined.Count > most) text.Append($"and {Joined.Count - most} more islands that became one (all=true)\n");
+        if (joined.Length > most) text.Append($"and {joined.Length - most} more islands that became one (all=true)\n");
+        if (seen) return text.ToString();
         foreach (var (was, are, _) in Parted.Take(most)) text.Append($"fell apart, no longer lit as one: {Name(_before, was)}, now {are.Length} islands: {And([.. are.Take(4).Select(i => $"{Name(_after, i)} ({Steps.Of(_after.Islands[i].Length, "faces")})")])}\n");
         if (Parted.Count > most) text.Append($"and {Parted.Count - most} more islands that fell apart (all=true)\n");
         return text.ToString();
