@@ -20,15 +20,20 @@ public static partial class Ready
     {
         var (path, asked) = (subject.Model.File, args.Only("mesh"));
         var before = Of(studio, subject, asked);
-        string[] kinds = [.. args.List("mend").Select(k => int.TryParse(k, out var n) ? before.Numbered.ElementAtOrDefault(n - 1).Row?.Id ?? throw new ArtException($"there is no row {n}") : k)];
+        // A row named by its number is that place alone, whatever number it has after the next step; `light.bent` is all of its kind.
+        var (kinds, named) = (new List<string>(), new List<ReadyRow>());
+        foreach (var k in args.List("mend"))
+            if (int.TryParse(k, out var n)) named.Add(before.Numbered.ElementAtOrDefault(n - 1).Row ?? throw new ArtException($"there is no row {n}"));
+            else if (BaseOf(k) != k) named.Add(before.Numbered.FirstOrDefault(r => r.Row.Id == k).Row ?? throw new ArtException($"{subject.Name}: no row is {k} now: `ready {subject.Name}` lists them"));
+            else kinds.Add(k);
         bool Is(string part, ReadyRow row, string kind) => part == kind || row.Id == kind || BaseOf(row.Id) == kind;
         // What is only to be looked at is mended where it is named itself.
-        List<(string Part, ReadyRow Row)> Meant(Report report) => [.. report.Open.Where(r => kinds.Any(k => Is(r.Part, r.Row, k))), .. report.Look.Where(r => kinds.Any(k => k == r.Row.Id || k == BaseOf(r.Row.Id)))];
+        List<(string Part, ReadyRow Row)> Meant(Report report) => [.. report.Open.Where(r => kinds.Exists(k => Is(r.Part, r.Row, k)) || named.Exists(o => Alike(o, r.Row))), .. report.Look.Where(r => kinds.Exists(k => k == r.Row.Id || k == BaseOf(r.Row.Id)) || named.Exists(o => Alike(o, r.Row)))];
         var first = Meant(before);
         if (first.Count == 0)
         {
             var there = before.Numbered.Where(r => Step(r.Row, out _, out _)).Select(r => r.Part).Distinct().ToArray();
-            throw new ArtException($"{subject.Name}: no open row is of {string.Join(", ", kinds)}{(there.Length > 0 ? $"; steps are named by {string.Join(", ", there)}" : ", and no other names a step")}");
+            throw new ArtException($"{subject.Name}: no open row is of {string.Join(", ", args.List("mend"))}{(there.Length > 0 ? $"; steps are named by {string.Join(", ", there)}" : ", and no other names a step")}");
         }
 
         var draft = studio.Drafts.Of(path);

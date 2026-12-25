@@ -142,6 +142,10 @@ public sealed class LineTests(TestGame game) : IClassFixture<TestGame>
     [InlineData("row:12..14+row:30..31", "12 13 14 30 31")]
     [InlineData("row:12..17 not:faces:13", "12 14 15 16 17")]
     [InlineData("row:7..7", "7")]
+    [InlineData("row:14", "12 13 14 15 16 17")]
+    [InlineData("column:14", "2 8 14 20 26 32")]
+    [InlineData("column:0.25,0.05,0", "2 8 14 20 26 32")]
+    [InlineData("row:14 x<0.35", "12 13 14")]
     public void A_row_of_faces_is_named_by_its_ends(string words, string faces)
     {
         var mesh = Done(New(Sheet(6, 6, 0.05f)), $"plane {words} to=strip");
@@ -156,11 +160,17 @@ public sealed class LineTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("face 20 is in no row of quads with face 12", said);
         Assert.Contains("17, an open edge", said);
         Assert.Contains("the last face is 35", Edit(name, "plane row:12..99 to=strip").Text);
-        Assert.Contains("from one face to another", Edit(name, "plane row:12 to=strip").Text);
+        Assert.Contains("from one face to another", Edit(name, "plane row:twelve to=strip").Text);
         // A face of three corners ends it, and a step before it has changed the numbers.
         Assert.Contains("has changed the numbers", Edit(name, "cut all across=x at=0.05", "plane row:12..17 to=strip").Text);
         Done(name, "delete faces:14", "add 0.2,0.2,0 0.3,0.2,0 0.3,0.3,0", "add 0.2,0.2,0 0.3,0.3,0 0.2,0.3,0");
         Assert.Contains("which has 3 corners", Edit(name, "plane row:0.05,0.25,0:0.55,0.25,0 to=strip").Text);
+        // Through one face: to its plane's border, or past it, and the answer says which way that is.
+        name = New(Sheet(6, 6));
+        said = Edit(name, "plane x<0.3 to=low", "plane row:0.05,0.25,0 to=strip").Text;
+        Assert.Contains("goes round the upright: 3 faces, to 14, where low ends at what is in no plane and to 12, an open edge", said);
+        Assert.Contains("6 faces, to", Edit(name, "plane row:12:past to=strip2").Text);
+        Assert.Contains("a strip goes over quads", Edit(New(Sheet(2, 2)), "delete faces:0", "add 0,0,0 0.1,0,0 0.1,0.1,0", "plane row:0.07,0.03,0 to=strip").Text);
         // Nine quads round: from 0 to 7 over 8.
         var mesh = Done(New(Lump(Matrix4x4.Identity, false)), "plane row:0..7 to=strip");
         Assert.Equal([0, 7, 8], mesh.Faces.Select((f, i) => (f.Plane, i)).Where(f => f.Plane == "strip").Select(f => f.i));

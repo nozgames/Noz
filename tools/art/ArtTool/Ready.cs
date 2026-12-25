@@ -76,6 +76,7 @@ public static partial class Ready
             new("list", ParamKind.Flag, "the list as the last run left it, nothing asked anew"),
             new("kept", ParamKind.Flag, "for a game's tests: whether all that art.cfg [ready] names, or what is named here, is ready by its kept files alone. No engine; exit code 1 when one is not"),
             new("since", ParamKind.Text, "only what a git revision (HEAD) didn't have yet, as `check` and `rig` take it; nothing of it is kept"),
+            new("full", ParamKind.Flag, "lists of faces whole, however long, to be pasted into a step"),
             new("again", ParamKind.Flag, "ask everything anew, also what hasn't changed"),
         ], Run);
 

@@ -30,6 +30,7 @@ public static class Calls
             Args.Check(call, values);
             studio.Fresh();
             var args = new Args(values, from);
+            Art.Check.Full = args.Flag("full");
             var answer = call.Run(studio, args);
             foreach (var hint in Outside(studio, call, args)) answer.Text = $"{answer.Text.TrimEnd()}\n{hint}";
             return answer;
@@ -40,7 +41,7 @@ public static class Calls
             Log.Error($"{name}: {e}");
             return new Answer { Text = $"{name} failed: {e.Message} ({e.GetType().Name}; .noz/art/log.txt has the rest)", Failed = true, Code = CodeOf(name) };
         }
-        finally { studio.Settle(); }
+        finally { Art.Check.Full = false; studio.Settle(); }
     }
 
     // Of the meshes a call names one by one, their files as they are now.

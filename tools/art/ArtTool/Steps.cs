@@ -167,6 +167,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         _besides = "";
         verb.Run(this, words);
         KeepIslands(mesh, words);
+        _besides += Behind(mesh);
         if (_besides.Length > 0 && Said.Count > count) Said[^1] += _besides;
         // What the words took, so that a wrong pick is seen at once.
         if (_took.Length > 0 && Said.Count > count) Said[^1] += $" ({Named(mesh, _took, _points)})";
@@ -217,8 +218,13 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
                     terms[i] = "vertices:" + string.Join(',', its);
                     // One without its twin may be a slip.
                     var others = words.On("both") ? [] : its.Select(v => MeshCorners.Other(Mesh.NameOf(v))).Where(n => n.Length > 0 && MeshCorners.Find(Mesh, n) is >= 0 and var twin && !its.Contains(twin)).ToArray();
-                    if (others.Length > 0) _besides = $"; {Look.Few(others, 6)} {(others.Length > 1 ? "stay" : "stays")} as {(others.Length > 1 ? "they are" : "it is")} (both=on takes the other side too)";
+                    if (others.Length > 0) _besides += $"; {Look.Few(others, 6)} {(others.Length > 1 ? "stay" : "stays")} as {(others.Length > 1 ? "they are" : "it is")} (both=on takes the other side too)";
                 }
+            foreach (var term in terms.SelectMany(t => t.Split('+')).Where(FaceRow.IsOne))
+            {
+                FaceRow.Of(Named(), [.. Mesh.Faces], term, term[(term.IndexOf(':') + 1)..], out var goes);
+                _besides += $"; {goes}";
+            }
             _rows.Clear();
             for (var i = 0; i < terms.Length; i++)
                 if (LimbRow.Is(terms[i]))
@@ -273,13 +279,19 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         return used;
     }
 
-    // Faces alone, with their twins when `both`. alike: where the halves aren't made of the same faces, the ones that lie there.
-    private bool[] Faces(Words words, bool alike = false, bool covered = false)
+    // Faces alone, with their twins when `both`. alike: where the halves aren't made of the same faces, the ones that lie there. look: only what looks alike there too.
+    private bool[] Faces(Words words, bool alike = false, bool covered = false, bool look = false)
     {
         if (words.What.Exists(IsPoints))
             throw new ArtException($"`{words.Text}`: {words.Verb} takes faces, not points");
         var faces = Faces(words, out _);
         if (!words.On("both")) return faces;
+        var result = WithTwins(words, faces, alike, covered);
+        return look ? OneLook(faces, result) : result;
+    }
+
+    private bool[] WithTwins(Words words, bool[] faces, bool alike, bool covered)
+    {
         var twins = Twins();
         var byCorners = new Dictionary<string, int>(StringComparer.Ordinal);
         var all = Mesh.Faces.ToArray();
@@ -291,7 +303,12 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             if (all[f].Vertices.All(v => twins[v] >= 0) && byCorners.TryGetValue(string.Join(' ', all[f].Vertices.Select(v => twins[v]).Order()), out var twin)) result[twin] = twinned[f] = true;
             else without++;
         }
-        if (without > 0 && alike) return Alike(faces);
+        if (without > 0 && alike)
+        {
+            var there = Alike(faces);
+            Lonely(faces, [.. Enumerable.Range(0, all.Length).Where(f => faces[f] && !twinned[f])], there);
+            return there;
+        }
         if (without > 0 && covered) return Covered(words, faces, result);
         // A few that only one side has are done there and named; are they most, the other side is another thing.
         if (without > 0)
@@ -301,7 +318,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             // What was named on both sides, and is another thing on each (a tilted cap).
             if (most && Over(faces, MeshMiddle.Of(Mesh.Vertices))) return result;
             if (most) throw new ArtException($"`{words.Text}`: {without} of {faces.Count(f => f)} faces have no twin on the other side, so not both. Name the other side's faces too: `look` with what=x,y,z says which lie there");
-            _besides = $"; {Of(alone.Length, "faces")} without a twin on the other side, done on this one alone: {Check.Listed(alone, 12)}";
+            _besides += $"; {Of(alone.Length, "faces")} without a twin on the other side, done on this one alone: {Check.Listed(alone, 12)}, {Places(alone)}";
         }
         return result;
     }
@@ -363,7 +380,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         // A thing over the middle that is not the same on both sides (a tilted cap) has both its sides already.
         if (found == 0 && Over(faces, middle)) return result;
         if (found == 0) throw new ArtException($"`{words.Text}`: the other side is cut otherwise and no face lies wholly where these are{(left.Length > 0 ? $"; partly there: {left}. Name those you mean" : "")}");
-        _besides = $"; the other side is cut otherwise: {Of(found, "faces")} there lie wholly on yours{(left.Length > 0 ? $", left because they reach past: {left}" : "")}";
+        _besides += $"; the other side is cut otherwise: {Of(found, "faces")} there lie wholly on yours{(left.Length > 0 ? $", left because they reach past: {left}" : "")}";
         return result;
     }
 
@@ -646,7 +663,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
 
     private void Colour(Words words)
     {
-        var faces = Faces(words, covered: true);
+        var faces = Faces(words, covered: true, look: true);
         var gradient = words["gradient"];
         if (words["sheet"] is { } sheet)
         {
@@ -884,7 +901,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     // A named plane: the faces and all that follows from it (MeshPlanes.Assign).
     private void Plane(Words words)
     {
-        var faces = Faces(words, alike: true);
+        var faces = Faces(words, alike: true, look: true);
         var gradient = words["gradient"];
         if (gradient != null) CheckGradient(words, gradient);
         var edit = Begin();

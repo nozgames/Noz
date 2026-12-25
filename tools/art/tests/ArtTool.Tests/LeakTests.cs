@@ -71,17 +71,19 @@ public sealed class LeakTests : IDisposable
         Assert.DoesNotContain("even tone", Check("roof"));
     }
 
-    // An arch of quads over the middle, eight columns wide and five rows long.
-    internal static string Arch()
+    // An arch of quads over the middle, eight columns wide and five rows long; several stand over each other.
+    internal static string Arch(int several = 1)
     {
         var text = new StringBuilder("version 1\npalette paint\nsmooth_angle 180\nisland_normals 1\nvertices {\n");
-        for (var row = 0; row <= 5; row++)
-            for (var column = 0; column <= 8; column++)
-                text.Append(FormattableString.Invariant($"    v {MathF.Sin((column - 4) * 0.35f):0.####} {MathF.Cos((column - 4) * 0.35f):0.####} {1f - row * 0.4f:0.##}\n"));
+        for (var i = 0; i < several; i++)
+            for (var row = 0; row <= 5; row++)
+                for (var column = 0; column <= 8; column++)
+                    text.Append(FormattableString.Invariant($"    v {MathF.Sin((column - 4) * 0.35f):0.####} {i * 2f + MathF.Cos((column - 4) * 0.35f):0.####} {1f - row * 0.4f:0.##}\n"));
         text.Append("}\nfaces part=arch {\n");
-        for (var row = 0; row < 5; row++)
-            for (var column = 0; column < 8; column++)
-                text.Append($"    f {row * 9 + column} {row * 9 + column + 9} {row * 9 + column + 10} {row * 9 + column + 1} gradient=green\n");
+        for (var i = 0; i < several; i++)
+            for (var row = 0; row < 5; row++)
+                for (var column = 0; column < 8; column++)
+                    if (i * 54 + row * 9 + column is var v) text.Append($"    f {v} {v + 9} {v + 10} {v + 1} gradient=green\n");
         return text.Append("}\n").ToString();
     }
 

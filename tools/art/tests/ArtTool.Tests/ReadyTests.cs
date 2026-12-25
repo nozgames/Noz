@@ -491,6 +491,18 @@ public sealed class ReadyTests : IDisposable
         _game.Call("edit", "arch", "undo=1", "picture=false");
         Has("light.bent", Ready("arch").Text);
 
+        // One row by its number, and no other that comes to that number after it.
+        _game.Write("assets/arches.mesh", LeakTests.Arch(3));
+        said = Ready("arches").Text;
+        Has("light.bent:3", said);
+        said = _game.Call("ready", "arches", "mend=light.bent:2").Text;
+        Has("1 step done as one draft", said);
+        said = Ready("arches").Text;
+        Has("light.bent: ", said);
+        Has("light.bent:3: ", said);
+        Assert.DoesNotContain("light.bent:2", said);
+        Assert.Contains("no row is light.bent:9 now", _game.Call("ready", "arches", "mend=light.bent:9").Text);
+
         // Two rows in a call; what is only to be looked at stays, and is mended by its own name alone.
         Assert.Contains("no open row is of rig; steps are named by light", _game.Call("ready", "arch", "mend=rig").Text);
         _game.Write("assets/nose.mesh", LeakTests.Roof(2f, middle: true));

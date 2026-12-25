@@ -20,7 +20,8 @@
 //      facing:left,front           ... of what lies between them; facing:0.5,1,0 of a way in numbers, facing:40/10 of a view's side
 //      corner:brow_in,lid*         the faces round a named corner; in an edit the corners themselves
 //      ring:LeftUpLeg@0.3         the faces at the closed row of edges round a limb there (LimbRow); in an edit the row itself
-//      row:7544..7576              the strip of quads from one face to the other, a row or a column of a grid (FaceRow); row:x,y,z:x,y,z by a place on each
+//      row:7544..7576              the strip of quads from one face to the other, a row or a column of a grid (FaceRow); row:x,y,z:x,y,z by a place on each;
+//                                  row:7544, column:7544 the one through a face, round its bone or along it, to its plane's border
 //      faces:12,30-41              by number, as `check` and `compare` name them
 //      not:bone:LeftArm            none of what the term after it means
 //      all
@@ -141,7 +142,7 @@ public sealed class Choice
                 var its = LimbRow.Of(mesh, term).SelectMany(r => r.Vertices).ToHashSet();
                 fits = f => faces[f].Vertices.Any(its.Contains);
             }
-            else if (kind == "row") fits = FaceRow.Of(mesh, faces, term, value).Contains;
+            else if (kind is "row" or "column") fits = FaceRow.Of(mesh, faces, term, value).Contains;
             else if (kind == "faces") fits = Listed(term, value);
             else if (kind is "" or "part" or "prop" or "bone" or "gradient" or "plane")
             {

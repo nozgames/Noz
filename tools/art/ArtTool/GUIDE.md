@@ -242,10 +242,11 @@ A head, or all of a character, from its concept sheet. The sheet leads: every lo
 
 In `close`, `mark` and an edit's steps: a part, a prop, a bone (with all that hangs from it: `bone:Spine` has the arms and the head), a gradient or a plane by its name (`plane:thigh` when the name is another's too; several with commas, `bone:LeftArm,LeftHand`, are any of them, and `plane:brow+bone:Neck` any of several terms), `not:bone:Head,LeftArm` (none of these), `near:x,y,z,radius` (faces with their middle in it, and always the one the place lies on), `patch:x,y,z` (all joined
 in one colour to the face there: what was drawn as one plane), `island:x,y,z` (all that is lit as one with it: no sharp edge between), `tone:0.4`, `box:x,y,z,x,y,z`,
-`x>0.1`, `facing:up` (within 45 degrees; `facing:left,front` what lies between the two, `facing:0.5,1,0` or `facing:40/10` a way in numbers), `faces:12,30-41`, `row:7544..7576` (the strip of quads from the one face to the other, a row or a column of a grid, round a limb the shorter way; `row:x,y,z:x,y,z` by a place on each), `side:` and `inside:` of a line drawn in a view (below); several with a space between them have to hold together. Places are the file's: metres,
+`x>0.1`, `facing:up` (within 45 degrees; `facing:left,front` what lies between the two, `facing:0.5,1,0` or `facing:40/10` a way in numbers), `faces:12,30-41`, `row:7544..7576` (the strip of quads from the one face to the other, a row or a column of a grid, round a limb the shorter way; `row:x,y,z:x,y,z` by a place on each; `row:7544`, `column:7544` the strip through that face to the border of its plane, a row round the bone it hangs on, a column along it, `row:7544:past` over that border), `side:` and `inside:` of a line drawn in a view (below); several with a space between them have to hold together. Places are the file's: metres,
 up +Y. Front is +Z and its left +X, unless the game says otherwise (art.cfg `[look] front`): `front`, `left` and the views follow it,
 x, y and z never do. `check` and `compare` name places in these words. In an edit also `last` (what the step before left, of the last call too) and
 `points` (vertices by their own place: `move points y>1.9 by=0,0.02,0`).
+A list of faces that ends in `... 127 in all` is cut short: the same call with `full=true` writes it whole, to be pasted into a step.
 
 An edit takes also what is hidden inside: read what each step says it took, and look at the picture.
 
@@ -291,7 +292,7 @@ as it is (`moves=to` the other way, `moves=both` half way); the seam is a sharp 
 has the `add` that closes it, with `both=on` for the other side as well, if it is seen. After it look at the place in a clip, and `weights points near:... smooth=2` where it creases. Vertices that lie at one
 place already: `weld`; it is also the first thing for a hole that shows only in motion: two that lie together and are weighted otherwise part there, `weld all weights=mean`.
 
-`both=on` where the two sides are cut otherwise: `delete`, `colour`, `shade` and `part` take the faces there that lie wholly on yours and name those
+`both=on` names what finds no twin over there. For `plane` and `colour` a twin is of the same colour and of the plane opposite: a belt or a bandage over there stays and is named. Where the two sides are cut otherwise: `delete`, `colour`, `shade` and `part` take the faces there that lie wholly on yours and name those
 that reach past; the other steps say so and do nothing.
 
 **A part of another mesh**, a shoe, a belt, a head: `edit okapi do="take bone:LeftFoot from=zebra over=bone:LeftFoot both=on"`, then the `join` or `bridge` its answer names. For a new file out of one mesh it is `new okapi from=zebra only=..`.
@@ -647,7 +648,7 @@ It goes through every clip by itself, where `check zebra` looks at the eight pos
   near the joint, a sleeve's, is only to be looked at with the limb bent
 - `tool.<part>`: the tool itself failed there, which says nothing of the mesh. Nobody can accept it and it is asked again at each run; the trace is in `.noz/art/log.txt`, for whoever
   keeps the tool
-- many rows of one kind: `ready zebra mend=light` (or `quads`, a row's name, several with commas) does the steps they name as one draft, `edit zebra undo=1` takes all of it
+- many rows of one kind: `ready zebra mend=light` (or `quads`, one row by its name, `light.bent:3`, several with commas) does the steps they name as one draft, `edit zebra undo=1` takes all of it
   back. It says what was open before and after and what got worse; a step that doesn't mend its row is put back and the row named. Look at it: `compare zebra`
 - `light`: its steps part a plane along whole rows of quads where there are any, so after `quads all`. None of them begins a border down the middle of the body where both sides
   are alike, a seam down a face: a place that would need one is `light.middle`, to be looked at. Where there are no such rows it is a drawn line, `cut island:.. line=` and the plane

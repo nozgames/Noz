@@ -29,6 +29,7 @@ public static class Look
             Islands.Param,
             Wires.Param,
             LeakSight.Param,
+            new("full", ParamKind.Flag, "lists of faces whole, however long, to be pasted into a step"),
             new("all", ParamKind.Flag, "with `planes`, `islands` or `leaks`: every one in the words, however small"),
             Numbers.Param,
             Numbers.What,

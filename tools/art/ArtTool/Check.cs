@@ -27,6 +27,7 @@ public static class Check
             new("through", ParamKind.Flag, "clips: look for limbs inside others also in more than sixteen at once, or not at all (false); about a second a clip"),
             new("poses", ParamKind.Number, "how many moments of its clips to look at, those that show most (default 8, of several meshes 0)"),
             new("picture", ParamKind.Flag, "a sheet of the first six: whole, close with the faces in magenta, close as it is"),
+            new("full", ParamKind.Flag, "lists of faces whole, however long, to be pasted into a step"),
             new("all", ParamKind.Flag, "every one, also what is no fault by itself (single layers, seen from below only)"),
             new("size", ParamKind.Number, "a cell's height in pixels"),
             new("light", ParamKind.Text, "a level whose light the picture is in, as in `look`"),
@@ -243,9 +244,11 @@ public static class Check
         return from.Y > 0.5f ? $"above and {side}" : from.Y < -0.5f ? $"below and {side}" : side;
     }
 
-    // faces:1-3,7 as `close` takes them, shortened where they are many.
+    // faces:1-3,7 as `close` takes them, shortened where they are many and the call isn't `full`.
+    [ThreadStatic] public static bool Full;
     public static string Listed(IEnumerable<int> faces, int most = 6)
     {
+        if (Full) most = int.MaxValue;
         var sorted = faces.Distinct().Order().ToArray();
         var runs = new List<(int From, int To)>();
         foreach (var f in sorted)
