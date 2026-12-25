@@ -15,13 +15,13 @@ using System.Text.RegularExpressions;
 namespace NoZ.Art;
 
 // One of them. Clip: empty at rest. Close: a Choice's words, empty for the whole.
-public sealed partial record Ask(View View, string Clip, float Frame, string Close, string Light = "")
+public sealed partial record Ask(View View, string Clip, float Frame, string Close, string Light = "", float Far = 0f)
 {
-    public static readonly Param Param = new("shots", ParamKind.Text, "pictures one by one on one sheet, `;` between them: each a view, `clip:frame`, or both, its own `light=`, and last its own `close=`: `front; front34 close=Head; run:4 left; throw:14 left close=LeftHand`. The same words as in `view`, `clip` and `close`; several meshes, or before and after, stand under each other");
+    public static readonly Param Param = new("shots", ParamKind.Text, "pictures one by one on one sheet, `;` between them: each a view, `clip:frame`, or both, `12m` as small as the game shows it from there, its own `light=`, and last its own `close=`: `front; front34 close=Head; run:4 left; throw:14 left close=LeftHand`. The same words as in `view`, `clip` and `close`; several meshes, or before and after, stand under each other");
 
     private const int Most = 40;
 
-    public string Label => string.Join(' ', new[] { Clip.Length > 0 ? FormattableString.Invariant($"{Clip} {Frame:0.#}") : "", View.Name, Close, Light }.Where(t => t.Length > 0));
+    public string Label => string.Join(' ', new[] { Clip.Length > 0 ? FormattableString.Invariant($"{Clip} {Frame:0.#}") : "", Far > 0f ? FormattableString.Invariant($"{Far:0.#}m") : "", View.Name, Close, Light }.Where(t => t.Length > 0));
 
     [GeneratedRegex(@"^(.+):(\d+(?:\.\d+)?)(?:@([^@]+))?$")]
     private static partial Regex AtFrame();
@@ -31,6 +31,9 @@ public sealed partial record Ask(View View, string Clip, float Frame, string Clo
 
     [GeneratedRegex(@"(?:^|\s)light=(\S+)")]
     private static partial Regex LightIn();
+
+    [GeneratedRegex(@"^(\d+(?:\.\d+)?)m$")]
+    private static partial Regex FromAfar();
 
     // Those a call asks for; none: it asks for a whole sheet's.
     public static Ask[] Of(Args args)
@@ -53,13 +56,14 @@ public sealed partial record Ask(View View, string Clip, float Frame, string Clo
 
     private static Ask One(string text, View view, string close)
     {
-        var (clip, frame) = ("", 0f);
+        var (clip, frame, far) = ("", 0f, 0f);
         var light = "";
         if (LightIn().Match(text) is { Success: true } lit) (light, text) = (lit.Groups[1].Value, text.Remove(lit.Index, lit.Length));
         if (CloseOn().Match(text) is { Success: true } on) (text, close) = (text[..on.Index], text[(on.Index + on.Length)..].Trim());
         foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
             var name = word;
+            if (FromAfar().Match(word) is { Success: true } off) { far = float.Parse(off.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture); continue; }
             if (AtFrame().Match(word) is { Success: true } at)
             {
                 (clip, frame, name) = (at.Groups[1].Value, float.Parse(at.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture), at.Groups[3].Value);
@@ -68,7 +72,7 @@ public sealed partial record Ask(View View, string Clip, float Frame, string Clo
             try { view = View.Parse(name.TrimStart('@').Replace('/', ',')); }
             catch (ArtException e) { throw new ArtException($"shots: `{word}` is no clip:frame, and {e.Message}. A shot is `cheer:30 front close=head`"); }
         }
-        return new Ask(view, clip, frame, close, light);
+        return new Ask(view, clip, frame, close, light, far);
     }
 
     // What a mesh, or a version of it, is in each of them.
@@ -89,7 +93,38 @@ public sealed partial record Ask(View View, string Clip, float Frame, string Clo
     }
 
     // apart: the rows are different things, each on its own middle.
-    public static List<List<Cell>> Rows(Ask[] asks, IReadOnlyList<Row> rows, bool apart, Args args, int height)
+    // fov: the game's lens, for what is seen from so many metres.
+    public static List<List<Cell>> Rows(Ask[] asks, IReadOnlyList<Row> rows, bool apart, Args args, int height, float fov = 60f)
+    {
+        var (near, afar) = (asks.Where(a => a.Far <= 0f).ToArray(), asks.Where(a => a.Far > 0f).ToArray());
+        var all = near.Length > 0 ? Near(near, rows, apart, args, height) : [];
+        if (afar.Length == 0) return all;
+        // As many pixels as on a screen 1080 high, no larger: whether it still reads is the question.
+        List<Cell> line = [];
+        foreach (var row in rows)
+        {
+            List<Cell> its = [.. afar.Select(ask =>
+            {
+                var stage = new Stage { Lanes = [new Lane(row.Name, row.Yaw, [row.At(ask)], row.Marked)], Views = [ask.View], Apart = apart };
+                var (lanes, cameras) = stage.From(ask.View);
+                var (from, lane) = (cameras[0], lanes[0]);
+                var high = from.Distance * MathF.Tan(Viewpoint.FieldOfView * 0.5f) * 1080f / (MathF.Tan(fov * MathF.PI / 360f) * ask.Far);
+                var moment = lane.Moments[0];
+                return new Cell($"{row.Name} {ask.Label}".Trim(), new Shot
+                {
+                    Surfaces = moment.Surfaces, Points = moment.Points, From = from, Width = Math.Clamp((int)(high * from.AspectOf(lane.Points)), 64, 2048), Height = Math.Clamp((int)high, 8, 1400),
+                    Marked = lane.Marked, Clay = args.Flag("clay"), Front = lane.Yaw, Light = ask.Light.Length > 0 ? ask.Light : null,
+                }, above: true);
+            })];
+            // Side by side, as many as there is room for: they are small.
+            if (line.Count > 0 && line.Concat(its).Sum(c => c.Shot.Width) > Sheet.Side) { all.Add(line); line = []; }
+            line.AddRange(its);
+        }
+        all.Add(line);
+        return all;
+    }
+
+    private static List<List<Cell>> Near(Ask[] asks, IReadOnlyList<Row> rows, bool apart, Args args, int height)
     {
         if (asks.Length * rows.Count > Most) throw new ArtException($"{asks.Length * rows.Count} pictures on one sheet are too small to see: {Most} at most");
         var seen = asks.Select(ask =>

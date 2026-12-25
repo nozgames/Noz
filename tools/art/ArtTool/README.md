@@ -33,6 +33,7 @@ own_light = 0.2             what the game adds to its characters by code (below)
 shade_reach = 1.2           what it sets Shapes3D.ShadeReach to for them
 gloss = 1                   what the game sets Shapes3D.Gloss to
 rim = 1                     ... and Shapes3D.Rim for its characters
+fov = 60                    its camera's, from top to bottom, for what is seen from afar: `shots=front 12m`
 front = -z                  where its things look at rest: +z (the default), -z, +x or -x
 
 [vfx]                       how effects are seen; a call can say otherwise
@@ -83,6 +84,13 @@ front = 250                 the column of each view's middle: front, left, back,
 left = 764, 408             a view drawn larger: its own pixels a metre, and its own floor after them
 back = 1261                 without all this `look sheet=` guesses, and gives the lines to write here
 faces = calm, glad, sad     a sheet of faces, row by row from the left: how the meshes' names end; `front` and `floor` are the first one's
+
+[shots card]                what everybody looks at each time, by one word: `look zebra shots=card`. Any entry of `look`; what a call says goes first
+shots = front; back; front34 close=Head; front 5m; front 12m
+dress = own, blue
+
+[dress blue]                the colours of another team, as the game changes them, for `dress=blue`: a gradient of the palette = the one
+red_* = blue_*              drawn in its place
 
 [brief]                     what `brief` tells before a work begins: sections of the game's own texts,
 all = docs/art.md#Rules     commas between; a heading may have some in it. 150 lines in all, more is said to be cut off

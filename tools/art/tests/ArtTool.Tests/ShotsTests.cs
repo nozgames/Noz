@@ -29,6 +29,34 @@ public sealed class ShotsTests(TestGame game) : IClassFixture<TestGame>
         Assert.Throws<ArtException>(() => Read("shots=front", "clip=run"));
     }
 
+    // A game's own set by one word, what the call says itself first; and another team's colours, as small as from afar.
+    [PictureFact]
+    public void A_named_set_and_a_dress_are_the_games()
+    {
+        Assert.Equal(["12m front", "back"], Read("shots=front 12m; back").Select(a => a.Label));
+        var cfg = Path.Combine(game.Root, "art.cfg");
+        var before = File.Exists(cfg) ? File.ReadAllText(cfg) : "";
+        game.Write("art.cfg", before + "\n[shots card]\nshots = front; front 12m\ndress = own, other\n[shots wrong]\nshots = front\nshoes = 3\n[dress other]\nre* = green\n");
+        try
+        {
+            using var sheet = game.Picture("look", "box", "shots=card", "size=200");
+            (int Red, int Green) In(int from, int to)
+            {
+                var (red, green) = (0, 0);
+                for (var y = from; y < to; y++)
+                    for (var x = 0; x < sheet.Width; x++)
+                        if (sheet[x, y] is var p) { if (p.R > 60 && p.R > p.G * 2) red++; if (p.G > 60 && p.G > p.R * 2) green++; }
+                return (red, green);
+            }
+            Assert.True(In(0, 200).Red > 2000, $"{In(0, 200)}");
+            Assert.True(In(230, 420).Red == 0 && In(230, 420).Green > 2000, $"{In(230, 420)}");
+            using (var one = game.Picture("look", "box", "shots=card", "dress=own", "size=200")) Assert.True(one.Height < sheet.Height * 0.7f);
+            Assert.Contains("look has no `shoes`", game.Call("look", "box", "shots=wrong").Text);
+            Assert.Contains("no [dress green]", game.Call("look", "box", "dress=green").Text);
+        }
+        finally { game.Write("art.cfg", before); }
+    }
+
     [PictureFact]
     public void They_stand_on_one_sheet_and_a_version_before_above()
     {

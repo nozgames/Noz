@@ -87,6 +87,7 @@ public sealed class Model
     private readonly string? _effectsFault;
     private bool _edges;
     private Planes? _planes;
+    private Func<string, string>? _dress;
     private Numbers? _numbers;
     private IReadOnlyList<Model> _others = [];          // what stands with it in its state (Whole.Others)
     private readonly Dictionary<string, Model> _props = new(StringComparer.OrdinalIgnoreCase);
@@ -176,7 +177,17 @@ public sealed class Model
         return model;
     }
 
-    private List<Surface> Shown(List<Surface> surfaces)
+    // The same in the colours of another team (Dress.cs), with all it holds.
+    public Model Dressed(Func<string, string>? to)
+    {
+        var model = (Model)MemberwiseClone();
+        model._dress = to;
+        return model;
+    }
+
+    private List<Surface> Shown(List<Surface> surfaces) => _dress == null ? InState(surfaces) : Dress.In(InState(surfaces), _dress, n => _game.Palette(n));
+
+    private List<Surface> InState(List<Surface> surfaces)
     {
         if (_numbers != null) surfaces[0] = surfaces[0] with { Numbers = _numbers, Corners = _corners };
         if (_edges) surfaces = [.. surfaces.Select(s => s with { Edges = true })];

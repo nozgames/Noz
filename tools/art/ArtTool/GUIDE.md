@@ -18,7 +18,9 @@ editor at any time: nothing of theirs is lost.
 - one place of it: `look zebra close=Head`, `close=jacket`, `close=near:0,1.7,0.1,0.1`
 - several places at once, each close by itself: `look zebra shots="front; right; front34 close=Head; left close=near:0.2,0.4,0,0.1"`; moments
   of several clips the same way, `clip=run:4@left,throw:14@left`, or in `shots` with a place: `run:4 left close=LeftHand`. One sheet and one
-  call: ask for all you want to see. In `compare` the version before stands above it
+  call: ask for all you want to see. In `compare` the version before stands above it. `front 12m` is as small as the game shows it from there.
+  What this game looks at each time has one word, `look zebra shots=card`: art.cfg's `[shots card]`
+- in another team's colours: `look zebra dress=own,blue`, by art.cfg's `[dress blue]`; with `shots` too
 - a new one from a drawing, before there is a mesh: `look sheet=concept.png`: the sheet's front, side and back under a grid in the mesh's own metres,
   its outlines as corners and its patches of colour with their corners and the palette's nearest gradient and tone, in numbers to write down.
   `close=1.45..1.85` a band of heights, `close=near:0.04,1.7,0.1,0.06` a place: brows, eyes and mouth. See *From a drawing*
@@ -30,7 +32,8 @@ editor at any time: nothing of theirs is lost.
 - has it the concept's colours: add `colours=true`: which gradient and tone each named plane has on the sheet, the painter's light taken out, each with
   the `edit` for it. A proposal: a plane with a shadow painted into it comes out too dark
 - does a new part swing well: `look zebra bend=LeftEar:30`: at rest, then the bone's end 30 degrees ahead, back, to its left and to its right;
-  `bend=LeftEar:30:back` one way, `bend=LeftUpLeg:40:ahead,LeftLeg:60:back` a pose, `close=LeftEar` its root
+  `bend=LeftEar:30:back` one way, `bend=LeftUpLeg:40:ahead,LeftLeg:60:back` a pose, `close=LeftEar` its root. As the game itself swings it, springs
+  and all: `look zebra clip=moment:flip`, a take the running game made (docs/Vfx3D.md, "Takes")
 - the faces it can make, or whatever else takes a prop's place: `look zebra each=face`, `each=face:zebra_*`, `each=hand:sword,axe`: all on one sheet,
   from ahead and from three quarters, and below as small as from afar. Faces are told from each other by brows and mouth there, or not at all
 - does it move well: `look zebra clip=run neighbour=lion:run`: always from ahead and from the side, beside an approved clip of its kind

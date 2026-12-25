@@ -33,6 +33,7 @@ public static class Look
             .. SheetLook.Params,
             Bend.Param,
             Swap.Param,
+            Dress.Param,
             State.Without,
             State.With,
             Studio.Parent,
@@ -60,6 +61,7 @@ public static class Look
 
     public static Answer Run(Studio studio, Args args)
     {
+        args = Dress.Named(studio.Game, Call, args);
         var names = args.List("mesh");
         if (names.Length == 0) return args.Has("sheet") ? SheetTrace.Run(studio, args) : throw new ArtException("look: at which mesh, effect or moment? By name or file; without one only a concept sheet, `sheet=concept.png`");
         if (names.Any(n => studio.Game.IsEffect(n, args.From)))
@@ -69,6 +71,13 @@ public static class Look
         if (models.Length > 1 && args.Flag("together")) models = [models[0].In([], [.. models[1..].Select(m => (m, (string[]?)null))])];
         models = [.. models.Select(m => State.Of(studio, m, args))];
         if (args.Flag("planes")) models = [.. models.Select(m => m.InPlanes())];
+        if (args.List("dress") is { Length: > 0 } dresses)
+        {
+            foreach (var other in new[] { "sheet", "each", "bend", "numbers", "what", "planes" }) if (args.Has(other)) throw new ArtException($"`{other}` does not go with `dress`");
+            var (bare, called) = (models, names);
+            models = [.. dresses.SelectMany(d => Dress.Of(studio.Game, d) is var to ? bare.Select(m => to == null ? m : m.Dressed(to)) : [])];
+            names = [.. dresses.SelectMany(d => called.Select(n => called.Length == 1 ? d : $"{n} {d}"))];
+        }
         if (args.Has("sheet") && (args.Has("each") || models.Length > 1)) return args.Has("each") ? models.Length > 1 ? throw new ArtException("`each` is for one mesh at a time") : Swap.Run(studio, models[0], args) : SheetFaces.Run(studio, models, [.. models.Select(m => m.Name)], ordered: true, args);
         if (args.Has("sheet") && SheetFaces.Is(studio, SheetPicture.Load(SheetLook.FileOf(studio, args.Text("sheet")!, args.From)), args)) return SheetFaces.Run(studio, models, [.. models.Select(m => m.Name)], ordered: false, args);
         if (args.Has("sheet") && (args.Has("tall") || args.Has("palette") || args.Has("whole"))) throw new ArtException("`tall`, `whole` and `palette` are for a sheet without a mesh");
@@ -97,10 +106,10 @@ public static class Look
             if (args.Has("neighbour")) throw new ArtException("beside `shots` a neighbour is another mesh of the call, its clip as `lion:run:4`");
             var rows = models.Select((m, i) => Ask.Row.Of(studio, m, several ? names[i] : "", args, null, Marks(m))).ToArray();
             var told = new Answer { Text = Told() };
-            studio.Sheet(told, Ask.Rows(asks, rows, several, args, Stage.HeightOf(args, 620)), string.Join("_", each.Take(3).Select(m => m.Name)) + "_shots", args);
+            studio.Sheet(told, Ask.Rows(asks, rows, several, args, Stage.HeightOf(args, 620), studio.Game.Art.GetFloat("look", "fov", 60f)), string.Join("_", each.Take(3).Select(m => m.Name)) + "_shots", args);
             return told;
         }
-        string Told() => string.Join("\n", each.Zip(names, (m, n) => Describe(m, n, !several) + (args.Flag("planes") ? "\n" + Planes.Describe(m.Body, args.Flag("all")) : "") + (args.Flag("islands") ? "\n" + Islands.Describe(m.Body, args.Flag("all")) : "") + (args.Flag("edges") ? "\n" + Wires.Describe(m.Body) : ""))) + string.Concat(spots.Select(s => "\n" + Numbers.At(models[0], s))) + (numbers != null ? "\n" + numbers.Describe() : "");
+        string Told() => string.Join("\n", each.Zip(args.List("mesh"), (m, n) => Describe(m, n, !several) + (args.Flag("planes") ? "\n" + Planes.Describe(m.Body, args.Flag("all")) : "") + (args.Flag("islands") ? "\n" + Islands.Describe(m.Body, args.Flag("all")) : "") + (args.Flag("edges") ? "\n" + Wires.Describe(m.Body) : ""))) + string.Concat(spots.Select(s => "\n" + Numbers.At(models[0], s))) + (numbers != null ? "\n" + numbers.Describe() : "");
         bool[]? Marks(Model m) => args.Text("mark") is { Length: > 0 } mark && numbers == null ? new Choice(m.Whole, mark).Faces : null;
         if (args.Flag("film") && args.List("clip").Length == 0) throw new ArtException("`film` needs a `clip`");
         if (args.Has("each")) return several ? throw new ArtException("`each` is for one mesh at a time") : Swap.Run(studio, models[0], args);
