@@ -62,6 +62,7 @@ editor at any time: nothing of theirs is lost.
 - does it stand out where it is, in the running game: `stands with=a.png bare=empty.png painted=a-runner.png against=a-crates.png`. The game takes
   the pictures, all of one still moment from one place: as it is, without the things, and with one thing at a time painted in a colour it
   doesn't have. The limits are the game's (`least`, `lost`, `ahead`)
+- which assets nobody uses: `unused`, one kind `unused wav`. What it calls unused no name leads to; read what it only suspects
 
 ## Effects
 
