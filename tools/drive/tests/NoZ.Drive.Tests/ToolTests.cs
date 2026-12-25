@@ -164,23 +164,23 @@ public class ToolTests : IDisposable
     public async Task WaitPollsUntilTheConditionHolds()
     {
         Register("host");
-        var sw = Stopwatch.StartNew();
+        var asked = 0;
         await using var game = new FakeGame(_gameRoot.PipeFor("host"), (_, _) =>
         {
             var players = new JsonArray { new JsonObject { ["name"] = "host" } };
-            if (sw.ElapsedMilliseconds > 400) players.Add(new JsonObject { ["name"] = "c1" });
+            if (++asked >= 3) players.Add(new JsonObject { ["name"] = "c1" });
             return Task.FromResult<JsonObject?>(FakeGame.Ok(new JsonObject { ["players"] = players }));
         });
         var r = await Call("wait", new JsonObject
         {
-            ["name"] = "host", ["cmd"] = "players", ["path"] = "players.length", ["op"] = ">=", ["value"] = 2, ["timeoutSeconds"] = 5,
+            ["name"] = "host", ["cmd"] = "players", ["path"] = "players.length", ["op"] = ">=", ["value"] = 2, ["timeoutSeconds"] = 60,
         });
         Assert.False(r.IsError, r.Texts[0]);
         var report = JsonNode.Parse(r.Texts[0])!;
         Assert.True(report["met"]!.GetValue<bool>());
         Assert.Equal(2, report["value"]!.GetValue<int>());
-        Assert.True(report["polls"]!.GetValue<int>() > 1);
-        Assert.InRange(report["elapsed"]!.GetValue<double>(), 0.3, 4);
+        Assert.Equal(3, report["polls"]!.GetValue<int>());
+        Assert.True(report["elapsed"]!.GetValue<double>() > 0);
         Assert.True(game.Connections == 1, "wait reuses one connection");
     }
 
