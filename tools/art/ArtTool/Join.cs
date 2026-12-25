@@ -383,8 +383,19 @@ public sealed partial class Steps
         if (taken > 0) text += $", {taken} of the other side taken into its faces";
         if (enclosed && covered.Count > 0) text += $", {Of(covered.Count, "faces")} under it gone";
         text += $"; {Of(seam.Count, "edges")} {(sharp ? "sharp" : "soft")}, weights {(weights == "mean" ? "between the two" : weights == "first" ? "its own" : "the other's")}";
-        if (open.Count > 0) text += $"; still open: {Of(open.Count, "edges")}{(stay.Length > 0 ? " at " + string.Join("  ", stay.Take(8).Select(p => FormattableString.Invariant($"{p.X:0.####},{p.Y:0.####},{p.Z:0.####}"))) : "")}";
+        if (open.Count > 0) text += $"; still open: {Of(open.Count, "edges")}{(stay.Length > 0 ? " at " + string.Join("  ", stay.Take(8).Select(Place)) : "")}";
+        // What stays open in a row, with its two ends: one face over it, back along the other side.
+        for (var k = 0; k < open.Count; k++)
+        {
+            if (open.Contains((open[k] + count - 1) % count)) continue;
+            var chain = new List<int> { open[k] };
+            while (open.Contains(chain[^1]) && chain.Count <= count) chain.Add((chain[^1] + 1) % count);
+            var places = chain.Select(i => Place(Rounded(edit.Position(on[i] >= 0 ? on[i] : rim.Vertices[i])))).Distinct().ToArray();
+            if (places.Length > 2 && chain.Count <= count) text += $"; to close it: `add {string.Join(' ', places)}`";
+        }
         return text;
+
+        static string Place(Vector3 p) => FormattableString.Invariant($"{p.X:0.####},{p.Y:0.####},{p.Z:0.####}");
     }
 
     // A face cut from one of its corners to another; answers with the new one.
@@ -419,7 +430,7 @@ public sealed partial class Steps
         var differ = blend == null && result.Message.Contains(MeshWeld.Describe(MeshWeldReason.Weights), StringComparison.Ordinal) ? "; weights=mean joins those too, or weights=first (the lower number's), or weights=<a part or gradient> (that one's)" : "";
         if (!result.Changed) throw new ArtException($"`{words.Text}`: {result.Message}{differ}");
         Mesh = result.Mesh!;
-        _renumbered = true;
+        _renumbered = _moved = true;
         _last = [];
         Said.Add($"{before - Mesh.Vertices.Count} vertices welded into others{(result.Message.IndexOf("places left", StringComparison.Ordinal) is > 0 and var at_ ? "; " + result.Message[(result.Message.LastIndexOf(';', at_) + 2)..] : "")}{differ}");
     }

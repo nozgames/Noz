@@ -36,6 +36,7 @@ public static class MeshMerge
     private sealed class Face
     {
         public required int[] Corners;      // merged vertex ids, the lowest first
+        public required int First;          // which of them its line begins with
         public required string Key;
         public required string Group;
         public required string Gradient;
@@ -180,6 +181,7 @@ public static class MeshMerge
                 var face = new Face
                 {
                     Corners = corners,
+                    First = (corners.Length - first) % corners.Length,
                     Key = twin == 0 ? key : $"{key} #{twin}",
                     Group = group,
                     Gradient = f.PropString("gradient", ""),
@@ -327,7 +329,7 @@ public static class MeshMerge
     {
         if (other.SameLook(old) || other.SameLook(mine)) return mine;
         var clash = false;
-        var face = new Face { Corners = mine.Corners, Key = mine.Key, Group = Pick(old.Group, mine.Group, other.Group), Gradient = Pick(old.Gradient, mine.Gradient, other.Gradient),
+        var face = new Face { Corners = mine.Corners, First = mine.First, Key = mine.Key, Group = Pick(old.Group, mine.Group, other.Group), Gradient = Pick(old.Gradient, mine.Gradient, other.Gradient),
             Tones = Pick(old.Tones, mine.Tones, other.Tones), Smooth = Pick(old.Smooth, mine.Smooth, other.Smooth), Plane = mine.Plane };
         if (clash) clashes.Add($"a face painted by both (`{mine.Gradient}` {mine.Tones} is mine, `{other.Gradient}` {other.Tones} theirs)");
         clash = false;
@@ -346,14 +348,20 @@ public static class MeshMerge
     private static KdlNode FaceNode(Face face, Dictionary<int, int> index)
     {
         var f = new KdlNode("f");
-        foreach (var id in face.Corners) f.AddArg(index[id]);
+        // As it was written: a line that nobody changed stays the line it was.
+        for (var i = 0; i < face.Corners.Length; i++) f.AddArg(index[face.Corners[(i + face.First) % face.Corners.Length]]);
         if (face.Gradient.Length > 0) f.SetProp("gradient", face.Gradient);
         if (face.Smooth.Length > 0) f.SetProp("smooth", KdlValue.FromBool(face.Smooth == "#true"));
         if (face.Plane.Length > 0) f.SetProp("plane", face.Plane);
         if (face.Tones.Length == 0) return f;
         var tones = KdlDocument.Parse("tone " + face.Tones).Nodes[0];
         if (tones.ArgCount == 1) f.SetProp("tone", tones.Arg(0));
-        else f.AddChild(tones);
+        else
+        {
+            var written = new KdlNode(tones.Name);
+            for (var i = 0; i < tones.ArgCount; i++) written.Args.Add(tones.Arg((i + face.First) % tones.ArgCount));
+            f.AddChild(written);
+        }
         return f;
     }
 

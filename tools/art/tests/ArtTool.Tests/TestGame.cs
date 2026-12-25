@@ -22,7 +22,7 @@ public sealed class TestGame : IDisposable
     public readonly Studio Studio;
 
     // The faces of a box, looking outward.
-    private static readonly int[][] Sides = [[0, 1, 2, 3], [7, 6, 5, 4], [4, 5, 1, 0], [3, 2, 6, 7], [1, 5, 6, 2], [4, 0, 3, 7]];
+    public static readonly int[][] Sides = [[0, 1, 2, 3], [7, 6, 5, 4], [4, 5, 1, 0], [3, 2, 6, 7], [1, 5, 6, 2], [4, 0, 3, 7]];
 
     public TestGame()
     {

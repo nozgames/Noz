@@ -25,22 +25,34 @@ public static class Mcp
 
     public static void Serve(TextReader input, TextWriter output, string root, string from)
     {
-        while (input.ReadLine() is { } line)
+        while (input.ReadLine() is { } line) Serve(line, output, root, from);
+    }
+
+    // The client's first message, answered before the tool builds itself anew: it waits half a minute for that and
+    // no longer. That one line and not a byte more is taken; whoever starts then reads on (art.cmd: greet.ps1).
+    public static void Greet(Stream input, Stream output)
+    {
+        var bytes = new List<byte>();
+        for (var b = input.ReadByte(); b >= 0 && b != '\n'; b = input.ReadByte()) bytes.Add((byte)b);
+        using var writer = new StreamWriter(output, new UTF8Encoding(false), leaveOpen: true) { NewLine = "\n" };
+        Serve(Encoding.UTF8.GetString([.. bytes]).Trim(), writer, "", "");
+    }
+
+    private static void Serve(string line, TextWriter output, string root, string from)
+    {
+        if (line.Length == 0) return;
+        JsonNode? id = null;
+        JsonObject answer;
+        try
         {
-            if (line.Length == 0) continue;
-            JsonNode? id = null;
-            JsonObject answer;
-            try
-            {
-                var message = JsonNode.Parse(line)!;
-                id = message["id"]?.DeepClone();
-                if (id == null) continue;               // a notification
-                answer = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = Answer((string?)message["method"] ?? "", message["params"], root, from) };
-            }
-            catch (NotSupportedException e) { answer = Error(id, -32601, e.Message); }
-            catch (Exception e) { answer = Error(id, -32603, e.Message); }
-            output.WriteLine(answer.ToJsonString());
+            var message = JsonNode.Parse(line)!;
+            id = message["id"]?.DeepClone();
+            if (id == null) return;               // a notification
+            answer = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = Answer((string?)message["method"] ?? "", message["params"], root, from) };
         }
+        catch (NotSupportedException e) { answer = Error(id, -32601, e.Message); }
+        catch (Exception e) { answer = Error(id, -32603, e.Message); }
+        output.WriteLine(answer.ToJsonString());
     }
 
     private static JsonObject Error(JsonNode? id, int code, string message) =>

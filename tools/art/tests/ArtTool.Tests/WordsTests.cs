@@ -220,6 +220,18 @@ public sealed class WordsTests
         Assert.NotNull(answers[2]["error"]);
     }
 
+    // While the tool builds itself, whoever reads on gets the next line whole.
+    [Fact]
+    public void An_mcp_client_is_greeted_with_one_line_taken()
+    {
+        var input = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2024-11-05\"}}\r\nnext\n"));
+        var output = new MemoryStream();
+        Mcp.Greet(input, output);
+        var answer = JsonNode.Parse(output.ToArray())!;
+        Assert.Equal(("2024-11-05", 0), ((string?)answer["result"]!["protocolVersion"], (int?)answer["id"]));
+        Assert.Equal("next", new StreamReader(input).ReadLine());
+    }
+
     [Fact]
     public void Every_call_is_in_the_guide()
     {

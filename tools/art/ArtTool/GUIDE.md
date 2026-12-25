@@ -40,6 +40,9 @@ editor at any time: nothing of theirs is lost.
   `with=other_mesh`, `with=file` (your draft against what is saved). Made anew by a generator (*made anew*): its faces are paired by
   their corners, a millimetre is the same; what is left over is told with bone, colour, tone and place
 - is anything broken: `check zebra`, with pictures `picture=true`, only your own doing `since=HEAD`, all of a kind `check horse_*`;
+  of its clips it looks at the eight poses that show most, chosen from all of them (`poses=20` for more, `clip=run` for one of them alone).
+  *an inner layer comes through*: a lining or what lies under a cloth stands out in that pose; move it in or give both the same `weights`.
+  A joint that folds into itself in its own colour is not told: `rig` judges it;
   as a program it exits with 0 for nothing broken, 1 for something broken, 2 when something could not be looked at;
   parts of one thing cover each other: `check cart with=horse,wheel`, and are seen together with `look cart horse together=true`
 - is a clip broken: `check zebra:run`, all it plays (art.cfg `[plays]`) `check zebra:*`, a file `check zebra:drafts/run.anim`: feet that slide, sink or hang over
@@ -130,8 +133,8 @@ An edit takes also what is hidden inside: read what each step says it took, and 
 **Joining.** Something "looks stuck on": it is a piece of its own with an open edge, a ring. `join <piece> to <the other's faces>` puts the ring
 on the other's edges, takes away what is under it, and says who moved, how far, and what is still open. The first one named comes, the other stays
 as it is (`moves=to` the other way, `moves=both` half way); the seam is a sharp edge (`seam=soft`), its weights lie between the two (`weights=first`,
-`weights=to`). Name of the other only what is meant, `bone:Head skin*` and not the hat beside it. What is further than `within` stays open: close it
-with `add` or `fill` if it is seen. After it look at the place in a clip, and `weights points near:... smooth=2` where it creases. Vertices that lie at one
+`weights=to`). Name of the other only what is meant, `bone:Head skin*` and not the hat beside it. What is further than `within` stays open: the answer
+has the `add` that closes it, with `both=on` for the other side as well, if it is seen. After it look at the place in a clip, and `weights points near:... smooth=2` where it creases. Vertices that lie at one
 place already: `weld`.
 
 `both=on` where the two sides are cut otherwise: `delete`, `colour`, `shade` and `part` take the faces there that lie wholly on yours and name those
@@ -166,6 +169,10 @@ other by naming them again. After steps that cut or move a border: `plane all`. 
 whole, and says which faces found no like; a mesh without names gives those between its sharp lines, named by bone and number.
 
     edit zebra do="plane bone:LeftUpLeg x>0.1 to=thigh_side tone=0.55 both=on" do="plane bone:LeftUpLeg facing:front to=thigh_front tone=0.7 both=on"
+
+A paint that wavers inside its planes: `colour all tone=mean except=eyes,bone:Jaw` gives every plane, and where none is named every island of light,
+its own mean tone, each colour of the palette for itself. `except=` leaves parts out (names with commas between); the answer names faces that were far
+from the rest, a painted mark perhaps.
 
 Weights changed are shown before and after in the pose where it is seen most, in the colours of `rig`: grey is well, yellow at the limit, red
 at twice it. More yellow after than before: `undo=1`. A smoothing takes one place's fault to the next: `rig zebra since=file` after it.

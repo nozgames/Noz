@@ -225,6 +225,38 @@ public sealed class CheckTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("wheel.mesh", missing.Text);
     }
 
+    // ---- in its clips ----
+
+    // A box and close inside it a lining, turned inward, on a bone of its own that a clip moves out for a moment.
+    private void Lined(string name, float tone)
+    {
+        var text = new System.Text.StringBuilder($"version 1\npalette paint\nbones {{\n    bone Hips {{ head 0 0 0; length 1 }}\n    bone Head parent=Hips {{ head 0 1 0; length 1 }}\n}}\nclips {{\n    clip lean \"{name}/lean.anim\"\n    clip rest \"{name}/rest.anim\"\n}}\nvertices {{\n");
+        foreach (var (bone, half) in new[] { ("Hips", 0.3f), ("Head", 0.28f) })
+            foreach (var z in new[] { half, -half })
+                foreach (var (x, y) in new[] { (-half, 0.5f - half), (half, 0.5f - half), (half, 0.5f + half), (-half, 0.5f + half) })
+                    text.Append(FormattableString.Invariant($"    v {x} {y} {z} {{ w {bone} 1 }}\n"));
+        text.Append("}\nfaces part=figure {\n");
+        for (var box = 0; box < 2; box++)
+            foreach (var side in TestGame.Sides) text.Append(FormattableString.Invariant($"    f {string.Join(' ', (box == 0 ? side : side.Reverse()).Select(v => v + box * 8))} gradient=green tone={(box == 0 ? 0.7f : tone)}\n"));
+        game.Write($"assets/{name}.mesh", text.Append("}\n").ToString());
+        game.Write($"assets/{name}/rest.anim", MotionTests.Clip("fps=30 end=60", ("Hips", "t 0 0 0 0")));
+        game.Write($"assets/{name}/lean.anim", MotionTests.Clip("fps=30 end=90", ("Head", "t 0 0 0 0; t 72 0 0 0; t 78 0.1 0 0; t 84 0 0 0; t 90 0 0 0")));
+    }
+
+    [Fact]
+    public void A_lining_that_comes_through_for_a_moment_is_found_without_its_clip_named()
+    {
+        Lined("lined", 0.2f);
+        Assert.StartsWith("lined: nothing broken", Text("lined", "poses=0"));
+        var text = Text("lined");
+        Assert.Contains("1. an inner layer comes through", text);
+        Assert.Contains("in lean frame 7", text);
+        Assert.Contains("in the worst ", text);
+        // In its own colour nobody sees it.
+        Lined("plain", 0.7f);
+        Assert.StartsWith("plain: nothing broken", Text("plain"));
+    }
+
     // ---- since ----
 
     private static Finding Hole(float x, float cm2, bool fault = true, bool hidden = false) =>

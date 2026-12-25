@@ -5,7 +5,8 @@
 //
 //      move <what> by=x,y,z | by=n (outward) | to=x,y,z  [soft=r]     rotate <what> by=x,y,z [about=x,y,z]
 //      scale <what> by=n | by=x,y,z [about=x,y,z]                      extrude <faces> by=n | by=x,y,z
-//      colour <faces> [gradient=name] [tone=0.4 | tone=+0.1]           delete, flip <faces>
+//      colour <faces> [gradient=name] [tone=0.4|+0.1]                  delete, flip <faces>
+//      colour <faces> tone=mean [except=<faces>,<faces>]               each plane, or island of light, in one tone a gradient
 //      shade <faces> smooth=on|off|angle      sharp <faces> (their rim)      soften <faces> (every mark)
 //      cut <faces> across=x|y|z at=n          fill <faces> (the holes they border)     join, weld: Join.cs
 //      mirror <faces> [across=x] [replace=on]                          part <faces> to=name
@@ -45,7 +46,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
 
     private int[] _last = [];
     public IReadOnlyList<int> Last => _last;            // what `last` would name now
-    private bool _renumbered;
+    private bool _renumbered, _moved;                   // its faces' numbers are others than at first; its vertices' as well
     private int[] _took = [];
     private int[] _points = [];                         // the vertices it took, where those were named
 
@@ -68,8 +69,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         ["rotate"] = (["by", "about", "both"], (s, w) => s.Rotate(w)),
         ["scale"] = (["by", "about", "both"], (s, w) => s.Scale(w)),
         ["extrude"] = (["by", "both"], (s, w) => s.Extrude(w)),
-        ["colour"] = (["gradient", "tone", "both"], (s, w) => s.Colour(w)),
-        ["color"] = (["gradient", "tone", "both"], (s, w) => s.Colour(w)),
+        ["colour"] = (["gradient", "tone", "both", "except"], (s, w) => s.Colour(w)),
+        ["color"] = (["gradient", "tone", "both", "except"], (s, w) => s.Colour(w)),
         ["delete"] = (["both"], (s, w) => s.Delete(w)),
         ["flip"] = (["both"], (s, w) => s.Flip(w)),
         ["shade"] = (["smooth", "both"], (s, w) => s.Shade(w)),
@@ -121,7 +122,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     private bool[] Faces(Words words, out int[] vertices)
     {
         if (words.What.Count == 0) throw new ArtException($"`{words.Text}`: what? Name a part, a gradient, a place, or `all`");
-        if (_renumbered && words.What.Exists(t => t.StartsWith("faces:", StringComparison.OrdinalIgnoreCase) || t.StartsWith("vertices:", StringComparison.OrdinalIgnoreCase)))
+        if (_renumbered && words.What.Exists(t => t.StartsWith("faces:", StringComparison.OrdinalIgnoreCase)) || _moved && words.What.Exists(t => t.StartsWith("vertices:", StringComparison.OrdinalIgnoreCase)))
             throw new ArtException($"`{words.Text}`: a step before it has changed the numbers; name them by part or place, or by `last`");
         var points = words.What.Exists(t => t.Equals("points", StringComparison.OrdinalIgnoreCase) || t.StartsWith("vertices:", StringComparison.OrdinalIgnoreCase));
         var terms = words.What.Where(t => !t.Equals("points", StringComparison.OrdinalIgnoreCase)).ToArray();
@@ -413,6 +414,13 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     {
         var faces = Faces(words, covered: true);
         var gradient = words["gradient"];
+        if (words["tone"] is "mean")
+        {
+            if (gradient != null) throw new ArtException($"`{words.Text}`: tone=mean keeps each colour apart, so without gradient=");
+            Average(words, faces);
+            return;
+        }
+        if (words["except"] != null) throw new ArtException($"`{words.Text}`: except= goes with tone=mean");
         if (gradient != null) CheckGradient(words, gradient);
         var (tone, add) = Tone(words);
         if (gradient == null && tone == null) throw new ArtException($"`{words.Text}`: colour needs gradient= or tone=");
@@ -425,6 +433,44 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             return face.WithColour(gradient ?? face.Gradient, tones);
         })]);
         Done(faces, "coloured");
+    }
+
+    private const float Unlike = 0.15f;                 // a face's tone and its plane's: more is a mark someone painted, perhaps
+
+    // One tone for each plane, or island of light where a face is in none, by area; two gradients in one stay two.
+    private void Average(Words words, bool[] faces)
+    {
+        var left = 0;
+        foreach (var term in words["except"] is { } except ? System.Text.RegularExpressions.Regex.Split(except, @",(?=\p{L})") : [])
+        {
+            bool[] its;
+            try { its = new Choice(Named(), term).Faces; }
+            catch (ArtException e) { throw new ArtException($"`{words.Text}`: except={term}: {e.Message}"); }
+            for (var f = 0; f < faces.Length; f++) if (faces[f] && its[f]) { faces[f] = false; left++; }
+        }
+        Difference.Islands(Mesh, out var of);
+        var all = Mesh.Faces.ToArray();
+        var regions = Numbers(faces).Where(f => all[f].Plane.Length > 0 || of[f] >= 0).GroupBy(f => (all[f].Plane, Island: all[f].Plane.Length > 0 ? -1 : of[f], all[f].Gradient)).ToArray();
+        var made = (MeshFace[])all.Clone();
+        var (changed, count) = (0, 0);
+        var marks = new List<(float Far, string Said)>();
+        foreach (var region in regions)
+        {
+            var tone = MeshPlanes.Mean(Mesh, region.Select(f => all[f]));
+            var its = region.Where(f => Enumerable.Range(0, all[f].Vertices.Length).Any(k => all[f].CornerTone(k) != tone)).ToArray();
+            if (its.Length == 0) continue;
+            (changed, count) = (changed + its.Length, count + 1);
+            foreach (var f in its) made[f] = all[f].WithColour(all[f].Gradient, [.. all[f].Vertices.Select(_ => tone)]);
+            var far = its.Where(f => MathF.Abs(MeshPlanes.Mean(Mesh, [all[f]]) - tone) > Unlike).ToArray();
+            if (far.Length == 0) continue;
+            var tones = far.Select(f => MeshPlanes.Mean(Mesh, [all[f]])).ToArray();
+            marks.Add((tones.Max(t => MathF.Abs(t - tone)), FormattableString.Invariant($"{Check.Listed(far)} {region.Key.Gradient} {tones.Min():0.##}{(tones.Max() - tones.Min() > 0.01f ? FormattableString.Invariant($"..{tones.Max():0.##}") : "")} -> {tone:0.##}")));
+        }
+        if (changed == 0) { Said.Add($"each of these {regions.Length} planes and islands has one tone already"); _last = Numbers(faces); return; }
+        Mesh = Mesh.WithFaces([.. made]);
+        _last = Numbers(faces);
+        Said.Add($"{count} of {regions.Length} planes and islands given their mean tone, {Of(changed, "faces")}{(left > 0 ? $"; {left} left out" : "")}"
+            + (marks.Count > 0 ? $"; in {marks.Count} of them faces lost a tone far from the rest, painted on purpose? {Look.Few([.. marks.OrderByDescending(m => m.Far).Select(m => m.Said)], 8)}: undo=1, then the same with except=" : ""));
     }
 
     private static (float? Tone, bool Add) Tone(Words words) =>
@@ -611,6 +657,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
                 if (edit.VertexFaces(v).Count == 0 && (v >= Mesh.Vertices.Count || HadFace(v))) edit.RemoveVertex(v);
                 else if (v >= Mesh.Vertices.Count || edit.Position(v) != Mesh.Vertices[v]) edit.SetPosition(v, Rounded(edit.Position(v)));
             }
+        // New ones come after them: only one that goes gives the others new numbers.
+        for (var v = 0; v < Mesh.Vertices.Count; v++) _moved |= !edit.IsVertexLive(v);
         foreach (var f in left) edit.SelectFace(f);
         var wanted = left.ToArray();
         var result = edit.Commit();

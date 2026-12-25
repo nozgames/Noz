@@ -43,7 +43,7 @@ public sealed partial class Steps
         {
             if (word[0] is 'v' or 'V' && int.TryParse(word[1..], out var number))
             {
-                if (_renumbered) throw new ArtException($"`{words.Text}`: a step before it has changed the numbers; give {word} as x,y,z");
+                if (_moved) throw new ArtException($"`{words.Text}`: a step before it has changed the numbers; give {word} as x,y,z");
                 corners.Add(edit.IsVertexLive(number) ? number : throw new ArtException($"`{words.Text}`: there is no vertex {number}, only 0 to {Mesh.Vertices.Count - 1}"));
                 continue;
             }

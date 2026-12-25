@@ -23,6 +23,8 @@ public static class Upkeep
         var project = Path.Combine(engine.FullName, "tools", "art", "ArtTool", "ArtTool.csproj");
         if (!File.Exists(project) || Newest(project) <= Built(here.FullName)) return null;
 
+        if (args is ["mcp", ..])
+            using (var output = Console.OpenStandardOutput()) Mcp.Greet(Console.OpenStandardInput(), output);
         var next = Build(app.FullName, project);
         if (next == null || Path.GetFullPath(next).Equals(Path.GetFullPath(here.FullName), StringComparison.OrdinalIgnoreCase)) return null;
         // This build's running program has had its day; drafts are on disk.
@@ -75,7 +77,9 @@ public static class Upkeep
             File.WriteAllText(Path.Combine(next, "built.txt"), "built from the source as it was when this was written");
             var start = new ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardOutput = true, WorkingDirectory = Path.GetDirectoryName(project)! };
             foreach (var arg in new[] { "build", project, "-c", "Release", "-v", "q", "-nologo", "-m:" + Math.Max(Environment.ProcessorCount / 2, 1), "-o", next }) start.ArgumentList.Add(arg);
+            start.RedirectStandardInput = true;         // which is the client's
             using var build = Process.Start(start)!;
+            build.StandardInput.Close();
             var output = build.StandardOutput.ReadToEnd();
             build.WaitForExit();
             if (build.ExitCode != 0)

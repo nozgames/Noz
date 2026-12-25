@@ -222,9 +222,13 @@ public static class MeshHoles
                 var past = new MeshPast(Path.Combine(Path.GetTempPath(), "noz-past"));
                 var older = State(file, withs, without, f => hash.Length == 0 ? f : past.Mesh(f, hash), whole: hash.Length == 0);
                 List<(Vector3 At, string File, int Line)> were = [];
-                var old = older[0].Drawn == 0 ? [] : Find(older, least, threads, eyes, out _, out were);
+                MeshBacks? olderBacks = null;
+                var old = older[0].Drawn == 0 ? [] : Find(older, least, threads, eyes, out olderBacks, out were);
                 var size = SizeOf(whole);
                 var known = MeshFault.Known([.. old.Select(p => FaultOf(older, p))], [.. all.Select(p => FaultOf(whole, p))], size);
+                // What the older one showed from there as well: a hole that shrank, or is seen from another side now.
+                for (var n = 0; n < known.Length && olderBacks != null; n++)
+                    known[n] |= all[n].Back.Kind != MeshBackKind.Turned && olderBacks.Near(backs, all[n].Back, MathF.Max(0.01f, size * 0.01f)) * 1.5f >= all[n].Back.Area;
                 all = [.. all.Where((_, n) => !known[n])];
                 var kept = against.Count;
                 against = [.. against.Where(a => !were.Exists(w => Vector3.Distance(w.At, a.At) <= MathF.Max(0.03f, size * 0.03f)))];

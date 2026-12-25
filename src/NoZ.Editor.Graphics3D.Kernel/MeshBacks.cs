@@ -26,6 +26,7 @@
 //               backwards, seen or not.
 //
 //  Positions are the pose's: a caller that skins them first looks at that pose.
+//  What a place is, looked at closely: MeshBacks.Places.cs.
 //
 
 using System.Numerics;
@@ -48,7 +49,7 @@ public sealed class MeshBackPlace
     public List<int> Faces = [];
 }
 
-public sealed class MeshBacks
+public sealed partial class MeshBacks
 {
     // Rings of twelve views at these heights (degrees), and one from above and one from below.
     private static readonly float[] Heights = [-60f, -25f, 0f, 25f, 60f];

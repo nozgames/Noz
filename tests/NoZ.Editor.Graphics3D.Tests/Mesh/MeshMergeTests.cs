@@ -68,6 +68,19 @@ public class MeshMergeTests : IDisposable
         return string.Join('\n', lines);
     }
 
+    // What nobody touched is the line it was: a face begins with the corner it was written with, its tones with it.
+    [Fact]
+    public void AMergeChangesOnlyTheLinesOfWhatWasChanged()
+    {
+        var from = ReplaceFace(Grid(4), 5, _ => "    f 12 7 6 11 gradient=stone { tone 0.1 0.2 0.3 0.4 }");
+        from = Parse(from).Write();
+        var merged = MeshMerge.Merge(from, Move(from, 1, new(0f, 0.3f, 0f)), Move(from, 24, new(0f, 0.3f, 0f)), File0);
+        var (was, now) = (from.Split('\n'), merged.Text!.Split('\n'));
+        Assert.Contains(was, l => l.Contains("f 12 7 6 11"));
+        Assert.Equal(2, was.Zip(now).Count(l => l.First != l.Second));
+        Assert.Equal(was.Length, now.Length);
+    }
+
     // The surface whatever its order: every face by its corners' places and its colour.
     private static List<string> Surface(string text)
     {

@@ -25,7 +25,7 @@ public static class Check
             new("since", ParamKind.Text, "only what a git revision (HEAD) didn't have yet: the faults of your own change. `whole`: only what this state (without=, with=) has and the whole mesh hasn't"),
             new("clip", ParamKind.List, "look at it in these clips, five moments each"),
             new("through", ParamKind.Flag, "clips: look for limbs inside others also in more than sixteen at once, or not at all (false); about a second a clip"),
-            new("poses", ParamKind.Number, "how many moments of all its clips to look at (default 8, of several meshes 0)"),
+            new("poses", ParamKind.Number, "how many moments of its clips to look at, those that show most (default 8, of several meshes 0)"),
             new("picture", ParamKind.Flag, "a sheet of the first six: whole, close with the faces in magenta, close as it is"),
             new("all", ParamKind.Flag, "every one, also what is no fault by itself (single layers, seen from below only)"),
             new("size", ParamKind.Number, "a cell's height in pixels"),
@@ -46,7 +46,7 @@ public static class Check
         var names = asked;
         var several = names.Length > 1;
         var (text, good, still) = (new StringBuilder(), new List<string>(), false);
-        var (missed, broken) = (0, 0);
+        var (missed, broken, over) = (0, 0, 0);
         var left = new StringBuilder();
         var pictured = new List<(Model Model, Finding Finding, string Label)>();
         var all = args.Flag("all");
@@ -59,9 +59,10 @@ public static class Check
             try
             {
                 model = State.Of(studio, studio.Model(name, args.From, args), args);
-                poses = PosesOf(model, args, several);
-                if (poses.Count > 0 && !args.Has("clip")) left.Append(Plays.Note(studio.Game, model));
-                found = Faults.Find(model, poses, Cameras.For(model, cameras));
+                var sights = Cameras.For(model, cameras);
+                poses = PosesOf(model, args, several, sights, out over);
+                if (over > 0) left.Append(Plays.Note(studio.Game, model));
+                found = Faults.Find(model, poses, sights);
             }
             catch (ArtException e) when (several) { text.Append($"{name}: NOT LOOKED AT: {e.Message}\n"); missed++; continue; }
             var (before, whole) = (0, args.Text("since") == "whole");
@@ -80,7 +81,7 @@ public static class Check
             var shown = found.Where(f => f.Fault || all).ToList();
             var told = all ? shown.Count : several ? ToldOfMany : Told;
             var aside = found.Count - shown.Count;
-            var where = poses.Count > 0 ? $"at rest and in {poses.Count} poses of {poses.Select(p => p.Clip).Distinct().Count()} clips" : model.Clips.Any() ? "at rest only" : "";
+            var where = poses.Count > 0 ? $"at rest and in {(over > 0 ? "the worst " : "")}{poses.Count}{(over > 0 ? $" of {over}" : "")} poses of {poses.Select(p => p.Clip).Distinct().Count()} clips" : model.Clips.Any() ? "at rest only" : "";
             var near = Approved.For(studio, model.File, args.List("beside"));
             var unlike = args.Has("since") ? [] : Approved.Unlike(Measures.Of(model), [.. near.Select(n => Measures.Of(studio.Model(n, args.From)))]);
             if (shown.Count == 0 && unlike.Count == 0 && several) { good.Add(name); still |= poses.Count == 0 && model.Clips.Any(); continue; }
@@ -105,18 +106,20 @@ public static class Check
         return answer;
     }
 
-    private static List<(string Clip, float Frame)> PosesOf(Model model, Args args, bool several)
+    private static List<(string Clip, float Frame)> PosesOf(Model model, Args args, bool several, IReadOnlyList<NoZ.Editor.Graphics3D.MeshBacks.Sight> sights, out int looked)
     {
+        looked = 0;
         if (args.List("clip") is { Length: > 0 } clips)
             return [.. clips.SelectMany(c => { var last = model.Take(c).Last; return Enumerable.Range(0, 5).Select(i => (c, MathF.Round(last * i / 4f))); }).Distinct()];
-        return Faults.Poses(model, Math.Clamp((int)(args.Number("poses") ?? (several ? 0 : 8)), 0, 60));
+        return Faults.Poses(model, Math.Clamp((int)(args.Number("poses") ?? (several ? 0 : 8)), 0, 60), sights, out looked);
     }
 
     public static List<Finding> New(Model before, IReadOnlyList<Finding> old, Model after, IReadOnlyList<Finding> now)
     {
         var box = Box.Empty;
         foreach (var p in Stage.PointsOf(after.Pose())) box = box.With(p);
-        return Faults.New(Pieces(before, old), Pieces(after, now), box.Size.Length());
+        var size = box.Size.Length();
+        return Faults.SeenAnew(before, after, Faults.New(Pieces(before, old), Pieces(after, now), size), size);
 
         static (Finding, string, Vector3[])[] Pieces(Model model, IReadOnlyList<Finding> found)
         {

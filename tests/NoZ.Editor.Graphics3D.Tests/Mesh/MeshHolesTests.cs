@@ -52,6 +52,40 @@ public class MeshHolesTests
         Assert.InRange(place.Back.At.X, 0f, 1f);
     }
 
+    // A unit box without some of its sides, a triangle's face its side's number.
+    private static MeshBacks Backs(params int[] without)
+    {
+        Vector3[] at = [new(0, 0, 1), new(1, 0, 1), new(1, 1, 1), new(0, 1, 1), new(0, 0, 0), new(1, 0, 0), new(1, 1, 0), new(0, 1, 0)];
+        int[][] sides = [[0, 1, 2, 3], [7, 6, 5, 4], [4, 5, 1, 0], [3, 2, 6, 7], [1, 5, 6, 2], [4, 0, 3, 7]];
+        var kept = Enumerable.Range(0, 6).Except(without).ToArray();
+        return new MeshBacks(at, [.. kept.SelectMany(s => new[] { sides[s][0], sides[s][1], sides[s][2], sides[s][0], sides[s][2], sides[s][3] })], [.. kept.SelectMany(s => new[] { s, s })]);
+    }
+
+    [Fact]
+    public void APlaceLookedAtCloselySaysWhetherSomethingIsOpen()
+    {
+        Assert.InRange(Backs().Winding(new Vector3(0.5f), _ => true), 0.99f, 1.01f);
+        Assert.InRange(Backs().Winding(new Vector3(0.5f, 0.5f, 2f), _ => true), -0.01f, 0.01f);
+        var open = Backs(0);
+        var place = open.Find(1e-4f)[0];
+        var close = open.LookAt(place);
+        Assert.True(close.Room > 0.5f);
+        // Beside what one sees of its inside are its own outer sides.
+        Assert.All(close.Around, a => Assert.NotEqual(0, a.Face));
+    }
+
+    // Is it new, or was as much to be seen from there before?
+    [Fact]
+    public void WhatAnotherMeshShowsFromTheSameSide()
+    {
+        var open = Backs(0);
+        var place = open.Find(1e-4f)[0];
+        Assert.Equal(0f, Backs().Near(open, place, 0.02f));
+        Assert.InRange(open.Near(open, place, 0.02f), place.Area * 0.95f, place.Area * 1.05f);
+        // The open side is another one: nothing at that place.
+        Assert.InRange(Backs(1).Near(open, place, 0.02f), 0f, place.Area * 0.2f);
+    }
+
     [Fact]
     public void ABoxInsideOutIsWoundBackwards()
     {

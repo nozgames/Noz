@@ -171,4 +171,35 @@ public sealed class MakeTests(TestGame game) : IClassFixture<TestGame>
         Assert.Equal(0.8f, mesh.Faces.ElementAt(made).CornerTone(0), 3);
         Assert.True(Normal(mesh, made).Y > 0.99f);
     }
+
+    // `add` takes no number from anybody: the next one may name vertices as well.
+    [Fact]
+    public void Vertices_keep_their_numbers_until_one_goes()
+    {
+        var name = Ground();
+        Done(name, "add v1 0.3,0,0 0.3,0,-0.1 v2", "add v4 v7 0,0,-0.1 0,0,0", "move vertices:0 by=0,0.01,0");
+        var gone = Edit(name, "delete faces:0", "add v4 v7 0,0.1,0");
+        Assert.True(gone.Failed);
+        Assert.Contains("changed the numbers", gone.Text);
+    }
+
+    // Two islands on the ground, a sharp edge between them: each its own mean by area, a colour of the palette for itself.
+    [Fact]
+    public void Each_plane_gets_its_mean_tone_and_no_two_colours_are_mixed()
+    {
+        const string points = "0 0 0; 1 0 0; 1 0 -1; 0 0 -1; 4 0 0; 4 0 -1; 0 1 0; 1 1 0; 2 1 0; 2 0 0; 3 0 0; 3 1 0";
+        const string faces = "0 1 2 3 gradient=green tone=0.2; 1 4 5 2 gradient=green tone=0.4; 0 6 7 1 gradient=red tone=0.6; 9 8 11 10 gradient=red tone=0.9";
+        var name = New(points, faces);
+        // One plane of two colours, too.
+        var (mesh, said) = Done(name, "plane faces:0-2 to=corner", "colour all tone=mean");
+        Assert.Equal([0.35f, 0.35f, 0.6f, 0.9f], mesh.Faces.Select(f => f.CornerTone(0)));
+        Assert.Contains("1 of 3 planes and islands given their mean tone, 2 faces", said);
+        // Left out it stays, and a mark painted on it is named.
+        var other = New(points, faces.Replace("tone=0.4", "tone=0.9"));
+        (mesh, said) = Done(other, "colour all tone=mean except=faces:1,red");
+        Assert.Equal([0.2f, 0.9f, 0.6f, 0.9f], mesh.Faces.Select(f => f.CornerTone(0)));
+        Assert.Contains("painted on purpose", Done(other, "colour all tone=mean").Said);
+        Assert.True(Edit(other, "colour all tone=mean gradient=red").Failed);
+        Assert.True(Edit(other, "colour all tone=0.3 except=red").Failed);
+    }
 }

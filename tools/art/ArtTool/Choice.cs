@@ -97,7 +97,7 @@ public sealed class Choice
                 if (fits == null && kind is "" or "bone") fits = MeshWhole.OfBone(mesh, value) is { } its ? f => its[f] : null;
                 if (fits == null && kind is "" or "gradient" && faces.Any(f => MeshWhole.Fits(f.Gradient, value))) fits = f => MeshWhole.Fits(faces[f].Gradient, value);
                 if (fits == null && kind is "" or "plane" && faces.Any(f => MeshWhole.Fits(f.Plane, value))) fits = f => MeshWhole.Fits(faces[f].Plane, value);
-                if (fits == null) throw new ArtException($"nothing called `{term}`: {Names(mesh, parts, [.. held.Select(p => p.Name)], faces)}");
+                if (fits == null) throw new ArtException($"nothing called `{term}`: {Near(value, [.. parts, .. held.Select(p => p.Name), .. mesh.Bones.Select(b => MeshWhole.LastOf(b.Name)), .. faces.Select(f => f.Gradient), .. faces.Select(f => f.Plane)])}{Names(mesh, parts, [.. held.Select(p => p.Name)], faces)}");
             }
             else throw new ArtException($"`{term}`: a term is a name, part:, prop:, bone:, gradient:, plane:, near:x,y,z[,r], patch:x,y,z, box:x,y,z,x,y,z, side:x,y,z:x,y,z@front, inside:, tone:, facing:, faces:, x>n or all");
             for (var f = 0; f < Faces.Length; f++) Faces[f] &= fits(f);
@@ -276,6 +276,14 @@ public sealed class Choice
             for (var f = from; f <= to && listed.Count < 1_000_000; f++) listed.Add(f);
         }
         return listed.Contains;
+    }
+
+    // Those that have the word in them, before the long list.
+    private static string Near(string value, string[] names)
+    {
+        value = value.TrimEnd('*');
+        var near = names.Where(n => value.Length > 2 && n.Contains(value, StringComparison.OrdinalIgnoreCase)).Distinct().ToArray();
+        return near.Length == 0 ? "" : $"there is {Look.Few(near, 8)}. Of all: ";
     }
 
     private static string Names(MeshFile mesh, string[] parts, string[] props, MeshFace[] faces)
