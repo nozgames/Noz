@@ -612,7 +612,8 @@ It goes through every clip by itself, where `check zebra` looks at the eight pos
   One row at a time, in words that are true of that place; "the others have it too", "small" and the same words twice are refused, or read by the judge, who
   gets every reason (MeshConvert `judge`). It comes back when the fault has grown by a quarter or its clip has changed
 - a look: make the picture, look at it whole and close, and say what is to be seen: `ready zebra seen=look.far saw="known at 35 m by the two buns" picture=far.png by=Bea`.
-  A look ends with any change of the mesh. Whoever made it is no good witness: it is written down when maker and witness are the same as far as git knows it
+  A look ends when what it is about has changed, the mesh, for `look.teams` the dresses, for `look.sheet` the drawing's lines; not because the tool asks more by now or by
+  another rule. Only where it asks something else is it to be made again, and the row says so: *asked otherwise since*. Whoever made it is no good witness: it is written down when maker and witness are the same as far as git knows it
   (the branch the mesh was changed on); two names in one checkout it can't tell apart. Have it looked at by somebody who didn't make it
 - a place that opens in motion alone tells its cause at rest, where there is one: `rig.loose`, points of two edges that lie on each other and part, with the `weld` for them.
   Points that go together, or part where nobody sees in, are not told
@@ -628,8 +629,8 @@ It goes through every clip by itself, where `check zebra` looks at the eight pos
 - `quads.rows`, once the triangles are quads: islands that would lose a fifth of their faces and more by `thin`, and which joint bends them. Only advice: rows may be there for what the game does with them
 - `rig` tells more than a row does: `rig zebra all=true`. A place in a test pose the game's clips come near is open like one of theirs; one they never come near is to be looked at
 - a plain `ready` changes nothing in the sources; what it worked out stays in the tool's own folder, and the next run is quick. `zebra.ready` beside the mesh (a clip's:
-  `run.zebra.ready`) is written by `accept=`, `seen=` and, at the end of a job, `ready zebra keep=on`: a line a thing, commit it with the mesh. Where it is there, a run
-  brings it up to date when the mesh or its clips have changed. Two branches' files merge line by line
+  `run.zebra.ready`) is written by `accept=`, `seen=` and, at the end of a job, `ready zebra keep=on`: a line a thing, commit it with the mesh. Where it is there, a plain run
+  writes it only when a file it goes by has changed or a row is open, seen or accepted that was not, or the reverse: not for a step of the tool alone, by which `kept=true` stays as it was. Two branches' files merge line by line
 
 **A clip**, `ready zebra:cheer`, is asked the same way: bones, limbs through him, ground, weight, life, fit, skin, light, the running game, eyes.
 A draft is asked as it stands, before `save`.

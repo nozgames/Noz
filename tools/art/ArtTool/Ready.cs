@@ -31,7 +31,9 @@ public sealed class ReadyRow
     public string Unit = "";
     public Vector3? At;                                 // on the body, where it has a place
     public string Try = "", Picture = "";               // calls to copy, without `art`
-    public string[] Held = [];                          // files whose change ends an acceptance of the same size too
+    public string[] Held = [];                          // files whose change ends what was said of it: an acceptance, of the same size too, or a look. Without: Size, and of a look all files of its part
+    public int Asked = 1;                               // raised when a look asks something else, so that what was seen is no answer to it; its part's Rule with it
+    public string Since = "";                           // ... and since when, for whoever has to look again
 }
 
 // Record: the file it is kept in. Owner: the mesh whose clip it is, where that is another (ReadyShared.cs).
@@ -40,7 +42,8 @@ public sealed record ReadySubject(string Name, string Kind, string Record, Model
 public sealed record ReadyWork(Studio Studio, ReadySubject Subject, Args Args);
 
 // Files: what its answer depends on; while none of them changes it is not asked again. `art.cfg#motion` is what art.cfg says
-// under every heading that begins so. Rule: raised when the part tells other things of the same files than it did.
+// under every heading that begins so. Rule: raised when the part tells other things of the same files than it did: it is
+// asked again then, and what somebody saw or accepted stays (ReadyRow.Asked).
 // Anew: as long as it is open it is asked at each run: what mends it may be in the tool's own folder, where no mark tells of it.
 // Once: of a clip that many play, asked on the mesh whose clip it is and on none of the others.
 public sealed record ReadyPart(string Id, string Kind, string About, Func<ReadyWork, IEnumerable<string>> Files, Func<ReadyWork, IEnumerable<ReadyRow>> Rows, int Rule = 1, bool Once = false, bool Anew = false);
@@ -157,7 +160,7 @@ public static partial class Ready
         if (args.Flag("list"))
         {
             if (record.Parts.Count == 0) report.Note = "never run: " + string.Join("; ", parts.Select(p => p.About));
-            else if (Behind(record, marks, parts) is { Length: > 0 } behind) report.Note = "OUT OF DATE, " + behind;
+            else if (Behind(record, marks, parts, step: true) is { Length: > 0 } behind) report.Note = "OUT OF DATE, " + behind;
             report.Take(record);
             return report;
         }
@@ -196,9 +199,15 @@ public static partial class Ready
         report.Take(now);
         if (since) return report;
         now.Save(Worked(studio.Game, subject.Record));
-        // One that says what is still so is left alone.
-        static IEnumerable<string> Said(ReadyRecord its) => its.Rows.Select(r => $"{r.Row.Id} {r.Row.State}").Order(StringComparer.Ordinal);
-        if (args.Flag("keep") || report.Beside && (Behind(beside, marks, parts).Length > 0 || !Said(beside).SequenceEqual(Said(now)))) now.Save(subject.Record);
+        // One that says what is still so is left alone: other words, or other marks because the tool asks more or otherwise, are no news of the mesh. Where the tool
+        // itself failed it knows less than the file does.
+        IEnumerable<string> AsItStands(ReadyRecord its)
+        {
+            var told = new Report(subject.Name, its);
+            told.Take(its);
+            return told.Open.Select(r => "open " + r.Row.Id).Concat(told.Look.Select(r => "look " + r.Row.Id)).Concat(told.Accepted.Concat(told.Seen).Select(r => "said " + r.Row.Id)).Order(StringComparer.Ordinal);
+        }
+        if (args.Flag("keep") || report.Beside && !now.Rows.Exists(r => IsFailed(r.Row)) && (Behind(beside, marks, parts).Length > 0 || !AsItStands(beside).SequenceEqual(AsItStands(now)))) now.Save(subject.Record);
         report.Beside |= args.Flag("keep");
         return report;
     }
@@ -235,12 +244,13 @@ public static partial class Ready
     {
         why = "";
         if (IsFailed(row)) return null;
-        var mark = record.Parts.GetValueOrDefault(part) ?? "";
         foreach (var said in record.Said.Where(s => s.Id == row.Id))
         {
             var word = said.Seen ? "seen" : "accepted";
-            if (said.Seen ? said.Mark == mark : said.At is { } was && row.At is { } at && Vector3.Distance(was, at) > Near * 2f ? false
-                : said.Size > 0f ? row.Size <= said.Size * Grown && said.Held == record.HeldBy(row) : said.Mark == mark) return said;
+            // What the tool no longer asks of the row, or asks besides, is no change.
+            var changed = said.Lapsed || said.Of.Any(f => (row.Held.Length == 0 || row.Held.Contains(f.Path)) && record.Files.TryGetValue(f.Path, out var now) && now.Mark != f.Mark);
+            if (said.Seen && said.Asked > 0 && said.Asked != row.Asked) { why = $"{word} before by {said.By}, and asked otherwise since{(row.Since.Length > 0 ? " " + row.Since : "")}"; continue; }
+            if (!changed && (said.Seen || (said.At is not { } was || row.At is not { } at || Vector3.Distance(was, at) <= Near * 2f) && (said.Size <= 0f || row.Size <= said.Size * Grown))) return said;
             why = $"{word} before by {said.By}, {(!said.Seen && said.Size > 0f && row.Size > said.Size * Grown ? FormattableString.Invariant($"at {said.Size:0.##}{said.Unit}: it is {row.Size:0.##}{row.Unit} now") : "and what it was said of has changed since")}";
         }
         return null;
@@ -285,7 +295,7 @@ public static partial class Ready
         record.Said.Add(new ReadySaid(id, seen, words, by)
         {
             From = branch, Maker = maker, On = DateTime.Now.ToString("yyyy-MM-dd"), Picture = picture, Size = seen ? 0f : row.Size, Unit = row.Unit, At = row.At,
-            Mark = seen || row.Size <= 0f ? record.Parts[found.Part] : "", Held = seen ? "" : record.HeldBy(row),
+            Asked = row.Asked, Of = record.About(found.Part, row, seen),
         });
         record.Save(subject.Record);
         report.Beside = true;

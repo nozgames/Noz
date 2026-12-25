@@ -49,7 +49,7 @@ public static partial class Ready
                 // On the mesh whose clip it is; a command that is given the mesh measures each.
                 if (asked && !(run && line.Contains("{mesh}", StringComparison.Ordinal))) continue;
                 var what = line[(line.IndexOf(':') + 1)..].Trim();
-                yield return new ReadyPart(id, kind, look ? Named(what.Split('|')[0].Trim(), subject) : $"the game's own `{key}`", w => [.. FilesOf(w), $"art.cfg#{section}"], w => look ? [Looked(id, Named(what, subject))] : [Ran(w.Studio.Game, id, Named(what, subject))]);
+                yield return new ReadyPart(id, kind, look ? Named(what.Split('|')[0].Trim(), subject) : $"the game's own `{key}`", w => [.. FilesOf(w), $"art.cfg#{section}#{key}"], w => look ? [Looked(id, Named(what, subject))] : [Ran(w.Studio.Game, id, Named(what, subject))]);
             }
         }
     }
@@ -107,18 +107,25 @@ public static partial class Ready
         return worked;
     }
 
-    // Why a record can't be gone by, "": it can. parts: what is asked today.
-    private static string Behind(ReadyRecord record, ReadyMarks marks, IReadOnlyList<ReadyPart>? parts)
+    // Why a record can't be gone by, "": it can. parts: what is asked today. step: also when only the tool asks more or otherwise than it did, which says nothing
+    // against what was found of the same files.
+    private static string Behind(ReadyRecord record, ReadyMarks marks, IReadOnlyList<ReadyPart>? parts, bool step = false)
     {
         if (record.Wrong.Length > 0) return $"a line of its file is none: `{record.Wrong}`";
         var changed = record.Files.Where(f => marks.Of(f.Key) != f.Value.Mark).Select(f => Path.GetFileName(f.Key)).ToArray();
         if (changed.Length > 0) return $"changed since: {Look.Few(changed, 4)}";
-        if (parts?.FirstOrDefault(p => !record.Parts.ContainsKey(p.Id)) is { } none) return $"never asked: {none.Id}";
+        bool Games(string id) => id.StartsWith("game.", StringComparison.Ordinal);
+        if (parts?.FirstOrDefault(p => !record.Parts.ContainsKey(p.Id) && (step || Games(p.Id))) is { } none) return $"never asked: {none.Id}";
+        // A line that a merge lost: files are still named as asked by it.
+        if (record.Files.SelectMany(f => f.Value.Parts).FirstOrDefault(p => !record.Parts.ContainsKey(p)) is { } lost) return $"never asked: {lost}";
         foreach (var (id, mark) in record.Parts)
         {
-            if (parts?.FirstOrDefault(p => p.Id == id) is not { } part) { if (parts == null) continue; return $"asked what nobody asks any more: {id}"; }
+            var files = record.AskedOf(id);
+            if (parts?.FirstOrDefault(p => p.Id == id) is not { } part) { if (parts == null || !step && !Games(id)) continue; return $"asked what nobody asks any more: {id}"; }
+            if (ReadyMarks.Together(files, part.Rule) == mark) continue;
             // Two branches' halves put together: neither asked it of what it is now.
-            if (ReadyMarks.Together(record.Files.Where(f => f.Value.Parts.Contains(id)).Select(f => (f.Key, f.Value.Mark)), part.Rule) != mark) return $"{id} was asked of other files or by an older rule";
+            if (!ReadyMarks.IsOfAnyRule(files, mark)) return $"{id} was asked of other files";
+            if (step) return $"{id} was asked by an older rule";
         }
         return "";
     }
@@ -194,7 +201,7 @@ public static partial class Ready
         if (record.Parts.Count == 0) return $"ready: never run: ready {name}";
         var report = new Report(name, record);
         report.Take(record);
-        var behind = Behind(record, marks, parts);
+        var behind = Behind(record, marks, parts, step: true);
         var counts = report.Open.Count + report.Look.Count == 0 ? "nothing open" : $"{report.Open.Count} open{(report.Look.Count > 0 ? $", {report.Look.Count} to look at" : "")}";
         return behind.Length > 0 ? $"ready: {counts} at its last run, not run since ({behind}): ready {name}" : $"ready: {counts}{(report.IsReady ? "" : $": ready {name} list=true")}";
     }

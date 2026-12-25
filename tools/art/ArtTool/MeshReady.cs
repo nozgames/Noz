@@ -263,27 +263,29 @@ public static class MeshReady
         var (studio, model, near) = (work.Studio, work.Subject.Model, Near(work));
         var (game, name) = (studio.Game, work.Subject.Name);
         if (work.Args.Has("since")) yield break;
-        static ReadyRow Row(string id, string says, string picture) => new() { Id = "look." + id, State = ReadyState.Look, Says = says, Picture = picture };
+        // about: what the look is about besides the mesh. Nothing else that changes makes anybody look again.
+        string[] body = [.. Body(work)];
+        ReadyRow Row(string id, string says, string picture, params string[] about) => new() { Id = "look." + id, State = ReadyState.Look, Says = says, Picture = picture, Held = [.. body, .. about.Select(a => "art.cfg#" + a)] };
 
         yield return Row("near", "from all sides and from below, close: does each form read, does any border or shade stand where nothing is?", $"look {name} shots=\"front; right; back; left; below\"");
         yield return Row("form", "in clay, without its colours: does the form hold by itself?", $"look {name} clay=true");
         yield return Row("far", "as small as the game shows it: is it known at once for what it is?", $"look {name} shots=\"front 3m; front 12m; front 35m; back 12m\"");
-        if (near.Length > 0) yield return Row("beside", $"beside the approved ones, at one scale: is it one of them, and is it itself?", $"look {name} {string.Join(' ', near.Take(2))}");
+        if (near.Length > 0) yield return Row("beside", $"beside the approved ones, at one scale: is it one of them, and is it itself?", $"look {name} {string.Join(' ', near.Take(2))}", "approved");
         string[] dresses = [.. game.Art.GetGroups().Where(g => g.StartsWith("dress ", StringComparison.OrdinalIgnoreCase)).Select(g => g[6..].Trim())];
-        if (dresses.Length > 0) yield return Row("teams", $"in the colours of each team: does every part take them, and nothing else?", $"look {name} dress=own,{string.Join(',', dresses)}");
+        if (dresses.Length > 0) yield return Row("teams", $"in the colours of each team: does every part take them, and nothing else?", $"look {name} dress=own,{string.Join(',', dresses)}", "dress");
         if (Needs.Meshes(game, name) is { Length: > 0 } faces)
         {
             var prop = model.Source.PropBindings.Find(p => faces.Contains(Path.GetFileNameWithoutExtension(p.File), StringComparer.OrdinalIgnoreCase))?.Name;
-            yield return Row("faces", $"each of its {faces.Length} faces, near and small: is each mood read at once?", prop != null ? $"look {name} each={prop}:{string.Join(',', faces)}" : $"look {string.Join(' ', faces)}");
+            yield return Row("faces", $"each of its {faces.Length} faces, near and small: is each mood read at once?", prop != null ? $"look {name} each={prop}:{string.Join(',', faces)}" : $"look {string.Join(' ', faces)}", "needs");
         }
-        if (game.Art.GetGroups().Any(g => g.StartsWith("sheet", StringComparison.OrdinalIgnoreCase))) yield return Row("sheet", "beside its drawing: what is unlike, and is it better so?", $"look {name} sheet=<its drawing>");
+        if (game.Art.GetGroups().Any(g => g.StartsWith("sheet", StringComparison.OrdinalIgnoreCase))) yield return Row("sheet", "beside its drawing: what is unlike, and is it better so?", $"look {name} sheet=<its drawing>", "sheet");
         if (!model.Rigged) yield break;
-        if (!Skeleton.Of(game, model).Stiff && (model.Listed(TestPoses.Called) != null || TestPoses.Of(game, model) != null)) yield return Row("bent", "bent into the test poses: does each joint fold as a body's does?", $"look {name} clip={TestPoses.Called}");
+        if (!Skeleton.Of(game, model).Stiff && (model.Listed(TestPoses.Called) != null || TestPoses.Of(game, model) != null)) yield return Row("bent", "bent into the test poses: does each joint fold as a body's does?", $"look {name} clip={TestPoses.Called}", "skeleton");
         string[] own = [.. model.Played.Where(c => model.Listed(c) is { Own: true } || c.Contains(name, StringComparison.OrdinalIgnoreCase)).DefaultIfEmpty(model.Played.FirstOrDefault() ?? "").Where(c => c.Length > 0)];
         if (own.Length > 0) yield return Row("clips", $"in motion, its own clips above all: {Look.Few(own, 6)}", $"look {name} clip={own[0]} film=true");
         string[] swings = [.. model.Skeleton.JointNames.Where(n => !n.Contains('/') && n.Contains("swing", StringComparison.OrdinalIgnoreCase)).Select(MeshWhole.LastOf)];
         if (swings.Length > 0) yield return Row("swings", $"what swings, bent each way: does it take along what it shouldn't? {Look.Few(swings, 8)}", $"look {name} bend={swings[0]}:30");
-        if (game.Art.GetKeys("moments").Any(k => k == "run")) yield return Row("game", "in the running game, in a moment of it", $"look {name} clip=moment:<one>");
+        if (game.Art.GetKeys("moments").Any(k => k == "run")) yield return Row("game", "in the running game, in a moment of it", $"look {name} clip=moment:<one>", "moments");
     }
 
     // By the step `quads` itself, tried and thrown away: what it would leave is meant to be a triangle.

@@ -8,7 +8,8 @@
 //      part rig 90c1d2e4b5a63f2a                                   what was asked, and the mark of all it was asked of
 //      row rig.pinched.LeftArm part=rig state=open size="84px" says="..."
 //      accept rig.pinched.LeftArm size="84px" why="..." by="..." from="..." on=2026-12-25
-//      seen look.faces saw="..." picture="..." by="..." maker=yes ...
+//      seen look.faces saw="..." picture="..." by="..." maker=yes ... asked=1 of="assets/zebra.mesh 3f2a90c1d2e4b5a6; art.cfg#dress 77c0.."      the
+//                                                                  question's number, and the files it was said of with their marks then
 //      file assets/zebra.mesh 3f2a90c1d2e4b5a6 broken,rig          a file, its mark, and which parts were asked of it
 //
 
@@ -22,10 +23,15 @@ using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
 
-// Words: the reason, or what was seen. Mark: of the part's files, where it holds for these alone. Maker: whoever said it works where it was made.
+// Words: the reason, or what was seen. Of: the files it was said of, each with its mark then: it holds as long as none of them is another, whatever else the
+// tool asks by now. Asked: the number of the question it answers (ReadyRow.Asked), 0 in what an older tool wrote. Maker: whoever said it works where it was made.
 public sealed record ReadySaid(string Id, bool Seen, string Words, string By)
 {
-    public string From = "", On = "", Picture = "", Mark = "", Held = "", Unit = "";
+    public string From = "", On = "", Picture = "", Unit = "";
+    public (string Path, string Mark)[] Of = [];
+    public bool Lapsed;                                // an older tool wrote it, and it held no more then: its mark is kept
+    public string Mark = "", Held = "";                // as that one wrote them: of all of its part's files, and of the row's own
+    public int Asked;
     public bool Maker;
     public float Size;
     public Vector3? At;
@@ -49,8 +55,28 @@ public sealed class ReadyRecord
 
     public IEnumerable<string> Paths(string part) => Files.Where(f => f.Value.Parts.Contains(part) && !f.Key.Contains('#')).Select(f => f.Key);
 
-    // The marks of the files whose change ends what was said of a row.
-    public string HeldBy(ReadyRow row) => row.Held.Length == 0 ? "" : ReadyMarks.Together(row.Held.Order(StringComparer.Ordinal).Select(f => (f, Files.TryGetValue(f, out var its) ? its.Mark : "-")), 0);
+    // The files whose change ends what is said of a row now: its own; without them, where no size says what was accepted, all its part was asked of.
+    public (string Path, string Mark)[] About(string part, ReadyRow row, bool seen) =>
+        row.Held.Length > 0 ? [.. row.Held.Order(StringComparer.Ordinal).Select(f => (f, Files.TryGetValue(f, out var its) ? its.Mark : "-"))] : seen || row.Size <= 0f ? AskedOf(part) : [];
+
+    public (string Path, string Mark)[] AskedOf(string part) => [.. Files.Where(f => f.Value.Parts.Contains(part)).Select(f => (f.Key, f.Value.Mark))];
+
+    // What an older tool wrote of a row holds one mark of all its part's files and of the part's rule: read as the files it was said of, where they are those of this record.
+    private void Older(ReadySaid said)
+    {
+        if (said.Asked > 0 || said.Mark.Length == 0 && said.Held.Length == 0) return;
+        if (Rows.Find(r => r.Row.Id == said.Id) is not { Row: { } row } its) { said.Lapsed = true; return; }
+        if (said.Mark.Length > 0)
+        {
+            var files = AskedOf(its.Part);
+            if (said.Mark != Parts[its.Part] && !ReadyMarks.IsOfAnyRule(files, said.Mark)) said.Lapsed = true; else said.Of = files;
+        }
+        else
+        {
+            var own = About(its.Part, row, said.Seen);
+            if (row.Held.Length == 0 || said.Held != ReadyMarks.Together(own, 0)) said.Lapsed = true; else said.Of = own;
+        }
+    }
 
     // ---- the text ----
 
@@ -65,6 +91,7 @@ public sealed class ReadyRecord
             catch (Exception e) when (e is FormatException or IndexOutOfRangeException or ArgumentException or KeyNotFoundException) { record.Wrong = line.Length > 60 ? line[..60] + "..." : line; }
         }
         record.Rows.RemoveAll(r => !record.Parts.ContainsKey(r.Part));
+        foreach (var said in record.Said) record.Older(said);
         return record;
     }
 
@@ -89,12 +116,13 @@ public sealed class ReadyRecord
                 Rows.Add((Of("part"), new ReadyRow
                 {
                     Id = words[1], State = Enum.Parse<ReadyState>(Of("state"), true), Says = Of("says"), Past = Of("past") is { Length: > 0 } past ? Number(past) : 0f, Size = size, Unit = unit, At = Place(Of("at")),
-                    Try = Of("try").Replace('`', '"'), Picture = Of("picture").Replace('`', '"'), Held = Of("held").Split(',', StringSplitOptions.RemoveEmptyEntries),
+                    Try = Of("try").Replace('`', '"'), Picture = Of("picture").Replace('`', '"'), Asked = Of("asked") is { Length: > 0 } asked ? int.Parse(asked, CultureInfo.InvariantCulture) : 1, Since = Of("since"), Held = Of("held").Split(',', StringSplitOptions.RemoveEmptyEntries),
                 }));
                 break;
             case "accept" or "seen":
                 (size, unit) = Sized(Of("size"));
-                Said.Add(new ReadySaid(words[1], words[0] == "seen", Of(words[0] == "seen" ? "saw" : "why"), its["by"]) { From = Of("from"), On = Of("on"), Picture = Of("picture"), Mark = Of("mark"), Held = Of("held"), Maker = Of("maker") == "yes", Size = size, Unit = unit, At = Place(Of("at")) });
+                Said.Add(new ReadySaid(words[1], words[0] == "seen", Of(words[0] == "seen" ? "saw" : "why"), its["by"]) { From = Of("from"), On = Of("on"), Picture = Of("picture"), Mark = Of("mark"), Held = Of("held"), Asked = Of("asked") is { Length: > 0 } answered ? int.Parse(answered, CultureInfo.InvariantCulture) : 0,
+                    Of = [.. Of("of").Split("; ", StringSplitOptions.RemoveEmptyEntries).Select(f => (f[..f.LastIndexOf(' ')], f[(f.LastIndexOf(' ') + 1)..]))], Maker = Of("maker") == "yes", Size = size, Unit = unit, At = Place(Of("at")) });
                 break;
             default: throw new FormatException(line);
         }
@@ -118,6 +146,8 @@ public sealed class ReadyRecord
             Put("try", row.Try.Replace('"', '`'));
             Put("picture", row.Picture.Replace('"', '`'));
             Put("held", string.Join(',', row.Held));
+            if (row.Asked > 1) text.Append($" asked={row.Asked}");
+            Put("since", row.Since);
             text.Append('\n');
         }
         foreach (var said in Said.OrderBy(s => s.Id, StringComparer.Ordinal))
@@ -131,8 +161,13 @@ public sealed class ReadyRecord
             Put("from", said.From);
             if (said.Maker) text.Append(" maker=yes");
             text.Append($" on={said.On}");
-            Put("mark", said.Mark);
-            Put("held", said.Held);
+            // What held no more as an older tool wrote it stays so.
+            if (said.Lapsed) { Put("mark", said.Mark); Put("held", said.Held); }
+            else
+            {
+                if (said.Asked > 0 || said.Of.Length > 0) text.Append($" asked={Math.Max(said.Asked, 1)}");
+                Put("of", string.Join("; ", said.Of.Select(f => $"{f.Path} {f.Mark}")));
+            }
             text.Append('\n');
         }
         foreach (var (file, (mark, parts)) in Files) text.Append($"file {file} {mark} {string.Join(',', parts)}\n");
@@ -169,7 +204,9 @@ public sealed class ReadyMarks(Game game, Drafts? drafts)
         if (_known.TryGetValue(named, out var mark)) return mark;
         if (named.StartsWith("art.cfg#", StringComparison.Ordinal))
         {
-            var section = named["art.cfg#".Length..];
+            // `art.cfg#ready mesh zebra*#menu`: one line of one section.
+            var (section, line) = named["art.cfg#".Length..].Split('#', 2) is { Length: 2 } two ? (two[0], two[1]) : (named["art.cfg#".Length..], "");
+            if (line.Length > 0) return _known[named] = Hash($"[{section}] {line} = {game.Art.GetString(section, line, "")}");
             var groups = game.Art.GetGroups().Where(g => g.Equals(section, StringComparison.OrdinalIgnoreCase) || g.StartsWith(section + " ", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal);
             mark = Hash(string.Join('\n', groups.SelectMany(g => game.Art.GetKeys(g).Order(StringComparer.Ordinal).Select(k => $"[{g}] {k} = {game.Art.GetString(g, k, "")}"))));
         }
@@ -199,6 +236,9 @@ public sealed class ReadyMarks(Game game, Drafts? drafts)
     }
 
     public static string Together(IEnumerable<(string Path, string Mark)> files, int rule) => Hash($"{rule}\n" + string.Join('\n', files.Select(f => $"{f.Path} {f.Mark}")));
+
+    // Whether a mark is of these files, by whichever rule of a part a tool had: ReadyPart.Rule, and those of a shared clip's bodies.
+    public static bool IsOfAnyRule((string, string)[] files, string mark) => Enumerable.Range(0, 200).Any(rule => Together(files, rule) == mark);
 
     public static string Hash(string text) => Hash(Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n")));
     private static string Hash(ReadOnlySpan<byte> bytes) => Convert.ToHexString(SHA256.HashData(bytes))[..16].ToLowerInvariant();

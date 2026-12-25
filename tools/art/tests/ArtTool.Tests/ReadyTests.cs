@@ -7,6 +7,7 @@
 
 using System.Numerics;
 using System.Text;
+using System.Text.RegularExpressions;
 using NoZ.Art;
 using NoZ.Editor.Graphics3D;
 using Xunit;
@@ -293,6 +294,59 @@ public sealed class ReadyTests : IDisposable
         finally { parts[at] = was; NoZ.Log.Path = null; }
         Has("KeyNotFoundException", File.ReadAllText(log));
         Has("box: READY", Ready("box").Text);
+    }
+
+    // The tool asks by another rule, of more files, and nothing of the mesh is another: what somebody saw and accepted stays, and the file is left alone.
+    [Fact]
+    public void What_somebody_saw_outlives_a_step_of_the_tool()
+    {
+        Rules();
+        Ready("box", "accept=needs.socket", "by=Ada", Reason);
+        Looked("box");
+        Has("box: READY: 1 accepted, 3 seen", Ready("box").Text);
+        var (written, record) = (File.ReadAllText(Record), ReadyRecord.Load(Record));
+        // As a tool before this one wrote it: one mark for all of a part's files and its rule.
+        string Mark(string part, int rule) => ReadyMarks.Together(record.AskedOf(part), rule);
+        var older = string.Join('\n', written.Split('\n').Select(line =>
+        {
+            var part = line.StartsWith("seen ", StringComparison.Ordinal) || line.StartsWith("part look ", StringComparison.Ordinal) ? "look" : line.StartsWith("accept ", StringComparison.Ordinal) || line.StartsWith("part needs ", StringComparison.Ordinal) ? "needs" : "";
+            if (part.Length == 0) return line.StartsWith("row look.", StringComparison.Ordinal) ? Regex.Replace(line, " held=\"[^\"]*\"", "") : line;
+            return line.StartsWith("part ", StringComparison.Ordinal) ? $"part {part} {Mark(part, 7)}" : Regex.Replace(line, " asked=[0-9]+ of=\"[^\"]*\"", $" mark=\"{Mark(part, 7)}\"");
+        }));
+        Assert.Equal(4, Regex.Matches(older, " mark=\"").Count);
+        Assert.DoesNotContain(" of=", older);
+
+        var parts = NoZ.Art.Ready.Parts;
+        var at = Array.FindIndex(parts, p => p.Id == "look");
+        var was = parts[at];
+        try
+        {
+            foreach (var kept in new[] { older, written })
+            {
+                parts[at] = was with { Rule = 9, Files = w => [.. was.Files(w), "art.cfg#mass"] };
+                File.WriteAllText(Record, kept);
+                Assert.Equal(0, Kept().Code);
+                Has("box: READY: 1 accepted, 3 seen", Ready("box", "again=true").Text);
+                Assert.Equal(kept, File.ReadAllText(Record));
+                // Another question: what an older tool wrote without its number counts, what was said to the one before doesn't.
+                parts[at] = parts[at] with { Rule = 10, Rows = w => was.Rows(w).Select(r => { if (r.Id == "look.far") (r.Asked, r.Since) = (2, "2026-12-30"); return r; }) };
+                var asked = Ready("box");
+                if (kept == older) { Assert.Equal(0, asked.Code); continue; }
+                Has("box: NOT READY: 1 to look at, 1 accepted, 2 seen", asked.Text);
+                Has("(seen before by Ada, and asked otherwise since 2026-12-30)", asked.Text);
+                Assert.Equal(1, Kept().Code);
+                Assert.False(Ready("box", "seen=look.far", "by=Bea", "saw=A red front on a green box, known at once", "picture=seen.png").Failed);
+                Assert.Equal(0, Kept().Code);
+            }
+        }
+        finally { parts[at] = was; }
+
+        // The dresses are what one look is about, the mesh what all are.
+        File.WriteAllText(Record, older);
+        Rules("\n[dress blue]\nred = green\n");
+        Has("box: NOT READY: 1 to look at, 1 accepted, 3 seen", Ready("box").Text);
+        _game.Write("assets/box.mesh", TestGame.Box(2.5f));
+        Has("(seen before by Ada, and what it was said of has changed since)", Ready("box").Text);
     }
 
     // Bones without a clip or a test pose, one bone for all, none, no vertex; and parts on bones, with a clip and without.
