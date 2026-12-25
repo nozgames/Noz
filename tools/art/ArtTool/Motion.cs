@@ -34,6 +34,8 @@ public sealed class Motion : ISource
         public readonly int Joint = joint, Side = side;     // left +1, right -1, neither 0
         public int[] Sole = [];
         public List<Stand> Stands = [];
+        public float[] Low = [];                        // [frame] its lowest place over the ground
+        public Vector3[] Middle = [];                   // [frame] of its sole
         public float Worst => Stands.Count == 0 ? 0f : Stands.Max(s => s.Slide);
     }
 
@@ -47,6 +49,7 @@ public sealed class Motion : ISource
     public readonly int Count;                          // baked frames
     public readonly float Step, Height, Ground;         // seconds between them; metres
     public readonly Vector3[][] At;                     // [frame][joint], metres
+    public readonly Vector3[] Rest;                     // [joint]
     public readonly Vector3 Belt;                       // the ground under a clip played in place, metres a second
     public readonly bool Guessed;                       // ... taken from the feet: the clip names no speed
     public readonly bool Still, Calm, Travels;         // nothing moves; hardly anything does (a breath); it goes somewhere
@@ -59,6 +62,7 @@ public sealed class Motion : ISource
     private readonly HashSet<float> _traced = [];       // moments with the paths over them
 
     private readonly Matrix4x4[][] _skins;
+    private readonly Quaternion[] _rested;              // [joint] from where it rests in the game to the file: the import may turn it
     private readonly Dictionary<string, int> _joints = new(StringComparer.Ordinal);
 
     public Motion(Model model, Take take, string name)
@@ -79,8 +83,10 @@ public sealed class Motion : ISource
             mesh.ComputeSkin(pose, world, _skins[f] = new Matrix4x4[mesh.JointCount]);
             At[f] = [.. world.Select(m => m.Translation)];
         }
-        mesh.ComputeSkin(mesh.RestPose, world, new Matrix4x4[mesh.JointCount]);
-        var rest = world.Select(m => m.Translation).ToArray();
+        var still = new Matrix4x4[mesh.JointCount];
+        mesh.ComputeSkin(mesh.RestPose, world, still);
+        _rested = [.. still.Select(m => Quaternion.Conjugate(Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(m))))];
+        Rest = [.. world.Select(m => m.Translation)];
 
         var box = Box.Empty;
         foreach (ref readonly var v in mesh.Vertices.AsSpan()) box = box.With(v.Position);
@@ -96,7 +102,7 @@ public sealed class Motion : ISource
         Travels = travel > 0.6f * Height;
 
         (Belt, Guessed) = Stood(mesh, travel);
-        Stance = Stance.Of(this, rest);
+        Stance = Stance.Of(this, Rest);
         Chart(hips);
     }
 
@@ -128,6 +134,9 @@ public sealed class Motion : ISource
             return worst < 0 ? null : FormattableString.Invariant($"{Take.Mesh.JointNames[worst]} jumps {jump * 100f:0.#} cm");
         }
     }
+
+    // How far a joint is turned from its rest, in the model's axes: carries a way at rest to where it points now.
+    public Quaternion Turned(int frame, int joint) => Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(_skins[frame][joint])) * _rested[joint];
 
     public int Hips => Math.Max(Joint("hips"), 0);
     public int Joint(string canonical) => _joints.GetValueOrDefault(canonical, -1);
@@ -175,6 +184,7 @@ public sealed class Motion : ISource
     private (Vector3 Belt, bool Guessed) Stood(SkinnedMesh mesh, float travel)
     {
         var paces = new Pace[Feet.Length][];
+        var soles = new Vector3[Feet.Length][][];
         for (var i = 0; i < Feet.Length; i++)
         {
             var sole = Feet[i].Sole;
@@ -188,6 +198,9 @@ public sealed class Motion : ISource
                     places[f][k] = SkinnedMesh.SkinPosition(v.Position, v.Joint0, v.Joint1, v.Joint2, v.Joint3, v.Weights, _skins[f]);
                 }
             }
+            soles[i] = places;
+            Feet[i].Low = [.. places.Select(at => at.Min(p => p.Y) - Ground)];
+            Feet[i].Middle = [.. places.Select(at => at.Aggregate(Vector3.Zero, (a, b) => a + b) / at.Length)];
             var need = Math.Max(3, (int)MathF.Ceiling(Patch * sole.Count(v => mesh.Vertices[v].Position.Y - Ground <= Touch * Height)));
             paces[i] = new Pace[Math.Max(Count - 1, 0)];
             for (var f = 0; f + 1 < Count; f++)
@@ -196,7 +209,7 @@ public sealed class Motion : ISource
                 for (var k = 0; k < sole.Length; k++)
                 {
                     var (p, q) = (places[f][k], places[f + 1][k]);
-                    if (p.Y - Ground > Touch * Height || q.Y - Ground > Touch * Height || MathF.Abs(q.Y - p.Y) > Lift * Height * Step) continue;
+                    if (!Touches(p, q)) continue;
                     (a, b, on) = (a + Flat(p), b + Flat(q), on + 1);
                 }
                 if (on >= need) paces[i][f] = new Pace(true, a / on, b / on);
@@ -218,12 +231,18 @@ public sealed class Motion : ISource
                 var (from, net, slid) = (f, Vector3.Zero, 0f);
                 for (; f < paces[i].Length && paces[i][f].On; f++)
                 {
-                    net += paces[i][f].B - Vector3.Transform(paces[i][f].A, turn) - belt * Step;
+                    // By the place of the sole that moves least: a foot that turns on its ball or rolls over its toes stands.
+                    var least = paces[i][f].B - Vector3.Transform(paces[i][f].A, turn) - belt * Step;
+                    for (var k = 0; k < soles[i][f].Length; k++)
+                        if (Touches(soles[i][f][k], soles[i][f + 1][k]) && Flat(soles[i][f + 1][k]) - Vector3.Transform(Flat(soles[i][f][k]), turn) - belt * Step is var way && way.LengthSquared() < least.LengthSquared()) least = way;
+                    net += least;
                     slid = MathF.Max(slid, net.Length());
                 }
                 if ((f - from) * Step >= Shortest) Feet[i].Stands.Add(new Stand(from * Step, f * Step, slid));
             }
         return (belt, guessed);
+
+        bool Touches(Vector3 p, Vector3 q) => p.Y - Ground <= Touch * Height && q.Y - Ground <= Touch * Height && MathF.Abs(q.Y - p.Y) <= Lift * Height * Step;
     }
 
     // A clip the game turns him in: its standing feet go round his middle, by the same angle each frame.

@@ -5,7 +5,7 @@
 //
 //      [approved]
 //      characters = zebra, lion        a kind of thing, and those of it the user accepted
-//      runs = zebra:run, lion:run      the same for clips
+//      runs = zebra:run, lion:run@1a2b3c4, lion:trot*      the same for clips; @ the commit it was accepted in
 //
 //  A mesh is of the kind that has it, else of the one that has another from its folder. What is unlike
 //  them is told with both numbers and is no fault: limits are the game's own accepted work, never a
@@ -60,8 +60,12 @@ public static class Approved
         return kinds;
     }
 
-    // The clips that were accepted, as `mesh:clip`.
-    public static HashSet<string> Clips(Game game) => Kinds(game).Values.SelectMany(k => k).Where(n => n.Contains(':')).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    // Of the clips, as `mesh:clip`: `*` stands for any part of a name, @revision for the one that was accepted.
+    public static bool Has(Game game, string clip) => Kinds(game).Values.SelectMany(k => k).Any(n => n.Contains(':') && Fits(n, clip));
+
+    public static bool Fits(string entry, string clip) => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(Split(entry).Clip, clip);
+
+    public static (string Clip, string Revision) Split(string entry) => entry.LastIndexOf('@') is > 0 and var at ? (entry[..at], entry[at..]) : (entry, "");
 
     // Those a mesh is held against: `beside` names a kind or meshes; without it the mesh's own kind.
     // Itself is never one of them.

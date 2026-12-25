@@ -14,7 +14,7 @@ namespace NoZ.Art;
 // no difference worth a word.
 public sealed record Figure(string Name, float Value, string Unit, float Tells, string More, string Less, bool Length = false)
 {
-    public string Text(float value) => FormattableString.Invariant($"{(Unit == " m/s" ? MathF.Round(value, 1) : MathF.Round(value)) + 0f:0.#}{Unit}");
+    public string Text(float value) => FormattableString.Invariant($"{(Unit == " m/s" ? MathF.Round(value, 1) : Unit == " s" ? MathF.Round(value, 2) : MathF.Round(value)) + 0f:0.##}{Unit}");
 }
 
 public sealed class Stance

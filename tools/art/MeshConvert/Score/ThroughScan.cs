@@ -139,13 +139,15 @@ public static class ThroughScan
         }
     }
 
-    public static ThroughReport Run(Scene scene, string? only, float scale)
+    public static ThroughReport Run(Scene scene, string? only, float scale) => Run(scene, ScoreClips.Load(scene.Rig, only), scale);
+
+    // clips: posed on the scene's rig, listed by the mesh or not.
+    public static ThroughReport Run(Scene scene, List<ScoreClip> clips, float scale)
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var rig = scene.Rig;
         var mesh = rig.Mesh;
         var weld = mesh.Weld;
-        var clips = ScoreClips.Load(rig, only);
 
         // The triangles, surface by surface: the body's every face (those the kit leaves out
         // marked), each item's, each prop's; over the scene's welded vertices.

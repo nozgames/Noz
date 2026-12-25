@@ -1,0 +1,284 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  What is wrong with a clip as it plays on a mesh. Broken is what is wrong in any style:
+//
+//      number      a joint that is nowhere
+//      slide       a foot that stands and goes over the ground
+//      sink, air   it goes into the ground; in a walk or a run it stands over it
+//      seam        a loop whose end is not its start
+//      pop         a joint that jumps in one frame, for good or there and back
+//      fold        a knee bent the wrong way, an elbow far past what any turn of the arm explains
+//      through     a limb inside another or in what he wears, where one sees it (ClipThrough)
+//
+//  Everything else is a matter of the game: how he holds himself, whether all of him moves and how heavy he
+//  goes is put beside the clips of its kind the user accepted, and is unlike them past the least and the
+//  most of them (Unlike). ClipVerdict.cs says it in words.
+//
+
+using System.Numerics;
+using System.Text;
+
+namespace NoZ.Art;
+
+// Kind: number, slide, sink, air, seam, pop or fold. What: a whole sentence. Times in seconds. Weight: how far
+// past its limit. The same fault in two versions of a clip has the same kind and joint.
+public sealed record ClipFault(string Kind, string What, float From, float To, string Joint, float Weight = 1f);
+
+public static partial class ClipFaults
+{
+    public const float Slide = 0.03f, Sink = 0.025f, Air = 0.03f;       // metres; more on one larger than a person
+    private const float AirFor = 0.15f;                                 // seconds
+    private const float Jump = 0.06f, Turn = 45f, Before = 3.5f;        // a pop: of the height, degrees, times as far as in the frames round it
+    private const float Reach = 0.06f;                                  // ... and what hangs on it goes this far, of the height
+    private const float KneeBack = 15f, ElbowBack = 60f;                // degrees: an upper arm turns about itself, a thigh hardly
+    private const float Person = 1.8f;
+
+    // What art.cfg [motion] says of a clip, and for some alone [motion zebra], [motion zebra:run*]:
+    //      slide, sink, air    centimetres
+    //      feet = game         the game puts the feet on the ground, or moves him, by its own code: a clip alone does not show it
+    private static string? Said(Game game, Motion motion, string key)
+    {
+        var name = NameOf(motion);
+        var own = game.Art.GetGroups().Where(g => g.StartsWith("motion ", StringComparison.OrdinalIgnoreCase) && game.Art.HasKey(g, key))
+            .FirstOrDefault(g => g[7..].Trim() is var of && System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(of.Contains(':') ? of : of + ":*", name)) ?? "motion";
+        return game.Art.HasKey(own, key) ? game.Art.GetString(own, key, "") : null;
+    }
+
+    private static string NameOf(Motion motion) => $"{motion.Model.Name}:{motion.Take.Reference.Name}";
+
+    public static bool FeetAreTheGames(Game game, Motion motion) => Said(game, motion, "feet")?.Equals("game", StringComparison.OrdinalIgnoreCase) == true;
+
+    private static float Limit(Game game, Motion motion, string key, float otherwise) =>
+        Said(game, motion, key) is not { } text ? otherwise * MathF.Max(motion.Height / Person, 1f)
+        : Text.Number(text, out var cm) && cm > 0f ? cm * 0.01f : throw new ArtException($"art.cfg [motion] {key}: `{text}` is no number of centimetres");
+
+    public static List<ClipFault> Find(Game game, Motion motion)
+    {
+        var found = new List<ClipFault>();
+        for (var f = 0; f < motion.Count; f++)
+            if (Array.FindIndex(motion.At[f], p => !float.IsFinite(p.LengthSquared())) is >= 0 and var lost)
+                return [new ClipFault("number", $"{Joint(motion, lost)} is nowhere: not a number", f * motion.Step, f * motion.Step, Joint(motion, lost), 100f)];
+        if (!FeetAreTheGames(game, motion)) Feet(game, motion, found);
+        if (motion.Seam is { } seam) found.Add(new ClipFault("seam", $"the loop does not close: {seam}", motion.Course.Length, motion.Course.Length, "", 2f));
+        Pops(motion, found);
+        Hinges(motion, found);
+        return [.. found.OrderByDescending(f => f.Weight)];
+    }
+
+    private static string Joint(Motion motion, int joint) => motion.Take.Mesh.JointNames[joint] is var name ? name[(name.LastIndexOf(':') + 1)..] : "";
+
+    // ---- feet ----
+
+    private static void Feet(Game game, Motion motion, List<ClipFault> found)
+    {
+        var (slide, sink, air) = (Limit(game, motion, "slide", Slide), Limit(game, motion, "sink", Sink), Limit(game, motion, "air", Air));
+        // One that says how fast it goes over the ground and never touches it.
+        if (motion.Course.Loop && motion.Take.Clip.RootSpeed != 0f && motion.Feet.Length > 0 && motion.Feet.All(f => f.Stands.Count == 0) && motion.Feet.Min(f => f.Low.Min()) is var least && least > air)
+            found.Add(new ClipFault("air", FormattableString.Invariant($"no foot touches the ground, the lowest is {least * 100f:0.#} cm over it"), 0f, motion.Course.Length, "", least / air));
+        foreach (var foot in motion.Feet)
+        {
+            if (foot.Stands.Where(s => s.Slide > slide).ToArray() is { Length: > 0 } slides && slides.MaxBy(s => s.Slide) is { } worst)
+                found.Add(new ClipFault("slide", FormattableString.Invariant($"{Of(foot)} slides {worst.Slide * 100f:0.#} cm while it stands{(slides.Length > 1 ? $", in {slides.Length} stands" : "")}"), worst.From, worst.To, foot.Name, worst.Slide / slide));
+            foreach (var (from, to) in Runs(motion.Count, f => foot.Low[f] < -sink).OrderBy(r => Enumerable.Range(r.From, r.To - r.From + 1).Min(f => foot.Low[f])).Take(1))
+            {
+                var deep = -Enumerable.Range(from, to - from + 1).Min(f => foot.Low[f]);
+                found.Add(new ClipFault("sink", FormattableString.Invariant($"{Of(foot)} sinks {deep * 100f:0.#} cm into the ground"), from * motion.Step, to * motion.Step, foot.Name, deep / sink));
+            }
+            // In a walk or a run it goes with the ground, level, as one that stands does, and is in the air. A foot
+            // held up in any other motion is a foot held up.
+            if (!Gait(motion)) continue;
+            bool Hangs(int f)
+            {
+                var g = Math.Min(f, motion.Count - 2);
+                var way = foot.Middle[g + 1] - foot.Middle[g];
+                return foot.Low[f] > air && foot.Low[f] < 0.06f * motion.Height && MathF.Abs(way.Y) < 0.05f * motion.Height * motion.Step
+                    && (Motion.Flat(way) - motion.Belt * motion.Step).Length() < MathF.Max(0.05f * motion.Height, 0.2f * motion.Belt.Length()) * motion.Step;
+            }
+            if (motion.Count > 2 && Runs(motion.Count, Hangs).OrderByDescending(r => r.To - r.From).FirstOrDefault() is var (first, last) && (last - first) * motion.Step >= AirFor)
+            {
+                var high = Enumerable.Range(first, last - first + 1).Min(f => foot.Low[f]);
+                found.Add(new ClipFault("air", FormattableString.Invariant($"{Of(foot)} stands {high * 100f:0.#} cm over the ground"), first * motion.Step, last * motion.Step, foot.Name, high / air));
+            }
+        }
+    }
+
+    private static string Of(Motion.Foot foot) => foot.Name switch { "L foot" => "the left foot", "R foot" => "the right foot", var name => name };
+
+    private static IEnumerable<(int From, int To)> Runs(int count, Func<int, bool> is_)
+    {
+        for (var f = 0; f < count; f++)
+        {
+            if (!is_(f)) continue;
+            var from = f;
+            while (f + 1 < count && is_(f + 1)) f++;
+            yield return (from, f);
+        }
+    }
+
+    // ---- jumps ----
+
+    // Against what carries it: a hand on an arm that jumps is the arm's.
+    private static void Pops(Motion motion, List<ClipFault> found)
+    {
+        var parents = motion.Take.Mesh.Parents;
+        var every = Math.Max((int)MathF.Round(motion.Take.Clip.SampleRate / motion.Take.Fps), 1);
+        var count = (motion.Count - 1) / every + 1;
+        if (count < 4) return;
+        // How far from a joint the last of what hangs on it is.
+        var reach = new float[parents.Length];
+        for (var j = parents.Length - 1; j >= 0; j--)
+            for (var p = parents[j]; p >= 0; p = parents[p]) reach[p] = MathF.Max(reach[p], Vector3.Distance(motion.Rest[j], motion.Rest[p]));
+        var pops = new List<(int Joint, int Frame, bool Back, float Far, string Text)>();
+        for (var j = 0; j < parents.Length; j++)
+        {
+            var parent = parents[j];
+            var turns = new Quaternion[count];
+            var places = new Vector3[count];
+            for (var f = 0; f < count; f++)
+            {
+                var at = f * every;
+                turns[f] = parent < 0 ? motion.Turned(at, j) : Quaternion.Conjugate(motion.Turned(at, parent)) * motion.Turned(at, j);
+                places[f] = parent < 0 ? motion.At[at][j] : Vector3.Transform(motion.At[at][j] - motion.At[at][parent], Quaternion.Conjugate(motion.Turned(at, parent)));
+            }
+            Look(f => Between(turns[f - 1], turns[f]), (f, g) => Between(turns[f], turns[g]), MathF.Max(Turn, Reach * motion.Height / MathF.Max(reach[j], 1e-4f) * (180f / MathF.PI)), far => FormattableString.Invariant($"turns {far:0} degrees"));
+            Look(f => Vector3.Distance(places[f - 1], places[f]), (f, g) => Vector3.Distance(places[f], places[g]), Jump * motion.Height, far => FormattableString.Invariant($"jumps {far * 100f:0} cm"));
+
+            void Look(Func<int, float> step, Func<int, int, float> between, float least, Func<float, string> text)
+            {
+                float Step(int f) => f < 1 || f >= count ? 0f : step(f);
+                for (var f = 1; f < count; f++)
+                {
+                    var far = Step(f);
+                    if (far < least) continue;
+                    // There and back: the frames round it are alike and it isn't. A blow is as fast, but comes from somewhere and goes on.
+                    var back = f + 1 < count && Step(f + 1) >= least * 0.7f && between(f - 1, f + 1) < 0.35f * far && MathF.Max(Step(f - 1), Step(f + 2)) < 0.5f * far;
+                    if (!back && MathF.Max(Step(f - 1), Step(f + 1)) * Before > far) continue;
+                    // The first and the last step the game blends over, unless it is a pose of another kind.
+                    if (!back && (f == 1 || f == count - 1) && far < 2f * least) continue;
+                    pops.Add((j, f, back, far / least, text(far)));
+                    if (back) f++;
+                }
+            }
+        }
+        foreach (var frame in pops.GroupBy(p => p.Frame).OrderByDescending(g => g.Max(p => p.Far)).Take(3))
+        {
+            var worst = frame.MaxBy(p => p.Far);
+            var others = frame.Select(p => p.Joint).Distinct().Count() - 1;
+            var time = frame.Key * every * motion.Step;
+            found.Add(new ClipFault("pop", $"{Joint(motion, worst.Joint)} {worst.Text} in one frame{(worst.Back ? " and back" : "")}{(others > 0 ? $", and {others} more joint{(others > 1 ? "s" : "")}" : "")}", time - every * motion.Step, time, Joint(motion, worst.Joint), worst.Far));
+        }
+    }
+
+    private static float Between(Quaternion a, Quaternion b) => 2f * MathF.Acos(MathF.Min(MathF.Abs(Quaternion.Dot(a, b)), 1f)) * (180f / MathF.PI);
+
+    // ---- hinges ----
+
+    // How far a knee or an elbow is bent, below nothing backward: against the way it bends at rest.
+    public static float Bend(Motion motion, int frame, int upper, int joint, int end, Vector3 way)
+    {
+        var (at, rest) = (motion.At[frame], motion.Rest);
+        var (a, b) = (Vector3.Normalize(at[joint] - at[upper]), Vector3.Normalize(at[end] - at[joint]));
+        var along = Vector3.Normalize(rest[joint] - rest[upper]);
+        var fold = Vector3.Transform(Vector3.Normalize(way - along * Vector3.Dot(way, along)), motion.Turned(frame, upper));
+        fold = Vector3.Normalize(fold - a * Vector3.Dot(fold, a));
+        var angle = MathF.Acos(Math.Clamp(Vector3.Dot(a, b), -1f, 1f)) * (180f / MathF.PI);
+        // Mostly sideways is a turned bone, not a joint the wrong way.
+        var share = Vector3.Dot(Vector3.Normalize(b - a * Vector3.Dot(a, b)), fold);
+        return share < -0.7f ? -angle : angle;
+    }
+
+    private static void Hinges(Motion motion, List<ClipFault> found)
+    {
+        foreach (var (name, joints, knee) in Limbs)
+        {
+            var j = joints.Select(motion.Joint).ToArray();
+            int left = motion.Joint("leftupleg"), right = motion.Joint("rightupleg");
+            if (j.Any(i => i < 0) || left < 0 || right < 0) continue;
+            var ahead = Vector3.Normalize(Vector3.Cross(Motion.Flat(motion.Rest[left] - motion.Rest[right]), Vector3.UnitY));
+            float Of(int f) => Bend(motion, f, j[0], j[1], j[2], knee ? -ahead : ahead);
+            var limit = knee ? KneeBack : ElbowBack;
+            foreach (var (from, to) in Runs(motion.Count, f => Of(f) < -limit).OrderBy(r => Enumerable.Range(r.From, r.To - r.From + 1).Min(Of)).Take(1))
+            {
+                var most = -Enumerable.Range(from, to - from + 1).Min(Of);
+                found.Add(new ClipFault("fold", FormattableString.Invariant($"{name} is bent {most:0} degrees the wrong way"), from * motion.Step, to * motion.Step, Joint(motion, j[1]), most / limit));
+            }
+        }
+    }
+
+    public static readonly (string Name, string[] Joints, bool Knee)[] Limbs =
+    [
+        ("the left knee", ["leftupleg", "leftleg", "leftfoot"], true), ("the right knee", ["rightupleg", "rightleg", "rightfoot"], true),
+        ("the left elbow", ["leftarm", "leftforearm", "lefthand"], false), ("the right elbow", ["rightarm", "rightforearm", "righthand"], false),
+    ];
+
+    // ---- beside the approved ones ----
+
+    // What a person's clip has besides Stance: does all of him do it, and how heavy he goes.
+    public static List<Figure> Figures(Motion motion)
+    {
+        var figures = new List<Figure>(MotionWords.Figures(motion).Where(f => f.Name != "a foot slides" && !f.Name.EndsWith("up to", StringComparison.Ordinal)));
+        if (motion.Stance == null) return figures;
+        int chest = motion.Joint("spine2") is >= 0 and var c ? c : motion.Joint("neck");
+        var frames = Enumerable.Range(0, motion.Count).Where(f => f % Math.Max(motion.Count / 60, 1) == 0).ToArray();
+        float Range(Func<int, Vector3> way)
+        {
+            var ways = frames.Select(way).ToArray();
+            var most = 0f;
+            foreach (var a in ways) foreach (var b in ways) most = MathF.Max(most, MathF.Acos(Math.Clamp(Vector3.Dot(a, b), -1f, 1f)));
+            return most * (180f / MathF.PI);
+        }
+        foreach (var side in new[] { "left", "right" })
+        {
+            var (arm, hand) = (motion.Joint(side + "arm"), motion.Joint(side + "hand"));
+            var range = Range(f => Vector3.Transform(Vector3.Normalize(motion.At[f][hand] - motion.At[f][arm]), Quaternion.Conjugate(motion.Turned(f, chest))));
+            figures.Add(new Figure($"{side} arm moves", range, " deg", 15f, $"the {side} arm moves more", $"the {side} arm moves less"));
+        }
+        if (!Gait(motion)) return figures;
+        var thigh = new[] { "left", "right" }.Max(s => Range(f => Vector3.Normalize(motion.At[f][motion.Joint(s + "leg")] - motion.At[f][motion.Joint(s + "upleg")])));
+        figures.Add(new Figure("thighs swing", thigh, " deg", 12f, "the thighs swing further", "the thighs swing less"));
+        if (Stride(motion) is > 0f and var stride) figures.Add(new Figure(Strides, stride, " s", 0.12f * stride, "the strides take longer", "the strides are quicker, as of a lighter body"));
+        var heights = motion.At.Select(at => at[motion.Hips].Y).ToArray();
+        figures.Add(new Figure("hips up and down", (heights.Max() - heights.Min()) * 100f, " cm", 0.02f * motion.Height * 100f, "the hips go further up and down", "the hips go up and down less: less weight comes onto the feet", true));
+        return figures;
+    }
+
+    private const string Strides = "a stride";
+
+    // Seconds from one foot's stand to its next. Two short stands in a row (heel, toes) are one.
+    private static float Stride(Motion motion)
+    {
+        var length = motion.Course.Length;
+        var counts = motion.Feet.Where(f => f.Stands.Count > 0).Select(f => f.Stands.Where((s, i) => i == 0 ? f.Stands.Count == 1 || s.From + length - f.Stands[^1].To > 0.15f * length : s.From - f.Stands[i - 1].To > 0.15f * length).Count()).Where(n => n > 0).Order().ToArray();
+        return counts.Length == 0 ? 0f : length / counts[counts.Length / 2];
+    }
+
+    // The way a small body and a large one of the same build go alike: lengths with the size, times with its root.
+    private static float Sized(Figure figure, Motion from, Motion to) =>
+        figure.Length ? figure.Value * to.Height / from.Height : figure.Name == Strides ? figure.Value * MathF.Sqrt(to.Height / from.Height) : figure.Value;
+
+    // How far past the least and the most of them is unlike them: so often what is worth a word between two.
+    private const float Aside = 2f;
+
+    // What is unlike all of them, the furthest first, with both numbers; null: they have no number in common. The
+    // speed is not: it is the game's.
+    public static List<string>? Unlike(Motion motion, IReadOnlyList<Motion> them)
+    {
+        var theirs = them.Select(t => (Motion: t, Figures: Figures(t))).ToArray();
+        var (said, held) = (new List<(float Far, string Text)>(), false);
+        foreach (var figure in Figures(motion).Where(f => f.Name != "goes"))
+        {
+            var values = theirs.SelectMany(t => t.Figures.Where(f => f.Name == figure.Name).Select(f => Sized(f, t.Motion, motion))).ToArray();
+            if (values.Length == 0) continue;
+            held = true;
+            var (least, most) = (values.Min(), values.Max());
+            var far = MathF.Max(least - figure.Value, figure.Value - most) / (Aside * figure.Tells);
+            if (far <= 1f) continue;
+            var range = figure.Text(least) == figure.Text(most) ? figure.Text(least) : $"{figure.Text(least)} to {figure.Text(most)}";
+            said.Add((far, $"{(figure.Value > most ? figure.More : figure.Less)}: {figure.Text(figure.Value)}, they {range}"));
+        }
+        return held ? [.. said.OrderByDescending(s => s.Far).Select(s => s.Text)] : null;
+    }
+
+    public static bool Gait(Motion motion) => motion.Course.Loop && (motion.Belt.Length() > 0f || motion.Travels) && motion.Feet.Any(f => f.Stands.Count > 0);
+}

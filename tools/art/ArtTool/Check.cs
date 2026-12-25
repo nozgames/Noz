@@ -1,7 +1,8 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
-//  check: every fault of a mesh in one call (Faults), each with its place in the words `look` takes.
+//  check: every fault of a mesh in one call (Faults), each with its place in the words `look` takes; of a clip
+//  in ClipVerdict.cs, of an effect in EffectCheck.cs.
 //  Three verdicts: broken (a fact, in any style), unlike the approved ones (Approved, with both
 //  numbers), not known. The program's exit code: 0 nothing broken, 1 something is, 2 something was not looked at.
 //
@@ -15,14 +16,15 @@ namespace NoZ.Art;
 public static class Check
 {
     public static readonly Call Call = new("check",
-        "What is broken in a mesh or an effect, all at once: holes and backwards faces one can see from any side, at rest and in poses of its clips, colours that flicker in one plane, as far as the game's cameras see them (art.cfg [camera]) and the largest on the screen first, faces that are double, empty or wound against their neighbours, the importer's warnings. Each with its place, ready for `look close=`. And what is unlike the approved ones of its kind, with both numbers. With `picture` each place is seen whole and close. An effect: whether its shapes, colours, size and time are what the game's guide and the approved version ask for, too weak as well as too strong. Several: a few words each. Nothing broken does not mean it looks good: look at it.",
+        "What is broken in a mesh or an effect, all at once: holes and backwards faces one can see from any side, at rest and in poses of its clips, colours that flicker in one plane, as far as the game's cameras see them (art.cfg [camera]) and the largest on the screen first, faces that are double, empty or wound against their neighbours, the importer's warnings. Each with its place, ready for `look close=`. And what is unlike the approved ones of its kind, with both numbers. With `picture` each place is seen whole and close. An effect: whether its shapes, colours, size and time are what the game's guide and the approved version ask for, too weak as well as too strong. A clip, `zebra:run`: feet that slide, sink or walk on air, a loop that does not close, a joint that pops or folds the wrong way, a limb inside another, each with its frames; and how he holds himself, moves and goes, unlike the approved clips of its kind. Several: a few words each. Nothing broken does not mean it looks good: look at it.",
         [
-            new("mesh", ParamKind.List, "one or more meshes or effects, by name or file, or moments of the game (moment:goal), `*` for any part of a name (tank_*, *.vfx3d, moment:hit_*); name@revision as git has it", Main: true, Needed: true),
+            new("mesh", ParamKind.List, "one or more meshes or effects, by name or file, or moments of the game (moment:goal), `*` for any part of a name (tank_*, *.vfx3d, moment:hit_*); name@revision as git has it. Or clips: `zebra:run`, `zebra:run_*`, `zebra:drafts/run.anim`", Main: true, Needed: true),
             State.Without, State.With, Studio.Parent,
             Cameras.Param,
             new("beside", ParamKind.List, "the approved ones to hold it against, by name or kind (default: its kind's in art.cfg [approved])"),
             new("since", ParamKind.Text, "only what a git revision (HEAD) didn't have yet: the faults of your own change. `whole`: only what this state (without=, with=) has and the whole mesh hasn't"),
             new("clip", ParamKind.List, "look at it in these clips, five moments each"),
+            new("through", ParamKind.Flag, "clips: look for limbs inside others also in more than sixteen at once, or not at all (false); about a second a clip"),
             new("poses", ParamKind.Number, "how many moments of all its clips to look at (default 8, of several meshes 0)"),
             new("picture", ParamKind.Flag, "a sheet of the first six: whole, close with the faces in magenta, close as it is"),
             new("all", ParamKind.Flag, "every one, also what is no fault by itself (single layers, seen from below only)"),
@@ -36,6 +38,7 @@ public static class Check
 
     public static Answer Run(Studio studio, Args args)
     {
+        if (args.List("mesh") is var named && named.Any(n => ClipFaults.Parse(n) != null)) return ClipFaults.Run(studio, named, args);
         var asked = args.List("mesh").SelectMany(n => n.Contains('*') && !Filmed.Means(n) ? studio.Game.Named(n) : [n]).Distinct().ToArray();
         var effects = asked.Where(n => studio.Game.IsEffect(n, args.From)).ToArray();
         if (effects.Length == asked.Length && asked.Length > 0) return EffectCheck.Run(studio, effects, args);

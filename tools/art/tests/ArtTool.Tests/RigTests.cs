@@ -31,7 +31,7 @@ public sealed class RigTests : IClassFixture<TestGame>
     private const string Clips = "    clip bend \"tube/bend.anim\"\n    clip wring \"tube/wring.anim\"\n";
 
     // weigh: what a vertex hangs on in place of what is sound. own: faces that take vertices of their own, at the same places.
-    private static string Tubes(Func<Vector3, (string Bone, float Weight)[], (string Bone, float Weight)[]?>? weigh = null, Func<Vector3, bool>? own = null, string clips = Clips, float high = 0.025f)
+    internal static string Tubes(Func<Vector3, (string Bone, float Weight)[], (string Bone, float Weight)[]?>? weigh = null, Func<Vector3, bool>? own = null, string clips = Clips, float high = 0.025f)
     {
         var text = new StringBuilder("version 1\npalette paint\nbones {\n");
         foreach (var (name, parent, head) in MotionTests.Bones) text.Append(FormattableString.Invariant($"    bone {name}{(parent == null ? "" : " parent=" + parent)} {{ head {head.X} {head.Y} {head.Z}; length 0.1 }}\n"));

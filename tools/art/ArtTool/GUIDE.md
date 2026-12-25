@@ -37,6 +37,11 @@ editor at any time: nothing of theirs is lost.
 - is anything broken: `check zebra`, with pictures `picture=true`, only your own doing `since=HEAD`, all of a kind `check horse_*`;
   as a program it exits with 0 for nothing broken, 1 for something broken, 2 when something could not be looked at;
   parts of one thing cover each other: `check cart with=horse,wheel`, and are seen together with `look cart horse together=true`
+- is a clip broken: `check zebra:run`, all of them `check zebra:*`, a file `check zebra:drafts/run.anim`: feet that slide, sink or hang over
+  the ground, a loop that doesn't close, joints that jump or bend backward, a limb in another; then what is unlike the approved clips of its
+  kind (`beside=lion:run` names others): stoop, stance, arms, chest, stride. Only what is new `since=HEAD`. `picture=true` shows the worst
+  where it is seen. What it could not know stands there as *not known*: look at that yourself. Of more than 16 at once no limb is looked at
+  for being in another, unless `through=true`
 - does its rig hold in motion: `rig zebra`: every clip measured, the worst poses looked at: pinched joints, wrung skin, faces that stretch too
   far or unlike those round them, the largest first, with what is wrong in the weights and the step to try; what the approved ones do as
   well is no fault. Only your own doing `since=HEAD`, only one clip `clip=run`, one bone's weights in colours `view=weights bone=LeftArm`
@@ -144,7 +149,7 @@ where it slides; what stands also stays on the lines of the floor. The numbers a
 No number is wrong by itself. Say first how he holds himself, back, chest, head, arms, legs, from the front row and from the side row,
 without a verdict: "back rounded, head pushed ahead". Then put it beside the user's words and the neighbour. Whether that is a menace or
 an old man is a matter of taste: asked for a verdict at once, one finds a reason why it fits. A clip can be clean here and slide in the
-game: blends, turning and speed are not in it.
+game: blends, turning and speed are not in it. `check` can't say whether it is good, only that nothing is broken and what is unlike.
 
 ## Before you show it to the user
 
@@ -154,5 +159,5 @@ game: blends, turning and speed are not in it.
    work before was seldom broken; it was seen from the front only, at rest, and not beside its neighbours.
 3. `look` it beside two or three that are approved.
 4. In a clip or two, when it has bones: necks, shoulders and hips open there and not at rest. `rig` finds the poses; look at its furthest
-   ones yourself, a number sees neither an arm in the ribs nor a leg through the shorts. A clip of its own: beside its neighbour.
+   ones yourself. A clip of its own: `check zebra:run`, which finds an arm in the ribs as well, then `look` beside its neighbour.
 5. `compare` it with the version the user last saw. If they liked something there, it must still be so.

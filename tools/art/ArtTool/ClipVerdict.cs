@@ -1,0 +1,272 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  check zebra:run, zebra:*: what is broken in a clip (Find, ClipThrough), what is unlike the clips of its kind
+//  the user accepted, and what nobody knows.
+//
+//  Its kind is the line of art.cfg [approved] it is in, else the one with a clip called alike (walk, walk_hurt),
+//  else beside=. It is held against its own accepted version first (`zebra:run@1a2b3c4`), then against that
+//  mesh's others, then against everybody's. What was broken already when it was accepted, or is so in half of
+//  the approved ones, is no fault, and is told. A clip that could not be looked at is never passed over.
+//
+
+using System.Text;
+
+namespace NoZ.Art;
+
+public static partial class ClipFaults
+{
+    private const int Told = 6, ToldOfMany = 3, Beside = 24, Scanned = 16;
+
+    // `zebra:run`, `zebra:drafts/run.anim`, `D:/try/zebra.mesh:run`; null: no clip is meant.
+    public static (string Mesh, string Clip)? Parse(string name)
+    {
+        if (Filmed.Means(name)) return null;
+        var colon = name.IndexOf(':', Math.Min(2, name.Length));
+        return colon > 0 && colon + 1 < name.Length ? (name[..colon], name[(colon + 1)..]) : null;
+    }
+
+    public static Answer Run(Studio studio, string[] names, Args args)
+    {
+        foreach (var alone in new[] { "with", "without", "poses", "clip", "camera" })
+            if (args.Has(alone)) throw new ArtException($"{alone}= is for a mesh; a clip is checked by itself as `zebra:run`");
+        var clips = new List<(string Mesh, string Clip)>();
+        foreach (var name in names)
+        {
+            var (mesh, clip) = Parse(name) ?? throw new ArtException($"`{name}` is no clip as `zebra:run`; meshes and clips are checked in calls of their own");
+            if (!clip.Contains('*')) { clips.Add((mesh, clip)); continue; }
+            var model = studio.Model(mesh, args.From, args);
+            var fit = model.Clips.Where(c => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(clip, c)).ToArray();
+            clips.AddRange(fit.Length > 0 ? fit.Select(c => (mesh, c)) : throw new ArtException($"`{model.Name}` has no clip `{clip}`; it has {(model.Clips.Any() ? Look.Few([.. model.Clips], 60) : "none")}"));
+        }
+        clips = [.. clips.Distinct()];
+        var several = clips.Count > 1;
+        // Many clips take long: said, not passed over.
+        var through = args.Has("through") ? args.Flag("through") : clips.Count <= Scanned;
+
+        var (text, good, missed) = (new StringBuilder(), new List<(string Name, string Why)>(), 0);
+        var broken = false;
+        var pictured = new List<(string Mesh, string Clip, Verdict Verdict)>();
+        foreach (var group in clips.GroupBy(c => c.Mesh))
+        {
+            var model = studio.Model(group.Key, args.From, args);
+            var motions = new List<(string Clip, Motion Motion)>();
+            foreach (var (_, clip) in group)
+                try { motions.Add((clip, Motion.Of(studio, model, clip, args))); }
+                catch (ArtException e) when (several) { text.Append($"{group.Key}:{clip}: NOT LOOKED AT: {e.Message}\n"); missed++; }
+            var (scan, unseen) = Scan(studio, model, [.. motions.Select(m => m.Motion)], args, through);
+            foreach (var (clip, motion) in motions)
+            {
+                var name = $"{group.Key}:{clip}";
+                var verdict = new Verdict(studio, motion, args, scan?[motion], unseen);
+                if (verdict.Good && several) { good.Add((name, verdict.Why)); continue; }
+                text.Append(verdict.Text(name, several ? ToldOfMany : args.Flag("all") ? 100 : Told, several));
+                pictured.Add((group.Key, clip, verdict));
+                broken |= verdict.Broken;
+            }
+            if (unseen.Length > 0 && motions.Count > 0) text.Append($"not known{(several ? $" of {group.Key}" : "")}: whether a limb goes through another, {unseen}\n");
+        }
+        foreach (var alike in good.GroupBy(g => g.Why)) text.Append($"nothing broken, {alike.Key}: {Look.Few([.. alike.Select(g => g.Name)], 60)}\n");
+        var answer = new Answer { Text = text.ToString().TrimEnd(), Failed = missed == clips.Count, Code = missed > 0 ? 2 : broken ? 1 : 0 };
+        if (args.Flag("picture") && pictured.Count > 0)
+        {
+            var (mesh, clip, verdict) = pictured.Find(p => p.Verdict.Broken) is { Mesh: not null } worst ? worst : pictured[0];
+            var ask = new System.Text.Json.Nodes.JsonObject { ["mesh"] = mesh };
+            if (verdict.Shots(clip) is { Length: > 0 } shots) ask["shots"] = shots;
+            else (ask["clip"], ask["neighbour"]) = (clip, verdict.Neighbour ?? "");
+            var sheet = Calls.Run(studio, "look", ask, args.From);
+            answer.Pictures.AddRange(sheet.Pictures);
+            if (sheet.Failed) answer.Text += $"\nno picture: {sheet.Text}";
+        }
+        return answer;
+    }
+
+    // The verdict on one clip as `check` prints it, for a call that made or changed it.
+    public static string Tell(Studio studio, Motion motion, Args args, string name, int told = Told)
+    {
+        var (scan, unseen) = Scan(studio, motion.Model, [motion], args, true);
+        return (new Verdict(studio, motion, args, scan?[motion], unseen).Text(name, told, false) + (unseen.Length > 0 ? $"not known: whether a limb goes through another, {unseen}\n" : "")).TrimEnd();
+    }
+
+    private static (Dictionary<Motion, List<ClipFault>>? Found, string Unseen) Scan(Studio studio, Model model, Motion[] motions, Args args, bool through)
+    {
+        if (!through) return (null, motions.Length > Scanned ? "that takes long for so many clips (through=true)" : "nobody looked (through=true)");
+        if (motions.Length == 0) return (null, "");
+        // The scan reads files.
+        var other = args.Has(Studio.Parent.Name) || studio.Drafts.Of(model.File).Unsaved != null;
+        try { return (ClipThrough.Of(model, motions), other ? "of this mesh as it is not saved: its file was looked at" : ""); }
+        catch (ArtException e) { return (null, e.Message); }
+    }
+
+    private sealed class Verdict
+    {
+        private readonly Motion _motion;
+        private List<ClipFault> _found;
+        private readonly List<ClipFault> _known = [];
+        private readonly List<string> _unlike = [], _unknown = [];
+        private readonly string[] _names = [];               // whom it was held against
+        private readonly bool _approved, _since;
+        private string _knownFrom = "";
+        public readonly string? Neighbour;
+        private bool FeetSeen { get; }
+        public string Why => Held + (FeetSeen ? "" : "; the feet not judged") + (_known.Count > 0 ? "; it has faults that are known, told when it is checked alone" : "");
+        private string Held => _since ? "that wasn't before" : _approved ? "and approved" : _names.Length > 0 ? "and like the approved ones of its kind" : "but not known whether it is like the approved ones: none of its kind to hold it against";
+        public bool Broken => _found.Count > 0;
+        public bool Good => _found.Count == 0 && _unlike.Count == 0;
+
+        public Verdict(Studio studio, Motion motion, Args args, List<ClipFault>? through, string unseen)
+        {
+            _motion = motion;
+            FeetSeen = motion.Feet.Length > 0 && !FeetAreTheGames(studio.Game, motion);
+            _found = [.. Find(studio.Game, motion).Concat(through ?? []).OrderByDescending(f => f.Weight)];
+            if (args.Text("since") is { Length: > 0 } since)
+            {
+                _since = true;
+                var was = Motion.Of(studio, motion.Model, $"{motion.Take.Reference.Name}@{since}", args);
+                Know([was], 1, through != null, $"at {since}");
+                return;
+            }
+            var name = AssetOf(motion);
+            var (kind, entries) = KindOf(studio.Game, name, args.List("beside"));
+            var own = entries.FirstOrDefault(e => Approved.Fits(e, name));
+            var revision = own == null ? "" : Approved.Split(own).Revision;
+            _approved = own != null && revision.Length == 0;
+            var (near, failed) = revision.Length > 0 ? ([(own!, true)], []) : Named(studio, entries, name, args);
+            // Those of its own mesh or skeleton say more than another build's.
+            if (near.Exists(n => n.Same)) near.RemoveAll(n => !n.Same);
+            var them = new List<Motion>();
+            foreach (var (clip, _) in near.Take(Beside))
+                try { them.Add(Of(studio, clip, args)); }
+                catch (ArtException e) { failed.Add($"{clip}: {e.Message}"); }
+            _names = [.. them.Select(t => t.Name)];
+            foreach (var why in failed) _unknown.Add($"NOT HELD AGAINST {why}");
+            if (them.Count > 0) Know(them, (them.Count + 1) / 2, through != null, revision.Length > 0 ? $"when it was accepted ({revision})" : $"in {Look.Few(_names, 4)}{(them.Count > 1 ? " (half of them or more)" : "")}");
+            if (_approved)
+            {
+                // The user's word stands above ours.
+                _known.AddRange(_found);
+                _found.Clear();
+                _knownFrom = "though it is approved";
+                _unknown.Add("whether it is still as it was accepted: art.cfg names no commit (`zebra:run@1a2b3c4`)");
+            }
+            else if (them.Count > 0 && Unlike(motion, them) is { } unlike) _unlike = unlike;
+            else if (them.Count > 0)
+            {
+                _names = [];
+                _unknown.Add($"whether it is like {Look.Few([.. them.Select(t => t.Name)], 6)}: there is no number both have");
+            }
+            else if (failed.Count == 0) _unknown.Add($"whether it is like the approved ones, {(kind != null ? $"of `{kind}` there is no other" : "no clip of its kind is among them")} (beside=lion:run, or a line in art.cfg [approved])");
+            Neighbour = _names.FirstOrDefault();
+            if (motion.Stance == null) _unknown.Add("how he holds himself: its bones are no person's");
+            if (FeetAreTheGames(studio.Game, motion)) _unknown.Add("whether the feet slide or sink: the game puts them on the ground itself (art.cfg [motion] feet); a take of the game shows it");
+            else if (motion.Feet.Length == 0) _unknown.Add("whether the feet slide: it has none that are called so");
+            else if (motion.Guessed) _unknown.Add(FormattableString.Invariant($"whether the game moves him as fast as his feet go, {motion.Belt.Length():0.0#} m/s: the clip has no root_speed"));
+
+            // What at least so many of them have as well.
+            void Know(IReadOnlyList<Motion> others, int least, bool seen, string from)
+            {
+                if (_found.Count == 0) return;
+                var theirs = others.Select(o => Find(studio.Game, o)).ToArray();
+                if (seen && _found.Exists(f => f.Kind == "through"))
+                    foreach (var mesh in others.Select((o, i) => (Motion: o, Index: i)).GroupBy(o => o.Motion.Model))
+                        try { foreach (var (o, its) in ClipThrough.Of(mesh.Key, [.. mesh.Select(m => m.Motion)])) theirs[mesh.First(m => m.Motion == o).Index].AddRange(its); }
+                        catch (ArtException e) { _unknown.Add($"whether a limb goes through another {from}: {e.Message}"); }
+                var does = _found.Where(f => theirs.Count(t => t.Exists(o => o.Kind == f.Kind && (others.Count > 1 || o.Joint == f.Joint) && f.Weight <= o.Weight * 1.25f)) >= least).ToList();
+                if (does.Count == 0) return;
+                _known.AddRange(does);
+                _knownFrom = $"it is so {from}";
+                _found = [.. _found.Except(does)];
+            }
+        }
+
+        public string Text(string name, int told, bool several)
+        {
+            var text = new StringBuilder($"{name}: {(_found.Count == 0 ? "nothing broken" : _found.Count == 1 ? "broken in 1 place" : $"broken in {_found.Count} places")}");
+            if (_since) text.Append(_known.Count > 0 ? $" that wasn't before ({_known.Count} there already)" : " that wasn't before");
+            else if (_approved) text.Append(", and approved");
+            if (_motion.Note.Length > 0) text.Append($" ({_motion.Note})");
+            text.Append('\n');
+            foreach (var (fault, i) in _found.Take(told).Select((f, i) => (f, i))) text.Append($"{i + 1}. {fault.What}, {When(fault)}\n");
+            if (_found.Count > told) text.Append($"and {_found.Count - told} more\n");
+            if (_unlike.Count > 0) text.Append($"unlike {Look.Few(_names, 6)}: {string.Join("; ", _unlike.Take(several ? 3 : 8))}\n");
+            else if (_names.Length > 0 && !_approved) text.Append($"like {Look.Few(_names, 6)}\n");
+            if (!_since && _known.Count > 0 && !several) text.Append($"no fault here, {_knownFrom}: {string.Join("; ", _known.Take(6).Select(k => $"{k.What}, {When(k)}"))}{(_known.Count > 6 ? $" and {_known.Count - 6} more" : "")}\n");
+            if (!several) foreach (var what in _unknown) text.Append(what.StartsWith("NOT", StringComparison.Ordinal) ? $"{what}\n" : $"not known: {what}\n");
+            return text.ToString();
+        }
+
+        // The worst of what is broken as one sees it: when it is, from ahead, from its own side and from behind.
+        public string Shots(string clip)
+        {
+            var shots = new List<string>();
+            foreach (var fault in _found.Where(f => f.Kind != "number").Take(3))
+            {
+                var side = fault.What.Contains("left", StringComparison.OrdinalIgnoreCase) ? "left" : "right";
+                // What comes in time is seen before and after.
+                var times = fault.Kind is "slide" or "pop" ? new[] { fault.From, fault.To } : fault.Kind == "seam" ? [0f, fault.To] : [(fault.From + fault.To) * 0.5f];
+                foreach (var view in times.Length > 1 ? [side] : new[] { "front", side, "back" })
+                    foreach (var time in times)
+                        shots.Add(FormattableString.Invariant($"{clip}:{time * _motion.Course.Rate:0.#} {view}"));
+            }
+            return clip.Contains(' ') || clip.Contains(';') ? "" : string.Join("; ", shots.Distinct());
+        }
+
+        private string When(ClipFault fault)
+        {
+            var (from, to) = (_motion.Course.Call(fault.From), _motion.Course.Call(fault.To));
+            return from == to ? $"frame {from}" : $"frames {from} to {to}";
+        }
+    }
+
+    // ---- which are its kind ----
+
+    // `zebra:run` for the mesh's own as its file is; of a draft or another version, which nobody approved, its file's name.
+    private static string AssetOf(Motion motion)
+    {
+        var (model, clip) = (motion.Model, motion.Take.Reference);
+        return model.Listed(clip.Name) is { } listed && model.Read(listed) is var own && own.Path == clip.Path && own.Base?.Path == clip.Base?.Path
+            ? $"{model.Name}:{clip.Name}" : $"{model.Name}:{Path.GetFileName(clip.Path)}";
+    }
+
+    // By name: a word of it the approved one has too. The kind it stands in itself comes first.
+    private static (string? Kind, string[] Entries) KindOf(Game game, string name, string[] beside)
+    {
+        var kinds = Approved.Kinds(game).Select(k => (k.Key, Clips: k.Value.Where(n => n.Contains(':')).ToArray())).Where(k => k.Clips.Length > 0).ToArray();
+        if (beside.Length > 0)
+            return ("beside=", [.. beside.SelectMany(b => kinds.FirstOrDefault(k => k.Key.Equals(b, StringComparison.OrdinalIgnoreCase)) is { Key: not null } kind ? kind.Clips
+                : b.Contains(':') ? [b] : throw new ArtException($"beside: `{b}` is no clip as `lion:run` and no kind of clips in art.cfg [approved]"))]);
+        if (kinds.FirstOrDefault(k => k.Clips.Any(c => Approved.Fits(c, name))) is { Key: not null } own) return (own.Key, own.Clips);
+        // Not what says only which way.
+        string[] ways = ["back", "backward", "forward", "front", "left", "right", "side", "small", "high", "low", "down", "air", "start", "end", "loop", "anim", "fbx", "glb"];
+        HashSet<string> Words(string clip) => [.. Approved.Split(clip).Clip[(clip.IndexOf(':') + 1)..].Split('_', '*', '.', ' ', '/', '\\').Select(w => w.ToLowerInvariant()).Where(w => w.Length > 2 && !ways.Contains(w))];
+        var its = Words(name);
+        var alike = kinds.Select(k => (k.Key, k.Clips, Most: Math.Max(k.Clips.Max(c => Words(c).Count(its.Contains)), its.Any(w => k.Key.StartsWith(w, StringComparison.OrdinalIgnoreCase)) ? 1 : 0))).Where(k => k.Most > 0).OrderByDescending(k => k.Most).FirstOrDefault();
+        return alike.Key == null ? (null, []) : (alike.Key, alike.Clips);
+    }
+
+    // The clips an entry means, without the one that is asked about. Same: on this mesh's bones.
+    private static (List<(string Clip, bool Same)> Near, List<string> Failed) Named(Studio studio, string[] entries, string name, Args args)
+    {
+        var (near, failed) = (new List<(string, bool)>(), new List<string>());
+        var its = name[..name.IndexOf(':')];
+        foreach (var entry in entries)
+        {
+            var (clip, revision) = Approved.Split(entry);
+            var (mesh, which) = Parse(clip) ?? throw new ArtException($"`{entry}` is no clip as `lion:run`");
+            try
+            {
+                foreach (var c in which.Contains('*') ? studio.Model(mesh, args.From).Clips.Where(c => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(which, c)) : [which])
+                    if (!$"{mesh}:{c}".Equals(name, StringComparison.OrdinalIgnoreCase)) near.Add(($"{mesh}:{c}{revision}", mesh.Equals(its, StringComparison.OrdinalIgnoreCase)));
+            }
+            catch (ArtException e) { failed.Add($"{entry}: {e.Message}"); }
+        }
+        return (near, failed);
+    }
+
+    private static Motion Of(Studio studio, string entry, Args args)
+    {
+        var (clip, revision) = Approved.Split(entry);
+        var (mesh, which) = Parse(clip)!.Value;
+        return Motion.Of(studio, studio.Model(mesh, args.From), which + revision, args, entry);
+    }
+}

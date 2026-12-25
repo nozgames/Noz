@@ -39,7 +39,8 @@ public readonly record struct Box(Vector3 Min, Vector3 Max)
 }
 
 // A clip as the game plays it, on one mesh. Frames are the .anim's own.
-public sealed record Take(SkinnedMesh Mesh, AnimFile File)
+// Reference: its files, by absolute paths.
+public sealed record Take(SkinnedMesh Mesh, AnimFile File, MeshClipRef Reference)
 {
     public AnimationClip3D Clip => Mesh.Clips[0];
     public float Fps => File.Fps;
@@ -194,7 +195,7 @@ public sealed class Model
         try
         {
             var anim = Source.LoadClip(reference);
-            return new Take(Bake([reference], null), anim);
+            return new Take(Bake([reference], null), anim, reference);
         }
         catch (Exception e) when (e is KdlException or IOException or InvalidDataException) { throw new ArtException($"clip `{reference.Name}`: {e.Message}"); }
     }

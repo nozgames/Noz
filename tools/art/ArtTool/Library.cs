@@ -84,7 +84,6 @@ public sealed class Library(Game game)
     // failed: the meshes whose clips can't be read, and why.
     public List<LibraryClip> Own(List<string>? failed = null)
     {
-        var approved = Approved.Clips(game);
         var clips = new List<LibraryClip>();
         foreach (var file in game.Meshes().Where(HasClips).Order(StringComparer.OrdinalIgnoreCase))
         {
@@ -102,7 +101,7 @@ public sealed class Library(Game game)
                 ClipFile played = clip.Path;
                 try { played = clip.Played(listed); }
                 catch (Exception e) when (e is KdlException or IOException or FormatException) { }
-                clips.Add(new LibraryClip($"{mesh}:{clip.Name}", clip.Path, [clip.Name, "", mesh], "") { Mesh = file, File = played, Approved = approved.Contains($"{mesh}:{clip.Name}") });
+                clips.Add(new LibraryClip($"{mesh}:{clip.Name}", clip.Path, [clip.Name, "", mesh], "") { Mesh = file, File = played, Approved = Approved.Has(game, $"{mesh}:{clip.Name}") });
             }
         }
         return clips;
