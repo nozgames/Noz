@@ -229,6 +229,22 @@ sixty corners and sixty planes as well as six. `both=on` makes the other side: g
 - `brow` means the left one, `brow.R` the right, `corner:lid*` all that begin so. `look zebra close=corner:brow numbers=true` shows the names.
   They stay in the file, the user sees and changes them in the editor.
 
+**A body's proportions**, row by row: `ring:LeftUpLeg@0.3` is the closed row of edges round a limb there, 0 where the bone begins, 1 where it ends (without
+`@`: the middle), `@0.61m` at that height; what lies over the skin and goes round as well (a trouser leg) is taken with it. `scale` by one number
+makes it thicker or thinner about its own middle, several each about theirs, and `soft=0.15` takes the limb's skin so far along it with it, less with the way: on a
+skin of many rows always say it, else one row stands out as a ridge.
+
+    edit zebra do="scale ring:LeftUpLeg@0.2,0.5,LeftLeg@0.3 by=1.12 soft=0.15 both=on" do="scale ring:Spine@0.5 by=0.9 soft=0.1" do="move ring:LeftLeg@1 by=0,0,0.01 both=on"
+
+**What sits askew** (a tilted cap on a head that is the same on both sides): a part of its own, made upright with `both=on` as the head is, and turned
+last, without it. The answer says what it was turned about. To shape it further turn it back, shape, and turn it again, in one call: `corners` are
+places of the upright one.
+
+    edit zebra do="corners on=Head both=on cap_top=0,1.94,0 cap_front=0,1.82,0.13 ..." do="planes both=on part=cap ..." do="rotate part:cap by=0,0,14 about=0,1.8,0"
+    edit zebra do="rotate part:cap by=0,0,14 about=0,1.8,0 back=on" do="corners both=on cap_front=0,1.81,0.15" do="rotate part:cap by=0,0,14 about=0,1.8,0"
+
+The face goes on with `both=on` as before. On the tilted part itself `colour`, `plane` and the like do both its sides without it.
+
 **A tube**: a sleeve, a leg, a lock of hair, a horn, a post. It follows places or bones; `rows=` is its width x depth at each, one number for both, `0` a point
 at an end, `0.45:0.1` a row at that share of the way. Give rows only where the form changes, and a row on each side of a joint that bends. Along bones
 it is weighted from one to the next, `on=Head` hangs all of it on one, else it is weighted as the surface nearest to it. Its sides are the planes
@@ -319,7 +335,8 @@ at twice it. More yellow after than before: `undo=1`. A smoothing takes one plac
 **Every step of an edit**, with all it takes. In brackets what may be left out; `both=on` does the other side as well, on all but `mirror`, `weld` and `set`.
 
 - `move <what> by=x,y,z`, `by=0.01` (outward), `to=x,y,z`; `[soft=0.08]` takes what lies so near along with it, less with the way
-- `rotate <what> by=x,y,z` in degrees, `scale <what> by=1.1` or `by=x,y,z`; `[about=x,y,z]` the place it goes round, else its own middle
+- `rotate <what> by=x,y,z` in degrees, `[about=x,y,z]` the place it goes round, else its own middle; `[back=on]` with the same `by=` and `about=` undoes it
+- `scale <what> by=1.1` or `by=x,y,z`, `[about=x,y,z]`, `[soft=0.15]` takes what lies so near along with it, less with the way
 - `extrude <faces> by=0.02` outward or `by=x,y,z`
 - `colour <faces> [gradient=name] [tone=0..1]`; `tone=+0.1` lighter, `tone=mean` each plane in its own mean tone, `tone=match` with `gradient=` as bright as it was; `[except=eyes,bone:Jaw]`
 - `delete <faces>`, `flip <faces>`, `shade <faces> smooth=on|off|angle`, `sharp <faces>` (their rim), `soften <faces>`, `part <faces> to=name`

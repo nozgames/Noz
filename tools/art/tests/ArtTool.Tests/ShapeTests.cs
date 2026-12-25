@@ -244,6 +244,86 @@ public sealed class ShapeTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("holds face", game.Call("new", $"{from}_e", $"from={from}", "hold=hat:x").Text);
     }
 
+    // The closed row of edges round a limb, named by its bone and how far along it.
+    [Fact]
+    public void A_row_round_a_limb_is_named_by_its_bone()
+    {
+        var name = Limb();
+        // Of five rows on two bones a metre long each; the second has the third row where it begins. A sleeve lies over the first.
+        var (before, _) = Done(name, "tube along=LeftArm,LeftForeArm rows=0.2,0.2,0.2,0.2,0.2 sides=8 to=skin2 gradient=red",
+            "tube along=0.2,0.2,0:0.2,0.5,0:0.2,0.8,0 on=LeftArm rows=0.3,0.3,0.3 sides=6 to=sleeve gradient=red");
+        var (mesh, said) = Done(name, "scale ring:LeftArm by=1.5");
+        int[] moved = [.. Enumerable.Range(0, mesh.Vertices.Count).Where(v => mesh.Vertices[v] != before.Vertices[v])];
+        Assert.Equal(8 + 6, moved.Length);
+        Assert.Contains("14 vertices scaled", said);
+        Assert.All(moved, v => Assert.Equal(0.5f, mesh.Vertices[v].Y, 4));
+        float Off(MeshFile of, int v) => Vector2.Distance(new Vector2(of.Vertices[v].X, of.Vertices[v].Z), new Vector2(0.2f, 0f));
+        Assert.All(moved, v => Assert.Equal(Off(before, v) * 1.5f, Off(mesh, v), 3));
+        Done(name, "scale ring:LeftArm by=0.66667");
+
+        // At a height, and two at once, each about its own middle; what lies between goes along with soft=.
+        (mesh, _) = Done(name, "scale ring:LeftForeArm@1.5m by=0.5");
+        Assert.Equal(8, mesh.Vertices.Count(v => MathF.Abs(v.Y - 1.5f) < 1e-3f && Vector3.Distance(v, new Vector3(0.2f, 1.5f, 0)) < 0.06f));
+        (mesh, _) = Done(name, "scale ring:LeftArm@0,LeftForeArm@1 by=2");
+        Assert.Equal(0f, mesh.Vertices.Min(v => v.Y), 4);
+        Assert.Equal(2f, mesh.Vertices.Max(v => v.Y), 4);
+        var narrow = Off(mesh, moved[0]);
+        (mesh, _) = Done(name, "scale ring:LeftArm@0 by=2 soft=0.7");
+        Assert.InRange(Off(mesh, moved[0]), narrow * 1.01f, narrow * 1.9f);
+
+        Assert.Contains("0 is where LeftArm begins", Edit(name, "scale ring:LeftArm@1.4 by=2").Text);
+        Assert.Contains("LeftForeArm goes from 1 m to 2 m", Edit(name, "scale ring:LeftForeArm@0.5m by=2").Text);
+        Assert.Contains("no bone `Tail`", Edit(name, "scale ring:Tail by=2").Text);
+        Assert.Contains("no closed row of edges goes round LeftArm", Edit(Limb(), "scale ring:LeftArm by=2").Text);
+        Assert.Contains("takes faces, not points", Edit(name, "colour ring:LeftArm tone=0.2").Text);
+    }
+
+    // A part that is not the same on both sides on a head that is: placed and turned as a whole, and back again to be shaped.
+    [Fact]
+    public void A_cap_sits_askew_on_a_head_that_goes_on_on_both_sides()
+    {
+        var name = Empty();
+        var (upright, _) = Done(name, "tube along=0,0,0:0,0.2,0 rows=0.2,0.2 sides=4 ends=closed to=head part=head gradient=red",
+            "corners both=on cap_top=0,0.3,0 cap_front=0,0.21,0.12 cap_back=0,0.21,-0.12 cap_side=0.12,0.21,0",
+            "planes both=on part=cap cap_f=cap_top,cap_front,cap_side:red/0.6 cap_b=cap_top,cap_side,cap_back:red/0.4");
+        Assert.Contains("turned about 0,0.2,0", Done(name, "rotate part:cap by=10,20,14 about=0,0.2,0").Said);
+        var (mesh, said) = Done(name, "colour part:cap both=on tone=0.9");
+        Assert.Contains("4 faces coloured", said);
+        Assert.All(mesh.Groups.Single(g => g.Part == "head").Faces, f => Assert.Equal(0.5f, f.Tone));
+        (mesh, _) = Done(name, "rotate part:cap by=10,20,14 about=0,0.2,0 back=on", "corners both=on cap_side=0.13,0.21,0");
+        for (var v = 0; v < mesh.Vertices.Count; v++)
+            Assert.True(mesh.NameOf(v).StartsWith("cap_side", StringComparison.Ordinal) || Vector3.Distance(upright.Vertices[v], mesh.Vertices[v]) < 3e-4f, mesh.NameOf(v));
+        Assert.Equal(new Vector3(-0.13f, 0.21f, 0), mesh.Vertices[MeshCorners.Find(mesh, "cap_side.R")]);
+        // `last` after points: the faces at them, not all there are.
+        Assert.Contains("2 faces coloured", Done(name, "move corner:cap_side.R by=-0.01,0,0", "colour last tone=0.1").Said);
+    }
+
+    // Triangles, and rows that lie aslant: once round and closed all the same.
+    [Fact]
+    public void A_row_goes_round_among_triangles_too()
+    {
+        const int Sides = 10, Rows = 7;
+        var mesh = new MeshFile { Bones = [new MeshBone { Name = "Leg", Head = Vector3.Zero, Length = 1f }] };
+        for (var r = 0; r < Rows; r++)
+            for (var s = 0; s < Sides; s++)
+            {
+                var turn = s * MathF.Tau / Sides;
+                mesh.Vertices.Add(new Vector3(0.1f * MathF.Cos(turn), r / (Rows - 1f) + 0.03f * MathF.Cos(turn), 0.1f * MathF.Sin(turn)));
+                mesh.Weights.Add([new MeshWeight("Leg", 1f)]);
+            }
+        var group = new MeshFaceGroup();
+        for (var r = 0; r + 1 < Rows; r++)
+            for (var s = 0; s < Sides; s++)
+            {
+                var (a, b, c, d) = (r * Sides + s, r * Sides + (s + 1) % Sides, (r + 1) * Sides + (s + 1) % Sides, (r + 1) * Sides + s);
+                group.Faces.Add(new MeshFace { Vertices = [a, c, b], Gradient = "red" });
+                group.Faces.Add(new MeshFace { Vertices = [a, d, c], Gradient = "red" });
+            }
+        mesh.Groups.Add(group);
+        var row = Assert.Single(LimbRow.Of(mesh, "ring:Leg@0.5"));
+        Assert.Equal(Enumerable.Range(3 * Sides, Sides), row.Vertices.Order());
+    }
+
     // What the one head has changed the others get, and keep their looks.
     [Fact]
     public void A_changed_head_is_carried_to_its_other_faces()

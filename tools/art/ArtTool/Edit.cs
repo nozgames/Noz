@@ -17,7 +17,7 @@ public static class Edit
     public static readonly Call Call = new("edit",
         "Changes a mesh by steps, all or none, and answers with what changed, what that broke and a picture before and after. It is a draft until `save` (or save=true): look, check and compare show the draft, the file and the game don't have it. "
         + "The steps, a line each; what else they take is in the guide, *Every step of an edit*:\n" + Steps.InLines + "\n"
-        + "<what> is as in look's `close`, bone:Spine not:bone:LeftArm,Neck too; `points` before places picks vertices, corner:brow_in a named one; `last` is what the step before left. "
+        + "<what> is as in look's `close`, bone:Spine not:bone:LeftArm,Neck too; `points` before places picks vertices, corner:brow_in a named one, ring:LeftUpLeg@0.3 the row of edges round a limb there; `last` is what the step before left. "
         + "look numbers=true shows the numbers for v12, faces:12 and vertices:3,7. both=on, on most steps, also does the other side of the middle.",
         [
             new("mesh", ParamKind.Text, "the mesh, by name or file; several by the same steps, all or none: `zebra,lion` or `zebra_*`", Main: true, Needed: true),

@@ -16,6 +16,7 @@
 //      patch:0,1.2,0.2             the face nearest there and all joined to it in one gradient, the tone going on over the edge; more places with + between
 //      facing:up                   its normal within 45 degrees of up, down, front, back, left, right
 //      corner:brow_in,lid*         the faces round a named corner; in an edit the corners themselves
+//      ring:LeftUpLeg@0.3         the faces at the closed row of edges round a limb there (LimbRow); in an edit the row itself
 //      faces:12,30-41              by number, as `check` and `compare` name them
 //      not:bone:LeftArm            none of what the term after it means
 //      all
@@ -101,6 +102,11 @@ public sealed class Choice
                 }).ToHashSet();
                 fits = f => faces[f].Vertices.Any(its.Contains);
             }
+            else if (kind == "ring")
+            {
+                var its = LimbRow.Of(mesh, term).SelectMany(r => r.Vertices).ToHashSet();
+                fits = f => faces[f].Vertices.Any(its.Contains);
+            }
             else if (kind == "faces") fits = Listed(term, value);
             else if (kind is "" or "part" or "prop" or "bone" or "gradient" or "plane")
             {
@@ -108,7 +114,7 @@ public sealed class Choice
                 var any = value.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(one => Named(term, kind, one)).ToArray();
                 fits = any.Length > 0 ? f => any.Any(of => of(f)) : throw new ArtException($"`{term}`: a name comes after the colon");
             }
-            else throw new ArtException($"`{term}`: a term is a name, part:, prop:, bone:, gradient:, plane:, near:x,y,z[,r], patch:x,y,z, box:x,y,z,x,y,z, side:x,y,z:x,y,z@front, inside:, tone:, facing:, corner:, faces:, x>n, not:<term> or all");
+            else throw new ArtException($"`{term}`: a term is a name, part:, prop:, bone:, gradient:, plane:, near:x,y,z[,r], patch:x,y,z, box:x,y,z,x,y,z, side:x,y,z:x,y,z@front, inside:, tone:, facing:, corner:, ring:, faces:, x>n, not:<term> or all");
             for (var f = 0; f < Faces.Length; f++) Faces[f] &= fits(f);
         }
         for (var f = 0; whole?.Hidden != null && f < Faces.Length; f++) Faces[f] &= !whole.Hidden[f];
