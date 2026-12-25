@@ -47,6 +47,16 @@ public sealed class OtherSideTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("12 faces deleted", said);
     }
 
+    // Crossed over itself: bent it is, and no line over it leaves both halves the right way round.
+    [Fact]
+    public void A_face_folded_too_far_is_not_called_flat()
+    {
+        game.Write("assets/folded.mesh", "version 2\npalette paint\nvertices {\n    v 0 0 0\n    v 1 1 0\n    v 1 0 0\n    v 0 0.9 0.2\n}\nfaces part=body {\n    f 0 1 2 3 gradient=red\n}\n");
+        var said = game.Call("edit", "folded", "picture=0", "do=split all").Text;
+        Assert.Contains("faces:0 is folded so far", said);
+        Assert.DoesNotContain("none of these is bent", said);
+    }
+
     [Fact]
     public void A_list_is_whole_when_asked_for()
     {
