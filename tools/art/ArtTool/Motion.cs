@@ -141,6 +141,7 @@ public sealed class Motion : ISource
     }
 
     // How far a joint is turned from its rest, in the model's axes: carries a way at rest to where it points now.
+    public Matrix4x4[] SkinAt(int frame) => _skins[frame];
     public Quaternion Turned(int frame, int joint) => Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(_skins[frame][joint])) * _rested[joint];
 
     public int Hips => Math.Max(Joint("hips"), 0);

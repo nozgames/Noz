@@ -8,7 +8,6 @@
 //                    limb is thick (its radius)
 //      Odd           how unlike its neighbours it is stretched, squashed or turned: 1 is the limit. A knee that
 //                    stretches as a whole is not odd; one edge twice as long among others that are not, is
-//      Pinched       a joint's cut thinner than the cuts above and below it became: the share that is left
 //
 //  Its neighbours are the triangles near it over the surface, by rings until there are enough of them: near
 //  small faces and near large ones alike. What is compared is their middle value, so that one more odd face
@@ -22,7 +21,7 @@ namespace NoZ.Art;
 
 public sealed class Skin
 {
-    public const float StretchMost = 2.5f, TwistMost = 150f, PinchLeast = 0.7f;     // MeshConvert's (FaceLimits, TwistLimits); a third gone. A sound forearm turned by 120 degrees has 60
+    public const float StretchMost = 2.5f, TwistMost = 150f;     // a sound forearm turned by 120 degrees has 60
     private const float OddStretch = 0.6f, OddSquash = 0.9f, OddTurn = 50f;         // logarithms (1.8 and 2.5 times), degrees
     private const int Enough = 14;
 
@@ -35,13 +34,13 @@ public sealed class Skin
     public readonly string[] Canonical;
     public readonly Vector3[] Rest;                     // places
     public readonly float[] Radius;                     // of the limb at each joint
+    public readonly int[] Told;                         // the joint a joint is told by: a finger the hand
     public readonly Vector3[] Heads, Tails;             // of the joints at rest
 
     private readonly int[][] _near;                     // the nearest ring first
     private readonly int[] _ring;                       // how many are in it
     private readonly (Vector3 E1, Vector3 E2, Vector3 N, float A, float B, float C)[] _frames;      // B's place is (A, 0), C's (B, C)
     private readonly Matrix4x4[] _unbind;
-    private readonly List<(int Joint, int[][] Cuts)> _cuts = [];
 
     // What the joints of a person are told by: a finger is the hand's, a twist bone its limb's.
     private static readonly HashSet<string> Person = ["hips", "spine", "spine1", "spine2", "neck", "head", "leftshoulder", "leftarm", "leftforearm", "lefthand", "rightshoulder", "rightarm", "rightforearm", "righthand",
@@ -67,14 +66,13 @@ public sealed class Skin
         Canonical = [.. mesh.JointNames.Select(ClipNames.Canonical)];
         Names = [.. mesh.JointNames.Select(n => n[(n.LastIndexOf(':') + 1)..])];
         var person = Canonical.Contains("hips");
-        var told = new int[Names.Length];
+        var told = Told = new int[Names.Length];
         for (var j = 0; j < told.Length; j++) told[j] = !person || Person.Contains(Canonical[j]) || mesh.Parents[j] < 0 ? j : told[mesh.Parents[j]];
 
         // ---- the skeleton at rest ----
-        var world = new Matrix4x4[mesh.JointCount];
-        mesh.ComputeSkin(mesh.RestPose, world, new Matrix4x4[mesh.JointCount]);
-        Heads = [.. world.Select(m => m.Translation)];
-        _unbind = [.. world.Select(m => Matrix4x4.Invert(m, out var inverse) ? inverse : Matrix4x4.Identity)];
+        // As the vertices lie in the file: the import may turn the pose it rests in.
+        _unbind = mesh.InverseBindMatrices;
+        Heads = [.. _unbind.Select(m => Matrix4x4.Invert(m, out var bind) ? bind.Translation : Vector3.Zero)];
         Tails = new Vector3[Heads.Length];
         for (var j = 0; j < Heads.Length; j++)
         {
@@ -132,7 +130,6 @@ public sealed class Skin
             }
             _near[t] = [.. all.Skip(1)];
         });
-        Cut(told, main);
     }
 
     public static ParallelOptions Quarter => new() { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 4) };
@@ -147,45 +144,20 @@ public sealed class Skin
         return Vector3.Distance(p, a + way * along);
     }
 
-    // The joints of limbs with the places round them: across the joint in three cuts, and one above and one below.
-    private void Cut(int[] told, int[] main)
-    {
-        for (var j = 0; j < Heads.Length; j++)
-        {
-            var up = Mesh.Parents[j] < 0 ? -1 : told[Mesh.Parents[j]];
-            if (told[j] != j || up < 0 || Canonical[j] is "hips" or "head" or "leftshoulder" or "rightshoulder" || Canonical[j].StartsWith("spine", StringComparison.Ordinal)) continue;
-            var (before, after) = (Vector3.Distance(Heads[up], Heads[j]), Vector3.Distance(Heads[j], Tails[j]));
-            var wide = MathF.Min(0.25f * MathF.Min(before, after), Radius[j]);
-            if (wide < 1e-4f) continue;
-            var cuts = new List<int>[] { [], [], [], [], [] };
-            for (var i = 0; i < Rest.Length; i++)
-            {
-                if (main[i] != j && main[i] != up) continue;
-                var (a, b) = (Vector3.Dot(Rest[i] - Heads[j], Vector3.Normalize(Heads[j] - Heads[up])), Vector3.Dot(Rest[i] - Heads[j], Vector3.Normalize(Tails[j] - Heads[j])));
-                var along = a + b < 0f ? MathF.Min(a, 0f) : MathF.Max(b, 0f);
-                var cut = along / wide;
-                if (cut is < -1.8f and > -3.6f) cuts[0].Add(i);
-                else if (cut is > 1.8f and < 3.6f) cuts[4].Add(i);
-                else if (cut is > -1.8f and < 1.8f) cuts[Math.Clamp((int)MathF.Floor((cut + 1.8f) / 1.2f), 0, 2) + 1].Add(i);
-            }
-            if (cuts[0].Count >= 5 && cuts[4].Count >= 5 && cuts[1..4].Any(c => c.Count >= 5)) _cuts.Add((j, [.. cuts.Select(c => c.ToArray())]));
-        }
-    }
-
     // ---- in a pose ----
 
     public sealed class Posed(int count)
     {
         public readonly float[] Stretched = new float[count], Squashed = new float[count], Twisted = new float[count], Odd = new float[count];
-        public readonly List<(int Joint, float Left, int[] Places)> Pinched = [];
         internal readonly float[] Long = new float[count], Short = new float[count];
         internal readonly Quaternion[] Turn = new Quaternion[count];
     }
 
     // As a clip poses it at a frame of the .anim's.
-    public Posed At(Take take, float frame, out Vector3[] at)
+    public Posed At(Take take, float frame, out Vector3[] at, out Matrix4x4[] skin)
     {
-        var (local, world, skin) = (new JointPose[take.Mesh.JointCount], new Matrix4x4[take.Mesh.JointCount], new Matrix4x4[take.Mesh.JointCount]);
+        var (local, world) = (new JointPose[take.Mesh.JointCount], new Matrix4x4[take.Mesh.JointCount]);
+        skin = new Matrix4x4[local.Length];
         take.Sample(frame / take.Fps, local, new JointPose[local.Length]);
         take.Mesh.ComputeSkin(local, world, skin);
         Place(skin, at = new Vector3[Rest.Length]);
@@ -203,14 +175,16 @@ public sealed class Skin
 
     public void Place(Matrix4x4[] skin, Vector3[] at)
     {
-        for (var i = 0; i < at.Length; i++)
-        {
-            ref readonly var v = ref Mesh.Vertices[First[i]];
-            var (p, total) = (Vector3.Zero, 0f);
-            for (var k = 0; k < 4; k++)
-                if (v.Weights[k] is > 0f and var w) (p, total) = (p + Vector3.Transform(v.Position, skin[v.GetJoint(k)]) * w, total + w);
-            at[i] = total > 0f ? p / total : v.Position;
-        }
+        for (var i = 0; i < at.Length; i++) at[i] = Placed(skin, i);
+    }
+
+    public Vector3 Placed(Matrix4x4[] skin, int place)
+    {
+        ref readonly var v = ref Mesh.Vertices[First[place]];
+        var (p, total) = (Vector3.Zero, 0f);
+        for (var k = 0; k < 4; k++)
+            if (v.Weights[k] is > 0f and var w) (p, total) = (p + Vector3.Transform(v.Position, skin[v.GetJoint(k)]) * w, total + w);
+        return total > 0f ? p / total : v.Position;
     }
 
     // Each triangle's stretch (the logarithms of its longest and its shortest) and its turn from rest.
@@ -313,49 +287,8 @@ public sealed class Skin
             if (xx > _ring[t] * 0.01f * Radius[joint] * Radius[joint] && xy * xy > 0.5f * xx * yy) posed.Twisted[t] = MathF.Abs(xy / xx) * Radius[joint] * (180f / MathF.PI);
         }
 
-        foreach (var (joint, cuts) in _cuts)
-        {
-            var up = Mesh.Parents[joint];
-            while (up >= 0 && Heads[up] == Heads[joint]) up = Mesh.Parents[up];
-            if (up < 0) continue;
-            var (a, b) = (world[up].Translation, world[joint].Translation);
-            var c = Vector3.Transform(Vector3.Transform(Tails[joint], _unbind[joint]), world[joint]);
-            // A bend folds a cut the way it goes and leaves it as wide across: only the wider way counts in one.
-            var bent = Vector3.Dot(Vector3.Normalize(b - a), Vector3.Normalize(c - b)) - Vector3.Dot(Vector3.Normalize(Heads[joint] - Heads[up]), Vector3.Normalize(Tails[joint] - Heads[joint])) is < -0.06f or > 0.06f;
-            float Thick(int[] cut) => Wide(cut, Rest, bent) is > 1e-6f and var was ? Wide(cut, at, bent) / was : 1f;
-            // Above a shoulder or a hip is the body, which is no cut of the limb.
-            var beside = Stub(joint) ? Thick(cuts[4]) : (Thick(cuts[0]) + Thick(cuts[4])) * 0.5f;
-            var (least, thin) = (1f, cuts[2]);
-            foreach (var cut in cuts[1..4]) if (cut.Length >= 5 && Thick(cut) / MathF.Max(beside, 0.05f) is var left && left < least) (least, thin) = (left, cut);
-            if (least < PinchLeast) posed.Pinched.Add((joint, least, thin));
-        }
         return posed;
     }
-
-    // How wide these places lie: the widest way, or the middle of the two widest. Turning them changes nothing.
-    private static float Wide(int[] cut, Vector3[] of, bool widest)
-    {
-        var middle = Vector3.Zero;
-        foreach (var i in cut) middle += of[i] / cut.Length;
-        var (xx, yy, zz, xy, xz, yz) = (0f, 0f, 0f, 0f, 0f, 0f);
-        foreach (var i in cut)
-        {
-            var d = of[i] - middle;
-            (xx, yy, zz, xy, xz, yz) = (xx + d.X * d.X, yy + d.Y * d.Y, zz + d.Z * d.Z, xy + d.X * d.Y, xz + d.X * d.Z, yz + d.Y * d.Z);
-        }
-        // The eigenvalues of what they spread, the greatest first.
-        var mean = (xx + yy + zz) / 3f;
-        var spread = MathF.Sqrt(((xx - mean) * (xx - mean) + (yy - mean) * (yy - mean) + (zz - mean) * (zz - mean) + 2f * (xy * xy + xz * xz + yz * yz)) / 6f);
-        if (spread < 1e-12f) return MathF.Sqrt(mean / cut.Length);
-        var (x, y, z, u, v, w) = ((xx - mean) / spread, (yy - mean) / spread, (zz - mean) / spread, xy / spread, xz / spread, yz / spread);
-        var angle = MathF.Acos(Math.Clamp((x * (y * z - w * w) - u * (u * z - w * v) + v * (u * w - y * v)) * 0.5f, -1f, 1f)) / 3f;
-        var first = mean + 2f * spread * MathF.Cos(angle);
-        var last = mean + 2f * spread * MathF.Cos(angle + 2f * MathF.PI / 3f);
-        var second = 3f * mean - first - last;
-        return MathF.Sqrt(MathF.Max(widest ? first : MathF.Sqrt(MathF.Max(first * second, 0f)), 0f) / cut.Length);
-    }
-
-    private bool Stub(int joint) => Canonical[joint] is "leftarm" or "rightarm" or "leftupleg" or "rightupleg";
 
     private float Along(int t, Vector3 axis) => Vector3.Dot(Rest[Corners[t * 3]] + Rest[Corners[t * 3 + 1]] + Rest[Corners[t * 3 + 2]], axis) / 3f;
 }

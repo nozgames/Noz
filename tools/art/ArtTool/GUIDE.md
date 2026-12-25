@@ -43,7 +43,7 @@ editor at any time: nothing of theirs is lost.
   as a program it exits with 0 for nothing broken, 1 for something broken, 2 when something could not be looked at;
   parts of one thing cover each other: `check cart with=horse,wheel`, and are seen together with `look cart horse together=true`
 - is a clip broken: `check zebra:run`, all of them `check zebra:*`, a file `check zebra:drafts/run.anim`: feet that slide, sink or hang over
-  the ground, a loop that doesn't close, joints that jump or bend backward, a limb in another; then what is unlike the approved clips of its
+  the ground, a loop that doesn't close, joints that jump or bend backward, a limb wrung to a thread or in another; then what is unlike the approved clips of its
   kind (`beside=lion:run` names others): stoop, stance, arms, chest, stride. Only what is new `since=HEAD`. `picture=true` shows the worst
   where it is seen. A hand that goes in by less than half isn't told: look for it. What it could not know stands there as *not known*: look at that yourself. Of more than 16 at once no limb is looked at
   for being in another, unless `through=true`
@@ -52,7 +52,7 @@ editor at any time: nothing of theirs is lost.
   in it is a clip like any other. No such moment yet: the game has to name it, `docs/Vfx3D.md`, "Takes"
 - does its rig hold in motion: `rig zebra`: every clip measured, the worst poses looked at: pinched joints, wrung skin, faces that stretch too
   far or unlike those round them, a joint that isn't opposite its twin, the largest first, with what is wrong in the weights and the step to try; what the approved ones do as
-  well is no fault. Only your own doing `since=HEAD`, only one clip `clip=run`, one bone's weights in colours `view=weights bone=LeftArm`
+  well is no fault of the rig: it is named all the same, in full with `all=true`, for then it is the clip's, and `check zebra:run` judges that. Only your own doing `since=HEAD`, only one clip `clip=run`, one bone's weights in colours `view=weights bone=LeftArm`
 - a state of it, as the game shows it: `check cart without=deck with=worn:torn_deck`, the same in `look`: a joint or prop hidden, another
   mesh's in its stead. Look at every state a player sees: what a plate covers is open only without it.
   `since=whole` tells only what that state adds to the whole mesh's faults

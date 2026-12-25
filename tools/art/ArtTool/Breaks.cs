@@ -26,6 +26,7 @@ public sealed class Break
     public float Much;                                  // times, degrees, share: as Skin says it
     public float Area;                                  // seen, m2
     public float Share;                                 // of the picture of the game's camera whose height is 1; 0 without one
+    public string Why = "";                             // where it says more than the number: how far the joint is turned
     public int[] Faces = [];                            // of the whole
     public Vector3 At, Rest, From;                      // its middle in the pose and at rest, and where it is seen best from
     public List<string> Clips = [];                     // that show it at least half as large
@@ -50,13 +51,14 @@ public sealed class Breaks
     public int Clips, Frames, Looked;
     public Played First => new(_takes.Keys.First(), 0f);
 
+    private readonly Rings _rings;
     private readonly Dictionary<string, Take> _takes = new(StringComparer.OrdinalIgnoreCase);
 
     // only: these of its clips; none: all of them. poses: these as well. take: where a clip comes from, if not from it.
     public Breaks(Model model, string[] only, IReadOnlyList<MeshBacks.Sight> sights, IEnumerable<Played>? poses = null, Func<string, Take>? take = null)
     {
         Model = model;
-        Skin = new Skin(model.Skeleton);
+        (Skin, _rings) = (new Skin(model.Skeleton), Rings.Of(model));
         foreach (var clip in only.Length > 0 ? only : [.. model.Clips])
             try { _takes[clip] = take?.Invoke(clip) ?? model.Take(clip); }
             catch (ArtException e) { Failed.Add(e.Message); }
@@ -70,14 +72,17 @@ public sealed class Breaks
     public Take TakeOf(Played pose) => _takes[pose.Clip];
 
     // A number a triangle, 1 at the limit: for the heat.
-    public static float[] Heat(Skin skin, Skin.Posed posed, string kind)
+    public float[] Heat(Played pose, string kind)
     {
+        var posed = Skin.At(TakeOf(pose), pose.Frame, out _, out var skin);
+        return Heat(Skin, _rings, posed, skin, kind);
+    }
+
+    public static float[] Heat(Skin skin, Rings rings, Skin.Posed posed, Matrix4x4[] joints, string kind)
+    {
+        if (kind == Pinched) return rings.Heat(joints);
         var (values, limit) = kind switch { Twisted => (posed.Twisted, Skin.TwistMost), Stretched => (posed.Stretched, Skin.StretchMost), Squashed => (posed.Squashed, SquashMost), _ => (posed.Odd, 1f) };
-        if (kind != Pinched) return [.. values.Select(v => v / limit)];
-        values = new float[skin.Count];
-        foreach (var (_, left, places) in posed.Pinched)
-            foreach (var t in skin.Around(places)) values[t] = MathF.Max(values[t], Skin.PinchLeast / MathF.Max(left, 0.05f));
-        return values;
+        return [.. values.Select(v => v / limit)];
     }
 
     // ---- which poses ----
@@ -89,6 +94,7 @@ public sealed class Breaks
         Frames = takes.Sum(t => t.Value.Clip.FrameCount);
         var each = new (float Sum, float Frame)[takes.Length][];
         var joints = new Vector3[takes.Length][][];
+        var thinnest = new Dictionary<int, (Rings.Thin Thin, float Frame)>[takes.Length];
         Parallel.For(0, takes.Length, Skin.Quarter, c =>
         {
             var take = takes[c].Value;
@@ -107,12 +113,23 @@ public sealed class Breaks
                 Skin.Sums(at, scratch, sums);
                 for (var j = 0; j < sums.Length; j++) if (sums[j] > best[j].Sum) best[j] = (sums[j], time * take.Fps);
             }
+            // Every frame of it: a joint is wrung for a moment.
+            var thin = thinnest[c] = [];
+            for (var f = 0; f < take.Clip.FrameCount; f++)
+            {
+                take.Sample(f / take.Clip.SampleRate, pose, offsets);
+                take.Mesh.ComputeSkin(pose, world, skin);
+                foreach (var its in _rings.In(skin))
+                    if (its.Left < Rings.LeftLeast && (!thin.TryGetValue(its.Joint, out var was) || its.Gone > was.Thin.Gone)) thin[its.Joint] = (its, f / take.Clip.SampleRate * take.Fps);
+            }
         });
         Played Of(int c, int f) => new(takes[c].Key, MathF.Round(f * Stride / takes[c].Value.Clip.SampleRate * takes[c].Value.Fps, 2));
 
         var asked = new List<Played>();
         for (var j = 0; j < count; j++)
             foreach (var c in Enumerable.Range(0, takes.Length).Where(c => each[c][j].Sum > 0f).OrderByDescending(c => each[c][j].Sum).Take(3)) asked.Add(new Played(takes[c].Key, MathF.Round(each[c][j].Frame, 2)));
+        foreach (var its in thinnest.SelectMany((t, c) => t.Values.Select(v => (v.Thin, At: new Played(takes[c].Key, MathF.Round(v.Frame, 2))))).GroupBy(t => t.Thin.Joint))
+            asked.AddRange(its.OrderByDescending(t => t.Thin.Gone).Take(3).Select(t => t.At));
         Limbs(joints, Of);
         asked.AddRange(Furthest.Select(p => p.At));
         asked.AddRange(Unlike(joints, Of));
@@ -193,11 +210,11 @@ public sealed class Breaks
         Parallel.ForEach(poses, Skin.Quarter, pose =>
         {
             var take = _takes[pose.Clip];
-            var posed = Skin.At(take, pose.Frame, out var at);
+            var posed = Skin.At(take, pose.Frame, out var at, out var skin);
             var surfaces = Model.Pose(take, pose.Frame / take.Fps);
             var flat = Flat(surfaces);
             var pictures = from.Select(s => flat.Draw(s.From, Size)).ToArray();
-            void Add(string what, Func<int, float> much, IEnumerable<int> which, int joint = -1)
+            void Add(string what, Func<int, float> much, IEnumerable<int> which, Rings.Thin thin = default)
             {
                 foreach (var place in Together(which))
                 {
@@ -211,20 +228,22 @@ public sealed class Breaks
                         if (worth <= most) continue;
                         (area, share, best, most) = (seen, sights.Count == 0 ? 0f : worth, e, worth);
                     }
+                    // Of a thread one sees little: what spoils the picture is what is gone.
+                    if (thin.Ring != null && area > 0f) (area, share) = (thin.Gone, sights.Count == 0 ? 0f : thin.Gone * from[best].Scale * from[best].Scale);
                     if (area < Least * Skin.Height * Skin.Height) continue;
                     var worst = place.MaxBy(much);
-                    var j = joint >= 0 ? joint : place.GroupBy(t => Skin.Joint[t]).MaxBy(g => g.Count())!.Key;
+                    var j = thin.Ring != null ? thin.Joint : place.GroupBy(t => Skin.Joint[t]).MaxBy(g => g.Count())!.Key;
                     Vector3 Middle(Vector3[] of) => place.Aggregate(Vector3.Zero, (sum, t) => sum + of[Skin.Corners[t * 3]] + of[Skin.Corners[t * 3 + 1]] + of[Skin.Corners[t * 3 + 2]]) / (3f * place.Count);
                     var found = new Break
                     {
-                        What = what, Joint = j, Place = Skin.Names[j], In = pose, Much = much(worst), Area = area, Share = share, From = from[best].From, At = Middle(at), Rest = Middle(Skin.Rest), Clips = [pose.Clip],
+                        What = what, Joint = j, Place = Skin.Names[j], In = pose, Much = much(worst), Area = area, Share = share, From = from[best].From, At = Middle(at), Rest = Middle(Skin.Rest), Clips = [pose.Clip], Why = thin.Ring != null ? _rings.Turned(thin.Joint, skin) : "",
                         Faces = [.. place.Select(t => surfaces[0].Faces![t]).Where(f => f >= 0).Distinct()],
                     };
                     if (found.Faces.Length > 0) lock (all) all.Add(found);
                 }
             }
             var ids = Enumerable.Range(0, count);
-            foreach (var (joint, left, places) in posed.Pinched) Add(Pinched, _ => left, Skin.Around(places), joint);
+            foreach (var thin in _rings.Told(_rings.In(skin))) Add(Pinched, _ => thin.Left, Skin.Around(thin.Ring.Places), thin);
             Add(Twisted, t => posed.Twisted[t], ids.Where(t => posed.Twisted[t] > Skin.TwistMost));
             Add(Stretched, t => posed.Stretched[t], ids.Where(t => posed.Stretched[t] > Skin.StretchMost));
             Add(Squashed, t => posed.Squashed[t], ids.Where(t => posed.Squashed[t] > SquashMost));

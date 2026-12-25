@@ -63,7 +63,9 @@ public static partial class ClipFaults
                 text.Append(verdict.Text(name, several ? ToldOfMany : args.Flag("all") ? 100 : Told, several));
                 pictured.Add((group.Key, clip, verdict));
                 broken |= verdict.Broken;
+                if (!several) text.Append(Skins(studio, motion, args));
             }
+            if (several && motions.Count > 0) text.Append($"not looked at of {group.Key}: where the skin breaks for other reasons than a limb wrung thin (one clip alone, or `rig {group.Key} all=true`)\n");
             if (unseen.Length > 0 && motions.Count > 0) text.Append($"not known{(several ? $" of {group.Key}" : "")}: whether a limb goes through another, {unseen}\n");
         }
         foreach (var alike in good.GroupBy(g => g.Why)) text.Append($"nothing broken, {alike.Key}: {Look.Few([.. alike.Select(g => g.Name)], 60)}\n");
@@ -85,7 +87,14 @@ public static partial class ClipFaults
     public static string Tell(Studio studio, Motion motion, Args args, string name, int told = Told)
     {
         var (scan, unseen) = Scan(studio, motion.Model, [motion], args, true);
-        return (new Verdict(studio, motion, args, scan?[motion], unseen).Text(name, told, false) + (unseen.Length > 0 ? $"not known: whether a limb goes through another, {unseen}\n" : "")).TrimEnd();
+        return (new Verdict(studio, motion, args, scan?[motion], unseen).Text(name, told, false) + Skins(studio, motion, args) + (unseen.Length > 0 ? $"not known: whether a limb goes through another, {unseen}\n" : "")).TrimEnd();
+    }
+
+    // What `rig` finds in this clip: it excuses what the approved characters have as well, so it is told here too.
+    private static string Skins(Studio studio, Motion motion, Args args)
+    {
+        var places = Rig.In(studio, motion.Model, motion.Take, args);
+        return places.Length == 0 ? "" : $"to look at, the clip's or the rig's: {string.Join("; ", places.Take(3))}{(places.Length > 3 ? $"; and {places.Length - 3} more (`rig {motion.Model.Name} clip={motion.Take.Reference.Name} all=true`)" : "")}\n";
     }
 
     private static (Dictionary<Motion, List<ClipFault>>? Found, string Unseen) Scan(Studio studio, Model model, Motion[] motions, Args args, bool through)
@@ -158,6 +167,9 @@ public static partial class ClipFaults
             }
             else if (failed.Count == 0) _unknown.Add(motion.Taken ? "whether he holds himself as in the approved clips: a take goes through several (beside=zebra:run)" : $"whether it is like the approved ones, {(kind != null ? $"of `{kind}` there is no other" : "no clip of its kind is among them")} (beside=lion:run, or a line in art.cfg [approved])");
             Neighbour = _names.FirstOrDefault();
+            var rings = Rings.Of(motion.Model);
+            if (rings.All.Count == 0) _unknown.Add("whether a limb is wrung thin: no ring of skin round a joint");
+            else if (rings.Unseen is { Length: > 0 } bare) _unknown.Add($"whether it is wrung thin at {string.Join(", ", bare)}: no ring of skin there");
             if (motion.Stance == null) _unknown.Add("how he holds himself: its bones are no person's");
             if (motion.Taken) _unknown.Add(motion.Uneven ? "whether a foot sinks or hangs over the ground: it isn't level where he goes" : "how high the ground is under him: it is taken to be level from where he stood first");
             if (Unstood(motion) is var (off, on)) _unknown.Add($"whether his feet slide from frame {motion.Course.Call(off)} to {motion.Course.Call(on)}: he goes, and none is on the ground long enough to measure");

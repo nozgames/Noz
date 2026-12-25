@@ -5,8 +5,8 @@
 //  at that place, with why (Blame) and the step of `edit` to try. In colours: grey is well, yellow at the limit,
 //  red at twice, magenta past that.
 //
-//  Three verdicts, as in check: worse than on the approved ones; as they do it, which is no fault; and not known,
-//  where none are named. A clip that could not be played is said to be not looked at.
+//  Three verdicts, as in check: worse than on the approved ones; as they do it, which is no fault of the rig but may
+//  be the clip's, so it is always named (`check` judges the clip); and not known, where none are named. A clip that could not be played is said to be not looked at.
 //
 
 using System.Numerics;
@@ -60,11 +60,7 @@ public static class Rig
             return new Answer { Text = text.ToString().TrimEnd(), Failed = true };
         }
 
-        // One only just out of proportion is seen when it is large.
-        static float Weight(Break f) => f.What == Breaks.Odd ? MathF.Min(f.Much - 1f, 1f) : 1f;
-        // Cloth that is drawn out evenly, with all that is round it, shows little of it.
-        bool Even(Break f) => f.What == Breaks.Stretched && f.Much < EvenMost && !breaks.Found.Exists(o => o.What == Breaks.Odd && o.Much >= 1.3f && o.Faces.Count(f.Faces.Contains) * 10 >= f.Faces.Length);
-        var found = breaks.Found.Where(f => args.Flag("all") || !Even(f) && (f.Share > 0f ? f.Pixels * MathF.Sqrt(Weight(f)) >= LeastPixels : f.Area * Weight(f) >= Least * Squared(breaks))).ToList();
+        var found = breaks.Found.Where(f => args.Flag("all") || Shows(breaks, f)).ToList();
         var small = breaks.Found.Count - found.Count;
         var before = 0;
         if (args.Text("since") is { Length: > 0 } since)
@@ -91,15 +87,11 @@ public static class Rig
         }
         // One's own change is told whoever else has the like, with their numbers beside it.
         bool Does(Breaks other, Break f) => other.Found.Exists(o => Same(o, other, f, breaks) && AsBad(o, f, Alike) && f.Area / Squared(breaks) <= MathF.Max(o.Area / Squared(other) * AsLarge, o.Area / Squared(other) + AndSo));
-        var alike = beside.Count == 0 || args.Has("since") ? 0 : found.RemoveAll(f => beside.Count(b => Does(b.Breaks, f)) * 2 >= beside.Count);
+        var excused = beside.Count == 0 || args.Has("since") ? [] : Placed(found.Where(f => beside.Count(b => Does(b.Breaks, f)) * 2 >= beside.Count));
+        var alike = found.RemoveAll(excused.SelectMany(e => e.Also.Prepend(e.Break)).ToHashSet().Contains);
 
         // One place, whatever is wrong there.
-        var told = new List<(Break Break, List<Break> Also)>();
-        foreach (var f in found)
-        {
-            var same = told.Find(t => f.Faces.Count(t.Break.Faces.Contains) * 2 >= f.Faces.Length);
-            if (same.Break != null) same.Also.Add(f); else told.Add((f, []));
-        }
+        var told = Placed(found);
         // What is too small to be told by itself says more of a place that is told.
         foreach (var f in breaks.Found.Where(f => !args.Has("since") && !told.Exists(t => t.Break == f || t.Also.Contains(f))))
             told.Find(t => f.In == t.Break.In && f.Faces.Count(t.Break.Faces.Contains) * 2 >= f.Faces.Length).Also?.Add(f);
@@ -108,7 +100,7 @@ public static class Rig
         var places = told.Count == 1 ? "1 place" : $"{told.Count} places";
         text.Insert(0, $"{model.Name}: " + (told.Count == 0 ? "nothing past the limits" : $"past the limits in {places}")
             + (args.Has("since") ? $" that wasn't at {args.Text("since")}{(before > 0 ? $" ({before} there already)" : "")}" : "")
-            + (alike > 0 ? $"{(told.Count == 0 ? " but" : ";")} {alike} more that {string.Join(", ", beside.Select(b => b.Name))} have too{(beside.Count > 1 ? " (half of them or more)" : "")}, no fault" : told.Count > 0 && beside.Count > 0 && !args.Has("since") ? $" and worse there than {string.Join(", ", beside.Select(b => b.Name))}" : "")
+            + (alike > 0 ? $"{(told.Count == 0 ? " but" : ";")} {alike} more that {string.Join(", ", beside.Select(b => b.Name))} have too{(beside.Count > 1 ? " (half of them or more)" : "")}, no fault of the rig" : told.Count > 0 && beside.Count > 0 && !args.Has("since") ? $" and worse there than {string.Join(", ", beside.Select(b => b.Name))}" : "")
             + $"; {where}{(small > 0 ? $"; {small} specks and even stretches left out (all=true)" : "")}\n");
         Missed(text, breaks);
         var blame = new Blame(model.Name, model.Source);
@@ -119,11 +111,49 @@ public static class Rig
         else foreach (var (bone, twin, off) in aside.Take(4)) text.Append(FormattableString.Invariant($"to look at: {bone} lies {off * 100f:0.#} cm from the place opposite {twin}: one of the two is not where the limb bends\n"));
         for (var i = 0; i < Math.Min(Told, told.Count); i++) text.Append($"{i + 1}. {Line(breaks, blame, told[i].Break, told[i].Also, beside)}\n");
         if (told.Count > Told) text.Append($"and {told.Count - Told} more, smaller\n");
+        if (excused.Count > 0)
+        {
+            // Whoever plays the clip has it: then it is the clip's, and nobody else would say so.
+            text.Append($"the same on {string.Join(", ", beside.Select(b => b.Name))}, so the clip's if it is a fault (`check {model.Name}:{excused[0].Break.In.Clip}` judges that): ");
+            if (args.Flag("all")) text.Append('\n').AppendJoin('\n', excused.Select((e, i) => $"{Letter(i)}. {Line(breaks, blame, e.Break, e.Also, beside)}")).Append('\n');
+            else text.AppendJoin("; ", excused.Take(3).Select(e => Short(e.Break))).Append(excused.Count > 3 ? $"; and {excused.Count - 3} more (all=true)\n" : "\n");
+        }
         if (told.Count > 0 && beside.Count == 0) text.Append("not known: whether the approved ones do the same, none are named for its kind (beside=, or art.cfg [approved]). Bends that every character has are among these: look at the pictures\n");
 
         var answer = new Answer { Text = text.ToString().TrimEnd() };
-        if (!args.Has("picture") || args.Flag("picture")) studio.Sheet(answer, Rows(breaks, [.. told.Take(Told).Select(t => t.Break)], args), $"{model.Name}_rig", args);
+        if (!args.Has("picture") || args.Flag("picture")) studio.Sheet(answer, Rows(breaks, [.. told.Select((t, i) => (t.Break, $"{i + 1}")).Concat(args.Flag("all") ? excused.Select((e, i) => (e.Break, Letter(i))) : []).OrderByDescending(t => t.Break.Share).ThenByDescending(t => t.Break.Area).Take(Told)], args), $"{model.Name}_rig", args);
         return answer;
+    }
+
+    private static bool Shows(Breaks breaks, Break f)
+    {
+        // One only just out of proportion is seen when it is large.
+        var weight = f.What == Breaks.Odd ? MathF.Min(f.Much - 1f, 1f) : 1f;
+        // Cloth that is drawn out evenly, with all that is round it, shows little of it.
+        var even = f.What == Breaks.Stretched && f.Much < EvenMost && !breaks.Found.Exists(o => o.What == Breaks.Odd && o.Much >= 1.3f && o.Faces.Count(f.Faces.Contains) * 10 >= f.Faces.Length);
+        return !even && (f.Share > 0f ? f.Pixels * MathF.Sqrt(weight) >= LeastPixels : f.Area * weight >= Least * Squared(breaks));
+    }
+
+    // One place, whatever is wrong there.
+    private static List<(Break Break, List<Break> Also)> Placed(IEnumerable<Break> found)
+    {
+        var places = new List<(Break Break, List<Break> Also)>();
+        foreach (var f in found)
+        {
+            var same = places.Find(t => f.Faces.Count(t.Break.Faces.Contains) * 2 >= f.Faces.Length);
+            if (same.Break != null) same.Also.Add(f); else places.Add((f, []));
+        }
+        return places;
+    }
+
+    private static string Letter(int i) => $"{(char)('a' + i % 26)}{(i < 26 ? "" : i / 26)}";
+    private static string Short(Break f) => FormattableString.Invariant($"{f.Place} {Much(f.What, f.Much)} in {f.In.Clip} frame {f.In.Frame:0.#}");
+
+    // Where the skin breaks in this clip, the largest first, pinches aside: whether it is the clip's or the rig's nobody knows by it alone.
+    public static string[] In(Studio studio, Model model, Take take, Args args)
+    {
+        var breaks = new Breaks(model, [take.Reference.Name], Cameras.For(model, Cameras.Of(studio.Game, args)), null, _ => take);
+        return [.. Placed(breaks.Found.Where(f => f.What != Breaks.Pinched && Shows(breaks, f))).Select(p => Short(p.Break))];
     }
 
     private static Breaks Of(Studio studio, Model model, string[] clips, Args args)
@@ -163,6 +193,7 @@ public static class Rig
         var text = new StringBuilder(FormattableString.Invariant($"{f.Place} {Much(f.What, f.Much)}, {f.Area * 1e4f:0.#} cm2"));
         if (f.Share > 0f) text.Append(FormattableString.Invariant($", {f.Pixels:0} px"));
         text.Append(FormattableString.Invariant($", in {f.In.Clip} frame {f.In.Frame:0.#}")).Append(f.Clips.Count > 1 ? $" and {f.Clips.Count - 1} more clip{(f.Clips.Count > 2 ? "s" : "")}" : "");
+        if (f.Why.Length > 0) text.Append($"; {f.Why}");
         foreach (var other in also.DistinctBy(a => a.What).Where(a => a.What != f.What)) text.Append($"; also {Much(other.What, other.Much)}");
         if (beside.Count > 0)
             text.Append("; there ").Append(string.Join(", ", beside.Select(b => $"{b.Name} " + (b.Breaks.Found.Where(o => Same(o, b.Breaks, f, breaks)).MaxBy(o => o.Area) is { } o ? FormattableString.Invariant($"{Number(o)} on {o.Area * 1e4f:0.#} cm2") : "nothing"))));
@@ -186,7 +217,7 @@ public static class Rig
 
     // ---- the sheet ----
 
-    private static List<List<Cell>> Rows(Breaks breaks, Break[] told, Args args)
+    private static List<List<Cell>> Rows(Breaks breaks, (Break Break, string Name)[] told, Args args)
     {
         // An arm at its highest, a leg up and one back, from ahead and behind: what no number tells.
         Played[] far = [.. new[] { "left arm up", "right leg up", "left leg back", "right arm ahead" }.Select(n => breaks.Furthest.Find(f => f.Name == n)).Where(f => f.Name != null).Select(f => f.At).Distinct().Take(3)];
@@ -199,11 +230,11 @@ public static class Rig
             var surfaces = Posed(breaks, p);
             return new[] { -35f, 145f }.Select(yaw => new Cell(FormattableString.Invariant($"{p.Clip} {p.Frame:0}"), new Shot { Surfaces = surfaces, From = Whole(surfaces, new View("", yaw + breaks.Model.Yaw, 10f)), Width = height, Height = height }));
         })]);
-        rows.AddRange(told.Select((f, i) => (Break: f, Number: i + 1)).Chunk(2).Select(pair => pair.SelectMany(p =>
+        rows.AddRange(told.Chunk(2).Select(pair => pair.SelectMany(p =>
         {
             var (f, surfaces) = (p.Break, Posed(breaks, p.Break.In));
-            var values = Breaks.Heat(breaks.Skin, breaks.Skin.At(breaks.TakeOf(f.In), f.In.Frame, out _), f.What);
-            return Cells(surfaces, [.. values.Select(Heat)], f.From, f.At, MathF.Max(MathF.Sqrt(f.Area) * 2f, 0.07f * breaks.Skin.Height), height, FormattableString.Invariant($"{p.Number} {f.In.Clip} {f.In.Frame:0}"), $"{p.Number} close", $"{p.Number} as it is");
+            var values = breaks.Heat(f.In, f.What);
+            return Cells(surfaces, [.. values.Select(Heat)], f.From, f.At, MathF.Max(MathF.Sqrt(f.Area) * 2f, 0.07f * breaks.Skin.Height), height, FormattableString.Invariant($"{p.Name} {f.In.Clip} {f.In.Frame:0}"), $"{p.Name} close", $"{p.Name} as it is");
         }).ToList()));
         return rows;
     }

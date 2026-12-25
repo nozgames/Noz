@@ -9,6 +9,7 @@
 //      seam        a loop whose end is not its start
 //      pop         a joint that jumps in one frame, for good or there and back
 //      shake       a joint that goes to and fro in every frame
+//      thin        a limb wrung to a thread where a joint is turned too far against the one before it
 //      jerk        a take that goes over the ground now fast, now slow, from frame to frame
 //      fold        a knee bent the wrong way, an elbow far past what any turn of the arm explains
 //      through     a limb inside another or in what he wears, where one sees it (ClipThrough)
@@ -69,6 +70,7 @@ public static partial class ClipFaults
         var frames = Frames(motion);
         Pops(motion, frames, found);
         Shakes(motion, frames, found);
+        Thins(motion, found);
         Hinges(motion, found);
         return [.. found.OrderByDescending(f => f.Weight)];
     }

@@ -87,13 +87,14 @@ public static class Weights
         if (failed > 0) text.Append($"NOT LOOKED AT: {failed} of {clips.Length} clips could not be played (`rig` says why)\n");
         if (shown == null) { text.Append(clips.Length == 0 ? "NOT LOOKED AT in a pose: it has no clips\n" : failed < clips.Length ? "no clip shows a difference\n" : ""); return null; }
 
-        var (was, its) = (old.At(shown, at.Frame, out var from), now.At(shown, at.Frame, out var to));
+        var (was, its) = (old.At(shown, at.Frame, out var from, out var joints), now.At(shown, at.Frame, out var to, out _));
+        var (ringed, rings) = (new Rings(old), new Rings(now));
         var moved = Enumerable.Range(0, to.Length).Where(i => Vector3.Distance(from[i], to[i]) > 1e-4f).ToArray();
         int[] faces = [.. now.Around(moved)];
         text.Append(FormattableString.Invariant($"seen most in {at.Clip} frame {at.Frame:0.#}, up to {moved.Max(i => Vector3.Distance(from[i], to[i])) * 100f:0.#} cm: "));
         // How much of what moved, with what is round it, is past a limit; the kind with the most of it gives the colours.
         float Past(Skin skin, Vector3[] places, float[] heat) => faces.Where(t => heat[t] > 1f).Sum(t => skin.Area(places, t));
-        var kinds = Breaks.Kinds.Select(k => (Kind: k, Was: Breaks.Heat(old, was, k), Now: Breaks.Heat(now, its, k))).Select(k => (k.Kind, k.Was, k.Now, From: Past(old, from, k.Was) * 1e4f, To: Past(now, to, k.Now) * 1e4f)).OrderByDescending(k => MathF.Max(k.From, k.To)).ToArray();
+        var kinds = Breaks.Kinds.Select(k => (Kind: k, Was: Breaks.Heat(old, ringed, was, joints, k), Now: Breaks.Heat(now, rings, its, joints, k))).Select(k => (k.Kind, k.Was, k.Now, From: Past(old, from, k.Was) * 1e4f, To: Past(now, to, k.Now) * 1e4f)).OrderByDescending(k => MathF.Max(k.From, k.To)).ToArray();
         var past = kinds.Where(k => MathF.Max(k.From, k.To) >= 0.5f).ToArray();
         text.Append(past.Length == 0 ? "nothing there is past a limit, before or after" : string.Join(", ", past.Select(k => FormattableString.Invariant($"{k.Kind} past the limit on {k.From:0.#} -> {k.To:0.#} cm2")))).Append($"\n`rig {after.Name} since=file` says what it broke elsewhere\n");
         var worst = kinds[0];

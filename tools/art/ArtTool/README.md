@@ -165,10 +165,10 @@ none of this is named in the answer.
   a place is on a picture and what hides it.
 - `Cameras.cs` where the game sees its things from, and the state a mesh is in (`without`, `with`).
 - `Faults.cs` what is broken in a mesh, `Approved.cs` what is unlike the approved ones.
-- `ClipFaults.cs` what is broken in a clip (feet, seam, pops, shakes (`ClipFaults.Shake.cs`), jerks, joints bent backward) and the numbers it is held to the approved ones by;
+- `ClipFaults.cs` what is broken in a clip (feet, seam, pops, shakes (`ClipFaults.Shake.cs`), limbs wrung thin (`ClipFaults.Thin.cs`), jerks, joints bent backward) and the numbers it is held to the approved ones by;
   `ClipThrough.cs` a limb in another, by MeshConvert's scan; `ClipVerdict.cs` which clips are its kind, and the answer of `check zebra:run`.
 - `Rig.cs` the call `rig`: where a rig breaks in motion, beside the approved ones. `Strain.cs` what a pose does to each triangle, against rest
-  and against those round it; `Breaks.cs` which poses are looked at, and what one sees of it; `Blame.cs` why, from the weights;
+  and against those round it; `Rings.cs` how thin a limb gets at its joints, for `rig` and `check`; `Breaks.cs` which poses are looked at, and what one sees of it; `Blame.cs` why, from the weights;
   `Weights.cs` weights as colours, and an edit of them before and after in a pose.
 - `Steps.cs` what an edit can do, with `Join.cs` (two pieces made one, on the editor's `MeshEdit`), `Make.cs` (a face, what closes a hole, a sheet's thickness), `Lines.cs` (cuts and borders by a line drawn in a view, `Drawn.cs`), `Like.cs` (another mesh's planes), `Drafts.cs` what is not saved yet, meshes and clips: under `.noz/art/drafts`, put together with what others wrote
   (`MeshMerge`) before it goes into the file.

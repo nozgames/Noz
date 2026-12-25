@@ -133,6 +133,27 @@ public sealed class RigTests : IClassFixture<TestGame>
         Has("wring frame ", First(text));
         Has("nothing stands out in its weights", text);
         Has("not known: whether the approved ones do the same", text);
+        Has("; turned 170 degrees about its length against LeftArm", text);
+    }
+
+    [Fact]
+    public void A_limb_wrung_to_a_thread_is_broken_in_the_clip_and_a_bent_one_is_not()
+    {
+        string Check(string clip) => _game.Call("check", clip).Text;
+        Has("LeftForeArm is wrung to ", Check("tube:wring"));
+        Has("of its width, turned 170 degrees about its length against LeftArm, frame 30", Check("tube:wring"));
+        Assert.DoesNotContain("is wrung to", Check("tube:bend"));
+        // A head on its neck, and in one frame alone: none is passed over, the worst is told.
+        _game.Write("assets/nodder.mesh", Tubes(clips: "    clip head \"nodder/head.anim\"\n"));
+        _game.Write("assets/nodder/head.anim", MotionTests.Clip("fps=30 end=20", ("Head", "r 0 0 0 0; r 9 0 60 0; r 10 0 175 0; r 11 0 60 0; r 20 0 0 0")));
+        Assert.Matches("Head is wrung to [0-9]+ % of its width, turned 175 degrees about its length against Neck, frame 10", Check("nodder:head"));
+        Assert.Matches("Head pinched to .* in head frame 10;", Rig("nodder"));
+        // One that stands the other way round in the game.
+        _game.Write("assets/round.mesh", Tubes());
+        _game.Write("assets/round.mesh.meta", "[mesh]\nyaw = 180\n");
+        string Told(string clip) => Check(clip).Split('\n').First(l => l.Contains("is wrung to", StringComparison.Ordinal));
+        Assert.Equal(Told("tube:wring"), Told("round:wring"));
+        Has("LeftForeArm pinched to ", First(Rig("round", "clip=wring")));
     }
 
     [Fact]
@@ -217,7 +238,10 @@ public sealed class RigTests : IClassFixture<TestGame>
         _game.Write("assets/twin.mesh", Tubes());
         var text = Rig("tube", "clip=wring", "beside=twin");
         Has("tube: nothing past the limits but ", text);
-        Has("more that twin have too, no fault", text);
+        Has("more that twin have too, no fault of the rig", text);
+        // It may be the clip's: named, in full on demand, and told by `check`.
+        Has("the same on twin, so the clip's if it is a fault (`check tube:wring` judges that): LeftForeArm pinched to ", text);
+        Assert.Matches("a\\. LeftForeArm pinched to .*; there twin [0-9]+ %", Rig("tube", "clip=wring", "beside=twin", "all=true"));
         // One that is worse than it is told, with both numbers.
         _game.Write("assets/far2.mesh", Tubes((p, _) => Forearm(p) ? [("LeftForeArm", 0.5f), ("RightHand", 0.5f)] : null));
         Has("; there twin nothing; near:", Rig("far2", "clip=bend", "beside=twin"));
