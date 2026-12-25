@@ -846,9 +846,9 @@ most to least:
   ambient, and direct light by `LitShare` (0) of it. For shoes 4.5, 0.75 and 0.6 do well: a small dark place
   under a sole that stands, gone as the foot lifts. It lies on whatever is near (floor, stairs, a slope, the wall beside), never
   overhangs a ledge (the floor below is far from the capsule), and characters don't receive it.
-  To keep 32 enemies cheap the CPU marks for each capsule the screen tiles its reach can touch (a
-  16 x 8 grid, a 64-bit mask a tile, `CapsuleShadows3D.MarkTiles`), and a pixel visits only its
-  tile's capsules. The capsules are the game's: each sole as it is drawn, heel to
+  The CPU marks for each capsule the square metres of the ground plan its reach touches
+  (`CapsuleShadows3D.Mark`: 32 x 32 of them, over and over across the world, a 64-bit mask each), and a pixel
+  visits only the capsules of the one it lies in: found from its place alone, and nearly always empty. The capsules are the game's: each sole as it is drawn, heel to
   tip, does well (not one's own in first person).
 - **A level's gloss** (`Shapes3D.LevelGloss`, `lit3d`): lacquer on the walls below `LevelUpper`'s height. Along
   them one sees three plain colours (floor, level, above) more the flatter one looks, and banks of lamps as soft

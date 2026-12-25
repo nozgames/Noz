@@ -640,14 +640,12 @@ static float env_character_shade(constant Environment& E, depth2d<float> shadow_
 #ifdef LIGHTING3D_CAPSULES
 // The characters' contact shadows (lighting3d.hlsli env_capsule_occlusion, CapsuleShadows3D).
 #define CAPSULES_MAX 64
-#define CAPSULE_TILES_X 16
-#define CAPSULE_TILES_Y 8
-#define CAPSULE_TILES (CAPSULE_TILES_X * CAPSULE_TILES_Y)
+#define CAPSULE_CELLS 32
 struct Capsules
 {
     float4 capsule_params;      // x: count, y: strength (a scale on each capsule's occlusion; 0 = off), z: reach (radii), w: share on direct light
     float4 capsule_data[CAPSULES_MAX * 2];      // per capsule: (a, radius), (b, its own strength 0..1)
-    uint4 capsule_tiles[CAPSULE_TILES / 2];     // per screen tile (CAPSULE_TILES_X x CAPSULE_TILES_Y): a 64-bit mask of the capsules reaching into it
+    uint4 capsule_cells[CAPSULE_CELLS * CAPSULE_CELLS / 2];     // per square metre (x, z, each modulo CAPSULE_CELLS): a 64-bit mask of the capsules reaching into it
 };
 
 static float capsule_one(constant Capsules& C, float3 p, float3 n, uint i, float reach, float strength)
@@ -672,14 +670,10 @@ static float2 env_capsule_occlusion(constant Environment& E, constant Capsules& 
 {
     if (C.capsule_params.x < 0.5 || C.capsule_params.y <= 0.0 || !env_active(E))
         return float2(1.0, 1.0);
-    // The capsules reaching this pixel's screen tile (CapsuleShadows3D, with the same camera).
-    float4 clip = E.env_view_projection * float4(p, 1.0);
-    float2 ndc = clip.xy / max(clip.w, 1e-4);
-    uint tx = (uint)clamp(floor((ndc.x * 0.5 + 0.5) * CAPSULE_TILES_X), 0.0, CAPSULE_TILES_X - 1.0);
-    uint ty = (uint)clamp(floor((ndc.y * 0.5 + 0.5) * CAPSULE_TILES_Y), 0.0, CAPSULE_TILES_Y - 1.0);
-    uint tile = ty * CAPSULE_TILES_X + tx;
-    uint4 cell = C.capsule_tiles[tile >> 1];
-    uint2 mask = (tile & 1) != 0 ? cell.zw : cell.xy;
+    // The capsules reaching this pixel's square metre (CapsuleShadows3D.Mark).
+    uint2 at = uint2(int2(floor(p.xz))) & (CAPSULE_CELLS - 1);
+    uint4 cell = C.capsule_cells[(at.y * CAPSULE_CELLS + at.x) >> 1];
+    uint2 mask = (at.x & 1) != 0 ? cell.zw : cell.xy;
     float reach = C.capsule_params.z;
     float strength = C.capsule_params.y;
     float vis = 1.0;

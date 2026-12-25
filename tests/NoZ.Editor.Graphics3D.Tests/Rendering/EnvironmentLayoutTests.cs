@@ -70,13 +70,12 @@ public class EnvironmentLayoutTests
         var max = Regex.Match(source, @"#define\s+CAPSULES_MAX\s+(\d+)");
         Assert.True(max.Success, $"{file}: no CAPSULES_MAX");
         Assert.Equal(CapsuleShadows3D.MaxCapsules, int.Parse(max.Groups[1].Value));
-        Assert.Equal(CapsuleShadows3D.TilesX, int.Parse(Regex.Match(source, @"#define\s+CAPSULE_TILES_X\s+(\d+)").Groups[1].Value));
-        Assert.Equal(CapsuleShadows3D.TilesY, int.Parse(Regex.Match(source, @"#define\s+CAPSULE_TILES_Y\s+(\d+)").Groups[1].Value));
-        var fields = Fields(source, head, out _, CapsuleShadows3D.MaxCapsules, CapsuleShadows3D.Tiles);
+        Assert.Equal(CapsuleShadows3D.Cells, int.Parse(Regex.Match(source, @"#define\s+CAPSULE_CELLS\s+(\d+)").Groups[1].Value));
+        var fields = Fields(source, head, out _, CapsuleShadows3D.MaxCapsules, CapsuleShadows3D.Cells);
         Assert.Equal(Marshal.SizeOf<CapsuleConstants>(), fields.Sum(f => f.Bytes));
     }
 
-    private static List<(string Name, int Bytes)> Fields(string source, string head, out string body, int capsulesMax = 0, int tiles = 0)
+    private static List<(string Name, int Bytes)> Fields(string source, string head, out string body, int capsulesMax = 0, int cells = 0)
     {
         var block = Regex.Match(source, head + @"\{(?<body>[^}]*)\}");
         Assert.True(block.Success, $"no block {head}");
@@ -90,7 +89,7 @@ public class EnvironmentLayoutTests
             var count = 1;
             if (m.Groups["count"].Success)
             {
-                var expr = m.Groups["count"].Value.Replace("CAPSULES_MAX", capsulesMax.ToString()).Replace("CAPSULE_TILES", tiles.ToString());
+                var expr = m.Groups["count"].Value.Replace("CAPSULES_MAX", capsulesMax.ToString()).Replace("CAPSULE_CELLS", cells.ToString());
                 var divide = expr.Split('/');
                 count = divide[0].Split('*').Select(p => int.Parse(p.Trim())).Aggregate(1, (a, b) => a * b);
                 if (divide.Length > 1) count /= int.Parse(divide[1].Trim());

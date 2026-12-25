@@ -178,7 +178,7 @@ public static class Environment3D
         Shadows3D.WriteConstants(ref _constants);
         SunShafts3D.Prepare(_environment, IsActive, ref _constants);
         Graphics.SetUniform(UniformName, _constants);
-        CapsuleShadows3D.Upload(view, projection, cameraPosition, IsActive);
+        CapsuleShadows3D.Upload(cameraPosition, IsActive);
     }
 
     // After the frame's shadow casters are known (Shadows3D.Render): the frame's constants again

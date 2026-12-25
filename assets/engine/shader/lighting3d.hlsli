@@ -736,20 +736,17 @@ float env_character_shade(float3 world_position, float draw_rim, float reach)
 // each, the closest point of its segment is a sphere of its radius; the occlusion of a sphere
 // at distance d seen from a surface is about (r / d)^2 times the cosine to it, windowed to zero
 // at reach radii, times the strength. Products of (1 - each). A pixel visits only the capsules
-// whose reach touches its screen tile (a CAPSULE_TILES_X x CAPSULE_TILES_Y grid, a 64-bit mask
-// a tile, built on the CPU from the frame's camera): open floor away from every character costs
-// a projection and a load. Returns factors for occ: x on the ambient, y on direct light
+// whose reach touches its square metre of the ground plan (a mask of 64 bits for each of CAPSULE_CELLS x
+// CAPSULE_CELLS, over and over across the world): open floor away from every character costs a load. Returns factors for occ: x on the ambient, y on direct light
 // (capsule_params.w of it): only the ambient by default, so in the sun, where the real shadow
 // is, it only gives it a contact core, and in shade it is the shadow. No derivatives.
 #define CAPSULES_MAX 64
-#define CAPSULE_TILES_X 16
-#define CAPSULE_TILES_Y 8
-#define CAPSULE_TILES (CAPSULE_TILES_X * CAPSULE_TILES_Y)
+#define CAPSULE_CELLS 32
 cbuffer capsules : register(b3)
 {
     float4 capsule_params;      // x: count, y: strength (a scale on each capsule's occlusion; 0 = off), z: reach (radii), w: share on direct light
     float4 capsule_data[CAPSULES_MAX * 2];      // per capsule: (a, radius), (b, its own strength 0..1)
-    uint4 capsule_tiles[CAPSULE_TILES / 2];     // per screen tile (CAPSULE_TILES_X x CAPSULE_TILES_Y): a 64-bit mask of the capsules reaching into it
+    uint4 capsule_cells[CAPSULE_CELLS * CAPSULE_CELLS / 2];     // per square metre (x, z, each modulo CAPSULE_CELLS): a 64-bit mask of the capsules reaching into it
 };
 
 float capsule_one(float3 p, float3 n, uint i, float reach, float strength)
@@ -774,14 +771,10 @@ float2 env_capsule_occlusion(float3 p, float3 n)
 {
     if (capsule_params.x < 0.5 || capsule_params.y <= 0.0 || !env_active())
         return float2(1.0, 1.0);
-    // The capsules reaching this pixel's screen tile (CapsuleShadows3D, with the same camera).
-    float4 clip = mul(env_view_projection, float4(p, 1.0));
-    float2 ndc = clip.xy / max(clip.w, 1e-4);
-    uint tx = (uint)clamp(floor((ndc.x * 0.5 + 0.5) * CAPSULE_TILES_X), 0.0, CAPSULE_TILES_X - 1.0);
-    uint ty = (uint)clamp(floor((ndc.y * 0.5 + 0.5) * CAPSULE_TILES_Y), 0.0, CAPSULE_TILES_Y - 1.0);
-    uint tile = ty * CAPSULE_TILES_X + tx;
-    uint4 cell = capsule_tiles[tile >> 1];
-    uint2 mask = (tile & 1) != 0 ? cell.zw : cell.xy;
+    // The capsules reaching this pixel's square metre (CapsuleShadows3D.Mark).
+    uint2 at = (uint2)(int2)floor(p.xz) & (CAPSULE_CELLS - 1);
+    uint4 cell = capsule_cells[(at.y * CAPSULE_CELLS + at.x) >> 1];
+    uint2 mask = (at.x & 1) != 0 ? cell.zw : cell.xy;
     float reach = capsule_params.z;
     float strength = capsule_params.y;
     float vis = 1.0;
