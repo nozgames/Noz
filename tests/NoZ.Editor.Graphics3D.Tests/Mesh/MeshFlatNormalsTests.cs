@@ -67,21 +67,40 @@ public class MeshFlatNormalsTests : IDisposable
         Assert.True(imported.Vertices.Length > smoothVertices, $"flat {imported.Vertices.Length} vertices, smooth {smoothVertices}");
     }
 
+    // An octahedron, each triangle cut into four and pushed out onto the ball, four times.
+    private static string Ball()
+    {
+        var points = new List<Vector3> { Vector3.UnitX, -Vector3.UnitX, Vector3.UnitY, -Vector3.UnitY, Vector3.UnitZ, -Vector3.UnitZ };
+        List<(int A, int B, int C)> faces = [(2, 4, 0), (2, 0, 5), (2, 5, 1), (2, 1, 4), (3, 0, 4), (3, 5, 0), (3, 1, 5), (3, 4, 1)];
+        var middles = new Dictionary<(int, int), int>();
+        int Middle(int a, int b)
+        {
+            var edge = (Math.Min(a, b), Math.Max(a, b));
+            if (middles.TryGetValue(edge, out var known)) return known;
+            points.Add(Vector3.Normalize(points[a] + points[b]));
+            return middles[edge] = points.Count - 1;
+        }
+        for (var n = 0; n < 4; n++)
+            faces = [.. faces.SelectMany(f =>
+            {
+                var (ab, bc, ca) = (Middle(f.A, f.B), Middle(f.B, f.C), Middle(f.C, f.A));
+                return new[] { (f.A, ab, ca), (ab, f.B, bc), (ca, bc, f.C), (ab, bc, ca) };
+            })];
+        return "version 1\npalette palette\nsmooth_angle 180\nvertices {\n"
+            + string.Concat(points.Select(p => FormattableString.Invariant($"    v {p.X:0.######} {p.Y:0.######} {p.Z:0.######}\n"))) + "}\nfaces {\n"
+            + string.Concat(faces.Select(f => $"    f {f.A} {f.B} {f.C} gradient=skin\n")) + "}\n";
+    }
+
     [Fact]
     public void TheBallIsRound()
     {
-        var dir = AppContext.BaseDirectory;
-        while (dir != null && !File.Exists(Path.Combine(dir, "assets", "prop", "ball.mesh")))
-            dir = Path.GetDirectoryName(dir);
-        if (dir == null) return;
-        var mesh = MeshFile.Load(Path.Combine(dir, "assets", "prop", "ball.mesh"));
+        var mesh = MeshFile.Parse(Ball(), "ball.mesh");
         MeshNormals.ForceFlat = false;
         var normals = MeshImporter.ExportCornerNormals(mesh);
         var c = 0;
         foreach (var face in mesh.Groups.SelectMany(g => g.Faces))
             foreach (var v in face.Vertices)
             {
-                Assert.InRange(mesh.Vertices[v].Length(), 0.3437f, 0.3438f);
                 Assert.True(Vector3.Dot(normals[c++], Vector3.Normalize(mesh.Vertices[v])) > 0.9999f);
             }
     }

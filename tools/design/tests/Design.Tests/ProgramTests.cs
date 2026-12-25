@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Xunit;
@@ -8,12 +9,13 @@ namespace NoZ.Design.Tests;
 // The sample's program, run as an agent's shell and as its MCP client do.
 public sealed class ProgramTests
 {
+    // tools/design, two folders above these tests.
+    static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", ".."));
+
     static Process Start(TestSite site, params string[] args)
     {
-        var repo = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(repo, "AGENTS.md"))) repo = Path.GetDirectoryName(repo)!;
         var info = new ProcessStartInfo("dotnet") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, WorkingDirectory = Path.GetTempPath() };
-        info.ArgumentList.Add(Path.Combine(repo, "sample", "tools", "DesignSite", "bin", "Debug", "net11.0", "DesignSite.dll"));
+        info.ArgumentList.Add(Path.Combine(Repo(), "sample", "tools", "DesignSite", "bin", "Debug", "net11.0", "DesignSite.dll"));
         foreach (var a in args) info.ArgumentList.Add(a);
         info.Environment["DESIGN_ROOT"] = site.Dir;
         info.Environment["ORCA_AGENT_SESSION_ID"] = "chat-7";

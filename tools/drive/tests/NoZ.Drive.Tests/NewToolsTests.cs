@@ -4,6 +4,7 @@
 
 using Xunit;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -349,14 +350,8 @@ public class McpImageTests
 
 static class TestRepo
 {
-    // tools/drive, of the engine on its own or in a game.
-    public static string Root()
-    {
-        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
-            foreach (var engine in new[] { "", "src/noz/" })
-                if (Path.Combine(d.FullName, engine, "tools/drive") is var at && File.Exists(Path.Combine(at, "Drive.slnx"))) return at;
-        throw new Exception("repo root not found");
-    }
+    // tools/drive, two folders above these tests: of the engine on its own or in a game, wherever the build is.
+    public static string Root([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", ".."));
 }
 
 // A Windows path (or text holding some) as this system writes it: E:\a\b is /a/b on a Mac.

@@ -4,6 +4,7 @@
 //  A game of its own in a scratch folder: a palette, boxes and a rigged figure of two boxes, in git.
 //
 
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json.Nodes;
 using NoZ.Art;
@@ -20,6 +21,10 @@ public sealed class TestGame : IDisposable
 {
     public readonly string Root = Directory.CreateTempSubdirectory("art_test_").FullName;
     public readonly Studio Studio;
+
+    // Four folders above this file: in a game's checkout the build lies outside the engine, and no way up from it leads there.
+    public static readonly string Engine = Above();
+    private static string Above([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "..", ".."));
 
     // The faces of a box, looking outward.
     public static readonly int[][] Sides = [[0, 1, 2, 3], [7, 6, 5, 4], [4, 5, 1, 0], [3, 2, 6, 7], [1, 5, 6, 2], [4, 0, 3, 7]];

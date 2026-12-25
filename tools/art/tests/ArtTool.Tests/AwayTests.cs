@@ -60,9 +60,8 @@ public sealed class AwayTests
     // The engine's, for the program itself: it finds none beside itself here.
     public static void WithShaders(TestGame game)
     {
-        var engine = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!Directory.Exists(Path.Combine(engine.FullName, "assets", "graphics3d"))) engine = engine.Parent!;
-        game.Write("editor.cfg", $"[editor]\noutput_path = ./artifacts/assets\nsave_path = ./assets\n\n[source]\nassets\n{engine.FullName}/assets/engine\n{engine.FullName}/assets/graphics3d\n");
+        Assert.True(Directory.Exists(Path.Combine(TestGame.Engine, "assets", "graphics3d")), $"{TestGame.Engine} is not the engine");
+        game.Write("editor.cfg", $"[editor]\noutput_path = ./artifacts/assets\nsave_path = ./assets\n\n[source]\nassets\n{TestGame.Engine}/assets/engine\n{TestGame.Engine}/assets/graphics3d\n");
     }
 
     private static Process[] Running(string folder) => [.. Process.GetProcessesByName("art").Where(p =>
