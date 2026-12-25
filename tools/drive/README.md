@@ -10,7 +10,8 @@ dotnet build tools/drive/Drive.slnx
 dotnet test tools/drive/Drive.slnx --no-build
 ```
 
-The tests drive a pretend pipe for a made-up game (`tests/SampleDrive`); nothing is started. No game's name, input or tool goes in here.
+The tests drive a pretend pipe for a made-up game (`tests/SampleDrive`); nothing is started but `dotnet build` on small made projects
+(`UpToDateTests`). No game's name, input or tool goes in here.
 
 ## In a game
 
@@ -60,11 +61,34 @@ the tools that need it answer with an error.
 
 ## Running copies
 
-`run.cmd` builds the program at each call (Release, about a second when nothing changed) and runs a copy of what was built,
+`run.cmd` sees to it at each call that the program is of today's code (Release; the last copy looks for itself, `--own-build`, and builds
+only when something changed) and runs a copy of what was built,
 `artifacts/temp/<program>/run/<stamp>`: a build never overwrites what a running server holds, and the engine's own output is never
 held. A build that fails is told and the last good copy runs. Old copies go when nobody runs them. A server that finds a newer copy
 says so in its next answer, with the tools it lacks: reconnect. Started through `tools/mcp` it ends itself instead, unless a game or an editor
 runs that would end with it, and the next one, built anew, gets the call.
+
+## No build when nothing has changed
+
+`test` and `game_build` leave `dotnet build` out when nothing it reads has changed since its last success, and say `build: up to date`; `run.cmd`
+does the same for the program itself. Otherwise the answer says what made it necessary (`because`). `build=on` always builds. They never run
+stale code; what can't be told builds (`UpToDate.cs`). Measured on a game of some thousand files: 0.4 s for the whole call, 17 to 22 s with a build:
+
+- During a build a logger (`BuildRecorder.cs`) hears from MSBuild itself which projects, imports, items and properties there were. That makes
+  the stamp, `artifacts/temp/drive-build/<target>-<hash>.json`, one for each target and its arguments (the configuration).
+- An input is: every project file and import; what is compiled, embedded, copied to the output, an analyzer or a referenced library; `global.json`, `nuget.config`,
+  `Directory.*`, response files and `.editorconfig` beside the projects and above, also one that is not there yet; the SDKs installed; the environment's
+  variables the projects name; git's HEAD where the SDK writes the commit into the program. A project with a `<Target>` of its own may read
+  anything: every file in its folder counts. `bin`, `obj` and the build's own folders never do, nor what the build doesn't read (meshes, texts).
+- Each is held against the stamp by path, size, time and content (of files over 64 KB eight pieces spread over them). A new file that a wildcard would take,
+  one gone or renamed, and a missing or another build's output count as well.
+- The stamp is good only after a build that succeeded, and only if no input changed while it ran.
+- MSBuild goes by the time alone. Where that would miss a change (an old time under the same name, an embedded file gone, a build cut off before),
+  it is made to compile again.
+- Two calls at once on one checkout: the second waits, then looks for itself. A `dotnet build` by hand waits for nobody, but what it leaves is seen.
+- A target that runs a program (`Exec`) and names no `Inputs` makes its project build always; `because` names it. Give it `Inputs` and `Outputs`.
+
+`editor_start` builds through `tools/eng/build-if-needed.ps1`, as the game's `editor` does.
 
 ## From a shell
 
@@ -88,11 +112,11 @@ editor draws at most 60 between two calls and as before during one.
 
 `NoZ.Drive/`: `Cli.cs` the shell and the MCP server; `Game.cs` what a game says; `Driver.cs` the tool list and the game tools;
 `Instances.cs` worktrees, records; `DiagClient.cs` the pipe; `Launcher.cs`, `Processes.cs`, `Apps.cs` programs started here;
-`MacGame.cs` a game on the Mac; `RunCopies.cs` old copies; `Pictures.cs` sheets within the size a model is shown.
+`UpToDate.cs`, `BuildRecorder.cs` whether a build is needed; `MacGame.cs` a game on the Mac; `RunCopies.cs` old copies; `Pictures.cs` sheets within the size a model is shown.
 
 | Tool | Code | What |
 |---|---|---|
-| `game_build` | `Driver.cs` | build it, errors as a list; every asset imported first when there are none |
+| `game_build` | `Driver.cs` | build it unless it is up to date, errors as a list; every asset imported first when there are none |
 | `game_start` | `Driver.cs` | start an instance and wait until it answers |
 | `game_list` | `Driver.cs` | what runs, of which worktree |
 | `game_stop` | `Driver.cs` | ask it to quit, kill it when it doesn't |
@@ -118,5 +142,5 @@ editor draws at most 60 between two calls and as before during one.
 | `level_shots` | `Driver.Editor.cs` | where a shot stops in the air |
 | `level_clearance` | `Driver.Editor.cs` | room between surfaces |
 | `frame_rate` | `Driver.FrameRate.cs` | how fast a game draws and what a part of its picture costs, for a game that says how (`Game.FrameRate`: what is run every time, the parts by name) |
-| `test` | `Driver.Test.cs` | a suite to its end, failures with their place; one cut off tells what it had |
+| `test` | `Driver.Test.cs` | a suite to its end, built first unless up to date, failures with their place; one cut off tells what it had |
 | `docs` | `Driver.Docs.cs`, `Docs.cs` | the docs' links, citations, index and generated parts; what may be stale |

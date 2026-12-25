@@ -9,6 +9,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="NoteReview.html" LogicalName="NoteReview.html" />
+    <!-- What a logger of a build is written against (BuildRecorder.cs): the SDK's own, there in every build and never copied. -->
+    <Reference Include="Microsoft.Build.Framework" HintPath="$(MSBuildBinPath)/Microsoft.Build.Framework.dll" Private="false" />
     <PackageReference Include="ModelContextProtocol.Core" />
     <!-- Pictures in answers are made smaller and put on a sheet here. -->
     <PackageReference Include="SixLabors.ImageSharp" />

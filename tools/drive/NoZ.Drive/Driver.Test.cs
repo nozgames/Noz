@@ -49,19 +49,27 @@ public static partial class Driver
     public static List<ToolDef> TestDefs() =>
     [
         new("test",
-            "Run a test suite to the end and get a compact answer: passed / failed / skipped, the seconds, each failing test's name with the first lines of its message and its file:line, build errors as errors (a build that fails is an error answer, never exit 0 with `error CS` in the text), and with slow=true the ten slowest tests. Builds what is stale first (dotnet build, incremental; every asset imported first when artifacts/assets is missing). The call waits for the end however long it takes (each suite has a generous timeout from measured times; timeoutSeconds= overrides; a suite cut off there still answers: what passed and failed before, and `running`, the tests it was in); from a shell give the Bash call a long timeout (600000) or run it in the background, never sleep-and-poll. Suites: " + string.Join("; ", Game.Suites.Select(s => $"{s.Name} ({s.What})")) + "; unit (all but those that start the game), all (every suite in turn), a comma list, or a path to any test project. While iterating, run with filter= on the area under change (filter=Door runs the tests whose full name contains Door; filter=\"Door,Key\" either; dotnet test's own syntax works too: FullyQualifiedName~X&Category!=Slow); run the whole suites once before handing back. buildOnly=true: build only, the same compact errors.",
+            "Run a test suite to the end and get a compact answer: passed / failed / skipped, the seconds, each failing test's name with the first lines of its message and its file:line, build errors as errors (a build that fails is an error answer, never exit 0 with `error CS` in the text), and with slow=true the ten slowest tests. Builds first (dotnet build) unless nothing the build reads has changed since its last success (`build: up to date`; build=on builds all the same; every asset imported first when artifacts/assets is missing). The call waits for the end however long it takes (each suite has a generous timeout from measured times; timeoutSeconds= overrides; a suite cut off there still answers: what passed and failed before, and `running`, the tests it was in); from a shell give the Bash call a long timeout (600000) or run it in the background, never sleep-and-poll. Suites: " + string.Join("; ", Game.Suites.Select(s => $"{s.Name} ({s.What})")) + "; unit (all but those that start the game), all (every suite in turn), a comma list, or a path to any test project. While iterating, run with filter= on the area under change (filter=Door runs the tests whose full name contains Door; filter=\"Door,Key\" either; dotnet test's own syntax works too: FullyQualifiedName~X&Category!=Slow); run the whole suites once before handing back. buildOnly=true: build only, the same compact errors.",
             Schema(RootProp + $$"""
                 ,"suite":{"type":"string","description":"{{string.Join(" | ", Game.Suites.Select(s => s.Name))}} | unit | all | a comma list | a test project (.csproj or its folder)."}
                 ,"filter":{"type":"string","description":"Tests whose full name contains this (several: comma separated), or dotnet test's --filter syntax. The normal way to run while iterating."}
                 ,"config":{"type":"string","enum":["Debug","Release"],"description":"Default Debug."}
                 ,"slow":{"type":"boolean","description":"Also the ten slowest tests."}
                 ,"buildOnly":{"type":"boolean","description":"Build the test project(s) and what they reference, run nothing."}
+                ,"build":{"type":"string","enum":["auto","on"],"description":"auto (default): no build when nothing it reads has changed since its last success. on: always."}
                 ,"timeoutSeconds":{"type":"number","description":"Per suite (default: the suite's own, 5 to 45 minutes)."}
                 ,"failures":{"type":"integer","description":"Most failing tests listed (default 15; the TRX file has all)."}
                 ,"lines":{"type":"integer","description":"Lines of each failure's message (default 6)."}
                 """, "suite"),
             ["suite"], TestTool),
     ];
+
+    public static bool BuildForced(JsonObject a) => Str(a, "build") switch
+    {
+        null or "auto" => false,
+        "on" => true,
+        var other => throw new ToolException($"build must be auto or on, not {other}."),
+    };
 
     public static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(10);
 
@@ -78,7 +86,7 @@ public static partial class Driver
         foreach (var suite in suites)
         {
             var o = await RunSuiteAsync(root, suite, config, filter, buildOnly, Bool(a, "slow"), Seconds(a, "timeoutSeconds"),
-                (int)(Num(a, "failures") ?? 15), (int)(Num(a, "lines") ?? 6), ct);
+                (int)(Num(a, "failures") ?? 15), (int)(Num(a, "lines") ?? 6), ct, BuildForced(a));
             failed |= o["ok"]?.GetValue<bool>() != true;
             o.Remove("ok");
             runs.Add(o);
@@ -95,7 +103,7 @@ public static partial class Driver
         return result;
     }
 
-    public static async Task<JsonObject> RunSuiteAsync(GameRoot root, Suite suite, string config, string? filter, bool buildOnly, bool slow, TimeSpan? timeout, int most, int lines, CancellationToken ct)
+    public static async Task<JsonObject> RunSuiteAsync(GameRoot root, Suite suite, string config, string? filter, bool buildOnly, bool slow, TimeSpan? timeout, int most, int lines, CancellationToken ct, bool build = false)
     {
         var project = Path.Combine(root.Path, suite.Project);
         if (!File.Exists(project)) throw new ToolException($"No test project at {project}.");
@@ -108,22 +116,23 @@ public static partial class Driver
         var stamp = $"{root.Hash}-test-{suite.Name}-{DateTime.Now:yyyyMMdd-HHmmss}";
 
         // Build: the solution for a suite that starts the game (it starts the game from its build), else the test project.
-        var sw = Stopwatch.StartNew();
         var buildLog = Path.Combine(Instances.LogsDir, stamp + "-build.log");
         var target = suite.Solution ? Path.Combine(root.Path, Game.Solution) : project;
-        var built = await Launcher.RunAsync(DotnetExe(), ["build", target, "-c", config, "-nologo", "-v:q", "-clp:NoSummary", "-nodeReuse:false"], root.Path, buildLog, buildWait, ct);
-        var buildSeconds = sw.Elapsed.TotalSeconds;
-        var (errors, warnings) = BuildDiagnostics(ReadAll(buildLog), root.Path);
+        var first = await UpToDate.BuildAsync(root.Path, target, ["-c", config], build, buildLog, buildWait, ct);
+        var (built, upToDate, why, buildSeconds) = (first.Code, first.UpToDate, first.Why, first.Seconds);
+        var (errors, warnings) = first.Log != null ? BuildDiagnostics(ReadAll(first.Log), root.Path) : ([], []);
         if (suite.Solution && built == 0)
         {
             // The test project itself, when the solution does not hold it.
-            built = await Launcher.RunAsync(DotnetExe(), ["build", project, "-c", config, "-nologo", "-v:q", "-clp:NoSummary", "-nodeReuse:false"], root.Path, buildLog + ".2", buildWait, ct);
-            var (e2, w2) = BuildDiagnostics(ReadAll(buildLog + ".2"), root.Path);
+            var own = await UpToDate.BuildAsync(root.Path, project, ["-c", config], build, buildLog + ".2", buildWait, ct);
+            var (e2, w2) = own.Log != null ? BuildDiagnostics(ReadAll(own.Log), root.Path) : ([], []);
             errors.AddRange(e2.Except(errors));
             warnings.AddRange(w2.Except(warnings));
-            buildSeconds = sw.Elapsed.TotalSeconds;
+            if (upToDate) why = own.Why;
+            (built, buildSeconds, upToDate) = (own.Code, buildSeconds + own.Seconds, upToDate && own.UpToDate);
         }
-        o["build"] = new JsonObject { ["seconds"] = Math.Round(buildSeconds, 1), ["errors"] = errors.Count, ["warnings"] = warnings.Count };
+        if (upToDate) o["build"] = "up to date";
+        else o["build"] = new JsonObject { ["seconds"] = Math.Round(buildSeconds, 1), ["errors"] = errors.Count, ["warnings"] = warnings.Count, ["because"] = why };
         if (built != 0 || errors.Count > 0)
         {
             o["ok"] = false;
@@ -138,7 +147,7 @@ public static partial class Driver
         if (buildOnly)
         {
             o["ok"] = true;
-            o["said"] = $"{suite.Name}: built in {buildSeconds:0.0} s ({config}), {warnings.Count} warning(s)";
+            o["said"] = upToDate ? $"{suite.Name}: build: up to date ({config})" : $"{suite.Name}: built in {buildSeconds:0.0} s ({config}), {warnings.Count} warning(s)";
             if (warnings.Count > 0) o["warnings"] = new JsonArray(warnings.Take(10).Select(w => (JsonNode)w).ToArray());
             return o;
         }
@@ -193,7 +202,7 @@ public static partial class Driver
         o["log"] = log;
         o["ok"] = code == 0 && !cut && summary.Failed == 0 && summary.Total > 0;
         var status = cut ? $"TIMED OUT after {limit} (timeoutSeconds= waits longer), done before" : !File.Exists(trx) ? $"STOPPED (exit {code}), done before" : summary.Failed > 0 ? "FAILED" : summary.Total == 0 ? "NO TESTS" : "passed";
-        o["said"] = $"{suite.Name}: {status}: {summary.Passed} passed, {summary.Failed} failed, {summary.Skipped} skipped in {seconds:0.0} s (build {buildSeconds:0.0} s, {config}{(filter != null ? ", filter " + filter : "")})";
+        o["said"] = $"{suite.Name}: {status}: {summary.Passed} passed, {summary.Failed} failed, {summary.Skipped} skipped in {seconds:0.0} s (build{(upToDate ? ": up to date" : $" {buildSeconds:0.0} s")}, {config}{(filter != null ? ", filter " + filter : "")})";
         return o;
     }
 

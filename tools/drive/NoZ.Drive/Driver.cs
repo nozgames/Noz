@@ -64,10 +64,30 @@ public static partial class Driver
     {
         Game = game;
         Console.OutputEncoding = new UTF8Encoding(false);
+        // run.cmd asks before each call: 0 when the copy it runs is of today's code, built now if it had to be.
+        if (args is [OwnBuild, var project]) return await BuildSelfAsync(project);
         RunCopies.Cleanup();
         if (args is not ["mcp", ..]) return await Cli.RunAsync(args);
         await Server.ServeAsync();
         return 0;
+    }
+
+    public const string OwnBuild = "--own-build";
+
+    static async Task<int> BuildSelfAsync(string project)
+    {
+        try
+        {
+            // The game's root: run/<stamp>/ is in its artifacts/temp/<program>.
+            var root = Path.GetFullPath("../../../../..", AppContext.BaseDirectory);
+            var log = Path.Combine(UpToDate.FolderOf(root), "own-build.log");
+            return (await UpToDate.BuildAsync(root, project, ["-c", "Release"], false, log, BuildTimeout, default, "own")).Code ?? 1;
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine(e.Message);
+            return 1;
+        }
     }
 
     public static ToolDef? Find(string name) => All.Find(t => t.Name == name);
@@ -130,8 +150,8 @@ public static partial class Driver
     public static List<ToolDef> Build() =>
     [
         new("game_build",
-            $"Build the game: dotnet build <root>/{Game.Project} -c <config> (imports every asset first when artifacts/assets is missing). Returns success plus the errors and warnings, trimmed. Refuses while instances of the same root and config are running (their files are locked): game_stop first.",
-            Schema(RootProp + "," + OnProp + ""","config":{"type":"string","enum":["Debug","Release"],"description":"Default Debug."}"""),
+            $"Build the game: dotnet build <root>/{Game.Project} -c <config> (imports every asset first when artifacts/assets is missing); left out when nothing it reads has changed since its last success (build=on: never). Returns success plus the errors and warnings, trimmed. Refuses while instances of the same root and config are running (their files are locked): game_stop first.",
+            Schema(RootProp + "," + OnProp + ""","config":{"type":"string","enum":["Debug","Release"],"description":"Default Debug."},"build":{"type":"string","enum":["auto","on"],"description":"auto (default): not when up to date. on: always."}"""),
             [], GameBuild),
 
         new("game_start",
@@ -347,9 +367,6 @@ public static partial class Driver
     public static string[] GameRuntimeArgs(string config, bool windows) =>
         windows && config == "Release" ? ["--runtime", "win-x64"] : [];
 
-    public static List<string> GameBuildArgs(GameRoot root, string config, bool windows) =>
-        ["build", root.Project, "-c", config, .. GameRuntimeArgs(config, windows), "-nologo", "-v:q", "-clp:NoSummary"];
-
     public static async Task<ToolResult> GameBuild(JsonObject a, CancellationToken ct)
     {
         var root = GameRoot.Resolve(Str(a, "root"));
@@ -363,10 +380,12 @@ public static partial class Driver
         var imported = mac ? null : await EnsureImported(root, ct);
         var log = Path.Combine(Instances.LogsDir, $"{root.Hash}-build{(mac ? "-mac" : "")}.log");
         var sw = Stopwatch.StartNew();
+        Built? here = null;
         var code = mac
             ? await Launcher.RunAsync(MacGame.BashExe(), [root.Path.Replace('\\', '/') + "/eng/mac/mac.sh", "play", "build", config], root.Path, log, TimeSpan.FromMinutes(20), ct)
-            : await Launcher.RunAsync(DotnetExe(), GameBuildArgs(root, config, OperatingSystem.IsWindows()), root.Path, log, TimeSpan.FromMinutes(10), ct);
-        var seconds = sw.Elapsed.TotalSeconds;
+            : (here = await UpToDate.BuildAsync(root.Path, root.Project, ["-c", config, .. GameRuntimeArgs(config, OperatingSystem.IsWindows())], BuildForced(a), log, TimeSpan.FromMinutes(10), ct)).Code;
+        if (here is { UpToDate: true }) return ToolResult.Text($"build: up to date ({config}, {root.Path}): nothing it reads has changed since its last success (build=on builds all the same).{(imported != null ? "\n" + imported : "")}");
+        var seconds = here?.Seconds ?? sw.Elapsed.TotalSeconds;
         var text = ReadAll(log);
 
         var (errors, warnings) = BuildDiagnostics(text, root.Path);
@@ -374,6 +393,7 @@ public static partial class Driver
         var sb = new StringBuilder();
         sb.Append(code == null ? "Build TIMED OUT" : ok ? "Build succeeded" : "Build FAILED")
           .Append($" in {seconds:0.0} s ({config}, {root.Path}{(mac ? ", on the Mac" : "")}): {errors.Count} error(s), {warnings.Count} warning(s).\n");
+        if (here != null) sb.Append("built because: ").Append(here.Why).Append('\n');
         if (imported != null) sb.Append(imported).Append('\n');
         // What was sent and imported there.
         if (mac) foreach (var line in text.Split('\n').Where(l => l.StartsWith("sent ") || l.Contains("with the importer's build"))) sb.Append(line.TrimEnd()).Append('\n');

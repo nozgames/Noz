@@ -123,8 +123,7 @@ public class RootTests
     public void GameBuildAndRunSelectTheSameWindowsReleaseOutput()
     {
         var root = new GameRoot(@"E:\x", "000123");
-        Assert.Equal(["build", root.Project, "-c", "Release", "--runtime", "win-x64",
-            "-nologo", "-v:q", "-clp:NoSummary"], Driver.GameBuildArgs(root, "Release", true));
+        Assert.Equal(["--runtime", "win-x64"], Driver.GameRuntimeArgs("Release", true));
         var release = Driver.GameRunArgs(root, "Release", true, ["--hub"]);
         Assert.Equal(["run", "--no-build", "--no-launch-profile", "--project", root.Project,
             "-c", "Release", "--runtime", "win-x64", "--", "--hub"], release);
@@ -137,7 +136,7 @@ public class RootTests
     public void GameBuildAndRunUseTheDefaultRuntimeElsewhere(string config, bool windows)
     {
         var root = new GameRoot(@"E:\x", "000123");
-        Assert.DoesNotContain("--runtime", Driver.GameBuildArgs(root, config, windows));
+        Assert.Empty(Driver.GameRuntimeArgs(config, windows));
         Assert.DoesNotContain("--runtime", Driver.GameRunArgs(root, config, windows, []));
     }
 
