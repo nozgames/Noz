@@ -233,7 +233,7 @@ public class MeshFileTests
         Assert.StartsWith("test.mesh(3,5):", error.Message);
         error = Assert.Throws<KdlException>(() => Parse("version 1\nfaces {\n    f 0 1 gradient=skin\n}\n"));
         Assert.StartsWith("test.mesh(3,5):", error.Message);
-        error = Assert.Throws<KdlException>(() => Parse("version 3\n"));
+        error = Assert.Throws<KdlException>(() => Parse($"version {MeshFile.FormatVersion + 1}\n"));
         Assert.Contains("version", error.Message);
     }
 

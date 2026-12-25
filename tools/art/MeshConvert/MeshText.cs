@@ -42,6 +42,7 @@ public sealed class MeshText
     public bool OwnShading;                 // `shading own` (docs/MeshFormat.md)
     public float? IslandNormals;            // `island_normals <strength>` (the same page)
     public List<Vector3> Vertices = [];
+    public List<string> Names = [];         // the vertices' names, "" for none (docs/MeshFormat.md "Corners"); empty: none has one
     public List<MeshGroup> Groups = [];
     public List<(int A, int B)> SharpEdges = [];
     // A rig (MeshFile.Rig.cs's canonical form): bones parents first, clips, per vertex weights.
@@ -59,7 +60,7 @@ public sealed class MeshText
 
     public string Write()
     {
-        var document = new KdlDocument { Version = Groups.Exists(g => g.Faces.Exists(f => f.Plane.Length > 0)) ? 2 : 1, NewLine = "\n" };
+        var document = new KdlDocument { Version = Names.Exists(n => n.Length > 0) ? 3 : Groups.Exists(g => g.Faces.Exists(f => f.Plane.Length > 0)) ? 2 : 1, NewLine = "\n" };
         if (Palette.Length > 0) document.Add(new KdlNode("palette", KdlValue.FromString(Palette)));
         if (SmoothAngle is { } angle) document.Add(new KdlNode("smooth_angle", Number(angle)));
         if (OwnShading) document.Add(new KdlNode("shading", KdlValue.FromString("own")));
@@ -89,6 +90,7 @@ public sealed class MeshText
         {
             var v = Vertices[i];
             var node = new KdlNode("v", Number(v.X), Number(v.Y), Number(v.Z));
+            if (i < Names.Count && Names[i].Length > 0) node.SetProp("name", Names[i]);
             if (i < Weights.Count && Weights[i] is { Length: > 0 } weights)
             {
                 foreach (var (bone, weight) in weights) node.AddChild(new KdlNode("w", KdlValue.FromString(bone), Number(weight)));
@@ -142,7 +144,11 @@ public sealed class MeshText
         if (document.Node("island_normals") is { ArgCount: 1 } islands) mesh.IslandNormals = islands.GetFloat(0);
         if (document.Node("vertices")?.Children is { } vs)
             foreach (var v in vs)
-                if (v.Name == "v") mesh.Vertices.Add(new Vector3(v.GetFloat(0), v.GetFloat(1), v.GetFloat(2)));
+                if (v.Name == "v")
+                {
+                    mesh.Vertices.Add(new Vector3(v.GetFloat(0), v.GetFloat(1), v.GetFloat(2)));
+                    mesh.Names.Add(v.PropString("name", ""));
+                }
         var skipped = false;
         foreach (var node in document.NodesNamed("faces"))
         {
@@ -190,9 +196,11 @@ public sealed class MeshText
         {
             if (remap[i] < 0) continue;
             remap[i] = kept;
+            Names[kept] = Names[i];
             Vertices[kept++] = Vertices[i];
         }
         Vertices.RemoveRange(kept, Vertices.Count - kept);
+        Names.RemoveRange(kept, Names.Count - kept);
         foreach (var face in faces)
             for (var i = 0; i < face.Vertices.Length; i++) face.Vertices[i] = remap[face.Vertices[i]];
         SharpEdges = [.. SharpEdges.Where(e => remap[e.A] >= 0 && remap[e.B] >= 0).Select(e => (remap[e.A], remap[e.B]))];

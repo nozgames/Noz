@@ -289,6 +289,7 @@ internal sealed partial class MeshEditor
     private void RegisterPlaneVerb()
     {
         _planeEditor = this;
+        RegisterCornerVerb();
         if (_planeVerbRegistered) return;
         _planeVerbRegistered = true;
         EditorAutomation.RegisterVerb("meshplane", RunPlaneVerb);

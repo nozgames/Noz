@@ -24,7 +24,7 @@ public sealed partial class Steps
 
     private void Add(Words words)
     {
-        if (words.What.Count < 3) throw new ArtException($"`{words.Text}`: a face needs three corners, each x,y,z or v12, in order round it");
+        if (words.What.Count < 3) throw new ArtException($"`{words.Text}`: a face needs three corners, each x,y,z, v12 or its name, in order round it");
         var gradient = words["gradient"];
         if (gradient != null) CheckGradient(words, gradient);
         var turn = OneOf(words, "turn", "out", "keep");
@@ -45,6 +45,11 @@ public sealed partial class Steps
             {
                 if (_moved) throw new ArtException($"`{words.Text}`: a step before it has changed the numbers; give {word} as x,y,z");
                 corners.Add(edit.IsVertexLive(number) ? number : throw new ArtException($"`{words.Text}`: there is no vertex {number}, only 0 to {Mesh.Vertices.Count - 1}"));
+                continue;
+            }
+            if (MeshCorners.IsName(word))
+            {
+                corners.Add(MeshCorners.Find(edit, word) is >= 0 and var its ? its : throw new ArtException($"`{words.Text}`: {NoCorner(Mesh, word)}"));
                 continue;
             }
             corners.Add(Corner(Rounded(Three(word) ?? throw new ArtException($"`{words.Text}`: `{word}` is no corner: x,y,z or v12")), 0.00011f, near => near >= 0 ? edit.Weights(near) : null));

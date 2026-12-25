@@ -277,6 +277,7 @@ public sealed partial class MeshFile
         {
             resolved.Vertices = composed.Vertices;
             resolved.VertexLines = composed.VertexLines;
+            resolved.VertexNames = [];
             resolved.Weights = composed.Weights;
             resolved.Groups = composed.Groups;
             resolved.SharpEdges = composed.SharpEdges;
@@ -516,6 +517,7 @@ public sealed partial class MeshFile
         {
             own.Vertices = [];
             own.VertexLines = [];
+            own.VertexNames = [];
             own.Weights = [];
             own.Groups = [];
             own.SharpEdges = [];

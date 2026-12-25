@@ -25,6 +25,7 @@
 //                    its weights with it, the others keep theirs; vertices merged into one give it
 //                    their average (MeshFile.MergeWeights: the 4 strongest, renormalised; a
 //                    vertex without weights counts as none). Bones and clips are carried over.
+//    names           a vertex keeps its name (MeshCorners); one it is merged into takes it if it has none of its own.
 //    sharp edges     carried over by their ends; one whose end goes, or whose ends meet, or that
 //                    was a face edge and no longer is, goes; duplicates made by a merge become one.
 //                    SetSharp marks or clears one (an edge rotate moves the mark).
@@ -66,6 +67,7 @@ public sealed class MeshEdit
     private readonly List<Vector3> _positions;
     private readonly List<int> _lines;
     private readonly List<MeshWeight[]?> _weights;
+    private readonly List<string> _names;
     private readonly List<int> _merged = [];            // -1 kept, -2 removed, else the vertex it merged into
     private readonly Dictionary<int, (int A, int B, float T)> _between = [];
     private readonly List<List<int>> _vertexFaces = [];
@@ -96,6 +98,7 @@ public sealed class MeshEdit
         while (_lines.Count < _positions.Count) _lines.Add(0);
         _weights = new List<MeshWeight[]?>(_positions.Count);
         for (var v = 0; v < _positions.Count; v++) _weights.Add(source.WeightsOf(v));
+        _names = [.. Enumerable.Range(0, _positions.Count).Select(source.NameOf)];
         for (var v = 0; v < _positions.Count; v++)
         {
             _merged.Add(-1);
@@ -144,9 +147,14 @@ public sealed class MeshEdit
     public MeshWeight[]? Weights(int v) => _weights[v];
     public void SetWeights(int v, MeshWeight[]? weights) => _weights[v] = weights;
 
+    // Its name ("": none).
+    public string Name(int v) => _names[v];
+    public void SetName(int v, string name) => _names[v] = name;
+
     public int AddVertex(Vector3 position)
     {
         _positions.Add(position);
+        _names.Add("");
         _lines.Add(0);
         _weights.Add(null);
         _merged.Add(-1);
@@ -436,6 +444,7 @@ public sealed class MeshEdit
         var vertexMap = new int[_positions.Count];
         var vertices = new List<Vector3>(_positions.Count);
         var lines = new List<int>(_positions.Count);
+        var names = new List<string>(_positions.Count);
         for (var v = 0; v < _positions.Count; v++)
         {
             if (_merged[v] != -1)
@@ -446,6 +455,7 @@ public sealed class MeshEdit
             vertexMap[v] = vertices.Count;
             vertices.Add(_positions[v]);
             lines.Add(_lines[v]);
+            names.Add(_names[v]);
         }
         Dictionary<int, List<MeshWeight[]?>>? mergedWeights = null;
         for (var v = 0; v < _positions.Count; v++)
@@ -455,6 +465,7 @@ public sealed class MeshEdit
             for (var guard = 0; _merged[root] >= 0 && guard < _merged.Count; guard++) root = _merged[root];
             vertexMap[v] = _merged[root] == -1 ? vertexMap[root] : -1;
             if (_merged[root] != -1) continue;
+            if (names[vertexMap[root]].Length == 0) names[vertexMap[root]] = _names[v];
             mergedWeights ??= [];
             if (!mergedWeights.TryGetValue(root, out var into)) mergedWeights[root] = into = [_weights[root]];
             into.Add(_weights[v]);
@@ -561,6 +572,7 @@ public sealed class MeshEdit
         var mesh = _source.Copy();
         mesh.Vertices = vertices;
         mesh.VertexLines = lines;
+        mesh.VertexNames = MeshFile.Trimmed(names);
         mesh.Groups = groups;
         mesh.SharpEdges = sharp;
         mesh.Weights = weights;

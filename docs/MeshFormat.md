@@ -44,14 +44,14 @@ sockets {
 
 | Node | Meaning |
 |------|---------|
-| `version 1` | The format version, first; `version 2` in a file with planes (`plane=` on a face, 2026-12-24), and only there. A file whose version is newer than the reader's is refused (`file(1,1): this file is version 3; this reader knows up to version 2`); an older one is read as it was written. |
+| `version 1` | The format version, first; `version 2` in a file with planes (`plane=` on a face, 2026-12-24), and only there; `version 3` in one with named corners (`name=` on a vertex, 2026-12-24). A file whose version is newer than the reader's is refused (`file(1,1): this file is version 4; this reader knows up to version 3`); an older one is read as it was written. |
 | `parent "<path>"` | Only in a variant: the mesh it shares its rig with (below, "Variants"). |
 | `items [cover=#false] [margin=<metres>] { item "<path>" ... }` | Only in a variant, in place of a surface: the `.mesh` items it wears over its parent's surface, put together at import (below, "Kits"). |
 | `palette <name>` | The palette texture asset the faces' gradients belong to (a `.palette` source in the project, found by name). |
 | `smooth_angle <deg>` | The angle edges are sharp by at import, 0 to 180 (Blender's Smooth by Angle): an edge between two smooth faces whose normals are more than this apart is sharp, as if marked. Not written: 30 on faces with no `smooth` flag and none on faces written `smooth=#true` (or a variant's parent's, for both); written, it applies to the mesh's `smooth=#true` faces too; `180` smooths across every edge that isn't marked. A kit's is ignored (a warning): its body and items each shade by their own file's. Below, "What the importer does". |
 | `shading own` | The mesh shades by its own smooth flags, `smooth_angle` and sharp edges even in a project that turns every mesh flat (`editor.cfg` `flat_normals`; below, "What the importer does"). It covers the surface written in this file: a variant doesn't take it from its parent, a kit's body and items each say it for themselves (in the kit's own file it is ignored, a warning). Without that switch it changes nothing. |
 | `island_normals <strength>` | Lights every island, the faces joined through edges that aren't sharp, by one normal: their average, weighted by area. 0 to 1, how much of it goes into each corner's normal; not written: 0, off. Each mesh says it for itself: a variant with a surface doesn't take it from its parent. In a kit the body and each item keep their own, unless the kit writes one, which then holds for all: below, "Island normals". |
-| `vertices { v x y z ... }` | The vertex positions; a vertex's index is its place in this list, from 0. |
+| `vertices { v x y z [name=<name>] ... }` | The vertex positions; a vertex's index is its place in this list, from 0. `name` is a corner of the form that somebody named: below, "Corners". |
 | `faces [part=<name>] [smooth=#false] [role=...] [kind=...] [noshot=#true] [noshadow=#true] [emission=<s>] { f ... }` | A group of faces. Several groups may follow one another. A group with a `part` becomes its own primitive of that name (otherwise the mesh's name). Faces are smooth by default (Blender's Shade Smooth, with sharp edges by the mesh's angle and by mark); `smooth=#false` makes them flat; `smooth=#true` makes them smooth up to the marked sharp edges with no angle (as every smooth face was written before 2026-12-20, when flat was the default: an authored smooth surface keeps its look), unless the mesh writes its own `smooth_angle`. `role`, `kind`, `noshot`, `noshadow` and `emission` say what the part is for in a level and how it glows: below, "Parts: collision, shots, emission". |
 | `f a b c ... [gradient=<name>] [tone=<t>] [smooth=#true\|#false] [plane=<name>] [{ tone t0 t1 ... }]` | A face: 3 or more vertex indices in order (a polygon, triangulated at import, concave ones too), the palette gradient it is coloured with, and where along the gradient: one `tone` for the whole face (0 dark .. 1 light, default 0.5) or one per corner in a child `tone` node. `smooth` overrides the group's (none, `#true` and `#false` as for the group). `plane` is the named plane it belongs to: below, "Planes". |
 | `edges { sharp a b ... }` | Edges (pairs of vertex indices) that keep smooth faces apart (Blender's Mark Sharp): a smooth face doesn't blend its normal across a sharp edge, whatever the smooth angle; and they part islands ("Island normals"). |
@@ -180,6 +180,22 @@ a body may share a name. Every operator keeps the names; after one that moved a 
   (tools/art/ArtTool/GUIDE.md "Planes").
 
 Code: `src/NoZ.Editor.MeshTools/Mesh/MeshPlanes.cs`, `MeshEditor.Planes.cs`.
+
+### Corners
+
+A vertex may have a name: `v 0.02 1.78 0.11 name=brow_in.L`. Whoever shapes a head then says "the brow's inner end",
+which stays that corner after every cut, and not vertex 214. One off the middle ends in `.L` or `.R` (its left and
+right), its twin on the other side has the other one; one on the middle has neither. Letters, digits, `_` and `-`, a letter
+first. Only corners that somebody named have one, some tens in a mesh; the import and a game know nothing of them.
+
+- **Every operator keeps them.** A new vertex on a cut has none; one that is merged into another gives it its name if that has none.
+- **A merge of two edits** (below, "Two at one mesh") pairs vertices of one name first, however far they were moved. A corner that both
+  named is mine and is said; so is one name that both gave to different corners.
+- In the mesh editor: with one vertex selected the inspector's CORNER shows its name, and it is given, changed or taken away there.
+- In the art tool: `edit <mesh> do="corners ..." do="planes ..."` makes a form of them, `do="move corner:brow_in by=..."` moves one
+  (tools/art/ArtTool/GUIDE.md "A form out of corners").
+
+Code: `src/NoZ.Editor.MeshTools/Mesh/MeshCorners.cs`, `MeshForm.cs`, `MeshEditor.Corners.cs`.
 
 ### Warnings, not failures
 

@@ -10,7 +10,9 @@
 //      shade <faces> smooth=on|off|angle      sharp <faces> (their rim)      soften <faces> (every mark)
 //      cut <faces> across=x|y|z at=n          fill <faces> (the holes they border)     join, weld: Join.cs
 //      mirror <faces> [across=x] [replace=on]                          part <faces> to=name
-//      add <corner> <corner> <corner> ... [gradient=] [tone=] [part=]  a corner: x,y,z or v12
+//      add <corner> <corner> <corner> ... [gradient=] [tone=] [part=]  a corner: x,y,z, v12 or its name
+//      tube along= rows= to=, cloth <faces> off= to=                     two more forms: Shapes.cs
+//      corners name=x,y,z ... , planes name=corner,corner,corner:gradient/tone ...     a form out of named corners: Form.cs
 //      plane <faces> to=name|none [gradient=] [tone=0.4|+0.1|mean]     its border sharp, inside it nothing, one colour
 //      plane <faces>              the borders of the planes these are in closed again
 //      set island_normals=1 | smooth_angle=30 | shading=own
@@ -18,7 +20,7 @@
 //              | to=Bone or to=Bone:0.7,Other:0.3  [share=0..1]
 //
 //  <what> names faces as `close` does (Choice). With the word `points` its places (near:, box:, x>0.1)
-//  and vertices:3,7-9 pick vertices, each by its own place, not faces. `last` is what the step before left.
+//  and vertices:3,7-9 or corner:brow_in pick vertices, each by its own place, not faces. `last` is what the step before left.
 //  both=on does the same to the twin on the other side of the middle: x = 0, or where the mesh has it (MeshMiddle).
 //
 
@@ -81,12 +83,18 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         ["fill"] = (["buried", "both"], (s, w) => s.Fill(w)),
         ["weld"] = (["within", "weights"], (s, w) => s.Weld(w)),
         ["join"] = (["to", "within", "moves", "weights", "seam", "both"], (s, w) => s.Join(w)),
+        ["bridge"] = (["to", "gradient", "tone", "name", "both"], (s, w) => s.Bridge(w)),
         ["mirror"] = (["across", "replace"], (s, w) => s.Mirror(w)),
         ["part"] = (["to", "both"], (s, w) => s.Part(w)),
-        ["plane"] = (["to", "gradient", "tone", "like", "within", "both"], (s, w) => { if (w["like"] != null) s.PlaneLike(w); else s.Plane(w); }),
+        ["plane"] = (["to", "gradient", "tone", "like", "by", "within", "both"], (s, w) => { if (w["like"] != null) s.PlaneLike(w); else if (w["by"] != null) s.PlaneIslands(w); else s.Plane(w); }),
         ["add"] = (["gradient", "tone", "part", "turn", "diagonal", "both"], (s, w) => s.Add(w)),
+        ["corners"] = (["on", "both"], (s, w) => s.Corners(w)),
+        ["planes"] = (["both", "gradient", "part"], (s, w) => s.Planes(w)),
+        ["tube"] = (["along", "rows", "sides", "ends", "to", "gradient", "tone", "on", "part", "turn", "both"], (s, w) => s.Tube(w)),
+        ["cloth"] = (["off", "edge", "to", "gradient", "tone", "lining", "part", "both"], (s, w) => s.Cloth(w)),
         ["thicken"] = (["by", "gradient", "tone", "both"], (s, w) => s.Thicken(w)),
-        ["weights"] = (["smooth", "mirror", "from", "to", "like", "share", "both"], (s, w) => s.Weigh(w)),
+        ["weights"] = (["smooth", "mirror", "from", "to", "like", "fade", "over", "share", "both"], (s, w) => s.Weigh(w)),
+        ["bone"] = (["on", "at", "to", "both"], (s, w) => s.Bone(w)),
         ["set"] = (["island_normals", "smooth_angle", "shading"], (s, w) => s.Set(w)),
     };
 
@@ -100,13 +108,16 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         foreach (var word in all[1..])
         {
             var equals = word.IndexOf('=');
-            if (equals > 0 && word[..equals].All(c => char.IsAsciiLetter(c) || c == '_'))
+            // Of corners and planes every other name is one of theirs.
+            if (words.Verb is "corners" or "planes" && (equals < 0 || !verb.Options.Contains(word[..equals]))) words.What.Add(word);
+            else if (equals > 0 && word[..equals].All(c => char.IsAsciiLetter(c) || c == '_'))
             {
                 if (!verb.Options.Contains(word[..equals], StringComparer.OrdinalIgnoreCase)) throw new ArtException($"`{words.Text}`: {words.Verb} has no `{word[..equals]}`, it takes {string.Join(", ", verb.Options)}");
                 words.Options[word[..equals]] = word[(equals + 1)..];
             }
             else words.What.Add(word);
         }
+        if (words.Verb is not ("corners" or "planes")) End();
         var (count, mesh) = (Said.Count, Mesh);
         _besides = "";
         verb.Run(this, words);
@@ -114,22 +125,40 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         // What the words took, so that a wrong pick is seen at once.
         if (_took.Length > 0 && Said.Count > count) Said[^1] += $" ({Named(mesh, _took, _points)})";
         (_took, _points) = ([], []);
-        if (Mesh.FaceCount == 0) throw new ArtException($"`{words.Text}`: no face would be left");
+        // A name that went with its vertex: whoever shapes by names has to know.
+        if (mesh.VertexNames.Count > 0 && !ReferenceEquals(mesh.VertexNames, Mesh.VertexNames) && mesh.VertexNames.Where(n => n.Length > 0).Except(Mesh.VertexNames).ToArray() is { Length: > 0 } gone)
+            Said[^1] += $"; corners that are gone: {Look.Few(gone, 12)}";
+        if (Mesh.FaceCount == 0 && mesh.FaceCount > 0) throw new ArtException($"`{words.Text}`: no face would be left");
     }
 
     // ---- what is meant ----
+
+    // The faces one name stands for, a part, a bone or whatever a step takes.
+    public bool[] Meant(string term) => new Choice(Named(), term).Faces;
+
+    private static bool IsPoints(string term) =>
+        term.Equals("points", StringComparison.OrdinalIgnoreCase) || term.StartsWith("vertices:", StringComparison.OrdinalIgnoreCase) || term.StartsWith("corner:", StringComparison.OrdinalIgnoreCase);
 
     private bool[] Faces(Words words, out int[] vertices)
     {
         if (words.What.Count == 0) throw new ArtException($"`{words.Text}`: what? Name a part, a gradient, a place, or `all`");
         if (_renumbered && words.What.Exists(t => t.StartsWith("faces:", StringComparison.OrdinalIgnoreCase)) || _moved && words.What.Exists(t => t.StartsWith("vertices:", StringComparison.OrdinalIgnoreCase)))
             throw new ArtException($"`{words.Text}`: a step before it has changed the numbers; name them by part or place, or by `last`");
-        var points = words.What.Exists(t => t.Equals("points", StringComparison.OrdinalIgnoreCase) || t.StartsWith("vertices:", StringComparison.OrdinalIgnoreCase));
+        var points = words.What.Exists(IsPoints);
         var terms = words.What.Where(t => !t.Equals("points", StringComparison.OrdinalIgnoreCase)).ToArray();
-        if (terms.Contains("last", StringComparer.OrdinalIgnoreCase) && _last.Length == 0) throw new ArtException($"`{words.Text}`: the step before left nothing to name");
-        terms = [.. terms.Select(t => t.Equals("last", StringComparison.OrdinalIgnoreCase) ? "faces:" + string.Join(',', _last) : t)];
+        if ((terms.Contains("last", StringComparer.OrdinalIgnoreCase) || terms.Contains("not:last", StringComparer.OrdinalIgnoreCase)) && _last.Length == 0) throw new ArtException($"`{words.Text}`: the step before left nothing to name");
+        terms = [.. terms.Select(t => t.Equals("last", StringComparison.OrdinalIgnoreCase) ? "faces:" + string.Join(',', _last) : t.Equals("not:last", StringComparison.OrdinalIgnoreCase) ? "not:faces:" + string.Join(',', _last) : t)];
         try
         {
+            for (var i = 0; i < terms.Length; i++)
+                if (terms[i].StartsWith("corner:", StringComparison.OrdinalIgnoreCase))
+                {
+                    var its = CornersOf(terms[i]);
+                    terms[i] = "vertices:" + string.Join(',', its);
+                    // One without its twin may be a slip.
+                    var others = words.On("both") ? [] : its.Select(v => MeshCorners.Other(Mesh.NameOf(v))).Where(n => n.Length > 0 && MeshCorners.Find(Mesh, n) is >= 0 and var twin && !its.Contains(twin)).ToArray();
+                    if (others.Length > 0) _besides = $"; {Look.Few(others, 6)} {(others.Length > 1 ? "stay" : "stays")} as {(others.Length > 1 ? "they are" : "it is")} (both=on takes the other side too)";
+                }
             var places = points ? terms.Where(Choice.IsPlace).ToArray() : [];
             var rest = terms.Except(places).ToArray();
             var faces = new Choice(Named(), rest.Length > 0 ? string.Join(' ', rest) : "all").Faces;
@@ -179,7 +208,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     // Faces alone, with their twins when `both`. alike: where the halves aren't made of the same faces, the ones that lie there.
     private bool[] Faces(Words words, bool alike = false, bool covered = false)
     {
-        if (words.What.Exists(t => t.Equals("points", StringComparison.OrdinalIgnoreCase) || t.StartsWith("vertices:", StringComparison.OrdinalIgnoreCase)))
+        if (words.What.Exists(IsPoints))
             throw new ArtException($"`{words.Text}`: {words.Verb} takes faces, not points");
         var faces = Faces(words, out _);
         if (!words.On("both")) return faces;
@@ -187,16 +216,22 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         var byCorners = new Dictionary<string, int>(StringComparer.Ordinal);
         var all = Mesh.Faces.ToArray();
         for (var f = 0; f < all.Length; f++) byCorners.TryAdd(string.Join(' ', all[f].Vertices.Order()), f);
-        var (result, without) = ((bool[])faces.Clone(), 0);
+        var (result, twinned, without) = ((bool[])faces.Clone(), new bool[all.Length], 0);
         for (var f = 0; f < all.Length; f++)
         {
             if (!faces[f]) continue;
-            if (all[f].Vertices.All(v => twins[v] >= 0) && byCorners.TryGetValue(string.Join(' ', all[f].Vertices.Select(v => twins[v]).Order()), out var twin)) result[twin] = true;
+            if (all[f].Vertices.All(v => twins[v] >= 0) && byCorners.TryGetValue(string.Join(' ', all[f].Vertices.Select(v => twins[v]).Order()), out var twin)) result[twin] = twinned[f] = true;
             else without++;
         }
         if (without > 0 && alike) return Alike(faces);
         if (without > 0 && covered) return Covered(words, faces, result);
-        if (without > 0) throw new ArtException($"`{words.Text}`: {without} of {faces.Count(f => f)} faces have no twin on the other side, so not both. Name the other side's faces too: `look` with what=x,y,z says which lie there");
+        // A few that only one side has are done there and named; are they most, the other side is another thing.
+        if (without > 0)
+        {
+            int[] alone = [.. Enumerable.Range(0, all.Length).Where(f => faces[f] && !twinned[f])];
+            if (alone.Length * 2 > faces.Count(f => f)) throw new ArtException($"`{words.Text}`: {without} of {faces.Count(f => f)} faces have no twin on the other side, so not both. Name the other side's faces too: `look` with what=x,y,z says which lie there");
+            _besides = $"; {Of(alone.Length, "faces")} without a twin on the other side, done on this one alone: {Check.Listed(alone, 12)}";
+        }
         return result;
     }
 
@@ -282,6 +317,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
                 if (cells.TryGetValue((Cell(p.X) + i % 3 - 1, Cell(p.Y) + i / 3 % 3 - 1, Cell(p.Z) + i / 9 - 1), out var list))
                     foreach (var other in list)
                         if (Vector3.Distance(mesh.Vertices[other], p) is var d && d <= nearest) (twins[v], nearest) = (other, d);
+            // Two of one name are twins wherever they lie.
+            if (MeshCorners.Other(mesh.NameOf(v)) is { Length: > 0 } name && mesh.VertexNames.IndexOf(name) is >= 0 and var named) twins[v] = named;
         }
         return twins;
     }
@@ -389,7 +426,14 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
                 if (twins[v] < 0) { without++; continue; }
                 // One on the middle plane stays on it; one that is moved itself keeps its own.
                 if (twins[v] == v) positions[v] = moved[v] with { X = Mesh.Vertices[v].X };
-                else if (moved[twins[v]] == Mesh.Vertices[twins[v]]) { positions[twins[v]] = moved[v] with { X = 2f * middle - moved[v].X }; count++; }
+                else if (moved[twins[v]] == Mesh.Vertices[twins[v]])
+                {
+                    // Named twins that don't lie alike stay as different as they are.
+                    var (here, own) = (Mesh.Vertices[v], Mesh.Vertices[twins[v]]);
+                    var alike = Vector3.Distance(own, here with { X = 2f * middle - here.X }) < OnMiddle * 2f;
+                    positions[twins[v]] = alike ? moved[v] with { X = 2f * middle - moved[v].X } : own + (moved[v] - here) * new Vector3(-1f, 1f, 1f);
+                    count++;
+                }
             }
             if (without > 0) throw new ArtException($"`{words.Text}`: {without} vertices have no twin on the other side, so not both");
         }
@@ -422,17 +466,20 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         }
         if (words["except"] != null) throw new ArtException($"`{words.Text}`: except= goes with tone=mean");
         if (gradient != null) CheckGradient(words, gradient);
-        var (tone, add) = Tone(words);
+        var off = new Dictionary<(string Gradient, float Tone), float>();
+        var match = words["tone"] is "match" ? AsBright(words, gradient ?? throw new ArtException($"`{words.Text}`: tone=match needs gradient=, the colour that is to be as bright as the one there is"), off) : null;
+        var (tone, add) = match != null ? (null, false) : Tone(words);
         if (gradient == null && tone == null) throw new ArtException($"`{words.Text}`: colour needs gradient= or tone=");
         var f = 0;
         Mesh = Mesh.WithFaces([.. Mesh.Faces.Select(face =>
         {
             if (!faces[f++]) return face;
             var tones = new float[face.Vertices.Length];
-            for (var k = 0; k < tones.Length; k++) tones[k] = tone is { } t ? add ? face.CornerTone(k) + t : t : face.CornerTone(k);
+            for (var k = 0; k < tones.Length; k++) tones[k] = match != null ? match(face.Gradient, face.CornerTone(k)) : tone is { } t ? add ? face.CornerTone(k) + t : t : face.CornerTone(k);
             return face.WithColour(gradient ?? face.Gradient, tones);
         })]);
-        Done(faces, "coloured");
+        Done(faces, match != null ? "coloured as bright as they were" : "coloured");
+        if (off.Count > 0) Said[^1] += $"; {gradient} has no tone {string.Join(" and none ", off.GroupBy(o => o.Value < 0f).Select(g => FormattableString.Invariant($"as {(g.Key ? "dark" : "light")} as {Look.Few([.. g.Select(o => FormattableString.Invariant($"{o.Key.Gradient} {o.Key.Tone:0.##}")).Distinct()], 6)} (off by up to {g.Max(o => MathF.Abs(o.Value)) * 100f:0} %)")))}: these came out as near as it goes";
     }
 
     private const float Unlike = 0.15f;                 // a face's tone and its plane's: more is a mark someone painted, perhaps
@@ -762,6 +809,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             if (!at.TryGetValue(Key(p), out there))
             {
                 there = edit.AddVertex(p);
+                if (MeshCorners.Other(edit.Name(v)) is { Length: > 0 } name && MeshCorners.Find(edit, name) < 0) edit.SetName(there, name);
                 if (edit.Weights(v) is { } weights) edit.SetWeights(there, [.. weights.Select(w => axis == 0 ? w with { Bone = Blame.OtherSide(w.Bone, Bones) } : w)]);
                 at[Key(p)] = there;
             }
@@ -792,8 +840,9 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     {
         var faces = Faces(words, out var vertices);
         if (Bones.Count == 0) throw new ArtException($"`{words.Text}`: it has no bones");
-        var (smooth, from, like, to, mirror, share) = (words.Number("smooth"), words["from"], words["like"], words["to"], words.On("mirror"), Math.Clamp(words.Number("share") ?? 1f, 0f, 1f));
-        if ((smooth != null ? 1 : 0) + (from != null ? 1 : 0) + (like != null ? 1 : 0) + (to != null ? 1 : 0) + (mirror ? 1 : 0) != 1) throw new ArtException($"`{words.Text}`: weights needs one of smooth=3 (times), mirror=on, from=<mesh>, like=<faces of this mesh> or to=<bone>, to=<bone>:0.7,<bone>:0.3");
+        var (smooth, from, like, to, fade, mirror, share) = (words.Number("smooth"), words["from"], words["like"], words["to"], words["fade"], words.On("mirror"), Math.Clamp(words.Number("share") ?? 1f, 0f, 1f));
+        if ((smooth != null ? 1 : 0) + (from != null ? 1 : 0) + (like != null ? 1 : 0) + (to != null ? 1 : 0) + (fade != null ? 1 : 0) + (mirror ? 1 : 0) != 1) throw new ArtException($"`{words.Text}`: weights needs one of smooth=3 (times), mirror=on, from=<mesh>, like=<faces of this mesh>, fade=<bone>,<bone> or to=<bone>, to=<bone>:0.7,<bone>:0.3");
+        if (words["over"] != null && fade == null) throw new ArtException($"`{words.Text}`: over= goes with fade=");
         if (smooth is < 1f or > 50f) throw new ArtException($"`{words.Text}`: smooth is 1 to 50 times");
         var at = new List<List<int>>();
         var place = Blame.Weld(Mesh, at);
@@ -830,6 +879,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             foreach (var p in taken) changed[p] = MeshFile.LerpWeights(Mesh.WeightsOf(at[p][0]), set, share);
             said = $"weighted {string.Join(" ", set.Select(w => FormattableString.Invariant($"{MeshWhole.LastOf(w.Bone)} {w.Weight:0.##}")))}{(share < 1f ? FormattableString.Invariant($" by {share:0.##}") : "")}";
         }
+        else if (fade != null) said = Faded(words, fade, taken, at, share, changed);
         else if (like != null) said = Alike(words, like, faces, taken, at, share, changed);
         else said = Copied(words, from!, taken, at, share, changed);
 

@@ -165,6 +165,7 @@ internal sealed partial class MeshEditor : View3DEditor
         if (_animating) LiveInspectorUI();
         TakeRenameUI();
         if (_ragdolling) RagdollInspectorUI();
+        CornerInspectorUI();
         SocketInspectorUI();
         EffectInspectorUI();
         PartInspectorUI();

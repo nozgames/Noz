@@ -12,7 +12,7 @@
 //                                  of mine or leaving a hole or a double face: both cut the same
 //                                  face up, or theirs took away what mine moved or painted
 //
-//  The surface: a vertex has no name, only its place in the list, and an edit renumbers it. So each
+//  The surface: most vertices have no name, only their place in the list, and an edit renumbers them. So each
 //  side's vertices are matched with the base's first (Match: the ones left where they were, in
 //  order, then what lies between them by nearness), and faces are compared by the vertices they
 //  join. A face whose corners changed is one gone and one new. Everything else in the file (rig,
@@ -51,6 +51,7 @@ public static class MeshMerge
         public required KdlDocument Document;
         public List<Vector3> Positions = [];
         public List<string> Weights = [];
+        public List<string> Names = [];                         // "" for none
         public int[] Ids = [];                                  // merged id of each vertex, in the file's order
         public readonly Dictionary<int, int> IndexOf = [];      // and back
         public readonly List<Face> Faces = [];
@@ -61,6 +62,7 @@ public static class MeshMerge
         public bool Has(int id) => IndexOf.ContainsKey(id);
         public Vector3 Position(int id) => Positions[IndexOf[id]];
         public string Weight(int id) => Weights[IndexOf[id]];
+        public string Name(int id) => Names[IndexOf[id]];
     }
 
     // An open mesh whose file another program changed is put together with it (MeshDocument.Merge),
@@ -124,6 +126,7 @@ public static class MeshMerge
             {
                 side.Positions.Add(new Vector3(v.GetFloat(0), v.GetFloat(1), v.GetFloat(2)));
                 side.Weights.Add(string.Join("\n", (v.Children ?? []).Select(KdlWriter.WriteNode)));
+                side.Names.Add(v.PropString("name", ""));
             }
         return side;
     }
@@ -144,7 +147,7 @@ public static class MeshMerge
         b.Ids = [.. Enumerable.Range(0, next)];
         foreach (var side in (Side[])[m, t])
         {
-            side.Ids = MeshMatch.Match(b.Positions, side.Positions);
+            side.Ids = MeshMatch.Match(b.Positions, side.Positions, i => b.Names[i], i => side.Names[i]);
             for (var i = 0; i < side.Ids.Length; i++)
                 if (side.Ids[i] < 0) side.Ids[i] = next++;
         }
@@ -236,6 +239,7 @@ public static class MeshMerge
         var index = new Dictionary<int, int>();
         var vertices = new KdlNode("vertices") { Children = [] };
         var movedByBoth = 0;
+        var named = new HashSet<string>(StringComparer.Ordinal);
         foreach (var id in kept)
         {
             index[id] = index.Count;
@@ -243,7 +247,11 @@ public static class MeshMerge
             if (clash && movedByBoth++ < 8) clashes.Add($"a vertex moved by both ({At(m.Position(id))} is mine, {At(t.Position(id))} theirs)");
             var weights = Three(Weight(b), Weight(m), Weight(t), out clash).Text;
             if (clash) clashes.Add($"the weights of a vertex changed by both ({At(position)})");
+            var name = Three(Name(b), Name(m), Name(t), out clash).Text;
+            if (clash) clashes.Add($"a corner named by both (`{Name(m)?.Text}` is mine, `{Name(t)?.Text}` theirs)");
             var v = new KdlNode("v", KdlValue.FromNumber(position.X), KdlValue.FromNumber(position.Y), KdlValue.FromNumber(position.Z));
+            if (name.Length > 0 && named.Add(name)) v.SetProp("name", name);
+            else if (name.Length > 0) clashes.Add($"both gave the name `{name}` to a corner: the one at {At(position)} has none now");
             if (weights.Length > 0)
             {
                 v.InlineChildren = true;
@@ -252,6 +260,7 @@ public static class MeshMerge
             vertices.AddChild(v);
 
             Vector3? Position(Side side) => side.Has(id) ? side.Position(id) : null;
+            Words? Name(Side side) => side.Has(id) ? new Words(side.Name(id)) : null;
             Words? Weight(Side side) => side.Has(id) ? new Words(side.Weight(id)) : null;
         }
         if (movedByBoth > 8) clashes.Add($"and {movedByBoth - 8} more vertices moved by both");

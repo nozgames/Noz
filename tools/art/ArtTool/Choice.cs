@@ -4,8 +4,9 @@
 //  Which faces of a mesh are meant, in words: what a picture is close to, what is marked, what an edit
 //  changes. Terms with spaces between them, a face has to fit all of them:
 //
-//      jacket                      a part, a prop, a bone (its last word is enough: Head), a gradient or a plane, looked for in this order
-//      part:jacket  prop:face  bone:Head  gradient:skin*  plane:thigh       one of them by kind; * at the end: whatever starts so
+//      jacket                      a part, a prop, a bone with all that hangs from it (its last word is enough: Head), a gradient or a plane, looked for in this order
+//      part:jacket  prop:face  bone:Head  gradient:skin*  plane:thigh       one of them by kind; * at the end: whatever starts so;
+//                                  several with commas, bone:LeftArm,LeftHand: any of them
 //      near:0,1.7,0.1,0.05         a face with its middle within 5 cm of a place, and the one the place lies on (without the radius: that one)
 //      box:-0.1,1.5,0,0.1,1.8,0.3  its middle in a box
 //      x>0.1  y<=0.5  z>0          its middle on one side of a plane
@@ -14,7 +15,9 @@
 //      tone:0.4                    of this tone (what is drawn in one tone is mostly one plane)
 //      patch:0,1.2,0.2             the face nearest there and all joined to it in one gradient, the tone going on over the edge; more places with + between
 //      facing:up                   its normal within 45 degrees of up, down, front, back, left, right
+//      corner:brow_in,lid*         the faces round a named corner; in an edit the corners themselves
 //      faces:12,30-41              by number, as `check` and `compare` name them
+//      not:bone:LeftArm            none of what the term after it means
 //      all
 //
 //  Places are the .mesh file's: metres, up +Y, the front +Z and its left +X (else as art.cfg [look] front
@@ -34,7 +37,7 @@ public sealed class Choice
 
     public static readonly string[] Directions = ["up", "down", "front", "back", "left", "right"];
 
-    private static Vector3 Direction(string term, string name)
+    public static Vector3 Direction(string term, string name)
     {
         var way = name.ToLowerInvariant() switch
         {
@@ -65,8 +68,9 @@ public sealed class Choice
             var colon = term.IndexOf(':');
             var kind = colon < 0 ? "" : term[..colon].ToLowerInvariant();
             var value = term[(colon + 1)..];
-            Func<int, bool>? fits = null;
-            if (term.Equals("all", StringComparison.OrdinalIgnoreCase)) fits = _ => true;
+            Func<int, bool> fits;
+            if (kind == "not") fits = new Choice(mesh, value, whole).Faces is var but ? f => !but[f] : null!;
+            else if (term.Equals("all", StringComparison.OrdinalIgnoreCase)) fits = _ => true;
             else if (kind == "vertices") throw new ArtException($"`{term}`: vertices are for an edit's move, rotate, scale and weld; here faces are named");
             else if (kind is "side" or "inside") fits = PlaceOf(term, [.. faces.Select(f => Within(mesh, f))]);
             else if (IsPlace(term)) fits = PlaceOf(term, middles, at => Nearest(mesh, faces, at));
@@ -87,23 +91,44 @@ public sealed class Choice
                 var direction = Direction(term, value);
                 fits = f => Vector3.Dot(Normal(mesh, faces[f]), direction) > 0.7071f;
             }
+            else if (kind == "corner")
+            {
+                var its = value.Split(',', StringSplitOptions.RemoveEmptyEntries).SelectMany(name =>
+                {
+                    int[] of = name.EndsWith('*') ? [.. Enumerable.Range(0, mesh.VertexNames.Count).Where(v => mesh.VertexNames[v].Length > 0 && mesh.VertexNames[v].StartsWith(name[..^1], StringComparison.Ordinal))]
+                        : MeshCorners.Find(mesh, name) is >= 0 and var one ? [one] : [];
+                    return of.Length > 0 ? of : throw new ArtException($"`{term}`: {Steps.NoCorner(mesh, name)}");
+                }).ToHashSet();
+                fits = f => faces[f].Vertices.Any(its.Contains);
+            }
             else if (kind == "faces") fits = Listed(term, value);
             else if (kind is "" or "part" or "prop" or "bone" or "gradient" or "plane")
             {
-                // Its own part before a prop, a prop before another prop's part.
-                if (kind is "" or "part" && parts.Take(own).Any(p => MeshWhole.Fits(p, value))) fits = f => MeshWhole.Fits(parts[f], value);
-                if (fits == null && kind is "" or "prop" && held.Where(p => MeshWhole.Fits(p.Name, value) || p.Name.StartsWith(value + "/", StringComparison.OrdinalIgnoreCase)).ToArray() is { Length: > 0 } found) fits = f => found.Any(p => f >= p.First && f < p.First + p.Count);
-                if (fits == null && kind is "" or "part" && parts.Any(p => MeshWhole.Fits(p, value))) fits = f => MeshWhole.Fits(parts[f], value);
-                if (fits == null && kind is "" or "bone") fits = MeshWhole.OfBone(mesh, value) is { } its ? f => its[f] : null;
-                if (fits == null && kind is "" or "gradient" && faces.Any(f => MeshWhole.Fits(f.Gradient, value))) fits = f => MeshWhole.Fits(faces[f].Gradient, value);
-                if (fits == null && kind is "" or "plane" && faces.Any(f => MeshWhole.Fits(f.Plane, value))) fits = f => MeshWhole.Fits(faces[f].Plane, value);
-                if (fits == null) throw new ArtException($"nothing called `{term}`: {Near(value, [.. parts, .. held.Select(p => p.Name), .. mesh.Bones.Select(b => MeshWhole.LastOf(b.Name)), .. faces.Select(f => f.Gradient), .. faces.Select(f => f.Plane)])}{Names(mesh, parts, [.. held.Select(p => p.Name)], faces)}");
+                // Several with commas: any of them.
+                var any = value.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(one => Named(term, kind, one)).ToArray();
+                fits = any.Length > 0 ? f => any.Any(of => of(f)) : throw new ArtException($"`{term}`: a name comes after the colon");
             }
-            else throw new ArtException($"`{term}`: a term is a name, part:, prop:, bone:, gradient:, plane:, near:x,y,z[,r], patch:x,y,z, box:x,y,z,x,y,z, side:x,y,z:x,y,z@front, inside:, tone:, facing:, faces:, x>n or all");
+            else throw new ArtException($"`{term}`: a term is a name, part:, prop:, bone:, gradient:, plane:, near:x,y,z[,r], patch:x,y,z, box:x,y,z,x,y,z, side:x,y,z:x,y,z@front, inside:, tone:, facing:, corner:, faces:, x>n, not:<term> or all");
             for (var f = 0; f < Faces.Length; f++) Faces[f] &= fits(f);
         }
         for (var f = 0; whole?.Hidden != null && f < Faces.Length; f++) Faces[f] &= !whole.Hidden[f];
         if (Count == 0) throw new ArtException($"no face fits `{text}`");
+
+        Func<int, bool> Named(string term, string kind, string value)
+        {
+            Func<int, bool>? fits = null;
+            // Its own part before a prop, a prop before another prop's part.
+            if (kind is "" or "part" && parts.Take(own).Any(p => MeshWhole.Fits(p, value))) fits = f => MeshWhole.Fits(parts[f], value);
+            if (fits == null && kind is "" or "prop" && held.Where(p => MeshWhole.Fits(p.Name, value) || p.Name.StartsWith(value + "/", StringComparison.OrdinalIgnoreCase)).ToArray() is { Length: > 0 } found) fits = f => found.Any(p => f >= p.First && f < p.First + p.Count);
+            if (fits == null && kind is "" or "part" && parts.Any(p => MeshWhole.Fits(p, value))) fits = f => MeshWhole.Fits(parts[f], value);
+            if (fits == null && kind is "" or "bone") fits = MeshWhole.OfBone(mesh, value) is { } its ? f => its[f] : null;
+            if (fits == null && kind is "" or "gradient" && faces.Any(f => MeshWhole.Fits(f.Gradient, value))) fits = f => MeshWhole.Fits(faces[f].Gradient, value);
+            if (fits == null && kind is "" or "plane" && faces.Any(f => MeshWhole.Fits(f.Plane, value))) fits = f => MeshWhole.Fits(faces[f].Plane, value);
+            // `plane:sleeve` of a tube, whose sides are sleeve_front and so on.
+            if (fits == null && kind is "" or "plane" && faces.Any(f => f.Plane.StartsWith(value + "_", StringComparison.OrdinalIgnoreCase))) fits = f => faces[f].Plane.StartsWith(value + "_", StringComparison.OrdinalIgnoreCase);
+            if (fits == null) throw new ArtException($"nothing called `{(term.Contains(',') ? value : term)}`: {Near(value, [.. parts, .. held.Select(p => p.Name), .. mesh.Bones.Select(b => MeshWhole.LastOf(b.Name)), .. faces.Select(f => f.Gradient), .. faces.Select(f => f.Plane)])}{Names(mesh, parts, [.. held.Select(p => p.Name)], faces)}");
+            return fits;
+        }
     }
 
     public static string Facing(Vector3 way) => Directions.MaxBy(d => Vector3.Dot(Direction(d, d), way))!;

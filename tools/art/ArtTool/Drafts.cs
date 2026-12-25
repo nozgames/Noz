@@ -158,7 +158,8 @@ public sealed class Draft(string folder, string path)
         if (undo != "all" && !(int.TryParse(undo, out count) && count > 0)) throw new ArtException($"undo: `{undo}` is a number of calls or `all`");
         if (undo == "all")
         {
-            if (Unsaved == null) throw new ArtException($"{name}: nothing to undo");
+            // As wanted already: what comes with it is done all the same.
+            if (Unsaved == null) return ($"{name}: nothing to undo, it is as its file has it", goesOn);
             var gone = Enumerable.Range(Math.Max(First, SavedLast) + 1, Math.Max(0, Last - Math.Max(First, SavedLast))).Reverse().Select(Called).ToArray();
             Drop();
             return ($"{name} is as its file has it{(gone.Length > 0 ? $", without {string.Join(", ", gone)}" : "")}", true);
@@ -238,6 +239,10 @@ public sealed class Drafts(Game game)
 
     // What this tool saved and nobody has imported yet.
     public string[] NotImported => File.Exists(ToImport) ? File.ReadAllLines(ToImport) : [];
-    public void Saved(string path) => File.WriteAllLines(ToImport, NotImported.Append(Path.GetFullPath(path)).Distinct(StringComparer.OrdinalIgnoreCase));
+    public void Saved(string path)
+    {
+        Directory.CreateDirectory(game.Work);        // `new` may be a game's very first call
+        File.WriteAllLines(ToImport, NotImported.Append(Path.GetFullPath(path)).Distinct(StringComparer.OrdinalIgnoreCase));
+    }
     public void Imported(IEnumerable<string> paths) => File.WriteAllLines(ToImport, NotImported.Except(paths, StringComparer.OrdinalIgnoreCase).ToArray());
 }

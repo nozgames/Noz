@@ -190,6 +190,19 @@ public class AutoRigTests(BipedFixture biped) : IClassFixture<BipedFixture>
     }
 
     [Fact]
+    public void ACornersNameStaysWhenItIsRiggedAgain()
+    {
+        var mesh = biped.Copy("named");
+        var file = NoZ.Editor.Graphics3D.MeshFile.Load(mesh);
+        File.WriteAllText(mesh, file.WithNames(new Dictionary<int, string> { [3] = "crown", [40] = "jaw.L" }).Write());
+        AutoRigger.Run(new RigOptions { In = mesh, Out = mesh, Refit = true });
+        var after = NoZ.Editor.Graphics3D.MeshFile.Load(mesh);
+        Assert.Equal(("crown", "jaw.L"), (after.NameOf(3), after.NameOf(40)));
+        Assert.Equal(2, after.VertexNames.Count(n => n.Length > 0));
+        Assert.Equal(file.Vertices[40], after.Vertices[40]);
+    }
+
+    [Fact]
     public void ALockedJointSurvivesARefit()
     {
         var mesh = biped.Copy("locked");

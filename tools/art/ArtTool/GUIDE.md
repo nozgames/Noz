@@ -31,6 +31,7 @@ editor at any time: nothing of theirs is lost.
   the back dark when the sun is ahead. *No tone can be judged*: the game names no level; add `light=<level>`, and never set a colour by
   such a picture. Another place: `light=harbour`, `light=@spawn_3`, `light=harbour@4,0,-7`; a character has to be readable in the darkest too
 - the form without its colours: add `clay=true`; `light=plain` lights every side alike
+- a new one: `new okapi from=zebra without=head`, then `edit`: *A mesh that isn't there yet* below
 - what is there: `look zebra what=0.2,1.1,0`: the face at that spot, its number, corners, colour and weights, and what the place is called
   (`left ear, lower back`: say it so to the user). The numbers round it, on the picture and as a list, for steps that join or add:
   `look zebra close=near:0.2,1.1,0,0.06 numbers=true`, from where most is seen; yellow is a face, blue an open edge, whose vertices are listed in order.
@@ -113,7 +114,7 @@ the moments it names itself and ends; a game someone plays is not touched. The a
 
 ## Naming faces
 
-In `close`, `mark` and an edit's steps: a part, a prop, a bone, a gradient or a plane by its name (`plane:thigh` when the name is another's too), `near:x,y,z,radius` (faces with their middle in it, and always the one the place lies on), `patch:x,y,z` (all joined
+In `close`, `mark` and an edit's steps: a part, a prop, a bone (with all that hangs from it: `bone:Spine` has the arms and the head), a gradient or a plane by its name (`plane:thigh` when the name is another's too; several with commas, `bone:LeftArm,LeftHand`, are any of them), `not:bone:Head,LeftArm` (none of these), `near:x,y,z,radius` (faces with their middle in it, and always the one the place lies on), `patch:x,y,z` (all joined
 in one colour to the face there: what was drawn as one plane), `tone:0.4`, `box:x,y,z,x,y,z`,
 `x>0.1`, `facing:up`, `faces:12,30-41`, `side:` and `inside:` of a line drawn in a view (below); several with a space between them have to hold together. Places are the file's: metres,
 up +Y. Front is +Z and its left +X, unless the game says otherwise (art.cfg `[look] front`): `front`, `left` and the views follow it,
@@ -126,6 +127,7 @@ An edit takes also what is hidden inside: read what each step says it took, and 
     edit zebra do="move points near:0.2,1.5,0,0.05 by=0.01,0,0 soft=0.08 both=on"
     edit zebra do="cut all across=x at=0" do="mirror x>0 replace=on"          the right side from the left
     edit zebra do="weights points near:0.2,1.4,0,0.06 smooth=3"               toward their neighbours; or mirror=on, from=lion
+    edit zebra do="bone Lock.L on=Head at=0.08,1.84,-0.1 to=0.09,1.6,-0.17 both=on" do="weights plane:lock x>0 fade=Head,Lock.L over=0.1 both=on"     a lock that swings
     edit zebra do="weights lining like=coat"                                  as the coat is weighted there; to=Head, to=Head:0.7,LeftEar:0.3
     edit zebra do="join bone:LeftEar to bone:Head skin* both=on"              a piece that only sticks in or on another, made one with it
     edit zebra do="fill near:0.1,0.4,0.2,0.05"                                closes the hole these faces border
@@ -151,6 +153,9 @@ the other side), `inside:<line>@front` what it goes round. Only what faces you i
 
 **Several meshes by the same steps:** `edit zebra,lion do=...` or `edit zebra_* do=...`, all or none.
 
+**Bridging.** Two open edges that go round and lie apart, or differ much in their corners (a head of planes, a neck of 48): `bridge part:head to bone:Neck`
+puts a band between them and moves neither. `name=` makes it a plane, its colour is the first one's.
+
 **Making faces.** `add` with the corners in order round the face, from `look ... numbers=true`: it faces as its neighbours do, whichever way round
 you wrote it, and `both=on` makes the other side's. Four corners not in one plane are cut by a diagonal, and the answer says which: near
 another layer choose it (`diagonal=2-4`) or the two cross. Where no neighbour has an open edge the answer says "facing as told": then the corners run
@@ -160,6 +165,52 @@ which it left open and why.
 
     edit zebra do="add v12 v14 0.1,0.4,0.2 both=on"
     edit zebra do="thicken cape by=0.008 gradient=lining tone=0.3"
+
+**A form out of corners.** A head, a helmet, a stone: name its corners, then say which of them make a plane. All of it goes in one call,
+sixty corners and sixty planes as well as six. `both=on` makes the other side: give the left one and those on the middle (x=0).
+
+    edit zebra do="corners on=Head both=on crown=0,1.92,0.02 brow=0.05,1.80,0.10 nose=0,1.74,0.14 jaw=0.06,1.65,?"
+               do="planes both=on part=head forehead=crown,brow,nose:skin/0.7 cheek=brow,jaw,nose:skin/0.6"
+
+- `on=Head` is the bone they hang on; without it each is weighted as the surface nearest to it. One number of a corner may be `?`: it is laid on its plane.
+- a plane is its corners in order round it, either way round: it is turned to face outward. Then `:gradient/tone`.
+- the answer says which planes are not flat and by how much, and which edges are open, by the corners' names. Is something wrong, all of it is said at once
+  and nothing is done.
+- the same names again move the corners (`?`: that number stays), and a plane named again takes the place of the old one. That is how a
+  head is brought into form: ten corners in one call and not ten calls. One alone: `move corner:brow by=0,0.004,0 both=on`.
+- `brow` means the left one, `brow.R` the right, `corner:lid*` all that begin so. `look zebra close=corner:brow numbers=true` shows the names.
+  They stay in the file, the user sees and changes them in the editor.
+
+**A tube**: a sleeve, a leg, a lock of hair, a horn, a post. It follows places or bones; `rows=` is its width x depth at each, one number for both, `0` a point
+at an end, `0.45:0.1` a row at that share of the way. Give rows only where the form changes, and a row on each side of a joint that bends. Along bones
+it is weighted from one to the next, `on=Head` hangs all of it on one, else it is weighted as the surface nearest to it. Its sides are the planes
+`lock_1`, `lock_2`.. (with `sides=4`, a box, `box_front`, `box_left`..); `plane:lock` means them all, and `tone=` can be one a side, the front first.
+
+    edit zebra do="tube along=0.03,1.9,-0.02:0.08,1.84,-0.06:0.09,1.74,-0.06 rows=0.05x0.02,0.045x0.02,0 sides=4 ends=start to=lock gradient=mane tone=0.4 on=Head both=on"
+    edit zebra do="tube along=LeftArm,LeftForeArm rows=0:0.14,0.42:0.11,0.58:0.11,1:0.09 to=sleeve gradient=cloth tone=0.6 part=jacket both=on"
+
+**A cloth** over a body that is there: `off=` metres off those faces, with their weights and so moving as they do, `edge=` its thickness, with a lining inside.
+It is the part `vest`; where the skin has planes it has them too (`vest_chest`), its lining is the plane `vest_lining`. Then `delete` the skin nobody sees any more.
+
+    edit zebra do="cloth bone:Spine not:bone:Neck,LeftArm,RightArm off=0.015 edge=0.008 to=vest gradient=cloth tone=0.55 lining=cloth/0.2"
+
+**A new character, from nothing to the game**, in this order:
+
+    brief animals                                                  the rules; then look at the one it is to begin as, `look zebra`, and at the drawing
+    new okapi from=zebra without=bone:Head,mane                    a body of the game with all it needs to move
+    edit okapi do="corners on=Head both=on ..." do="planes both=on part=head ..."          the head: all corners and planes in one call
+    edit okapi do="corners both=on brow=0.05,1.81,0.1 jaw=0.055,1.64,0.05"                 again, beside the drawing, until it is the one drawn
+    edit okapi do="bridge part:head to bone:Neck"                  a band onto an open neck; is the neck a closed post, `fill plane:under_jaw`
+    edit okapi do="cloth bone:Spine not:bone:Neck,LeftArm,RightArm off=0.015 edge=0.008 to=vest gradient=cloth" do="tube along=LeftArm,LeftForeArm ..."
+    edit okapi do="tube along=... to=lock on=Head" do="bone Lock.L on=Head at=... to=..." do="weights plane:lock x>0 fade=Head,Lock.L over=0.1"
+    check okapi, look okapi zebra, rig okapi                       then `save okapi`, and `import` once at the end
+
+Each is told further down or above.
+
+**A mesh that isn't there yet**: `new okapi from=zebra without=head,mane` is a file at once, beside the other, with its skeleton, clips, weights and colours; the
+answer names the open edges that are left, for the `bridge` or `join` of what you make. `only=head` takes nothing else, `new okapi_calm,okapi_glad from=zebra_calm` makes several. Is the head a mesh of its own that the body holds, make that first,
+then `new okapi from=zebra hold=face:okapi_calm`: else it wears the zebra's.
+Without `from=` it is empty, for a prop: `new crate`, then a `tube` or `corners`.
 
 **Planes.** A form of few faces reads as planes, one tone each; with `island_normals` each is lit as one. Say which faces are one plane, never which
 edges are sharp: `plane` names them, makes the border sharp, clears what is marked inside and gives them one colour. `look zebra planes=true`
@@ -171,7 +222,8 @@ whole, and says which faces found no like; a mesh without names gives those betw
     edit zebra do="plane bone:LeftUpLeg x>0.1 to=thigh_side tone=0.55 both=on" do="plane bone:LeftUpLeg facing:front to=thigh_front tone=0.7 both=on"
 
 A paint that wavers inside its planes: `colour all tone=mean except=eyes,bone:Jaw` gives every plane, and where none is named every island of light,
-its own mean tone, each colour of the palette for itself. `except=` leaves parts out (names with commas between); the answer names faces that were far
+its own mean tone, each colour of the palette for itself. `plane all by=island tone=mean` names every island there is in no plane yet as well, by the bone it hangs
+on or `to=name`, twins alike. `look zebra islands=true` lists them, each with its faces as a step takes them (`all=true`: the small ones too). `colour <faces> gradient=other tone=match`: another colour, each face as bright as it was. `except=` leaves parts out (names with commas between); the answer names faces that were far
 from the rest, a painted mark perhaps.
 
 Weights changed are shown before and after in the pose where it is seen most, in the colours of `rig`: grey is well, yellow at the limit, red

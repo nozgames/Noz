@@ -59,6 +59,14 @@ public sealed class Args(JsonObject values, string from)
         return new Args(all, From);
     }
 
+    // These entries and no others: for a call made out of another, whose words mean other things there.
+    public Args Only(params string[] names)
+    {
+        var all = values.DeepClone().AsObject();
+        foreach (var name in all.Select(a => a.Key).Except(names).ToArray()) all.Remove(name);
+        return new Args(all, From);
+    }
+
     private static string One(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : node?.ToJsonString() ?? "";
 
     // Refuses what the call doesn't know, so that a misspelt entry is not passed over.

@@ -197,6 +197,7 @@ public sealed class Difference
         // One file, however it is named: a draft's parent is found elsewhere (Game.Settle).
         if (before.ParentPath is not { } one || after.ParentPath is not { } other || !MeshFile.SamePath(one, other)) Value("parent", before.Parent ?? "none", after.Parent ?? "none");
         Names("bone", before.Bones.Select(b => b.Name), after.Bones.Select(b => b.Name));
+        if (after.Bones.Where(b => before.Bones.Find(o => o.Name == b.Name) is { } o && (Vector3.Distance(o.Head, b.Head) > Still || MathF.Abs(o.Length - b.Length) > Still || o.Rotation != b.Rotation || o.Parent != b.Parent)).Select(b => MeshWhole.LastOf(b.Name)).ToArray() is { Length: > 0 } laid) Lines.Add($"bones lie otherwise: {Look.Few(laid, 12)}");
         Names("clip", before.Clips.Select(c => c.Name), after.Clips.Select(c => c.Name));
         Names("prop", before.Props.Select(p => p.Name), after.Props.Select(p => p.Name));
         Names("socket", before.Sockets.Select(s => s.Name), after.Sockets.Select(s => s.Name));

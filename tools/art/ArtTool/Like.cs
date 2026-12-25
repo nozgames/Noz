@@ -23,7 +23,7 @@ public sealed partial class Steps
         var planes = source.Faces.Select(f => f.Plane).ToArray();
         var byLines = planes.All(p => p.Length == 0);
         if (byLines && source.SharpEdges.Count == 0) throw new ArtException($"`{words.Text}`: {name} has no planes, neither names nor sharp lines between them");
-        if (byLines) planes = Lined(source);
+        if (byLines) planes = Islands.Names(source);
         var within = words.Number("within") ?? 0.001f;
         if (within is < 0.0001f or > 0.05f) throw new ArtException($"`{words.Text}`: within is 0.0001 to 0.05 metres");
         var (all, theirs) = (Mesh.Faces.ToArray(), source.Faces.ToArray());
@@ -98,20 +98,6 @@ public sealed partial class Steps
             + (none.Count > 0 ? $"; {Of(none.Count, "faces")} without their like there: {Check.Listed(none)}" : "")
             + (unnamed > 0 ? $"; {Of(unnamed, "faces")} whose like is in no plane" : "")
             + (joined.Length > 0 ? $"; {string.Join(", ", joined)} had faces here already, which take its tone too" : ""));
-    }
-
-    private static string[] Lined(MeshFile mesh)
-    {
-        Difference.Islands(mesh, out var of);
-        var (all, names, counts) = (mesh.Faces.ToArray(), new Dictionary<int, string>(), new Dictionary<string, int>());
-        foreach (var island in Enumerable.Range(0, all.Length).Where(f => of[f] >= 0).GroupBy(f => of[f]))
-        {
-            var bones = new Dictionary<string, float>(StringComparer.Ordinal);
-            foreach (var v in island.SelectMany(f => all[f].Vertices)) foreach (var w in mesh.WeightsOf(v) ?? []) bones[w.Bone] = bones.GetValueOrDefault(w.Bone) + w.Weight;
-            var name = bones.Count > 0 ? Where.Said(bones.MaxBy(b => b.Value).Key).Replace(' ', '_') : "plane";
-            names[island.Key] = $"{name}_{counts[name] = counts.GetValueOrDefault(name) + 1}";
-        }
-        return [.. of.Select(i => names.GetValueOrDefault(i, ""))];
     }
 
     private static MeshRayTree TreeOf(MeshFile mesh, MeshFace[] all) => new Steps(mesh, null).Tree(all);

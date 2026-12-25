@@ -26,6 +26,55 @@ public sealed partial class Steps
         public bool Is(Landing other) => A == other.A && B == other.B && T == other.T;
     }
 
+    // bridge <faces> to <faces>: a band between their two open edges, both as they are: a head on a neck of other corners.
+    private void Bridge(Words words)
+    {
+        var split = words.What.FindIndex(w => w.Equals("to", StringComparison.OrdinalIgnoreCase));
+        var there = split >= 0 ? string.Join(' ', words.What.Skip(split + 1)) : (words["to"] ?? "").Replace('+', ' ');
+        if (split >= 0) words.What.RemoveRange(split, words.What.Count - split);
+        if (words.What.Count == 0 || there.Length == 0) throw new ArtException($"`{words.Text}`: bridge <faces round one open edge> to <faces round the other>, as `bridge part:head to bone:Neck`");
+        if (words["gradient"] is { } colour) CheckGradient(words, colour);
+        var (tone, add) = Tone(words);
+        var one = Meant(words, words.What);
+        var took = (_took, _points);
+        var other = Meant(words, there.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        (_took, _points) = took;
+        var all = Rim.Of(Mesh).Where(r => r.Closed && r.Vertices.Length > 2).Select(r => r with { Vertices = r.Vertices[^1] == r.Vertices[0] ? r.Vertices[..^1] : r.Vertices }).ToArray();
+        bool Mostly(Rim r, bool[] of) => r.Faces.Count(f => of[f]) * 2 > r.Faces.Length;
+        var (from, onto) = (all.Where(r => Mostly(r, one)).ToArray(), all.Where(r => Mostly(r, other)).ToArray());
+        if (from.Length == 0 || onto.Length == 0) throw new ArtException($"`{words.Text}`: {(from.Length == 0 ? string.Join(' ', words.What) : there)} has no open edge that goes round; `look` with numbers=true shows the open ones blue, `delete` opens a closed end");
+        float Apart(Rim a, Rim b) => a.Vertices.Average(v => b.Vertices.Min(o => Vector3.Distance(Mesh.Vertices[v], Mesh.Vertices[o]))) + b.Vertices.Average(v => a.Vertices.Min(o => Vector3.Distance(Mesh.Vertices[v], Mesh.Vertices[o])));
+        var pairs = from.SelectMany(a => onto.Where(b => b.Vertices.Intersect(a.Vertices).Count() == 0).Select(b => (A: a, B: b))).OrderBy(p => Apart(p.A, p.B)).ToList();
+        if (pairs.Count == 0) throw new ArtException($"`{words.Text}`: both name the same open edge");
+        var chosen = new List<(Rim A, Rim B)> { pairs[0] };
+        if (words.On("both"))
+        {
+            var middle = MeshMiddle.Of(Mesh.Vertices);
+            var mirrored = pairs[0].A.Vertices.Select(v => Mesh.Vertices[v] with { X = 2f * middle - Mesh.Vertices[v].X }).ToArray();
+            float Off(Rim r) => mirrored.Average(p => r.Vertices.Min(v => Vector3.Distance(Mesh.Vertices[v], p)));
+            // The other side needn't be named, as in other steps.
+            var twin = all.Where(r => r.Vertices.Intersect(pairs[0].A.Vertices).Count() == 0).MinBy(Off);
+            if (twin == null || Off(twin) > SizeOf(pairs[0].A) * 0.2f) throw new ArtException($"`{words.Text}`: no open edge on the other side is like this one, so not both");
+            var second = all.Where(r => r != twin && !chosen.Exists(c => c.B == r || c.A == r)).MinBy(r => Apart(twin, r)) ?? throw new ArtException($"`{words.Text}`: on the other side there is nothing to bridge to");
+            chosen.Add((twin, second));
+        }
+        MeshFace[] faces = [.. Mesh.Faces];
+        var edit = Begin();
+        var (made, said) = (new List<int>(), new List<string>());
+        foreach (var (a, b) in chosen)
+        {
+            var like = a.Faces.GroupBy(f => faces[f].Gradient).MaxBy(g => g.Count())!;
+            var its = MeshPlanes.Mean(Mesh, like.Select(f => faces[f]));
+            var value = MeshFile.RoundTone(Math.Clamp(tone is { } t ? add ? its + t : t : its, 0f, 1f));
+            var band = MeshForm.Band(edit, a.Vertices, b.Vertices, like.First(), value);
+            foreach (var f in band) edit.SetFaceColour(f, words["gradient"] ?? like.Key, value);
+            if (words["name"] is { Length: > 0 } name) MeshPlanes.Assign(edit, band, name, words["gradient"], value);
+            made.AddRange(band);
+            said.Add(FormattableString.Invariant($"a band of {Of(band.Length, "faces")} between an edge of {a.Vertices.Length} corners and one of {b.Vertices.Length}, {Apart(a, b) * 50f:0.#} cm apart"));
+        }
+        Commit(edit, made, string.Join("; the other side: ", said));
+    }
+
     private void Join(Words words)
     {
         var split = words.What.FindIndex(w => w.Equals("to", StringComparison.OrdinalIgnoreCase));

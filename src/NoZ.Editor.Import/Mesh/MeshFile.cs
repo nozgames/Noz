@@ -126,9 +126,9 @@ public readonly record struct MeshEdge(int A, int B, int Line, int Column)
 
 public sealed partial class MeshFile
 {
-    // 2: faces may belong to named planes. Written only by a mesh that has one (WrittenVersion), so every other
-    // file stays as it was, and an older editor refuses a file whose planes it would lose.
-    public const int FormatVersion = 2;
+    // 2: faces may belong to named planes. 3: vertices may have names. Written only by a mesh that has one
+    // (WrittenVersion), so every other file stays as it was, and an older editor refuses a file whose names it would lose.
+    public const int FormatVersion = 3;
     public const string Extension = ".mesh";
     public const float DefaultTone = 0.5f;
     // Blender's Smooth by Angle default: an edge between two smooth faces whose normals are more
@@ -151,6 +151,9 @@ public sealed partial class MeshFile
     public string Palette = "";
     public List<Vector3> Vertices = [];
     public List<int> VertexLines = [];
+    // The vertices' names, by index, "" for none; shorter than Vertices when the last have none. A corner of the
+    // form that somebody named (MeshCorners): the import and a game know nothing of them.
+    public List<string> VertexNames = [];
     public List<MeshFaceGroup> Groups = [];
     public List<MeshEdge> SharpEdges = [];
     public List<MeshSocket> Sockets = [];
@@ -243,6 +246,26 @@ public sealed partial class MeshFile
         var mesh = Copy();
         mesh.Vertices = [.. positions];
         return mesh;
+    }
+
+    public string NameOf(int vertex) => (uint)vertex < (uint)VertexNames.Count ? VertexNames[vertex] : "";
+
+    // The same mesh with some vertices' names replaced ("": none).
+    public MeshFile WithNames(IReadOnlyDictionary<int, string> changed)
+    {
+        var names = Enumerable.Range(0, Vertices.Count).Select(NameOf).ToList();
+        foreach (var (vertex, name) in changed) names[vertex] = name;
+        var mesh = Copy();
+        mesh.VertexNames = Trimmed(names);
+        return mesh;
+    }
+
+    // Without the unnamed at the end, as VertexNames keeps them.
+    public static List<string> Trimmed(List<string> names)
+    {
+        var last = names.FindLastIndex(n => n.Length > 0);
+        names.RemoveRange(last + 1, names.Count - last - 1);
+        return names;
     }
 
     // A new MeshFile sharing every list and value of this one (they are never changed in place):
@@ -413,6 +436,16 @@ public sealed partial class MeshFile
                 throw v.Error("a vertex position must be finite");
             Vertices.Add(position);
             VertexLines.Add(v.Line);
+            foreach (var prop in v.Props)
+            {
+                if (prop.Name != "name")
+                {
+                    Warn(v, $"vertex property `{prop.Name}` is ignored (expected name)");
+                    continue;
+                }
+                while (VertexNames.Count < Vertices.Count - 1) VertexNames.Add("");
+                VertexNames.Add(v.PropString("name", ""));
+            }
             if (v.Children != null) ReadWeights(v, Vertices.Count - 1);
         }
     }
@@ -525,6 +558,10 @@ public sealed partial class MeshFile
         foreach (var edge in SharpEdges)
             if (edge.A < 0 || edge.B < 0 || edge.A >= Vertices.Count || edge.B >= Vertices.Count || edge.A == edge.B)
                 Warn(edge.Line, edge.Column, $"sharp edge {edge.A} {edge.B} is not an edge between two vertices");
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        for (var v = 0; v < VertexNames.Count; v++)
+            if (VertexNames[v].Length > 0 && !names.Add(VertexNames[v]))
+                Warn(v < VertexLines.Count ? VertexLines[v] : 0, 0, $"two vertices are named `{VertexNames[v]}`; the first is meant by it");
         ValidateSockets();
         ValidateCameras();
         if (Lights.Count > 0 && (Bones.Count > 0 || Parent != null))
@@ -565,7 +602,7 @@ public sealed partial class MeshFile
     // ---- writing ----
 
     // A kit's faces are its parent's and items': nothing of them is written.
-    private int WrittenVersion => Items == null && Faces.Any(f => f.Plane.Length > 0) ? 2 : 1;
+    private int WrittenVersion => Items != null ? 1 : VertexNames.Exists(n => n.Length > 0) ? 3 : Faces.Any(f => f.Plane.Length > 0) ? 2 : 1;
 
     public string Write()
     {
@@ -615,7 +652,9 @@ public sealed partial class MeshFile
         for (var i = 0; i < Vertices.Count; i++)
         {
             var v = Vertices[i];
-            vertices.AddChild(WriteWeights(new KdlNode("v", Number(v.X), Number(v.Y), Number(v.Z)), i));
+            var node = new KdlNode("v", Number(v.X), Number(v.Y), Number(v.Z));
+            if (NameOf(i) is { Length: > 0 } name) node.SetProp("name", name);
+            vertices.AddChild(WriteWeights(node, i));
         }
 
         foreach (var group in Groups)

@@ -137,6 +137,8 @@ public sealed partial class RigFile
             var sb = new StringBuilder(indent).Append("v ");
             if (positions != null) sb.Append(RigMath.Num(positions[v].X, 4)).Append(' ').Append(RigMath.Num(positions[v].Y, 4)).Append(' ').Append(RigMath.Num(positions[v].Z, 4));
             else sb.Append(xyz[0]).Append(' ').Append(xyz[1]).Append(' ').Append(xyz[2]);
+            // A corner's name stays (docs/MeshFormat.md "Corners").
+            if (Text[start..end].Split('{')[0].Split([' ', '\t'], 5, StringSplitOptions.RemoveEmptyEntries) is { Length: 5 } words) sb.Append(' ').Append(words[4].TrimEnd());
             if (weights[v].Length > 0)
                 sb.Append(" { ").Append(string.Join("; ", weights[v].Select(w => $"w {RigMath.KdlString(w.Bone)} {(exact != null && exact[v] ? RigPaint.Format(w.W) : RigMath.Num(w.W, RigMath.WeightDecimals))}"))).Append(" }");
             edits.Add((start, end, sb.ToString()));

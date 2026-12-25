@@ -1,0 +1,321 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  A form out of named corners, in two steps:
+//
+//      corners [on=Head] [both=on] crown=0,1.92,0.02 brow_in=0.02,1.78,0.11 jaw=0.05,1.6,?
+//      planes [both=on] [part=head] forehead=crown,brow_in,brow_out:skin/0.7 cheek=brow_out,jaw,nose:skin/0.6
+//
+//  The same names again move the corners, and a plane named again takes the place of the one of that name. All that is
+//  wrong in the corners and the planes that follow one another is said at once: what is wrong in the first ones
+//  is kept until the last of them has been read.
+//
+
+using System.Numerics;
+using NoZ.Editor.Graphics3D;
+
+namespace NoZ.Art;
+
+public sealed partial class Steps
+{
+    // A new corner with one number left open: it is worked out by the planes that have it.
+    private sealed record Unknown(Vector3 At, int Axis, MeshWeight[]? Weights, bool Both);
+
+    private readonly List<string> _wrong = [];                              // in the corners and planes so far
+    private readonly Dictionary<string, Unknown> _unknown = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _broken = new(StringComparer.Ordinal);     // corners told as wrong already
+    private readonly HashSet<string> _loose = new(StringComparer.Ordinal);      // made here, in no plane yet
+
+    private const float OnMiddle = 0.0005f;
+
+    public bool Told { get; private set; }              // what is wrong is said by names, whichever step it is in
+
+    // Before any other step, and after the last one.
+    public void End()
+    {
+        foreach (var name in _unknown.Keys) _wrong.Add($"corner {name}: its depth is left open (?), and no plane after it has it");
+        _unknown.Clear();
+        Told = _wrong.Count > 0;
+        if (Told) throw new ArtException($"{Of(_wrong.Count, "things")} wrong in the corners and planes:\n  {string.Join("\n  ", _wrong)}");
+        _broken.Clear();
+        var loose = _loose.Where(n => MeshCorners.Find(Mesh, n) is >= 0 and var v && !HadFace(v)).ToArray();
+        if (loose.Length > 0 && Said.Count > 0) Said[^1] += $"; in no plane yet: {Look.Few(loose, 12)}";
+        _loose.Clear();
+    }
+
+    private static string[] Close(string name, IEnumerable<string> names) =>
+        [.. names.Distinct().Where(n => n.Length > 0).Select(n => (Name: n, Far: Slips(MeshCorners.Bare(name).ToLowerInvariant(), MeshCorners.Bare(n).ToLowerInvariant())))
+            .Where(n => n.Far <= (name.Length > 3 ? 2 : 1) || name.Length > 2 && n.Name.Contains(name, StringComparison.OrdinalIgnoreCase)).OrderBy(n => n.Far).ThenBy(n => n.Name, StringComparer.Ordinal).Select(n => n.Name).Take(6)];
+
+    // How many letters one has to change, add or take away to make the one word the other.
+    private static int Slips(string a, string b)
+    {
+        var row = Enumerable.Range(0, b.Length + 1).ToArray();
+        for (var i = 1; i <= a.Length; i++)
+        {
+            var corner = row[0];
+            row[0] = i;
+            for (var j = 1; j <= b.Length; j++) (corner, row[j]) = (row[j], Math.Min(Math.Min(row[j], row[j - 1]) + 1, corner + (a[i - 1] == b[j - 1] ? 0 : 1)));
+        }
+        return row[b.Length];
+    }
+
+    private IEnumerable<string> CornerNames() => Mesh.VertexNames.Where(n => n.Length > 0).Concat(_unknown.Keys);
+
+    // The vertices `corner:brow_in,lid*` means, by their names.
+    private int[] CornersOf(string term)
+    {
+        var found = new List<int>();
+        foreach (var name in term[(term.IndexOf(':') + 1)..].Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            int[] its = name.EndsWith('*') ? [.. Enumerable.Range(0, Mesh.VertexNames.Count).Where(v => Mesh.VertexNames[v].StartsWith(name[..^1], StringComparison.Ordinal) && Mesh.VertexNames[v].Length > 0)]
+                : MeshCorners.Find(Mesh, name) is >= 0 and var one ? [one] : [];
+            if (its.Length == 0) throw new ArtException(NoCorner(Mesh, name));
+            found.AddRange(its);
+        }
+        return [.. found.Distinct()];
+    }
+
+    public static string NoCorner(MeshFile mesh, string name)
+    {
+        var names = mesh.VertexNames.Where(n => n.Length > 0).ToArray();
+        if (names.Length == 0) return $"no corner `{name}`: this mesh has no named corners (`corners {name}=x,y,z` names one)";
+        var near = Close(name.TrimEnd('*'), names);
+        return $"no corner `{name}`: {(near.Length > 0 ? "near it " + string.Join(", ", near) : "there is " + Look.Few([.. names.Order(StringComparer.Ordinal)], 30))}";
+    }
+
+    // Which side of the middle is its left: +X, unless the game's things look the other way.
+    private static bool IsLeft(float off) => off * Choice.Direction("left", "left").X > 0f;
+
+    // ---- corners ----
+
+    private void Corners(Words words)
+    {
+        if (words.What.Count == 0) throw new ArtException($"`{Short(words)}`: name=x,y,z for each corner");
+        var weights = words["on"] is { } on ? Given(words, on) : null;
+        var both = words.On("both");
+        var middle = MeshMiddle.Of(Mesh.Vertices);
+        var edit = Begin();
+        MeshFace[] all = [.. Mesh.Faces];
+        var (made, moved, given) = (0, new List<int>(), new HashSet<string>(StringComparer.Ordinal));
+        foreach (var word in words.What)
+        {
+            var equals = word.IndexOf('=');
+            if (equals <= 0) { _wrong.Add($"`{word}`: a corner is name=x,y,z"); continue; }
+            var (name, text) = (word[..equals], word[(equals + 1)..]);
+            if (!MeshCorners.IsName(name)) { Wrong(name, $"`{name}` is no name: letters, digits, _ and -, a letter first; .L or .R at the end for a side"); continue; }
+            if (!given.Add(name)) { Wrong(name, $"corner {name} is given twice"); continue; }
+            var numbers = text.Split(',');
+            var (at, open) = (Vector3.Zero, -1);
+            var fault = numbers.Length != 3 ? $"{numbers.Length} numbers" : "";
+            for (var k = 0; k < 3 && fault.Length == 0; k++)
+            {
+                if (numbers[k].Trim() == "?" && open < 0) open = k;
+                else if (numbers[k].Trim() == "?") fault = "only one of the three can be left open";
+                else if (Text.Number(numbers[k], out var number)) at[k] = number;
+                else fault = $"`{numbers[k]}` is no number";
+            }
+            if (fault.Length > 0) { Wrong(name, $"corner {name}={text}: x,y,z in metres is meant, {fault}"); continue; }
+
+            // Which one it is, and its side.
+            var known = MeshCorners.Find(edit, name);
+            if (both && at.X == 0f && open != 0 && MathF.Abs(middle) < 0.02f) at.X = middle;
+            var side = open == 0 || MathF.Abs(at.X - middle) < OnMiddle ? "" : IsLeft(at.X - middle) ? MeshCorners.Left : MeshCorners.Right;
+            if (both && open == 0) { Wrong(name, $"corner {name}: with both=on its x can't be left open, it says the side"); continue; }
+            if (both && known >= 0 && MeshCorners.HasSide(edit.Name(known)) == (side.Length == 0))
+            {
+                Wrong(name, side.Length == 0 ? $"corner {name} has two sides in the mesh; to have one on the middle, take another name" : $"corner {name} lies on the middle in the mesh and x={at.X:0.####} would make two of it: leave its x, or take another name");
+                continue;
+            }
+            if (both && side.Length > 0 && MeshCorners.HasSide(name) && !name.EndsWith(side, StringComparison.Ordinal)) { Wrong(name, $"corner {name} at x={at.X:0.####} lies on the other side"); continue; }
+            var full = known >= 0 ? edit.Name(known) : both && !MeshCorners.HasSide(name) ? name + side : name;
+            _broken.Remove(name);
+            if (known >= 0)
+            {
+                // What is left open stays as it is.
+                if (open >= 0) at[open] = edit.Position(known)[open];
+                Put(known, at, weights);
+                if (both && side.Length > 0) Put(Twin(known, full), at with { X = 2f * middle - at.X }, Turned(weights));
+                continue;
+            }
+            if (open >= 0) { _unknown[full] = new(at, open, weights, both && side.Length > 0); continue; }
+            Make(full, at, weights);
+            if (both && side.Length > 0) Make(MeshCorners.Other(full), at with { X = 2f * middle - at.X }, Turned(weights ?? edit.Weights(edit.VertexCount - 1)));
+        }
+        Mesh = edit.Commit().Mesh;
+        _had = null;
+        Said.Add($"corners: {made} new{(moved.Count > 0 ? $", {moved.Distinct().Count()} moved" : "")}{(_unknown.Count > 0 ? $", {_unknown.Count} to be laid on their planes" : "")}");
+        var its = moved.ToHashSet();
+        _last = [.. Enumerable.Range(0, all.Length).Where(f => all[f].Vertices.Any(its.Contains))];
+        (_took, _points) = (_last, _last.Length > 0 ? [.. its] : []);
+
+        void Wrong(string name, string said) { _wrong.Add(said); _broken.Add(name); }
+        void Make(string name, Vector3 at, MeshWeight[]? weights)
+        {
+            NewCorner(edit, all, name, at, weights);
+            made++;
+        }
+        void Put(int v, Vector3 at, MeshWeight[]? weights)
+        {
+            if (v < 0) return;
+            at = Rounded(at);
+            if (at != edit.Position(v)) moved.Add(v);
+            edit.SetPosition(v, at);
+            if (weights != null) edit.SetWeights(v, weights);
+        }
+        int Twin(int v, string name) => MeshCorners.Find(edit, MeshCorners.Other(name)) is >= 0 and var twin ? twin : Array.IndexOf(Twins(), v);
+    }
+
+    // Weighted as told, else as the surface nearest to it is.
+    private void NewCorner(MeshEdit edit, MeshFace[] all, string name, Vector3 at, MeshWeight[]? weights)
+    {
+        var v = edit.AddVertex(Rounded(at));
+        edit.SetName(v, name);
+        edit.SetWeights(v, weights ?? (Bones.Count > 0 && Choice.Nearest(Mesh, all, at) is { Face: >= 0 } near ? WeightsAt(all[near.Face], at) : null));
+        _loose.Add(name);
+    }
+
+    // ---- planes ----
+
+    private void Planes(Words words)
+    {
+        if (words.What.Count == 0) throw new ArtException($"`{Short(words)}`: name=corner,corner,corner:gradient/tone for each plane");
+        var both = words.On("both");
+        var middle = MeshMiddle.Of(Mesh.Vertices);
+        var written = new List<(string Name, string[] Corners, string Gradient, float Tone)>();
+        var (named, bare) = (new HashSet<string>(StringComparer.Ordinal), new List<string>());
+        foreach (var word in words.What)
+        {
+            var equals = word.IndexOf('=');
+            if (equals <= 0) { _wrong.Add($"`{word}`: a plane is name=corner,corner,corner:gradient/tone"); continue; }
+            var (name, text) = (word[..equals], word[(equals + 1)..]);
+            if (!named.Add(name)) { _wrong.Add($"plane {name} is given twice"); continue; }
+            var (gradient, tone, count) = ("", MeshFile.DefaultTone, _wrong.Count);
+            if (text.LastIndexOf(':') is >= 0 and var colon)
+            {
+                var colour = text[(colon + 1)..].Split('/');
+                text = text[..colon];
+                gradient = colour[0];
+                if (colour.Length > 2 || colour.Length == 2 && (!Text.Number(colour[1], out tone) || tone is < 0f or > 1f)) _wrong.Add($"plane {name}: `{string.Join('/', colour)}` is no colour, it is gradient/tone, the tone from 0 (dark) to 1");
+            }
+            gradient = gradient.Length > 0 ? gradient : words["gradient"] ?? "";
+            if (gradient.Length == 0) bare.Add(name);
+            else
+                try { CheckGradient(words, gradient); }
+                catch (ArtException e) { _wrong.Add($"plane {name}: {e.Message[(e.Message.IndexOf("`: ", StringComparison.Ordinal) + 3)..]}"); }
+            string[] corners = [.. text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+            var full = new List<string>();
+            foreach (var corner in corners)
+            {
+                if (_broken.Contains(corner)) { full.Add(""); continue; }               // told already
+                if (Named(corner) is { } its) full.Add(its);
+                else
+                {
+                    var near = Close(corner, CornerNames());
+                    _wrong.Add($"plane {name}: no corner `{corner}`{(near.Length > 0 ? $"; near it {string.Join(", ", near)}" : CornerNames().Any() ? "" : ": there are none, make them with `corners`")}");
+                }
+            }
+            if (corners.Length < 3) _wrong.Add($"plane {name} has {Of(corners.Length, "corners")}, it needs three");
+            foreach (var twice in full.Where(c => c.Length > 0).GroupBy(c => c).Where(g => g.Count() > 1)) _wrong.Add($"plane {name} has the corner {twice.Key} twice");
+            if (_wrong.Count == count) written.Add((name, [.. full], gradient, tone));
+        }
+        if (bare.Count > 0) _wrong.Add($"{(bare.Count > 1 ? "planes" : "plane")} {Look.Few([.. bare], 12)} {(bare.Count > 1 ? "have" : "has")} no colour: `:gradient/tone` after the corners, or gradient= for all");
+        // With a corner missing somewhere the rest can't be judged.
+        if (_wrong.Count > 0) { _unknown.Clear(); return; }
+
+        var edit = Begin();
+        MeshFace[] all = [.. Mesh.Faces];
+        Lay(edit, all, written, middle);
+        if (_wrong.Count > 0) return;
+
+        int At(string name) => MeshCorners.Find(edit, name);
+        var planes = new List<MeshForm.Plane>();
+        foreach (var (name, corners, gradient, tone) in written)
+        {
+            planes.Add(new(name, [.. corners.Select(At)], gradient, tone));
+            if (!both) continue;
+            int[] twin = [.. corners.Select(c => MeshCorners.Other(c) is { Length: > 0 } other ? At(other) : At(c))];
+            if (twin.Contains(-1)) { _wrong.Add($"plane {name}: {string.Join(", ", corners.Where((_, k) => twin[k] < 0).Select(MeshCorners.Other))} is missing for the other side"); continue; }
+            if (!twin.ToHashSet().SetEquals(planes[^1].Corners)) planes.Add(planes[^1] with { Corners = twin });
+        }
+
+        // One of a name that is there goes; without both only that of the same side.
+        var part = words["part"];
+        var parts = Mesh.Groups.SelectMany(g => g.Faces.Select(_ => g.Part ?? "")).ToArray();
+        var (gone, like) = (new List<int>(), part != null ? Array.LastIndexOf(parts, part) : -1);
+        foreach (var plane in planes)
+        {
+            var side = Side(plane.Corners.Average(v => edit.Position(v).X));
+            foreach (var f in Enumerable.Range(0, all.Length).Where(f => edit.IsFaceLive(f) && all[f].Plane == plane.Name && (both || Side(Choice.Middle(Mesh, all[f]).X) == side))) { edit.RemoveFace(f); gone.Add(f); }
+        }
+        if (like < 0 && part == null) like = gone.Count > 0 ? gone[0] : planes.SelectMany(p => p.Corners).SelectMany(edit.VertexFaces).DefaultIfEmpty(-1).First();
+        var made = MeshForm.Add(edit, planes, like, _wrong);
+        if (made == null) return;
+        foreach (var plane in planes) foreach (var v in plane.Corners) _loose.Remove(edit.Name(v));
+        var open = Open(edit, made.Faces);
+        var said = $"{Of(planes.Count, "planes")} made{(gone.Count > 0 ? $" in the place of {Of(gone.Count, "faces")}" : "")}";
+        if (made.Bent.Count > 0) said += $"; not flat: {Look.Few([.. made.Bent.OrderByDescending(b => MathF.Round(b.By, 4)).ThenBy(b => edit.Name(b.Corner).EndsWith(MeshCorners.Right, StringComparison.Ordinal)).DistinctBy(b => b.Plane).Select(b => FormattableString.Invariant($"{b.Plane} by {b.By * 1000f:0.#} mm at {MeshForm.Called(edit, b.Corner)}"))], 10)}";
+        Commit(edit, made.Faces, said + open);
+        if (part != null && like < 0) IntoPart(words, part, planes.Count);
+
+        int Side(float x) => MathF.Abs(x - middle) < 1e-4f ? 0 : MathF.Sign(x - middle);
+        string? Named(string corner) => _unknown.ContainsKey(corner) ? corner : _unknown.ContainsKey(corner + MeshCorners.Left) ? corner + MeshCorners.Left
+            : MeshCorners.HasSide(corner) && _unknown.TryGetValue(MeshCorners.Other(corner), out var twin) && twin.Both ? corner : MeshCorners.Find(Mesh, corner) is >= 0 and var v ? Mesh.NameOf(v) : null;
+    }
+
+    // The corners with a number left open, each onto the plane that says it best, those with the most known first.
+    private void Lay(MeshEdit edit, MeshFace[] all, List<(string Name, string[] Corners, string Gradient, float Tone)> planes, float middle)
+    {
+        while (_unknown.Count > 0)
+        {
+            var best = (Name: "", Share: 0.15f, Value: 0f);
+            foreach (var (name, its) in _unknown)
+                foreach (var plane in planes)
+                {
+                    if (!plane.Corners.Contains(name)) continue;
+                    var known = plane.Corners.Select(c => MeshCorners.Find(edit, c)).Where(v => v >= 0).Select(edit.Position).ToArray();
+                    if (known.Length < 3) continue;
+                    var (centre, area) = (known.Aggregate(Vector3.Zero, (a, b) => a + b) / known.Length, Vector3.Zero);
+                    for (var k = 0; k < known.Length; k++) area += Vector3.Cross(known[k] - centre, known[(k + 1) % known.Length] - centre);
+                    if (area.LengthSquared() < 1e-16f) continue;
+                    var normal = Vector3.Normalize(area);
+                    // Seen along its own plane a corner could be anywhere on it.
+                    if (MathF.Abs(normal[its.Axis]) <= best.Share) continue;
+                    var off = its.At - centre;
+                    off[its.Axis] = 0f;
+                    best = (name, MathF.Abs(normal[its.Axis]), centre[its.Axis] - Vector3.Dot(off, normal) / normal[its.Axis]);
+                }
+            if (best.Name.Length == 0) break;
+            var one = _unknown[best.Name];
+            _unknown.Remove(best.Name);
+            var at = one.At;
+            at[one.Axis] = best.Value;
+            NewCorner(edit, all, best.Name, at, one.Weights);
+            if (one.Both) NewCorner(edit, all, MeshCorners.Other(best.Name), at with { X = 2f * middle - at.X }, Turned(one.Weights ?? edit.Weights(edit.VertexCount - 1)));
+        }
+        foreach (var name in _unknown.Keys) _wrong.Add($"corner {name}: its {"xyz"[_unknown[name].Axis]} is left open, and none of its planes has three other corners that say it: give the number");
+        _unknown.Clear();
+    }
+
+    // The edges of these that nothing else touches, as the corners they run along.
+    private static string Open(MeshEdit edit, int[] made)
+    {
+        var next = new Dictionary<int, int>();
+        foreach (var f in made)
+            for (var (v, k) = (edit.FaceVertices(f), 0); k < v.Length; k++)
+                if (edit.EdgeFaceCount(v[k], v[(k + 1) % v.Length]) == 1) next[v[k]] = v[(k + 1) % v.Length];
+        if (next.Count == 0) return "; closed all round";
+        var lines = new List<string>();
+        while (next.Count > 0)
+        {
+            var start = next.Keys.Except(next.Values).DefaultIfEmpty(next.Keys.First()).First();
+            var line = new List<int> { start };
+            for (var at = start; next.Remove(at, out var to); at = to) line.Add(to);
+            var round = line[^1] == start;
+            lines.Add($"{(round ? "round " : "")}{Look.Few([.. (round ? line.Skip(1) : line).Select(v => MeshForm.Called(edit, v))], 14)}");
+        }
+        return $"; open {Of(lines.Count, "edges")}: {string.Join(" | ", lines.Take(6))}{(lines.Count > 6 ? $" and {lines.Count - 6} more" : "")}";
+    }
+
+    private static string Short(Words words) => words.Text.Length > 60 ? words.Text[..60] + "..." : words.Text;
+}

@@ -84,7 +84,7 @@ public sealed class Numbers
         if (_rims.Count > MostRims) text.Append($"and {_rims.Count - MostRims} longer ones\n");
         if (_vertices)
         {
-            text.Append($"vertices: {string.Join("  ", _corners.Order().Take(MostVertices).Select(v => FormattableString.Invariant($"{v} {_mesh.Vertices[v].X:0.####},{_mesh.Vertices[v].Y:0.####},{_mesh.Vertices[v].Z:0.####}")))}");
+            text.Append($"vertices: {string.Join("  ", _corners.Order().Take(MostVertices).Select(v => FormattableString.Invariant($"{v}{(_mesh.NameOf(v) is { Length: > 0 } name ? $" {name}" : "")} {_mesh.Vertices[v].X:0.####},{_mesh.Vertices[v].Y:0.####},{_mesh.Vertices[v].Z:0.####}")))}");
             text.Append(_corners.Count > MostVertices ? $" and {_corners.Count - MostVertices} more: name less\n" : "\n");
         }
         if (_faces)
@@ -159,7 +159,7 @@ public sealed class Numbers
         if (_vertices)
         {
             var rim = _rims.SelectMany(r => r.Vertices).ToHashSet();
-            foreach (var v in dots.OrderBy(v => rim.Contains(v) ? 0 : 1).ThenBy(v => v)) Label($"{v}", new Vector2(on[v].X, on[v].Y), Dark, rim.Contains(v) ? Open : Light, 3 * scale);
+            foreach (var v in dots.OrderBy(v => rim.Contains(v) ? 0 : 1).ThenBy(v => v)) Label(_mesh.NameOf(v) is { Length: > 0 } name ? name : $"{v}", new Vector2(on[v].X, on[v].Y), Dark, rim.Contains(v) ? Open : Light, 3 * scale);
             foreach (var p in points) Letters.Fill(image, (int)p.X - scale, (int)p.Y - scale, 2 * scale + 1, 2 * scale + 1, Light);
         }
         if (_faces)

@@ -1,0 +1,310 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  The other two forms, a tube and a cloth, and `new`, the start of a mesh.
+//
+
+using System.Numerics;
+using NoZ.Art;
+using NoZ.Editor.Graphics3D;
+using Xunit;
+
+namespace ArtTool.Tests;
+
+public sealed class ShapeTests(TestGame game) : IClassFixture<TestGame>
+{
+    private static int _next;
+
+    private string Empty()
+    {
+        var name = $"shape_{_next++}";
+        var answer = game.Call("new", name);
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Contains("palette paint", answer.Text);
+        return name;
+    }
+
+    private Answer Edit(string mesh, params string[] steps) => game.Call("edit", [mesh, "picture=0", .. steps.Select(s => "do=" + s)]);
+    private (MeshFile Mesh, string Said) Done(string mesh, params string[] steps)
+    {
+        var answer = Edit(mesh, steps);
+        Assert.False(answer.Failed, answer.Text);
+        return (game.Studio.Model(mesh, game.Root).Source, answer.Text);
+    }
+
+    // Two long bones up, the second on the first, and a skin of four sides on them.
+    private string Limb(string plane = "plane=front")
+    {
+        var name = $"limb_{_next++}";
+        game.Write($"assets/{name}.mesh", $$"""
+            version 1
+            palette paint
+            bones {
+                bone LeftArm { head 0.2 0 0; length 1 }
+                bone LeftForeArm parent=LeftArm { head 0.2 1 0; length 1 }
+            }
+            vertices {
+                v 0.1 0 0.1 { w LeftArm 1 }
+                v 0.3 0 0.1 { w LeftArm 1 }
+                v 0.3 2 0.1 { w LeftForeArm 1 }
+                v 0.1 2 0.1 { w LeftForeArm 1 }
+            }
+            faces part=skin {
+                f 0 1 2 3 gradient=green {{plane}}
+            }
+
+            """);
+        return name;
+    }
+
+    private static void FacesOutward(MeshFile mesh, IEnumerable<MeshFace> faces, Vector3 from) =>
+        Assert.All(faces, f => Assert.True(Vector3.Dot(Choice.Normal(mesh, f), Choice.Middle(mesh, f) - from) > 0f, f.Plane));
+
+    [Fact]
+    public void A_box_is_a_tube_of_four_sides()
+    {
+        var (mesh, said) = Done(Empty(), "tube along=0,0,0:0,1,0 rows=0.4x0.2,0.4x0.2 sides=4 ends=closed to=box gradient=red tone=0.7");
+        Assert.Equal(6, mesh.FaceCount);
+        Assert.Equal(8, mesh.Vertices.Count);
+        Assert.All(mesh.Faces, f => Assert.Equal(4, f.Vertices.Length));
+        Assert.Equal(["box_back", "box_end", "box_front", "box_left", "box_right", "box_start"], mesh.Faces.Select(f => f.Plane).Order(StringComparer.Ordinal));
+        FacesOutward(mesh, mesh.Faces, new Vector3(0, 0.5f, 0));
+        Assert.Equal(new Vector3(0.2f, 1f, 0.1f), new Vector3(mesh.Vertices.Max(v => v.X), mesh.Vertices.Max(v => v.Y), mesh.Vertices.Max(v => v.Z)));
+        Assert.True(Choice.Normal(mesh, mesh.Faces.Single(f => f.Plane == "box_left")).X > 0.99f);
+        Assert.Contains("a tube of 2 rows and 4 sides", said);
+    }
+
+    [Fact]
+    public void A_lock_ends_in_a_point_and_has_only_the_rows_it_was_given()
+    {
+        var name = Empty();
+        var (mesh, _) = Done(name, "tube along=0.1,1,0:0.12,0.9,0.02:0.2,0.8,0.02 rows=0.06x0.03,0.05x0.03,0 sides=5 ends=start to=lock gradient=red tone=0.5 both=on");
+        Assert.Equal(2 * (5 + 5 + 5 + 1), mesh.Vertices.Count + 2 * 5);
+        Assert.Equal(2 * (5 + 5 + 1), mesh.FaceCount);
+        Assert.Equal(new Vector3(-0.2f, 0.8f, 0.02f), mesh.Vertices.MinBy(v => v.X));
+        // Both sides look outward, each round its own line.
+        FacesOutward(mesh, mesh.Faces.Where(f => f.Vertices.Length == 4 && Choice.Middle(mesh, f).X > 0f && Choice.Middle(mesh, f).Y > 0.95f), new Vector3(0.11f, 0.95f, 0.01f));
+        FacesOutward(mesh, mesh.Faces.Where(f => f.Vertices.Length == 4 && Choice.Middle(mesh, f).X < 0f && Choice.Middle(mesh, f).Y > 0.95f), new Vector3(-0.11f, 0.95f, 0.01f));
+        // The name of the whole means all its sides.
+        Assert.Contains("22 faces coloured", Done(name, "colour plane:lock tone=0.2").Said);
+    }
+
+    [Fact]
+    public void A_sleeve_follows_the_bones_it_is_drawn_along()
+    {
+        var (mesh, _) = Done(Limb(), "tube along=LeftArm,LeftForeArm rows=0:0.4,0.45:0.4,0.5:0.4,0.55:0.4,1:0.3 sides=6 to=sleeve gradient=red part=sleeve");
+        var sleeve = mesh.Groups.Single(g => g.Part == "sleeve").Faces;
+        Assert.Equal(24, sleeve.Count);
+        string Weights(float y) => string.Join(" ", mesh.WeightsOf(Enumerable.Range(4, mesh.Vertices.Count - 4).First(v => MathF.Abs(mesh.Vertices[v].Y - y) < 1e-3f))!.OrderBy(w => w.Bone, StringComparer.Ordinal).Select(w => FormattableString.Invariant($"{w.Bone} {w.Weight:0.##}")));
+        Assert.Equal("LeftArm 1", Weights(0f));
+        Assert.Equal("LeftArm 0.5 LeftForeArm 0.5", Weights(1f));
+        Assert.Equal("LeftArm 0.7 LeftForeArm 0.3", Weights(0.9f));
+        Assert.Equal("LeftForeArm 1", Weights(2f));
+    }
+
+    [Fact]
+    public void Several_names_with_commas_are_any_of_them()
+    {
+        var name = Limb();
+        Assert.Contains("7 faces coloured", Done(name, "tube along=LeftArm rows=0.4,0.4 sides=6 to=sleeve gradient=red part=sleeve", "colour plane:front,sleeve tone=0.2").Said);
+        Assert.Contains("6 faces coloured", Done(name, "colour all not:plane:front tone=0.3").Said);
+        Assert.Contains("1 face coloured", Done(name, "tube along=LeftArm rows=0.3,0.3 sides=6 to=inner gradient=red", "colour part:skin,sleeve not:last not:sleeve tone=0.4").Said);
+        Assert.Contains("nothing called `scarf`", Edit(name, "colour part:skin,scarf tone=0.2").Text);
+    }
+
+    [Fact]
+    public void A_cloth_lies_off_the_skin_with_its_weights_an_edge_and_a_lining()
+    {
+        var (mesh, said) = Done(Limb(), "cloth plane:front off=0.02 edge=0.01 to=shirt gradient=red tone=0.6 lining=green/0.1 part=shirt");
+        var shirt = mesh.Groups.Single(g => g.Part == "shirt").Faces;
+        Assert.Equal(1 + 1 + 4, shirt.Count);
+        Assert.Contains("a cloth of 1 face 2 cm off, 1 cm thick", said);
+        var outer = shirt.Single(f => f.Plane == "shirt_front");
+        Assert.All(outer.Vertices, v => Assert.Equal(0.12f, mesh.Vertices[v].Z, 4));
+        Assert.True(Choice.Normal(mesh, outer).Z > 0.99f);
+        var lining = shirt.Where(f => f.Plane == "shirt_lining").ToArray();
+        Assert.Contains(lining, f => Choice.Normal(mesh, f).Z < -0.99f && f.Vertices.All(v => MathF.Abs(mesh.Vertices[v].Z - 0.11f) < 1e-4f));
+        // Closed: every edge of it is in two faces.
+        Assert.All(Choice.Edges([.. shirt]).Values, sides => Assert.Equal(2, sides.Count));
+        FacesOutward(mesh, shirt, new Vector3(0.2f, 1f, 0.115f));
+        Assert.Equal("LeftForeArm", Assert.Single(mesh.WeightsOf(outer.Vertices.First(v => mesh.Vertices[v].Y > 1f))!).Bone);
+    }
+
+    [Fact]
+    public void A_lock_gets_a_bone_and_fades_onto_it()
+    {
+        var name = Limb();
+        var (mesh, said) = Done(name, "tube along=0.2,1.5,0.2:0.2,1,0.2 rows=0:0.1,0.5:0.1,1:0.1 sides=4 to=lock gradient=red on=LeftForeArm",
+            "bone Lock on=LeftForeArm at=0.2,1.5,0.2 to=0.2,1,0.2", "weights plane:lock fade=LeftForeArm,Lock over=0.5");
+        var bone = mesh.Bones.Single(b => b.Name == "Lock");
+        Assert.Equal(("LeftForeArm", 0.5f), (bone.Parent, bone.Length));
+        Assert.True(Vector3.Distance(Vector3.Transform(Vector3.UnitY, MeshFile.BoneRestRotation(bone)), -Vector3.UnitY) < 1e-3f);
+        float On(float y) => mesh.WeightsOf(Enumerable.Range(4, mesh.Vertices.Count - 4).First(v => MathF.Abs(mesh.Vertices[v].Y - y) < 1e-3f))!.Where(w => w.Bone == "Lock").Sum(w => w.Weight);
+        Assert.Equal((0f, 0.5f, 1f), (On(1.5f), On(1.25f), On(1f)));
+        Assert.Contains("4 wholly on the first, 4 between, 4 on the second", said);
+        // Again moves it: by its beginning alone it keeps its way.
+        bone = Done(name, "bone Lock at=0.2,1.6,0.2").Mesh.Bones.Single(b => b.Name == "Lock");
+        Assert.Equal((new Vector3(0.2f, 1.6f, 0.2f), 0.5f), (bone.Head, bone.Length));
+        Assert.Contains("none of them lies along", Edit(name, "weights points plane:front y>1.7 fade=LeftForeArm,Lock").Text);
+        Assert.Contains("hangs on Lock itself", Edit(name, "bone Lock on=Lock").Text);
+        Assert.Contains("needs on=", Edit(name, "bone Other at=0,0,0").Text);
+    }
+
+    [Fact]
+    public void A_mesh_with_a_parent_has_the_bone_as_its_own()
+    {
+        var (from, name) = (Limb(), $"worn_{_next++}");
+        game.Write($"assets/{name}.mesh", $$"""
+            version 1
+            parent "{{from}}.mesh"
+            palette paint
+            vertices {
+                v 0.1 0 0.1 { w LeftArm 1 }
+                v 0.3 0 0.1 { w LeftArm 1 }
+                v 0.3 1 0.1 { w LeftArm 1 }
+            }
+            faces part=hem {
+                f 0 1 2 gradient=green
+            }
+
+            """);
+        var answer = Edit(name, "bone Hem on=LeftArm at=0.2,1,0.1 to=0.2,0,0.1", "weights hem fade=LeftArm,Hem over=1");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Contains("new bone Hem", answer.Text);
+        var model = game.Studio.Model(name, game.Root);
+        Assert.Equal(["LeftArm", "LeftForeArm", "Hem"], model.Source.Bones.Select(b => b.Name));
+        Assert.Equal("Hem", Assert.Single(model.Source.WeightsOf(0)!).Bone);
+        Assert.Contains("only that file can change it", Edit(name, "bone LeftArm at=0,0,0").Text);
+    }
+
+    [Fact]
+    public void Every_island_becomes_a_plane_of_one_tone_and_can_be_listed()
+    {
+        var name = Empty();
+        Done(name, "tube along=0,0,0:0,1,0 rows=0.4,0.4 sides=4 ends=closed to=box gradient=red tone=0.7", "plane all to=none", "colour y>0.9 tone=0.3");
+        var list = game.Call("look", name, "islands=true").Text;
+        Assert.Contains("6 islands of light", list);
+        Assert.Contains("faces:5  red 0.3, 1600 cm2", list);
+        var (mesh, said) = Done(name, "plane all by=island tone=mean");
+        Assert.Contains("planes made of the islands of 6 faces", said);
+        Assert.All(mesh.Faces, f => Assert.NotEqual("", f.Plane));
+        // The two sides share one, the other four are each their own.
+        Assert.Equal(5, mesh.Faces.Select(f => f.Plane).Distinct().Count());
+        Assert.Contains("in planes already", Edit(name, "plane all by=island").Text);
+    }
+
+    [Fact]
+    public void Another_colour_can_be_as_bright_as_the_one_before()
+    {
+        var name = Empty();
+        var before = Done(name, "tube along=0,0,0:0,1,0 rows=0.4,0.4 sides=4 to=box gradient=red tone=0.7,0.4,0.6,0.5").Mesh.Faces.Select(f => f.Tone).ToArray();
+        var after = Done(name, "colour all gradient=green tone=match").Mesh.Faces.ToArray();
+        Assert.All(after, f => Assert.Equal("green", f.Gradient));
+        // Back again it is as it was: brightness is what was kept.
+        var back = Done(name, "colour all gradient=red tone=match").Mesh.Faces.Select(f => f.Tone).ToArray();
+        for (var f = 0; f < before.Length; f++) Assert.Equal(before[f], back[f], 0.03f);
+        Assert.Contains("needs gradient=", Edit(name, "colour all tone=match").Text);
+    }
+
+    [Theory]
+    [InlineData(6)]
+    [InlineData(17)]
+    public void Two_open_ends_of_other_corners_are_bridged_by_a_band(int sides)
+    {
+        var name = Empty();
+        Done(name, "tube along=0,0,0:0,1,0 rows=0.2,0.2 sides=6 ends=start to=neck gradient=red", $"tube along=0,1.1,0:0,2,0 rows=0.5,0.5 sides={sides} ends=end to=head gradient=green");
+        var (mesh, said) = Done(name, "bridge plane:head to plane:neck name=under");
+        var band = mesh.Faces.Where(f => f.Plane == "under").ToArray();
+        Assert.Equal(sides == 6 ? 6 : 6 + sides, band.Length);
+        Assert.All(band, f => Assert.Equal("green", f.Gradient));
+        Assert.Contains($"between an edge of {sides} corners and one of 6", said);
+        // Closed now, every edge the one way in one face and the other way in the other, and it faces down.
+        var ways = mesh.Faces.SelectMany(f => f.Vertices.Select((v, k) => (v, f.Vertices[(k + 1) % f.Vertices.Length]))).ToArray();
+        Assert.Equal(ways.Length, ways.Distinct().Count());
+        Assert.All(ways, w => Assert.Contains((w.Item2, w.v), ways));
+        Assert.All(band, f => Assert.True(Choice.Normal(mesh, f).Y < 0f));
+        Assert.Contains("no open edge", Edit(name, "bridge plane:head to plane:neck").Text);
+    }
+
+    [Fact]
+    public void A_mesh_that_begins_as_another_holds_its_own()
+    {
+        var (held, from) = (Empty(), Limb());
+        var file = System.IO.Path.Combine(game.Root, "assets", $"{from}.mesh");
+        System.IO.File.WriteAllText(file, System.IO.File.ReadAllText(file).Replace("vertices {", $"props {{\n    prop face \"{held}.mesh\" bone=LeftArm\n}}\nvertices {{"));
+        Done(held, "tube along=0,0,0:0,0.1,0 rows=0.1,0.1 sides=4 to=face gradient=red", "part all to=face");
+        game.Call("save", held);
+        Assert.Contains($"holds what {from} does: face ({held})", game.Call("new", $"{from}_c", $"from={from}", "picture=0").Text);
+        game.Call("new", $"{held}_glad", $"from={held}", "picture=0");
+        var answer = game.Call("new", $"{from}_d", $"from={from}", $"hold=face:{held}_glad", "without=plane:none_such*");
+        Assert.True(answer.Failed);
+        answer = game.Call("new", $"{from}_d", $"from={from}", $"hold=face:{held}_glad", "only=skin");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Equal($"{held}_glad.mesh", Assert.Single(MeshFile.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(game.Root, "assets", $"{from}_d.mesh")), file).Props).Path);
+        Assert.Contains("holds face", game.Call("new", $"{from}_e", $"from={from}", "hold=hat:x").Text);
+    }
+
+    [Fact]
+    public void One_face_without_a_twin_doesnt_stop_a_step_for_both_sides()
+    {
+        var name = Empty();
+        Done(name, "tube along=0.5,0,0:0.5,1,0 rows=0.2,0.2 sides=6 to=post gradient=red both=on");
+        Done(name, "delete faces:7");
+        var (mesh, said) = Done(name, "extrude x>0 by=0.01 both=on");
+        Assert.Contains("1 face without a twin on the other side, done on this one alone: faces:", said);
+        Assert.True(mesh.FaceCount > 11);
+    }
+
+    [Fact]
+    public void To_take_back_everything_where_there_is_nothing_stops_no_step()
+    {
+        var name = Limb();
+        var answer = game.Call("edit", name, "undo=all", "picture=0", "do=colour all tone=0.2");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Contains("1 face coloured", answer.Text);
+        Done(name, "colour all tone=0.3");
+        Assert.False(game.Call("edit", name, "undo=all", "picture=0").Failed);
+        Assert.Contains("nothing to undo", game.Call("edit", name, "undo=all", "picture=0").Text);
+    }
+
+    // On a skin without planes it is no plane of its own, that would be lit as one flat thing.
+    [Fact]
+    public void A_cloth_on_a_skin_without_planes_is_shaded_as_the_skin_is()
+    {
+        var (mesh, _) = Done(Limb(""), "cloth all off=0.02 to=shirt gradient=red");
+        Assert.Equal(["", ""], mesh.Faces.Select(f => f.Plane));
+        Assert.Equal("shirt", mesh.Groups.Last(g => g.Faces.Count > 0).Part);
+    }
+
+    [Fact]
+    public void What_a_shape_is_told_wrongly_is_answered_with_what_it_takes()
+    {
+        var name = Empty();
+        Assert.Contains("0.1x0.08", Edit(name, "tube along=0,0,0:0,1,0 rows=0.1,fat to=x gradient=red").Text);
+        Assert.Contains("only the first and the last row", Edit(name, "tube along=0,0,0:0,1,0 rows=0.1,0,0.1 to=x gradient=red").Text);
+        Assert.Contains("no gradient", Edit(name, "tube along=0,0,0:0,1,0 rows=0.1,0.1 to=x gradient=rde").Text);
+        Assert.Contains("less than off", Edit(Limb(), "cloth all off=0.01 edge=0.02 to=x").Text);
+    }
+
+    [Fact]
+    public void A_mesh_begins_as_another_without_some_of_it()
+    {
+        var from = Limb();
+        Done(from, "tube along=LeftArm,LeftForeArm rows=0.4,0.4,0.4 sides=6 to=sleeve gradient=red part=sleeve");
+        game.Write($"assets/{from}.mesh.meta", "[mesh]\nyaw = 180\n\n[editor]\nposition = (1,2)\ncollection = meshes\n");
+        var answer = game.Call("new", $"{from}_a,{from}_b", $"from={from}", "without=skin", "picture=0");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Contains("left out 1 face of 13", answer.Text);
+        var made = MeshFile.Load(System.IO.Path.Combine(game.Root, "assets", $"{from}_b.mesh"));
+        Assert.Equal((12, 2, 18), (made.FaceCount, made.Bones.Count, made.Vertices.Count));
+        var meta = System.IO.File.ReadAllText(System.IO.Path.Combine(game.Root, "assets", $"{from}_a.mesh.meta"));
+        Assert.Contains("yaw = 180", meta);
+        Assert.DoesNotContain("position", meta);
+        Assert.Contains("already", game.Call("new", $"{from}_a", $"from={from}").Text);
+        var wrong = game.Call("new", "none_such", $"from={from}", "without=hat,scarf");
+        Assert.True(wrong.Failed);
+        Assert.Contains("hat", wrong.Text);
+        Assert.Contains("scarf", wrong.Text);
+        Assert.Contains("open edges now", game.Call("new", $"{from}_c", $"from={from}", "without=plane:sleeve_1", "picture=0").Text);
+    }
+}
