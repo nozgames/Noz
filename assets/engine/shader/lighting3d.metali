@@ -206,7 +206,7 @@ static float3 env_surface_shade_ao(constant Environment& E, float3 base, float3 
 
 #define SHADOW_CASCADES 4u
 
-// With LIGHTING3D_SHADOW_BLOCKS env_sun_shadow takes shadow_blocks after shadow_base.
+// With LIGHTING3D_SHADOW_BLOCKS env_sun_shadow and env_sun_shadow_plain take shadow_blocks after shadow_base.
 #ifdef LIGHTING3D_SHADOW_BLOCKS
 #define SHADOW_BLOCKS(blocks) blocks,
 #else
@@ -585,7 +585,7 @@ static float env_sun_visible_at(constant Environment& E, depth2d<float> shadow_m
 // one to the next, in the plane across n; a thin edge as soft as that wide. It takes no screen derivatives, which on a
 // blade a few pixels wide say nothing of the ground round it: the full filter then finds the ground in the blade's
 // plane and draws dark flecks. A quarter of its reads and less. 2 cm (0.02) looks like the full one's narrowest.
-static float env_sun_shadow_plain(constant Environment& E, depth2d<float> shadow_map, depth2d<float> shadow_base, sampler shadow_sampler, float3 p, float3 n, float apart)
+static float env_sun_shadow_plain(constant Environment& E, depth2d<float> shadow_map, depth2d<float> shadow_base, SHADOW_BLOCKS(texture2d<float> shadow_blocks) sampler shadow_sampler, float3 p, float3 n, float apart)
 {
     uint c;
     float there;
@@ -598,6 +598,29 @@ static float env_sun_shadow_plain(constant Environment& E, depth2d<float> shadow
     float3 s = (light * float4(p, 1.0)).xyz;
     float3 a = (light * float4(across * (0.5 * apart), 0.0)).xyz;
     float3 b = (light * float4(cross(n, across) * (0.5 * apart), 0.0)).xyz;
+#ifdef LIGHTING3D_SHADOW_BLOCKS
+    // Wholly lit or wholly in shadow, told by one read (as in shadow_cascade): the 2 x 2 texels round each of the four
+    // points against the plane the block's depths lie near. How far a point lies before that plane is itself a plane over
+    // the four, so its least and its greatest are the middle's less and more what a, b and a texel each way make of it.
+    float4 tile = E.env_shadow_tile[c];
+    float2 tc = float2(s.x * 0.5 + 0.5, 0.5 - s.y * 0.5) * tile.z - 0.5;
+    float2 ta = float2(a.x, -a.y) * (0.5 * tile.z);
+    float2 tb = float2(b.x, -b.y) * (0.5 * tile.z);
+    float2 wide = abs(ta) + abs(tb);
+    float2 least = floor(tc - wide);
+    float2 most = floor(tc + wide) + 1.0;
+    if ((uint(E.env_shadow.w) & 1u) != 0u && all(least >= 0.0) && all(most < tile.z) && all(most - least < 9.0))
+    {
+        int2 block = int2(tile.xy + least) >> 3;
+        float4 held = shadow_blocks.read(uint2(block));
+        float before = dot(held.xy, tile.xy + tc - float2(block * 8)) - (s.z - E.env_shadow_cascade[c].w);
+        float round_it = abs(dot(held.xy, ta) - a.z) + abs(dot(held.xy, tb) - b.z) + abs(held.x) + abs(held.y) + 1.0e-6;
+        if (before + held.z > round_it)
+            return 1.0;
+        if (before + held.w < -round_it)
+            return mix(1.0, 0.0, there * E.env_shadow.x);
+    }
+#endif
     float v = sun_map_lit(E, shadow_map, shadow_base, shadow_sampler, c, s + a + b) + sun_map_lit(E, shadow_map, shadow_base, shadow_sampler, c, s + a - b)
         + sun_map_lit(E, shadow_map, shadow_base, shadow_sampler, c, s - a + b) + sun_map_lit(E, shadow_map, shadow_base, shadow_sampler, c, s - a - b);
     return mix(1.0, 0.25 * v, there * E.env_shadow.x);

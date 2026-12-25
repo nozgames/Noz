@@ -687,6 +687,29 @@ float env_sun_shadow_plain(float3 p, float3 n, float apart)
     float3 s = mul(light, float4(p, 1.0)).xyz;
     float3 a = mul(light, float4(across * (0.5 * apart), 0.0)).xyz;
     float3 b = mul(light, float4(cross(n, across) * (0.5 * apart), 0.0)).xyz;
+#ifdef LIGHTING3D_SHADOW_BLOCKS
+    // Wholly lit or wholly in shadow, told by one read (as in shadow_cascade): the 2 x 2 texels round each of the four
+    // points against the plane the block's depths lie near. How far a point lies before that plane is itself a plane over
+    // the four, so its least and its greatest are the middle's less and more what a, b and a texel each way make of it.
+    float4 tile = env_shadow_tile[c];
+    float2 tc = float2(s.x * 0.5 + 0.5, 0.5 - s.y * 0.5) * tile.z - 0.5;
+    float2 ta = float2(a.x, -a.y) * (0.5 * tile.z);
+    float2 tb = float2(b.x, -b.y) * (0.5 * tile.z);
+    float2 wide = abs(ta) + abs(tb);
+    float2 least = floor(tc - wide);
+    float2 most = floor(tc + wide) + 1.0;
+    if ((uint(env_shadow.w) & 1u) != 0u && all(least >= 0.0) && all(most < tile.z) && all(most - least < 9.0))
+    {
+        int2 block = int2(tile.xy + least) >> 3;
+        float4 held = shadow_blocks().Load(int3(block, 0));
+        float before = dot(held.xy, tile.xy + tc - float2(block * 8)) - (s.z - env_shadow_cascade[c].w);
+        float round_it = abs(dot(held.xy, ta) - a.z) + abs(dot(held.xy, tb) - b.z) + abs(held.x) + abs(held.y) + 1.0e-6;
+        if (before + held.z > round_it)
+            return 1.0;
+        if (before + held.w < -round_it)
+            return lerp(1.0, 0.0, there * env_shadow.x);
+    }
+#endif
     float v = sun_map_lit(c, s + a + b) + sun_map_lit(c, s + a - b)
         + sun_map_lit(c, s - a + b) + sun_map_lit(c, s - a - b);
     return lerp(1.0, 0.25 * v, there * env_shadow.x);

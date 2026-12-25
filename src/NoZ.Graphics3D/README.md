@@ -529,7 +529,9 @@ server.
   the like: four points `apart` meters from each other (0.02 is a good start) across the normal, one gather each,
   in place of `env_sun_shadow`. The full filter takes the surface's slope from screen derivatives; on a blade a few
   pixels wide that is the blade's own steep plane, so it finds the ground before it and draws dark flecks. `n` is
-  the ground's normal there, as for the blade's light. `env_sun_visible_at(world)` is one point in open air.
+  the ground's normal there, as for the blade's light. With `LIGHTING3D_SHADOW_BLOCKS` it takes the way round too (the
+  `.metal` twin then takes the texture after `shadow_base`): one read in place of its gathers wherever all is lit or
+  all is dark, the same picture. `env_sun_visible_at(world)` is one point in open air.
 
   **Quality** (`Shadows3D.Quality`, a `ShadowQuality`: the player's setting; taken at the next
   `Prepare`, which remakes the map when its size changes, so a change allocates once):
