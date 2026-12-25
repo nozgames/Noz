@@ -19,7 +19,7 @@ public static class Check
         "What is broken in a mesh or an effect, all at once: holes and backwards faces one can see from any side, at rest and in poses of its clips, colours that flicker in one plane, as far as the game's cameras see them (art.cfg [camera]) and the largest on the screen first, faces that are double, empty or wound against their neighbours, the importer's warnings. Each with its place, ready for `look close=`. And what is unlike the approved ones of its kind, with both numbers. With `picture` each place is seen whole and close. An effect: whether its shapes, colours, size and time are what the game's guide and the approved version ask for, too weak as well as too strong. A clip, `zebra:run`: feet that slide, sink or walk on air, a loop that does not close, a joint that pops or is folded further than a body can, a limb wrung to a thread or inside another, each with its frames; and how he holds himself, moves and goes, unlike the approved clips of its kind. Several: a few words each. Nothing broken does not mean it looks good: look at it.",
         [
             new("mesh", ParamKind.List, "one or more meshes or effects, by name or file, or moments of the game (moment:goal), `*` for any part of a name (tank_*, *.vfx3d, moment:hit_*); name@revision as git has it. Or clips: `zebra:run`, `zebra:run_*`, `zebra:drafts/run.anim`", Main: true, Needed: true),
-            State.Without, State.With, Studio.Parent,
+            State.Without, State.With, Worn.Param, Studio.Parent,
             Cameras.Param,
             new("beside", ParamKind.List, "the approved ones to hold it against, by name or kind (default: its kind's in art.cfg [approved])"),
             new("since", ParamKind.Text, "only what a git revision (HEAD) didn't have yet: the faults of your own change. `whole`: only what this state (without=, with=) has and the whole mesh hasn't"),
@@ -74,6 +74,9 @@ public static class Check
                 found = New(older, old, model, found);
                 before = were - found.Count;
             }
+            var near = Approved.For(studio, model.File, args.List("beside"));
+            if (!model.Rigged && (args.Has(Worn.Param.Name) || found.Exists(f => f.Fault && f.What == Faults.Hole)) && Worn.By(studio, model, args.Text(Worn.Param.Name), args.From, near) is { } worn)
+                Faults.Cover(found, model, worn, Cameras.For(worn.Body, cameras));
             if (studio.Form(name, args.From) is { } form) found.Add(new Finding { What = form, Fault = false });
 
             var faults = found.Count(f => f.Fault);
@@ -85,7 +88,6 @@ public static class Check
             var aside = found.Count - shown.Count;
             var where = poses.Count > 0 ? $"at rest and in {(over > 0 ? "the worst " : "")}{poses.Count}{(over > 0 ? $" of {over}" : "")} poses of {poses.Select(p => p.Clip).Distinct().Count()} clips" : model.Clips.Any() ? "at rest only" : "";
             var idle = several || args.Has("since") ? 0 : Wires.Idle(model.Source);
-            var near = Approved.For(studio, model.File, args.List("beside"));
             var unlike = args.Has("since") ? [] : Approved.Unlike(Measures.Of(model), [.. near.Select(n => Measures.Of(studio.Model(n, args.From)))]);
             if (shown.Count == 0 && unlike.Count == 0 && lacks.Count == 0 && several) { good.Add(name); still |= poses.Count == 0 && model.Clips.Any(); continue; }
             text.Append($"{name}: {(faults == 0 ? "nothing broken" : faults == 1 ? "broken in 1 place" : $"broken in {faults} places")}{(before > 0 ? $" {(whole ? "that the whole mesh doesn't have" : "that wasn't before")} ({before} {(whole ? "the whole has too" : "there already")})" : "")}{(model.Found.Length > 0 ? $" (from the game's folders: {Look.Few(model.Found, 6)})" : "")}");

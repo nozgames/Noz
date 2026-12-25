@@ -320,6 +320,40 @@ public sealed class CheckTests(TestGame game) : IClassFixture<TestGame>
         Assert.DoesNotContain("unlike", Text("box", "beside=box"));
     }
 
+    // A head that is a box without its top, which its body covers: it hangs under it.
+    [Fact]
+    public void A_head_is_held_against_heads_and_open_only_where_its_body_leaves_it()
+    {
+        string Head(float height, bool whole = false) => string.Join('\n', TestGame.Box(height).Split('\n').Where(l => whole || !l.Contains("3 2 6 7")));
+        string Body(string head, float at = -0.2f) => TestGame.Rigged().Replace("clips {\n    clip nod \"nod.anim\"\n}\n", FormattableString.Invariant($"props {{\n    prop face \"{head}.mesh\" bone=Head {{ position 0 {at - 1f} 0; scale 0.3 }}\n}}\n"));
+        game.Write("assets/worn/lion_calm.mesh", Head(1.2f, whole: true));
+        game.Write("assets/worn/lion.mesh", Body("lion_calm"));
+        game.Write("assets/worn/okapi_calm.mesh", Head(1.2f));
+        game.Write("assets/worn/okapi_glad.mesh", Head(1.2f));
+        game.Write("assets/worn/okapi_none.mesh", string.Join('\n', TestGame.Box().Split('\n').Where(l => !l.Contains("1 5 6 2"))));
+        var cfg = Path.Combine(game.Root, "art.cfg");
+        try
+        {
+            game.Write("art.cfg", "[approved]\ncharacters = lion\n");
+            // Its opening lies in the body; nobody wears okapi yet, so it is tried on the lion.
+            var text = Text("okapi_calm");
+            Assert.StartsWith("okapi_calm: nothing broken", text);
+            Assert.Contains("a hole, lion covers it when it is worn", text);
+            Assert.DoesNotContain("unlike", text);
+            Assert.Equal(0, game.Call("check", "okapi_calm").Code);
+            Assert.Contains("unlike lion_calm: ", Text("okapi_none"));
+            // Once a body wears the calm one, its moods are tried there.
+            game.Write("assets/worn/okapi.mesh", Body("okapi_calm"));
+            Assert.Contains("a hole, okapi covers it when it is worn", Text("okapi_glad"));
+            // An opening at its side is seen on it, too; so is that of one that floats.
+            Assert.StartsWith("okapi_none: broken", Text("okapi_none"));
+            game.Write("assets/worn/high.mesh", Body("okapi_calm", at: 4f));
+            Assert.StartsWith("okapi_calm: broken", Text("okapi_calm", "on=high"));
+            Assert.Contains("it holds nothing", game.Call("check", "okapi_calm", "on=box").Text);
+        }
+        finally { File.Delete(cfg); }
+    }
+
     [Fact]
     public void Several_are_told_in_a_few_words()
     {

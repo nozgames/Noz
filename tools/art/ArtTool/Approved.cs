@@ -7,7 +7,8 @@
 //      characters = zebra, lion        a kind of thing, and those of it the user accepted
 //      runs = zebra:run, lion:run@1a2b3c4, lion:trot*      the same for clips; @ the commit it was accepted in
 //
-//  A mesh is of the kind that has it, else of the one that has another from its folder. What is unlike
+//  A mesh is of the kind that has it, else of the one that has another from its folder, a mesh with bones of one with
+//  bones; a head without any is held against the heads that the approved ones wear. What is unlike
 //  them is told with both numbers and is no fault: limits are the game's own accepted work, never a
 //  book's.
 //
@@ -77,8 +78,17 @@ public static class Approved
         {
             var own = Path.GetFileNameWithoutExtension(file);
             var folder = Path.GetDirectoryName(Path.GetFullPath(file));
-            names = kinds.Values.FirstOrDefault(k => k.Contains(own, StringComparer.OrdinalIgnoreCase))
-                ?? kinds.Values.FirstOrDefault(k => k.Any(n => !n.Contains(':') && studio.Game.Source(n, MeshFile.Extension) is { } f && string.Equals(Path.GetDirectoryName(f), folder, StringComparison.OrdinalIgnoreCase))) ?? [];
+            names = kinds.Values.FirstOrDefault(k => k.Contains(own, StringComparer.OrdinalIgnoreCase)) ?? Alike();
+
+            string[] Alike()
+            {
+                var there = kinds.Values.Select(k => k.Where(n => !n.Contains(':') && Here(studio.Game.Source(n, MeshFile.Extension))).Select(n => studio.Model(n, studio.Game.Root)).ToArray()).Where(k => k.Length > 0).ToArray();
+                if (there.Length == 0) return [];
+                var bones = studio.Model(file, studio.Game.Root).Rigged;
+                if (there.Select(k => k.Where(m => m.Rigged == bones).Select(m => m.Name).ToArray()).FirstOrDefault(k => k.Length > 0) is { } same) return same;
+                return bones ? [] : [.. there.SelectMany(k => k).SelectMany(m => m.Source.PropBindings).Where(p => !p.Mesh.IsRigged && Here(p.File)).Select(p => Path.GetFileNameWithoutExtension(p.File)).Distinct(StringComparer.OrdinalIgnoreCase)];
+            }
+            bool Here(string? f) => f != null && string.Equals(Path.GetDirectoryName(Path.GetFullPath(f)), folder, StringComparison.OrdinalIgnoreCase);
         }
         return [.. names.Where(n => !n.Contains(':') && !Path.GetFullPath(studio.Game.Mesh(n)).Equals(Path.GetFullPath(file), StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase)];
     }

@@ -86,6 +86,16 @@ public static class Faults
         return [.. found.OrderByDescending(f => f.Fault).ThenByDescending(f => f.Share).ThenByDescending(f => sights.Count == 0 ? f.Area : 0f)];
     }
 
+    // Of a mesh that a body wears: an opening of its own that nobody sees when it is worn, at rest, is none.
+    public static void Cover(List<Finding> found, Model model, Worn worn, IReadOnlyList<MeshBacks.Sight> sights)
+    {
+        var worth = MathF.Max(LeastArea, model.Pose().Sum(Silhouette) * LeastShare);
+        var open = Backs(worn.Body, worn.Body.Pose(), "", 0f, worth, sights, out _).Where(f => f.Fault).SelectMany(f => f.Faces).Select(f => f - worn.Piece.First).ToHashSet();
+        foreach (var f in found)
+            if (f.Fault && f.What == Hole && !f.Faces.Any(open.Contains)) (f.Fault, f.Note) = (false, $"{worn.Body.Name} covers it when it is worn");
+    }
+
+    public const string Hole = "a hole";
     public const string NeverSeen = "the game's camera never sees it";
 
     // What the later has and the earlier had not (MeshFault). size: the mesh's, from corner to corner.
@@ -203,7 +213,7 @@ public static class Faults
             var folded = fault && (place.Kind == MeshBackKind.Hole || clip.Length > 0 && place.Kind == MeshBackKind.Turned) && backs.LookAt(place) is var close && close.Room < Inside ? (Alike(sources, own, close.Around, count) ? 1 : 2) : 0;
             found.Add(new Finding
             {
-                What = folded > 0 ? folded > 1 ? Through : Fold : place.Kind switch { MeshBackKind.Turned => "wound backwards", MeshBackKind.Sheet => "a single layer, seen from behind", _ => "a hole" },
+                What = folded > 0 ? folded > 1 ? Through : Fold : place.Kind switch { MeshBackKind.Turned => "wound backwards", MeshBackKind.Sheet => "a single layer, seen from behind", _ => Hole },
                 Fault = fault && folded != 1,
                 Note = place.Hidden ? NeverSeen : place.OnlyFromBelow ? FromBelow : small ? Hardly : folded == 1 ? "in its own colour" : "",
                 Hidden = place.Hidden, Share = place.Share, Area = place.Area, Faces = own, At = SourceOf(model, surfaces, own, place.At), Seen = place.At, From = place.From, Clip = clip, Frame = frame,

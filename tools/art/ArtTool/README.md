@@ -208,7 +208,7 @@ none of this is named in the answer.
   it is the painter's; `SheetUnlike.cs` what is unlike: limbs held otherwise, pieces moved, runs of the outline, patches of colour inside it. `SheetTones.cs` which colours of the palette its planes have there. `SheetTrace.cs` a
   sheet without a mesh, under a grid, in numbers. `Bend.cs` a bone turned. `Swap.cs` all that can stand in a prop's place: a character's faces.
 - `Cameras.cs` where the game sees its things from, and the state a mesh is in (`without`, `with`).
-- `Faults.cs` what is broken in a mesh, `Needs.cs` what the game needs and it lacks, `Approved.cs` what is unlike the approved ones.
+- `Faults.cs` what is broken in a mesh, `Needs.cs` what the game needs and it lacks, `Approved.cs` what is unlike the approved ones, `Worn.cs` which body wears a head and covers where it is open.
 - `Flipbook.cs` `film=true` of look and compare: the page that plays clips (`Flipbook.html`) and the sheet with the spacing on their paths.
 - `Plays.cs` which mesh plays which clip (`[plays]` above).
 - `ClipWords.cs` a clip written out as poses in words (`words=`).
