@@ -18,7 +18,7 @@ public static class Check
     public static readonly Call Call = new("check",
         "What is broken in a mesh or an effect, all at once: holes and backwards faces one can see from any side, at rest and in poses of its clips, colours that flicker in one plane, as far as the game's cameras see them (art.cfg [camera]) and the largest on the screen first, faces that are double, empty or wound against their neighbours, planes that are not one even tone (`island_normals`), at rest and in its clips, the importer's warnings. Each with its place, ready for `look close=`. And what is unlike the approved ones of its kind, with both numbers. With `picture` each place is seen whole and close. An effect: whether its shapes, colours, size and time are what the game's guide and the approved version ask for, too weak as well as too strong. A clip, `zebra:run`: feet that slide, sink or walk on air, a loop that does not close, a joint that pops or is folded further than a body can, a limb wrung to a thread or inside another, each with its frames; and how he holds himself, moves and goes, unlike the approved clips of its kind. Several: a few words each. Nothing broken does not mean it looks good: look at it.",
         [
-            new("mesh", ParamKind.List, "one or more meshes or effects, by name or file, or moments of the game (moment:goal), `*` for any part of a name (tank_*, *.vfx3d, moment:hit_*); name@revision as git has it. Or clips: `zebra:run`, `zebra:run_*`, `zebra:drafts/run.anim`", Main: true, Needed: true),
+            new("mesh", ParamKind.List, "one or more meshes or effects, by name or file, or moments of the game (moment:goal), `*` for any part of a name (tank_*, *.vfx3d, moment:hit_*); name@revision as git has it. Or clips: `zebra:run`, `zebra:run_*`, `zebra:drafts/run.anim`, takes of the game `zebra:moment:hit_*`, `zebra:moment:hit_*@films/a`; as many as you like in one call", Main: true, Needed: true),
             State.Without, State.With, Worn.Param, Studio.Parent,
             Cameras.Param,
             new("beside", ParamKind.List, "the approved ones to hold it against, by name or kind (default: its kind's in art.cfg [approved])"),
@@ -38,7 +38,16 @@ public static class Check
 
     public static Answer Run(Studio studio, Args args)
     {
-        if (args.List("mesh") is var named && named.Any(n => ClipFaults.Parse(n) != null)) return ClipFaults.Run(studio, named, args);
+        if (args.List("mesh") is var named && named.Any(n => ClipFaults.Parse(n) != null))
+        {
+            // What stands before the first clip, or is a mesh and no clip of the one before it, is a mesh's own check.
+            var first = Array.FindIndex(named, n => ClipFaults.Parse(n) != null);
+            var others = named.Where((n, i) => ClipFaults.Parse(n) == null && (i < first || Filmed.Means(n) || n.Contains('*') || studio.Game.Source(n, MeshFile.Extension) != null)).ToArray();
+            if (others.Length == 0) return ClipFaults.Run(studio, named, args);
+            foreach (var one in new[] { "out", "picture" }) if (args.Has(one)) throw new ArtException($"`{one}` is for meshes alone or clips alone");
+            var (meshes, clips) = (Run(studio, args.With("mesh", string.Join(',', others))), ClipFaults.Run(studio, [.. named.Except(others)], args));
+            return new Answer { Text = $"{meshes.Text}\n{clips.Text}", Failed = meshes.Failed && clips.Failed, Code = Math.Max(meshes.Code, clips.Code) };
+        }
         var asked = args.List("mesh").SelectMany(n => n.Contains('*') && !Filmed.Means(n) ? studio.Game.Named(n, args.From) : [n]).Distinct().ToArray();
         var effects = asked.Where(n => studio.Game.IsEffect(n, args.From)).ToArray();
         if (effects.Length == asked.Length && asked.Length > 0) return EffectCheck.Run(studio, effects, args);
@@ -134,7 +143,7 @@ public static class Check
     {
         looked = 0;
         if (args.List("clip") is { Length: > 0 } clips)
-            return [.. clips.SelectMany(c => { var last = model.Take(c).Last; return Enumerable.Range(0, 5).Select(i => (c, MathF.Round(last * i / 4f))); }).Distinct()];
+            return [.. clips.SelectMany(c => c.Contains('*') ? model.Played.Where(p => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(c, p)).ToArray() is { Length: > 0 } fit ? fit : throw new ArtException($"`{model.Name}` plays no clip `{c}`") : [c]).SelectMany(c => { var last = model.Take(c).Last; return Enumerable.Range(0, 5).Select(i => (c, MathF.Round(last * i / 4f))); }).Distinct()];
         return Faults.Poses(model, Math.Clamp((int)(args.Number("poses") ?? (several ? 0 : 8)), 0, 60), sights, out looked);
     }
 

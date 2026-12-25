@@ -32,14 +32,14 @@ public static class SheetFaces
                 if ((of[i] = Array.FindIndex(order, o => names[i] == o || names[i].EndsWith("_" + o, StringComparison.Ordinal))) < 0) throw new ArtException($"no drawing is `{names[i]}`: {Path.GetFileName(sheet.Path)} has {string.Join(", ", order)}");
         }
         else if (ordered && models.Length <= cells.Length) for (var i = 0; i < of.Length; i++) of[i] = i;
-        else throw new ArtException($"which drawing is which face? {Path.GetFileName(sheet.Path)} has {cells.Length}, row by row from the left: `faces=calm,cross,...` in that order, the ends of the meshes' names, or write it into art.cfg [sheet {called}], or name the meshes in that order");
+        else throw new ArtException($"which drawing is which face? {Path.GetFileName(sheet.Path)} has {cells.Length}, row by row from the left: `faces=calm,cross,...` in that order, the ends of the meshes' names, or write it into art.cfg [{SheetTrace.SectionOf(studio, sheet)}], or name the meshes in that order");
 
         var judged = new SheetLook.Judged[models.Length];
         for (var i = 0; i < models.Length; i++)
         {
             var cell = cells[of[i]];
             var its = at[of[i]];
-            var one = new ConceptLayout { W = cell.Sheet.Wide, H = cell.Sheet.High, Section = $"sheet {called}", Views = [new PlacedView("front", 0, cell.Sheet.Wide, its.Middle, its.Px, its.Floor)] };
+            var one = new ConceptLayout { W = cell.Sheet.Wide, H = cell.Sheet.High, Section = SheetTrace.SectionOf(studio, sheet), Views = [new PlacedView("front", 0, cell.Sheet.Wide, its.Middle, its.Px, its.Floor)] };
             judged[i] = SheetLook.Judge(studio, models[i], args, names[i], cell.Sheet, one);
         }
 
@@ -97,7 +97,7 @@ public static class SheetFaces
         if (args.Text("whole") is { Length: > 0 } whole)
         {
             at = SheetTrace.FrontWithin(studio, first.Sheet, SheetPicture.Load(SheetLook.FileOf(studio, whole, args.From)), text);
-            text.Add(FormattableString.Invariant($"when the drawings lie right write into art.cfg (front and floor are the first one's):\n  [sheet {called}]\n  size = {sheet.Wide}x{sheet.High}\n  pixels = {at.Px:0.#}\n  floor = {at.Floor + first.Y:0.#}\n  front = {at.Middle + first.X:0.#}\n  faces = {(order.Length > 0 ? string.Join(", ", order) : "<their names, row by row from the left>")}"));
+            text.Add(FormattableString.Invariant($"when the drawings lie right write into art.cfg (front and floor are the first one's):\n  [{SheetTrace.SectionOf(studio, sheet)}]\n  size = {sheet.Wide}x{sheet.High}\n  pixels = {at.Px:0.#}\n  floor = {at.Floor + first.Y:0.#}\n  front = {at.Middle + first.X:0.#}\n  faces = {(order.Length > 0 ? string.Join(", ", order) : "<their names, row by row from the left>")}"));
         }
         else if (layout?.Views.FirstOrDefault(v => v.Name == "front") is { } front && layout.Section != "sheet") at = new SheetTrace.At("front", 0, first.Sheet.Wide, front.Middle - first.X, front.Px, front.Floor - first.Y);
         else throw new ArtException($"how large are the faces of {Path.GetFileName(sheet.Path)}? Say the sheet of the head or of the whole figure, `whole=<picture>`; the answer gives the lines for art.cfg");

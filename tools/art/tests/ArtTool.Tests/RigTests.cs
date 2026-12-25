@@ -125,6 +125,24 @@ public sealed class RigTests : IClassFixture<TestGame>
         Assert.DoesNotContain("NOT", text);
     }
 
+    // Several in one list, each as it is told alone; clips behind the name; meshes and clips in one check.
+    [Fact]
+    public void Several_are_told_in_one_call()
+    {
+        _game.Write("assets/many_a.mesh", Tubes());
+        _game.Write("assets/many_b.mesh", Tubes());
+        var one = _game.Call("rig", "many_a", "picture=false").Text;
+        var both = _game.Call("rig", "many_*");
+        Assert.False(both.Failed, both.Text);
+        Assert.Empty(both.Pictures);
+        Assert.Contains(one, both.Text);
+        Assert.Contains(one.Replace("many_a", "many_b"), both.Text);
+        Assert.Equal(_game.Call("rig", "many_a", "clip=wring", "picture=false").Text, _game.Call("rig", "many_a:wr*", "picture=false").Text);
+        Assert.Contains("NOT LOOKED AT", _game.Call("rig", "many_a", "nobody").Text);
+        var mixed = _game.Call("check", "many_a", "many_a:wring", "many_b:bend", "through=false").Text;
+        foreach (var name in new[] { "many_a", "many_a:wring", "many_b:bend" }) Assert.Contains(name, mixed);
+    }
+
     [Fact]
     public void A_wrung_joint_is_pinched()
     {

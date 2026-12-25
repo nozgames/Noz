@@ -37,12 +37,7 @@ public static partial class ClipFaults
         {
             // `zebra:run,walk`: another one of the same mesh.
             var (mesh, clip) = Parse(name) ?? (clips.Count > 0 && studio.Game.Source(name, ".mesh") == null ? (clips[^1].Mesh, name) : ((string, string)?)null) ?? throw new ArtException($"`{name}` is no clip as `zebra:run`; meshes and clips are checked in calls of their own");
-            if (!clip.Contains('*') || Filmed.Means(clip)) { clips.Add((mesh, clip)); continue; }
-            var model = studio.Model(mesh, args.From, args);
-            var fit = model.Clips.Where(c => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(clip, c)).ToArray();
-            left.Append(Plays.Note(studio.Game, model, clip));
-            if (fit.Length > 0 && (fit = [.. fit.Intersect(model.Played)]).Length == 0) throw new ArtException($"only others play what fits `{name}`: {left}".TrimEnd());
-            clips.AddRange(fit.Length > 0 ? fit.Select(c => (mesh, c)) : throw new ArtException($"`{model.Name}` has no clip `{clip}`; it has {(model.Clips.Any() ? Look.Few([.. model.Clips], 60) : "none")}"));
+            clips.AddRange(clip.Contains('*') ? Clips.Fitting(studio, studio.Model(mesh, args.From, args), clip, args, left).Select(c => (mesh, c)) : [(mesh, clip)]);
         }
         clips = [.. clips.Distinct()];
         var several = clips.Count > 1;

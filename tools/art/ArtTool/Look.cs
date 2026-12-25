@@ -41,6 +41,7 @@ public static class Look
             Studio.Set,
         ], Run);
 
+    private const int FewFrames = 3;
     private static readonly string[] Sides = ["front34", "front", "right", "back34"];
 
     // What is close to these places: a sphere of a twelfth of the mesh, and what the places lie on.
@@ -68,6 +69,8 @@ public static class Look
         if (names.Any(n => studio.Game.IsEffect(n, args.From)))
             return names.All(n => studio.Game.IsEffect(n, args.From)) ? EffectSheet.Look(studio, names, args) : throw new ArtException("effects and meshes don't go on one sheet; a mesh beside an effect is its `owner`");
         var models = names.Select(n => studio.Model(n, args.From, args)).ToArray();
+        // A head that is a mesh of its own has no bone of that name: it is all head.
+        if (args.Text("close")?.Equals("Head", StringComparison.OrdinalIgnoreCase) == true && models.All(m => !m.Rigged)) args = args.Only([.. Call.Params.Select(p => p.Name).Where(n => n != "close")]);
         var each = models;
         if (models.Length > 1 && args.Flag("together")) models = [models[0].In([], [.. models[1..].Select(m => (m, (string[]?)null))])];
         models = [.. models.Select(m => State.Of(studio, m, args))];
@@ -169,7 +172,7 @@ public static class Look
         var lanes = motions.Select((m, i) => Stage.LaneOf(m, !several ? "" : models.Length == 1 ? pairs[i].Clip : clips.Length == 1 ? pairs[i].Mesh : $"{pairs[i].Mesh} {pairs[i].Clip}", picks[i]) with { Marked = args.Text("mark") is { Length: > 0 } mark ? new Choice(m.Model.Whole, mark).Faces : null }).ToArray();
         var beside = args.Text("neighbour") is { Length: > 0 } named ? Beside(studio, models[0], named, args) : null;
         if (beside != null && !args.Has("close") && !args.Has("frame")) lanes = [.. lanes.Select((l, i) => l with { Moments = [.. l.Moments, With(motions[i], beside, picks[i], l.Yaw)] })];
-        var stage = new Stage { Lanes = lanes, Views = ViewsOf(args), Clay = args.Flag("clay"), Height = Stage.HeightOf(args, 620) };
+        var stage = new Stage { Lanes = lanes, Views = ViewsOf(args, motions[0], picks.Max(p => p.Length)), Clay = args.Flag("clay"), Height = Stage.HeightOf(args, 620) };
 
         var words = new List<string>();
         var told = new List<string>();
@@ -207,13 +210,18 @@ public static class Look
     }
 
     // From ahead and from the side, always: a wide stance shows in one, a stoop in the other. What is
-    // asked for comes with them; close on a place, or at frames of one's own, it is what is asked for.
-    public static View[] ViewsOf(Args args)
+    // asked for comes with them; close on a place, or at frames of one's own, it is what is asked for. A place close by with
+    // no view named is seen from the side it lies on, at a few frames from all four: from the other side the body hides it.
+    public static View[] ViewsOf(Args args, Motion? of = null, int moments = 0)
     {
         string[] both = ["front", "right"];
         var asked = args.List("view");
         if (asked.Length > 0 && !args.Has("close") && !args.Has("frame")) return [.. both.Union(asked, StringComparer.OrdinalIgnoreCase).Select(n => View.Parse(n.Replace('/', ',')))];
-        return Stage.ViewsOf(args, both);
+        if (of?.Close == null || asked.Length > 0) return Stage.ViewsOf(args, both);
+        if (args.Has("frame") && moments <= FewFrames) return Stage.ViewsOf(args, "front", "right", "back", "left");
+        var mesh = of.Model.Whole.Mesh;
+        var its = mesh.Faces.ToArray().Where((_, f) => of.Close.Faces[f]).Select(f => System.Numerics.Vector3.Dot(Choice.Middle(mesh, f), Choice.Direction("left", "left"))).ToArray();
+        return Stage.ViewsOf(args, "front", its.Average() > 0.02f * of.Height ? "left" : "right");
     }
 
     public static float[] Times(Pick[] picks) => [.. picks.Select(p => p.Time)];

@@ -48,7 +48,7 @@ public static class SheetTrace
         if (SheetFaces.Is(studio, sheet, args)) return SheetFaces.Numbers(studio, sheet, args);
         if (args.Has("on")) throw new ArtException("`on` is for a sheet of faces, `faces=calm,cross,...`");
         var text = new List<string>();
-        var views = args.Text("whole") is { Length: > 0 } whole ? Within(sheet, SheetPicture.Load(SheetLook.FileOf(studio, whole, args.From)), out var words, (big, said) => Views(studio, big, args.Text("tall"), said)) : Views(studio, sheet, args.Text("tall"), words = []);
+        var views = args.Text("whole") is { Length: > 0 } whole ? Within(studio, sheet, SheetPicture.Load(SheetLook.FileOf(studio, whole, args.From)), out var words, (big, said) => Views(studio, big, args.Text("tall"), said)) : Views(studio, sheet, args.Text("tall"), words = []);
         text.AddRange(words);
         // One that has its own section was laid already.
         var own = LayoutOf(studio, sheet) is { } its_ && its_.Section != "sheet" && !its_.Section.Contains('*');
@@ -109,8 +109,16 @@ public static class SheetTrace
 
     public static ConceptLayout? LayoutOf(Studio studio, SheetPicture sheet)
     {
-        try { return ConceptLayout.Read(studio.Game.Art, Path.GetFileNameWithoutExtension(sheet.Path), sheet.Wide, sheet.High); }
+        try { return ConceptLayout.Read(studio.Game.Art, Path.ChangeExtension(sheet.Path, null), sheet.Wide, sheet.High); }
         catch (ArgumentException e) { throw new ArtException(e.Message); }
+    }
+
+    // The section of art.cfg that is this picture's alone: with its folder, for each character may have a faces.png.
+    public static string SectionOf(Studio studio, SheetPicture sheet)
+    {
+        var folder = Path.GetDirectoryName(Path.GetFullPath(sheet.Path))!;
+        var name = Path.GetFileNameWithoutExtension(sheet.Path);
+        return folder.Equals(studio.Game.Root, StringComparison.OrdinalIgnoreCase) || Path.GetFileName(folder).Length == 0 ? $"sheet {name}" : $"sheet {Path.GetFileName(folder)}/{name}";
     }
 
     // The middle by what is the same on both sides, a face above all: a cap that sits askew or a bun to one side moves the
@@ -203,7 +211,7 @@ public static class SheetTrace
 
     // Each view's outline laid on the same view's of the whole figure, crown to crown first: what is cut off below, or drawn
     // otherwise there (another mouth), has little to say.
-    private static At[] Within(SheetPicture sheet, SheetPicture whole, out List<string> text, Func<SheetPicture, List<string>, At[]> placed)
+    private static At[] Within(Studio studio, SheetPicture sheet, SheetPicture whole, out List<string> text, Func<SheetPicture, List<string>, At[]> placed)
     {
         text = [];
         var bigs = placed(whole, text);
@@ -231,7 +239,7 @@ public static class SheetTrace
         var even = new List<string>();
         Middles(sheet, views, even);
         var worst = found.Max(f => f.Off);
-        text.Add($"{Path.GetFileName(sheet.Path)} laid on {Path.GetFileName(whole.Path)} by its outlines, half of each nearer than {string.Join(", ", found.Select((f, i) => FormattableString.Invariant($"{views[i].Name} {f.Off * 1000:0.0} mm")))}{(worst > 0.008f ? ": NOT WELL, is it the same head in the same views? Else say `tall=1.45..1.85`" : "")};{Lines(sheet, views, $"[sheet {Path.GetFileNameWithoutExtension(sheet.Path)}]")}");
+        text.Add($"{Path.GetFileName(sheet.Path)} laid on {Path.GetFileName(whole.Path)} by its outlines, half of each nearer than {string.Join(", ", found.Select((f, i) => FormattableString.Invariant($"{views[i].Name} {f.Off * 1000:0.0} mm")))}{(worst > 0.008f ? ": NOT WELL, is it the same head in the same views? Else say `tall=1.45..1.85`" : "")};{Lines(sheet, views, $"[{SectionOf(studio, sheet)}]")}");
         text.AddRange(even);
         Left(sheet, text);
         return views;

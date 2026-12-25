@@ -93,16 +93,33 @@ public sealed class Cinema(Game game)
     // mesh it is asked for; it says whom to film where the game is told, and there no other's take will do.
     public (Reel Reel, FilmTake[] Takes) Takes(string name, string file, Args args)
     {
-        if (name.Contains('*')) throw new ArtException($"`{name}`: one moment's take at a time");
+        if (name.Contains('*')) throw new ArtException($"`{name}`: one moment's take here; `check zebra:{name}` and `rig zebra clip={name}` take them all");
         var (_, moment, which) = Split(name);
         var mesh = Told ? Called(file) : "";
-        var reel = which.Length == 0 ? Film([moment], mesh, args) : which == Before ? Earlier(moment, mesh) : At(which, args.From, mesh);
+        var reel = Of(moment, which, mesh, args);
         if (!Filmed.Names(reel).Contains(moment)) throw new ArtException($"no moment `{moment}` in the film {game.Short(reel.Folder)}; there is {string.Join(", ", Filmed.Names(reel))}");
         var takes = Filmed.TakesOf(reel, moment);
         if (takes.Length == 0) throw new ArtException($"the film of `{moment}` has no take: the moment names no Owner, or he is drawn with no skinned mesh inside `Shapes3D.Owner(number)` from its first view (docs/Vfx3D.md, \"Takes\")");
         if (mesh.Length == 0) return (reel, takes);
         var its = takes.Where(t => t.Of(mesh)).ToArray();
         return its.Length > 0 ? (reel, its) : throw new ArtException($"the game was started for `{mesh}` (art.cfg [moments] `run`, {MeshWord}) and has no take of it in `{moment}`, only of {string.Join(", ", takes.Select(t => t.Name))}: it has to draw its Owner with the mesh it is told");
+    }
+
+    private Reel Of(string moment, string which, string mesh, Args args) => which.Length == 0 ? Film([moment], mesh, args) : which == Before ? Earlier(moment, mesh) : At(which, args.From, mesh);
+
+    // `moment:hit_*`, also out of a folder: each moment by itself that has a take of this mesh, or of anybody when none has.
+    // Without: those that fit and have none.
+    public (string[] Names, string[] Without) Fitting(string name, string file, Args args)
+    {
+        var (whose, moment, which) = Split(name);
+        var reel = Of(moment, which, Told ? Called(file) : "", args);
+        var fit = Filmed.Names(reel).Where(n => Fits(moment, n)).ToArray();
+        if (fit.Length == 0) throw new ArtException($"no moment `{moment}` in the film {game.Short(reel.Folder)}; there is {string.Join(", ", Filmed.Names(reel))}");
+        var called = Path.GetFileNameWithoutExtension(file);
+        var his = fit.Where(n => Filmed.TakesOf(reel, n).Any(t => t.Of(called))).ToArray();
+        if (his.Length == 0) his = [.. fit.Where(n => Filmed.TakesOf(reel, n).Length > 0)];
+        if (his.Length == 0) throw new ArtException($"none of {Look.Few(fit)} has a take in the film {game.Short(reel.Folder)} (docs/Vfx3D.md, \"Takes\")");
+        return ([.. his.Select(n => $"{(whose.Length > 0 ? whose + ":" : "")}{Filmed.Prefix}{n}{(which.Length > 0 ? "@" + which : "")}")], [.. fit.Except(his)]);
     }
 
     // `zebra:moment:goal@before`: whose, empty when nobody is named; the moment; which film of it, empty for today's.

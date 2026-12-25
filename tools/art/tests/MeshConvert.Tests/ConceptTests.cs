@@ -57,6 +57,11 @@ public class ConceptTests
         // Of another shape it is another sheet; one of a name has its own.
         Assert.Null(ConceptLayout.Read(art, "fox", 1000, 700));
         Assert.Equal(100f, ConceptLayout.Read(art, "hero_2", 120, 100)!.Views.Single().Px);
+        // One with its folder goes before one without, wherever it stands; both slashes.
+        art.SetString("sheet fox/faces", "pixels", "70"); art.SetString("sheet fox/faces", "floor", "90"); art.SetString("sheet fox/faces", "front", "50");
+        art.SetString("sheet faces", "pixels", "60"); art.SetString("sheet faces", "floor", "90"); art.SetString("sheet faces", "front", "50");
+        float Px(string file) => ConceptLayout.Read(art, file, 120, 100)!.Views.Single().Px;
+        Assert.Equal((70f, 60f, 60f, 70f), (Px("D:/art/fox/faces"), Px("D:/art/lion/faces"), Px("faces"), Px(@"D:\art\fox\faces")));
         art.SetString("sheet hero*", "front", "wide");
         Assert.Throws<ArgumentException>(() => ConceptLayout.Read(art, "hero_2", 120, 100));
     }

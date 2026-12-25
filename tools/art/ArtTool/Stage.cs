@@ -51,7 +51,7 @@ public sealed class Stage
     public static readonly Param[] Params =
     [
         new("view", ParamKind.List, "front34, front, right, left, back, back34, top, below (aslant from under), bottom, or yaw/pitch in degrees as 40/10"),
-        new("close", ParamKind.Text, "close on a part, a prop (face), a bone (Head) or a gradient by name, or near:x,y,z,r | box:x,y,z,x,y,z | x>0.1 | facing:up | faces:12,30-41; several words: all must hold"),
+        new("close", ParamKind.Text, "close on a part, a prop (face), a bone (Head) or a gradient by name, or near:x,y,z,r | box:x,y,z,x,y,z | x>0.1 | facing:up | facing:left,front | faces:12,30-41; several words: all must hold; `+` between them: any, plane:brow+plane:lid"),
         new("clip", ParamKind.Text, "how it moves in this clip: one of its own by name, `lion:run` of another mesh, a file (.anim, .fbx, .glb), put onto this one if need be, or moment:chase, as the running game played it there; any of them with @revision"),
         new("frame", ParamKind.List, "these frames of the clip (the .anim's own), or milliseconds of the effect, in place of the moments chosen from it"),
         new("clay", ParamKind.Flag, "without colours: the form and its shading alone"),

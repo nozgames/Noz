@@ -7,6 +7,7 @@
 //      jacket                      a part, a prop, a bone with all that hangs from it (its last word is enough: Head), a gradient or a plane, looked for in this order
 //      part:jacket  prop:face  bone:Head  gradient:skin*  plane:thigh       one of them by kind; * at the end: whatever starts so;
 //                                  several with commas, bone:LeftArm,LeftHand: any of them
+//      plane:brow+bone:Neck        any of several terms, whatever each names: `+` is or, a space is and
 //      near:0,1.7,0.1,0.05         a face with its middle within 5 cm of a place, and the one the place lies on (without the radius: that one)
 //      box:-0.1,1.5,0,0.1,1.8,0.3  its middle in a box
 //      x>0.1  y<=0.5  z>0          its middle on one side of a plane
@@ -16,6 +17,7 @@
 //      patch:0,1.2,0.2             the face nearest there and all joined to it in one gradient, the tone going on over the edge; more places with + between
 //      island:0,1.2,0.2            the island of light the face nearest there is in (no sharp edge between them); more places with + between
 //      facing:up                   its normal within 45 degrees of up, down, front, back, left, right
+//      facing:left,front           ... of what lies between them; facing:0.5,1,0 of a way in numbers, facing:40/10 of a view's side
 //      corner:brow_in,lid*         the faces round a named corner; in an edit the corners themselves
 //      ring:LeftUpLeg@0.3         the faces at the closed row of edges round a limb there (LimbRow); in an edit the row itself
 //      faces:12,30-41              by number, as `check` and `compare` name them
@@ -44,10 +46,32 @@ public sealed class Choice
         var way = name.ToLowerInvariant() switch
         {
             "up" => Vector3.UnitY, "down" => -Vector3.UnitY, "front" => Vector3.UnitZ, "back" => -Vector3.UnitZ, "left" => Vector3.UnitX, "right" => -Vector3.UnitX,
-            _ => throw new ArtException($"`{term}`: a face faces {string.Join(", ", Directions)}"),
+            _ => throw new ArtException($"`{term}`: a face faces {string.Join(", ", Directions)}; what lies between, left,front; or a way in numbers, x,y,z or yaw/pitch"),
         };
         return Vector3.Transform(way, Matrix4x4.CreateRotationY(Model.Front * (MathF.PI / 180f)));
     }
+
+    // Of `facing:`: a direction, what lies between two or three, a way in the file's axes, or a side as `view` has it, 40/10.
+    private static Vector3 Way(string term, string value)
+    {
+        var parts = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (value.Split('/') is [var a, var b] && Text.Number(a, out var yaw) && Text.Number(b, out var pitch)) return new Viewpoint(default, yaw + Model.Front, pitch, 1f).ToEye;
+        var way = Steps.Three(value) ?? parts.Aggregate(Vector3.Zero, (sum, name) => sum + Direction(term, name));
+        return way.Length() > 1e-3f ? Vector3.Normalize(way) : throw new ArtException($"`{term}`: nothing lies between these; a face faces {string.Join(", ", Directions)}, two of them as left,front, or a way in numbers, 0.5,1,0 or 40/10");
+    }
+
+    // The terms a `+` stands between, each with its kind: a:x+y is a:x+a:y. Before a number it is a place's own.
+    private static string[] Either(string term)
+    {
+        var parts = Regex.Split(term, @"\+(?=[A-Za-z_])");
+        for (var i = 1; i < parts.Length; i++)
+            if (!parts[i].Contains(':') && !IsPlace(parts[i]) && parts[i - 1].IndexOf(':') is > 0 and var colon) parts[i] = parts[i - 1][..(colon + 1)] + parts[i];
+        return parts;
+    }
+
+    // Corners and rings are an edit's to find: of one kind, `corner:a+corner:b` is `corner:a,b`.
+    public static string OfOneKind(string term) =>
+        Either(term) is { Length: > 1 } parts && parts[0][..(parts[0].IndexOf(':') + 1)] is { Length: > 0 } kind && parts.All(p => p.StartsWith(kind, StringComparison.OrdinalIgnoreCase)) ? kind + string.Join(',', parts.Select(p => p[kind.Length..])) : term;
 
     // Of a mesh with all it holds: a prop's faces come after its own.
     public Choice(MeshWhole whole, string text) : this(whole.Mesh, text, whole) { }
@@ -72,7 +96,8 @@ public sealed class Choice
             // The kind said again before the next name, `corner:a,corner:b`, is as good.
             var value = kind == "not" ? term[(colon + 1)..] : term[(colon + 1)..].Replace($",{kind}:", ",", StringComparison.OrdinalIgnoreCase);
             Func<int, bool> fits;
-            if (kind == "not") fits = new Choice(mesh, value, whole).Faces is var but ? f => !but[f] : null!;
+            if (kind != "not" && Either(term) is { Length: > 1 } either) fits = either.Select(one => new Choice(mesh, one, whole).Faces).ToArray() is var some ? f => some.Any(its => its[f]) : null!;
+            else if (kind == "not") fits = new Choice(mesh, value, whole).Faces is var but ? f => !but[f] : null!;
             else if (term.Equals("all", StringComparison.OrdinalIgnoreCase)) fits = _ => true;
             else if (kind == "vertices") throw new ArtException($"`{term}`: vertices are for an edit's move, rotate, scale and weld; here faces are named");
             else if (kind is "side" or "inside") fits = PlaceOf(term, [.. faces.Select(f => Within(mesh, f))]);
@@ -97,7 +122,7 @@ public sealed class Choice
             }
             else if (kind == "facing")
             {
-                var direction = Direction(term, value);
+                var direction = Way(term, value);
                 fits = f => Vector3.Dot(Normal(mesh, faces[f]), direction) > 0.7071f;
             }
             else if (kind == "corner")

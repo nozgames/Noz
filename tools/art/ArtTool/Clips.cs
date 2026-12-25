@@ -17,6 +17,7 @@
 //
 
 using System.Numerics;
+using System.Text;
 using MeshConvert.AutoRig;
 using MeshConvert.Rig;
 using NoZ.Editor.Graphics3D;
@@ -101,6 +102,24 @@ public static class Clips
             parent = owner.Source.ParentPath;
         }
         throw new ArtException($"`{model.Name}` has no clip `{clip}`; it has {(model.Clips.Any() ? Look.Few([.. model.Clips], 60) : "none")}. Another mesh's is `lion:run`, a file `drafts/run.anim`");
+    }
+
+    // The clips a name with `*` means: of the mesh's own those something plays, or the takes of the game's moments.
+    // Any other name is itself. left: which it leaves out, and why.
+    public static string[] Fitting(Studio studio, Model model, string clip, Args args, StringBuilder left)
+    {
+        if (!clip.Contains('*')) return [clip];
+        if (Filmed.MeansAny(clip))
+        {
+            var (takes, without) = studio.Cinema.Fitting(clip, model.File, args);
+            if (without.Length > 0) left.Append($"not looked at, no take of {model.Name} in them: {Look.Few(without)}\n");
+            return takes;
+        }
+        var fit = model.Clips.Where(c => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(clip, c)).ToArray();
+        if (fit.Length == 0) throw new ArtException($"`{model.Name}` has no clip `{clip}`; it has {(model.Clips.Any() ? Look.Few([.. model.Clips], 60) : "none")}");
+        var note = Plays.Note(studio.Game, model, clip);
+        left.Append(note);
+        return fit.Intersect(model.Played).ToArray() is { Length: > 0 } played ? played : throw new ArtException($"only others play what fits `{model.Name}:{clip}`: {note}".TrimEnd());
     }
 
     // One `clip` has made that the mesh doesn't list yet: its draft, else its file.

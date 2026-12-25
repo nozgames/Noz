@@ -317,6 +317,60 @@ public sealed class EditTests(TestGame game) : IClassFixture<TestGame>
         Assert.Equal(3, Now(name).FaceCount);
     }
 
+    // Several names for one term, a way between two, and ways in numbers.
+    [Fact]
+    public void Faces_are_named_by_any_of_several_and_by_a_way_between()
+    {
+        var name = New();
+        Done(name, "plane facing:front to=brow", "plane facing:up to=lid");
+        bool[] Of(string words) => new Choice(game.Studio.Model(name, game.Root).Whole, words).Faces;
+        // The box's faces: front, back, below, above, left, right.
+        Assert.Equal([true, false, false, true, false, false], Of("plane:brow,lid"));
+        foreach (var words in new[] { "plane:brow+plane:lid", "plane:brow+lid", "brow+lid", "facing:front+up", "facing:front+facing:up" }) Assert.Equal(Of("plane:brow,lid"), Of(words));
+        Assert.Equal([true, false, false, false, false, false], Of("plane:brow+plane:lid not:facing:up"));
+        Assert.Equal([false, true, true, false, true, true], Of("not:plane:brow+plane:lid"));
+        Assert.Equal([true, false, false, true, false, false], Of("plane:brow+y>1.9"));
+        // A face that looks aslant is in none of the six, and in what lies between two of them.
+        var slope = New("version 1\npalette paint\nvertices {\n    v 0 0 1\n    v 1 0 0\n    v 1 1 0\n    v 0 1 1\n}\nfaces part=body {\n    f 0 1 2 3 gradient=red\n}\n");
+        bool There(string words)
+        {
+            try { return new Choice(game.Studio.Model(slope, game.Root).Whole, words).Faces[0]; }
+            catch (ArtException e) when (e.Message.StartsWith("no face fits", StringComparison.Ordinal)) { return false; }
+        }
+        Assert.True(There("facing:left,front") && There("facing:front,left") && There("facing:1,0,1") && There("facing:0.5,0.2,0.4") && There("facing:45/0"));
+        Assert.False(There("facing:right,front") || There("facing:0,1,0") || There("facing:-45/0") || There("facing:up"));
+        Assert.Contains("nothing lies between", Assert.Throws<ArtException>(() => There("facing:left,right")).Message);
+        Assert.Contains("left,front", Assert.Throws<ArtException>(() => There("facing:side")).Message);
+        // The corners of either.
+        Done(name, "corners a=-0.5,3,0.5 b=0.5,3,0.5 c=0.5,3,-0.5 d=-0.5,3,-0.5", "planes top=a,b,c,d:red");
+        Done(name, "move corner:a+corner:b by=0,0.5,0");
+        var moved = Now(name);
+        Assert.Equal([3.5f, 3.5f, 3f, 3f], new[] { "a", "b", "c", "d" }.Select(c => moved.Vertices[NoZ.Editor.Graphics3D.MeshCorners.Find(moved, c)].Y));
+    }
+
+    [Fact]
+    public void Save_takes_names_with_a_star()
+    {
+        foreach (var name in new[] { "starred_a", "starred_b", "other_a" }) { game.Write($"assets/{name}.mesh", TestGame.Box()); Done(name, "move all by=0,1,0"); }
+        Assert.Contains("other_a", game.Call("save", "nobody_*").Text);
+        Assert.True(game.Call("save", "nobody_*").Failed);
+        var answer = game.Call("save", "starred_*");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Contains("starred_a", answer.Text);
+        Assert.Contains("starred_b", answer.Text);
+        Assert.Equal(["other_a"], game.Studio.Drafts.Unsaved().Select(d => Path.GetFileNameWithoutExtension(d.Path)).Where(n => n.StartsWith("starred_", StringComparison.Ordinal) || n == "other_a"));
+        game.Call("save", "other_a");
+    }
+
+    // What is a word of the call and no step is named as that.
+    [Fact]
+    public void Save_as_a_step_is_told_where_it_stands()
+    {
+        var answer = game.Call("edit", New(), "do=save");
+        Assert.True(answer.Failed);
+        Assert.Contains("`save=true`", answer.Text);
+    }
+
     [Fact]
     public void Saving_keeps_what_somebody_else_wrote_since()
     {

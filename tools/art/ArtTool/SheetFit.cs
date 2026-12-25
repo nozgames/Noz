@@ -79,7 +79,7 @@ public sealed class SheetFit
     public SheetFit(SheetPicture sheet, PropertySet art, Standing standing, IReadOnlyList<Flat.Palette> palettes, Func<int, bool>? part, ConceptLayout? layout = null)
     {
         if (sheet.Figures.Count == 0) throw new ArtException("sheet: nothing but paper in it");
-        try { layout ??= ConceptLayout.Read(art, Path.GetFileNameWithoutExtension(sheet.Path), sheet.Wide, sheet.High); }
+        try { layout ??= ConceptLayout.Read(art, Path.ChangeExtension(sheet.Path, null), sheet.Wide, sheet.High); }
         catch (ArgumentException e) { throw new ArtException(e.Message); }
         if (layout != null) Placed(sheet, layout, standing, palettes);
         else Guess(sheet, standing, palettes, part);

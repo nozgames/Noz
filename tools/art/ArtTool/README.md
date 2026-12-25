@@ -81,7 +81,8 @@ mix = LeftArm.. | Spine* within 0.17 of LeftArm      a corner that hangs on bone
 triangles = 4000..24000     and height, in metres. A section without a line counts as none: one that is let off gets a line it fulfils
 
 [sheet]                     where the views of its concept sheets lie, for `look sheet=` and MeshConvert's `concept`; [sheet zebra*] of those
-size = 2016x960             of a name, the last that fits. The picture the numbers are of: one of another size and the same shape is scaled
+size = 2016x960             of a name, [sheet zebra/faces] of the one in that folder; the last that fits, those with a folder after the others.
+                            The picture the numbers are of: one of another size and the same shape is scaled
 pixels = 402                a metre
 floor = 850                 the row the soles stand on, from the top
 front = 250                 the column of each view's middle: front, left, back, right; one the sheet has not is left out

@@ -25,6 +25,10 @@ public sealed class ShotsTests(TestGame game) : IClassFixture<TestGame>
         // A place without its words is one all the same.
         Assert.Equal(["run 4 back near:0.2,1,0,0.1", "run 4 back near:0.2,1,0,0.1", "front near:0,1,0 x>0.1"], Read("shots=run:4 back near:0.2,1,0,0.1; run:4 back 0.2,1,0,0.1; 0,1,0 front x>0.1").Select(a => a.Label));
         Assert.Equal(["inside 6 back"], Read("shots=inside:6 back").Select(a => a.Label));
+        // Several frames; a take out of a film's folder, whichever stands first; a version behind the frame.
+        Assert.Equal(["run 4 left", "run 9 left", "run 14.5 left"], Read("shots=run:4,9,14.5 left").Select(a => a.Label));
+        Assert.Equal(["moment:chase@films/a 30 front LeftHand", "moment:chase@films/a 30 front34", "moment:chase@films/a 30 left", "moment:chase 30 left", "run@HEAD~2 4 front34"],
+            Read("shots=moment:chase@films/a:30 front close=LeftHand; moment:chase:30@films/a; moment:chase@films/a:30@left; moment:chase:30@left; run:4@HEAD~2").Select(a => a.Label));
         // A whole clip, also another mesh's, is no moment.
         Assert.Empty(Read("clip=run"));
         Assert.Empty(Read("clip=lion:run,walk@HEAD~3"));

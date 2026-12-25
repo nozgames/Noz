@@ -373,7 +373,32 @@ public sealed class MomentTests : IDisposable
         Take("t 0 0 -0.06 0; t 30 0 -0.06 1.1", motion: false);
         Assert.Contains("how he moved in it is a take", _game.Call("check", "moment:chase").Text);
         Assert.Contains("has no take", _game.Call("check", "walker:moment:pop").Text);
-        Assert.Contains("one moment's take at a time", _game.Call("check", "walker:moment:*").Text);
+        Assert.Contains("one moment's take here", _game.Call("look", "walker", "clip=moment:*").Text);
+    }
+
+    // All the takes of a film in one call, by a pattern, also out of a folder; a moment without one is told.
+    [PictureFact]
+    public void Many_takes_are_checked_in_one_call()
+    {
+        Take("t 0 0 -0.06 0; t 30 0 -0.06 1.3");
+        var facts = JsonNode.Parse(File.ReadAllText(Path.Combine(_game.Root, "film/facts.json")))!;
+        facts["moments"]!["chase_on"] = facts["moments"]!["chase"]!.DeepClone();
+        var idle = facts["moments"]!["chase"]!.DeepClone();
+        idle.AsObject().Remove("takes");
+        facts["moments"]!["chase_not"] = idle;
+        File.WriteAllText(Path.Combine(_game.Root, "film/facts.json"), facts.ToJsonString());
+        try
+        {
+            var answer = _game.Call("check", "walker:walk", "walker:moment:chase*@film", "through=false");
+            Assert.Equal(1, answer.Code);
+            foreach (var name in new[] { "walker:moment:chase@film: ", "walker:moment:chase_on@film: ", "walker:walk", "no take of walker in them: chase_not" }) Assert.Contains(name, answer.Text);
+            Assert.Equal(Text(_game.Call("rig", "walker", "clip=moment:chase@film,moment:chase_on@film")), Text(_game.Call("rig", "walker:moment:chase*@film")));
+            Assert.Contains("no moment `goal*`", _game.Call("check", "walker:moment:goal*@film").Text);
+            using var sheet = _game.Picture("look", "walker", "shots=moment:chase@film:10 front close=Head; moment:chase_on:20@film left", "size=200");
+            Assert.True(sheet.Width > 100);
+        }
+        finally { foreach (var name in new[] { "chase_on", "chase_not" }) facts["moments"]!.AsObject().Remove(name); File.WriteAllText(Path.Combine(_game.Root, "film/facts.json"), facts.ToJsonString()); }
+        static string Text(Answer answer) => string.Join('\n', answer.Text.Split('\n').Where(l => !l.StartsWith("not looked at", StringComparison.Ordinal)));
     }
 
     [WindowsFact]

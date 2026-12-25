@@ -417,6 +417,10 @@ public sealed class SheetTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("whole=", game.Call("look", "doll_calm", "doll_cross", "sheet=four.png").Text);
         var said = game.Call("look", "doll_calm", "doll_cross", "doll_glad", "doll_sad", "sheet=four.png", "whole=figure.png").Text;
         Assert.Contains("[sheet four]", said);
+        // In a folder of its own it is named with it.
+        Directory.CreateDirectory(Path.Combine(game.Root, "drawn"));
+        File.Copy(Path.Combine(game.Root, "four.png"), Path.Combine(game.Root, "drawn/four.png"), true);
+        Assert.Contains("[sheet drawn/four]", game.Call("look", "doll_calm", "doll_cross", "doll_glad", "doll_sad", "sheet=drawn/four.png", "whole=figure.png").Text);
         game.Write("art.cfg", Figure + said[said.IndexOf("[sheet four]", StringComparison.Ordinal)..said.IndexOf("  faces = ", StringComparison.Ordinal)].Replace("  ", "") + "faces = calm, cross, glad, sad\n");
         said = game.Call("look", "doll_glad", "doll_sad", "doll_calm", "doll_cross", "sheet=four.png").Text;
         Assert.Contains("doll_glad under drawing 3", said);

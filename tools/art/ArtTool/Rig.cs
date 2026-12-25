@@ -24,8 +24,8 @@ public static class Rig
     public static readonly Call Call = new("rig",
         "Where a rigged mesh breaks in the poses its clips really play: every clip is measured, the worst poses are looked at, and the test poses every body is bent into besides (elbows, knees, arms up, trunk turned ...: `poses`). Pinched joints, skin wrung about a bone, faces stretched or squashed too far, and faces that stretch or turn unlike those round them. The largest on the screen first, at most ten lines, each with clip, frame, joint, place, the same place on the approved ones (what they do as well is no fault), what is wrong in the weights there, and the step of `edit` to try. With a sheet: the furthest poses, then each place whole and close, in colours (yellow at the limit, red at twice it) and as it is. `since=HEAD` tells only what your own change broke; `view=weights bone=LeftArm` shows one bone's weights as colours. The numbers don't see everything: look at the furthest poses too.",
         [
-            new("mesh", ParamKind.Text, "the rigged mesh, by name or file; name@revision as git has it", Main: true, Needed: true),
-            new("clip", ParamKind.List, "only in these of its clips (default: all it plays, art.cfg [plays]), named as in `look`: also a file, or a take of the running game, moment:chase"),
+            new("mesh", ParamKind.List, "the rigged mesh, by name or file; name@revision as git has it; several, `zebra_*`: one list, words only; `zebra:run_*`: in those clips", Main: true, Needed: true),
+            new("clip", ParamKind.List, "only in these of its clips (default: all it plays, art.cfg [plays]), named as in `look`: also a file, or takes of the running game, moment:chase, moment:hit_*@films/a; `*` for any part of a name"),
             new("since", ParamKind.Text, "only what a git revision (HEAD) didn't have yet, or `file`: what your draft broke; both in today's clips"),
             new("beside", ParamKind.List, "the approved ones to hold it against, by name or kind (default: its kind's in art.cfg [approved])"),
             Cameras.Param,
@@ -47,12 +47,47 @@ public static class Rig
 
     public static Answer Run(Studio studio, Args args)
     {
+        // Each mesh with the clips said behind its name.
+        var asked = new List<(string Mesh, List<string> Clips)>();
+        foreach (var name in args.List("mesh"))
+        {
+            var (mesh, clip) = ClipFaults.Parse(name) ?? (name, "");
+            foreach (var one in mesh.Contains('*') ? studio.Game.Named(mesh, args.From).Where(n => !n.EndsWith(".vfx3d", StringComparison.OrdinalIgnoreCase)) : [mesh])
+            {
+                if (asked.FindIndex(a => a.Mesh == one) is var at && at < 0) { at = asked.Count; asked.Add((one, [])); }
+                if (clip.Length > 0) asked[at].Clips.Add(clip);
+            }
+        }
+        if (asked.Count == 0) throw new ArtException($"rig: `{args.Text("mesh")}` is no mesh");
+        if (asked.Exists(a => a.Clips.Count > 0) && args.Has("clip")) throw new ArtException("the clips either behind the mesh, `zebra:run`, or as clip=run");
+        Args Of((string Mesh, List<string> Clips) one) => one.Clips.Count > 0 ? args.With("mesh", one.Mesh).With("clip", string.Join(',', one.Clips)) : args.With("mesh", one.Mesh);
+        if (asked.Count == 1) return One(studio, Of(asked[0]));
+        if (args.Has("out") || args.Has("view")) throw new ArtException("`out` and `view` are for one mesh at a time");
+        var (all, failed) = (new Answer(), 0);
+        foreach (var one in asked)
+            try
+            {
+                var its = One(studio, args.Has("picture") ? Of(one) : Of(one).With("picture", "false"));
+                (all.Text, failed) = ($"{all.Text}{its.Text}\n\n", failed + (its.Failed ? 1 : 0));
+                all.Pictures.AddRange(its.Pictures);
+            }
+            catch (ArtException e) { (all.Text, failed) = ($"{all.Text}{one.Mesh}: NOT LOOKED AT: {e.Message}\n\n", failed + 1); }
+        all.Failed = failed == asked.Count;
+        all.Text += args.Has("picture") ? "" : "pictures: one mesh by itself, or picture=true";
+        all.Text = all.Text.TrimEnd();
+        return all;
+    }
+
+    private static Answer One(Studio studio, Args args)
+    {
         var model = studio.Model(args.Text("mesh")!, args.From, args);
         if (!model.Rigged) throw new ArtException($"`{model.Name}` has no bones, so nothing to break");
         if (model.Skeleton.Vertices.Length == 0) throw new ArtException($"`{model.Name}` has bones and no skin of its own, so nothing to break");
         if (args.Text("view") is { Length: > 0 } view)
             return view.Equals("weights", StringComparison.OrdinalIgnoreCase) ? Weights.Shown(studio, model, args) : throw new ArtException($"rig has no view `{view}`, only weights");
         if (args.Has("bone") || args.Has("frame")) throw new ArtException("bone= and frame= are for view=weights; clip= takes whole clips");
+        var left = new StringBuilder();
+        if (args.List("clip") is { Length: > 0 } named && named.Any(c => c.Contains('*'))) args = args.With("clip", string.Join(',', named.SelectMany(c => Clips.Fitting(studio, model, c, args, left)).Distinct()));
         foreach (var clip in args.List("clip")) Clips.Find(studio, model, clip, args.From, out _, args);        // says which there are
 
         var breaks = Of(studio, model, args.List("clip"), args);
@@ -80,8 +115,8 @@ public static class Rig
 
         // What the approved ones do as well, half of them at least: one may have a fault of its own there.
         var beside = new List<(string Name, Breaks Breaks)>();
-        var named = found.Count > 0 ? Approved.For(studio, model.File, args.List("beside")) : [];
-        foreach (var name in named)
+        var approved = found.Count > 0 ? Approved.For(studio, model.File, args.List("beside")) : [];
+        foreach (var name in approved)
         {
             if (beside.Count == Beside) break;
             try { if (studio.Model(name, args.From) is { Rigged: true } other && Of(studio, other, [], args) is { Looked: > 0 } its) beside.Add((name, its)); }
@@ -108,6 +143,7 @@ public static class Rig
             + (alike > 0 ? $"{(told.Count == 0 ? " but" : ";")} {alike} more that {string.Join(", ", beside.Select(b => b.Name))} have too{(beside.Count > 1 ? " (half of them or more)" : "")}, no fault of the rig" : told.Count > 0 && beside.Count > 0 && !args.Has("since") ? $" and worse there than {string.Join(", ", beside.Select(b => b.Name))}" : "")
             + $"; {where}{(small > 0 ? $"; {small} places left out that are specks or show no streaks (all=true)" : "")}; {sum}\n");
         Missed(text, breaks);
+        text.Append(left);
         if (!args.Has("clip")) text.Append(Plays.Note(studio.Game, model));
         var blame = breaks.Blame;
         var (torn, uneven) = blame.Facts();

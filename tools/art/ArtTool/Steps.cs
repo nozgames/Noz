@@ -140,7 +140,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         var all = text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (all.Length == 0) throw new ArtException("a step without words");
         words.Verb = all[0].ToLowerInvariant();
-        if (!Verbs.TryGetValue(words.Verb, out var verb)) throw new ArtException($"no step `{all[0]}`: {string.Join(", ", All.Select(v => v.Name))}");
+        if (!Verbs.TryGetValue(words.Verb, out var verb) && words.Verb is "save" or "undo" or "picture") throw new ArtException($"`{words.Verb}` is no step: beside `do`, `{words.Verb}={(words.Verb == "undo" ? "1" : "true")}`");
+        if (verb == null) throw new ArtException($"no step `{all[0]}`: {string.Join(", ", All.Select(v => v.Name))}");
         if (words.Verb is "corners" or "planes") all = [.. all.SelectMany((w, i) => i > 0 && FormFile.Is(w) ? FormFile.Words(file?.Invoke(w) ?? throw new ArtException($"no file `{w}` here"), words.Verb, w) : [w])];
         foreach (var word in all[1..])
         {
@@ -187,6 +188,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         terms = [.. terms.Select(t => t.Equals("last", StringComparison.OrdinalIgnoreCase) ? "faces:" + string.Join(',', _last) : t.Equals("not:last", StringComparison.OrdinalIgnoreCase) ? "not:faces:" + string.Join(',', _last) : Choice.Spelt(t))];
         try
         {
+            terms = [.. terms.Select(t => IsPoints(t) ? Choice.OfOneKind(t) : t)];
             for (var i = 0; i < terms.Length; i++)
                 if (terms[i].StartsWith("corner:", StringComparison.OrdinalIgnoreCase))
                 {

@@ -9,7 +9,7 @@ editor at any time: nothing of theirs is lost.
 1. `brief zebra`, or `brief animals` for something new: the rules, the approved neighbours, their sizes and colours. Before anything else.
 2. `edit zebra do=...`: several steps in one call; it answers with what changed, what that broke, and a picture before and after.
 3. `look zebra lion giraffe`: beside its approved neighbours, at one scale. Then close, from below and in a clip.
-4. `check zebra since=HEAD`: what you broke. Then `save zebra`.
+4. `check zebra since=HEAD`: what you broke. Then `save zebra`, several `save zebra_*`.
 5. `import` once, when all of the work is done: only then the game has it.
 
 ## Look: which picture answers which question
@@ -17,8 +17,9 @@ editor at any time: nothing of theirs is lost.
 - what does it look like: `look zebra`: four sides and, with bones, the face
 - one place of it: `look zebra close=Head`, `close=jacket`, `close=near:0,1.7,0.1,0.1`
 - several places at once, each close by itself: `look zebra shots="front; right; front34 close=Head; left close=near:0.2,0.4,0,0.1"`; moments
-  of several clips the same way, `clip=run:4@left,throw:14@left`, or in `shots` with a place: `run:4 left close=LeftHand`,
-  `run:4 back close=near:0.2,1.4,0,0.1`. One sheet and one
+  of several clips the same way, `clip=run:4@left,throw:14@left`, or in `shots` with a place: `run:4,9 left close=LeftHand`, a take of the game out of
+  a film's folder `moment:chase@films/a:30 front close=LeftHand`,
+  a place `run:4 back close=near:0.2,1.4,0,0.1`. One sheet and one
   call: ask for all you want to see. In `compare` the version before stands above it. `front 12m` is as small as the game shows it from there.
   What this game looks at each time has one word, `look zebra shots=card`: art.cfg's `[shots card]`
 - in another team's colours: `look zebra dress=own,blue`, by art.cfg's `[dress blue]`; with `shots` too
@@ -68,7 +69,7 @@ editor at any time: nothing of theirs is lost.
   and it is held against the heads the approved bodies wear, not against bodies. On another: `on=zebra`. Only at rest: in motion `check okapi` sees it
 - a new body made out of another: `check okapi since=zebra` tells only what the zebra hasn't
 - what a new one still lacks for the game: `check okapi` says it, where the game names what it needs (art.cfg `[needs ...]`)
-- does its rig hold in motion: `rig zebra`: first what is wrong in the weights whatever the pose (corners that hang on a bone of the other side), then,
+- does its rig hold in motion: `rig zebra` (several `rig zebra_*`, in some clips `rig zebra:run_*`): first what is wrong in the weights whatever the pose (corners that hang on a bone of the other side), then,
   every clip measured and the worst poses looked at: pinched joints, and skin that is stretched, squashed or wrung so that one sees it: streaks, or folds
   where another colour begins (cloth of one colour that stretches smoothly shows nothing: `all=true` tells it), a joint that isn't opposite its twin, the largest first, with the step to try; what the approved ones do as
   well is no fault of the rig: it is named all the same, in full with `all=true`, for then it is the clip's, and `check zebra:run` judges that. Only your own doing `since=HEAD`, only one clip `clip=run`, one bone's weights in colours `view=weights bone=LeftArm`.
@@ -90,7 +91,7 @@ editor at any time: nothing of theirs is lost.
 ## Motion: is a clip there, is it good, how a motion sheet is read
 
 - does it move well: `look zebra clip=run neighbour=lion:run`: always from ahead and from the side, beside an approved clip of its kind
-- one frame of it: `look zebra clip=run frame=12 close=LeftHand`; two clips: `clip=walk,run`
+- one frame of it: `look zebra clip=run frame=12 close=LeftHand`, from all four sides unless `view=` says which; two clips: `clip=walk,run`
 - how it is timed: `look zebra clip=run,lion:run film=true`, `compare zebra clip=cheer with=HEAD film=true`: a sheet with a dot on the paths of hands,
   hips and head for every thirtieth of a second, wide apart is fast, close together slow: a move that starts and ends softly has its dots
   closing up at both ends, one that stops dead has not; and a page for a person that plays both side by side, at full speed and slow, in any browser.
@@ -100,7 +101,7 @@ editor at any time: nothing of theirs is lost.
   show the sheet, and look at one whole before you take it
 - would that clip suit it: `look zebra clip=lion:run`, `clip=run/sprint.fbx` (the library's, as `clips` names it), `clip=drafts/run.anim`, `clip=D:/clips/run.fbx`: put onto it, nothing is written
 - make it, or change one: `clip zebra:cheer from=life/jump.fbx do="cut 0.4s..2.1s; loop"`: `guide clips`
-- is a clip broken: `check zebra:run`, all it plays (art.cfg `[plays]`) `check zebra:*`, a file `check zebra:drafts/run.anim`: feet that slide, sink or hang over
+- is a clip broken: `check zebra:run`, all it plays (art.cfg `[plays]`) `check zebra:*`, a file `check zebra:drafts/run.anim`, takes `check zebra:moment:hit_*@films/a`, all of them in one call: feet that slide, sink or hang over
   the ground, a loop that doesn't close, joints that jump or are folded further than any body folds them (a knee the wrong way, a hand back on its forearm, a
   whole turn of the head in one joint: which way, how far, the limit, when), a limb wrung to a thread or in another; then what is unlike the approved clips of its
   kind (`beside=lion:run` names others): stoop, stance, arms, chest, stride. Only what is new `since=HEAD`. `picture=true` shows the worst
@@ -214,14 +215,14 @@ A head, or all of a character, from its concept sheet. The sheet leads: every lo
    calm one in numbers, of the others what they have otherwise, each corner as x,y,z with its height taken from the calm head. Make them out of that head
    (`guide faces`); shut eyes, teeth or round eyes are other planes: `delete` the old ones, then `planes`. Then `look okapi_calm okapi_glad okapi_sad sheet=faces.png whole=head.png`, the meshes in the order of
    the drawings, or `look okapi each=face:okapi_calm,okapi_glad sheet=faces.png whole=head.png` when the body holds them. Each is held against its own drawing: first what
-   all of them have (the head's, for `also=`), then what is only one's. It gives the `[sheet faces]` for `art.cfg`, with `faces = calm, glad, sad`;
+   all of them have (the head's, for `also=`), then what is only one's. It gives the `[sheet okapi/faces]` for `art.cfg`, by the picture's folder and name, with `faces = calm, glad, sad`;
    then `look okapi each=face sheet=faces.png` is enough.
 
 ## Naming: which faces and corners a step means, a line drawn in a view, several meshes at once
 
-In `close`, `mark` and an edit's steps: a part, a prop, a bone (with all that hangs from it: `bone:Spine` has the arms and the head), a gradient or a plane by its name (`plane:thigh` when the name is another's too; several with commas, `bone:LeftArm,LeftHand`, are any of them), `not:bone:Head,LeftArm` (none of these), `near:x,y,z,radius` (faces with their middle in it, and always the one the place lies on), `patch:x,y,z` (all joined
+In `close`, `mark` and an edit's steps: a part, a prop, a bone (with all that hangs from it: `bone:Spine` has the arms and the head), a gradient or a plane by its name (`plane:thigh` when the name is another's too; several with commas, `bone:LeftArm,LeftHand`, are any of them, and `plane:brow+bone:Neck` any of several terms), `not:bone:Head,LeftArm` (none of these), `near:x,y,z,radius` (faces with their middle in it, and always the one the place lies on), `patch:x,y,z` (all joined
 in one colour to the face there: what was drawn as one plane), `island:x,y,z` (all that is lit as one with it: no sharp edge between), `tone:0.4`, `box:x,y,z,x,y,z`,
-`x>0.1`, `facing:up`, `faces:12,30-41`, `side:` and `inside:` of a line drawn in a view (below); several with a space between them have to hold together. Places are the file's: metres,
+`x>0.1`, `facing:up` (within 45 degrees; `facing:left,front` what lies between the two, `facing:0.5,1,0` or `facing:40/10` a way in numbers), `faces:12,30-41`, `side:` and `inside:` of a line drawn in a view (below); several with a space between them have to hold together. Places are the file's: metres,
 up +Y. Front is +Z and its left +X, unless the game says otherwise (art.cfg `[look] front`): `front`, `left` and the views follow it,
 x, y and z never do. `check` and `compare` name places in these words. In an edit also `last` (what the step before left) and
 `points` (vertices by their own place: `move points y>1.9 by=0,0.02,0`).

@@ -3,6 +3,7 @@
 //  and the art tool's `look sheet=`. art.cfg, once a game:
 //
 //      [sheet]                             of every sheet, or [sheet zebra*] of those of a name; the last that fits
+//      [sheet zebra/faces]                 of the one in that folder: before any that names none
 //      size = 2016x960                     the picture the numbers are of; a larger or smaller one of its shape is scaled
 //      pixels = 402                        a metre
 //      floor = 850                         the row the soles stand on, from the top
@@ -34,13 +35,20 @@ public sealed class ConceptLayout
     public IReadOnlyList<PlacedView> Views = [new("front", 0, 780, 390, 300, 900), new("left", 780, 1236, 1008, 300, 900), new("back", 1236, 2016, 1626, 300, 900)];
     public string Section = "";                         // of art.cfg it is from
 
-    // As art.cfg says for a sheet of this name and size; null: it says nothing that fits.
-    public static ConceptLayout? Read(PropertySet art, string name, int w, int h)
+    // Whether a section's name means this picture: by its name, or by its folder's too, `zebra/faces`.
+    private static bool Fits(string pattern, string file)
+    {
+        var (asked, its) = (pattern.Split('/', '\\'), file.Split('/', '\\'));
+        return asked.Length <= its.Length && asked.Zip(its[^asked.Length..]).All(p => FileSystemName.MatchesSimpleExpression(p.First, p.Second));
+    }
+
+    // As art.cfg says for a sheet of this name and size; null: it says nothing that fits. file: without its extension.
+    public static ConceptLayout? Read(PropertySet art, string file, int w, int h)
     {
         ConceptLayout? found = null;
-        foreach (var section in art.GetGroups())
+        foreach (var section in art.GetGroups().OrderBy(s => s.Contains('/') || s.Contains('\\')))
         {
-            if (section != "sheet" && !(section.StartsWith("sheet ", StringComparison.Ordinal) && FileSystemName.MatchesSimpleExpression(section[6..].Trim(), name))) continue;
+            if (section != "sheet" && !(section.StartsWith("sheet ", StringComparison.Ordinal) && Fits(section[6..].Trim(), file))) continue;
             string Text(string key) => art.GetString(section, key, "").Trim();
             float[] Numbers(string key)
             {
@@ -81,7 +89,7 @@ public sealed class ConceptLayout
         if (file != null && File.Exists(file))
         {
             var info = SixLabors.ImageSharp.Image.Identify(file);
-            layout = Read(Project.Current.Set, System.IO.Path.GetFileNameWithoutExtension(file), info.Width, info.Height);
+            layout = Read(Project.Current.Set, System.IO.Path.ChangeExtension(System.IO.Path.GetFullPath(file), null), info.Width, info.Height);
         }
         else if (Project.Current.Set.GetString("sheet", "size", "").Split('x') is [var a, var b] && int.TryParse(a, out var w) && int.TryParse(b, out var h)) layout = Read(Project.Current.Set, "", w, h);
         layout ??= new ConceptLayout();

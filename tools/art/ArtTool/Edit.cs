@@ -37,7 +37,7 @@ public static class Edit
     public static readonly Call SaveCall = new("save",
         "Writes drafts to their .mesh and .anim files; a new clip is listed in its mesh. What the user or another program wrote there meanwhile is kept and put together with it; when that can't be done nothing is written and it says why. The game sees it after `import`.",
         [
-            new("mesh", ParamKind.List, "which, by name or file, or `zebra:run` for a clip (default: every draft)", Main: true),
+            new("mesh", ParamKind.List, "which, by name or file, `*` for any part of a name (okapi_*), or `zebra:run`, `zebra:*` for clips (default: every draft)", Main: true),
             new("import", ParamKind.Flag, "import afterwards"),
         ], Save);
 
@@ -300,9 +300,17 @@ public static class Edit
         return new Answer { Text = text.ToString().TrimEnd() + Waiting(studio), Failed = failed };
     }
 
-    // `zebra`: the mesh's, with those of its clips; `zebra:run`: that clip's.
+    // `zebra`: the mesh's, with those of its clips; `zebra:run`: that clip's. With `*` the drafts there are whose names fit.
     private static IEnumerable<Draft> Named(Studio studio, string name, string from)
     {
+        if (name.Contains('*'))
+        {
+            var all = studio.Drafts.Unsaved().ToArray();
+            var clip = name.LastIndexOf(':') > 1;
+            var fit = all.Where(d => clip ? d.IsClip && Fits(Called(d)) : Fits(Called(d).Split(':')[0])).ToArray();
+            return fit.Length > 0 ? fit : throw new ArtException($"no draft fits `{name}`: {(all.Length > 0 ? $"there {(all.Length > 1 ? "are" : "is")} {Look.Few([.. all.Select(Called)])}" : "there is none")}");
+            bool Fits(string its) => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(name, its);
+        }
         if (name.LastIndexOf(':') > 1)
         {
             var (mesh, clip) = ClipCall.Split(name);

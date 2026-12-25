@@ -7,6 +7,7 @@
 //
 //      shots="front; front34 close=Head; run:4 left; throw:14 left close=LeftHand"
 //      clip=run:4@left,throw:14@left
+//      shots="run:4,9,14 left; moment:chase@films/a:30 front close=LeftHand"     several frames; a take out of a film's folder
 //
 
 using System.Numerics;
@@ -17,14 +18,18 @@ namespace NoZ.Art;
 // One of them. Clip: empty at rest. Close: a Choice's words, empty for the whole.
 public sealed partial record Ask(View View, string Clip, float Frame, string Close, string Light = "", float Far = 0f)
 {
-    public static readonly Param Param = new("shots", ParamKind.Text, "pictures one by one on one sheet, `;` between them: each a view, `clip:frame`, or both, `12m` as small as the game shows it from there, its own `light=`, and last its own `close=`: `front; front34 close=Head; run:4 left; throw:14 left close=LeftHand; run:4 back close=near:0.2,1.4,0,0.1`. The same words as in `view`, `clip` and `close`; several meshes, or before and after, stand under each other");
+    public static readonly Param Param = new("shots", ParamKind.Text, "pictures one by one on one sheet, `;` between them: each a view, `clip:frame`, or both, `12m` as small as the game shows it from there, its own `light=`, and last its own `close=`: `front; front34 close=Head; run:4 left; throw:14,18 left close=LeftHand; run:4 back close=near:0.2,1.4,0,0.1`; a take is a clip too, `moment:chase:30`, out of a film's folder `moment:chase@films/a:30`. The same words as in `view`, `clip` and `close`; several meshes, or before and after, stand under each other");
 
     private const int Most = 40;
 
     public string Label => string.Join(' ', new[] { Clip.Length > 0 ? FormattableString.Invariant($"{Clip} {Frame:0.#}") : "", Far > 0f ? FormattableString.Invariant($"{Far:0.#}m") : "", View.Name, Close, Light }.Where(t => t.Length > 0));
 
-    [GeneratedRegex(@"^(.+):(\d+(?:\.\d+)?)(?:@([^@]+))?$")]
+    [GeneratedRegex(@"^(.+):(\d+(?:\.\d+)?(?:,\d+(?:\.\d+)?)*)(?:@([^@]+))?$")]
     private static partial Regex AtFrame();
+
+    // What stands behind an @ and is a version of a clip, not a side.
+    [GeneratedRegex(@"^(HEAD([~^]\d*)*|[0-9a-f]{7,40})$")]
+    private static partial Regex Revision();
 
     [GeneratedRegex(@"(?:^|\s)close=")]
     private static partial Regex CloseOn();
@@ -50,13 +55,13 @@ public sealed partial record Ask(View View, string Clip, float Frame, string Clo
             _ => throw new ArtException("several views and `shots`: name each view in `shots`"),
         };
         var close = args.Text("close") ?? "";
-        Ask[] all = [.. args.Lines(Param.Name).Concat(inClips ? clips : []).Select(text => One(text, view, close))];
+        Ask[] all = [.. args.Lines(Param.Name).Concat(inClips ? clips : []).SelectMany(text => One(text, view, close))];
         return all.Length > 0 ? all : throw new ArtException($"shots: {Param.About}");
     }
 
-    private static Ask One(string text, View view, string close)
+    private static Ask[] One(string text, View view, string close)
     {
-        var (clip, frame, far) = ("", 0f, 0f);
+        var (clip, frames, far) = ("", new[] { 0f }, 0f);
         var light = "";
         if (LightIn().Match(text) is { Success: true } lit) (light, text) = (lit.Groups[1].Value, text.Remove(lit.Index, lit.Length));
         if (CloseOn().Match(text) is { Success: true } on) (text, close) = (text[..on.Index], text[(on.Index + on.Length)..].Trim());
@@ -68,13 +73,21 @@ public sealed partial record Ask(View View, string Clip, float Frame, string Clo
             if (FromAfar().Match(word) is { Success: true } off) { far = float.Parse(off.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture); continue; }
             if (AtFrame().Match(word) is { Success: true } at)
             {
-                (clip, frame, name) = (at.Groups[1].Value, float.Parse(at.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture), at.Groups[3].Value);
+                (clip, frames, name) = (at.Groups[1].Value, [.. at.Groups[2].Value.Split(',').Select(f => float.Parse(f, System.Globalization.CultureInfo.InvariantCulture))], at.Groups[3].Value);
+                // moment:chase:30@films/a, run:4@HEAD~3: the film or the version behind the frame.
+                if (name.Length > 0 && !clip.Contains('@') && (Revision().IsMatch(name) || Filmed.MeansAny(clip) && !IsView(name))) (clip, name) = ($"{clip}@{name}", "");
                 if (name.Length == 0) continue;
             }
             try { view = View.Parse(name.TrimStart('@').Replace('/', ',')); }
             catch (ArtException e) { throw new ArtException($"shots: `{word}` is no clip:frame, and {e.Message}. A shot is `cheer:30 front close=head`, or `cheer:30 back close=near:0.2,1.4,0,0.1` for a place"); }
         }
-        return new Ask(view, clip, frame, close, light, far);
+        return [.. frames.Select(f => new Ask(view, clip, f, close, light, far))];
+    }
+
+    private static bool IsView(string name)
+    {
+        try { View.Parse(name.Replace('/', ',')); return true; }
+        catch (ArtException) { return false; }
     }
 
     // What a mesh, or a version of it, is in each of them.
