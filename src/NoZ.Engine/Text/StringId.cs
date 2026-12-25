@@ -1,6 +1,9 @@
 ﻿//
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
+//  A name as a number, for the time the program runs: the same text is the same number, on any thread. Names are
+//  never let go, so none are made up while playing; the log says it once when there are more than FirstNames.
+//
 
 namespace NoZ;
 
@@ -9,9 +12,10 @@ public readonly struct StringId : IEquatable<StringId>
 {
     public static StringId None => default;
 
-    private const int MaxNames = 1024;
-    private static readonly string[] _names = new string[MaxNames];
-    private static readonly Dictionary<string, int> _nameDict = new(MaxNames);
+    private const int FirstNames = 1024;
+    private static readonly Lock _lock = new();             // for all but reading _names
+    private static volatile string[] _names = new string[FirstNames];   // twice as long when full: another array, whole before it is seen
+    private static readonly Dictionary<string, int> _nameDict = new(FirstNames);
     private static int _nextId = 1;  // Start at 1, 0 = None
 
     public readonly int Value { get; init; }
@@ -23,13 +27,20 @@ public readonly struct StringId : IEquatable<StringId>
         if (string.IsNullOrEmpty(name))
             return None;
 
-        if (_nameDict.TryGetValue(name, out var id))
-            return new StringId { Value = id };
-        if (_nextId >= MaxNames)
-            throw new InvalidOperationException("Maximum number of names exceeded");
-        id = _nextId++;
-        _nameDict[name] = id;
-        _names[id] = name;
+        int id;
+        lock (_lock)
+        {
+            if (_nameDict.TryGetValue(name, out id))
+                return new StringId { Value = id };
+            id = _nextId++;
+            var names = _names;
+            if (id == names.Length) Array.Resize(ref names, id * 2);
+            names[id] = name;
+            _names = names;
+            _nameDict[name] = id;
+        }
+        if (id == FirstNames)
+            Log.Info($"StringId: more than {FirstNames - 1} names, the last `{name}`; the table grows. Names made while playing would never end");
         return new StringId { Value = id };
     }
 
