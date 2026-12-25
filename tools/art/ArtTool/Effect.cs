@@ -36,7 +36,8 @@ public sealed record Seen(string Name, float Distance, float Pitch, float Yaw)
 
 public sealed class Setting
 {
-    public const int Width = 1920, Height = 1080;
+    public const int GameWidth = 1920, GameHeight = 1080;
+    public readonly int Width = GameWidth, Height = GameHeight;
 
     public static readonly Param[] Params =
     [
@@ -63,15 +64,16 @@ public sealed class Setting
     public readonly GroupRow[] Rows;                    // the group's, in the guide
     public readonly bool Plain;
     public readonly bool Placed;                        // it is known where on its owner it plays
-    public string? Approved => Rows.Select(r => r.Approved).FirstOrDefault(a => a != null);
 
     // What art.cfg says of an effect; a section of its own before what is said for all.
     public static string? Own(PropertySet art, string effect, string key) =>
         art.GetGroups().Where(g => g.StartsWith("vfx ", StringComparison.OrdinalIgnoreCase) && System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(g[4..].Trim(), effect))
             .Where(g => art.HasKey(g, key)).Select(g => art.GetString(g, key, "")).FirstOrDefault();
 
-    public Setting(Studio studio, string effect, Args args)
+    // like: seen as this moment of the game was, from as far and in a picture as large.
+    public Setting(Studio studio, string effect, Args args, Filmed? like = null)
     {
+        if (like != null) (Width, Height) = (like.Width, like.Height);
         var art = studio.Game.Art;
         string Said(string key, string otherwise) =>
             args.Text(key) is { Length: > 0 } given ? given : Own(art, effect, key) ?? art.GetString("vfx", key, otherwise);
@@ -84,7 +86,9 @@ public sealed class Setting
         Plain = !Said("shapes", "plain").Equals("any", StringComparison.OrdinalIgnoreCase);
         From = PlacesOf(Said("seen", "12"));
         // Its group says from where it is judged; the angle is that of the nearest place art.cfg knows.
-        if (!args.Has("seen") && Own(art, effect, "seen") == null && Rows.SelectMany(r => r.Seen).DistinctBy(s => s.Distance).ToArray() is { Length: > 0 } places)
+        var places = like != null ? [.. like.Films.Select(f => f.Seen).Where(s => !float.IsNaN(s.Distance)).Select(s => (s.Name, s.Distance)).Take(4)]
+            : !args.Has("seen") && Own(art, effect, "seen") == null ? Rows.SelectMany(r => r.Seen).DistinctBy(s => s.Distance).ToArray() : [];
+        if (places.Length > 0)
             From = [.. places.Select(p => p.Distance <= 0f ? SeenOf("own", view)
                 : From.Where(f => !f.Own).DefaultIfEmpty(SeenOf("12", view)).MinBy(f => MathF.Abs(f.Distance - p.Distance))! with { Name = FormattableString.Invariant($"{p.Distance:0.##} m"), Distance = p.Distance })];
         Seen[] PlacesOf(string text) => [.. text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(s => SeenOf(s, view))];
@@ -171,28 +175,24 @@ public sealed class Setting
     }
 }
 
-public sealed class Effect : ISource
+public sealed class Effect : Shown, ISource
 {
-    public const float Step = 1f / 60f;
     private const float Longest = 12f, Looped = 2f;
 
     public readonly string Text, File;
     public readonly Vfx3D Asset;
     public readonly Vfx3DSource Source;
     public readonly Setting Setting;
-    public readonly int Steps;                          // until nothing of it is left
-    public readonly bool Endless;
-    public readonly long Dropped;
-    public readonly List<string> Notes = [];
     private readonly Player _player;
 
-    public string Name { get; }
+    string ISource.Name => Name;
     public float Yaw => 0f;
     public Course Course { get; } = new();
 
-    public Effect(Studio studio, string name, string file, string text, Args args)
+    public Effect(Studio studio, string name, string file, string text, Args args, Filmed? like = null)
     {
         (Name, File, Text, _player) = (name, file, text, studio.Player);
+        Stem = Path.GetFileNameWithoutExtension(file);
         var errors = new List<Vfx3DDiagnostic>();
         Source = Vfx3DSource.Parse(text, errors);
         if (errors.Count > 0) throw new ArtException($"{name} is no valid effect:\n- {string.Join("\n- ", errors.Take(8))}{(errors.Count > 8 ? $"\nand {errors.Count - 8} more" : "")}");
@@ -201,7 +201,8 @@ public sealed class Effect : ISource
         Asset.ResolveAssets(_ => null, n => MeshOf(studio, n));
         if (Asset.Textures.Length > 0) Notes.Add($"drawn without its texture {string.Join(", ", Asset.Textures)}");
         if (Asset.MissingAssets().Where(m => m.StartsWith("mesh/", StringComparison.Ordinal)).ToArray() is { Length: > 0 } missing) Notes.Add($"not there: {string.Join(", ", missing)}");
-        Setting = new Setting(studio, Path.GetFileNameWithoutExtension(file), args);
+        Setting = new Setting(studio, Path.GetFileNameWithoutExtension(file), args, like);
+        (Width, Height, Style, Group, Rows) = (Setting.Width, Setting.Height, Setting.Style, Setting.Group, Setting.Rows);
         Notes.AddRange(Setting.Notes);
 
         Endless = Asset.Loops && Setting.For <= 0f;
@@ -226,9 +227,9 @@ public sealed class Effect : ISource
 
     private readonly List<Mesh> _meshes = [];
 
-    public void Retire(Host host)
+    public override void Retire(Studio studio)
     {
-        foreach (var mesh in _meshes) host.Retire(mesh);
+        foreach (var mesh in _meshes) studio.Host.Retire(mesh);
         _meshes.Clear();
     }
 
@@ -238,7 +239,21 @@ public sealed class Effect : ISource
         return new Moment(label, surfaces, [.. Stage.PointsOf(Setting.Owner), Setting.At]) { Effect = () => _player.At(this, StepOf(time)) };
     }
 
-    public static int StepOf(float time) => (int)MathF.Round(time / Step);
+    // Born by the way it goes, and it goes nowhere.
+    private bool Still => Setting.For <= 0f && Asset.Emitters.Any(e => VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.RateOverDistance], Asset.Curves, 0f, 1f) > 0f);
+    public override bool Unplaced => Still || !Setting.Placed;
+    public override string Why => Still
+        ? "it is born by the way it goes: give it travel=8 (metres a second)" : "its owner or the ground hides it, or it is too small: say where it plays (at=0,1.2,0.4), or [vfx <name>] in art.cfg";
+
+    public override RectInt OwnerIn(Seen seen) => Sheet.Around(Setting.ViewOf(seen), Stage.PointsOf(Setting.Owner));
+
+    public override Shot Take(Seen seen, float time, RectInt part, float scale, int wide, int high)
+    {
+        var view = Setting.ViewOf(seen).Of(part, scale);
+        var moment = At(time, "");
+        // Whole pixels of its own: the part's sides are rounded.
+        return new Shot { Surfaces = seen.Own ? Setting.Ground : moment.Surfaces, Game = view with { Crop = new RectInt(view.Crop.X, view.Crop.Y, wide, high) }, Width = wide, Height = high, Effect = moment.Effect };
+    }
 }
 
 // Plays effects for the pictures, one after the other: the same steps from the same seed each time.

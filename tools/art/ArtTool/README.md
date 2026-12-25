@@ -48,6 +48,17 @@ up = 0,0,1                  where the effect's +Y goes
 travel = 30,0.4             along that way: metres a second, seconds
 tint = #FFDE70              the colour the game plays it with
 
+[vfx moment:goal]           a moment of the game: its group, all else is the game's
+group = goal
+
+[moments]                   how `moment:<name>` is filmed (docs/Vfx3D.md, "Moments"): the game has to call MomentFilm.Init
+run = bin/game.exe --level harbour --background --mute --window 1280x720        starts it; the tool adds --moments. Its log has to go
+                            to the console. {port} becomes a free port. Never what a running game of the user's uses
+build = build.cmd           run when a source is newer than the build: it has to build the code and to import the assets
+exe = bin/game.exe          the game itself, where `run` starts something else: its files' newest time is the build's age
+sources = src, assets       where a newer file is looked for (default: src and editor.cfg's [source])
+seconds = 240               it is ended when it takes longer
+
 [camera]                    where the game looks at its things from, a line a camera, any name: what none of them
 match = pitch 64 distance 40 fov 34         shows is no fault to `check`, what is largest there comes first. Degrees down,
 follow = pitch 5..25 distance 7 fov 50      metres, degrees from top to bottom; `yaw -60..60`: from ahead only
@@ -128,6 +139,9 @@ none of this is named in the answer.
 - `Effect.cs` a `.vfx3d` as it plays in the game (`[vfx]` above): the same steps from the same seed each time. `Strength.cs` how strong
   it is, measured by the engine's `MomentPictures` like the film of a running game, and two held against each other. `EffectSheet.cs`
   its `look` and `compare`. `Style.cs` reads the guide, `EffectCheck.cs` holds an effect to it, `EffectBrief.cs` tells it with `EFFECTS.md`, what holds in every game. `GameView` in `Picture.cs` is the game's camera: a part of its picture, with the level's sun and glow.
+- `Shown.cs` what both an effect and a moment of the game are to the sheets and to `check`. `Filmed.cs` a moment, read from its film (facts.json and
+  pictures); `Cinema.cs` makes the films, under `.noz/art/moments`, the last 24 kept, and reuses one as long as nothing of the game is newer.
+  `Outside.cs` starts the game's own programs.
 - `Place.cs` a spot in a level, with all of the light the game has there.
 - `Stage.cs` every sheet is lanes (meshes or versions) at some moments (rest, a clip's frames) from some views. `Picture.cs` takes the
   pictures, `Sheet.cs` puts them together. `Shots.cs`: pictures asked for one by one, on one sheet. `Choice.cs` names faces by words. `Difference.cs` says what changed.

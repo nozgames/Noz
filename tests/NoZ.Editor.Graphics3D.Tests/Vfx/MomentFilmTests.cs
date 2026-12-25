@@ -117,6 +117,10 @@ public sealed class MomentFilmTests : IDisposable
         Assert.InRange((float)view["hides"]!, 0.17f, 0.22f);
         Assert.InRange((float)view["seen_until"]!, 0.17f, 0.21f);
         Assert.Equal([20 / 900f, 0f], view["pictures"]!.AsArray().Select(p => (float)p!["seen"]!), (a, b) => MathF.Abs(a - b) < 1e-5f);
+        // The steps between the pictures too.
+        var course = view["course"]!.AsArray();
+        Assert.InRange(course.Count, 18, 22);
+        Assert.Equal((20 / 900f, 0f), ((float)course[1]![1]!, (float)course[^1]![1]!), (a, b) => MathF.Abs(a.Item1 - b.Item1) + MathF.Abs(a.Item2 - b.Item2) < 1e-5f);
         Assert.Equal("0,0,10,2", string.Join(',', view["pictures"]![0]!["box"]!.AsArray().Select(v => (int)v!)));
     }
 

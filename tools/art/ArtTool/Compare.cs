@@ -12,11 +12,11 @@ namespace NoZ.Art;
 public static class Compare
 {
     public static readonly Call Call = new("compare",
-        "What changed in a mesh since a git revision (default HEAD: everything not committed yet, the user's edits too), or against another file: in words (vertices, faces, parts, colours, shading, size), and before and after from the same views, side by side, the changed faces in magenta, and close on a change that is small. With `clip` the motion: two versions of it, or two clips, in step, and what is different in words (longer, wider, lower, faster, where). An effect: both at the same moments, and whether it is clearly weaker or stronger.",
+        "What changed in a mesh since a git revision (default HEAD: everything not committed yet, the user's edits too), or against another file: in words (vertices, faces, parts, colours, shading, size), and before and after from the same views, side by side, the changed faces in magenta, and close on a change that is small. With `clip` the motion: two versions of it, or two clips, in step, and what is different in words (longer, wider, lower, faster, where). An effect: both at the same moments, and whether it is clearly weaker or stronger. A moment of the game (moment:goal): against its film of the build before, or against an effect's file: whether an effect stayed the same when it moved.",
         [
             new("mesh", ParamKind.Text, "the mesh or the effect as it is now, by name or file (or `name@revision`)", Main: true, Needed: true),
-            new("with", ParamKind.Text, "a git revision (HEAD, HEAD~3, a hash), `file` (as on disk, under unsaved edits), or another mesh's name or file; with `clip` also another clip, named as there. Default HEAD"),
-            .. Stage.Params, Ask.Param, .. Setting.Params,
+            new("with", ParamKind.Text, "a git revision (HEAD, HEAD~3, a hash), `file` (as on disk, under unsaved edits), or another mesh's name or file; with `clip` also another clip, named as there. Default HEAD. Of a moment: `before` (the default), a folder with a film, another moment, an effect's file"),
+            .. Stage.Params, Ask.Param, .. Setting.Params, Cinema.Build,
             new("words", ParamKind.Flag, "no picture"), Studio.Parent,
         ], Run);
 

@@ -167,8 +167,11 @@ public sealed class Photographer(Host host, Game game)
     private static readonly Vector4 Mark = new(1f, 0f, 0.85f, 0.8f);
 
     // Each shot's picture, all in one frame (a few where they are many).
+    // One that has its picture already, a film's, stays as it is.
     public void Take(IReadOnlyList<Shot> shots, string? level = null)
     {
+        shots = [.. shots.Where(s => s.Image == null)];
+        if (shots.Count == 0) return;
         try { TakeAll(shots, level); }
         finally
         {

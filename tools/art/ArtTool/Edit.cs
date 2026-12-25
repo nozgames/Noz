@@ -150,37 +150,20 @@ public static class Edit
         var game = studio.Game;
         var waiting = studio.Drafts.NotImported;
         var run = game.Art.GetString("import", "run", File.Exists(Path.Combine(game.Root, "import.cmd")) ? "import.cmd" : "");
-        // By its full path: a shell may be told not to look in its own folder.
-        var space = run.IndexOf(' ');
-        var program = Path.Combine(game.Root, space < 0 ? run : run[..space]);
-        if (run.Length > 0 && File.Exists(program)) run = $"\"{program}\"" + (space < 0 ? "" : run[space..]);
-        var start = run.Length > 0
-            ? new ProcessStartInfo("cmd.exe") { Arguments = $"/d /c \"{run}\"" }
-            : new ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { "import-now" } };
-        start.WorkingDirectory = game.Root;
-        (start.UseShellExecute, start.CreateNoWindow) = (false, true);
-        (start.RedirectStandardInput, start.RedirectStandardOutput, start.RedirectStandardError) = (true, true, true);
-        var clock = Stopwatch.StartNew();
-        using var process = Process.Start(start) ?? throw new ArtException("the importer does not start");
-        try { process.PriorityClass = ProcessPriorityClass.BelowNormal; }        // others work here too
-        catch (InvalidOperationException) { }
-        process.StandardInput.Close();
-        var error = process.StandardError.ReadToEndAsync();
-        var output = process.StandardOutput.ReadToEnd() + "\n" + error.Result;
-        process.WaitForExit();
-        var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var ended = run.Length > 0 ? Outside.Run(game.Root, run) : Outside.Run(game.Root, new ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { "import-now" } });
+        var lines = ended.Lines;
         var ends = lines.LastOrDefault(l => l.Contains("Imported:", StringComparison.Ordinal) || l.Contains("Up to date", StringComparison.Ordinal));
         var wrong = lines.Where(l => l.Contains("error", StringComparison.OrdinalIgnoreCase) || l.Contains("[warn", StringComparison.OrdinalIgnoreCase) || l.Contains("warning", StringComparison.OrdinalIgnoreCase))
             .Where(l => !l.Contains("0 Warning(s)", StringComparison.Ordinal) && !l.Contains("0 Error(s)", StringComparison.Ordinal)).Distinct().ToArray();
-        var text = new StringBuilder(process.ExitCode == 0 ? FormattableString.Invariant($"imported in {clock.Elapsed.TotalSeconds:0.#} s: {ends ?? "done"}\n") : $"the import failed (exit code {process.ExitCode}): {ends ?? lines.LastOrDefault() ?? "it said nothing"}\n");
+        var text = new StringBuilder(ended.Code == 0 ? FormattableString.Invariant($"imported in {ended.Seconds:0.#} s: {ends ?? "done"}\n") : $"the import failed (exit code {ended.Code}): {ends ?? lines.LastOrDefault() ?? "it said nothing"}\n");
         // What concerns the meshes of this work first, and only a few of the rest.
         var names = waiting.Select(f => Path.GetFileNameWithoutExtension(f)!).ToArray();
         foreach (var line in wrong.OrderByDescending(l => names.Any(n => l.Contains(n, StringComparison.OrdinalIgnoreCase))).Take(8)) text.Append(line).Append('\n');
         if (wrong.Length > 8) text.Append($"and {wrong.Length - 8} more\n");
-        if (process.ExitCode == 0) studio.Drafts.Imported(waiting);
+        if (ended.Code == 0) studio.Drafts.Imported(waiting);
         var drafts = studio.Drafts.Unsaved().Select(d => Path.GetFileNameWithoutExtension(d.Path)).ToArray();
         if (drafts.Length > 0) text.Append($"not in it, only drafts so far: {string.Join(", ", drafts)} (`save`)\n");
-        return new Answer { Text = text.ToString().TrimEnd(), Failed = process.ExitCode != 0 };
+        return new Answer { Text = text.ToString().TrimEnd(), Failed = ended.Code != 0 };
     }
 
     // `art import-now`: the engine's importer on the game of this folder, in this process.

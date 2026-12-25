@@ -31,6 +31,7 @@ public sealed class Studio(Game game) : IDisposable
 
     public Host Host => _host ??= new Host(Game);
     public Player Player { get; } = new();
+    public Cinema Cinema { get; } = new(game);
 
     // Between calls.
     public void Idle() => _host?.Idle();
@@ -162,12 +163,13 @@ public sealed class Studio(Game game) : IDisposable
     // ---- effects ----
 
     // By name or file, as it is now, at a revision or as it was `@approved` (the commit in its group's row).
-    public Effect Effect(string which, Args args)
+    // like: seen as that moment of the game was.
+    public Effect Effect(string which, Args args, Filmed? like = null)
     {
         var at = which.LastIndexOf('@');
         var path = Game.Effect(at > 0 ? which[..at] : which, args.From);
         if (at > 0 && which[at..] == "@approved") which = which[..(at + 1)] + (ApprovedAt(path) ?? throw new ArtException($"{which[..at]}: no approved version is named, in the guide's row of its group (art.cfg [vfx] guide, [vfx <name>] group)"));
-        return new Effect(this, which, path, at > 0 ? TextAt(path, HashOf(path, which[(at + 1)..])) : File.ReadAllText(path), args);
+        return new Effect(this, which, path, at > 0 ? TextAt(path, HashOf(path, which[(at + 1)..])) : File.ReadAllText(path), args, like);
     }
 
     // The commit in which the user approved it, as the guide says.
@@ -188,7 +190,8 @@ public sealed class Studio(Game game) : IDisposable
     // under: a strip below them, made for the sheet's width.
     public string Sheet(IReadOnlyList<IReadOnlyList<Cell>> rows, string name, Args args, Func<int, Image<Rgba32>>? under = null)
     {
-        new Photographer(Host, Game).Take([.. rows.SelectMany(r => r).Select(c => c.Shot)], args.Text("light"));
+        // A film's pictures are there: the engine isn't started for them.
+        if (rows.Any(r => r.Any(c => c.Shot.Image == null))) new Photographer(Host, Game).Take([.. rows.SelectMany(r => r).Select(c => c.Shot)], args.Text("light"));
         using var sheet = Art.Sheet.Compose(rows, under);
         return Save(sheet, name, args);
     }

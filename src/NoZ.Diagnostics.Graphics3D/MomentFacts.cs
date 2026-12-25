@@ -5,6 +5,7 @@
 //  and what every effect of the game is made of, emitter by emitter.
 //
 
+using System.Globalization;
 using System.Text.Json;
 
 namespace NoZ.Diagnostics;
@@ -81,6 +82,9 @@ internal static class MomentFacts
         json.Number("white", c.White);
         json.Number("middle", c.Middle);
         json.Number("before", r.Before.GetValueOrDefault(view), 6);
+        // Every step that was measured, a picture kept of it or not: seconds, seen, and what it covers of its owner.
+        json.WritePropertyName("course");
+        json.WriteRawValue("[" + string.Join(", ", r.Of(view).Select(t => string.Create(CultureInfo.InvariantCulture, $"[{t.At:0.####}, {t.Numbers.Seen:0.######}, {t.Numbers.Covers:0.###}]"))) + "]");
         json.WriteStartArray("pictures");
         lock (r.Shots)
             foreach (var s in r.Shots.Where(s => s.View == view && s.File != null).OrderBy(s => s.At))

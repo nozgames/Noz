@@ -12,15 +12,18 @@ using SixLabors.ImageSharp.PixelFormats;
 
 namespace NoZ.Art;
 
-// An effect from one place, measured.
-public sealed record Film(Effect Effect, Seen Seen, List<(float At, MomentNumbers Numbers)> Taken, MomentCourse Course)
+// An effect, or a moment of the game, from one place, measured.
+public sealed record Film(Shown Shown, Seen Seen, List<(float At, MomentNumbers Numbers)> Taken, MomentCourse Course)
 {
-    public bool ByOwner => !Seen.Own && Course.Owner > 0f;
+    // An owner of a few pixels is behind something, and no measure.
+    public bool ByOwner => !Seen.Own && Course.Owner > MomentPictures.Speck;
     public float Unit => ByOwner ? Course.Owner : 0.01f;
     public float Size => Course.Largest / Unit;
     public float Sum => Course.Sum / Unit;
-    public float Gone => Course.Largest > 0f ? Course.SeenUntil + Effect.Step : 0f;
-    public float Last => Taken.FindLast(t => t.Numbers.Seen > 0f).At;
+    // As a share of the picture, whoever its owner is.
+    public Film Bare => ByOwner ? this with { Course = Course with { Owner = 0f } } : this;
+    public float Gone => Course.Largest > 0f ? Course.SeenUntil + Shown.Step : 0f;
+    public float Last => Taken.FindLast(t => t.Numbers.Seen > (Shown is Filmed ? MomentPictures.Speck : 0f)).At;     // in the running game something always flickers
     public string Sized(float size) => ByOwner ? FormattableString.Invariant($"{size:0.0#} x its owner") : FormattableString.Invariant($"{size:0.0##} % of the picture");
     public static string Ms(float seconds) => FormattableString.Invariant($"{seconds * 1000f:0} ms");
 
@@ -28,24 +31,27 @@ public sealed record Film(Effect Effect, Seen Seen, List<(float At, MomentNumber
     public RectInt Around(bool largest = false)
     {
         int x0 = int.MaxValue, y0 = int.MaxValue, x1 = 0, y1 = 0;
-        foreach (var (at, n) in Taken)
+        var most = Taken.Where(t => t.Numbers.Box.Width > 0).Select(t => t.Numbers.Seen).DefaultIfEmpty(0f).Max();
+        foreach (var (_, n) in Taken)
         {
-            if (n.Seen <= 0f || largest && at != Course.LargestAt) continue;
+            if (n.Seen <= 0f || n.Box.Width == 0 || largest && n.Seen < most || Shown is Filmed && n.Seen < most * 0.05f) continue;
             (x0, y0, x1, y1) = (Math.Min(x0, n.Box.X), Math.Min(y0, n.Box.Y), Math.Max(x1, n.Box.X + n.Box.Width), Math.Max(y1, n.Box.Y + n.Box.Height));
         }
         return x1 == 0 ? default : new RectInt(x0, y0, x1 - x0, y1 - y0);
     }
 
+    public float[]? Kept => Shown.Kept(Seen);           // the times a film has pictures of; null: any
+
     public string Line()
     {
         if (Course.Largest <= 0f) return $"{Seen.Name}: nothing of it is seen";
         var text = $"{Seen.Name}: largest {Sized(Size)}{(ByOwner ? FormattableString.Invariant($" ({Course.Largest * 100f:0.00#} % of the picture)") : "")} at {Ms(Course.LargestAt)}, stands {Ms(Course.Stands)}, sum {FormattableString.Invariant($"{Sum:0.00#}")}{(ByOwner ? "" : " %")} s";
-        text += Effect.Endless ? "" : $", gone after {Ms(Gone)}";
+        text += Shown.Endless ? "" : $", gone after {Ms(Gone)}";
         if (ByOwner) text += $", hides its owner {Ms(Course.Hides)}";
         if (Seen.Own) text += FormattableString.Invariant($", covers {Course.Middle * 100f:0.#} % of the middle");
         if (Course.White >= 0.05f) text += FormattableString.Invariant($", {Course.White * 100f:0} % of it white");
         var box = Around();
-        if (!Seen.Own && (box.X <= 0 || box.Y <= 0 || box.X + box.Width >= Setting.Width || box.Y + box.Height >= Setting.Height)) text += ", goes out of the picture";
+        if (!Seen.Own && (box.X <= 0 || box.Y <= 0 || box.X + box.Width >= Shown.Width || box.Y + box.Height >= Shown.Height)) text += ", goes out of the picture";
         return text;
     }
 }
@@ -56,7 +62,15 @@ public static class Strength
     private const int Sparse = 4;
     private const float Apart = 2f / 3f;                // a third less is seen at once, and half again as much
 
-    public static List<Film> Measure(Studio studio, IReadOnlyList<Effect> effects, string? level, int places = 9)
+    // Each from its places in their order: an effect's are taken now, a moment's the game has taken.
+    public static List<Film> Films(Studio studio, IReadOnlyList<Shown> shown, string? level, int places = 9)
+    {
+        var effects = shown.OfType<Effect>().ToArray();
+        var measured = effects.Length > 0 ? Measure(studio, effects, level, places) : [];
+        return [.. shown.SelectMany(s => s is Filmed filmed ? filmed.Films.Take(places) : measured.Where(f => f.Shown == s))];
+    }
+
+    private static List<Film> Measure(Studio studio, IReadOnlyList<Effect> effects, string? level, int places = 9)
     {
         var films = new List<(Effect Effect, Seen Seen, List<(float At, Shot Shot)> Shots, Shot Bare, Shot? Painted)>();
         foreach (var effect in effects)
@@ -66,9 +80,9 @@ public static class Strength
                 Surface[] surfaces = [.. seen.Own ? [] : effect.Setting.Owner, .. effect.Setting.Ground];
                 Shot Of(Func<VfxWorld3D>? playing, int painted = 0) => new() { Surfaces = surfaces, Game = game, Width = game.Width, Height = game.Height, Raw = true, Effect = playing, Painted = painted };
                 var shots = new List<(float, Shot)>();
-                for (var step = 1; step <= effect.Steps; step += step * Effect.Step < Close ? 1 : Sparse)
+                for (var step = 1; step <= effect.Steps; step += step * Shown.Step < Close ? 1 : Sparse)
                 {
-                    var time = step * Effect.Step;
+                    var time = step * Shown.Step;
                     shots.Add((time, Of(effect.At(time, "").Effect)));
                 }
                 films.Add((effect, seen, shots, Of(null), seen.Own || effect.Setting.Owner.Length == 0 ? null : Of(null, effect.Setting.Owner.Length)));
@@ -93,7 +107,7 @@ public static class Strength
                 });
             }
             List<(float At, MomentNumbers Numbers)> taken = [.. shots.Select((s, i) => (s.At, numbers[i]))];
-            result.Add(new Film(effect, seen, taken, MomentPictures.Over(taken, Effect.Step)));
+            result.Add(new Film(effect, seen, taken, MomentPictures.Over(taken, Shown.Step)));
         }
         return result;
     }
@@ -104,7 +118,7 @@ public static class Strength
     {
         var taken = film.Taken;
         var (first, last) = (taken.FindIndex(t => t.Numbers.Seen > 0f), taken.FindLastIndex(t => t.Numbers.Seen > 0f));
-        if (first < 0) return [new Pick(Effect.Step, "", 0f)];
+        if (first < 0) return [new Pick(Shown.Step, "", 0f)];
         var way = new float[taken.Count];
         for (var i = first + 1; i <= last; i++)
             way[i] = way[i - 1] + 0.6f * MathF.Abs(taken[i].Numbers.Seen - taken[i - 1].Numbers.Seen) / film.Course.Largest + (taken[i].At - taken[i - 1].At) / MathF.Max(taken[last].At - taken[first].At, 1e-3f);
@@ -130,11 +144,11 @@ public static class Strength
     // Its size over the time, evenly, for the strip.
     public static Track Curve(Film film, Rgba32 ink)
     {
-        var values = new float[film.Effect.Steps + 1];
+        var values = new float[film.Shown.Steps + 1];
         var i = -1;
         for (var step = 0; step < values.Length; step++)
         {
-            while (i + 1 < film.Taken.Count && Effect.StepOf(film.Taken[i + 1].At) <= step) i++;
+            while (i + 1 < film.Taken.Count && Shown.StepOf(film.Taken[i + 1].At) <= step) i++;
             values[step] = i < 0 ? 0f : film.Taken[i].Numbers.Seen / film.Unit;
         }
         return new Track(film.Seen.Name, ink, values, film.ByOwner ? " x" : " %");
@@ -146,6 +160,8 @@ public static class Strength
 
     public static Verdict Judge(Film before, Film now, out string words)
     {
+        // One without an owner: both as shares of the picture.
+        if (before.ByOwner != now.ByOwner) (before, now) = (before.Bare, now.Bare);
         if (before.Course.Largest <= 0f && now.Course.Largest <= 0f)
         {
             words = $"{before.Seen.Name}: nothing is seen of either";
@@ -153,10 +169,10 @@ public static class Strength
         }
         var (size, stands, sum) = (Share(now.Size, before.Size), Share(now.Course.Stands, before.Course.Stands), Share(now.Sum, before.Sum));
         words = $"{before.Seen.Name}: {Said("as large", size, $"{now.Sized(now.Size)}, before {before.Sized(before.Size)}")}; stands {Film.Ms(now.Course.Stands)}, before {Film.Ms(before.Course.Stands)}; size over time {Percent(sum)} of before";
-        if (now.Effect.Endless == before.Effect.Endless && !now.Effect.Endless) words += $"; gone after {Film.Ms(now.Gone)}, before {Film.Ms(before.Gone)}";
+        if (now.Shown.Endless == before.Shown.Endless && !now.Shown.Endless) words += $"; gone after {Film.Ms(now.Gone)}, before {Film.Ms(before.Gone)}";
         var (less, more) = (new[] { size, stands, sum }.Count(r => r <= Apart), new[] { size, stands, sum }.Count(r => r >= 1f / Apart));
         // A step or two of a flash is nothing that is seen.
-        if (MathF.Abs(now.Course.Stands - before.Course.Stands) < 2.5f * Effect.Step) (less, more) = (less - (stands <= Apart ? 1 : 0), more - (stands >= 1f / Apart ? 1 : 0));
+        if (MathF.Abs(now.Course.Stands - before.Course.Stands) < 2.5f * Shown.Step) (less, more) = (less - (stands <= Apart ? 1 : 0), more - (stands >= 1f / Apart ? 1 : 0));
         var verdict = less > 0 && more == 0 ? Verdict.Weaker : more > 0 && less == 0 ? Verdict.Stronger : less > 0 ? Verdict.Other : Verdict.Alike;
         words += ": " + verdict switch { Verdict.Weaker => "clearly weaker", Verdict.Stronger => "clearly stronger", Verdict.Other => "another course: more in one, less in another", _ => "about as strong" };
         return verdict;

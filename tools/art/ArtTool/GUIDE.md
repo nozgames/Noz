@@ -63,7 +63,17 @@ picture at that moment, in milliseconds; the first row is close when it is small
 (its front +Z), `up=0,0,1` where the effect's +Y goes, `seen=own,12,40/64` (its owner's eyes; 12 m; 40 m and 64 degrees down),
 `ground=#7FA05A`, `tint=#FFDE70`. What is laid by a moving thing needs `travel=8,0.5`: metres a second, seconds. What holds goes into `[vfx <name>]`.
 
-A file shows an effect alone. The gun in the hand, several at once and whether it comes at the right time, only the running game shows.
+A file shows an effect alone. The gun in the hand, several at once, what is still drawn in code and whether it comes at the right time, only
+the game shows: `look moment:goal`, `check moment:hit_*`. The game is built when something of it is newer than its build, started hidden, films
+the moments it names itself and ends; a game someone plays is not touched. The answer says how old the build is. A wrong name lists the moments.
+
+- did I keep it as it was: `look moment:goal` before the change, `compare moment:goal` after it, against the film of the build before;
+  `with=<folder>` any older film (the answers name theirs). It says how much of the pictures differs, with the effects and without
+- an effect moves out of the code into a file: `compare moment:goal with=goal_burst.vfx3d` while the file is made, in owners and
+  milliseconds from as far; then play it in the game and `compare moment:goal`. That one decides
+- its times and places are the game's (`Moment.Pictures`, `Views`); `seen=own` or `frame=200` choose among them. No such moment yet: the
+  game has to name it, `docs/Vfx3D.md`, "Moments"
+- `check` judges the files a moment plays and how strong all of it is; what code draws it names as not known: look at that yourself
 
 ## Naming faces
 

@@ -617,11 +617,13 @@ magenta (and without effects). `facts.json`, a view of a moment:
 | `sum`, `seen_until` | its size over time (share x seconds); the last time it is seen |
 | `owner`, `times_owner`, `hides` | the owner's share; the effect's largest in owners; seconds that it covers half of them or more |
 | `white`, `middle` | of the effect, what is burnt to white; of the picture's middle ninth, what the effect covers |
+| `course` | each step that was measured: its time (s), the share it changes, the share of the owner it covers |
 | `before` | what changes though nothing plays: above 0, the game doesn't stand still or the scene has effects of its own |
 
 A moment also has its particles (`peak`, `peak_at`, `gone`, `dropped`, each effect's plays), and `notes` says what makes
 a number worthless: a cue that never came, an owner that isn't in the picture, pools that were full. Judging is
-the game's: the engine has no limits.
+the game's: the engine has no limits. The art tool (`tools/art`) starts the film itself, lays it out and compares two: `look moment:landing`;
+a view called `own`, or `12m` with its distance in metres, is held to the guide's limits from there.
 
 ## The editor
 

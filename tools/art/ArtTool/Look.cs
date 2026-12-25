@@ -11,10 +11,10 @@ namespace NoZ.Art;
 public static class Look
 {
     public static readonly Call Call = new("look",
-        "A picture of a mesh as the game draws it, from its .mesh as it is now (saved or not, no import). One mesh: whole from four sides, a character's face close as well; with `clip` how it moves: chosen moments from ahead and from the side, when each foot stands and slides, speeds, and its stance in numbers. Several meshes: a line-up at one scale. An effect: seven moments of its course as the game's camera sees it, close and at the game's distances, on its ground, beside its owner, and in numbers how large it is, how long it stands and when it is gone. Answers with the picture's path and each mesh's size.",
+        "A picture of a mesh as the game draws it, from its .mesh as it is now (saved or not, no import). One mesh: whole from four sides, a character's face close as well; with `clip` how it moves: chosen moments from ahead and from the side, when each foot stands and slides, speeds, and its stance in numbers. Several meshes: a line-up at one scale. An effect: seven moments of its course as the game's camera sees it, close and at the game's distances, on its ground, beside its owner, and in numbers how large it is, how long it stands and when it is gone. `moment:goal`: the same of a moment of the game itself, whatever draws its effects: the game is started hidden and films it. Answers with the picture's path and each mesh's size.",
         [
-            new("mesh", ParamKind.List, "one or more meshes, or one or more effects (.vfx3d), by name or file; name@HEAD~3 is it as git has it there", Main: true, Needed: true),
-            .. Stage.Params, Ask.Param, .. Setting.Params,
+            new("mesh", ParamKind.List, "one or more meshes, or one or more effects (.vfx3d), by name or file, or moments of the game (moment:goal, moment:hit_*, moment:goal@before the film of the build before); name@HEAD~3 is it as git has it there", Main: true, Needed: true),
+            .. Stage.Params, Ask.Param, .. Setting.Params, Cinema.Build,
             new("neighbour", ParamKind.Text, "an approved one of its kind to see it beside, in the picture and in the numbers: with `clip` a clip, named as there; of an effect another effect"),
             new("alone", ParamKind.Flag, "with `close`: draw nothing else"),
             new("mark", ParamKind.Text, "faces to paint magenta, named as in `close`"),

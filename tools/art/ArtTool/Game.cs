@@ -95,9 +95,10 @@ public sealed class Game
     // An effect, the same way.
     public string Effect(string which, string? from = null) => File(which, from, Vfx3DDocument.Extension, "effect");
 
-    // Whether a name is an effect's: it says so, or there is one and no mesh of that name.
+    // Whether a name is an effect's: a moment of the game, or it says so, or there is one and no mesh of that name.
     public bool IsEffect(string which, string from)
     {
+        if (Filmed.Means(which)) return true;
         var at = which.LastIndexOf('@');
         if (at > 0) which = which[..at];
         if (which.EndsWith(Vfx3DDocument.Extension, StringComparison.OrdinalIgnoreCase)) return true;

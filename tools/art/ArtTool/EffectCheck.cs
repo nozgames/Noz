@@ -38,28 +38,35 @@ public static class EffectCheck
             if (args.Has(other)) throw new ArtException($"`{other}` is for meshes; `compare` says what is different in an effect, art.cfg [vfx <name>] group which approved ones it is held against");
         var several = names.Length > 1;
         var (text, good, unseen, missed) = (new StringBuilder(), new List<string>(), new List<string>(), 0);
-        var unjudged = new List<string>();
+        var (unjudged, strong) = (new List<string>(), new List<string>());
         var pictured = new List<(string Name, Film Now, Film? Approved)>();
-        var used = new List<Effect>();
-        foreach (var name in names)
+        var used = new List<Shown>();
+        if (names.All(Filmed.Means)) EffectSheet.Refuse(args);
+        var opened = new List<Shown>();
+        // The game's moments in one start of it; a file that can't be read stops no other.
+        if (names.Where(Filmed.Means).ToArray() is { Length: > 0 } moments) opened.AddRange(Shown.Open(studio, moments, args));
+        foreach (var name in names.Where(n => !Filmed.Means(n)))
+            try { opened.Add(studio.Effect(name, args)); }
+            catch (ArtException e) when (several) { text.Append($"{name}: NOT LOOKED AT: {e.Message.Replace("\n- ", " ")}\n"); missed++; }
+        several |= opened.Count > 1;
+        foreach (var effect in opened)
         {
-            Effect effect;
-            try { effect = studio.Effect(name, args); }
-            catch (ArtException e) when (several) { text.Append($"{name}: NOT LOOKED AT: {e.Message.Replace("\n- ", " ")}\n"); missed++; continue; }
+            var name = effect.Name;
             used.Add(effect);
-            var films = Strength.Measure(studio, [effect], args.Text("light"));
+            var films = Strength.Films(studio, [effect], args.Text("light"));
             var judged = Of(effect, films);
-            var approved = Against(studio, effect, films, judged, args);
-            if (approved.Count > 0) used.Add(approved[0].Effect);
+            if (effect is Filmed made) Played(studio, made, judged, args);
+            var approved = effect is Effect file ? Against(studio, file, films, judged, args) : [];
+            if (approved.Count > 0) used.Add(approved[0].Shown);
 
             if (judged.Unseen && several) unseen.Add(name);
             if (judged.Good && judged.Unseen && several) continue;
-            if (judged.Good && several) { (effect.Setting.Rows.Length > 0 ? good : unjudged).Add(judged.See.Count > 0 ? $"{name} (look at it: {judged.See[0]})" : name); continue; }
+            if (judged.Good && several) { (effect is Filmed ? strong : effect.Rows.Length > 0 ? good : unjudged).Add(judged.See.Count > 0 ? $"{name} (look at it: {judged.See[0]})" : name); continue; }
             text.Append($"{name}: {(judged.Broken.Count > 0 ? "broken" : judged.Unseen ? "NOT SEEN, only its file is looked at" : "nothing broken")}\n");
             var most = several ? ToldOfMany : Told;
             foreach (var one in judged.Broken.Take(most)) text.Append($"- {one}\n");
             most = Math.Max(most - judged.Broken.Count, 1);
-            if (judged.Unlike.Count > 0) text.Append($"unlike the approved ones{(effect.Setting.Style is { } style ? $" ({style.File}{(effect.Setting.Rows.Length > 0 ? $", {effect.Setting.Group}" : "")})" : "")}:\n");
+            if (judged.Unlike.Count > 0) text.Append($"unlike the approved ones{(effect.Style is { } style ? $" ({style.File}{(effect.Rows.Length > 0 ? $", {effect.Group}" : "")})" : "")}:\n");
             foreach (var one in judged.Unlike.Take(most)) text.Append($"- {one}\n");
             if (judged.Unlike.Count > most) text.Append($"and {judged.Unlike.Count - most} more{(several ? $": check {name}" : $": {string.Join("; ", judged.Unlike.Skip(most))}")}\n");
             if (judged.Worst is { } worst) pictured.Add((name, worst, approved.Find(f => f.Seen.Name == worst.Seen.Name)));
@@ -72,8 +79,9 @@ public static class EffectCheck
         }
         if (good.Count > 0) text.Append($"nothing broken, nothing unlike: {Look.Few([.. good], 60)}\n");
         if (unjudged.Count > 0) text.Append($"nothing broken, how strong not judged (in no group of a guide): {Look.Few([.. unjudged], 60)}\n");
+        if (strong.Count > 0) text.Append($"moments with nothing broken and nothing unlike in what the film can say; `check` one for what isn't judged of it: {Look.Few([.. strong], 60)}\n");
         if (unseen.Count > 0) text.Append($"NOT SEEN, only their files looked at: art.cfg doesn't say where they play (`[vfx <name>] at = 0,1,0`) or how they move (`travel = 8,0.5`): {Look.Few([.. unseen], 60)}\n");
-        var answer = new Answer { Text = text.ToString().TrimEnd(), Failed = missed == names.Length };
+        var answer = new Answer { Text = text.ToString().TrimEnd(), Failed = opened.Count == 0 };
         if (args.Flag("picture") && pictured.Count > 0) answer.Pictures.Add(EffectSheet.Held(studio, [.. pictured.Take(Pictured)], args));
         EffectSheet.Retire(studio, used);
         return answer;
@@ -82,34 +90,35 @@ public static class EffectCheck
     // Beside the version that was approved, when there is one and it is another.
     private static List<Film> Against(Studio studio, Effect effect, List<Film> films, Judged judged, Args args)
     {
-        if (effect.Setting.Approved is not { } commit) return [];
+        if (effect.Approved is not { } commit) return [];
         Effect approved;
         try { approved = studio.Effect($"{effect.File}@{commit}", args); }
         catch (ArtException e) { judged.Unknown.Add($"how strong the approved one is: {e.Message.Split('\n')[0]}"); return []; }
         if (approved.Source.ToText() == effect.Source.ToText() || judged.Unseen) return [];
-        var before = Strength.Measure(studio, [approved], args.Text("light"));
+        var before = Strength.Films(studio, [approved], args.Text("light"));
         for (var i = 0; i < films.Count; i++)
             if (Strength.Judge(before[i], films[i], out var words) != Strength.Verdict.Alike) judged.Is(judged.Unlike, $"approved in {commit}: {words}", films[i]);
         return before;
     }
 
     // All that is seen without the approved version.
-    public static Judged Of(Effect effect, List<Film> films)
+    public static Judged Of(Shown effect, List<Film> films)
     {
         var judged = new Judged();
         if (effect.Dropped > 0) judged.Is(judged.Broken, $"{effect.Dropped} particles or trails were refused, it asks for more than it may have");
-        if (films.All(f => f.Course.Largest <= 0f) && (EffectSheet.Still(effect) || !effect.Setting.Placed))
+        if (films.All(f => f.Course.Largest <= 0f) && effect.Unplaced)
         {
             judged.Unseen = true;
-            judged.Unknown.Add("how it looks, nothing of it is seen: " + EffectSheet.Why(effect));
+            judged.Unknown.Add("how it looks, nothing of it is seen: " + effect.Why);
         }
-        else if (films.All(f => f.Course.Largest <= 0f)) judged.Is(judged.Broken, "nothing of it is seen: " + EffectSheet.Why(effect), films[0]);
+        else if (films.All(f => f.Course.Largest <= 0f)) judged.Is(judged.Broken, "nothing of it is seen: " + effect.Why, films[0]);
         else foreach (var film in films)
         {
-            if (film.Course.Largest <= 0f) judged.Is(effect.Setting.Rows.Length > 0 ? judged.Broken : judged.See, $"nothing of it is seen {From(film)}", film);
-            if (!film.Seen.Own && effect.Setting.Owner.Length > 0 && film.Course.Owner <= 0f) judged.Unknown.Add($"its size {From(film)}: its owner is not to be seen from there");
+            if (film.Course.Largest <= 0f) judged.Is(effect.Rows.Length > 0 ? judged.Broken : judged.See, $"nothing of it is seen {From(film)}", film);
+            if (!film.Seen.Own && effect is Effect { Setting.Owner.Length: > 0 } && film.Course.Owner <= 0f) judged.Unknown.Add($"its size {From(film)}: its owner is not to be seen from there");
         }
-        MadeOf(effect, films, judged);
+        if (effect is Effect file) MadeOf(file, films, judged);
+        Grouped(effect, judged);
         var open = new List<(string What, string From)>();
         foreach (var film in films) Held(film, judged, open);
         foreach (var same in open.GroupBy(o => o.What)) judged.Unknown.Add($"whether {same.Key} {(same.Key.Contains(',') ? "are" : "is")} right {string.Join(" and ", same.Select(o => o.From).Distinct())}, nobody has judged it");
@@ -118,12 +127,42 @@ public static class EffectCheck
 
     private static string From(Film film) => film.Seen.Own ? "in one's own view" : $"from {film.Seen.Name}";
 
+    // The effects a moment played, each by its file as it is now; what the game drew by itself nobody has judged.
+    private static void Played(Studio studio, Filmed film, Judged judged, Args args)
+    {
+        foreach (var note in film.Notes) judged.Unknown.Add($"how far its numbers hold: {note}");
+        foreach (var name in film.Plays)
+        {
+            if (studio.Game.Source(name, ".vfx3d") == null) { judged.Unknown.Add($"{name}, which it plays: its file is not in the game's sources"); continue; }
+            Effect effect;
+            try { effect = studio.Effect(name + ".vfx3d", args); }
+            catch (ArtException e) { judged.Unknown.Add($"{name}, which it plays: {e.Message.Split('\n')[0]}"); continue; }
+            var made = new Judged();
+            MadeOf(effect, [], made);
+            foreach (var one in made.Broken) judged.Is(judged.Broken, $"{name}: {one}");
+            foreach (var one in made.Unlike) judged.Is(judged.Unlike, $"{name}: {one}");
+            foreach (var one in made.See) judged.See.Add($"{name}: {one}");
+            effect.Retire(studio);
+        }
+        judged.Unknown.Add($"shapes and colours of what the game's code draws{(film.Plays.Length > 0 ? " beside them" : ", and that is all of it")}: look at the picture");
+        foreach (var place in film.Rows.SelectMany(r => r.Seen).DistinctBy(s => s.Distance))
+            if (!film.Films.Any(f => (f.Seen.Own ? 0f : f.Seen.Distance) == place.Distance)) judged.Unknown.Add($"how it is from {place.Name}, where its group is judged: the film has no such view");
+    }
+
+    // How strong it may be: a group of the guide says it.
+    private static void Grouped(Shown effect, Judged judged)
+    {
+        if (effect.Style is not { } guide) judged.Unknown.Add("its shapes, colours and strength: art.cfg names no guide (`[vfx] guide = docs/effects.md`)");
+        else if (effect.Rows.Length == 0)
+            judged.Unknown.Add(guide.Groups.Count == 0 ? $"how strong it may be, {guide.File} has no table of groups" : $"how strong it may be, {(effect.Group.Length == 0 ? "art.cfg gives it no" : $"the guide has no group `{effect.Group}`; art.cfg: a known")} `[vfx {(effect is Filmed film ? Filmed.Prefix + film.Moment : effect.Stem)}] group`: {Look.Few([.. guide.Groups.Select(g => g.Group).Distinct()], 20)}");
+    }
+
     // ---- the limits of its group ----
 
     private static void Held(Film film, Judged judged, List<(string, string)> unjudged)
     {
-        var (effect, setting) = (film.Effect, film.Effect.Setting);
-        foreach (var row in setting.Rows.Where(r => r.Fits(film.Seen)))
+        var effect = film.Shown;
+        foreach (var row in effect.Rows.Where(r => r.Fits(film.Seen)))
         {
             foreach (var cell in row.Unread) if (!judged.Unknown.Contains(Unread(cell))) judged.Unknown.Add(Unread(cell));
             if (film.Course.Largest <= 0f) continue;
@@ -144,7 +183,7 @@ public static class EffectCheck
                 else if (limit.Least == null && limit.Most == null) open.Add(what);
             }
         }
-        string Unread(string cell) => $"the guide's row `{setting.Group}` can't be read at {cell}";
+        string Unread(string cell) => $"the guide's row `{effect.Group}` can't be read at {cell}";
     }
 
     // ---- what it is made of ----
@@ -158,7 +197,7 @@ public static class EffectCheck
         var (strokes, specks) = (new List<string>(), new List<string>());
         // How many pixels a metre is from the nearest place.
         var near = setting.From.Where(s => !s.Own).Select(s => s.Distance).DefaultIfEmpty(0f).Min();
-        var pixels = near > 0f ? Setting.Height / (2f * near * MathF.Tan(setting.Fov * MathF.PI / 360f)) : 0f;
+        var pixels = near > 0f ? setting.Height / (2f * near * MathF.Tan(setting.Fov * MathF.PI / 360f)) : 0f;
 
         for (var i = 0; i < asset.Emitters.Length; i++)
         {
@@ -227,14 +266,11 @@ public static class EffectCheck
             if (foreign.Count > 0) judged.Is(judged.Unlike, $"colours the palette doesn't have: {Look.Few([.. foreign.Select(f => $"{f.Key} {string.Join(' ', f.Value.Take(2))}{(f.Value.Count > 2 ? $" and {f.Value.Count - 2} between" : "")}")], 4)}");
             if (families.Count > 2) judged.Is(judged.Unlike, $"{families.Count} families of colour, {string.Join(", ", families)}: one and an accent are the most");
             if (guide.Palette.Count == 0) judged.Unknown.Add($"its colours, {guide.File} has no table of them (| Colour | value | Family | Kept for |)");
-            if (setting.Rows.Length == 0)
-                judged.Unknown.Add(guide.Groups.Count == 0 ? $"how strong it may be, {guide.File} has no table of groups" : $"how strong it may be, {(setting.Group.Length == 0 ? "art.cfg gives it no" : $"the guide has no group `{setting.Group}`; art.cfg: a known")} `[vfx {Path.GetFileNameWithoutExtension(effect.File)}] group`: {Look.Few([.. guide.Groups.Select(g => g.Group).Distinct()], 20)}");
         }
-        else judged.Unknown.Add("its shapes, colours and strength: art.cfg names no guide (`[vfx] guide = docs/effects.md`)");
 
         if (strokes.Count > 0) judged.See.Add($"gone at a stroke instead of shrinking: {Look.Few([.. strokes], 3)} of its size");
         if (specks.Count > 0) judged.See.Add($"under {Speck:0} pixels from {near:0.#} m: {Look.Few([.. specks], 3)}");
         if (glow > Bright) judged.See.Add(FormattableString.Invariant($"it glows, colours up to {glow:0.#} times white"));
-        if (!white && films.Max(f => f.Course.White) is >= Burnt and var burnt) judged.See.Add($"{burnt * 100f:0} % of it is burnt out to white, and no colour in it is white");
+        if (!white && films.Select(f => f.Course.White).DefaultIfEmpty(0f).Max() is >= Burnt and var burnt) judged.See.Add($"{burnt * 100f:0} % of it is burnt out to white, and no colour in it is white");
     }
 }
