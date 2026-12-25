@@ -5,6 +5,8 @@ what it sees, and clients that predict their own player and draw the rest betwee
 nothing in the engine references it, it starts nothing by itself, and no class of a game's inherits from it. It knows
 no entities, no level and no rules.
 
+**A new game starts from [docs/NetGame.md](../../docs/NetGame.md)** and the small game that goes with it.
+
 A game writes its three structs (a command, a head: what a snapshot has once, an entity) and one empty struct that says
 how they go over the wire, `INetCmd<TCmd>` and `INetSnapshot<THead, TEntity>`. Their members are static: the compiler
 makes a version of everything here for the game, native builds too, with no virtual call. Nothing is allocated after the

@@ -47,6 +47,7 @@ public sealed class SnapshotServer<TNet, THead, TEntity>
     }
 
     public int Ping(int slot) => _clients[slot].Ping;
+    public uint Acked(int slot) => _clients[slot].Acked;        // the newest it has said it has, 0: none
 
     // Another level: nobody has anything of it.
     public void Reset()

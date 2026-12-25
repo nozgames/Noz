@@ -15,6 +15,7 @@ public sealed class SnapshotClient<TNet, THead, TEntity>
     {
         public bool Valid;
         public uint Message;            // the channel's sequence the server sent it with
+        public uint DeltaFrom;
         public int ServerTime;
         public int Count;
         public THead Head;
@@ -45,6 +46,7 @@ public sealed class SnapshotClient<TNet, THead, TEntity>
     public ref readonly THead Head(int snapshot) => ref _snapshots[snapshot].Head;
     public int Time(int snapshot) => _snapshots[snapshot].ServerTime;
     public uint Message(int snapshot) => _snapshots[snapshot].Message;
+    public uint DeltaFrom(int snapshot) => _snapshots[snapshot].DeltaFrom;         // 0: it came whole
     public ReadOnlySpan<TEntity> Entities(int snapshot) => _entities.AsSpan(snapshot * _config.MaxSnapshotEntities, _snapshots[snapshot].Count);
     public uint NewestMessage => Newest < 0 ? 0 : _snapshots[Newest].Message;       // to acknowledge
 
@@ -67,7 +69,7 @@ public sealed class SnapshotClient<TNet, THead, TEntity>
         if (Newest >= 0 && !NetMath.SequenceGreater(sequence, NewestMessage)) return false;
 
         var snapshot = new Snapshot { Valid = true, Message = sequence, ServerTime = r.ReadInt() };
-        var delta = r.ReadUInt();
+        var delta = snapshot.DeltaFrom = r.ReadUInt();
         var old = IndexOf(delta);
         if (delta != 0 && (!_snapshots[old].Valid || _snapshots[old].Message != delta))
         {

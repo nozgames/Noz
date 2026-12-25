@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Commands and snapshots of a Quake-style game: README.md. Opt-in assembly: the engine never
+    Commands and snapshots of a Quake-style game: README.md, and docs/NetGame.md for a new one. Opt-in assembly: the engine never
     references it, and it starts nothing by itself.
   -->
   <PropertyGroup>

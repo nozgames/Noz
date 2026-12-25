@@ -88,12 +88,13 @@ public class CmdTests
         ring.BeginMessages(1);
         var last = 0;
         var messages = 0;
-        for (ReadOnlySpan<byte> m; (m = ring.NextMessage(4)).Length > 0; messages++)
+        for (ReadOnlySpan<byte> m; (m = ring.NextMessage(4, out var carried)).Length > 0; messages++)
         {
             Assert.True(m.Length <= Session.Config.MaxCmdBytes);
             var r = new CmdReader<Net, Cmd>(m, Session.Config);
             Assert.True(r.Valid);
             Assert.Equal(4u, r.Acked);
+            Assert.Equal(carried, r.Count);
             Assert.Equal(last, r.BaseTime);
             while (r.Next(out var cmd)) Assert.Equal(ring[++last], cmd);
         }

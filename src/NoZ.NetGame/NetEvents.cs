@@ -18,7 +18,7 @@ public static class NetEvents
     // The next after `last`, which may be over.
     public static int Next(int last, int ev) => (ev & EventMask) | ((last + One) & CountMask);
 
-    // No longer fresh: only the count stays.
+    // No longer fresh: only the count stays. The Packed before it are set to 0 with it, or they are told once more.
     public static int Over(int ev) => ev & CountMask;
 
     public static int Packed(int ev, int parm) => (ev & (EventMask | CountMask)) << 16 | (ushort)parm;

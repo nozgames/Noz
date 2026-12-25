@@ -31,13 +31,16 @@ public class SnapshotTests
         var a = new Thing { Number = 1, X = 1 };
         Send(1, a);
         var lost = Make(2, a);
+        Assert.Equal(1u, _server.Acked(0));
         _server.Acknowledge(0, 2, 0);           // it says it has it
+        Assert.Equal(2u, _server.Acked(0));
         var next = Make(3, a);
         Assert.False(_client.Read(next, 3));
         Assert.Equal(1, _client.Refused);
         Assert.Equal(1u, _client.NewestMessage);
         Assert.True(_client.Read(lost, 2));
         Assert.True(_client.Read(next, 3));
+        Assert.Equal(2u, _client.DeltaFrom(_client.Newest));
         Assert.False(_client.Read(next, 3));    // twice
         Assert.False(_client.Read(lost, 2));    // late
         Assert.Equal(1, _client.Refused);
@@ -51,6 +54,7 @@ public class SnapshotTests
         Send(1, a);
         for (var i = 2u; i < 40; i++) Make(i, a);
         Send(40, a);
+        Assert.Equal(0u, _client.DeltaFrom(_client.Newest));         // whole
         Assert.Equal(1f, _client.Entities(_client.Newest)[0].X);
         Assert.Equal(new Head { Health = 40 }, _client.Head(_client.Newest));
     }

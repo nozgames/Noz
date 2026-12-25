@@ -109,10 +109,13 @@ public sealed class CmdRing<TNet, TCmd> where TNet : struct, INetCmd<TCmd> where
     }
 
     // acked: SnapshotClient.NewestMessage. Good until the next call.
-    public ReadOnlySpan<byte> NextMessage(uint acked)
+    public ReadOnlySpan<byte> NextMessage(uint acked) => NextMessage(acked, out _);
+
+    public ReadOnlySpan<byte> NextMessage(uint acked, out int count)
     {
+        count = 0;
         if (_next > Newest) return default;
-        var length = Write(_next, _next < _tail ? _tail - 1 : Newest, acked, out var count);
+        var length = Write(_next, _next < _tail ? _tail - 1 : Newest, acked, out count);
         _next += count;
         return _message.AsSpan(0, length);
     }
