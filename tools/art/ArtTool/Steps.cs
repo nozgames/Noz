@@ -35,6 +35,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     // What each of these faces has on a concept sheet, null as it is: SheetTones.
     public delegate (string Gradient, float Tone, bool Add)?[] OnSheet(MeshFile mesh, string sheet, bool[] faces, out string said);
     public OnSheet? Painted;
+    // Who else names a bone, in words, of those that are to go: BoneUse.
+    public Func<string, IReadOnlyCollection<string>, IEnumerable<string>>? Uses;
 
     private int[] _last = [];
     public IReadOnlyList<int> Last => _last;            // what `last` would name now
@@ -73,8 +75,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         ["colour"] = new("<faces> gradient=name tone=0..1|+0.1 (lighter)|mean|match [except=<faces>] | sheet=concept.png",
             ["gradient", "tone", "both", "except", "sheet"], (s, w) => s.Colour(w)),
         ["color"] = new("", ["gradient", "tone", "both", "except"], (s, w) => s.Colour(w)),
-        ["delete"] = new("<faces>",
-            ["both"], (s, w) => s.Delete(w)),
+        ["delete"] = new("<faces> | bone <name,name*>: bones on which nothing hangs",
+            ["both"], (s, w) => { if (w.What is ["bone", _]) s.DeleteBones(w); else s.Delete(w); }),
         ["flip"] = new("<faces>: their other side out",
             ["both"], (s, w) => s.Flip(w)),
         ["shade"] = new("<faces> smooth=on|off|angle",

@@ -204,6 +204,64 @@ public sealed class ShapeTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("needs on=", Edit(name, "bone Other at=0,0,0").Text);
     }
 
+    // What nothing hangs on goes; else all that holds it is told, and nothing is done.
+    [Fact]
+    public void A_bone_nothing_needs_is_taken_away_and_one_in_use_is_not()
+    {
+        var name = Limb();
+        const string Two = "bone Swing_A on=LeftArm at=0.2,0.5,0.2 to=0.2,0.2,0.2", Tip = "bone Swing_B on=Swing_A at=0.2,0.2,0.2 to=0.2,0,0.2";
+        Done(name, Two, Tip, "bone Last on=LeftForeArm at=0.2,1.5,0.2 to=0.2,1,0.2", "weights points y>1 to=Last");
+        Assert.Contains("the bone Swing_B hangs from it", Edit(name, "delete bone Swing_A").Text);
+        var held = Edit(name, "delete bone Swing_*,Last");
+        Assert.True(held.Failed);
+        Assert.Contains("Last: 2 vertices hang on it", held.Text);
+        Assert.Contains("`weights vertices:2,3 to=LeftForeArm` first", held.Text);
+        Assert.Contains("no bone `Tail`: LeftArm, LeftForeArm, Swing_A, Swing_B, Last", Edit(name, "delete bone Tail").Text);
+        // Those before and after it keep what they have, by name.
+        var (mesh, said) = Done(name, "delete bone Swing_*");
+        Assert.Contains("bones Swing_A, Swing_B gone", said);
+        Assert.Equal(["LeftArm", "LeftForeArm", "Last"], mesh.Bones.Select(b => b.Name));
+        Assert.Equal("Last", Assert.Single(mesh.WeightsOf(2)!).Bone);
+        Assert.Equal(["LeftArm", "LeftForeArm"], Done(name, "weights vertices:2,3 to=LeftForeArm", "delete bone Last").Mesh.Bones.Select(b => b.Name));
+        Assert.Contains("no bone left", Edit(name, "delete bone Left*").Text);
+    }
+
+    [Fact]
+    public void A_bone_that_something_names_stays_and_who_names_it_is_told()
+    {
+        var name = $"named_{_next++}";
+        game.Write($"assets/{name}_sway.anim", "version 1\nanim fps=30 end=30\nbone Swing_A {\n    r 0 0 0 0; r 30 20 0 0\n}\n");
+        var text = File.ReadAllText(Path.Combine(game.Root, $"assets/{Limb()}.mesh")).ReplaceLineEndings("\n").Replace("}\nvertices {", $$"""
+                bone Swing_A parent=LeftArm { head 0.2 0.5 0.2; length 0.3 }
+                bone Swing_B parent=LeftArm { head 0.2 0.5 0; length 0.3 }
+            }
+            clips {
+                clip sway "{{name}}_sway.anim"
+            }
+            sockets {
+                socket tip bone=Swing_B { position 0 0 0 }
+            }
+            vertices {
+            """.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        game.Write($"assets/{name}.mesh", text);
+        game.Write($"assets/{name}_child.mesh", $"version 1\nparent \"{name}.mesh\"\npalette paint\nvertices {{\n    v 0 0 0 {{ w Swing_B 1 }}\n    v 1 0 0 {{ w Swing_B 1 }}\n    v 1 1 0 {{ w Swing_B 1 }}\n}}\nfaces {{\n    f 0 1 2 gradient=green\n}}\n");
+        game.Write("art.cfg", $"[needs {name}*]\nbones = Swing_*, LeftArm\n\n[needs other]\nbones = Swing_B\n");
+        try
+        {
+            var one = Edit(name, "delete bone Swing_A").Text;
+            Assert.Contains("Swing_A: the clip sway turns it", one);
+            Assert.DoesNotContain("art.cfg", one);
+            var both = Edit(name, "delete bone Swing_A,Swing_B").Text;
+            Assert.Contains($"art.cfg [needs {name}*] bones asks for `Swing_*`", both);
+            Assert.Contains("the socket tip is bound to it", both);
+            Assert.Contains($"{name}_child, whose parent this is, names it", both);
+            Assert.DoesNotContain("[needs other]", both);
+            // Of a parent's bone only that file has the say.
+            Assert.Contains("only that file can change it", Edit($"{name}_child", "delete bone Swing_A").Text);
+        }
+        finally { File.Delete(Path.Combine(game.Root, "art.cfg")); }
+    }
+
     [Fact]
     public void A_mesh_with_a_parent_has_the_bone_as_its_own()
     {

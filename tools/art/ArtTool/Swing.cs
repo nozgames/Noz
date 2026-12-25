@@ -4,6 +4,7 @@
 //  A bone of the mesh's own and the weights that lead onto it, for what swings: a lock, a tail, a loose strap.
 //
 //      bone Swing_Lock on=Head at=x,y,z to=x,y,z [both=on]      a new one; the same name again moves it
+//      delete bone Swing_*                                      away again, when nothing hangs on it and nothing names it
 //      weights <faces> fade=Head,Swing_Lock [over=0.05]         from the first bone onto the next, from where that one begins on
 //
 //  In a mesh with a parent it goes into the file's own `bones` (docs/MeshFormat.md, "Variants"): the parent's stay as they are.
@@ -69,6 +70,52 @@ public sealed partial class Steps
             if (i >= 0) list[i] = bone;
             else list.Add(bone);
         }
+    }
+
+    // Weights, clips and a ragdoll name their bones, so the numbers of those that stay may be others; what names one that goes is told
+    // and nothing is done.
+    private void DeleteBones(Words words)
+    {
+        var (own, going) = (Mesh.Parent != null ? Mesh.OwnBones : Mesh.Bones, new List<MeshBone>());
+        foreach (var name in words.What[1].Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            bool Fits(MeshBone b) => MeshWhole.Fits(b.Name, name) || MeshWhole.Fits(MeshWhole.LastOf(b.Name), name);
+            var its = own.FindAll(Fits);
+            if (its.Count == 0 && Bones.Exists(Fits)) throw new ArtException($"`{words.Text}`: {name} is a bone of {Mesh.Parent}, only that file can change it");
+            if (its.Count == 0) throw new ArtException($"`{words.Text}`: no bone `{name}`{(own.Count == 0 ? $", it has none of its own beside those of {Mesh.Parent}" : $": {Look.Few([.. own.Select(b => MeshWhole.LastOf(b.Name))], 40)}")}");
+            if (words.On("both")) its.AddRange(its.Select(b => own.Find(o => o.Name == BoneSides.Named(b.Name))).OfType<MeshBone>().ToArray());
+            going.AddRange(its.Except(going));
+        }
+        string[] names = [.. going.Select(b => b.Name)];
+        if (Bones.Count == names.Length) throw new ArtException($"`{words.Text}`: it would have no bone left");
+        var held = new List<string>();
+        foreach (var bone in names)
+        {
+            var on = new List<string>();
+            int[] its = [.. Enumerable.Range(0, Mesh.Vertices.Count).Where(v => Mesh.WeightsOf(v)?.Any(w => w.Bone == bone && w.Weight > 0f) == true)];
+            // `without=` makes the rest of a corner's weights whole: one that has no rest goes to the bone above.
+            int[] wholly = [.. its.Where(v => Mesh.WeightsOf(v)!.All(w => w.Bone == bone || w.Weight <= 0f))];
+            var above = going.Find(b => b.Name == bone)!.Parent is { } up ? MeshWhole.LastOf(up) : "<bone>";
+            if (its.Length > 0) on.Add($"{Of(its.Length, "vertices")} hang{(its.Length > 1 ? "" : "s")} on it, {Where.Of(Mesh, its)}: "
+                + (wholly.Length > 0 ? $"`weights {(wholly.Length <= 40 ? "vertices:" + string.Join(',', wholly) : "bone:" + MeshWhole.LastOf(bone))} to={above}`" : "") + (wholly.Length > 0 && wholly.Length < its.Length ? ", then " : "") + (wholly.Length < its.Length ? $"`weights all without={MeshWhole.LastOf(bone)}`" : "") + " first");
+            if (Bones.Where(b => b.Parent == bone && !names.Contains(b.Name)).Select(b => MeshWhole.LastOf(b.Name)).ToArray() is { Length: > 0 } below) on.Add($"{(below.Length > 1 ? "the bones" : "the bone")} {Look.Few(below, 8)} hang{(below.Length > 1 ? "" : "s")} from it");
+            void Named(string what, IEnumerable<string> who) { if (who.ToArray() is { Length: > 0 } some) on.Add($"the {what}{(some.Length > 1 ? "s" : "")} {Look.Few(some, 8)} {(some.Length > 1 ? "are" : "is")} bound to it"); }
+            Named("prop", Mesh.Props.Where(p => p.Bone == bone).Select(p => p.Name));
+            Named("socket", Mesh.Sockets.Where(s => s.Bone == bone).Select(s => s.Name));
+            Named("camera", Mesh.Cameras.Where(c => c.Bone == bone).Select(c => c.Name));
+            Named("effect", Mesh.Effects.Where(e => e.Bone == bone).Select(e => e.Name));
+            if (Mesh.OwnRagdoll?.FindBody(bone) != null) on.Add("its ragdoll has a body on it");
+            if (Uses != null) on.AddRange(Uses(bone, names));
+            if (on.Count > 0) held.Add($"{MeshWhole.LastOf(bone)}: {string.Join("; ", on)}");
+        }
+        if (held.Count > 0) throw new ArtException($"`{words.Text}`: not taken away\n{string.Join('\n', held)}");
+        var mesh = Mesh.Copy();
+        var list = own.FindAll(b => !names.Contains(b.Name));
+        bones = [.. Bones.Where(b => !names.Contains(b.Name))];
+        if (Mesh.Parent != null) mesh.OwnBones = list;
+        else mesh.Bones = list;
+        Mesh = mesh;
+        Said.Add($"{(names.Length > 1 ? "bones" : "bone")} {string.Join(", ", names.Select(MeshWhole.LastOf))} gone; nothing hung on {(names.Length > 1 ? "them" : "it")}");
     }
 
     // Each place by how far it lies along the next bone: at its beginning still wholly on the one before.

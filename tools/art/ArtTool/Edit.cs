@@ -202,6 +202,7 @@ public static class Edit
 
         var work = new Steps(own, studio.Game.Palette(before.Source.Palette), before.Source.Bones, other => Reference(studio, other, args.From), other => studio.Model(other, args.From).Source, file => Read(studio, path, file, args.From));
         work.Painted = (MeshFile mesh, string sheet, bool[] faces, out string said) => SheetTones.Painted(studio, studio.Made(path, mesh.Write()), SheetLook.FileOf(studio, sheet, args.From), faces, out said);
+        work.Uses = (bone, going) => BoneUse.Of(studio.Game, path, before.Source, bone, going);
         way?.Add(draft.Now);
         for (var i = 0; i < steps.Length; i++)
             try
