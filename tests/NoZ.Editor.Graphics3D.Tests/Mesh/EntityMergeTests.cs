@@ -121,8 +121,7 @@ public sealed class EntityMergeTests : IDisposable
     {
         Open(Entity);
         SetProperty("fuse_ms", "900");
-        using (File.Open(Meta, FileMode.Open, FileAccess.Read, FileShare.Read))
-            Assert.ThrowsAny<IOException>(_document.SaveMetadata);
+        using (new HeldFile(Meta)) HeldFile.Refuses(_document.SaveMetadata);
         _document.SaveMetadata();
         Assert.Equal("900", Property(Saved, "fuse_ms"));
     }

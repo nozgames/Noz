@@ -262,7 +262,7 @@ public class MeshSourceImportTests : IDisposable
         }
         AssetManifest.IsModified = false;
         var before = System.IO.File.ReadAllText(gun.Path);
-        using (System.IO.File.Open(gun.Path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (new HeldFile(gun.Path))
         {
             Project.SaveAll();
             Assert.StartsWith("gun: ", Assert.Single(Project.NotSaved));

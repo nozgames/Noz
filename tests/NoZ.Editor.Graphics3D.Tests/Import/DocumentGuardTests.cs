@@ -230,7 +230,7 @@ public sealed class DocumentGuardTests : IDisposable
         var document = Open<TextFile>(Extension, "one");
         document.Edit("mine");
         AssetManifest.IsModified = false;
-        using (File.Open(document.Path, FileMode.Open, FileAccess.Read, FileShare.Read)) Project.SaveAll();
+        using (new HeldFile(document.Path)) Project.SaveAll();
         Assert.Equal([DocumentNoteKind.Failed], Notes);
         Save();
         Assert.Empty(Notes);
