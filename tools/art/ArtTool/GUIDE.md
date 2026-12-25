@@ -40,7 +40,7 @@ editor at any time: nothing of theirs is lost.
 - is a clip broken: `check zebra:run`, all of them `check zebra:*`, a file `check zebra:drafts/run.anim`: feet that slide, sink or hang over
   the ground, a loop that doesn't close, joints that jump or bend backward, a limb in another; then what is unlike the approved clips of its
   kind (`beside=lion:run` names others): stoop, stance, arms, chest, stride. Only what is new `since=HEAD`. `picture=true` shows the worst
-  where it is seen. What it could not know stands there as *not known*: look at that yourself. Of more than 16 at once no limb is looked at
+  where it is seen. A hand that goes in by less than half isn't told: look for it. What it could not know stands there as *not known*: look at that yourself. Of more than 16 at once no limb is looked at
   for being in another, unless `through=true`
 - does its rig hold in motion: `rig zebra`: every clip measured, the worst poses looked at: pinched joints, wrung skin, faces that stretch too
   far or unlike those round them, the largest first, with what is wrong in the weights and the step to try; what the approved ones do as

@@ -15,6 +15,14 @@ namespace NoZ.Art;
 
 public static class ClipThrough
 {
+    // An arm in the body: the scan's own limit is for cloth and props, a whole hand gone in the belly stays under it. Seen
+    // so far 26 at most in clips a user accepted, 42 and more where the hand was gone.
+    private const float ArmFail = 34f;
+
+    // How far past its limit; 1 and more is a fault.
+    private static float Much(ThroughPatch patch) =>
+        patch.Score / (patch is { Kind: "body_through", Crease: false } && (patch.Part.StartsWith("hand", StringComparison.Ordinal) || patch.Part.Contains("arm", StringComparison.Ordinal)) ? ArmFail : ThroughLimits.SeenFail);
+
     // Of each clip what goes through what, the worst first.
     public static Dictionary<Motion, List<ClipFault>> Of(Model model, IReadOnlyList<Motion> motions)
     {
@@ -24,12 +32,12 @@ public static class ClipThrough
             var scene = ThroughScan.Scene.Load(model.File);
             var clips = motions.Select((m, i) => new ScoreClip { Name = $"{i}", Play = ClipPlayback.Load(scene.Rig, FileOf(m.Take.Reference)) }).ToList();
             var found = motions.ToDictionary(m => m, _ => new List<ClipFault>());
-            foreach (var patch in ThroughScan.Run(scene, clips, 1f).Patches.Where(p => p.Level == "fail"))
+            foreach (var patch in ThroughScan.Run(scene, clips, 1f, apart: true).Patches.Where(p => Much(p) >= 1f))
             {
                 var colon = patch.Where.LastIndexOf(':');
                 var clip = int.Parse(patch.Where[..colon]);
                 var time = (float)(int.Parse(patch.Where[(colon + 1)..]) / clips[clip].Fps);
-                found[motions[clip]].Add(new ClipFault("through", Words(patch), time, time, $"{patch.Part} {patch.Other}", patch.Score / ThroughLimits.SeenFail));
+                found[motions[clip]].Add(new ClipFault("through", Words(patch), time, time, $"{patch.Part} {patch.Other}", Much(patch)));
             }
             return found;
         }

@@ -16,7 +16,7 @@ public sealed class ClipFaultsTests : IClassFixture<TestGame>
 
     // A walk in place at 1 m/s: a foot stands and goes back for half of the second, and is lifted ahead over the
     // other. The legs are two bones of 0.45 m from the hip, 0.06 m lower than at rest, to where the foot is.
-    private static string Walk(string header = "root_speed=1", float chest = 20f, float hips = -0.06f, params (string, string)[] more)
+    internal static string Walk(string header = "root_speed=1", float chest = 20f, float hips = -0.06f, params (string, string)[] more)
     {
         const float Degrees = 180f / MathF.PI;
         var bones = new Dictionary<string, string> { ["Hips"] = FormattableString.Invariant($"t 0 0 {hips} 0"), ["Spine"] = $"r 0 0 -{chest} 0; r 15 0 {chest} 0; r 30 0 -{chest} 0" };
@@ -37,7 +37,7 @@ public sealed class ClipFaultsTests : IClassFixture<TestGame>
             (bones[side + "UpLeg"], bones[side + "Leg"], bones[side + "Foot"]) = (string.Join("; ", thigh), string.Join("; ", shin), string.Join("; ", foot));
         }
         foreach (var (bone, keys) in more) bones[bone] = keys;
-        return MotionTests.Clip($"fps=30 end=30 loop=#true {header}", [.. bones.Select(b => (b.Key, b.Value))]);
+        return MotionTests.Clip($"fps=30 end=30 {(header.Contains("loop=") ? "" : "loop=#true ")}{header}", [.. bones.Select(b => (b.Key, b.Value))]);
     }
 
     public ClipFaultsTests(TestGame game)
@@ -198,10 +198,15 @@ public sealed class ClipFaultsTests : IClassFixture<TestGame>
     [Fact]
     public void An_arm_in_the_body_is_found_and_one_beside_it_is_not()
     {
-        _game.Write("assets/limbs.mesh", RigTests.Tubes(clips: "    clip beside \"limbs/beside.anim\"\n    clip inside \"limbs/inside.anim\"\n"));
+        _game.Write("assets/limbs.mesh", RigTests.Tubes(clips: "    clip beside \"limbs/beside.anim\"\n    clip inside \"limbs/inside.anim\"\n    clip deeper \"limbs/deeper.anim\"\n"));
         // The upper arm hangs 0.2 m beside a trunk 0.1 m thick; turned in, the forearm lies in it by half.
         _game.Write("assets/limbs/beside.anim", MotionTests.Clip("fps=30 end=20", ("LeftArm", "r 0 0 0 0; r 20 0 0 20")));
         _game.Write("assets/limbs/inside.anim", MotionTests.Clip("fps=30 end=20", ("LeftForeArm", "r 0 0 0 0; r 6 0 0 -55; r 20 0 0 -55")));
+        _game.Write("assets/limbs/deeper.anim", MotionTests.Clip("fps=30 end=20", ("LeftForeArm", "r 0 0 0 0; r 6 0 0 -65; r 20 0 0 -65")));
+        // Both at once: one's fault doesn't stand for the other's.
+        var both = _game.Call("check", "limbs:inside", "limbs:deeper").Text;
+        Has("limbs:inside: broken", both);
+        Has("limbs:deeper: broken", both);
         string Of(string clip) => _game.Call("check", "limbs:" + clip).Text;
         Assert.DoesNotContain("goes ", Of("beside"));
         Has("cm into the body", Of("inside"));

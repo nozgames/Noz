@@ -141,8 +141,8 @@ public static class ThroughScan
 
     public static ThroughReport Run(Scene scene, string? only, float scale) => Run(scene, ScoreClips.Load(scene.Rig, only), scale);
 
-    // clips: posed on the scene's rig, listed by the mesh or not.
-    public static ThroughReport Run(Scene scene, List<ScoreClip> clips, float scale)
+    // clips: posed on the scene's rig, listed by the mesh or not. apart: a row a place in each clip, not in all of them together.
+    public static ThroughReport Run(Scene scene, List<ScoreClip> clips, float scale, bool apart = false)
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var rig = scene.Rig;
@@ -588,7 +588,7 @@ public static class ThroughScan
         var kept = new List<ThroughPatch>();
         foreach (var patch in report.Patches.OrderByDescending(p => p.Score))
         {
-            var host = kept.FirstOrDefault(k => k.Spot != null && patch.Spot != null && (
+            var host = kept.FirstOrDefault(k => k.Spot != null && patch.Spot != null && (!apart || k.Where[..k.Where.LastIndexOf(':')] == patch.Where[..patch.Where.LastIndexOf(':')]) && (
                 (k.Part == patch.Part && (k.Spot.Rest - patch.Spot.Rest).Length() < MathF.Max(0.06f * h, 0.5f * (k.Spot.Radius + patch.Spot.Radius))) ||
                 (SameMoment(k.Where, patch.Where) && (k.Spot.At - patch.Spot.At).Length() < MathF.Max(0.06f * h, k.Spot.Radius + patch.Spot.Radius))));
             if (host != null)
