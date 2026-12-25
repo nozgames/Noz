@@ -480,7 +480,7 @@ moved most; `undo` takes it back.
 - `move <what> by=x,y,z`, `by=0.01` (outward), `to=x,y,z`; `[soft=0.08]` takes what lies so near and hangs together with it along, less with the way; `[in=all|<faces>]` also what lies over or under it (`+` between words)
 - `rotate <what> by=x,y,z` in degrees, `[about=x,y,z]` the place it goes round, else its own middle; `[back=on]` with the same `by=` and `about=` undoes it
 - `scale <what> by=1.1` or `by=x,y,z`, `[about=x,y,z]`, `[soft=0.15] [in=]` as in `move`
-- `extrude <faces> by=0.02` outward or `by=x,y,z`
+- `extrude <faces> by=0.02` outward or `by=x,y,z`; `[wall=lapel_edge] [top=lapel_top]` name the planes its sides and what is lifted become, their borders sharp: no `plane` step after it
 - `colour <faces> [gradient=name] [tone=0..1]`; `tone=+0.1` lighter, `tone=mean` each plane in its own mean tone, `tone=match` with `gradient=` as bright as it was; `[except=eyes,bone:Jaw]`; `sheet=concept.png` each plane as that sheet has it
 - `delete <faces>`, or `delete bone Swing_A,Swing_B*`: bones of its own, also those an approved mesh left you; while a corner or a bone hangs on one, or a prop, a clip, the ragdoll or a setting names it, it stays and the answer says which. `flip <faces>`, `shade <faces> smooth=on|off|angle`, `sharp <faces>` (their rim), `soften <faces>`, both also `edges=3-4-5,8-9` (these edges, by their vertices' numbers), `part <faces> to=name`
 - `cut <faces> across=x at=0.1`, or `line=x,y,z:x,y,z:x,y,z [view=front|40/10]`; `[through=on]` also what is turned away, `[snap=0.004]` a corner so near the line is taken for on it (drawn: 4 mm on a body, less on a short edge; across: only when told)

@@ -70,8 +70,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             ["by", "about", "back", "both"], (s, w) => s.Rotate(w)),
         ["scale"] = new("<what> by=n|x,y,z [about=x,y,z] [soft=radius [in=<faces>]]",
             ["by", "about", "soft", "in", "both"], (s, w) => s.Scale(w)),
-        ["extrude"] = new("<faces> by=n|x,y,z",
-            ["by", "both"], (s, w) => s.Extrude(w)),
+        ["extrude"] = new("<faces> by=n|x,y,z [wall=name] [top=name]: the planes its sides and what is lifted become",
+            ["by", "wall", "top", "both"], (s, w) => s.Extrude(w)),
         ["colour"] = new("<faces> gradient=name tone=0..1|+0.1 (lighter)|mean|match [except=<faces>] | sheet=concept.png",
             ["gradient", "tone", "both", "except", "sheet"], (s, w) => s.Colour(w)),
         ["color"] = new("", ["gradient", "tone", "both", "except"], (s, w) => s.Colour(w)),
@@ -1017,8 +1017,15 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             else edit.SetPosition(v, edit.Position(v) + by(v));
         }
         foreach (var f in chosen) edit.SetFace(f, [.. edit.FaceVertices(f).Select(v => lifted.GetValueOrDefault(v, v))], edit.CornerTones(f));
-        MeshBent.SplitAll(edit, [.. rim.Select(r => edit.AddFace(r.Face, [r.A, r.B, lifted[r.B], lifted[r.A]], [r.ToneA, r.ToneB, r.ToneB, r.ToneA]))], MeshMiddle.Of(Mesh.Vertices), out var split, out var furthest);
-        Commit(edit, chosen, $"{Of(chosen.Length, "faces")} extruded, {rim.Count} made at the sides{MeshBent.Say(split, furthest)}");
+        var walls = MeshBent.SplitAll(edit, [.. rim.Select(r => edit.AddFace(r.Face, [r.A, r.B, lifted[r.B], lifted[r.A]], [r.ToneA, r.ToneB, r.ToneB, r.ToneA]))], MeshMiddle.Of(Mesh.Vertices), out var split, out var furthest);
+        Commit(edit, chosen, $"{Of(chosen.Length, "faces")} extruded, {rim.Count} made at the sides{MeshBent.Say(split, furthest)}{Name("wall", walls)}{Name("top", chosen)}");
+
+        // The planes that come of it, each with its border.
+        string Name(string option, IReadOnlyCollection<int> its)
+        {
+            if (words[option] is not { Length: > 0 } plane) return "";
+            return its.Count > 0 ? $"; plane {plane}: {MeshPlanes.Assign(edit, its, plane)}" : throw new ArtException($"`{words.Text}`: nothing of these ends, so there is no wall to call {plane}");
+        }
     }
 
     private void Mirror(Words words)

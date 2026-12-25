@@ -174,6 +174,22 @@ public sealed class MakeTests(TestGame game) : IClassFixture<TestGame>
         Assert.Equal(4, mesh.Faces.Count(f => Choice.Normal(mesh, f).Y > 0.5f));
     }
 
+    [Fact]
+    public void What_is_extruded_gets_its_planes_names()
+    {
+        var (mesh, said) = Done(Ground(), "plane all to=coat", "extrude x>0 by=0.02 wall=lapel_edge top=lapel_top");
+        Assert.Contains("plane lapel_edge: ", said);
+        Assert.Equal(["coat", "lapel_edge", "lapel_edge", "lapel_edge", "lapel_edge", "lapel_top"], mesh.Faces.Select(f => f.Plane).Order(StringComparer.Ordinal));
+        Assert.Equal(0.02f, mesh.Vertices[mesh.Faces.Single(f => f.Plane == "lapel_top").Vertices[0]].Y, 4);
+        // The border between the two is sharp all round.
+        var top = mesh.Faces.Single(f => f.Plane == "lapel_top").Vertices;
+        Assert.All(Enumerable.Range(0, 4), k => Assert.Contains(mesh.SharpEdges, e => MeshTopology.Key(e.A, e.B) == MeshTopology.Key(top[k], top[(k + 1) % 4])));
+        // `last` is what was lifted, and without the words nothing is named.
+        (mesh, _) = Done(Ground(), "extrude x>0 by=0.02 both=on", "colour last gradient=red");
+        Assert.Equal(2, mesh.Faces.Count(f => f.Gradient == "red"));
+        Assert.All(mesh.Faces, f => Assert.Equal("", f.Plane));
+    }
+
     // A mask with a mouth: the back goes only so deep from both its edges, and what lies between them stays a sheet.
     [Fact]
     public void A_sheet_gets_a_back_only_so_deep_from_its_edges()
