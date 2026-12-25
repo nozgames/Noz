@@ -161,7 +161,7 @@ float4 fs_main(VertexOutput input) : SV_Target
     }
     if (light_color.w <= 0.0)
         occ *= env_capsule_occlusion(input.world_position, n);      // the characters' contact shadows on the world
-    occ.x *= env_ssao(input.position.xy);   // what moves, on the ambient alone (Ssao3D)
+    occ.x *= env_ssao(input.position);   // what moves, on the ambient alone (Ssao3D)
     float3 base = input.color.rgb;
     float upper = tint.a > 0.0 ? max(smoothstep(tint.a, tint.a + 0.3, input.world_position.y), 0.45 * smoothstep(tint.a - 2.8, tint.a, input.world_position.y)) : 0.0;
     base *= lerp(float3(1.0, 1.0, 1.0), tint.rgb, upper);

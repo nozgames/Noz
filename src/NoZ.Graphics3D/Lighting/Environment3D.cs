@@ -238,6 +238,7 @@ public static class Environment3D
             if (Rim)
                 c.Rim = new Vector4(MathF.Max(RimStrength, 0f), Math.Clamp(RimWidth, 0.01f, 1f), Math.Clamp(RimFloor, 0f, 1f), Math.Clamp(RimPale, 0f, 1f));
             c.Ssao.X = Ssao3D.Active ? 1f : 0f;     // screen-space occlusion from what moves this frame (lighting3d.hlsli env_ssao)
+            c.Ssao.W = Ssao3D.ShaderSize;
             if (ShadeForm)
                 c.ShadeForm = new Vector4(Math.Clamp(ShadeFormStrength, 0f, 2f), Math.Clamp(ShadeFormLift, 0f, 1f),
                     Math.Clamp(ShadeFormWarmth, 0f, 1f), Math.Clamp(ShadeFormReach, 0.05f, 10f));

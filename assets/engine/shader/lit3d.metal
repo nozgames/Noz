@@ -151,7 +151,7 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
     }
     if (globals.light_color.w <= 0.0)
         occ *= env_capsule_occlusion(environment, capsules, input.world_position, n);      // the characters' contact shadows on the world
-    occ.x *= env_ssao(environment, ssao_texture, input.position.xy);   // what moves, on the ambient alone (Ssao3D)
+    occ.x *= env_ssao(environment, ssao_texture, input.position);   // what moves, on the ambient alone (Ssao3D)
     float3 base = input.color.rgb;
     float upper = globals.tint.a > 0.0 ? max(smoothstep(globals.tint.a, globals.tint.a + 0.3, input.world_position.y), 0.45 * smoothstep(globals.tint.a - 2.8, globals.tint.a, input.world_position.y)) : 0.0;
     base *= mix(float3(1.0), globals.tint.rgb, upper);

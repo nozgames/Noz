@@ -130,7 +130,7 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
     float2 occ = float2(1.0, 1.0);
     if (globals.light_color.w <= 0.0)
         occ *= env_capsule_occlusion(environment, capsules, input.world_position, n);      // the characters' contact shadows on the world
-    occ.x *= env_ssao(environment, ssao_texture, input.position.xy);   // what moves, on the ambient alone (Ssao3D)
+    occ.x *= env_ssao(environment, ssao_texture, input.position);   // what moves, on the ambient alone (Ssao3D)
     // The light that does not come straight from the sun or a lamp: the environment's ambient, or
     // what the level's probes say where this stands (BakedLight3D, lighting3d.hlsli).
     float3 shade = env_own_colours(environment, env_ambient(environment, n));

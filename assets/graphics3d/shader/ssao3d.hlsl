@@ -3,8 +3,8 @@
 //
 //  Ssao3D's occlusion (Ssao3D.cs): how much of each pixel's open half-space within a radius is
 //  taken by an occluder, a thing that moves (a character, a corpse, a keg) and is not in the
-//  level's own baked occlusion. Two depths of the frame's opaque draws, drawn again at the scene's
-//  size: ao_depth every one (the surface each pixel shows, its position and normal), occ_depth
+//  level's own baked occlusion. Two depths of the frame's opaque draws, drawn again at half the scene's
+//  size (Ssao3D.HalfSize; or at its own): ao_depth every one (the surface each pixel shows, its position and normal), occ_depth
 //  the occluders alone. The samples read occ_depth only, so the level never occludes itself: a
 //  wall's corner or a step's edge stays as the level has it, and only the floor and the walls
 //  round a foot, a body or a keg's base darken.

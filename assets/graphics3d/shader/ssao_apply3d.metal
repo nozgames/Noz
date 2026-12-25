@@ -11,7 +11,7 @@ struct Globals
     float time;
     packed_float3 globals_pad;
     float4 apply_depth;     // byte 80: xy: z_w = x / (z - y); zw: the occlusion's size
-    float4 apply_mode;      // x: 1 the occlusion, 2 the depths
+    float4 apply_mode;      // x: 1 the occlusion, 2 the depths; y: its texels a pixel of the scene
 };
 
 struct VertexInput
@@ -43,7 +43,7 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
                         depth2d<float> occ_depth [[texture(3)]])
 {
     constant Globals& G = globals;
-    uint2 pixel = uint2(clamp(int2(input.position.xy), int2(0, 0), int2(G.apply_depth.zw) - 1));
+    uint2 pixel = uint2(clamp(int2(input.position.xy * G.apply_mode.y), int2(0, 0), int2(G.apply_depth.zw) - 1));
     if (G.apply_mode.x > 1.5)
     {
         float z = ao_depth.read(pixel);

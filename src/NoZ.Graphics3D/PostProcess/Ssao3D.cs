@@ -13,7 +13,7 @@
 //  and Glow3D's picture), so the frame records the world as usual, each lit draw binding Texture
 //  (Shapes3D.BindSsao), and Render, after the last of them, records the passes that fill it:
 //
-//      depth     Shapes3D's opaque draws between Begin and Render, depth only, at the scene's size:
+//      depth     Shapes3D's opaque draws between Begin and Render, depth only, at half the scene's size (HalfSize):
 //                every one into one target (what each pixel shows), those made while Occluding
 //                into a second (the occluders alone)
 //      ssao3d    each pixel's occlusion by the occluders within Radius in front of its surface
@@ -64,6 +64,9 @@ public static class Ssao3D
     public const float DefaultFadeEnd = 40f;
 
     public static bool Enabled { get; set; }
+    // Its passes at half the scene's width and height, and the lit shaders find each pixel's between the texels
+    // of its own surface (lighting3d env_ssao). Off: at the scene's size. Taken by the next SetSize.
+    public static bool HalfSize { get; set; } = true;
     public static float Radius { get; set; } = DefaultRadius;
     public static float Strength { get; set; } = DefaultStrength;
     public static float Bias { get; set; } = DefaultBias;
@@ -97,6 +100,7 @@ public static class Ssao3D
         FadeStart = DefaultFadeStart;
         FadeEnd = DefaultFadeEnd;
         OccludersReceive = false;
+        HalfSize = true;
         Debug = false;
         DebugDepth = false;
     }
@@ -122,7 +126,7 @@ public static class Ssao3D
         public Vector4 Mode;        // x: 1 = occluders receive
     }
 
-    // Mirrored by ssao_blur3d.
+    // Mirrored by ssao_blur3d. It writes r: the light left, g: as ssao3d, b: the pixel's depth (env_ssao, at half size).
     [StructLayout(LayoutKind.Sequential)]
     private struct BlurParams
     {
@@ -135,7 +139,7 @@ public static class Ssao3D
     private struct DebugParams
     {
         public Vector4 Depth;       // xy: as AoParams.Projection.zw; zw: the targets' size
-        public Vector4 Mode;        // x: 1 the occlusion, 2 the depths
+        public Vector4 Mode;        // x: 1 the occlusion, 2 the depths; y: texels a pixel of the scene
     }
 
     private static Shader? _aoShader, _blurShader, _debugShader;
@@ -148,6 +152,7 @@ public static class Ssao3D
     private static int _occluders;
     private static int _gpuSection = -1;
     private static Vector2Int _sceneSize;
+    private static bool _half;
     private static Vector2 _depthTerms;
 
     public static bool IsInitialized => _debugShader != null && _mesh.Handle != nuint.Zero;
@@ -158,6 +163,9 @@ public static class Ssao3D
     public static bool Recording { get; private set; }
     // The occlusion the lit draws read while Recording (Shapes3D.BindSsao), else none (white).
     public static nuint Texture => Recording && _ao != null ? _ao.Handle : nuint.Zero;
+    // How the targets' size stands to the scene's (env_ssao_on.w): 0 the same; half, rounded up: 1, and 1 more when
+    // the scene is an odd number of pixels across, 2 more when down.
+    internal static int ShaderSize => !_half ? 0 : 1 + (_sceneSize.X & 1) + 2 * (_sceneSize.Y & 1);
     // Of the last Render: the draws drawn again, the occluders among them, whether it computed
     // any, those that found no room.
     public static int LastDraws { get; private set; }
@@ -191,6 +199,8 @@ public static class Ssao3D
         _items = new Item[MaxDraws];
         Graphics.PreparePipeline<MeshVertex3D>(ao, BlendMode.None, PipelineTarget.Of(TextureFormat.BGRA8));
         Graphics.PreparePipeline<MeshVertex3D>(blur, BlendMode.None, PipelineTarget.Of(TextureFormat.BGRA8));
+        Graphics.PreparePipeline<MeshVertex3D>(ao, BlendMode.None, PipelineTarget.Of(TextureFormat.RGBA16F));
+        Graphics.PreparePipeline<MeshVertex3D>(blur, BlendMode.None, PipelineTarget.Of(TextureFormat.RGBA16F));
         ReadOnlySpan<MeshVertex3D> vertices =
         [
             new(new Vector3(-1, -1, 0), Vector3.UnitZ, default, default, Vector4.One),
@@ -231,13 +241,16 @@ public static class Ssao3D
             if (_depth != null && !Enabled) DisposeTargets();
             return false;
         }
-        if (_depth != null && size == _sceneSize)
+        if (_depth != null && size == _sceneSize && _half == HalfSize)
             return false;
         DisposeTargets();
-        _depth = RenderTexture.Create(size.X, size.Y, 1, TextureFormat.Depth32F, "Ssao3D depth");
-        _occ = RenderTexture.Create(size.X, size.Y, 1, TextureFormat.Depth32F, "Ssao3D occluders");
-        _ao = RenderTexture.Create(size.X, size.Y, 1, TextureFormat.BGRA8, "Ssao3D");
-        _blur = RenderTexture.Create(size.X, size.Y, 1, TextureFormat.BGRA8, "Ssao3D blur");
+        _half = HalfSize;
+        var (width, height) = _half ? ((size.X + 1) / 2, (size.Y + 1) / 2) : (size.X, size.Y);
+        var format = _half ? TextureFormat.RGBA16F : TextureFormat.BGRA8;       // half: the depth beside it, fine enough to compare
+        _depth = RenderTexture.Create(width, height, 1, TextureFormat.Depth32F, "Ssao3D depth");
+        _occ = RenderTexture.Create(width, height, 1, TextureFormat.Depth32F, "Ssao3D occluders");
+        _ao = RenderTexture.Create(width, height, 1, format, "Ssao3D");
+        _blur = RenderTexture.Create(width, height, 1, format, "Ssao3D blur");
         _sceneSize = size;
         return true;
     }
@@ -420,7 +433,7 @@ public static class Ssao3D
             Graphics.SetDrawParameters(new DebugParams
             {
                 Depth = new Vector4(_depthTerms.X, _depthTerms.Y, _ao.Width, _ao.Height),
-                Mode = new Vector4(DebugDepth ? 2f : 1f, 0f, 0f, 0f),
+                Mode = new Vector4(DebugDepth ? 2f : 1f, _half ? 0.5f : 1f, 0f, 0f),
             });
             FullScreen(order);
             Graphics.ClearDrawParameters();

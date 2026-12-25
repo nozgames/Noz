@@ -55,7 +55,7 @@ struct Environment
     // The rim on characters and held weapons (Environment3D.Rim*; zero = off):
     float4 env_rim;             // x: rim strength (0 = off), y: rim width (fresnel), z: rim floor (away from the backlight), w: unused
     // Screen-space occlusion from what moves (Ssao3D):
-    float4 env_ssao_on;         // x: 1 = screen-space occlusion this frame (env_ssao), y, z: metres between the strong lines of env_grid, across and up (0: 4 and 3), w: unused
+    float4 env_ssao_on;         // x: 1 = screen-space occlusion this frame (env_ssao), y, z: metres between the strong lines of env_grid, across and up (0: 4 and 3), w: 0 the occlusion at the scene's size, else at half (1 + 1 when the scene is an odd number across + 2 when down)
     // Characters in sun shadow (Environment3D.ShadeForm*; zero = off):
     float4 env_shade_form;      // x: strength of the shade light (0 = off), y: its lift toward straight up, z: warmth, w: reach (m) when a draw gives none
     // The sun in the air (SunShafts3D; zero = off):
@@ -598,18 +598,57 @@ static float2 env_capsule_occlusion(constant Environment& E, constant Capsules& 
 #endif
 
 #ifdef LIGHTING3D_SSAO
-// The occlusion of this pixel by what moves (lighting3d.hlsli env_ssao, Ssao3D): 1 open; a shader
-// that takes it defines LIGHTING3D_SSAO and passes its ssao_texture and [[position]].xy.
+// The occlusion of this pixel by what moves (Ssao3D.cs: computed before the scene pass from the occluders'
+// depth, blurred): 1 open. Only while the frame has it (env_ssao_on.x) and the texture bound is its own
+// (white, 1 x 1, otherwise: an editor, a view model). `position` is [[position]], `rise` how its z changes a
+// pixel across and down: at half size (Ssao3D.HalfSize) it is what lies between the four texels round the
+// pixel, each counting as far as its depth lies in the plane of the surface drawn here. So a figure's outline
+// stays as sharp as the scene draws it, and where none of the four is this surface it is open.
+static float env_ssao_plane(constant Environment& E, texture2d<float> ssao_texture, float4 position, float2 rise)
+{
+    if (E.env_ssao_on.x < 0.5)
+        return 1.0;
+    float2 size = float2(ssao_texture.get_width(), ssao_texture.get_height());
+    if (size.x < 2.0)
+        return 1.0;
+    if (E.env_ssao_on.w < 0.5)
+        return ssao_texture.read(uint2(min(int2(position.xy), int2(size) - 1))).r;
+    int odd = int(E.env_ssao_on.w) - 1;            // the scene's size is twice this one, or one less
+    float2 step = (2.0 * size - float2(odd & 1, odd >> 1)) / size;      // pixels a texel
+    float2 at = position.xy / step - 0.5;
+    float2 base = floor(at);
+    float2 f = at - base;
+    float sum = 500.0;
+    float weight = 500.0;
+    for (int i = 0; i < 4; i++)
+    {
+        float2 corner = float2(i & 1, i >> 1);
+        float2 p = clamp(base + corner, float2(0.0, 0.0), size - 1.0);
+        float4 tap = ssao_texture.read(uint2(int2(p)));
+        float off = (tap.b - position.z - dot(rise, (p + 0.5) * step - position.xy)) / max(position.z, 1.0e-6);
+        float2 near = mix(1.0 - f, f, corner);
+        float w = near.x * near.y / (1.0e-5 + off * off);
+        sum += tap.r * w;
+        weight += w;
+    }
+    return sum / weight;
+}
+
+// As a lit shader calls it, in uniform control flow (it takes screen derivatives).
+static float env_ssao(constant Environment& E, texture2d<float> ssao_texture, float4 position)
+{
+    return env_ssao_plane(E, ssao_texture, position, float2(dfdx(position.z), dfdy(position.z)));
+}
+
+// From the pixel alone: at half size the nearest texel, whoever's it is. Pass the whole position instead.
 static float env_ssao(constant Environment& E, texture2d<float> ssao_texture, float2 pixel)
 {
     if (E.env_ssao_on.x < 0.5)
         return 1.0;
-    uint w = ssao_texture.get_width();
-    uint h = ssao_texture.get_height();
-    if (w < 2u)
+    float2 size = float2(ssao_texture.get_width(), ssao_texture.get_height());
+    if (size.x < 2.0)
         return 1.0;
-    uint2 p = min(uint2(pixel), uint2(w - 1u, h - 1u));
-    return ssao_texture.read(p).r;
+    return ssao_texture.read(uint2(min(int2(E.env_ssao_on.w < 0.5 ? pixel : pixel * 0.5), int2(size) - 1))).r;
 }
 #endif
 

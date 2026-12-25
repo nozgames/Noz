@@ -149,7 +149,7 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
     float hemi = n.y * 0.5 + 0.5;
     // Occlusion (lighting3d.hlsli occ): x on the ambient, y on direct light; open = (1, 1).
     float2 occ = float2(1.0, 1.0);
-    occ.x *= env_ssao(environment, ssao_texture, input.position.xy);   // what moves, on the ambient alone (Ssao3D; 1 on a body unless asked)
+    occ.x *= env_ssao(environment, ssao_texture, input.position);   // what moves, on the ambient alone (Ssao3D; 1 on a body unless asked)
     // The light that does not come straight from the sun or a lamp: the environment's ambient, or
     // what the level's probes say where this stands (BakedLight3D, lighting3d.hlsli).
     float3 shade = env_own_colours(environment, env_ambient(environment, n));

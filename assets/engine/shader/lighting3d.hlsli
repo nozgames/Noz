@@ -56,7 +56,7 @@
 //      NOZ_TEXTURE2D(ssao_texture, n)
 //      #define LIGHTING3D_SSAO
 //  and multiplies occ.x (the ambient alone: the environment's, the baked light, the probes;
-//  never the sun, a lamp or emission) by env_ssao(the pixel's SV_Position.xy); Shapes3D binds
+//  never the sun, a lamp or emission) by env_ssao(the pixel's SV_Position); Shapes3D binds
 //  Ssao3D's texture there, white when it is off.
 //
 
@@ -96,7 +96,7 @@ cbuffer environment : register(b2)
     // The rim on characters and held weapons (Environment3D.Rim*; zero = off):
     float4 env_rim;             // x: rim strength (0 = off), y: rim width (fresnel), z: rim floor (away from the backlight), w: how far the pale edge goes toward white
     // Screen-space occlusion from what moves (Ssao3D):
-    float4 env_ssao_on;         // x: 1 = screen-space occlusion this frame (env_ssao), y, z: metres between the strong lines of env_grid, across and up (0: 4 and 3), w: unused
+    float4 env_ssao_on;         // x: 1 = screen-space occlusion this frame (env_ssao), y, z: metres between the strong lines of env_grid, across and up (0: 4 and 3), w: 0 the occlusion at the scene's size, else at half (1 + 1 when the scene is an odd number across + 2 when down)
     // Characters in sun shadow (Environment3D.ShadeForm*; zero = off):
     float4 env_shade_form;      // x: strength of the shade light (0 = off), y: its lift from the sun's direction toward straight up (0..1), z: warmth (0 the sky's ambient colour .. 1 the sun's), w: reach (m) when a draw gives none
     // The sun in the air (SunShafts3D; zero = off):
@@ -697,19 +697,60 @@ float2 env_capsule_occlusion(float3 p, float3 n)
 #endif
 
 #ifdef LIGHTING3D_SSAO
-// The occlusion of this pixel by what moves (Ssao3D.cs: computed before the scene pass at the
-// scene's size from the occluders' depth, blurred): 1 open. Only while the frame has it
-// (env_ssao_on.x) and the texture bound is its own (white, 1 x 1, otherwise: an editor, a view model).
+// The occlusion of this pixel by what moves (Ssao3D.cs: computed before the scene pass from the occluders'
+// depth, blurred): 1 open. Only while the frame has it (env_ssao_on.x) and the texture bound is its own
+// (white, 1 x 1, otherwise: an editor, a view model). `position` is SV_Position, `rise` how its z changes a
+// pixel across and down: at half size (Ssao3D.HalfSize) it is what lies between the four texels round the
+// pixel, each counting as far as its depth lies in the plane of the surface drawn here. So a figure's outline
+// stays as sharp as the scene draws it, and where none of the four is this surface it is open.
+float env_ssao_plane(float4 position, float2 rise)
+{
+    if (env_ssao_on.x < 0.5)
+        return 1.0;
+    float2 size;
+    ssao_texture().GetDimensions(size.x, size.y);
+    if (size.x < 2.0)
+        return 1.0;
+    if (env_ssao_on.w < 0.5)
+        return ssao_texture().Load(int3(min(int2(position.xy), int2(size) - 1), 0)).r;
+    int odd = int(env_ssao_on.w) - 1;            // the scene's size is twice this one, or one less
+    float2 step = (2.0 * size - float2(odd & 1, odd >> 1)) / size;      // pixels a texel
+    float2 at = position.xy / step - 0.5;
+    float2 base = floor(at);
+    float2 f = at - base;
+    float sum = 500.0;
+    float weight = 500.0;
+    [unroll]
+    for (int i = 0; i < 4; i++)
+    {
+        float2 corner = float2(i & 1, i >> 1);
+        float2 p = clamp(base + corner, float2(0.0, 0.0), size - 1.0);
+        float4 tap = ssao_texture().Load(int3(int2(p), 0));
+        float off = (tap.b - position.z - dot(rise, (p + 0.5) * step - position.xy)) / max(position.z, 1.0e-6);
+        float2 near = lerp(1.0 - f, f, corner);
+        float w = near.x * near.y / (1.0e-5 + off * off);
+        sum += tap.r * w;
+        weight += w;
+    }
+    return sum / weight;
+}
+
+// As a lit shader calls it, in uniform control flow (it takes screen derivatives).
+float env_ssao(float4 position)
+{
+    return env_ssao_plane(position, float2(ddx(position.z), ddy(position.z)));
+}
+
+// From the pixel alone: at half size the nearest texel, whoever's it is. Pass the whole position instead.
 float env_ssao(float2 pixel)
 {
     if (env_ssao_on.x < 0.5)
         return 1.0;
-    uint w, h;
-    ssao_texture().GetDimensions(w, h);
-    if (w < 2u)
+    float2 size;
+    ssao_texture().GetDimensions(size.x, size.y);
+    if (size.x < 2.0)
         return 1.0;
-    uint2 p = min(uint2(pixel), uint2(w - 1u, h - 1u));
-    return ssao_texture().Load(int3(p, 0)).r;
+    return ssao_texture().Load(int3(min(int2(env_ssao_on.w < 0.5 ? pixel : pixel * 0.5), int2(size) - 1), 0)).r;
 }
 #endif
 

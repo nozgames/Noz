@@ -60,8 +60,9 @@ float4 fs_main(VertexOutput input) : SV_Target
 {
     int2 pixel = int2(input.position.xy);
     float2 center = ao_source().Load(int3(pixel, 0)).rg;
+    float z = ao_depth().Load(int3(pixel, 0));
     if (center.y > 0.5)
-        return float4(1.0, 1.0, 0.0, 1.0);
+        return float4(1.0, 1.0, z, 1.0);
     float d = distance_at(pixel);
     if (d <= 0.0)
         return float4(1.0, 0.0, 0.0, 1.0);
@@ -99,5 +100,5 @@ float4 fs_main(VertexOutput input) : SV_Target
         }
     }
     float ao = sum / weight;
-    return float4(ao, 0.0, 0.0, 1.0);
+    return float4(ao, 0.0, z, 1.0);
 }

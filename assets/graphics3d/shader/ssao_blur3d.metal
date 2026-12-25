@@ -49,8 +49,9 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
     int2 pixel = int2(input.position.xy);
     int2 size = int2(G.blur_step.zw);
     float2 center = ao_source.read(uint2(clamp(pixel, int2(0, 0), size - 1))).rg;
+    float z = ao_depth.read(uint2(clamp(pixel, int2(0, 0), size - 1)));
     if (center.y > 0.5)
-        return float4(1.0, 1.0, 0.0, 1.0);
+        return float4(1.0, 1.0, z, 1.0);
     float d = distance_at(G, ao_depth, pixel);
     if (d <= 0.0)
         return float4(1.0, 0.0, 0.0, 1.0);
@@ -87,5 +88,5 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
         }
     }
     float ao = sum / weight;
-    return float4(ao, 0.0, 0.0, 1.0);
+    return float4(ao, 0.0, z, 1.0);
 }

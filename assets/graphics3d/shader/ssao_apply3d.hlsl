@@ -20,7 +20,7 @@ cbuffer globals : register(b0)
     float time;
     float3 globals_pad;
     float4 apply_depth;     // byte 80: xy: z_w = x / (z - y); zw: the occlusion's size
-    float4 apply_mode;      // x: 1 the occlusion, 2 the depths
+    float4 apply_mode;      // x: 1 the occlusion, 2 the depths; y: its texels a pixel of the scene
 };
 
 struct VertexInput
@@ -53,7 +53,7 @@ float to_distance(float z)
 
 float4 fs_main(VertexOutput input) : SV_Target
 {
-    int2 pixel = clamp(int2(input.position.xy), int2(0, 0), int2(apply_depth.zw) - 1);
+    int2 pixel = clamp(int2(input.position.xy * apply_mode.y), int2(0, 0), int2(apply_depth.zw) - 1);
     if (apply_mode.x > 1.5)
     {
         float z = ao_depth().Load(int3(pixel, 0));
