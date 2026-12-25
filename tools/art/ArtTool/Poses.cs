@@ -40,6 +40,7 @@ public static class Poses
             var last = (int)(take.Last / TestPoses.Step);
             text.Append($"test poses, every {TestPoses.Step} frames of the clip `{TestPoses.Called}`: {string.Join(", ", Enumerable.Range(0, last + 1).Select(i => $"{i * TestPoses.Step} {TestPoses.Name(game, model, i * TestPoses.Step)}"))}\n");
             text.Append($"to see them: look {model.Name} clip={TestPoses.Called}\n");
+            if (TestPoses.ByLimits(game, model)) text.Append($"these are only its joints' limits, for it has no clips and NO TEST POSES of its own. A first draft: poses {model.Name} draft=<file.anim>\n");
         }
         if (take != null && Unbent(model, take) is { Length: > 0 } still) text.Append($"bent by none of them, so not looked at: {Look.Few(still, 12)}\n");
         if (its.Person) return text.Append("how far its joints go: a person's limits (`check` on its clips, art.cfg [motion] limits)").ToString();

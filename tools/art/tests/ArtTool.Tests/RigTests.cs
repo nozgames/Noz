@@ -163,6 +163,17 @@ public sealed class RigTests : IClassFixture<TestGame>
         Assert.DoesNotContain("RightForeArm bends", Said());
         game.Write("art.cfg", "[skeleton crane]\nlimits = LeftForeArm 0..120, RightForeArm 0..120\nstiff = on\n");
         Assert.DoesNotContain("like a hose", Said());
+
+        // Without a clip or a test pose it is its limits it is bent to, its raised arms too; without those nobody knows.
+        game.Write("assets/crane.mesh", Tubes(Hose, clips: "").Replace("Hips", "Base"));
+        game.Write("art.cfg", "[skeleton crane]\nlimits = LeftArm 90, RightArm 90, LeftForeArm 0..120, RightForeArm 0..120\n");
+        Has("so by its joints' limits alone", Said());
+        Has("LeftForeArm bends like a hose", Said());
+        Has("LeftForeArm caves in: turned 120 degrees in `ForeArm ahead`", Said());
+        Has("Arm back, ", game.Call("poses", "crane").Text);
+        Has("rig.hose.LeftForeArm", game.Call("ready", "crane").Text);
+        game.Write("art.cfg", "[skeleton crane]\nfeet = LeftFoot\n");
+        Has("neither test poses nor limits", Said());
     }
 
     private static (string, float)[]? Hose(Vector3 p, (string Bone, float Weight)[] sound) => p.X > 0.11f && p.Y > 0.94f && Math.Clamp((1.45f - p.Y) / 0.5f, 0f, 1f) is var share ? [("LeftArm", 1f - share), ("LeftForeArm", share)] : null;

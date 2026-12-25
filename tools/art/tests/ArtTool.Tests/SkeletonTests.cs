@@ -95,12 +95,19 @@ public sealed class SkeletonTests : IDisposable
         Assert.Equal((-20f, 80f), (its.LimitOf(Array.IndexOf(names, "shank.L"))!.Min, its.LimitOf(Array.IndexOf(names, "shank.L"))!.Max));
         Assert.Null(its.LimitOf(Array.IndexOf(names, "shank.R")));
 
-        var none = _game.Call("rig", "beast", "picture=false");
+        _game.Write("assets/beast_bare.mesh", Beast());
+        var none = _game.Call("rig", "beast_bare", "picture=false");
         Assert.True(none.Failed);
-        Has("no test poses", none.Text);
-        Has("test poses: NONE", Call("poses", "beast"));
+        Has("neither test poses nor limits", none.Text);
+        Has("test poses: NONE", Call("poses", "beast_bare"));
+        Has("NO TEST POSES of its own", Call("poses", "beast"));
         Has("NOT KNOWN how far they go, so nobody judges that: ", Call("poses", "beast"));
         Has("how far its joints go, from its ragdoll: shank.L -20..80", Call("poses", "beast"));
+
+        // Bent to the limits that are known, and that is not enough.
+        Has("0 at rest, 3 shank back, 6 shank ahead\n", Call("poses", "beast"));
+        Has("it has no clips, so by its joints' limits alone", Call("rig", "beast", "picture=false"));
+        Has("skeleton.poses: no test poses for this skeleton: it is bent only to the limits of its joints", _game.Call("ready", "beast").Text);
 
         Has("[skeleton beast]", Call("poses", "beast", "draft=assets/beast_poses.anim"));
         Has("is there already", _game.Call("poses", "beast", "draft=assets/beast_poses.anim").Text);

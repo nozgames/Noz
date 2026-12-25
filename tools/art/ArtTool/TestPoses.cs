@@ -4,7 +4,8 @@
 //  The poses every rig is bent into before its game's clips are looked at, so that one with three calm clips is held to the same as
 //  one with sixty, and one without any is judged at all. A person's are made here, for its own proportions, from directions
 //  (PoseKit) and by its bones' names: nothing of a game's in them. Any other rig has its own from its game, a clip a
-//  skeleton (art.cfg [skeleton horse*] poses =), of which Draft writes a first one. Either is the clip `poses` to every call: `look zebra clip=poses`,
+//  skeleton (art.cfg [skeleton horse*] poses =), of which Draft writes a first one; until it has any, and where no clip of its mesh bends it
+//  either, each joint whose limits are known goes to both ends of them. Each is the clip `poses` to every call: `look zebra clip=poses`,
 //  a pose each Step frames, held by nobody and played by nobody.
 //
 
@@ -28,10 +29,13 @@ public static class TestPoses
     private const float Further = 15f, Unknown = 30f;   // degrees past what the game's clips do; where they do nothing
 
     private static readonly ConditionalWeakTable<Model, Kept> Known = [];
-    private sealed record Kept(string Key, Take? Take, string[] Names);
+    private sealed record Kept(string Key, Take? Take, string[] Names, bool Limits = false);
 
     // Null: nobody has any for this skeleton.
     public static Take? Of(Game game, Model model) => For(game, model).Take;
+
+    // Whether it has none of its own, and what it is bent into are its joints' limits.
+    public static bool ByLimits(Game game, Model model) => For(game, model).Limits;
 
     // What the pose at a frame is called.
     public static string Name(Game game, Model model, float frame) =>
@@ -41,7 +45,7 @@ public static class TestPoses
     {
         if (!model.Rigged) return new("", null, []);
         var its = Skeleton.Of(game, model);
-        var key = its.Poses.Length > 0 ? $"{its.Poses} {FileMark.Of(Path.GetFullPath(Path.Combine(game.Root, its.Poses)))}" : "";
+        var key = its.Poses.Length > 0 ? $"{its.Poses} {FileMark.Of(Path.GetFullPath(Path.Combine(game.Root, its.Poses)))}" : its.Person ? "" : "limits " + string.Join(' ', Enumerable.Range(0, model.Skeleton.JointCount).Select(its.LimitOf));
         lock (Known)
         {
             if (Known.TryGetValue(model, out var known) && known.Key == key) return known;
@@ -62,12 +66,20 @@ public static class TestPoses
             foreach (var marker in take.File.Markers) if ((int)MathF.Round(marker.Frame / Step) is >= 0 and var at && at < names.Length) names[at] = marker.Name.Replace('_', ' ');
             return new(key, take, names);
         }
-        if (!its.Person) return new(key, null, []);
+        if (!its.Person)
+        {
+            if (its.Stiff || m.Played.Any() || Bends(game, m, limits: true) is not { Poses.Count: > 1 } bends) return new(key, null, []);
+            return new(key, Written(game, m, Text(m.Skeleton, bends)), [.. bends.Poses.Select(p => p.Name)], Limits: true);
+        }
         var poses = Person(m.Skeleton);
-        var text = Text(m.Skeleton, poses);
+        return new(key, Written(game, m, Text(m.Skeleton, poses)), [.. poses.Select(p => p.Name)]);
+    }
+
+    private static Take Written(Game game, Model m, string text)
+    {
         var file = Path.Combine(game.Work, "poses", Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16] + AnimFile.Extension);
         if (!File.Exists(file)) { Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllText(file, text); }
-        return new(key, m.Take(new MeshClipRef { Name = Called, Path = file }), [.. poses.Select(p => p.Name)]);
+        return m.Take(new MeshClipRef { Name = Called, Path = file });
     }
 
     // ---- a person's ----
@@ -204,10 +216,22 @@ public static class TestPoses
     // somewhat further; then each limb as a chain.
     public static (string Text, string Said) Draft(Game game, Model model)
     {
+        var its = Bends(game, model, limits: false);
+        return (Text(model.Skeleton, its), $"{its.Poses.Count} poses of {its.Axes.Count} joints, {(its.Limited > 0 ? $"{its.Limited} as far as their limits, the rest " : "")}as far as {(its.Clips > 0 ? $"its {its.Clips} clips go and {Further:0} degrees further" : $"{Unknown:0} degrees, for it has no clips")}");
+    }
+
+    private sealed record Bent(List<(string Name, Dictionary<int, float> Turns)> Poses, Dictionary<int, Vector3> Axes, int Limited, int Clips);
+
+    private static string Text(SkinnedMesh mesh, Bent its) =>
+        Text(mesh, its.Poses.Count, its.Poses.Select(p => p.Name), (i, j) => its.Poses[i].Turns.TryGetValue(j, out var degrees) ? Quaternion.CreateFromAxisAngle(its.Axes[j], degrees * (MathF.PI / 180f)) : Quaternion.Identity);
+
+    // limits: only the joints whose limits are known, a ragdoll's that goes right round is none.
+    private static Bent Bends(Game game, Model model, bool limits)
+    {
         var (mesh, its) = (model.Skeleton, Skeleton.Of(game, model));
         var own = mesh.JointNames.Select(n => !n.Contains('/')).ToArray();
         var moves = Skinned(mesh);
-        int[] joints = [.. Enumerable.Range(0, mesh.JointCount).Where(j => own[j] && mesh.Parents[j] >= 0 && moves[j])];
+        int[] joints = [.. Enumerable.Range(0, mesh.JointCount).Where(j => own[j] && mesh.Parents[j] >= 0 && moves[j] && (!limits || its.LimitOf(j) is { } l && (l.Axis != Vector3.Zero ? l.Max - l.Min < 360f : l.Swing < 180f)))];
         var axes = joints.ToDictionary(j => j, j => its.LimitOf(j) is { } limit && limit.Axis != Vector3.Zero ? limit.Axis : Skeleton.HingeOf(mesh, j));
         var (range, clips) = (joints.ToDictionary(j => j, _ => (Min: 0f, Max: 0f)), 0);
         foreach (var clip in model.Played)
@@ -239,8 +263,8 @@ public static class TestPoses
         var pairs = joints.GroupBy(Plain).Select(g => g.ToArray()).ToArray();
         foreach (var pair in pairs)
         {
-            poses.Add(($"{Plain(pair[0])} back", pair.ToDictionary(j => j, j => Far(j).Min)));
-            poses.Add(($"{Plain(pair[0])} ahead", pair.ToDictionary(j => j, j => Far(j).Max)));
+            if (!limits || pair.Any(j => Far(j).Min < 0f)) poses.Add(($"{Plain(pair[0])} back", pair.ToDictionary(j => j, j => Far(j).Min)));
+            if (!limits || pair.Any(j => Far(j).Max > 0f)) poses.Add(($"{Plain(pair[0])} ahead", pair.ToDictionary(j => j, j => Far(j).Max)));
         }
         // A chain: joints with one below them, one after the other.
         foreach (var root in joints.Where(j => Skeleton.Children(mesh, own, mesh.Parents[j]).Length != 1))
@@ -253,9 +277,7 @@ public static class TestPoses
             poses.Add(($"{Plain(root)} chain back", all.ToDictionary(j => j, j => Far(j).Min * 0.7f)));
             poses.Add(($"{Plain(root)} chain ahead", all.ToDictionary(j => j, j => Far(j).Max * 0.7f)));
         }
-        var limited = joints.Count(j => its.LimitOf(j) != null);
-        return (Text(mesh, poses.Count, poses.Select(p => p.Name), (i, j) => poses[i].Turns.TryGetValue(j, out var degrees) ? Quaternion.CreateFromAxisAngle(axes[j], degrees * (MathF.PI / 180f)) : Quaternion.Identity),
-            $"{poses.Count} poses of {joints.Length} joints, {(limited > 0 ? $"{limited} as far as their limits, the rest " : "")}as far as {(clips > 0 ? $"its {clips} clips go and {Further:0} degrees further" : $"{Unknown:0} degrees, for it has no clips")}");
+        return new(poses, axes, joints.Count(j => its.LimitOf(j) != null), clips);
     }
 
     // The joints some skin really hangs on.

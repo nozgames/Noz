@@ -24,7 +24,7 @@ public static class MeshReady
         var (game, model) = (work.Studio.Game, work.Subject.Model);
         foreach (var file in model.Files) yield return file;
         foreach (var section in new[] { "camera", "plays", "skeleton", "turns" }) yield return "art.cfg#" + section;
-        if (model.Rigged && TestPoses.Of(game, model) is { } poses && !Skeleton.Of(game, model).Person) yield return Path.GetFullPath(model.Source.ClipPath(poses.Reference));
+        if (model.Rigged && TestPoses.Of(game, model) is { } poses && !Skeleton.Of(game, model).Person && !TestPoses.ByLimits(game, model)) yield return Path.GetFullPath(model.Source.ClipPath(poses.Reference));
     }
 
     // Call by call: the parts that ask it, or why it is asked nothing here.
@@ -40,7 +40,7 @@ public static class MeshReady
         new("needs", Ready.Mesh, "what the game needs of it (art.cfg [needs])", w => [.. Body(w), "art.cfg#needs", .. w.Subject.Model.Files.Where(f => f.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase))], Needed),
         new("broken", Ready.Mesh, "holes, turned and doubled faces, flicker, what lies under a cloth and comes through: at rest, in the moments of its clips that show most, and in test poses", Moved, Broken, Rule: 2),
         new("faces", Ready.Mesh, "the same of the meshes that belong to it (art.cfg [needs] meshes), as it wears them", w => [.. Body(w), "art.cfg#needs", "art.cfg#camera", .. Needs.Meshes(w.Studio.Game, w.Subject.Name).Select(m => w.Studio.Game.Mesh(m))], Faces, Rule: 2),
-        new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows, Rule: 3),
+        new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows, Rule: 4),
         new("creases", Ready.Mesh, "whether the crease drawn at an elbow or a knee lies where it folds", w => [.. Body(w), "art.cfg#skeleton"], Creased),
         new("patches", Ready.Mesh, "faces that lie among another plane than the one whose name they have", w => [w.Subject.Model.File], Patched),
         new("skeleton", Ready.Mesh, "whether its skeleton has test poses, and limits for its joints", w => [.. Body(w), "art.cfg#skeleton"], Known, Rule: 2),
@@ -215,8 +215,9 @@ public static class MeshReady
         if (its.Stiff) { yield return new ReadyRow { Id = "skeleton", State = ReadyState.Passed, Says = "stiff parts on bones" }; yield break; }
         // Which it is only the game knows: a figure of blocks hangs so too.
         var stiff = !its.Person && Skeleton.Parted(model.Skeleton) ? $". Each corner hangs on one bone alone: if its bones carry stiff parts, art.cfg [skeleton {model.Name}*] stiff = on" : "";
-        if (TestPoses.Of(work.Studio.Game, model) == null)
-            yield return new ReadyRow { Id = "skeleton.poses", Past = 5f, Says = "no test poses for this skeleton: nobody knows how it bends but in its clips" + stiff, Try = $"poses {model.Name} draft=<file.anim>" };
+        var limits = TestPoses.ByLimits(work.Studio.Game, model);
+        if (limits || TestPoses.Of(work.Studio.Game, model) == null)
+            yield return new ReadyRow { Id = "skeleton.poses", Past = 5f, Says = $"no test poses for this skeleton: {(limits ? "it is bent only to the limits of its joints" : "nobody knows how it bends but in its clips")}" + stiff, Try = $"poses {model.Name} draft=<file.anim>" };
         if (its.Person) yield break;
         var skinned = TestPoses.Skinned(model.Skeleton);
         string[] none = [.. model.Skeleton.JointNames.Where((n, j) => skinned[j] && model.Skeleton.Parents[j] >= 0 && !n.Contains('/') && its.LimitOf(j) == null)];

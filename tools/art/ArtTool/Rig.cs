@@ -114,7 +114,7 @@ public static class Rig
         var text = new StringBuilder();
         if (breaks.Looked == 0 || breaks.Clips == 0 && breaks.Failed.Count > 0)
         {
-            text.Append($"{model.Name}: NOT LOOKED AT: {(breaks.Failed.Count > 0 ? "none of its clips could be played" : model.Clips.Any() ? "it plays none of its clips" : "it has no clips and its skeleton no test poses, so nobody knows how it bends (parent=, clips in its file, or `poses`)")}\n");
+            text.Append($"{model.Name}: NOT LOOKED AT: {(breaks.Failed.Count > 0 ? "none of its clips could be played" : model.Clips.Any() ? "it plays none of its clips" : "it has no clips and its skeleton neither test poses nor limits, so nobody knows how it bends (parent=, clips in its file, or `poses`)")}\n");
             Missed(text, breaks);
             if (!args.Has("clip")) text.Append(Plays.Note(studio.Game, model));
             return new Answer { Text = text.ToString().TrimEnd(), Failed = true };
@@ -162,7 +162,7 @@ public static class Rig
         if (args.Text("since") is { Length: > 0 } then) caved = Holds.New(model, caved, studio.At(model.File, then), Holds.Of(studio.Game, studio.At(model.File, then), them));
         (Holds.Hold Hold, bool Twin)[] pairs = [.. Holds.Paired(model, caved)];
         var formed = args.Has("clip") ? [] : Formed(studio, model, them, args);
-        var where = FormattableString.Invariant($"{(breaks.Clips == 0 && breaks.Failed.Count == 0 ? "it has no clips, so by the test poses alone" : $"{breaks.Frames:n0} frames of {breaks.Clips} clip{(breaks.Clips == 1 ? "" : "s")}{(breaks.Tested ? " and the test poses" : "")} measured")}, {breaks.Looked} poses looked at");
+        var where = FormattableString.Invariant($"{(breaks.Clips == 0 && breaks.Failed.Count == 0 ? $"it has no clips, so by {(TestPoses.ByLimits(studio.Game, model) ? "its joints' limits" : "the test poses")} alone" : $"{breaks.Frames:n0} frames of {breaks.Clips} clip{(breaks.Clips == 1 ? "" : "s")}{(breaks.Tested ? " and the test poses" : "")} measured")}, {breaks.Looked} poses looked at");
         var places = told.Count == 1 ? "1 place" : $"{told.Count} places";
         text.Insert(0, $"{model.Name}: " + (caved.Count > 0 ? $"{caved.Count} joint{(caved.Count > 1 ? "s cave" : " caves")} in; " : "") + (formed.Count > 0 ? "bends like a hose; " : "") + (told.Count == 0 ? "nothing past the limits" : $"past the limits in {places}")
             + (args.Has("since") ? $" that wasn't at {args.Text("since")}{(before > 0 ? $" ({before} there already)" : "")}" : "")
