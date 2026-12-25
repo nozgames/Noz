@@ -30,15 +30,16 @@ public sealed class RigTests : IClassFixture<TestGame>
 
     private const string Clips = "    clip bend \"tube/bend.anim\"\n    clip wring \"tube/wring.anim\"\n";
 
-    // weigh: what a vertex hangs on in place of what is sound. own: faces that take vertices of their own, at the same places.
-    internal static string Tubes(Func<Vector3, (string Bone, float Weight)[], (string Bone, float Weight)[]?>? weigh = null, Func<Vector3, bool>? own = null, string clips = Clips, float high = 0.025f)
+    // weigh: what a vertex hangs on in place of what is sound. own: faces that take vertices of their own, at the same places. arms: how thick those are, by radius.
+    internal static string Tubes(Func<Vector3, (string Bone, float Weight)[], (string Bone, float Weight)[]?>? weigh = null, Func<Vector3, bool>? own = null, string clips = Clips, float high = 0.025f, float arms = Thick)
     {
         var text = new StringBuilder("version 1\npalette paint\nbones {\n");
         foreach (var (name, parent, head) in MotionTests.Bones) text.Append(FormattableString.Invariant($"    bone {name}{(parent == null ? "" : " parent=" + parent)} {{ head {head.X} {head.Y} {head.Z}; length 0.1 }}\n"));
         text.Append("}\nclips {\n" + clips + "}\nvertices {\n");
         var (faces, count) = (new StringBuilder("}\nfaces part=figure {\n"), 0);
-        foreach (var (bones, radius) in Limbs)
+        foreach (var (bones, its) in Limbs)
         {
+            var radius = bones[^1].EndsWith("Hand", StringComparison.Ordinal) ? arms : its;
             var heads = bones.Select(b => MotionTests.Bones.First(x => x.Name == b).Head).ToArray();
             var way = Vector3.Normalize(heads[^1] - heads[0]);
             var length = Vector3.Distance(heads[0], heads[^1]) + 0.1f;
@@ -46,15 +47,15 @@ public sealed class RigTests : IClassFixture<TestGame>
             var first = count;
             (string, float)[] Sound(float along)
             {
-                var its = new Dictionary<string, float> { [bones[0]] = 1f };
+                var on = new Dictionary<string, float> { [bones[0]] = 1f };
                 for (var b = 1; b < bones.Length; b++)
                 {
                     var over = MathF.Min(0.08f, 0.49f * Vector3.Distance(heads[b], heads[b - 1]));
                     var share = Math.Clamp((along - Vector3.Distance(heads[b], heads[0]) + over) / (2f * over), 0f, 1f);
                     if (share <= 0f) break;
-                    (its[bones[b - 1]], its[bones[b]]) = (1f - share, share);
+                    (on[bones[b - 1]], on[bones[b]]) = (1f - share, share);
                 }
-                return [.. its.Where(w => w.Value > 0.001f).Select(w => (w.Key, w.Value))];
+                return [.. on.Where(w => w.Value > 0.001f).Select(w => (w.Key, w.Value))];
             }
             Vector3 At(int row, int side) => heads[0] + way * (row * length / rows) + radius * new Vector3(MathF.Sin(side * MathF.Tau / Sides), 0f, MathF.Cos(side * MathF.Tau / Sides));
             void Vertex(Vector3 p, float along)
@@ -123,6 +124,57 @@ public sealed class RigTests : IClassFixture<TestGame>
         Has("tube: nothing past the limits; ", text);
         Has("of 1 clip measured", text);
         Assert.DoesNotContain("NOT", text);
+    }
+
+    // An arm that goes over from bone to bone along its whole length keeps its thickness and has no corner: thin, as the others, and as thick
+    // as a loose sleeve. With sound weights each has one, and so it has after the step that is named.
+    [Theory]
+    [InlineData(0.025f)]
+    [InlineData(0.05f)]
+    [InlineData(0.085f)]
+    public void An_arm_without_a_corner_is_a_hose(float arms)
+    {
+        _game.Write("assets/sound.mesh", Tubes(clips: "", arms: arms));
+        Assert.DoesNotContain("like a hose", Rig("sound"));
+        _game.Write("assets/pipe.mesh", Tubes(Hose, clips: "", arms: arms));
+        var text = Rig("pipe");
+        Has("bends like a hose; ", text);
+        Has("broken: LeftForeArm bends like a hose: at 90 degrees there is no corner", text);
+        Has("picture: look pipe bend=LeftForeArm:90:ahead", text);
+        Assert.DoesNotContain("RightForeArm bends", text);
+        Assert.DoesNotContain("Leg bends", text);
+        Assert.Contains("LeftForeArm no longer like a hose", Mended("pipe", text, "LeftForeArm bends"));
+        Assert.DoesNotContain("like a hose", Rig("pipe"));
+        // The other way round an edit says it at once.
+        Assert.Contains("! LeftForeArm bends like a hose", _game.Call("edit", "pipe", "undo=1", "picture=false").Text + _game.Call("edit", "sound", "do=weights bone:LeftArm,LeftForeArm from=pipe", "picture=false").Text);
+    }
+
+    // The same limbs on no person's skeleton: by its hinges, and nothing where its parts are stiff.
+    [Fact]
+    public void A_hinge_of_any_skeleton_has_a_corner()
+    {
+        using var game = new TestGame();
+        game.Write("assets/still.anim", MotionTests.Clip("fps=30 end=30", ("Head", "r 0 0 0 0; r 30 5 0 0")));
+        string Said() => game.Call("rig", "crane", "picture=false").Text;
+        game.Write("assets/crane.mesh", Tubes(Hose, clips: "    clip still \"still.anim\"\n").Replace("Hips", "Base"));
+        Assert.DoesNotContain("like a hose", Said());
+        game.Write("art.cfg", "[skeleton crane]\nlimits = LeftForeArm 0..120, RightForeArm 0..120\n");
+        Has("LeftForeArm bends like a hose", Said());
+        Assert.DoesNotContain("RightForeArm bends", Said());
+        game.Write("art.cfg", "[skeleton crane]\nlimits = LeftForeArm 0..120, RightForeArm 0..120\nstiff = on\n");
+        Assert.DoesNotContain("like a hose", Said());
+    }
+
+    private static (string, float)[]? Hose(Vector3 p, (string Bone, float Weight)[] sound) => p.X > 0.11f && p.Y > 0.94f && Math.Clamp((1.45f - p.Y) / 0.5f, 0f, 1f) is var share ? [("LeftArm", 1f - share), ("LeftForeArm", share)] : null;
+
+    // What an edit says that takes the steps a line of `rig` names.
+    private string Mended(string mesh, string text, string line)
+    {
+        var steps = System.Text.RegularExpressions.Regex.Matches(text.Split('\n').First(l => l.Contains(line, StringComparison.Ordinal)), "do=\"([^\"]+)\"");
+        Assert.True(steps.Count > 0, text);
+        var edited = _game.Call("edit", [mesh, .. steps.Select(s => "do=" + s.Groups[1].Value), "picture=false"]);
+        Assert.False(edited.Failed, edited.Text);
+        return edited.Text;
     }
 
     // Several in one list, each as it is told alone; clips behind the name; meshes and clips in one check.

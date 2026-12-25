@@ -84,6 +84,8 @@ editor at any time: nothing of theirs is lost.
 - does each joint keep its form: the same `rig`, line *caves in*: how much of its thickness a joint keeps in the test poses, against its own rest and, where
   approved ones are named, against theirs. **A low number of places and cm2 is no proof of good weights**: smoothed far too much they stretch the skin nowhere, and a
   shoulder falls in as soon as the arm goes up. Smooth a few times at a place, never a whole body often; an `edit` that takes a tenth of a joint's thickness says so
+- has each limb a corner: the same `rig`, line *bends like a hose*. An elbow at 90 degrees is an upper arm, a corner and a forearm; where the two bones share too long
+  a piece of a sleeve it is one arc, and keeps its thickness doing it. Each is bent by itself for it, so no pose need show it; the line names the step and the picture
 - what is the same for every game: the rules, the poses of a person's skeleton and the list of `ready`. What a game gives: its clips, `[plays]`, `[needs]`, `[mass]`,
   `[motion]`, `[moments]`, rows of its own, and for a skeleton that is no person's its test poses, feet and limits, once (`poses horse` says what is missing and
   drafts them, art.cfg `[skeleton horse*]`), or `stiff = on` there, where bones carry stiff parts and no skin bends. What is kept a mesh: the reasons and looks in its `.ready`

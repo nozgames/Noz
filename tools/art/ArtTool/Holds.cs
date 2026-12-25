@@ -144,12 +144,14 @@ public static class Holds
     }).OfType<Model>().Where(m => m.Rigged)];
 
     // One of two sides that do the same, and whether its other one does.
-    public static IEnumerable<(Hold Hold, bool Twin)> Paired(Model model, List<Hold> holds)
+    public static IEnumerable<(Hold Hold, bool Twin)> Paired(Model model, List<Hold> holds) => Paired(model, holds, h => h.Joint);
+
+    public static IEnumerable<(T One, bool Twin)> Paired<T>(Model model, List<T> all, Func<T, int> joint)
     {
         var names = model.Skeleton.JointNames;
-        bool Pair(Hold a, Hold b) => BoneSides.Side(names[a.Joint]) == -BoneSides.Side(names[b.Joint]) && BoneSides.Side(names[a.Joint]) != 0 && BoneSides.Sideless(names[a.Joint]) == BoneSides.Sideless(names[b.Joint]);
-        for (var i = 0; i < holds.Count; i++)
-            if (!holds.Take(i).Any(o => Pair(o, holds[i]))) yield return (holds[i], holds.Skip(i + 1).Any(o => Pair(o, holds[i])));
+        bool Pair(T a, T b) => (names[joint(a)], names[joint(b)]) is var (one, two) && BoneSides.Side(one) == -BoneSides.Side(two) && BoneSides.Side(one) != 0 && BoneSides.Sideless(one) == BoneSides.Sideless(two);
+        for (var i = 0; i < all.Count; i++)
+            if (!all.Take(i).Any(o => Pair(o, all[i]))) yield return (all[i], all.Skip(i + 1).Any(o => Pair(o, all[i])));
     }
 
     private static readonly string[] Hinges = ["forearm", "hand", "leg", "foot"];
