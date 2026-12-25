@@ -69,7 +69,7 @@ public sealed class TinyServer
                     break;
                 case NetEventType.ClientActive:
                     _snapshots.Reset(e.Slot);
-                    Players[e.Slot] = new TinyHead { CommandTime = Time };
+                    Players[e.Slot] = new TinyHead { CommandTime = Time, Me = { JumpTime = Players[e.Slot].Me.JumpTime } };
                     Place(e.Slot);
                     break;
                 case NetEventType.ClientDisconnected:
@@ -156,15 +156,16 @@ public sealed class TinyServer
         _ball = -1;
     }
 
-    // Somewhere else at once: nobody may draw them on the way there.
-    private void Place(int slot)
+    // Somewhere else at once: nobody may draw them on the way there. Never the time of the jump before: a snapshot may
+    // have gone out between two of the same tick.
+    public void Place(int slot)
     {
         ref var me = ref Players[slot].Me;
         me.Number = slot;
         me.Kind = TinyKind.Player;
         me.X = 0f;
         me.Z = slot == 0 ? -8f : 8f;
-        me.JumpTime = Time;
+        me.JumpTime = Math.Max(Time, me.JumpTime + 1);
     }
 
     private void Tell(int slot, TinyEvent ev, int parm)

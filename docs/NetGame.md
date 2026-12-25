@@ -12,7 +12,7 @@ there. A game's project references `NoZ.NetGame.csproj` itself; the engine doesn
 |---|---|
 | `TinyShared.cs` | the command, the entity, the head; `TinyNet`, how they go over the wire; `TinyRules.Run`, what a command does to a player; sizes and times |
 | `TinyServer.cs` | commands in, ticks, snapshots out |
-| `TinyClient.cs` | snapshots in, a command out; prediction, drawing, events |
+| `TinyClient.cs` | snapshots in, a command out; prediction, a wrong guess drawn away over 100 ms, drawing, events |
 | `TinyGameTests.cs` | both in one process, over `LoopbackNetwork` and `NetSim` |
 
 ## A frame
@@ -39,9 +39,11 @@ every command since run on top of it. Everybody else is *behind* by the way back
 5. **What happened goes into the entity** (`NetEvents`), not into a message of its own: it then comes with the snapshot
    that shows it, and a lost one takes nothing with it. Keep it there for 300 ms or so, then all of them are over at once. Only what must arrive however late
    (a name, the end of the match) is a reliable command.
-6. **A jump has a time.** An entity that is put somewhere else carries the server's time of its last jump, and `Jumped`
-   compares it. A bit that turns at each jump is not enough: after two jumps it is as it was, and when the snapshot between
-   them is lost the entity is drawn across the whole level. The time costs up to 34 bits at a jump and one bit or none else.
+6. **A jump leaves a mark, in both states.** Who is put somewhere else carries the server's time of the last jump, in the
+   entity (`Jumped` compares it) and in the own player's state in the head (the game compares it before it draws a wrong
+   guess away, or the own eye flies across the level). A game with recordings and no field to spare counts the jumps in
+   unused bits of its flags instead. A bit that turns is not enough: after two jumps it is as it was.
+   [The rules of each](../src/NoZ.NetGame/README.md#a-jump-jumped).
 7. **An entity's number rests before it is given again** (`EntitySlots`). Players have the numbers of their client slots.
 8. **Structs without padding.** Snapshots compare bytes; a hole with something in it is a change that is no change. Fields
    that change most stand first in the table. A field that isn't in the table isn't sent.
@@ -58,7 +60,6 @@ may be from the server's clock before its commands are moved.
 ## What the example leaves out
 
 - **Who is sent what.** It sends everything. A larger level adds only what the client could see; the order stays by number.
-- **A wrong guess made soft.** When the prediction is put right by more than a hair, draw the difference away over 100 ms.
 - **What is heard at once.** The own throw is told when the server says so. A game plays it when the key is pressed, and
   skips the event of its own player.
 - **Hits where the shooter saw them.** The server has everybody ahead of where the thrower draws them. For a fast shot it

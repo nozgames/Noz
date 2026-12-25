@@ -27,6 +27,10 @@ public sealed class TinyClient
 
     public readonly NetStrings Names = new(2, 16);
     public TinyHead Player;                                 // predicted: every command of ours has been run
+    public float EyeX, EyeZ;                                // where it is drawn from: Player, a wrong guess drawn away softly
+    private TinyHead _head;                                 // the server's word Player was last made from
+    private float _offX, _offZ;                             // how far the guess was off, as of _offAt
+    private int _offAt;
     public readonly TinyEntity[] Drawn = new TinyEntity[32];        // the others, at _snapshots.Clock.Time
     public int DrawnCount;
     public Action<int, TinyEvent, int>? Told;               // sounds, effects, the HUD: whose, what, its parm
@@ -69,7 +73,7 @@ public sealed class TinyClient
         if (!IsPlaying) return;
 
         SendCommands(nowMs, input);
-        Predict();
+        Predict(nowMs);
         TellEvents();
         Draw();
     }
@@ -87,12 +91,27 @@ public sealed class TinyClient
     }
 
     // The newest the server said of us, and on top of it what it hasn't run yet. Anew each frame: a guess that was
-    // wrong is gone with the next snapshot.
-    private void Predict()
+    // wrong is gone with the next snapshot, and the eye follows within SoftMs. Not when the server has put us somewhere
+    // else: the two heads say so, as two entities do.
+    private void Predict(int nowMs)
     {
-        Player = _snapshots.Head(_snapshots.Newest);
-        for (var n = _cmds.FirstAfter(Player.CommandTime); n <= _cmds.Newest; n++)
-            TinyRules.Run(ref Player, _cmds[n]);
+        var guess = Player;
+        var jumped = TinyNet.Jumped(_head.Me, _snapshots.Head(_snapshots.Newest).Me);
+        Player = _head = _snapshots.Head(_snapshots.Newest);
+        var n = _cmds.FirstAfter(Player.CommandTime);
+        for (; n <= _cmds.Newest && _cmds[n].Time <= guess.CommandTime; n++) TinyRules.Run(ref Player, _cmds[n]);
+
+        var left = Math.Max(0f, 1f - (nowMs - _offAt) / (float)TinyRules.SoftMs);
+        var (wrongX, wrongZ) = (guess.Me.X - Player.Me.X, guess.Me.Z - Player.Me.Z);     // at the same command
+        if (jumped) _offX = _offZ = left = 0f;
+        else if (wrongX != 0f || wrongZ != 0f)
+        {
+            (_offX, _offZ, _offAt) = (_offX * left + wrongX, _offZ * left + wrongZ, nowMs);
+            left = 1f;
+        }
+
+        for (; n <= _cmds.Newest; n++) TinyRules.Run(ref Player, _cmds[n]);
+        (EyeX, EyeZ) = (Player.Me.X + _offX * left, Player.Me.Z + _offZ * left);
     }
 
     private void Draw()

@@ -182,6 +182,32 @@ public class SnapshotTests
         Assert.Equal(80.5f, Draw(56)!.Value.X);
     }
 
+    // A jump before every snapshot and all but the first and the last lost, for longer than either side keeps them: the
+    // client still has the first and draws from it. A time tells at any length, a count of six bits up to 63.
+    [Fact]
+    public void NoGapHidesAJump()
+    {
+        for (var gap = 1u; gap <= 200; gap++) Assert.False(GlidesOver(gap, bits: 31), $"time, {gap}");
+        for (var gap = 1u; gap <= 64; gap++) Assert.False(GlidesOver(gap, bits: 6), $"count, {gap}");     // 64: the first is written over
+        Assert.True(GlidesOver(65, bits: 6, stands: 1));        // 64 jumps in 65: it has come round
+        Assert.True(GlidesOver(2, bits: 1));                    // Quake 3's bit
+    }
+
+    // stands: how many of the snapshots had no jump before them.
+    private bool GlidesOver(uint gap, int bits, uint stands = 0)
+    {
+        _server.Reset();
+        _client.Reset();
+        Send(1, new Thing { Number = 1 });
+        for (var i = 1u; i <= gap; i++)
+        {
+            var thing = new Thing { Number = 1, X = 80, JumpTime = (int)(Math.Min(i, gap - stands) & (1u << bits) - 1) };
+            if (i < gap) Make(1 + i, thing);
+            else Send(1 + i, thing);
+        }
+        return Draw(24)!.Value.X is not (0 or 80);
+    }
+
     [Fact]
     public void EachSnapshotIsReachedOnce()
     {

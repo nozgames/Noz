@@ -139,6 +139,58 @@ public class TinyGameTests
         Assert.Equal(predicted, match.Clients[0].Player.Me.X, 0.06f);       // the frame after Run ran the key once more
     }
 
+    // The server puts our own player somewhere else: the eye is there in one frame, and doesn't fly.
+    [Theory]
+    [MemberData(nameof(Lines))]
+    public void TheOwnEyeJumpsWithItsPlayer(int latency, float loss)
+    {
+        var match = new Match(latency, loss);
+        match.Join(0, "Ada");
+        match.Input[0].Right = 127;             // and runs on meanwhile
+        match.Run(1500);
+        Assert.True(match.Clients[0].EyeX > 6f);
+        match.Server.Place(0);
+        Assert.Equal(1, FramesOver(match, 0.5f));
+        Assert.Equal(match.Clients[0].Player.Me.X, match.Clients[0].EyeX);
+    }
+
+    // The other side of it: put right without a jump, it goes there softly.
+    [Theory]
+    [MemberData(nameof(Lines))]
+    public void AWrongGuessIsDrawnAway(int latency, float loss)
+    {
+        var match = new Match(latency, loss);
+        match.Join(0, "Ada");
+        match.Run(1000);
+        match.Server.Players[0].Me.X += 3f;
+        Assert.Equal(0, FramesOver(match, 0.5f));
+        Assert.Equal(3f, match.Clients[0].EyeX);
+    }
+
+    // In how many frames of the next second and a half the eye goes further than this.
+    private static int FramesOver(Match match, float metres)
+    {
+        var frames = 0;
+        for (var until = match.Now + 1500; match.Now < until;)
+        {
+            var (x, z) = (match.Clients[0].EyeX, match.Clients[0].EyeZ);
+            match.Frame();
+            if (MathF.Abs(match.Clients[0].EyeX - x) + MathF.Abs(match.Clients[0].EyeZ - z) > metres) frames++;
+        }
+        return frames;
+    }
+
+    [Fact]
+    public void TwoJumpsNeverHaveTheSameTime()
+    {
+        var match = new Match(latency: 0, loss: 0f);
+        match.Join(0, "Ada");
+        match.Server.Place(0);
+        var first = match.Server.Players[0].Me;
+        match.Server.Place(0);
+        Assert.True(TinyNet.Jumped(first, match.Server.Players[0].Me));
+    }
+
     // Who is hit is put back to their place, and is never drawn on the way there.
     [Theory]
     [MemberData(nameof(Lines))]

@@ -31,7 +31,7 @@ public struct TinyEntity
     public int Number;              // players: their client slot
     public TinyKind Kind;
     public float X, Z;              // metres
-    public int JumpTime;            // server time it was last put somewhere else
+    public int JumpTime;            // server time it was last put somewhere else; the own player's is in the head, with Me
     public int Event, EventParm;    // the newest (NetEvents) ...
     public int EventBefore;         // ... and the one before it
 }
@@ -111,6 +111,7 @@ public static class TinyRules
     public const int TickMs = 16;
     public const int TicksPerSnapshot = 2;
     public const int EventMs = 300;                 // fresh, and in every snapshot, for this long
+    public const int SoftMs = 100;                  // a wrong guess of the own player is drawn away in this time
     public const float Field = 10f;                 // metres from the middle to each side
     public const float RunSpeed = 6f, BallSpeed = 18f, HitRange = 0.7f;
 

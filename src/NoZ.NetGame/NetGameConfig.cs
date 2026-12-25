@@ -64,7 +64,8 @@ public interface INetSnapshot<THead, TEntity> where THead : unmanaged where TEnt
     static abstract NetFieldTable EntityFields { get; }     // without the number, which is sent before them
     static abstract ref int Number(ref TEntity entity);
 
-    // It is somewhere else at once: nothing is drawn between the two. README.md says what to look at.
+    // It is somewhere else at once: nothing is drawn between the two. README.md says what to look at. Asked of entities
+    // only: what a game compares of two heads (its own player) it asks itself.
     static abstract bool Jumped(in TEntity from, in TEntity to);
 
     static abstract void WriteHead(ref MessageWriter w, in THead from, in THead to);
