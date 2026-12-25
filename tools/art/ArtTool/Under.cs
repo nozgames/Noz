@@ -92,7 +92,7 @@ public static class Under
                 if (!best.TryGetValue(group.Key, out var of)) best[group.Key] = of = [];
                 if (!of.TryGetValue(frames[f].Take, out var most) || area > most.Area) of[frames[f].Take] = (area, f);
             }
-        var least = 1e-5f * skin.Height * skin.Height;
+        var least = 1e-5f * skin.Size * skin.Size;
         var asked = best.Where(b => b.Value.Values.Max(v => v.Area) > least).ToArray();
         Parallel.ForEach(asked, Skin.Quarter, one =>
         {
@@ -115,7 +115,7 @@ public static class Under
                     var area = p.Pixel * p.Pixel * p.Face.Where((x, i) => x >= 0 && !p.Back[i] && those.Contains(x)).Count();
                     if ((scale > 0f ? area * scale * scale : area) is var much && much > worth) (seen, share, eye, worth, round) = (area, scale > 0f ? much : 0f, e, much, Round(its, p, those, covering));
                 }
-                if (sights.Count == 0 ? seen < 1e-4f * skin.Height * skin.Height : MathF.Sqrt(share) * 1080f < Faults.Plainly || round < Amid) continue;
+                if (sights.Count == 0 ? seen < 1e-4f * skin.Size * skin.Size : MathF.Sqrt(share) * 1080f < Faults.Plainly || round < Amid) continue;
                 var middles = those.Select(x => (Was: Middle(skin, skin.Rest, x), Now: Middle(skin, at, x))).ToArray();
                 string[] others = [.. order.Where(o => o.Key != t && o.Value.Area > 0.5f * order[0].Value.Area).Select(o => takes[o.Key].Name)];
                 var finding = new Finding
@@ -142,7 +142,7 @@ public static class Under
         normal = Vector3.Normalize(normal);
         var way = Middle(skin, at, o.Triangle) - (a + (b - a) * o.U + (c - a) * o.V);
         var high = Vector3.Dot(way, normal);
-        return high > Out * skin.Height && high < Close * skin.Height && (way - normal * high).Length() < 0.5f * Close * skin.Height;
+        return high > Out * skin.Size && high < Close * skin.Size && (way - normal * high).Length() < 0.5f * Close * skin.Size;
     }
 
     // How much of its outline in the picture borders on what covered it.
@@ -170,7 +170,7 @@ public static class Under
         if (way.LengthSquared() < 1e-16f) return false;
         way = -Vector3.Normalize(way);
         for (var t = 0; t < skin.Count; t++)
-            if (its.Piece[skin.Corners[t * 3]] == piece && Hit(skin, at, t, from, way) is { } hit && hit.Far < Close * skin.Height && Vector3.Dot(Normal(skin, at, t), way) < 0f) return true;
+            if (its.Piece[skin.Corners[t * 3]] == piece && Hit(skin, at, t, from, way) is { } hit && hit.Far < Close * skin.Size && Vector3.Dot(Normal(skin, at, t), way) < 0f) return true;
         return false;
     }
 
@@ -203,7 +203,12 @@ public static class Under
         bool Alike(int a, int b) => faces[a] < 0 || faces[b] < 0 || sources[faces[a]].Gradient == sources[faces[b]].Gradient && MathF.Abs(Tone(sources[faces[a]]) - Tone(sources[faces[b]])) < 0.06f;
 
         // Triangles by the cells they reach into.
-        var cell = Close * skin.Height;
+        var reach = Close * skin.Size;
+        // No face over more than some cells: a floor is one face.
+        var longest = 0f;
+        for (var t = 0; t < skin.Corners.Length; t += 3)
+            for (var e = 0; e < 3; e++) longest = MathF.Max(longest, Vector3.Distance(skin.Rest[skin.Corners[t + e]], skin.Rest[skin.Corners[t + (e + 1) % 3]]));
+        var cell = MathF.Max(reach, longest / 16f);
         (int, int, int) Of(Vector3 p) => ((int)MathF.Floor(p.X / cell), (int)MathF.Floor(p.Y / cell), (int)MathF.Floor(p.Z / cell));
         var cells = new Dictionary<(int, int, int), List<int>>();
         for (var t = 0; t < skin.Count; t++)
@@ -219,8 +224,8 @@ public static class Under
             var normal = Normal(skin, skin.Rest, t);
             if (!skin.Fair(t) || normal.LengthSquared() < 1e-16f) return;
             var (from, way, own) = (Middle(skin, skin.Rest, t), Vector3.Normalize(normal), piece[skin.Corners[t * 3]]);
-            var (low, high) = (Of(Vector3.Min(from, from + way * cell)), Of(Vector3.Max(from, from + way * cell)));
-            var nearest = cell;
+            var (low, high) = (Of(Vector3.Min(from, from + way * reach)), Of(Vector3.Max(from, from + way * reach)));
+            var nearest = reach;
             for (var x = low.Item1; x <= high.Item1; x++) for (var y = low.Item2; y <= high.Item2; y++) for (var z = low.Item3; z <= high.Item3; z++)
                 foreach (var o in cells.GetValueOrDefault((x, y, z)) ?? [])
                     if (piece[skin.Corners[o * 3]] != own && Vector3.Dot(Normal(skin, skin.Rest, o), way) > 0f && !Alike(t, o) && Hit(skin, skin.Rest, o, from, way) is { } hit && hit.Far < nearest) (nearest, covered[t]) = (hit.Far, new Over(t, o, hit.U, hit.V));

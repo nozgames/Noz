@@ -28,6 +28,7 @@ public sealed class Skin
     public readonly SkinnedMesh Mesh;
     public readonly int Count;                          // triangles
     public readonly float Height;
+    public readonly float Size;                         // the same, but of what lies flat, a sheet or a car, half its length
     public readonly int[] First, Corners;               // a place's vertex; the triangles' corners by place
     public readonly int[] Joint;                        // the joint a triangle is told by
     public readonly string[] Names;                     // the joints', without what stands before a colon
@@ -62,6 +63,7 @@ public sealed class Skin
         Corners = [.. mesh.Indices.Select(i => weld[i])];
         Count = Corners.Length / 3;
         Height = Rest.Length == 0 ? 1e-3f : MathF.Max(Rest.Max(p => p.Y) - Rest.Min(p => p.Y), 1e-3f);        // one of bones and props alone has no skin
+        Size = Rest.Length == 0 ? Height : MathF.Max(Height, 0.5f * MathF.Max(Rest.Max(p => p.X) - Rest.Min(p => p.X), Rest.Max(p => p.Z) - Rest.Min(p => p.Z)));
 
         Canonical = [.. mesh.JointNames.Select(ClipNames.Canonical)];
         Names = [.. mesh.JointNames.Select(n => n[(n.LastIndexOf(':') + 1)..])];
