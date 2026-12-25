@@ -50,6 +50,32 @@ public class DeltaTests
         Local = 99,
     };
 
+    private struct WithBools
+    {
+        public bool First, Second;
+        public float X;
+    }
+
+    // Where the field lies, and not where it would for native code: there a bool has four bytes.
+    [Fact]
+    public void Of_TakesTheFieldItself()
+    {
+        TestState s = default;
+        Assert.Equal(NetField.UInt<TestState>(nameof(TestState.Weapon), 8), NetField.Of(ref s, ref s.Weapon, NetFieldKind.UInt, 8));
+        Assert.Equal(NetField.Float<TestState>(nameof(TestState.Y)), NetField.Of(ref s, ref s.Y, NetFieldKind.Float, 32));
+
+        WithBools b = default;
+        var table = NetFieldTable.Create<WithBools>(
+            NetField.Of(ref b, ref b.Second, NetFieldKind.UInt, 1),
+            NetField.Of(ref b, ref b.X, NetFieldKind.Float, 32));
+        var buffer = new byte[64];
+        var w = new MessageWriter(buffer);
+        NetDelta.Write(ref w, table, b, new WithBools { First = false, Second = true, X = 2.5f });
+        var r = new MessageReader(w.Data);
+        NetDelta.Read(ref r, table, b, out var read);
+        Assert.Equal((false, true, 2.5f), (read.First, read.Second, read.X));
+    }
+
     [Fact]
     public void NoChange_IsOneBit()
     {

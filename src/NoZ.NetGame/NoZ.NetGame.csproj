@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Commands and snapshots of a Quake-style game: README.md. Opt-in assembly: the engine never
+    references it, and it starts nothing by itself.
+  -->
+  <PropertyGroup>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <AssemblyName>NoZ.NetGame</AssemblyName>
+    <RootNamespace>NoZ</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NoZ.Engine\NoZ.Engine.csproj" />
+  </ItemGroup>
+
+</Project>

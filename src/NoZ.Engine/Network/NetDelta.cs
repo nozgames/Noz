@@ -2,6 +2,7 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -23,22 +24,31 @@ public readonly struct NetField(int offset, int size, NetFieldKind kind, int bit
     public readonly NetFieldKind Kind = kind;
     public readonly byte Bits = (byte)bits;
 
-    public static NetField UInt<T>(string name, int bits) where T : unmanaged => Make<T>(name, NetFieldKind.UInt, bits);
-    public static NetField Int<T>(string name, int bits) where T : unmanaged => Make<T>(name, NetFieldKind.Int, bits);
-    public static NetField Float<T>(string name) where T : unmanaged => Make<T>(name, NetFieldKind.Float, 32);
-    public static NetField FloatFull<T>(string name) where T : unmanaged => Make<T>(name, NetFieldKind.FloatFull, 32);
-    public static NetField Angle<T>(string name) where T : unmanaged => Make<T>(name, NetFieldKind.Angle, 16);
+    // The field itself: NetField.Of(ref s, ref s.Pos.X, NetFieldKind.Float, 32), with s any value of the struct.
+    // Whatever lies in the struct, and with nothing looked up by its name.
+    public static NetField Of<T, TField>(ref T s, ref TField field, NetFieldKind kind, int bits) where T : unmanaged where TField : unmanaged =>
+        new((int)Unsafe.ByteOffset(ref Unsafe.As<T, byte>(ref s), ref Unsafe.As<TField, byte>(ref field)), Unsafe.SizeOf<TField>(), kind, bits);
+
+    // The others find it by its name, as it lies for native code: not for a struct with a bool or a char, which are
+    // of another size there. A native build must not leave the fields out.
+    private const DynamicallyAccessedMemberTypes Fields = DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.NonPublicFields;
+
+    public static NetField UInt<[DynamicallyAccessedMembers(Fields)] T>(string name, int bits) where T : unmanaged => Make<T>(name, NetFieldKind.UInt, bits);
+    public static NetField Int<[DynamicallyAccessedMembers(Fields)] T>(string name, int bits) where T : unmanaged => Make<T>(name, NetFieldKind.Int, bits);
+    public static NetField Float<[DynamicallyAccessedMembers(Fields)] T>(string name) where T : unmanaged => Make<T>(name, NetFieldKind.Float, 32);
+    public static NetField FloatFull<[DynamicallyAccessedMembers(Fields)] T>(string name) where T : unmanaged => Make<T>(name, NetFieldKind.FloatFull, 32);
+    public static NetField Angle<[DynamicallyAccessedMembers(Fields)] T>(string name) where T : unmanaged => Make<T>(name, NetFieldKind.Angle, 16);
 
     // Element of a fixed buffer or a Vector3 component: name of the field plus a byte offset inside it.
-    public static NetField At<T>(string name, int extraOffset, int size, NetFieldKind kind, int bits) where T : unmanaged =>
+    public static NetField At<[DynamicallyAccessedMembers(Fields)] T>(string name, int extraOffset, int size, NetFieldKind kind, int bits) where T : unmanaged =>
         new((int)Marshal.OffsetOf<T>(name) + extraOffset, size, kind, bits);
 
-    private static NetField Make<T>(string name, NetFieldKind kind, int bits) where T : unmanaged
+    private static NetField Make<[DynamicallyAccessedMembers(Fields)] T>(string name, NetFieldKind kind, int bits) where T : unmanaged
     {
         var offset = (int)Marshal.OffsetOf<T>(name);
         var type = typeof(T).GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)?.FieldType
             ?? throw new ArgumentException($"{typeof(T).Name} has no field {name}");
-        var size = Marshal.SizeOf(type);
+        var size = RuntimeHelpers.SizeOf(type.TypeHandle);
         return new NetField(offset, size, kind, bits);
     }
 }

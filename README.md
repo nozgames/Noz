@@ -18,7 +18,8 @@ winget install Microsoft.DotNet.SDK.11
 - `src/` - a folder for each project, named as it is:
   - `NoZ.Engine` the core and 2D, `NoZ.Graphics3D` the 3D engine, `NoZ.Diagnostics` the agents' channel
     into a running game (`NoZ.Diagnostics.Graphics3D`: the film of its effects and `ssao`; `NoZ.Diagnostics.Steam`:
-    how it stands with Steam), `NoZ.Generators` the source generators
+    how it stands with Steam), `NoZ.NetGame` commands and snapshots of a Quake-style network game, for the
+    games that ask for it, `NoZ.Generators` the source generators
   - `NoZ.Windows`, `NoZ.MacOS`, `NoZ.D3D12`, `NoZ.Metal`, `NoZ.Steam`, `NoZ.Cli` the platforms and drivers
     (`NoZ.Apple`: what the two Apple ones share)
   - `NoZ.Editor` the editor, `NoZ.Editor.Graphics3D` its 3D editors
@@ -79,6 +80,7 @@ is built apart. Namespaces don't follow the folders. A package's version is in `
   ink, from each glyph's `InkMin` / `InkMax`. Use it to centre the glyphs themselves, not the
   line's advance. `TextLine` (`src/NoZ.Engine/Text/TextLine.cs`) formats a line into the caller's own
   buffer, so text that changes every frame allocates nothing. `Font.Read` reads a font file without the registry, for tools and tests.
+- A network game's commands and snapshots: [src/NoZ.NetGame/README.md](src/NoZ.NetGame/README.md).
 - The gamepad: the menus' focus, and in play the sticks' maths, the rumble and the zones fitted to a pad:
   [docs/PadFocus.md](docs/PadFocus.md).
 - Full screen or a window (`src/NoZ.Engine/Platform/DisplayMode.cs`): the launch arguments, Alt+Enter,

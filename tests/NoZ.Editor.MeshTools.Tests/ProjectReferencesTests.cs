@@ -94,6 +94,16 @@ public class ProjectReferencesTests
         Assert.DoesNotContain("NoZ.Graphics3D", References(Path.Combine(engine, "NoZ.Diagnostics", "NoZ.Diagnostics.csproj")));
     }
 
+    // Nor how such a game is laid out: nothing of the engine's, its hosts' or its editor's is built on it.
+    [Fact]
+    public void AGameGetsNetGameOnlyByAskingForIt()
+    {
+        var engine = Path.Combine(Engine(), "src");
+        Assert.True(File.Exists(Path.Combine(engine, "NoZ.NetGame", "NoZ.NetGame.csproj")));
+        Assert.DoesNotContain(Under(engine, null), p => References(p).Contains("NoZ.NetGame"));
+        Assert.DoesNotContain("NoZ.Graphics3D", References(Path.Combine(engine, "NoZ.NetGame", "NoZ.NetGame.csproj")));
+    }
+
     // What lies beside a program that uses them.
     [Fact]
     public void NoEditorComesWithThem()
