@@ -243,7 +243,7 @@ In `close`, `mark` and an edit's steps: a part, a prop, a bone (with all that ha
 in one colour to the face there: what was drawn as one plane), `island:x,y,z` (all that is lit as one with it: no sharp edge between), `tone:0.4`, `box:x,y,z,x,y,z`,
 `x>0.1`, `facing:up` (within 45 degrees; `facing:left,front` what lies between the two, `facing:0.5,1,0` or `facing:40/10` a way in numbers), `faces:12,30-41`, `row:7544..7576` (the strip of quads from the one face to the other, a row or a column of a grid, round a limb the shorter way; `row:x,y,z:x,y,z` by a place on each), `side:` and `inside:` of a line drawn in a view (below); several with a space between them have to hold together. Places are the file's: metres,
 up +Y. Front is +Z and its left +X, unless the game says otherwise (art.cfg `[look] front`): `front`, `left` and the views follow it,
-x, y and z never do. `check` and `compare` name places in these words. In an edit also `last` (what the step before left) and
+x, y and z never do. `check` and `compare` name places in these words. In an edit also `last` (what the step before left, of the last call too) and
 `points` (vertices by their own place: `move points y>1.9 by=0,0.02,0`).
 
 An edit takes also what is hidden inside: read what each step says it took, and look at the picture.
@@ -293,6 +293,7 @@ place already: `weld`; it is also the first thing for a hole that shows only in 
 `both=on` where the two sides are cut otherwise: `delete`, `colour`, `shade` and `part` take the faces there that lie wholly on yours and name those
 that reach past; the other steps say so and do nothing.
 
+**A part of another mesh**, a shoe, a belt, a head: `edit okapi do="take bone:LeftFoot from=zebra over=bone:LeftFoot both=on"`, then the `join` or `bridge` its answer names. For a new file out of one mesh it is `new okapi from=zebra only=..`.
 **Bridging.** Two open edges that go round and lie apart, or differ much in their corners (a head of planes, a neck of 48): `bridge part:head to bone:Neck`
 puts a band between them and moves neither. `name=` makes it a plane, its colour is the first one's.
 
@@ -512,6 +513,8 @@ moved most; `undo` takes it back.
 - `quads <faces|all> [bend=20]` degrees between the two, though it shows, `[flat=0.001]` metres its points may move, `[rows=keep|all]` leaves every edge between quads there or takes those out too, `[polygons=on]` faces of more than four corners
 - `thin <island|faces> [border=on] [to=120]` faces left, `[within=0.002] [rows=along|across]`
 - `mirror <faces> [across=x] [replace=on]` takes away what is there: of a whole side of a part the whole other side, of a piece only what lies opposite it
+- `take <faces there> from=zebra` a part of another mesh, named by words as there: planes, tones, borders, weights come along, set on the same bones here, where and as these stand; `[over=<faces here>]` away with the old one (`+` between words),
+  `[scale=1.1|fit]` larger, or as each bone is longer here, `[gradient=]` for colours this palette lacks, `[part=]`. `last` is what came; the answer names what is open on both sides and the step that closes it
 - `plane <faces> to=name [gradient=] [tone=0.6|+0.1|mean]`; without `to=` closes their planes' borders again; `by=island [to=name] [tone=mean]`; `by=direction to=name` the islands that cancel out, split into name_up, name_front ..; `like=<mesh> [within=0.001] [tone=keep]`
 - `border <plane>/<plane> to=LeftForeArm|LeftArm@0.9 [both=on]` where the two meet round a limb, on the row of edges there; `sleeve_*/sleeve_low_*` each two that fit
 - `add <corner> <corner> <corner>.. [gradient=] [tone=] [part=] [turn=keep]` as told and not as its neighbours face, `[diagonal=1-3|2-4]`

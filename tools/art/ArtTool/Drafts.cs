@@ -39,6 +39,7 @@ public sealed class Draft(string folder, string path)
     private string At(int n) => System.IO.Path.Combine(folder, n + _kind);
     private string RecipeOf(int n) => System.IO.Path.Combine(folder, $"{n}.json");
     private string StepsOf(int n) => System.IO.Path.Combine(folder, $"{n}.steps");
+    private string NamedOf(int n) => System.IO.Path.Combine(folder, $"{n}.last");
     private string FailedFile => System.IO.Path.Combine(folder, "failed.txt");
     private string SavedFile => System.IO.Path.Combine(folder, "saved.txt");
     private int SavedLast => File.Exists(SavedFile) && int.TryParse(File.ReadAllText(SavedFile), out var n) ? n : 0;
@@ -119,19 +120,23 @@ public sealed class Draft(string folder, string path)
     // The steps of the calls that aren't saved yet.
     public string[] Waiting => Last < 0 ? [] : [.. Enumerable.Range(Math.Max(First, SavedLast) + 1, Math.Max(0, Last - Math.Max(First, SavedLast))).SelectMany(Steps)];
 
+    // What the last call left for the word `last`, by number.
+    public int[] Named => Last is >= 0 and var n && File.Exists(NamedOf(n)) ? [.. File.ReadAllText(NamedOf(n)).Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse)] : [];
+
     // A call's steps as undo names them.
     private string Called(int n) => Steps(n) is { Length: > 0 } steps ? string.Join("; ", steps.Take(6).Select(Shown)) + (steps.Length > 6 ? $" and {steps.Length - 6} more" : "") : $"call {n}";
     private static string Shown(string step) => $"`{(step.Length > 120 ? step[..120] + "..." : step)}`";
 
-    public void Push(string text, IReadOnlyList<string> steps, JsonObject? recipe = null)
+    public void Push(string text, IReadOnlyList<string> steps, JsonObject? recipe = null, IReadOnlyList<int>? named = null)
     {
         var n = Last + 1;
         File.Delete(FailedFile);
         File.WriteAllLines(StepsOf(n), steps);
         if (recipe != null) File.WriteAllText(RecipeOf(n), recipe.ToJsonString());
+        if (named is { Count: > 0 }) File.WriteAllText(NamedOf(n), string.Join(' ', named));
         File.WriteAllText(At(n), text);
         // A clip's are few and small, and all of them are needed to do it again.
-        while (!IsClip && Last - First >= Kept) { File.Delete(StepsOf(First)); File.Delete(At(First)); }
+        while (!IsClip && Last - First >= Kept) { File.Delete(NamedOf(First)); File.Delete(StepsOf(First)); File.Delete(At(First)); }
     }
 
     // A call that did nothing: `undo` after it must not take the good one before it.
@@ -181,7 +186,7 @@ public sealed class Draft(string folder, string path)
         while (taken.Count < count && Last > First)
         {
             taken.Add(Called(Last));
-            foreach (var file in new[] { RecipeOf(Last), StepsOf(Last), At(Last) }) File.Delete(file);
+            foreach (var file in new[] { RecipeOf(Last), NamedOf(Last), StepsOf(Last), At(Last) }) File.Delete(file);
         }
         return ($"{name}: {taken.Count} call{(taken.Count > 1 ? "s" : "")} taken back: {string.Join(", ", taken)}{(Last > First ? $". The last is now {Called(Last)}" : "")}", true);
     }

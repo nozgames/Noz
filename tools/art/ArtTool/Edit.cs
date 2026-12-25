@@ -205,6 +205,7 @@ public static class Edit
             throw new ArtException($"{name} has no surface of its own, it is that of {Path.GetFileNameWithoutExtension(own.Parent)}{(own.IsKit ? " and its items " + string.Join(", ", own.ItemPaths.Select(Path.GetFileNameWithoutExtension)) : "")}: edit there");
 
         var work = new Steps(own, studio.Game.Palette(before.Source.Palette), before.Source.Bones, other => Reference(studio, other, args.From), other => studio.Model(other, args.From).Source, file => Read(studio, path, file, args.From));
+        work.Before(draft.Named);
         work.Painted = (MeshFile mesh, string sheet, bool[] faces, out string said) => SheetTones.Painted(studio, studio.Made(path, mesh.Write()), SheetLook.FileOf(studio, sheet, args.From), faces, out said);
         work.Uses = (bone, going) => BoneUse.Of(studio.Game, path, before.Source, bone, going);
         way?.Add(draft.Now);
@@ -232,7 +233,7 @@ public static class Edit
             }
         var after = work.Mesh.Write();
         var made = studio.Made(path, after);
-        draft.Push(after, steps);
+        draft.Push(after, steps, named: work.Last);
         text.Append($"{name}: {string.Join("; ", work.Said)}\n");
         foreach (var doubt in work.Doubts) text.Append($"! {doubt}\n");
         if (work.Last.Count > 0) text.Append($"last is {Check.Listed(work.Last)}\n");

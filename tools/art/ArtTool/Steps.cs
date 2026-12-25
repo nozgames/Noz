@@ -40,6 +40,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
 
     private int[] _last = [];
     public IReadOnlyList<int> Last => _last;            // what `last` would name now
+    public void Before(int[] last) { if (last.All(f => f < Mesh.FaceCount)) _last = last; }    // what the call before left
     private bool _renumbered, _moved;                   // its faces' numbers are others than at first; its vertices' as well
     private int[] _took = [];
     private readonly List<LimbRow> _rows = [];          // the rows round limbs it named: each is turned and scaled about its own middle
@@ -107,6 +108,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             ["border", "to", "within", "rows", "both"], (s, w) => s.Thin(w)),
         ["mirror"] = new("<faces> [replace=on]: their copy on the other side",
             ["across", "replace"], (s, w) => s.Mirror(w)),
+        ["take"] = new("<faces there> from=mesh [over=<faces here>] [scale=n|fit]: a part of another mesh, set on the same bones here",
+            ["from", "over", "scale", "gradient", "part", "both"], (s, w) => s.Take(w)),
         ["part"] = new("<faces> to=name",
             ["to", "both"], (s, w) => s.Part(w)),
         ["plane"] = new("<faces> to=name [gradient=] [tone=] | by=island|direction | like=mesh: one plane, its border sharp, one colour",
@@ -927,17 +930,9 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
                 else kept.Faces.Add(face);
             groups.Add(kept);
         }
-        // Into a group of that name that is shaded and used alike, else one of its own, like the one they come from.
         foreach (var from in taken.GroupBy(t => t.From))
         {
-            var into = groups.Find(g => g.Part == name && g.Smooth == from.Key.Smooth && g.Role == from.Key.Role && g.Kind == from.Key.Kind && g.NoShot == from.Key.NoShot && g.NoShadow == from.Key.NoShadow && g.Emission == from.Key.Emission);
-            if (into == null)
-            {
-                into = from.Key.CloneShallow();
-                (into.Part, into.Faces) = (name, []);
-                groups.Add(into);
-            }
-            into.Faces.AddRange(from.Select(t => t.Face));
+            Into(groups, from.Key, name).Faces.AddRange(from.Select(t => t.Face));
         }
         var mesh = Mesh.Copy();
         mesh.Groups = [.. groups.Where(g => g.Faces.Count > 0)];
