@@ -254,6 +254,9 @@ public struct VfxEmitter3D
     public byte Lit;
     public byte OwnColor;               // the play's tint leaves it alone
     public byte Yields;                 // makes room for what the picture is about (VfxWorld3D.KeepClear)
+    public byte YieldCorners;           // ... a mesh with all of itself, up to the corners of its bounds; else with half its size
+    public float YieldLeast;            // ... the least share of its size it keeps
+    public Vector2 YieldAge;            // ... from this many seconds of its age on, all the way by the second
     public Vector2 CameraFade;          // fully faded nearer than x, solid beyond y (0 0: off); a vector shape shrinks instead
     public Vector2 SoftParticles;       // fully faded within x of the surface behind, solid beyond y (0 0: off)
     public int Texture;                 // Vfx3D.Textures index, -1 none
@@ -280,7 +283,7 @@ public struct VfxEmitter3D
 public sealed class Vfx3D : Asset
 {
     public static readonly AssetType Type = AssetType.FromString("VFX3");
-    public const ushort Version = 8;
+    public const ushort Version = 9;
     public const int MaxEmitters = 32;
     public const int MaxBursts = 8;
     public const int MaxSubEmitters = 4;
@@ -458,7 +461,7 @@ public sealed class Vfx3D : Asset
             Finite(e.NoiseFrequency); Finite(e.NoiseOctaveMultiplier); Finite(e.NoiseOctaveScale);
             Finite(e.SheetFps); Finite(e.SheetCycles); Finite(e.TrailRatio); Finite(e.TrailMinVertexDistance);
             Finite(e.VelocityScale); Finite(e.LengthScale); Finite(e.SortingFudge); Finite(e.MinParticleSize); Finite(e.MaxParticleSize);
-            Finite(e.Pivot); Finite(e.CameraFade); Finite(e.SoftParticles);
+            Finite(e.Pivot); Finite(e.CameraFade); Finite(e.SoftParticles); Finite(e.YieldLeast); Finite(e.YieldAge);
             Finite(e.MinKillSpeed); Finite(e.MaxKillSpeed); Finite(e.CollisionRadiusScale);
             if (e.Sides is < MinSides or > MaxSides) Fail(i, "sides out of range");
             if (e.PlaneCount is < 0 or > MaxPlanes) Fail(i, "too many collision planes");
@@ -514,6 +517,9 @@ public sealed class Vfx3D : Asset
 
     // Unity's defaults for an emitter the file says nothing about (a new Particle System's),
     // except the renderer's texture (none: the soft round particle) and the shape's axis (+Y).
+    public const float UnsaidYieldLeast = 0.2f;
+    public static readonly Vector2 UnsaidYieldAge = new(0.05f, 0.13f);
+
     public static VfxEmitter3D DefaultEmitter()
     {
         var e = new VfxEmitter3D
@@ -529,7 +535,7 @@ public sealed class Vfx3D : Asset
             TilesX = 1, TilesY = 1, SheetFps = 30f, SheetCycles = 1f,
             TrailRatio = 1f, TrailMinVertexDistance = 0.2f, TrailDieWithParticles = 1, TrailSizeAffectsWidth = 1, TrailInheritParticleColor = 1,
             TrailTexture = -1,
-            LengthScale = 2f, MaxParticleSize = 0.5f, Sides = 16, Texture = -1, Mesh = -1,
+            LengthScale = 2f, MaxParticleSize = 0.5f, Sides = 16, Texture = -1, Mesh = -1, YieldLeast = UnsaidYieldLeast, YieldAge = UnsaidYieldAge,
             MaxKillSpeed = 10000f, CollisionRadiusScale = 1f,
         };
         for (var i = 0; i < (int)VfxCurveId3D.Count; i++) e.Curves[i] = VfxCurve3D.Constant(0f);

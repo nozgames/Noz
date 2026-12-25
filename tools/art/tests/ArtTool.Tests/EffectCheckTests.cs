@@ -178,6 +178,19 @@ public sealed class EffectCheckTests : IClassFixture<TestGame>
     }
 
     [PictureFact]
+    public void A_trail_that_makes_room_and_still_covers_is_named()
+    {
+        string Trail(string renderer, string emission = "rateOverDistance 20; ") => Pop(0.2f, 0.6f, "silhouette diamond" + renderer, emission: emission + "burst { time 0; count 1 }")
+            .Replace("startSpeed 0", "startSpeed 0; simulationSpace world");
+        _game.Write("assets/pop_trail.vfx3d", Trail("; yields #true"));
+        Assert.Contains("a trail that yields and still covers what it follows, seen along its way: pop, `yieldLeast 0; yieldAge 0 0`", Check("pop_trail"));
+        _game.Write("assets/pop_trail_free.vfx3d", Trail("; yields #true; yieldLeast 0; yieldAge 0 0"));
+        Assert.DoesNotContain("still covers", Check("pop_trail_free"));
+        _game.Write("assets/pop_puff.vfx3d", Trail("; yields #true", ""));       // smoke that stays where it was let out
+        Assert.DoesNotContain("still covers", Check("pop_puff"));
+    }
+
+    [PictureFact]
     public void What_cannot_be_known_is_named_and_nothing_seen_is_broken()
     {
         _game.Write("assets/odd.vfx3d", Pop(1f, 0.6f));

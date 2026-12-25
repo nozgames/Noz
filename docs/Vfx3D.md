@@ -58,6 +58,7 @@ inspector's value model `Vfx3DFields`, the document), `src/NoZ.Editor.Graphics3D
 | --- | --- |
 | smaller near the eye, so that it never covers a player's view | `renderer { cameraFade near far }`: a silhouette shrinks from `far` metres down to nothing at `near`, anything else (a trail too) fades |
 | never before what one must follow (a player, a ball) | `renderer { yields #true }`, and the game says every frame what to keep clear: `VfxSystem3D.KeepClear(spheres)` |
+| a trail that never covers what it follows, for who looks along it | `renderer { yields #true; yieldLeast 0; yieldAge 0 0 }`, of meshes also `yieldCorners #true` |
 | larger for one play (for the one it happened to, say) | `VfxSystem3D.Play(effect, transform, tint, sizeScale)`; with the scale in the transform too, the whole effect |
 | in a colour given when it plays | `tint` of `Play` or `Burst`; an emitter with `renderer { tinted #false }` keeps its own |
 | on a body that moves | `VfxSystem3D.SetTransform(handle, ...)` every frame; `simulationSpace local` for what goes along with it |
@@ -126,7 +127,13 @@ emitter "name" {
   sphere the game keeps clear (`VfxSystem3D.KeepClear`, every frame: its players, say) is drawn no larger
   than what leaves the sphere free, at least a fifth of its size, and grows again as it drifts off. It
   begins at 0.05 s of its age and is whole at 0.13 s, so a burst shows its first pictures as they are.
-  Nothing is simulated otherwise; without `KeepClear` it changes nothing.
+  Nothing is simulated otherwise; without `KeepClear` it changes nothing. Three words set it otherwise, for a
+  trail that must never stand before what it follows: `yieldLeast 0` (nothing right in front, unsaid a fifth),
+  `yieldAge 0 0` (gives way from its birth; unsaid `0.05 0.13`, from and to) and, for `renderMode mesh`,
+  `yieldCorners #true`: room for the whole mesh up to the corners of its own bounds, as it is turned, stretched and
+  set off by its pivot. Unsaid it is reckoned by half its size, so that a cube's corners reach in. With all
+  three no part of a mesh is before any part of a sphere kept clear, from any eye. `yieldCorners` is a word of its own because
+  meshes that yield would be drawn smaller with it than they were.
 - **`arcMode burstSpread`** (Unity's Burst Spread) puts the particles of a burst at even places instead of anywhere:
   round the arc for `cone`, `coneVolume`, `circle` and `donut`; ours also spreads them evenly over a `sphere` or
   `hemisphere` and along an `edge` (Unity's `radiusMode` there). A box and a rectangle have no way round and take no
@@ -478,6 +485,9 @@ No settings of its own: up to 4 lines `birth "emitter" { ... }` or `death "emitt
 | `lit` | Lit | #true, #false | `mesh: #true, else #false` | lit by the level's sun, ambient and point lights (NoZ's, not Unity's); with baked light by its probes, and by the sun only outside its shadows |
 | `tinted` | Tinted | #true, #false | `#true` | #false: keeps its own colours whatever tint the effect is played in (NoZ's) |
 | `yields` | Yields | #true, #false | `#false` | smoke: a particle in front of what the game keeps clear shrinks out of its way (NoZ's) |
+| `yieldLeast` | Yield Least | number 0 .. 1 | `0.2` | yields: the least share of its size a particle keeps; 0 for a trail that must never cover what it follows (NoZ's) |
+| `yieldAge` | Yield Age | x y | `0.05 0.13` | yields: from to, seconds of its age: whole until from, giving way fully by to; 0 0: at once (NoZ's) |
+| `yieldCorners` | Yield Corners | #true, #false | `#false` | yields, renderMode mesh: makes room up to the corners of the mesh's bounds, as it is turned and scaled; #false: half its size (NoZ's) |
 | `cameraFade` | Camera Fade | a b | `0 0` | near far: invisible nearer than near (m), solid beyond far; a silhouette shrinks there and is never half seen (NoZ's) |
 | `softParticles` | Soft Particles | a b | `0 0` | near far: fades where the particle is within near..far (m) in front of the scene behind it; `0 0` off |
 

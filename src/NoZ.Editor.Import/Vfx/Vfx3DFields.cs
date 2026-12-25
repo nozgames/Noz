@@ -272,6 +272,8 @@ public static class Vfx3DFields
                     "silhouette" => mode is not ("mesh" or "none"),
                     "hollow" => mode is not ("mesh" or "none") && Word(Vfx3DVocabulary.Renderer, "silhouette", "soft") != "soft",
                     "sides" => mode is not ("mesh" or "none") && Word(Vfx3DVocabulary.Renderer, "silhouette", "soft") == "round",
+                    "yieldLeast" or "yieldAge" => Flag(Vfx3DVocabulary.Renderer, "yields"),
+                    "yieldCorners" => mode == "mesh" && Flag(Vfx3DVocabulary.Renderer, "yields"),
                     "renderAlignment" or "pivot" => mode is "billboard" or "mesh",
                     _ => true,
                 };

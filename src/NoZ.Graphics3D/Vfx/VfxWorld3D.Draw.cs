@@ -442,8 +442,6 @@ public sealed partial class VfxWorld3D
     // ---- making room ----
 
     public const int MaxKeepClear = 16;
-    private const float YieldFrom = 0.05f, YieldBy = 0.13f;     // seconds old: a burst has its first pictures whole
-    private const float YieldLeast = 0.2f;                      // of its size, right in front
 
     private readonly Vector4[] _keepClear = new Vector4[MaxKeepClear];
     private int _keepClearCount;
@@ -456,10 +454,15 @@ public sealed partial class VfxWorld3D
         spheres[.._keepClearCount].CopyTo(_keepClear);
     }
 
-    // How much of its radius a particle keeps before one sphere.
-    public static float Room(in Vector3 position, float radius, float age, in Vector4 sphere, in VfxView3D view)
+    // With what a file leaves unsaid.
+    public static float Room(in Vector3 position, float radius, float age, in Vector4 sphere, in VfxView3D view) =>
+        Room(position, radius, age, sphere, view, Vfx3D.UnsaidYieldLeast, Vfx3D.UnsaidYieldAge);
+
+    // How much of its radius a particle keeps before one sphere: at least `least` of it, and all of it until it is ages.X
+    // seconds old (a burst has its first pictures whole), giving way fully from ages.Y on.
+    public static float Room(in Vector3 position, float radius, float age, in Vector4 sphere, in VfxView3D view, float least, Vector2 ages)
     {
-        if (age <= YieldFrom || radius <= 0f) return 1f;
+        if (age < ages.Y && age <= ages.X || radius <= 0f) return 1f;
         var ray = new Vector3(sphere.X, sphere.Y, sphere.Z) - view.Position;
         var far = view.Orthographic ? Vector3.Dot(ray, view.Forward) : ray.Length();
         if (far <= 0.01f) return 1f;
@@ -470,9 +473,50 @@ public sealed partial class VfxWorld3D
         // As far to the side, and as large, as it looks at the sphere's distance.
         var nearer = view.Orthographic ? 1f : far / along;
         var aside = view.Orthographic ? (from - ray - way * (along - far)).Length() : (from - way * along).Length() * nearer;
-        var room = Math.Clamp((aside - sphere.W) / (radius * nearer), YieldLeast, 1f);
-        var much = MathF.Min((age - YieldFrom) / (YieldBy - YieldFrom), 1f) * MathF.Min((far + sphere.W - along) / sphere.W, 1f);
+        var room = Math.Clamp((aside - sphere.W) / (radius * nearer), least, 1f);
+        var much = Aged(age, ages) * MathF.Min((far + sphere.W - along) / sphere.W, 1f);
         return 1f + (room - 1f) * much;
+    }
+
+    private static float Aged(float age, Vector2 ages) => age >= ages.Y ? 1f : age <= ages.X ? 0f : MathF.Min((age - ages.X) / (ages.Y - ages.X), 1f);
+
+    // The same for a body that fits in a ball of this radius, reckoned exactly: with `least` 0 no part of it is before any
+    // part of the sphere, however near the eye and however it is turned.
+    public static float RoomAround(in Vector3 position, float radius, float age, in Vector4 sphere, in VfxView3D view, float least, Vector2 ages)
+    {
+        if (radius <= 0f || sphere.W <= 0f) return 1f;
+        var ray = new Vector3(sphere.X, sphere.Y, sphere.Z) - view.Position;
+        var from = position - view.Position;
+        float along, far, free;
+        if (view.Orthographic)
+        {
+            far = Vector3.Dot(ray, view.Forward);
+            along = Vector3.Dot(from, view.Forward);
+            free = (from - ray - view.Forward * (along - far)).Length() - sphere.W;
+        }
+        else
+        {
+            far = ray.Length();
+            if (far <= sphere.W) return 1f;     // the eye is in it
+            along = Vector3.Dot(from, ray / far);
+            // How far it is from the cone that the eye sees the sphere in.
+            var side = (from - ray / far * along).Length();
+            var (sin, cos) = (sphere.W / far, MathF.Sqrt(1f - sphere.W * sphere.W / (far * far)));
+            free = along * cos + side * sin <= 0f ? from.Length() : side * cos - along * sin;
+        }
+        // Behind the sphere's middle nothing that reaches no farther than itself stands before it; from there on it grows again.
+        var much = Aged(age, ages) * Math.Clamp((far + radius + sphere.W - along) / sphere.W, 0f, 1f);
+        return 1f + (Math.Clamp(free / radius, least, 1f) - 1f) * much;
+    }
+
+    // From a mesh's middle to the farthest corner of its bounds, as it is drawn: turned, stretched and set off by its pivot.
+    private static float CornerRadius(Mesh? mesh, Vector3 pivot, Vector3 ax, Vector3 ay, Vector3 az)
+    {
+        var (min, max) = mesh != null ? (mesh.BoundsMin + pivot, mesh.BoundsMax + pivot) : (pivot - new Vector3(0.5f), pivot + new Vector3(0.5f));
+        var most = 0f;
+        for (var c = 0; c < 8; c++)
+            most = MathF.Max(most, (ax * ((c & 1) == 0 ? min.X : max.X) + ay * ((c & 2) == 0 ? min.Y : max.Y) + az * ((c & 4) == 0 ? min.Z : max.Z)).LengthSquared());
+        return MathF.Sqrt(most);
     }
 
     // The run's particles as instances, in its sort mode's order; returns how many.
@@ -538,10 +582,11 @@ public sealed partial class VfxWorld3D
                 if (biggest > 0f && clamped != biggest) size *= clamped / biggest;
             }
             size *= left;
-            if (e.Yields != 0 && _keepClearCount > 0)
+            var corners = e.YieldCorners != 0 && e.RenderMode == VfxRenderMode3D.Mesh;
+            if (e.Yields != 0 && _keepClearCount > 0 && !corners)
             {
                 var room = 1f;
-                for (var k = 0; k < _keepClearCount; k++) room = MathF.Min(room, Room(position, MathF.Max(size.X, size.Y) * 0.5f, p.Age, _keepClear[k], view));
+                for (var k = 0; k < _keepClearCount; k++) room = MathF.Min(room, Room(position, MathF.Max(size.X, size.Y) * 0.5f, p.Age, _keepClear[k], view, e.YieldLeast, e.YieldAge));
                 size *= room;
             }
 
@@ -593,6 +638,14 @@ public sealed partial class VfxWorld3D
                     Billboard(e.Alignment, position, velocity, rotation, view, out var right0, out var up0, out az);
                     Roll(right0, up0, roll, size, out ax, out ay);
                     break;
+            }
+            if (e.Yields != 0 && _keepClearCount > 0 && corners)
+            {
+                var radius = CornerRadius(e.Mesh >= 0 ? effect.ResolvedMeshes[e.Mesh] : null, e.Pivot, ax, ay, az);
+                var room = 1f;
+                for (var k = 0; k < _keepClearCount; k++) room = MathF.Min(room, RoomAround(position, radius, p.Age, _keepClear[k], view, e.YieldLeast, e.YieldAge));
+                if (room <= 0f) continue;
+                (ax, ay, az) = (ax * room, ay * room, az * room);
             }
             position += ax * e.Pivot.X + ay * e.Pivot.Y + (e.RenderMode == VfxRenderMode3D.Mesh ? az * e.Pivot.Z : Vector3.Zero);
 

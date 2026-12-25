@@ -314,6 +314,12 @@ public static class Vfx3DVocabulary
             "#false: keeps its own colours whatever tint the effect is played in (NoZ's)"));
         t.Add(B(Renderer, "yields", "Yields", "#false", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.Yields = (byte)(v.Bool ? 1 : 0),
             "smoke: a particle in front of what the game keeps clear shrinks out of its way (NoZ's)"));
+        t.Add(F(Renderer, "yieldLeast", "Yield Least", "0.2", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.YieldLeast = v.A, 0f, 1f,
+            "yields: the least share of its size a particle keeps; 0 for a trail that must never cover what it follows (NoZ's)"));
+        t.Add(V2(Renderer, "yieldAge", "Yield Age", "0.05 0.13", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.YieldAge = v.Vector2,
+            "yields: from to, seconds of its age: whole until from, giving way fully by to; 0 0: at once (NoZ's)"));
+        t.Add(B(Renderer, "yieldCorners", "Yield Corners", "#false", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.YieldCorners = (byte)(v.Bool ? 1 : 0),
+            "yields, renderMode mesh: makes room up to the corners of the mesh's bounds, as it is turned and scaled; #false: half its size (NoZ's)"));
         t.Add(V2(Renderer, "cameraFade", "Camera Fade", "0 0", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.CameraFade = v.Vector2,
             "near far: invisible nearer than near (m), solid beyond far; a silhouette shrinks there and is never half seen (NoZ's)"));
         t.Add(V2(Renderer, "softParticles", "Soft Particles", "0 0", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.SoftParticles = v.Vector2,

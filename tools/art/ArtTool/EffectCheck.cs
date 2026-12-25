@@ -227,13 +227,26 @@ public static class EffectCheck
         return (rays, e.Arc / rays * longest, e.Arc / rays);
     }
 
+    // A trail, particles left behind on a way (by the metre, or meshes that a game lets out one by one and that stay there), that makes room for what the game keeps clear and still covers it: what is
+    // missing in its `renderer`. Null: it is none, or covers nothing.
+    private static string? Covers(Vfx3D asset, in VfxEmitter3D e)
+    {
+        if (e.Yields == 0 || !e.Has(VfxModules3D.Emission) || e.SimulationSpace != VfxSpace3D.World) return null;
+        if (VfxFacts.Most(asset, e.Curves[(int)VfxCurveId3D.RateOverDistance]) <= 0f && !(e.RenderMode == VfxRenderMode3D.Mesh && VfxFacts.Most(asset, e.Curves[(int)VfxCurveId3D.StartSpeed]) <= 0f)) return null;
+        var words = new List<string>();
+        if (e.YieldLeast > 0f) words.Add("yieldLeast 0");
+        if (e.YieldAge.Y > 0f) words.Add("yieldAge 0 0");
+        if (e.RenderMode == VfxRenderMode3D.Mesh && e.YieldCorners == 0) words.Add("yieldCorners #true");
+        return words.Count > 0 ? string.Join("; ", words) : null;
+    }
+
     private static void MadeOf(Effect effect, List<Film> films, Judged judged)
     {
         var (asset, setting) = (effect.Asset, effect.Setting);
         var not = new Dictionary<string, List<string>>();
         void Add(string what, string emitter) { if (!not.TryGetValue(what, out var list)) not[what] = list = []; if (!list.Contains(emitter)) list.Add(emitter); }
         var (foreign, families, glow, white) = (new Dictionary<string, List<string>>(), new List<string>(), 0f, false);
-        var (strokes, specks, chance) = (new List<string>(), new List<string>(), new List<string>());
+        var (strokes, specks, chance, covers) = (new List<string>(), new List<string>(), new List<string>(), new List<string>());
         // How many pixels a metre is from the nearest place.
         var nearest = setting.From.Where(s => !s.Own).MinBy(s => s.Distance * MathF.Tan(setting.FovOf(s) * MathF.PI / 360f));
         var near = nearest?.Distance ?? 0f;
@@ -257,6 +270,7 @@ public static class EffectCheck
                 // A flash may go at once; what drifts or lies about shrinks, opens or thins.
                 if (life is > 0.25f and < 10f && VfxFacts.Left(asset, e) is > Stroke and var left && colours[10].W > 0.3f) strokes.Add($"{name} at {left * 100f:0} %");
                 if (Gaps(e) is { } gaps) chance.Add(FormattableString.Invariant($"{name}, {gaps.Rays} of them, an empty {gaps.Likely:0} degrees as a rule and {gaps.Even:0} if even"));
+                if (Covers(asset, e) is { } missing) covers.Add($"{name}, `{missing}`");
                 if (sizes.AcrossMost > 0f && pixels > 0f && sizes.AcrossMost * pixels < Speck) specks.Add(name);
                 Colours(colours, name, e.OwnColor != 0);
             }
@@ -311,6 +325,7 @@ public static class EffectCheck
 
         if (strokes.Count > 0) judged.See.Add($"gone at a stroke instead of shrinking: {Look.Few([.. strokes], 3)} of its size");
         if (chance.Count > 0) judged.See.Add($"rays thrown at angles left to chance, they clump: {Look.Few([.. chance], 3)}; `arcMode burstSpread` in its `shape`, with some `arcJitter`");
+        if (covers.Count > 0) judged.See.Add($"a trail that yields and still covers what it follows, seen along its way: {Look.Few([.. covers], 3)} in its `renderer`");
         if (specks.Count > 0) judged.See.Add($"under {Speck:0} pixels from {near:0.#} m: {Look.Few([.. specks], 3)}");
         if (glow > Bright) judged.See.Add(FormattableString.Invariant($"it glows, colours up to {glow:0.#} times white"));
         if (!white && films.Select(f => f.Course.White).DefaultIfEmpty(0f).Max() is >= Burnt and var burnt) judged.See.Add($"{burnt * 100f:0} % of it is burnt out to white, and no colour in it is white");
