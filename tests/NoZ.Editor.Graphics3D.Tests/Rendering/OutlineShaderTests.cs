@@ -107,4 +107,29 @@ public class OutlineShaderTests
         Assert.Contains("float4 mask_size;           // byte 80", hlsl);
         Assert.Contains("float4 mask_size;           // byte 80", metal);
     }
+
+    // A lit shader that hands the occlusion only the pixel (what games' own once did) is refused, aloud:
+    // it would take whatever texel is nearest and show steps along outlines.
+    [Fact]
+    public void TheOcclusionAskedWithThePixelAloneDoesNotCompile()
+    {
+        if (!OperatingSystem.IsWindows()) return;       // the compiler is DXC
+        var engine = Path.Combine(EngineFolder.Path, "assets", "engine", "shader");
+        var source = Regex.Replace(File.ReadAllText(Path.Combine(engine, "lit3d.hlsl")), "#include \"([^\"]+)\"",
+            m => $"#include \"{Path.GetFullPath(Path.Combine(engine, m.Groups[1].Value)).Replace('\\', '/')}\"");
+        Assert.Contains("env_ssao(input.position)", source);
+        var folder = Directory.CreateTempSubdirectory("noz-ssao").FullName;
+        try
+        {
+            var file = Path.Combine(folder, "own.hlsl");
+            File.WriteAllText(file, source);
+            Assert.NotEmpty(Dxc.CompileContainer(file));
+            File.WriteAllText(file, source.Replace("env_ssao(input.position)", "env_ssao(input.position.xy)"));
+            var error = Assert.ThrowsAny<Exception>(() => Dxc.CompileContainer(file));
+            Assert.Contains("env_ssao", error.Message);
+        }
+        finally { Directory.Delete(folder, true); }
+        // The twin has the one form too.
+        Assert.Single(Regex.Matches(File.ReadAllText(Path.Combine(engine, "lighting3d.metali")), @"static float env_ssao\("));
+    }
 }

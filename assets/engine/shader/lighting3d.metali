@@ -634,21 +634,11 @@ static float env_ssao_plane(constant Environment& E, texture2d<float> ssao_textu
     return sum / weight;
 }
 
-// As a lit shader calls it, in uniform control flow (it takes screen derivatives).
+// As a lit shader calls it, in uniform control flow (it takes screen derivatives): with the whole [[position]],
+// whose depth finds the texels of the same surface. Its .xy alone does not compile.
 static float env_ssao(constant Environment& E, texture2d<float> ssao_texture, float4 position)
 {
     return env_ssao_plane(E, ssao_texture, position, float2(dfdx(position.z), dfdy(position.z)));
-}
-
-// From the pixel alone: at half size the nearest texel, whoever's it is. Pass the whole position instead.
-static float env_ssao(constant Environment& E, texture2d<float> ssao_texture, float2 pixel)
-{
-    if (E.env_ssao_on.x < 0.5)
-        return 1.0;
-    float2 size = float2(ssao_texture.get_width(), ssao_texture.get_height());
-    if (size.x < 2.0)
-        return 1.0;
-    return ssao_texture.read(uint2(min(int2(E.env_ssao_on.w < 0.5 ? pixel : pixel * 0.5), int2(size) - 1))).r;
 }
 #endif
 

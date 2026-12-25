@@ -735,22 +735,11 @@ float env_ssao_plane(float4 position, float2 rise)
     return sum / weight;
 }
 
-// As a lit shader calls it, in uniform control flow (it takes screen derivatives).
+// As a lit shader calls it, in uniform control flow (it takes screen derivatives): with the whole SV_Position,
+// whose depth finds the texels of the same surface. Its .xy alone does not compile.
 float env_ssao(float4 position)
 {
     return env_ssao_plane(position, float2(ddx(position.z), ddy(position.z)));
-}
-
-// From the pixel alone: at half size the nearest texel, whoever's it is. Pass the whole position instead.
-float env_ssao(float2 pixel)
-{
-    if (env_ssao_on.x < 0.5)
-        return 1.0;
-    float2 size;
-    ssao_texture().GetDimensions(size.x, size.y);
-    if (size.x < 2.0)
-        return 1.0;
-    return ssao_texture().Load(int3(min(int2(env_ssao_on.w < 0.5 ? pixel : pixel * 0.5), int2(size) - 1), 0)).r;
 }
 #endif
 
