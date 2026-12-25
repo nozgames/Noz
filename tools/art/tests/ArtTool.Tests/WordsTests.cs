@@ -108,6 +108,55 @@ public sealed class WordsTests
         Assert.Equal(3, moved.Changed.Count(c => c));
     }
 
+    // A generator run twice: every vertex a little elsewhere, all in another order, the faces from other corners.
+    [Fact]
+    public void A_mesh_made_anew_is_told_by_its_faces()
+    {
+        const int Boxes = 40;
+        static MeshFile Made(int seed, Action<List<(Vector3[] Corners, string Gradient, string Bone)>>? change = null)
+        {
+            var box = Mesh(TestGame.Box());
+            var random = new Random(seed);
+            var faces = new List<(Vector3[], string, string)>();
+            for (var b = 0; b < Boxes; b++)
+                foreach (var face in box.Faces) faces.Add(([.. face.Vertices.Select(v => box.Vertices[v] * 0.02f + new Vector3(b * 0.03f, 0f, 0f))], face.Gradient, b < Boxes / 2 ? "left" : "right"));
+            change?.Invoke(faces);
+            if (seed != 0) faces = [.. faces.OrderBy(_ => random.Next())];
+            var (vertices, drawn) = (new System.Text.StringBuilder(), new System.Text.StringBuilder());
+            var at = 0;
+            foreach (var (corners, gradient, bone) in faces)
+            {
+                float Off() => seed == 0 ? 0f : random.Next(-4, 5) * 0.0001f;
+                foreach (var p in corners) vertices.Append(FormattableString.Invariant($"    v {p.X + Off()} {p.Y + Off()} {p.Z + Off()} {{ w {bone} 1 }}\n"));
+                var start = random.Next(corners.Length);
+                drawn.Append($"    f {string.Join(' ', Enumerable.Range(0, corners.Length).Select(k => at + (start + k) % corners.Length))} gradient={gradient} tone=0.4\n");
+                at += corners.Length;
+            }
+            return Mesh($"version 1\npalette paint\nbones {{\n    bone left {{ head 0 0 0; length 1 }}\n    bone right {{ head 1 0 0; length 1 }}\n}}\nvertices {{\n{vertices}}}\nfaces part=body {{\n{drawn}}}\n");
+        }
+        var before = Made(0);
+        var same = new Difference(before, Made(1));
+        Assert.StartsWith("made anew: 240 of 240 faces are the same within 1 mm, the furthest corner 0.", same.Lines[0]);
+        Assert.Empty(same.Left);
+        Assert.False(same.Shape);
+        Assert.DoesNotContain(same.Lines, l => l.Contains("moved") || l.Contains("faces 2") || l.Contains("weighted") || l.Contains("recoloured"));
+
+        var other = new Difference(before, Made(2, faces =>
+        {
+            faces[13] = (faces[13].Corners, "red", faces[13].Bone);                                                     // another colour
+            faces[200] = ([.. faces[200].Corners.Select(p => p + new Vector3(0f, 0f, 0.005f))], faces[200].Gradient, faces[200].Bone);     // 5 mm further
+            faces.RemoveAt(0);
+        }));
+        Assert.StartsWith("made anew: 238 of 239 faces", other.Lines[0]);
+        Assert.Contains("faces 240 -> 239: 1 new, 2 gone", other.Lines);
+        Assert.Contains("1 faces recoloured: 1 green -> red", other.Lines);
+        Assert.Equal(2, other.Changed.Count(c => c));
+        Assert.Equal(3, other.Left.Count);
+        Assert.Contains(other.Left, l => l.StartsWith("only before: left, red 0.4, 4 corners round 0,0.02,0.01, 8 cm2", StringComparison.Ordinal));
+        Assert.Contains(other.Left, l => l.StartsWith("only before: right, green 0.4, 4 corners round ", StringComparison.Ordinal));
+        Assert.Contains(other.Left, l => l.StartsWith("only now: right, green 0.4, 4 corners round ", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_camera_has_everything_in_its_picture()
     {

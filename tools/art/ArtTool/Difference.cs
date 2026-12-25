@@ -4,8 +4,10 @@
 //  What changed from one version of a mesh to another, in words and as faces: which vertices moved
 //  and how far, which faces are new, gone, turned or recoloured, how it is shaded, and what is not
 //  surface (bones, clips, props). Vertices are matched as the merge does it (MeshMatch), and those that this
-//  leaves over by their place: a file written in another order is the same mesh. Of what a mesh
-//  holds each prop is compared with the one of its name, and where it is held.
+//  leaves over by their place: a file written in another order is the same mesh. A mesh made anew has its
+//  vertices in any order and each a little elsewhere: then its faces are paired by where their corners are
+//  (Remade), if that leaves less that is not as it was. Of what a mesh holds each prop is compared with the
+//  one of its name, and where it is held.
 //
 
 using System.Numerics;
@@ -16,8 +18,11 @@ namespace NoZ.Art;
 public sealed class Difference
 {
     private const float Still = 0.00006f;               // the file keeps 0.1 mm
+    private const float Alike = 0.001f;                 // so far off a corner of a mesh made anew is the same one
+    private const int Told = 8;
 
     public readonly List<string> Lines = [];
+    public readonly List<string> Left = [];             // the faces only one of the two has, each with its bone, colour and place, unless they are many
     public readonly bool[] Changed;                     // the later version's faces that are not as they were
     public bool Shape { get; private set; }             // whether any of that is the shape's (and not colour or shading alone)
     public int Weighted { get; private set; }           // vertices whose weights are others
@@ -39,6 +44,7 @@ public sealed class Difference
             }
             var its = new Difference(old[then].Mesh, now[i].Mesh);
             said.AddRange(its.Lines.Select(l => (now[i].Name, l)));
+            Left.AddRange(its.Left.Select(l => $"{now[i].Name}: {l}"));
             var moved = before.Whole.PlaceOf(then) != after.Whole.PlaceOf(i);
             if (moved) said.Add((now[i].Name, $"held elsewhere: {PlaceOf(before.Whole.PlaceOf(then))} -> {PlaceOf(after.Whole.PlaceOf(i))}"));
             changed.AddRange(its.Changed.Select(c => c || moved));
@@ -68,9 +74,18 @@ public sealed class Difference
         var match = Matched(before.Vertices, after.Vertices, places, out var reordered);
         // Faces are held against each other by where their corners are: of several vertices at one place the first stands for all.
         int[] first = [.. before.Vertices.Select(v => places[v][0])], corner = [.. match.Select(m => m < 0 ? -1 : first[m])];
+        var pairs = InOrder(oldFaces, newFaces, first, corner);
+        var remade = Remade(before, after, oldFaces, newFaces, pairs, match, out var off);
+        if (remade != null)
+        {
+            (pairs, reordered) = (remade, false);
+            match = OfFaces(before, after, oldFaces, newFaces, pairs);
+            corner = [.. match.Select(m => m < 0 ? -1 : first[m])];
+            Lines.Add($"made anew: {pairs.Count(p => p.Old >= 0)} of {newFaces.Length} faces are the same within {Length(Alike)}, the furthest corner {Length(off)} off");
+        }
         var moved = new bool[match.Length];
         var (movedCount, furthest, furthestAt) = (0, 0f, -1);
-        for (var v = 0; v < match.Length; v++)
+        for (var v = 0; v < match.Length && remade == null; v++)
         {
             if (match[v] < 0) continue;
             var far = Vector3.Distance(after.Vertices[v], before.Vertices[match[v]]);
@@ -87,8 +102,6 @@ public sealed class Difference
         }
 
         // ---- faces ----
-        var known = new Dictionary<string, List<int>>(StringComparer.Ordinal);
-        for (var f = 0; f < oldFaces.Length; f++) Add(known, Key(oldFaces[f].Face.Vertices, first), f);
         var gone = new bool[oldFaces.Length];
         Array.Fill(gone, true);
         var parts = new Dictionary<string, (int New, int Gone, int Moved)>(StringComparer.Ordinal);
@@ -99,12 +112,7 @@ public sealed class Difference
         for (var f = 0; f < newFaces.Length; f++)
         {
             var (face, group, part) = newFaces[f];
-            var old = Take(known, Key(face.Vertices, corner), gone);
-            if (old < 0)
-            {
-                old = Take(known, Key([.. face.Vertices.Reverse()], corner), gone);
-                if (old >= 0) { turned++; Changed[f] = Shape = true; }
-            }
+            var (old, round, at) = pairs[f];
             if (old < 0)
             {
                 newCount++;
@@ -113,16 +121,17 @@ public sealed class Difference
                 continue;
             }
             gone[old] = false;
+            if (round) { turned++; Changed[f] = Shape = true; }
             if (face.Vertices.Any(v => moved[v])) { Changed[f] = Shape = true; Count(parts, part, (0, 0, 1)); }
             var (was, wasGroup, _) = oldFaces[old];
-            if (!SameColour(was, face, first, corner))
+            if (!SameColour(was, face, at))
             {
                 coloured++;
                 Changed[f] = true;
                 var pair = (was.Gradient, face.Gradient);
                 colours[pair] = colours.GetValueOrDefault(pair) + 1;
             }
-            if (!Changed[f] && !newLight.Same(f, oldLight, old, first, corner)) { lit++; Changed[f] = true; }
+            if (!Changed[f] && !newLight.Same(f, oldLight, old, at)) { lit++; Changed[f] = true; }
             if (was.Plane != face.Plane) renamed++;
             if (before.DrawnSmooth(wasGroup, was) != after.DrawnSmooth(group, face)) smoothed++;
             else if (MeshFile.FaceSmooth(wasGroup, was) != MeshFile.FaceSmooth(group, face)) marked++;
@@ -130,6 +139,11 @@ public sealed class Difference
         for (var f = 0; f < gone.Length; f++)
             if (gone[f]) { goneCount++; Shape = true; Count(parts, oldFaces[f].Part, (0, 1, 0)); }
         if (newCount > 0 || goneCount > 0) Lines.Add($"faces {oldFaces.Length} -> {newFaces.Length}: {newCount} new, {goneCount} gone");
+        if (remade != null || newCount + goneCount <= 2 * Told)
+        {
+            Tell("only before", before, oldFaces.Where((_, f) => gone[f]).Select(f => f.Face));
+            Tell("only now", after, newFaces.Where((_, f) => pairs[f].Old < 0).Select(f => f.Face));
+        }
         else Value("vertices", before.Vertices.Count, after.Vertices.Count);
         if (turned > 0) Lines.Add($"{turned} faces turned round");
         var (oldParts, newParts) = (oldFaces.Select(f => f.Part).ToHashSet(), newFaces.Select(f => f.Part).ToHashSet());
@@ -206,6 +220,122 @@ public sealed class Difference
         return match;
     }
 
+    // ---- pairing faces ----
+
+    // The earlier face a later one is (-1: none), whether it is turned round, and which of its corners each corner is.
+    private readonly record struct Pair(int Old, bool Turned, int[] At);
+
+    // Those with the same vertices.
+    private static Pair[] InOrder((MeshFace Face, MeshFaceGroup Group, string Part)[] before, (MeshFace Face, MeshFaceGroup Group, string Part)[] after, int[] first, int[] corner)
+    {
+        var known = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        for (var f = 0; f < before.Length; f++) Add(known, Key(before[f].Face.Vertices, first), f);
+        var left = new bool[before.Length];
+        Array.Fill(left, true);
+        var pairs = new Pair[after.Length];
+        for (var f = 0; f < after.Length; f++)
+        {
+            var its = after[f].Face.Vertices;
+            var (old, turned) = (Take(known, Key(its, corner), left), false);
+            if (old < 0) turned = (old = Take(known, Key([.. its.Reverse()], corner), left)) >= 0;
+            if (old >= 0) left[old] = false;
+            pairs[f] = new Pair(old, turned, old < 0 ? [] : [.. its.Select(v => Array.FindIndex(before[old].Face.Vertices, o => first[o] == corner[v]))]);
+        }
+        return pairs;
+    }
+
+    // Those whose corners all lie within Alike of each other, whatever their order; of several the one of the same
+    // bone and colour, then the nearest. Null when the vertices explain it with no more faces changed. Off: the furthest corner.
+    private static Pair[]? Remade(MeshFile before, MeshFile after, (MeshFace Face, MeshFaceGroup Group, string Part)[] oldFaces, (MeshFace Face, MeshFaceGroup Group, string Part)[] newFaces, Pair[] inOrder, int[] match, out float off)
+    {
+        off = 0f;
+        var same = 0;
+        for (var f = 0; f < inOrder.Length; f++)
+            if (inOrder[f].Old >= 0 && !inOrder[f].Turned && newFaces[f].Face.Vertices.All(v => match[v] >= 0 && Vector3.Distance(before.Vertices[match[v]], after.Vertices[v]) <= Alike)) same++;
+        // What it counts now: those moved or turned once, those new and gone each.
+        var paired = inOrder.Count(p => p.Old >= 0);
+        var changed = paired - same + (newFaces.Length - paired) + (oldFaces.Length - paired);
+        if (changed == 0) return null;
+
+        static (int, int, int) Cell(Vector3 p) => ((int)MathF.Floor(p.X / Alike), (int)MathF.Floor(p.Y / Alike), (int)MathF.Floor(p.Z / Alike));
+        var cells = new Dictionary<(int, int, int), List<int>>();
+        for (var o = 0; o < oldFaces.Length; o++)
+        {
+            var cell = Cell(Choice.Middle(before, oldFaces[o].Face));
+            (cells.TryGetValue(cell, out var its) ? its : cells[cell] = []).Add(o);
+        }
+        var near = new List<(int New, int Old, bool Turned, int Start, bool Other, float Off)>();
+        for (var f = 0; f < newFaces.Length; f++)
+        {
+            var (x, y, z) = Cell(Choice.Middle(after, newFaces[f].Face));
+            for (var n = 0; n < 27; n++)
+                if (cells.TryGetValue((x + n % 3 - 1, y + n / 3 % 3 - 1, z + n / 9 - 1), out var its))
+                    foreach (var o in its)
+                        if (Fits(newFaces[f].Face, oldFaces[o].Face) is { Far: <= Alike } fit) near.Add((f, o, fit.Turned, fit.Start, fit.Other, fit.Far));
+        }
+        var pairs = new Pair[newFaces.Length];
+        Array.Fill(pairs, new Pair(-1, false, []));
+        var (taken, count, round) = (new bool[oldFaces.Length], 0, 0);
+        foreach (var n in near.OrderBy(n => n.Turned).ThenBy(n => n.Other).ThenBy(n => n.Off))
+        {
+            if (pairs[n.New].Old >= 0 || taken[n.Old]) continue;
+            var corners = newFaces[n.New].Face.Vertices.Length;
+            pairs[n.New] = new Pair(n.Old, n.Turned, [.. Enumerable.Range(0, corners).Select(k => Corner(n.Start, k, corners, n.Turned))]);
+            (taken[n.Old], count, off) = (true, count + 1, MathF.Max(off, n.Off));
+            if (n.Turned) round++;
+        }
+        return round + newFaces.Length - count + oldFaces.Length - count < changed ? pairs : null;
+
+        // At the best start of the other's corners, and the other way round when that is nearer than this way can be.
+        (float Far, int Start, bool Turned, bool Other) Fits(MeshFace now, MeshFace then)
+        {
+            var (count, best) = (now.Vertices.Length, (Far: float.MaxValue, Start: 0, Turned: false));
+            if (then.Vertices.Length != count) return (best.Far, 0, false, false);
+            foreach (var turned in new[] { false, true })
+            {
+                if (turned && best.Far <= Alike) break;
+                for (var start = 0; start < count; start++)
+                {
+                    var far = 0f;
+                    for (var k = 0; k < count && far < best.Far; k++) far = MathF.Max(far, Vector3.Distance(after.Vertices[now.Vertices[k]], before.Vertices[then.Vertices[Corner(start, k, count, turned)]]));
+                    if (far < best.Far) best = (far, start, turned);
+                }
+            }
+            var other = best.Far <= Alike && (BoneOf(after, now) != BoneOf(before, then) || !SameColour(then, now, [.. Enumerable.Range(0, count).Select(k => Corner(best.Start, k, count, best.Turned))]));
+            return (best.Far, best.Start, best.Turned, other);
+        }
+        static int Corner(int start, int k, int count, bool turned) => (turned ? start - k + count : start + k) % count;
+    }
+
+    // The earlier vertex a later one is, by the faces that are each other: the nearest they say.
+    private static int[] OfFaces(MeshFile before, MeshFile after, (MeshFace Face, MeshFaceGroup Group, string Part)[] oldFaces, (MeshFace Face, MeshFaceGroup Group, string Part)[] newFaces, Pair[] pairs)
+    {
+        var match = new int[after.Vertices.Count];
+        Array.Fill(match, -1);
+        for (var f = 0; f < pairs.Length; f++)
+            for (var k = 0; k < pairs[f].At.Length; k++)
+            {
+                var (v, o) = (newFaces[f].Face.Vertices[k], oldFaces[pairs[f].Old].Face.Vertices[pairs[f].At[k]]);
+                if (match[v] < 0 || Vector3.DistanceSquared(before.Vertices[o], after.Vertices[v]) < Vector3.DistanceSquared(before.Vertices[match[v]], after.Vertices[v])) match[v] = o;
+            }
+        return match;
+    }
+
+    private static string BoneOf(MeshFile mesh, MeshFace face) => mesh.WeightsOf(face.Vertices[0]) is { Length: > 0 } weights ? weights.MaxBy(w => w.Weight).Bone : "";
+
+    // The largest first.
+    private void Tell(string which, MeshFile mesh, IEnumerable<MeshFace> faces)
+    {
+        (MeshFace Face, float Area)[] its = [.. faces.Select(f => (f, Choice.Area(mesh, f).Length() * 0.5f)).OrderByDescending(f => f.Item2)];
+        foreach (var (face, area) in its.Take(Told))
+        {
+            var tones = Enumerable.Range(0, face.Vertices.Length).Select(face.CornerTone).Distinct().Order().Select(t => t.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+            var bone = BoneOf(mesh, face);
+            Left.Add(FormattableString.Invariant($"{which}: {(bone.Length > 0 ? bone + ", " : "")}{face.Gradient} {string.Join('/', tones)}, {face.Vertices.Length} corners round {Place(Choice.Middle(mesh, face))}, {area * 1e4f:0.##} cm2"));
+        }
+        if (its.Length > Told) Left.Add($"{which}: {its.Length - Told} more, all smaller");
+    }
+
     // ---- reading a mesh ----
 
     private static (MeshFace Face, MeshFaceGroup Group, string Part)[] Drawn(MeshFile mesh) => [.. mesh.Groups.SelectMany(g => g.Faces.Select(f => (f, g, g.Part ?? "")))];
@@ -228,15 +358,13 @@ public sealed class Difference
     private static int Take(Dictionary<string, List<int>> known, string key, bool[] left) =>
         known.TryGetValue(key, out var list) && list.FindIndex(f => left[f]) is >= 0 and var at ? list[at] : -1;
 
-    private static bool SameColour(MeshFace a, MeshFace b, int[] first, int[] match)
+    // At: which corner of a each corner of b is.
+    private static bool SameColour(MeshFace a, MeshFace b, int[] at)
     {
         if (a.Gradient != b.Gradient) return false;
         if (a.CornerTones == null && b.CornerTones == null) return MathF.Abs(a.Tone - b.Tone) < 0.0006f;
-        for (var k = 0; k < b.Vertices.Length; k++)
-        {
-            var at = Array.FindIndex(a.Vertices, v => first[v] == match[b.Vertices[k]]);
-            if (at < 0 || MathF.Abs(a.CornerTone(at) - b.CornerTone(k)) >= 0.0006f) return false;
-        }
+        for (var k = 0; k < at.Length; k++)
+            if (at[k] < 0 || MathF.Abs(a.CornerTone(at[k]) - b.CornerTone(k)) >= 0.0006f) return false;
         return true;
     }
 
@@ -251,27 +379,21 @@ public sealed class Difference
     // The normals the import gives every corner.
     private sealed class Light
     {
-        private const float Alike = 0.9962f;            // 5 degrees
+        private const float Close = 0.9962f;            // 5 degrees
         private readonly Vector3[] _normals;
         private readonly int[] _first;
-        private readonly (MeshFace Face, MeshFaceGroup Group, string Part)[] _faces;
 
         public Light(MeshFile mesh, (MeshFace Face, MeshFaceGroup Group, string Part)[] faces)
         {
             _normals = MeshImporter.ExportCornerNormals(mesh);
-            _faces = faces;
             _first = new int[faces.Length];
             for (var f = 1; f < faces.Length; f++) _first[f] = _first[f - 1] + faces[f - 1].Face.Vertices.Length;
         }
 
-        public bool Same(int face, Light other, int otherFace, int[] first, int[] match)
+        public bool Same(int face, Light other, int otherFace, int[] at)
         {
-            var (mine, theirs) = (_faces[face].Face.Vertices, other._faces[otherFace].Face.Vertices);
-            for (var k = 0; k < mine.Length; k++)
-            {
-                var at = Array.FindIndex(theirs, v => first[v] == match[mine[k]]);
-                if (at >= 0 && Vector3.Dot(_normals[_first[face] + k], other._normals[other._first[otherFace] + at]) < Alike) return false;
-            }
+            for (var k = 0; k < at.Length; k++)
+                if (at[k] >= 0 && Vector3.Dot(_normals[_first[face] + k], other._normals[other._first[otherFace] + at[k]]) < Close) return false;
             return true;
         }
     }

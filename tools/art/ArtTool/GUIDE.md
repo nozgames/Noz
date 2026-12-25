@@ -37,7 +37,8 @@ editor at any time: nothing of theirs is lost.
   Look before an `add`, a `weld` or a `join`, not after it. Most steps renumber: look again then
 - its named planes, each in a colour with its name: add `planes=true`
 - what did I, or somebody else, change: `compare zebra` (since the last commit), `compare zebra with=HEAD~3`, `with=<hash>`,
-  `with=other_mesh`, `with=file` (your draft against what is saved)
+  `with=other_mesh`, `with=file` (your draft against what is saved). Made anew by a generator (*made anew*): its faces are paired by
+  their corners, a millimetre is the same; what is left over is told with bone, colour, tone and place
 - is anything broken: `check zebra`, with pictures `picture=true`, only your own doing `since=HEAD`, all of a kind `check horse_*`;
   as a program it exits with 0 for nothing broken, 1 for something broken, 2 when something could not be looked at;
   parts of one thing cover each other: `check cart with=horse,wheel`, and are seen together with `look cart horse together=true`

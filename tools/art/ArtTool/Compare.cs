@@ -37,7 +37,7 @@ public static class Compare
             answer.Text = $"{name}: no difference to {against}" + (moved.Length > 0 ? $" but in its clips: {Look.Few(moved)} (clip={moved[0]} shows one)" : Last(after.File));
             return answer;
         }
-        answer.Text = $"{name} against {against}:\n- " + string.Join("\n- ", difference.Lines);
+        answer.Text = $"{name} against {against}:\n- " + string.Join("\n- ", [.. difference.Lines, .. difference.Left]);
         if (ClipsChanged(after, with) is { Length: > 0 } changed) answer.Text += $"\n- clips changed: {Look.Few(changed)} (clip={changed[0]} shows one)";
         if (!args.Flag("words")) studio.Sheet(answer, Rows(before, after, difference, args), $"{after.Name}_compare", args);
         return answer;
@@ -76,7 +76,7 @@ public static class Compare
         var with = args.Text("with") is { Length: > 0 } given ? given : "HEAD";
         var (before, against) = Before(studio, after, with, args);
         var difference = new Difference(before, after);
-        var lines = new List<string>(difference.Lines);
+        var lines = new List<string>([.. difference.Lines, .. difference.Left]);
         Dictionary<string, (Motion Then, Motion Now)> clips = new(StringComparer.OrdinalIgnoreCase);
         foreach (var clip in asks.Select(a => a.Clip).Where(c => c.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
         {

@@ -445,6 +445,17 @@ public class View3DTransformTests
         Assert.False(float.IsNegative(MeshFile.RoundPosition(-0.00001f)));
     }
 
+    // What lies on the border between two steps goes where the double says, not where its cast lands.
+    [Fact]
+    public void ADoubleIsRoundedAsItIs()
+    {
+        Assert.Equal((0.0004f, 0.0003f), (MeshFile.RoundPosition(0.00035), MeshFile.RoundPosition((float)0.00035)));
+        Assert.Equal((-0.9993f, -0.9992f), (MeshFile.RoundPosition(-0.99925), MeshFile.RoundPosition((float)-0.99925)));
+        Assert.Equal((0.003f, 0.002f), (MeshFile.RoundTone(0.0025), MeshFile.RoundTone((float)0.0025)));
+        Assert.Equal((1f, 0f, MeshFile.DefaultTone), (MeshFile.RoundTone(1.5), MeshFile.RoundTone(-0.2), MeshFile.RoundTone(double.NaN)));
+        Assert.False(float.IsNegative(MeshFile.RoundPosition(-0.00001)));
+    }
+
     [Fact]
     public void CommittedPositionsWriteOnlyThemselves()
     {

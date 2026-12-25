@@ -270,17 +270,23 @@ public sealed partial class MeshFile
     }
 
     // An edited tone as the file keeps it: to 0.001, in 0..1 ("0.35", not "0.34999998").
-    public static float RoundTone(float value)
+    public static float RoundTone(float value) => RoundTone((double)value);
+
+    // For what is worked out in doubles: a cast before it can take it over the border between two steps (0.0025).
+    public static float RoundTone(double value)
     {
-        if (!float.IsFinite(value)) return DefaultTone;
-        return (float)(Math.Round(Math.Clamp((double)value, 0.0, 1.0) * 1000.0, MidpointRounding.AwayFromZero) / 1000.0);
+        if (!double.IsFinite(value)) return DefaultTone;
+        return (float)(Math.Round(Math.Clamp(value, 0.0, 1.0) * 1000.0, MidpointRounding.AwayFromZero) / 1000.0);
     }
 
     // An edited coordinate as the file keeps it: to 0.1 mm (Write's shortest text then reads
     // "0.1236", not "0.12359999").
-    public static float RoundPosition(float value)
+    public static float RoundPosition(float value) => RoundPosition((double)value);
+
+    // As RoundTone's (0.00015).
+    public static float RoundPosition(double value)
     {
-        var rounded = (float)(Math.Round((double)value * 10000.0, MidpointRounding.AwayFromZero) / 10000.0);
+        var rounded = (float)(Math.Round(value * 10000.0, MidpointRounding.AwayFromZero) / 10000.0);
         return rounded == 0 ? 0f : rounded;
     }
 
