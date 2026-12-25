@@ -223,6 +223,26 @@ It is the part `vest`; where the skin has planes it has them too (`vest_chest`),
 
 Each is told further down or above.
 
+What the game itself looks for in a player's character is written once in its art.cfg, before the first new one is made. `check okapi` then says
+what the okapi still lacks, and exits with 1 until it has it all:
+
+    [needs zebra,lion,okapi]                    the players' bodies by name; the last section that fits holds
+    parts = body                                what the game shows, hides or colours by name
+    props = face                                the head it wears, a mesh of its own here
+    bones = Head, LeftHand, RightHand, Tail_*   what the code looks up and what has to swing
+    sockets = hand_right, back                  where things are held
+    clips = idle, run, jump, cheer, hit         what it plays
+    gradients = team                            the colour the game replaces
+    meshes = {name}_calm, {name}_glad, {name}_sad
+    triangles = 8000..24000
+    height = 1.6..2.0
+
+    [needs *_calm,*_glad,*_sad]                 the faces
+    corners = mouth.L, mouth.R
+    triangles = 500..1500
+
+Take the names from the code and from a character that is finished: `check zebra` with the new section has to find nothing lacking.
+
 **A mesh that isn't there yet**: `new okapi from=zebra without=head,mane` is a file at once, beside the other, with its skeleton, clips, weights and colours; the
 answer names the open edges that are left, for the `bridge` or `join` of what you make. `only=head` takes nothing else, `new okapi_calm,okapi_glad from=zebra_calm` makes several. Is the head a mesh of its own that the body holds, make that first,
 then `new okapi from=zebra hold=face:okapi_calm`: else it wears the zebra's.
