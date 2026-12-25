@@ -8,6 +8,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using NoZ.Art;
+using NoZ.Editor.Graphics3D;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
 using Xunit;
@@ -418,6 +419,16 @@ public sealed class LeakTests : IDisposable
         Assert.Contains("no face has an edge from 0 to 8", game.Call("edit", "roof", "do=sharp edges=0-8", "picture=false").Text);
         game.Call("edit", "roof", "do=sharp edges=1-4-7", "picture=false");
         Assert.Contains("2 edges no longer sharp", game.Call("edit", "roof", "do=soften edges=1-4-7", "picture=false").Text);
+    }
+
+    // Two sheets at one place, back to back, each an island of its own: with a face gone elsewhere they are still the two they were.
+    [Fact]
+    public void FacesThatLieOnEachOtherStayTheIslandsTheyWere()
+    {
+        static MeshFile Sheets(string more) => MeshFile.Parse("version 1\nisland_normals 1\nvertices {\n" + string.Concat(Enumerable.Repeat("    v 0 0 0\n    v 1 0 0\n    v 1 1 0\n    v 0 1 0\n", 2)) + "    v 5 0 0\n    v 6 0 0\n    v 6 1 0\n    v 5 1 0\n}\nfaces {\n    f 0 1 2 3 gradient=red\n    f 7 6 5 4 gradient=red\n" + more + "}\n", "test.mesh");
+        var change = new IslandChange(Sheets("    f 8 9 10 11 gradient=red\n"), Sheets("    f 8 9 10 gradient=red\n    f 8 10 11 gradient=red\n"));
+        Assert.Empty(change.Parted);
+        Assert.Empty(change.Joined);
     }
 
     [PictureFact]

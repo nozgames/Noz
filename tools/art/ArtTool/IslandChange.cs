@@ -105,10 +105,11 @@ public sealed class IslandChange
         var (old, now) = (before.Faces, after.Faces);
         // Only moved: every face has its number.
         if (old.Length == now.Length && Enumerable.Range(0, old.Length).All(f => old[f].Vertices.AsSpan().SequenceEqual(now[f].Vertices))) return [.. Enumerable.Range(0, now.Length)];
-        var by = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (var f = 0; f < old.Length; f++) by.TryAdd(Key(before.Mesh, old[f]), f);
+        // Several may lie on each other: each is the next one there.
+        var by = new Dictionary<string, Queue<int>>(StringComparer.Ordinal);
+        for (var f = 0; f < old.Length; f++) if (Key(before.Mesh, old[f]) is var key && by.TryGetValue(key, out var there)) there.Enqueue(f); else by[key] = new([f]);
         var was = new int[now.Length];
-        for (var f = 0; f < was.Length; f++) was[f] = by.GetValueOrDefault(Key(after.Mesh, now[f]), -1);
+        for (var f = 0; f < was.Length; f++) was[f] = !by.TryGetValue(Key(after.Mesh, now[f]), out var its) ? -1 : its.Count > 1 ? its.Dequeue() : its.Peek();
         if (!was.Contains(-1)) return was;
         const float Reach = 0.004f, Off = 1e-4f;
         var (corners, of) = (new List<int>(), new List<int>());
