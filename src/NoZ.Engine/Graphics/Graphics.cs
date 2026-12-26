@@ -46,8 +46,7 @@ public static unsafe partial class Graphics
         public byte Pass;
         public ushort GlobalsIndex;
         public nuint RenderTextureHandle;  // 0 = scene pass, otherwise RT handle
-        public Color ClearColor;
-        public bool Load;                  // a pass that draws over what the target holds (ResumePass)
+        public int PassNumber;             // the render texture pass among the frame's (_rtPasses): index + 1
         public ushort UniformOverride;     // Graphics.UniformOverrides: index + 1, 0 = the frame's uniforms
         public byte Op;                    // BatchOp: 0 draws, else a command run between draws
         public byte OpArg;                 // BatchOpGpuMark: the GPU section (FrameProfiler)
@@ -144,6 +143,7 @@ public static unsafe partial class Graphics
     private static RenderTexture? _activeRenderTexture;
     public static bool IsRenderTexturePassActive => _activeRenderTexture != null;
     private static int _rtPassCount;
+    private static int _rtPassNumber;       // the open or last pass's place in _rtPasses, from 1
     private static (nuint Handle, Color ClearColor, bool Load)[] _rtPasses = new (nuint, Color, bool)[MaxRenderPasses];
     private static NativeArray<float> _boneData;
     private static int _maxDrawCommands;
@@ -375,12 +375,13 @@ public static unsafe partial class Graphics
 
         PushState();
 
-        CurrentState.ClearColor = clearColor;
-        CurrentState.LoadPass = load;
         _currentPass = RenderPass.RenderTexture;
         _rtPassIndex++;
         _activeRenderTexture = rt;
-        _rtPasses[_rtPassCount++] = (rt.Handle, CurrentState.ClearColor, load);
+        // Going on with the target drawn into last is the same pass.
+        if (!load || _rtPassCount == 0 || _rtPasses[_rtPassCount - 1].Handle != rt.Handle)
+            _rtPasses[_rtPassCount++] = (rt.Handle, clearColor, load);
+        _rtPassNumber = _rtPassCount;
         SetViewport(0, 0, rt.Width, rt.Height);
         ClearScissor();
         _batchStateDirty = true;
@@ -405,9 +406,7 @@ public static unsafe partial class Graphics
     public static void ResumeSuspendedPass(RenderTexture rt)
     {
         ResumePass(rt);
-        var load = CurrentState.LoadPass;
         CurrentState = _suspendedState;
-        CurrentState.LoadPass = load;
         _passProjections[(int)RenderPass.RenderTexture] = _suspendedProjection;
         Camera = _suspendedCamera;
         _batchStateDirty = true;
@@ -662,8 +661,7 @@ public static unsafe partial class Graphics
         candidate.Mesh = CurrentState.Mesh.Handle;
         candidate.InstanceStream = CurrentState.InstanceStream;
         candidate.RenderTextureHandle = _activeRenderTexture?.Handle ?? 0;
-        candidate.ClearColor = CurrentState.ClearColor;
-        candidate.Load = CurrentState.LoadPass;
+        candidate.PassNumber = _activeRenderTexture != null ? _rtPassNumber : 0;
         candidate.UniformOverride = CurrentState.UniformOverride;
         candidate.Op = _pendingOp;
         candidate.OpArg = _pendingOpArg;
@@ -1020,7 +1018,7 @@ public static unsafe partial class Graphics
             if (!handOver)
             {
                 Replay(_batches.AsSpan(), _batchStates.AsSpan(), _rtPasses, _rtPassCount, ClearColor, internalRT, [], []);
-                _rtPassCount = 0;
+                _rtPassCount = _rtPassNumber = 0;
                 ClearUniformOverrides();
             }
 
@@ -1061,7 +1059,7 @@ public static unsafe partial class Graphics
 
             // These targets have been rendered/cleared. A later flush in the same
             // frame must not clear them again merely because it has no draws there.
-            _rtPassCount = 0;
+            _rtPassCount = _rtPassNumber = 0;
             _batches.Clear();
             _batchStates.Clear();
             ClearUniformOverrides();
@@ -1135,10 +1133,10 @@ public static unsafe partial class Graphics
 
         // Track current render target for pass switching (0 = scene pass, non-zero = RT pass)
         nuint currentRT = nuint.MaxValue;  // Invalid value to force first pass begin
+        var currentPass = -1;
         bool scenePassStarted = false;
         var appliedOverride = 0;
-        Span<bool> rtVisited = stackalloc bool[rtPassCount];
-        rtVisited.Clear();
+        var clears = new PassClears(rtPasses.AsSpan(0, rtPassCount), stackalloc bool[rtPassCount]);
 
         for (int batchIndex = 0, batchCount = batches.Length; batchIndex < batchCount; batchIndex++)
         {
@@ -1146,10 +1144,11 @@ public static unsafe partial class Graphics
             ref readonly var batchState = ref batchStates[batch.State];
 
             // Handle pass switching based on render target
-            if (currentRT != batchState.RenderTextureHandle)
+            if (currentRT != batchState.RenderTextureHandle || currentPass != batchState.PassNumber)
             {
                 EndRenderPass(driver, currentRT, internalRT);
                 currentRT = batchState.RenderTextureHandle;
+                currentPass = batchState.PassNumber;
 
                 // Begin new pass
                 if (currentRT == 0)
@@ -1172,29 +1171,10 @@ public static unsafe partial class Graphics
                 }
                 else
                 {
-                    // RT pass - get clear color from batch state (a resumed pass keeps what it
-                    // holds). A pass resumed this frame whose first pass drew nothing (one
-                    // suspended before its first draw, Graphics.SuspendPass) was never begun:
-                    // the first pass's clear is owed, or the target would keep the last frame.
-                    var first = -1;
-                    for (int r = 0; r < rtPassCount; r++)
-                    {
-                        if (rtPasses[r].Handle == currentRT)
-                        {
-                            first = r;
-                            break;
-                        }
-                    }
-                    var begun = first < 0 || rtVisited[first] || rtPasses[first].Load;
-                    if (batchState.Load && begun)
-                        driver.ResumeRenderTexturePass(currentRT);
-                    else if (batchState.Load)
-                        driver.BeginRenderTexturePass(currentRT, rtPasses[first].ClearColor);
+                    if (clears.Begin(currentRT, currentPass, out var passClear))
+                        driver.BeginRenderTexturePass(currentRT, passClear);
                     else
-                        driver.BeginRenderTexturePass(currentRT, batchState.ClearColor);
-
-                    // Mark this RT as visited
-                    if (first >= 0) rtVisited[first] = true;
+                        driver.ResumeRenderTexturePass(currentRT);
                 }
 
                 // Re-bind bone texture — driver state was reset by BeginPass
@@ -1264,7 +1244,7 @@ public static unsafe partial class Graphics
         // Clear any RT passes that had no draw commands (e.g. empty workspace with grid hidden)
         for (int r = 0; r < rtPassCount; r++)
         {
-            if (!rtVisited[r] && !rtPasses[r].Load)
+            if (clears.IsOwed(r))
             {
                 driver.BeginRenderTexturePass(rtPasses[r].Handle, rtPasses[r].ClearColor);
                 driver.EndRenderTexturePass();

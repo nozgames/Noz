@@ -52,8 +52,6 @@ public static unsafe partial class Graphics
         var passOrder = _rtPassIndex;
         var viewport = CurrentState.Viewport;      // the pass's (BeginPass: the whole target; a caller may draw into a part of it)
         var uniformOverride = CurrentState.UniformOverride;
-        var clearColor = CurrentState.ClearColor;
-        var load = CurrentState.LoadPass;
         var batchFloor = _maxBatches / 4;
         var globalsFloor = _maxGlobalSnapshots / 4;
 
@@ -92,8 +90,7 @@ public static unsafe partial class Graphics
             state.ScissorEnabled = false;
             state.Scissor = default;
             state.RenderTextureHandle = rt.Handle;
-            state.ClearColor = clearColor;
-            state.Load = load;
+            state.PassNumber = _rtPassNumber;
             state.UniformOverride = uniformOverride;
 
             cmd.SortKey = (cmd.SortKey & ~indexMask) | (_commands.Length & indexMask);
