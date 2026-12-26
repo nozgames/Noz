@@ -871,7 +871,17 @@ public sealed class RigTests : IClassFixture<TestGame>
         Has("tube: nothing past the limits but ", text);
         Has("more that twin have too, no fault of the rig", text);
         // It may be the clip's: named, in full on demand, and told by `check`.
-        Has("the same on twin, so the clip's if it is a fault (`check tube:wring` judges that): LeftForeArm pinched to ", text);
+        Has("the same on twin, so the clip's if it is a fault (`check tube:wring` judges that; `ready` has it to be looked at): LeftForeArm pinched to ", text);
+        // And `ready` says the same of it: to be looked at, not open.
+        _game.Write("art.cfg", "[approved]\ntubes = tube, twin\n");
+        try
+        {
+            var asked = _game.Call("ready", "tube", "rows=rig").Text;
+            Has("the same on twin, so the clip's if it is a fault", asked);
+            var looks = asked.IndexOf("TO LOOK AT", StringComparison.Ordinal);
+            Assert.True(looks >= 0 && looks < asked.IndexOf("the same on twin", StringComparison.Ordinal), asked);
+        }
+        finally { File.Delete(Path.Combine(_game.Root, "art.cfg")); }
         Assert.Matches("a\\. LeftForeArm pinched to .*; there twin [0-9]+ %", Rig("tube", "clip=wring", "beside=twin", "all=true"));
         // One that is worse than it is told, with both numbers.
         _game.Write("assets/far2.mesh", Tubes((p, _) => Forearm(p) ? [("LeftForeArm", 0.5f), ("RightHand", 0.5f)] : null));

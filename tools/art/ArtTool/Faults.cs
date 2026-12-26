@@ -147,6 +147,10 @@ public static class Faults
 
     private const int Scanned = 160, RoughSize = 220, OfEach = 5, Most = 48;
     public const float Plainly = 12f;                   // px on a screen 1080 high: less is a hem, a collar or a sole
+
+    // An opening of a few pixels, as any hem, collar and sole has them: to be looked at, for `check` and for `ready`, and not said to be broken.
+    public static bool IsGap(Finding f) => f is { Fault: true, What: Hole or Through } && f.Share > 0f && f.Pixels < Plainly;
+
     private const float LeastNew = 6e-4f;               // m2, about what 12 px of a person's picture are
 
     // The moments of its clips that show the most backs which neither rest nor one chosen before shows: many

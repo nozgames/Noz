@@ -138,7 +138,9 @@ public static class Check
 
             // A wide sleeve is one opening, however many clips show it from however many sides.
             var looks = all ? [] : Openings.One(model, found);
-            var faults = found.Count(f => f.Fault);
+            // The gaps of a few pixels are to be looked at, as in `ready`; and count for the exit code, for one may be a face that is missing.
+            var gaps = found.Count(Faults.IsGap);
+            var faults = found.Count(f => f.Fault) - gaps;
             // What the game asks of it is not what somebody broke.
             var lacks = args.Has("since") ? [] : Needs.Lacks(studio, model);
             var held = args.Has("since");
@@ -155,7 +157,7 @@ public static class Check
             string[] limbs = [.. new[] { hangs.Count > 0 ? $"what swings goes through {Steps.Of(hangs.Count, "limbs")}" : "", wrong > 0 ? $"{Steps.Of(wrong, "things")} wrong at the ends of its limbs" : "", hanging > 0 ? $"{Steps.Of(hanging, "straps")} end{(hanging > 1 ? "" : "s")} in the air" : "", twists.Count > 0 ? $"{Steps.Of(twists.Count, "joints")} fail{(twists.Count > 1 ? "" : "s")} the twist test" : "" }.Where(s => s.Length > 0)];
             string[] light = [.. new[] { uneven.Verdict(), changed?.Verdict() ?? "", rough.Verdict(), raised.Count > 0 ? $"{Steps.Of(raised.Count, "borders")} go{(raised.Count > 1 ? "" : "es")} in teeth with an arm raised" : "" }.Where(s => s.Length > 0)];
             // One's own change of the light is a fault of it; what is so of the whole mesh is told, and may be meant.
-            if (faults > 0 || limbs.Length > 0 || lacks.Count > 0 || held && light.Length > 0) broken++;
+            if (faults + gaps > 0 || limbs.Length > 0 || lacks.Count > 0 || held && light.Length > 0) broken++;
             var shown = found.Where(f => f.Fault || all).ToList();
             var told = all ? shown.Count : several ? ToldOfMany : Told;
             var where = poses.Count > 0 ? $"at rest and in {poses.Count} poses of {poses.Select(p => p.Clip).Distinct().Count()}{(over > 0 ? $" of its {Steps.Of(model.Played.Count(), "clips")}, those that show most (every clip by itself: `ready {model.Name}`)" : " clips")}" : model.Clips.Any() ? "at rest only" : "";
@@ -177,8 +179,9 @@ public static class Check
                 return;
             }
             // The first line is the verdict on all below it: "nothing broken" stands before nothing that one sees.
+            var small = gaps == 0 ? "" : $"{Steps.Of(gaps, "gaps")} of a few pixels to look at";
             var places = faults == 0 ? "" : faults == 1 ? "broken in 1 place" : $"broken in {faults} places";
-            string[] first = [.. unread.Length > 0 ? new[] { $"{Steps.Of(unread.Length, "clips")} can't be read" } : [], .. held ? light : [], .. faults > 0 ? new[] { places } : [], .. limbs, .. held ? [] : light, .. round.Length > 0 ? new[] { round } : [], .. lacks.Count > 0 ? new[] { $"the game needs {Steps.Of(lacks.Count, "things")} it has not" } : [], .. unlike.Count > 0 ? new[] { $"unlike the approved ones in {Steps.Of(unlike.Count, "things")}" } : []];
+            string[] first = [.. unread.Length > 0 ? new[] { $"{Steps.Of(unread.Length, "clips")} can't be read" } : [], .. held ? light : [], .. faults > 0 ? new[] { places } : [], .. gaps > 0 ? new[] { small } : [], .. limbs, .. held ? [] : light, .. round.Length > 0 ? new[] { round } : [], .. lacks.Count > 0 ? new[] { $"the game needs {Steps.Of(lacks.Count, "things")} it has not" } : [], .. unlike.Count > 0 ? new[] { $"unlike the approved ones in {Steps.Of(unlike.Count, "things")}" } : []];
             var besides = not.Length > 0 ? " in what was looked at" : "";
             var verdict = first.Length == 0 ? not.Length > 0 ? $"no fault{besides}" : "nothing broken" : string.Join("; ", first) + (faults == 0 ? $"; no other fault{besides}" : "");
             text.Append($"{name}: {(held && light.Length + limbs.Length > 0 ? "worse than before: " : "")}{verdict}{(there > 0 ? $" {(other != null ? $"that {other} doesn't have" : "that wasn't before")} ({there} {(other != null ? "it has too" : "there already")})" : "")}{(model.Found.Length > 0 ? $" (from the game's folders: {Look.Few(model.Found, 6)})" : "")}");
@@ -196,7 +199,7 @@ public static class Check
             if (held) text.Append(changed?.Describe(model.Name, ours, most, true)).Append(uneven.Describe(most, all));
             for (var i = 0; i < Math.Min(told, shown.Count); i++)
             {
-                text.Append($"{i + 1}. {Describe(model, shown[i])}\n");
+                text.Append($"{i + 1}. {(Faults.IsGap(shown[i]) ? "to look at, " : "")}{Describe(model, shown[i])}\n");
                 if (looks.TryGetValue(shown[i], out var again)) text.Append($"   and {again} smaller look{(again > 1 ? "s" : "")} into the same opening, from other sides or in other clips: one place (all=true names each). Is it meant to be open?\n");
                 if (shown[i].What == Faults.BentFace) text.Append($"   to try: edit {model.Name} do=\"split {Listed(shown[i].Faces, 400)}\"; the test of the project's mesh files refuses it\n");
                 // A step is told once it was tried: what comes through is seldom there, and tried at once.

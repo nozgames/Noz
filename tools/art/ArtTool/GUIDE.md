@@ -86,9 +86,9 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   The first line is the verdict on all below it: *nothing broken*, or what is (*a strap ends in the air*, numbered as holes are). What a call leaves out it counts there (*held back*, *NOT LOOKED AT*, *so before*), with the call that shows it;
   *the border a/b goes in stairs* (down one column of faces, a face aside, on in the next), *has a tooth*, or *a point of it lies off the line of its neighbours*: the step below
   it gives the few faces to the other plane that make one column run through, or lays the point straight.
-  With `since=` the planes your change turned off their light or further off, and islands that became one across 15 degrees and more, come first and are a fault of it (slivers or a ragged ring taken away on purpose are none); what was so before is counted at the end;
+  With `since=` the planes your change turned off their light or further off, and islands that became one across 15 degrees and more, come first and are a fault of it (slivers or a ragged ring taken away on purpose are none);
   why the largest are there, with a step tried on a copy: `why=true`. *but then there is, newly*: it breaks that. One undone isn't offered again;
-  exit code 0: nothing broken, 1: something is, 2: not all could be looked at;
+  exit code 0: nothing broken, 1: something is or *a gap of a few pixels* (under 12) is to be looked at, as in `ready`, 2: not all could be looked at;
   parts of one thing cover each other: `check cart with=horse,wheel`, and are seen together with `look cart horse together=true`
 - a head that is a mesh of its own: `check okapi_*` puts each on the body that holds it (or its calm one): where that covers its open neck is no fault,
   and it is held against the heads the approved bodies wear, not against bodies. On another: `on=zebra`. Only at rest
@@ -608,7 +608,7 @@ In an option `+` stands for the space, between names of one kind for "or": `like
 - `delete <faces>`; `delete loose` the loose vertices, those in no face; or `delete bone Swing_A,Swing_B*`: bones of its own, also those an approved mesh left you; one on which something hangs, or that a prop, a clip, the ragdoll or a setting names, stays and the answer says why; or `delete swing Swing_A*,thigh_l`: rows and bodies of its `swing`. `flip <faces>`, `shade <faces> smooth=on|off|angle`, `sharp <faces>` (their rim), `soften <faces>`, both also `edges=3-4-5,8-9` (these edges, by their vertices' numbers), `part <faces> to=name`
 - `cut <faces> across=x at=0.1`, or `line=x,y,z:x,y,z:x,y,z [view=front|40/10]`; `[through=on]` also what is turned away, `[snap=0.004]` a corner so near is taken for on it (drawn: 4 mm on a body; across: only when told); drawn, such a corner inside a plane goes onto the line, one on a border stays (`straight`)
 - `straight <faces> corners=x,y,z:v12:brow [view=]` their border, from place, vertex or named corner to the next (so `line=` too); `straight border=vest_chest/coat_front corners=..` the one between these two planes alone (`[moves=coat_front]` only that one's points, where the two have their own). Without `view=` seen from the front, at the side from the side; a place off the border means its point nearest as seen
-- `fill <faces> [to=name] [gradient=] [tone=0.6|+0.1]`, else as what lies round it; an unseen hole whose edge would draw a line stays open and is told, `[buried=on]` closes it too
+- `fill <faces> [to=name] [gradient=] [tone=0.6|+0.1]`, else as what lies round it; of several, an unseen one whose edge would draw a line stays open and is told, `[buried=on]` closes it too
 - `weld <what> [within=0.0005] [weights=mean|first|<a part or gradient>]`; `weld along=lapel_edge/lapel_top within=0.004` the points of that border alone, each with its nearest. The two sides of a thin wall stay two: what is left is told, why and where
 - `join <faces of a piece> to <faces> [within=] [moves=first|to|both] [weights=mean|first|to] [seam=sharp|soft]`; `[open=on]` where the edge closes nowhere on them: what lies along theirs is joined, the rest stays open
 - `tuck <points or faces> behind <faces> [by=0.001]` a row, or the open edge of these faces (of two feet both), laid so far under another surface from inside, `[soft=0.03] [in=]` as in `move`; `[clip=run:12]` what of them comes through in that frame, laid back as it is there. One that lies over 5 cm off (3 % of a tall mesh) is refused and named; `far=0.3` if it is meant
@@ -741,7 +741,7 @@ It goes through every clip by itself, where `check zebra` looks at the eight pos
 
 - what a kind of row means and how it is mended: `guide rows`
 - a row is **open**, with the step to try; **to look at**, with the call for its picture; or gone: mended, accepted or seen. There is no score. `list=true` reads it out
-  without a run, `since=HEAD` tells only what your own change brought
+  without a run, `since=HEAD` tells only what your own change brought (*nothing worse since*, *WORSE since*: no word on the whole)
 - mend it: that is what a row is for. What is there once and stays has a reason: `ready zebra accept=rig.Hips why="the seat of the trousers is one plane, and creases" by=Ada`.
   One row at a time, in words that are true of that place; "the others have it too", "small" and the same words twice are refused, or read by the judge, who
   gets every reason (MeshConvert `judge`). It comes back when the fault has grown by a quarter or its clip has changed.
@@ -796,7 +796,7 @@ The name before the dot is the part that asked. How rows are closed: `guide read
   are alike, a seam down a face: a place that would need one is `light.middle`, to be looked at. Where there are no such rows it is a drawn line, `cut island:.. line=`, and whole
   faces only where no line does it without slivers
 - `light.parted`: an island that fell apart since the last commit. Open where a part is not even at rest, its light runs further in the clips than it did in that place, its border has a hole or slit, or there are
-  more parts than its form has planes; else to be looked at. One that `check` had told to be several planes, parted along the lines it was told, has no row. `check since=` says the same: `fell apart` is a fault, `parted` none
+  more parts than its form has planes; else to be looked at. One parted along the lines `check` told has no row. `check since=` says the same: `fell apart` is a fault, `parted` none
 - `light.folds`, only with `[mesh] island_weights = mean`: a plane that goes over a joint and turns as one, so that in a tenth of the moments or more over half of it looks 45 degrees or more off its light. Its step
   draws a border at the fold, between two bones; where none is enough it is to be looked at, and wants smaller planes there. `check` begins with the same planes
 - `borders`, as `check` tells them, to be looked at: *goes in stairs*, down one column of faces, a face aside, on in the next; *has a tooth*; *a point of it lies off the line of its
@@ -813,7 +813,8 @@ The name before the dot is the part that asked. How rows are closed: `guide read
 - `creases.fold`: an elbow or a knee whose skin goes over a quarter of the limb's width beside the joint, and the step for it; then `rig zebra since=file`
 - `rig` has one row for what lies at one place, however many points it is, and a step only where one mended it on a copy: *1160 -> 610 cm2
   past the limits round it*. That is the mesh's own, or `from=` an approved body that has the joint better; *which it opens a little more*: look at the joint bent before you keep it.
-  It tells more than a row does: `rig zebra all=true`. A place in a test pose the game's clips come near is open like one of theirs; one they never come near is to be looked at
+  It tells more than a row does: `rig zebra all=true`. A place in a test pose the game's clips come near is open like one of theirs; one they never come near is to be looked at,
+  and so is what the approved ones do as well: `rig` calls that the clip's
 - `needs.mix`, `needs.reach`: corners that hang on bones the game doesn't let share them, or that a bone holds farther from its joint than the game allows; any share
   counts. The limits stand in art.cfg, and `check` and `ready` ask them of every mesh of that section: `[needs] mix = LeftArm.. | * within 0.17 of LeftArm`, `reach = *Shoulder 0.17`. Off without them
 - a place that opens in motion alone tells its cause at rest, where there is one: `rig.loose`, points of two edges that lie on each other and part, with the `weld` for them

@@ -227,6 +227,10 @@ public sealed class MakeTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("nobody sees it", answer.Text);
         Assert.Contains("faces:0", answer.Text);
         Assert.Equal(12, Done(inside, "fill z>0.01 buried=on").Mesh.FaceCount);
+        // One with bones moves: what is out of sight at rest may be seen in a clip, so it is closed and told.
+        var file = Path.Combine(game.Root, "assets", $"{inside}.mesh");
+        game.Write("assets/moved_toe.mesh", File.ReadAllText(file).Replace("palette paint\n", "palette paint\nbones {\n    bone Root { head 0 0 0; length 0.1 }\n}\n", StringComparison.Ordinal));
+        Assert.Contains("nobody sees that hole at rest", Done("moved_toe", "fill z>0.01").Said);
         // Seen, it is closed, and outward.
         var (mesh, _) = Done(Toe(0.03f), "fill z>0.01");
         Assert.Equal(12, mesh.FaceCount);

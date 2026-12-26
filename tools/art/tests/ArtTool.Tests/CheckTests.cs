@@ -23,6 +23,18 @@ public sealed class CheckTests(TestGame game) : IClassFixture<TestGame>
     private static string Open() => string.Join('\n', TestGame.Box().Split('\n').Where(l => !l.Contains("4 5 1 0") && !l.Contains("1 5 6 2")));
 
     [Fact]
+    public void A_gap_of_a_few_pixels_is_to_be_looked_at_and_not_broken()
+    {
+        static Finding Of(float pixels, string what = Faults.Hole) => new() { What = what, Fault = true, Share = pixels / 1080f * (pixels / 1080f) };
+        Assert.True(Faults.IsGap(Of(8f)));
+        Assert.True(Faults.IsGap(Of(8f, Faults.Through)));
+        Assert.False(Faults.IsGap(Of(13f)));
+        // Never measured on a screen, or no opening at all.
+        Assert.False(Faults.IsGap(Of(0f)));
+        Assert.False(Faults.IsGap(Of(8f, Faults.BentFace)));
+    }
+
+    [Fact]
     public void A_sound_mesh_has_no_fault() => Assert.StartsWith("box: nothing broken", Text("box"));
 
     [Fact]

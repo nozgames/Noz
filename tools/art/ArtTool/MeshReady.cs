@@ -40,7 +40,7 @@ public static class MeshReady
         new("needs", Ready.Mesh, "what the game needs of it (art.cfg [needs])", w => [.. Body(w), "art.cfg#needs", .. w.Subject.Model.Files.Where(f => f.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase))], Needed, Rule: 2),
         new("broken", Ready.Mesh, "holes, turned and doubled faces, flicker, what lies under a cloth and comes through: at rest, in the moments of its clips that show most, and in test poses", Moved, Broken, Rule: 6),
         new("faces", Ready.Mesh, "the same of the meshes that belong to it (art.cfg [needs] meshes), as it wears them", w => [.. Body(w), "art.cfg#needs", "art.cfg#camera", .. Needs.Meshes(w.Studio.Game, w.Subject.Name).Select(m => w.Studio.Game.Mesh(m))], Faces, Rule: 5),
-        new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows, Rule: 9),
+        new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows, Rule: 10),
         new("twist", Ready.Mesh, "each joint turned about its length and bent, a third further than its clips do it: what caves in, pinches or shears", Moved, Twists.Rows),
         new("ends", Ready.Mesh, "feet, ankles, toes and hands near: splinters, a shin that runs on into the foot, toes stuck on; a strap that ends in the air before what it runs at", Moved, Ends.Rows, Rule: 2),
         new("swing", Ready.Mesh, "what swings by the mesh's own numbers, in each of its clips: whether it goes through a limb", Moved, SwingThrough.Rows),
@@ -109,7 +109,7 @@ public static class MeshReady
     // together, so that more of them come back.
     private static List<ReadyRow> Rows(Model model, List<Finding> found, string id, Faults.Scanning? scan = null, Loose[]? loose = null, Func<Finding, (string Says, string Step)>? because = null)
     {
-        var small = found.Where(f => f is { Fault: true, What: Faults.Hole or Faults.Through } && f.Share > 0f && f.Pixels < Faults.Plainly).OrderByDescending(f => f.Share).ToArray();
+        var small = found.Where(Faults.IsGap).OrderByDescending(f => f.Share).ToArray();
         // What is the same within a hand's breadth is one place, told where it is largest.
         // In whichever clips it shows.
         var places = new List<(Finding First, List<Finding> All)>();

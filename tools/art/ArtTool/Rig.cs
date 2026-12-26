@@ -153,21 +153,13 @@ public static class Rig
         found.RemoveAll(f => f.Covered && !args.Flag("all"));
 
         // What the approved ones do as well, half of them at least: one may have a fault of its own there.
-        var beside = new List<(string Name, Breaks Breaks)>();
-        var approved = found.Count > 0 ? Approved.For(studio, model.JudgedFile, args.List("beside")) : [];
-        foreach (var name in approved)
-        {
-            if (beside.Count == Beside) break;
-            try { if (studio.Model(name, args.From) is { Rigged: true } other && Of(studio, other, [], args) is { Looked: > 0 } its) beside.Add((name, its)); }
-            catch (ArtException e) { text.Append($"NOT HELD AGAINST {name}: {e.Message}\n"); }
-        }
+        var beside = found.Count == 0 ? [] : Others(studio, model, args, why => text.Append(why));
         // Where only some clips are asked for, theirs too.
         var sums = beside.Select(b => (b.Name, Breaks: args.List("clip") is not { Length: > 0 } some ? b.Breaks : some.Where(c => b.Breaks.Model.Listed(c) != null).ToArray() is { Length: > 0 } its ? Of(studio, b.Breaks.Model, its, args) : null)).Where(b => b.Breaks != null).Select(b => FormattableString.Invariant($"{b.Name} {Sum(b.Breaks!):0}")).ToArray();
         if (sums.Length > 0) sum += $" ({string.Join(", ", sums)})";
         sum += looks;
         // One's own change is told whoever else has the like, with their numbers beside it.
-        bool Does(Breaks other, Break f) => other.Found.Exists(o => Same(o, other, f, breaks) && AsBad(o, f, Alike) && f.Area / Squared(breaks) <= MathF.Max(o.Area / Squared(other) * AsLarge, o.Area / Squared(other) + AndSo));
-        var excused = beside.Count == 0 || args.Has("since") ? [] : Placed(found.Where(f => beside.Count(b => Does(b.Breaks, f)) * 2 >= beside.Count));
+        var excused = args.Has("since") ? [] : Placed(found.Where(f => TheyToo(beside, breaks, f)));
         var alike = found.RemoveAll(excused.SelectMany(e => e.Also.Prepend(e.Break)).ToHashSet().Contains);
 
         // One place, whatever is wrong there.
@@ -220,7 +212,7 @@ public static class Rig
         if (excused.Count > 0)
         {
             // Whoever plays the clip has it: then it is the clip's, and nobody else would say so.
-            text.Append($"the same on {string.Join(", ", beside.Select(b => b.Name))}, so the clip's if it is a fault (`check {model.Name}:{excused[0].Break.In.Clip}` judges that): ");
+            text.Append($"the same on {string.Join(", ", beside.Select(b => b.Name))}, so the clip's if it is a fault (`check {model.Name}:{excused[0].Break.In.Clip}` judges that; `ready` has it to be looked at): ");
             if (args.Flag("all")) text.Append('\n').AppendJoin('\n', excused.Select((e, i) => $"{Letter(i)}. {Line(studio, breaks, blame, e.Break, e.Also, beside)}")).Append('\n');
             else text.AppendJoin("; ", excused.Take(3).Select(e => Short(e.Break))).Append(excused.Count > 3 ? $"; and {excused.Count - 3} more (all=true)\n" : "\n");
         }
@@ -245,10 +237,27 @@ public static class Rig
         return found.RemoveAll(f => WasThere(then, breaks, f));
     }
 
+    // The approved ones of its kind, a few, and where each breaks.
+    private static List<(string Name, Breaks Breaks)> Others(Studio studio, Model model, Args args, Action<string>? not = null)
+    {
+        var beside = new List<(string Name, Breaks Breaks)>();
+        foreach (var name in Approved.For(studio, model.JudgedFile, args.List("beside")))
+        {
+            if (beside.Count == Beside) break;
+            try { if (studio.Model(name, args.From) is { Rigged: true } other && Of(studio, other, [], args) is { Looked: > 0 } its) beside.Add((name, its)); }
+            catch (ArtException e) { not?.Invoke($"NOT HELD AGAINST {name}: {e.Message}\n"); }
+        }
+        return beside;
+    }
+
+    // Whether half of them at least break there as well, and as badly.
+    private static bool TheyToo(List<(string Name, Breaks Breaks)> beside, Breaks breaks, Break f) =>
+        beside.Count > 0 && beside.Count(b => b.Breaks.Found.Exists(o => Same(o, b.Breaks, f, breaks) && AsBad(o, f, Alike) && f.Area / Squared(breaks) <= MathF.Max(o.Area / Squared(b.Breaks) * AsLarge, o.Area / Squared(b.Breaks) + AndSo))) * 2 >= beside.Count;
+
     // ---- for `ready` ----
 
-    // Every place, none left out for what the approved ones do: each is decided by itself. What only a test pose shows and its clips come
-    // nowhere near is to be looked at: it may be told of a pose the game never plays.
+    // Every place, each decided by itself. To be looked at is what the approved ones do as well, which `rig` calls no fault of the rig, and what only a
+    // test pose shows and its clips come nowhere near: it may be told of a pose the game never plays.
     public static IEnumerable<ReadyRow> Rows(ReadyWork work)
     {
         var (studio, model, args) = (work.Studio, work.Subject.Model, work.Args.Only("since", Cameras.Param.Name));
@@ -276,6 +285,9 @@ public static class Rig
         if (args.Text("since") is { Length: > 0 } then) caved = Holds.New(model, caved, Art.Since.Of(studio, model, then, args.From), Holds.Of(studio.Game, Art.Since.Of(studio, model, then, args.From), them));
         (Holds.Hold Hold, bool Twin)[] pairs = [.. Holds.Paired(model, caved)];
         var spots = Spots(Placed(found), breaks.Skin.Height).ToArray();
+        bool Near(Break f) => !f.Test || breaks.Clips > 0 && breaks.Reach(f) is var reach && reach.Gone > reach.Asked - Close;
+        // One's own change is one's own, whoever else has the like. They are asked only where a place would be open.
+        var others = args.Has("since") || !spots.Any(s => Near(s.Break)) ? [] : Others(studio, model, args);
         // All that is tried on copies side by side.
         var trials = Together.Of(1 + pairs.Length + spots.Length, i => (object)(i == 0 ? Formed(studio, model, them, args)
             : i <= pairs.Length ? Held(studio, model, pairs[i - 1].Hold, them, pairs[i - 1].Twin) : Line(studio, breaks, blame, spots[i - 1 - pairs.Length].Break, spots[i - 1 - pairs.Length].Also, [])));
@@ -286,13 +298,13 @@ public static class Rig
         rows.AddRange((List<ReadyRow>)trials[0]);
         foreach (var ((f, also), said) in spots.Zip(trials[(1 + pairs.Length)..].Cast<string>()))
         {
-            var near = !f.Test || breaks.Clips > 0 && breaks.Reach(f) is var reach && reach.Gone > reach.Asked - Close;
+            var (near, too) = (Near(f), TheyToo(others, breaks, f));
             var line = said.Split('\n', 2);
             var to = line[1].IndexOf(ToTry, StringComparison.Ordinal);
             var large = f.Share > 0f ? f.Pixels : MathF.Sqrt(f.Area / Squared(breaks) / Least) * LeastPixels;
             rows.Add(new ReadyRow
             {
-                Id = "rig." + MeshWhole.LastOf(f.Place), State = near ? ReadyState.Open : ReadyState.Look, Past = large / LeastPixels, Size = large, Unit = " px", At = f.Rest, Says = $"{line[0]}; {(to >= 0 ? line[1][..to] : line[1]).Trim()}", Try = to >= 0 ? line[1][(to + ToTry.Length)..] : "",
+                Id = "rig." + MeshWhole.LastOf(f.Place), State = near && !too ? ReadyState.Open : ReadyState.Look, Past = large / LeastPixels, Size = large, Unit = " px", At = f.Rest, Says = $"{line[0]}; {(to >= 0 ? line[1][..to] : line[1]).Trim()}{(too ? $"; the same on {string.Join(", ", others.Select(o => o.Name))}, so the clip's if it is a fault" : "")}", Try = to >= 0 ? line[1][(to + ToTry.Length)..] : "",
                 Picture = f.Test ? FormattableString.Invariant($"look {model.Name} clip={TestPoses.Called} frame={f.In.Frame:0}") : FormattableString.Invariant($"rig {model.Name} clip={f.In.Clip}"),
                 Held = f.Test ? [] : [.. Ready.ClipFiles(studio, model, f.In.Clip)],
             });

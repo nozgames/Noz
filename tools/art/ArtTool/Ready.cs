@@ -180,7 +180,7 @@ public static partial class Ready
         var parts = PartsOf(studio.Game, subject.Kind, subject.Name, subject.Owner);
         var marks = new ReadyMarks(studio.Game, studio.Drafts);
         var (since, record, beside) = (args.Has("since"), Last(studio.Game, subject.Record, marks, parts), ReadyRecord.Load(subject.Record));
-        var report = new Report(subject.Name, record) { Shared = SharedWith(studio, subject), Beside = since || File.Exists(subject.Record), Listed = args.Flag("list") };
+        var report = new Report(subject.Name, record) { Shared = SharedWith(studio, subject), Beside = since || File.Exists(subject.Record), Listed = args.Flag("list"), Than = args.Text("since") ?? "" };
         var work = new ReadyWork(studio, subject, args);
         if (args.Flag("list"))
         {
@@ -394,6 +394,7 @@ public static partial class Ready
     {
         public ReadyRecord Record = record;
         public string Note = "", Shared = "";            // Shared: told, and nothing that is open
+        public string Than = "";                        // since=: what is told is only what that one hasn't
         public bool Beside;                             // its file is there
         public bool Listed;                             // read, not run: every row with its call
         public readonly List<(string Part, ReadyRow Row)> Open = [], Look = [];
@@ -420,15 +421,18 @@ public static partial class Ready
             return string.Join(", ", said) + (made > 0 ? $" ({made} by its maker alone)" : "");
         }
 
-        public string Line() => $"{name}: {(IsReady ? "ready" : "NOT READY")}{(Counts() is { Length: > 0 } counts ? ": " + counts : "")}{(Note.Length > 0 ? $"; {Note}" : "")}"
+        // Beside another it is no word on the whole: that has a word of its own.
+        private string Word(string ready) => Than.Length == 0 ? IsReady ? ready : "NOT READY" : IsReady ? $"nothing worse since {Than}" : $"WORSE since {Than}";
+
+        public string Line() => $"{name}: {Word("ready")}{(Counts() is { Length: > 0 } counts ? ": " + counts : "")}{(Note.Length > 0 ? $"; {Note}" : "")}"
             + (IsReady ? "" : $": {string.Join(", ", Numbered.Take(6).Select(r => r.Row.Id))}{(Open.Count + Look.Count > 6 ? " ..." : "")}".TrimEnd(' ', ':'));
 
         // only: words of the rows to tell; none: all of them.
         public string Text(params string[] only)
         {
-            var text = new StringBuilder($"{name}: {(IsReady ? "READY" : "NOT READY")}{(Counts() is { Length: > 0 } counts ? ": " + counts : "")}; {Record.Parts.Count} parts");
+            var text = new StringBuilder($"{name}: {Word("READY")}{(Counts() is { Length: > 0 } counts ? ": " + counts : "")}; {Record.Parts.Count} parts");
             if (Took.Count > 0) text.Append(FormattableString.Invariant($", {Took.Count(t => t.Seconds == null)} of them as kept, {Seconds:0.0} s"));
-            text.Append('\n');
+            text.Append(Than.Length > 0 ? $"; whether it is finished: ready {name}\n" : "\n");
             if (Shared.Length > 0) text.Append(Shared).Append('\n');
             if (Note.Length > 0) text.Append(Note).Append('\n');
             var n = 0;

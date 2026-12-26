@@ -532,6 +532,12 @@ public sealed class ReadyTests : IDisposable
         Crate("dealt_too", true);
         Assert.DoesNotContain("lie among another plane", Ready("dealt", "since=dealt_too").Text);
         Has("lie among another plane", Ready("dealt", "since=sound").Text);
+        // Held against another it is no word on the whole.
+        var beside = Ready("dealt", "since=dealt_too").Text;
+        Assert.StartsWith("dealt: nothing worse since dealt_too", beside);
+        Has("whether it is finished: ready dealt\n", beside);
+        Assert.StartsWith("dealt: WORSE since sound: ", Ready("dealt", "since=sound").Text);
+        Assert.StartsWith("dealt: NOT READY", Ready("dealt").Text);
         // Flat sides of 36 quads are too few for a word on their rows; a flat sheet of 100 is not.
         Assert.DoesNotContain("quads.rows", said);
         var sheet = new StringBuilder("version 1\nvertices {\n");
