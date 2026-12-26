@@ -291,6 +291,8 @@ public static class Swing3D
     private const float Stiffer = 0.5f;            // of its rate, at Most
     private const float Held = 1.6f;                 // of its rate, when it is wholly drawn: a fall or a run doesn't blow it from there
     private const float Jump = 60f;                 // m/s: faster than this he was put there
+    private const float Slack = 0.01f;              // m deeper than at rest a loose one may lie anywhere but with its end
+    private const float Near = 0.5f;                // of a bone's length: what lies nearer to its joint levers the rest away
     private const float MostSpeed = 20f;            // radians a second a bone turns at the most: it takes some frames to its limit, never one
 
     // pose: the finished one, on the parents, every joint; its swinging bones are turned here. place, turn: where
@@ -460,12 +462,14 @@ public static class Swing3D
 
     // Out of its bodies, twice over, for out of one may be into the next. At rest it may touch a body it is modelled against:
     // only what is deeper than that is too deep, each place of its length for itself. Firm: than it was modelled, whatever the
-    // pose. A body that Pushes was elsewhere when it was modelled: out of it all the way; but where its joint
-    // itself lies in there no turn gets the places beside that out, so it is asked of them the less the nearer they are to it.
+    // pose. A body that Pushes was elsewhere when it was modelled: out of it all the way. A loose one
+    // has some slack but at its end, or a bun that lies against a head could hardly swing. A place near the joint levers all
+    // below it away and may never come out itself: for its sake the end goes no further from the body than both are thick, or
+    // than it rests from it in this pose.
     private static void Out(SwingRig rig, int i, ReadOnlySpan<BodyLine> bodies, in Vector3 joint, in Vector3 rests, ref Vector3 points)
     {
         ref readonly var row = ref rig.Bones[i];
-        var half = rig.Whole[i] * 0.5f;
+        var (half, length) = (rig.Whole[i] * 0.5f, rig.Length[i]);
         var spots = rig.Spots.AsSpan(i * SwingRig.MostSpots, rig.SpotCount[i]);
         for (var pass = 0; pass < 2 && row.Past != 0; pass++)
         {
@@ -478,18 +482,26 @@ public static class Swing3D
                 // Most are nowhere near it.
                 if (Distance(body.From, body.To, joint + points * half, out _) >= most + half) continue;
                 var modelled = rig.Modelled.AsSpan((i * SwingRig.MostBodies + k) * SwingRig.MostSpots, spots.Length);
-                var (deepest, free, root) = (0f, Vector3.Zero, Distance(body.From, body.To, joint, out _));
+                var (deepest, free, levers) = (0f, Vector3.Zero, false);
                 for (var n = 0; n < spots.Length; n++)
                 {
                     var spot = joint + points * spots[n];
                     var far = Distance(body.From, body.To, spot, out var away);
                     if (most - far <= deepest) continue;
-                    var least = rig.Bodies[k].Pushes ? most : MathF.Min(most, row.Firm ? modelled[n] : Distance(body.From, body.To, joint + rests * spots[n], out _));
-                    if (rig.Bodies[k].Pushes && root < least) least = float.Lerp(root, least, MathF.Min(spots[n] / rig.Length[i], 1f));
-                    if (least - far > deepest) (deepest, free) = (least - far, spot + away * (least - far) - joint);
+                    var least = rig.Bodies[k].Pushes ? most : MathF.Min(most, row.Firm ? modelled[n] : Distance(body.From, body.To, joint + rests * spots[n], out _) - (spots[n] == length ? 0f : Slack));
+                    if (least - far > deepest) (deepest, free, levers) = (least - far, spot + away * (least - far) - joint, spots[n] < length * Near);
                 }
                 if (deepest <= 0f) continue;
-                (points, moved) = (Vector3.Normalize(free), true);
+                var to = Vector3.Normalize(free);
+                if (levers)
+                {
+                    var least = MathF.Max(most, Distance(body.From, body.To, joint + rests * length, out _));
+                    var (was, goes) = (Distance(body.From, body.To, joint + points * length, out _), Distance(body.From, body.To, joint + to * length, out _));
+                    // Its end may already be as far: then it stays, for the sake of this body.
+                    if (goes > least && goes > was) to = was >= least ? points : Vector3.Normalize(Vector3.Lerp(points, to, (least - was) / (goes - was)));
+                }
+                moved |= to != points;
+                points = to;
             }
             if (!moved) return;
         }

@@ -14,7 +14,7 @@ public class Swing3DTests
     private const int Leg = 1, Cloth = 2;
     private const float Radius = 0.1f, Thick = 0.02f, Behind = 0.16f;
 
-    // The nearest any place of the cloth's length comes to the leg's middle line while the leg goes back by `turn` and stays there.
+    // The nearest the cloth's end comes to the leg's middle line while the leg goes back by `turn` and stays there.
     private static float Nearest(bool firm, bool pushes = false, float behind = Behind, float turn = 0.5f)
     {
         int[] parents = [-1, 0, 0];
@@ -38,12 +38,9 @@ public class Swing3DTests
             if (Vector3.Transform(-Vector3.UnitY, back).Z > 0f) back = Quaternion.Conjugate(back);
             pose[Leg].Rotation = back;
             Swing3D.Step(rig, ref state, pose, Vector3.Zero, Quaternion.Identity, 1f / 60f);
+            var end = pose[Cloth].Translation + Vector3.Transform(new Vector3(0f, -0.5f, 0f), pose[Cloth].Rotation);
             // In its first frame it hangs as it was modelled, whatever is there.
-            for (var n = 1; n <= 5 && frame > 0; n++)
-            {
-                var spot = pose[Cloth].Translation + Vector3.Transform(new Vector3(0f, -0.1f * n, 0f), pose[Cloth].Rotation);
-                nearest = MathF.Min(nearest, Swing3D.Distance(Vector3.Zero, Vector3.Transform(new Vector3(0f, -0.8f, 0f), back), spot, out _));
-            }
+            if (frame > 0) nearest = MathF.Min(nearest, Swing3D.Distance(Vector3.Zero, Vector3.Transform(new Vector3(0f, -0.8f, 0f), back), end, out _));
         }
         return nearest;
     }
@@ -58,8 +55,7 @@ public class Swing3DTests
     [Fact]
     public void ABodyThatPushesTakesALooseClothAlong() => Assert.InRange(Nearest(false, pushes: true), Radius + Thick - 0.015f, Behind + 0.01f);
 
-    // Modelled into the leg, which stands still: it may stay as deep as that, firm or not, but not in one that pushes: its end goes further
-    // out than that then, for the joint it hangs on stands over the leg and the places just below it have to come out as well.
+    // Modelled into the leg, which stands still: it may stay as deep as that, firm or not, but not in one that pushes.
     [Fact]
     public void OutOfABodyThatPushesItGoesAllTheWay()
     {
@@ -67,6 +63,29 @@ public class Swing3DTests
         Assert.InRange(Nearest(false, behind: into, turn: 0f), into - 0.005f, into + 0.005f);
         Assert.InRange(Nearest(true, behind: into, turn: 0f), into - 0.005f, into + 0.005f);
         Assert.InRange(Nearest(false, pushes: true, behind: into, turn: 0f), Radius + Thick - 0.015f, Radius + Thick + 0.015f);
+    }
+
+    // A ball of hair against a head, thrown about: that it lies there doesn't hold it fast. How far it turns to the head.
+    [Fact]
+    public void WhatLiesAgainstABodySwingsAllTheSame()
+    {
+        static float Furthest(uint past)
+        {
+            int[] parents = [-1, 0];
+            JointPose[] rest = [new() { Translation = new(0f, 1.6f, 0f), Rotation = Quaternion.Identity, Scale = Vector3.One }, new() { Translation = new(0.07f, 0.06f, 0f), Rotation = Quaternion.Identity, Scale = Vector3.One }];
+            var rig = new SwingRig(parents, rest, Matrix4x4.Identity, [default, new Vector3(0.05f, 0.06f, 0f)]);
+            Assert.True(rig.AddBody(new SwingBody { Joint = 0, Radius = 0.085f }));
+            Assert.True(rig.Add(new SwingBone { Joint = 1, Rate = 2.8f, Damp = 0.32f, Follows = 0.32f, Most = 0.42f, Thick = 0.06f, Past = past }));
+            var (state, pose, most) = (new SwingState(), new JointPose[2], 0f);
+            for (var frame = 0; frame < 120; frame++)
+            {
+                rest.CopyTo(pose, 0);
+                Swing3D.Step(rig, ref state, pose, new Vector3(0.1f * MathF.Sin(frame * 0.3f), 0f, 0f), Quaternion.Identity, 1f / 60f);
+                most = MathF.Max(most, 2f * MathF.Asin(pose[1].Rotation.Z));
+            }
+            return most;
+        }
+        Assert.True(Furthest(1u) > Furthest(0u) * 0.7f, $"{Furthest(1u)} of {Furthest(0u)}");
     }
 
     private const float Bar = 0.03f;
@@ -88,6 +107,8 @@ public class Swing3DTests
             Swing3D.Step(rig, ref state, pose, Vector3.Zero, Quaternion.Identity, 1f / 60f);
         }
         var points = Vector3.Transform(-Vector3.UnitY, pose[2].Rotation);
+        // Before the bar, not behind it: it hasn't gone through.
+        Assert.True(reach < down || (points * down / -points.Y).Z > pose[1].Translation.Z);
         return (Swing3D.Distance(default, points * MathF.Max(reach, 0.5f), pose[1].Translation, out _), points * 0.5f);
 
         static JointPose Rests(Vector3 at) => new() { Translation = at, Rotation = Quaternion.Identity, Scale = Vector3.One };
