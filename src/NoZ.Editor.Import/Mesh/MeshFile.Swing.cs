@@ -39,6 +39,7 @@ public sealed class MeshSwingBone
     public string Bone = "";                // a bone's name, or how it begins and a *
     public float Rate, Damp, Most;          // Most: degrees
     public float Weight, Follows = 1f, Thick;
+    public const float LeastFollows = -1f;  // under 0 it goes ahead of the body: no further than the body itself moves
     public string[] Past = [];              // bodies by name
     public bool Firm;
     public Vector3 Drawn;                   // degrees
@@ -160,7 +161,10 @@ public sealed partial class MeshFile
                 case "rate": bone.Rate = Number(); break;
                 case "damp": bone.Damp = Number(); break;
                 case "weight": bone.Weight = Number(); break;
-                case "follows": bone.Follows = Number(); break;
+                case "follows":
+                    bone.Follows = Finite(node, prop.Value.AsFloat());
+                    if (bone.Follows < MeshSwingBone.LeastFollows) throw node.Error($"swing bone `{bone.Bone}`: follows= goes down to {MeshSwingBone.LeastFollows:0}: under 0 it goes ahead of the body, as far as that moves at the most");
+                    break;
                 case "most": bone.Most = Number(); break;
                 case "thick": bone.Thick = Number(); break;
                 case "firm": bone.Firm = prop.Value.AsBool(); break;

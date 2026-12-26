@@ -87,6 +87,18 @@ public class SwingBlockTests
         Assert.Contains($"({line},", error);
     }
 
+    // A jaw that goes ahead of the body; no further than that itself moves.
+    [Fact]
+    public void FollowsGoesBelowNothingDownToMinusOne()
+    {
+        var text = Body(Block.Replace("follows=0.28", "follows=-0.8"));
+        Assert.Contains("follows=-0.8", MeshFile.Parse(text, "tail.mesh").Write());
+        Assert.Contains(Import(text).Swing!.Bones, b => b.Follows == -0.8f);
+        var error = Assert.ThrowsAny<Exception>(() => Import(text.Replace("follows=-0.8", "follows=-1.1"))).Message;
+        Assert.Contains("follows= goes down to -1", error);
+        Assert.Contains("(13,", error);
+    }
+
     [Fact]
     public void ARowBelowOneThatHasAllItFitsIsAnError() =>
         Assert.Contains("a row above it already", Assert.Throws<InvalidDataException>(() => Import(Body("swing {\n    bone Swing_* rate=1 damp=1 most=10\n    bone Swing_Tail_2 rate=2 damp=1 most=10\n}\n"))).Message);

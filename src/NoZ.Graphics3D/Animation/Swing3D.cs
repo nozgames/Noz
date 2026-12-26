@@ -12,9 +12,10 @@
 //  Each bone is a weight on the end of a stick that hangs on its parent. What it feels is only how the place
 //  where it would rest speeds up, slows down and turns: at an even speed, however fast, it rests. A damped
 //  spring draws it back to rest; its weight pulls it down as far as the body is tipped from upright, so that
-//  upright it is where it was modelled. It turns by no more than Most, and stays out of the bodies in Past: it
-//  comes no nearer to one than its rest is in that pose, or, with Firm, than it was modelled. A leg that swings
-//  into the place where a cloak rests takes a firm one along; a lock modelled against a neck needs none.
+//  upright it is where it was modelled. It turns by no more than Most, and stays out of the bodies in Past with all
+//  its length, down to the tip of what hangs on it: no place of it comes nearer to one than that place's rest is in
+//  that pose, or, with Firm, than it was modelled. A leg that swings into the place where a cloak rests takes a firm
+//  one along; a lock modelled against a neck needs none.
 //  One with a Hinge is a jaw or a lid: it turns about that alone, one way from its rest.
 //  What isn't left to chance is drawn: as far as Step's `drawn` says (0 to 1) its rest itself is turned to Drawn, and it
 //  swings about that, with its lag and its overshoot.
@@ -39,7 +40,7 @@ public struct SwingBone
     public float Rate;              // swings to and fro a second
     public float Damp;              // 0 swings on for ever, 1 comes back without passing its rest
     public float Weight;            // how much of it hangs down when the body tips: 0..1
-    public float Follows;           // how much of the body's movement it feels: 1 all
+    public float Follows;           // how much of the body's movement it feels: 1 all; under 0 it goes ahead of it, a jaw that shuts in a leap
     public float Most;              // radians off its rest
     public float Thick;             // m, its own radius for the bodies
     public uint Past;               // a bit for each of the rig's bodies it doesn't go through
@@ -83,7 +84,7 @@ public struct SwingState
     public bool Started;
     public float Left;              // s since the last step
     public float Drawn;             // at the last frame
-    public Vector3 Pace;            // m/s, how the first of Was moved to it
+    public Vector3 Pace;            // m/s, how the rig's Lead of Was moved to it
     public SwingFrames Was;         // the joints they hang on and the bodies are on, at the last frame
     public SwingBoneStates Bones;
 }
@@ -91,11 +92,13 @@ public struct SwingState
 public sealed class SwingRig
 {
     public const int MostBones = 12, MostHolds = 12, MostBodies = 16;
+    internal const int Evenly = 5, MostSpots = Evenly + 1;     // of a bone's length, held off the bodies: evenly down to its tip, and its end
 
     private readonly int[] _parents;
     private readonly JointPose[] _rest;
     private readonly Matrix4x4 _root;
     private readonly Vector3[] _tips;           // a joint's: the middle of what it carries, from it, in its own axes
+    private readonly float[]? _reaches;         // a joint's: how far what it carries goes from it, the way to its tip; null: to that
     private readonly SwingFrame[] _restWorld;
 
     public readonly SwingBone[] Bones = new SwingBone[MostBones];
@@ -110,13 +113,18 @@ public sealed class SwingRig
     internal readonly int[] Holds = new int[MostHolds];                        // in Path
     internal readonly Quaternion[] HoldRest = new Quaternion[MostHolds];       // from upright to its rest, turned back
     internal int HoldCount;
+    internal int Lead;                                                         // in Holds, the one nearest the root: by it a jump is told, whatever the order they came in
     internal readonly int[] BoneHold = new int[MostBones];         // in Holds, -1: it hangs on...
     internal readonly int[] BoneOn = new int[MostBones];           // ...the bone before it, in Bones
     internal readonly int[] BoneFirst = new int[MostBones];        // in Holds: what its chain hangs on
     internal readonly int[] BodyHold = new int[MostBodies];
     internal readonly Vector3[] Along = new Vector3[MostBones];    // from its joint to its end, 1 long, in its parent's axes at rest
     internal readonly float[] Length = new float[MostBones];       // m
-    private readonly Vector3[] _modelled = new Vector3[MostBones]; // its end as it was modelled, in the model
+    internal readonly float[] Whole = new float[MostBones];        // m, to the tip of what hangs on it: Length where another bone goes on
+    internal readonly float[] Spots = new float[MostBones * MostSpots];        // m from its joint, SpotCount of them
+    internal readonly int[] SpotCount = new int[MostBones];
+    internal readonly float[] Modelled = new float[MostBones * MostBodies * MostSpots];   // how far each was modelled from a body's middle line
+    private readonly Vector3[] _points = new Vector3[MostBones];   // which way it points as it was modelled, in the model
     internal readonly Vector3[] Hung = new Vector3[MostBones];     // its joint in its parent's axes
     private readonly Quaternion[] _boneUp = new Quaternion[MostBones];     // its parent's rest, in the model
     internal readonly Vector3[] Hinge = new Vector3[MostBones];    // in its parent's axes; 0: none
@@ -124,9 +132,9 @@ public sealed class SwingRig
     internal readonly Vector3[] BodyFrom = new Vector3[MostBodies], BodyTo = new Vector3[MostBodies];           // in the joint's axes
     internal readonly Quaternion RootTurn;
 
-    public SwingRig(int[] parents, JointPose[] rest, in Matrix4x4 root, Vector3[] tips)
+    public SwingRig(int[] parents, JointPose[] rest, in Matrix4x4 root, Vector3[] tips, float[]? reaches = null)
     {
-        (_parents, _rest, _root, _tips) = (parents, rest, root, tips);
+        (_parents, _rest, _root, _tips, _reaches) = (parents, rest, root, tips, reaches);
         RootTurn = PoseLayers3D.RotationOf(root);
         var world = new Matrix4x4[parents.Length];
         SkinnedMesh.ComputeWorld(parents, root, rest, world);
@@ -135,7 +143,11 @@ public sealed class SwingRig
             _restWorld[j] = new SwingFrame { At = world[j].Translation, Turn = PoseLayers3D.RotationOf(world[j]) };
     }
 
-    public static SwingRig Of(SkinnedMesh mesh) => new(mesh.Parents, mesh.RestPose, mesh.RootTransform, TipsOf(mesh.Vertices, mesh.InverseBindMatrices));
+    public static SwingRig Of(SkinnedMesh mesh)
+    {
+        var tips = TipsOf(mesh.Vertices, mesh.InverseBindMatrices);
+        return new(mesh.Parents, mesh.RestPose, mesh.RootTransform, tips, ReachesOf(mesh.Vertices, mesh.InverseBindMatrices, tips));
+    }
 
     // With the bones and bodies its .mesh names (`swing`), each body's bit its place in SkinnedMesh.Swing; null: it names none. Set
     // changes a row's numbers, as on any.
@@ -164,6 +176,17 @@ public sealed class SwingRig
         return tips;
     }
 
+    // By what hangs on a joint for the most part.
+    public static float[] ReachesOf(ReadOnlySpan<SkinnedVertex3D> vertices, Matrix4x4[] inverseBind, Vector3[] tips)
+    {
+        var reaches = new float[tips.Length];
+        foreach (ref readonly var v in vertices)
+            for (var i = 0; i < 4; i++)
+                if (v.Weights[i] >= 0.5f && v.GetJoint(i) is var j && tips[j].Length() is > 1e-3f and var far)
+                    reaches[j] = MathF.Max(reaches[j], Vector3.Dot(Vector3.Transform(v.Position, inverseBind[j]), tips[j]) / far);
+        return reaches;
+    }
+
     // Parents before children. False: no room, or nothing hangs on it.
     public bool Add(in SwingBone bone)
     {
@@ -173,9 +196,9 @@ public sealed class SwingRig
         for (var i = 0; i < BoneCount; i++)
             if (Bones[i].Joint == parent) on = i;
         // Its end: the next one of a chain, else the middle of what it carries.
-        var tip = _tips[bone.Joint];
+        var (tip, last) = (_tips[bone.Joint], true);
         for (var j = bone.Joint + 1; j < _parents.Length; j++)
-            if (_parents[j] == bone.Joint) { tip = _rest[j].Translation; break; }
+            if (_parents[j] == bone.Joint) { (tip, last) = (_rest[j].Translation, false); break; }
         if (tip.Length() < 1e-3f) return false;
         var hold = on < 0 ? HoldOf(parent) : -1;
         if (on < 0 && hold < 0) return false;
@@ -186,7 +209,12 @@ public sealed class SwingRig
         (BoneRest[n], Hung[n]) = (_rest[bone.Joint].Rotation, _rest[bone.Joint].Translation);
         if (bone.Hinge != Vector3.Zero) Hinge[n] = Vector3.Transform(Vector3.Normalize(bone.Hinge), Quaternion.Conjugate(_restWorld[parent].Turn));
         (Along[n], Length[n]) = (Vector3.Transform(Vector3.Normalize(tip), BoneRest[n]), tip.Length());
-        _modelled[n] = _restWorld[bone.Joint].At + Vector3.Transform(tip, _restWorld[bone.Joint].Turn);
+        _points[n] = Vector3.Transform(Vector3.Normalize(tip), _restWorld[bone.Joint].Turn);
+        Whole[n] = last && _reaches != null ? MathF.Max(Length[n], _reaches[bone.Joint]) : Length[n];
+        for (var k = 0; k < Evenly; k++) Spots[n * MostSpots + k] = Whole[n] * (k + 1) / Evenly;
+        SpotCount[n] = Evenly;
+        if (Whole[n] > Length[n]) Spots[n * MostSpots + SpotCount[n]++] = Length[n];
+        for (var k = 0; k < BodyCount; k++) Measure(n, k);
         return true;
     }
 
@@ -199,15 +227,16 @@ public sealed class SwingRig
         BodyHold[n] = hold;
         var back = Quaternion.Conjugate(_restWorld[body.Joint].Turn);
         (BodyFrom[n], BodyTo[n]) = (Vector3.Transform(body.From, back), Vector3.Transform(body.To, back));
+        for (var i = 0; i < BoneCount; i++) Measure(i, n);
         return true;
     }
 
-    // How far a bone's end was modelled from a body's middle line.
-    internal float Modelled(int bone, int body)
+    private void Measure(int bone, int body)
     {
         ref readonly var b = ref Bodies[body];
-        var at = _restWorld[b.Joint].At;
-        return Swing3D.Distance(at + b.From, at + b.To, _modelled[bone], out _);
+        var (at, joint) = (_restWorld[b.Joint].At, _restWorld[Bones[bone].Joint].At);
+        for (var k = 0; k < SpotCount[bone]; k++)
+            Modelled[(bone * MostBodies + body) * MostSpots + k] = Swing3D.Distance(at + b.From, at + b.To, joint + _points[bone] * Spots[bone * MostSpots + k], out _);
     }
 
     // The same rig with other numbers.
@@ -233,6 +262,7 @@ public sealed class SwingRig
         if (HoldCount >= MostHolds) return -1;
         Holds[HoldCount] = at;
         HoldRest[HoldCount] = Quaternion.Conjugate(_restWorld[joint].Turn);
+        if (joint < Path[Holds[Lead]]) Lead = HoldCount;
         return HoldCount++;
     }
 
@@ -276,7 +306,7 @@ public static class Swing3D
             ref readonly var local = ref pose[rig.Path[i]];
             path[i] = new SwingFrame { At = above.At + Vector3.Transform(local.Translation, above.Turn), Turn = Quaternion.Normalize(Quaternion.Concatenate(local.Rotation, above.Turn)) };
         }
-        var holds = rig.HoldCount;
+        var (holds, lead) = (rig.HoldCount, rig.Lead);
         Span<SwingFrame> now = stackalloc SwingFrame[holds];
         for (var i = 0; i < holds; i++) now[i] = path[rig.Holds[i]];
 
@@ -286,12 +316,12 @@ public static class Swing3D
             s.Started = true;
         }
         else if (still || dt == 0f)
-            Shift(ref s, holds, now, 0f);
+            Shift(ref s, lead, now, 0f);
         else
         {
-            if (Vector3.Distance(s.Was[0].At, now[0].At) > Jump * dt + 0.3f)
-                Shift(ref s, holds, now, dt);
-            s.Pace = (now[0].At - s.Was[0].At) / dt;
+            if (Vector3.Distance(s.Was[lead].At, now[lead].At) > Jump * dt + 0.3f)
+                Shift(ref s, lead, now, dt);
+            s.Pace = (now[lead].At - s.Was[lead].At) / dt;
             s.Left += dt;
             Span<SwingFrame> between = stackalloc SwingFrame[holds];
             while (s.Left >= H)
@@ -322,17 +352,17 @@ public static class Swing3D
     }
 
     // Put elsewhere between two frames: what was before goes along, as if he had come here at his pace.
-    private static void Shift(ref SwingState s, int holds, ReadOnlySpan<SwingFrame> now, float dt)
+    private static void Shift(ref SwingState s, int lead, ReadOnlySpan<SwingFrame> now, float dt)
     {
-        var was = s.Was[0];
-        var turn = Quaternion.Normalize(Quaternion.Concatenate(Quaternion.Conjugate(was.Turn), now[0].Turn));
+        var was = s.Was[lead];
+        var turn = Quaternion.Normalize(Quaternion.Concatenate(Quaternion.Conjugate(was.Turn), now[lead].Turn));
         s.Pace = Vector3.Transform(s.Pace, turn);
         var back = s.Pace * dt;
-        for (var i = 0; i < holds; i++) s.Was[i] = now[i] with { At = now[i].At - back };
+        for (var i = 0; i < now.Length; i++) s.Was[i] = now[i] with { At = now[i].At - back };
         for (var i = 0; i < SwingRig.MostBones; i++)
         {
             ref var b = ref s.Bones[i];
-            b.Rests = s.Was[0].At + Vector3.Transform(b.Rests - was.At, turn);
+            b.Rests = s.Was[lead].At + Vector3.Transform(b.Rests - was.At, turn);
             (b.Off, b.Before, b.Speed) = (Vector3.Transform(b.Off, turn), Vector3.Transform(b.Before, turn), Vector3.Transform(b.Speed, turn));
             (b.Goes, b.Owed) = (Vector3.Transform(b.Goes, turn), Vector3.Transform(b.Owed, turn));
         }
@@ -355,6 +385,8 @@ public static class Swing3D
     private static void Tick(SwingRig rig, ref SwingState s, ReadOnlySpan<SwingFrame> holds, float part, float drawn)
     {
         Span<SwingFrame> bones = stackalloc SwingFrame[rig.BoneCount];
+        Span<BodyLine> bodies = stackalloc BodyLine[rig.BodyCount];
+        Lines(rig, holds, bodies);
         for (var i = 0; i < rig.BoneCount; i++)
         {
             ref readonly var row = ref rig.Bones[i];
@@ -387,10 +419,7 @@ public static class Swing3D
 
             // No further than Most, and out of the bodies; what goes on into them ends.
             points = Within(rig, i, parent, points, rests);
-            for (var pass = 0; pass < 2 && row.Past != 0; pass++)
-                for (var k = 0; k < rig.BodyCount; k++)
-                    if ((row.Past & 1u << k) != 0)
-                        Out(rig, i, k, holds, joint, rests, ref points);
+            Out(rig, i, bodies, joint, rests, ref points);
             var off = points - rests;
             b.Speed = Spring3D.Limit((off - b.Off) / H, MostSpeed);
             (b.Before, b.Off) = (b.Off, off);
@@ -417,21 +446,53 @@ public static class Swing3D
         return rests * to + aside * (sin / far);
     }
 
-    // At rest it may touch a body it is modelled against: only what is deeper than that is too deep. Firm: than it was
-    // modelled, whatever the pose. A body that Pushes was elsewhere when it was modelled: out of it all the way.
-    private static void Out(SwingRig rig, int i, int k, ReadOnlySpan<SwingFrame> holds, in Vector3 joint, in Vector3 rests, ref Vector3 points)
+    // A body's middle line, in the world.
+    private struct BodyLine { public Vector3 From, To; }
+
+    private static void Lines(SwingRig rig, ReadOnlySpan<SwingFrame> holds, Span<BodyLine> bodies)
+    {
+        for (var k = 0; k < bodies.Length; k++)
+        {
+            ref readonly var hold = ref holds[rig.BodyHold[k]];
+            bodies[k] = new BodyLine { From = hold.At + Vector3.Transform(rig.BodyFrom[k], hold.Turn), To = hold.At + Vector3.Transform(rig.BodyTo[k], hold.Turn) };
+        }
+    }
+
+    // Out of its bodies, twice over, for out of one may be into the next. At rest it may touch a body it is modelled against:
+    // only what is deeper than that is too deep, each place of its length for itself. Firm: than it was modelled, whatever the
+    // pose. A body that Pushes was elsewhere when it was modelled: out of it all the way; but where its joint
+    // itself lies in there no turn gets the places beside that out, so it is asked of them the less the nearer they are to it.
+    private static void Out(SwingRig rig, int i, ReadOnlySpan<BodyLine> bodies, in Vector3 joint, in Vector3 rests, ref Vector3 points)
     {
         ref readonly var row = ref rig.Bones[i];
-        var length = rig.Length[i];
-        ref readonly var hold = ref holds[rig.BodyHold[k]];
-        var from = hold.At + Vector3.Transform(rig.BodyFrom[k], hold.Turn);
-        var to = hold.At + Vector3.Transform(rig.BodyTo[k], hold.Turn);
-        var least = rig.Bodies[k].Radius + row.Thick;
-        if (!rig.Bodies[k].Pushes) least = MathF.Min(least, row.Firm ? rig.Modelled(i, k) : Distance(from, to, joint + rests * length, out _));
-        var end = joint + points * length;
-        var far = Distance(from, to, end, out var away);
-        if (far >= least) return;
-        points = Vector3.Normalize(end + away * (least - far) - joint);
+        var half = rig.Whole[i] * 0.5f;
+        var spots = rig.Spots.AsSpan(i * SwingRig.MostSpots, rig.SpotCount[i]);
+        for (var pass = 0; pass < 2 && row.Past != 0; pass++)
+        {
+            var moved = false;
+            for (var k = 0; k < bodies.Length; k++)
+            {
+                if ((row.Past & 1u << k) == 0) continue;
+                ref readonly var body = ref bodies[k];
+                var most = rig.Bodies[k].Radius + row.Thick;
+                // Most are nowhere near it.
+                if (Distance(body.From, body.To, joint + points * half, out _) >= most + half) continue;
+                var modelled = rig.Modelled.AsSpan((i * SwingRig.MostBodies + k) * SwingRig.MostSpots, spots.Length);
+                var (deepest, free, root) = (0f, Vector3.Zero, Distance(body.From, body.To, joint, out _));
+                for (var n = 0; n < spots.Length; n++)
+                {
+                    var spot = joint + points * spots[n];
+                    var far = Distance(body.From, body.To, spot, out var away);
+                    if (most - far <= deepest) continue;
+                    var least = rig.Bodies[k].Pushes ? most : MathF.Min(most, row.Firm ? modelled[n] : Distance(body.From, body.To, joint + rests * spots[n], out _));
+                    if (rig.Bodies[k].Pushes && root < least) least = float.Lerp(root, least, MathF.Min(spots[n] / rig.Length[i], 1f));
+                    if (least - far > deepest) (deepest, free) = (least - far, spot + away * (least - far) - joint);
+                }
+                if (deepest <= 0f) continue;
+                (points, moved) = (Vector3.Normalize(free), true);
+            }
+            if (!moved) return;
+        }
     }
 
     internal static float Distance(in Vector3 from, in Vector3 to, in Vector3 at, out Vector3 away)
@@ -447,12 +508,17 @@ public static class Swing3D
     private static void Show(SwingRig rig, in SwingState s, ReadOnlySpan<SwingFrame> holds, Span<JointPose> pose)
     {
         Span<SwingFrame> bones = stackalloc SwingFrame[rig.BoneCount];
+        Span<BodyLine> bodies = stackalloc BodyLine[rig.BodyCount];
+        Lines(rig, holds, bodies);
         var f = Math.Clamp(s.Left / H, 0f, 1f);
         for (var i = 0; i < rig.BoneCount; i++)
         {
             Hangs(rig, i, holds, bones, s.Drawn, out var joint, out var parent, out var rests);
             var off = Vector3.Lerp(s.Bones[i].Before, s.Bones[i].Off, f);
-            var points = Within(rig, i, parent, Vector3.Normalize(rests + off), rests);
+            // The bodies are where this frame has them, further than at the last step.
+            var points = Vector3.Normalize(rests + off);
+            Out(rig, i, bodies, joint, rests, ref points);
+            points = Within(rig, i, parent, points, rests);
             bones[i] = Turned(rig, i, joint, parent, s.Drawn, rests, points);
             pose[rig.Bones[i].Joint].Rotation = Quaternion.Normalize(Quaternion.Concatenate(bones[i].Turn, Quaternion.Conjugate(parent)));
         }

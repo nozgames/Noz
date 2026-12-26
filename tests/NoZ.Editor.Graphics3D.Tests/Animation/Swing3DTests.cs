@@ -64,4 +64,76 @@ public class Swing3DTests
         Assert.InRange(Nearest(true, behind: into, turn: 0f), into - 0.005f, into + 0.005f);
         Assert.InRange(Nearest(false, pushes: true, behind: into, turn: 0f), Radius + Thick - 0.015f, Radius + Thick + 0.015f);
     }
+
+    private const float Bar = 0.03f;
+
+    // A stick of half a metre that hangs from a hook, its tip a metre down, and a thin bar that comes from behind across it, `down` below
+    // the hook, 10 cm further than where it hangs. How near the bar and all of the cloth came at last, and where its end is.
+    private static (float Near, Vector3 End) Barred(float down, float reach)
+    {
+        int[] parents = [-1, 0, 0];
+        JointPose[] rest = [Rests(new(0f, 1f, 0f)), Rests(new(0f, -down, -0.3f)), Rests(default)];
+        var rig = new SwingRig(parents, rest, Matrix4x4.Identity, [default, default, new Vector3(0f, -0.5f, 0f)], [0f, 0f, reach]);
+        Assert.True(rig.AddBody(new SwingBody { Joint = 1, From = new Vector3(-0.3f, 0f, 0f), To = new Vector3(0.3f, 0f, 0f), Radius = Bar, Pushes = true }));
+        Assert.True(rig.Add(new SwingBone { Joint = 2, Rate = 1.5f, Damp = 0.6f, Follows = 1f, Most = 1.2f, Thick = Thick, Past = 1u }));
+        var (state, pose) = (new SwingState(), new JointPose[3]);
+        for (var frame = 0; frame < 90; frame++)
+        {
+            rest.CopyTo(pose, 0);
+            pose[1].Translation.Z += 0.4f * MathF.Min(1f, frame / 60f);
+            Swing3D.Step(rig, ref state, pose, Vector3.Zero, Quaternion.Identity, 1f / 60f);
+        }
+        var points = Vector3.Transform(-Vector3.UnitY, pose[2].Rotation);
+        return (Swing3D.Distance(default, points * MathF.Max(reach, 0.5f), pose[1].Translation, out _), points * 0.5f);
+
+        static JointPose Rests(Vector3 at) => new() { Translation = at, Rotation = Quaternion.Identity, Scale = Vector3.One };
+    }
+
+    [Fact]
+    public void ItIsHeldOffBetweenItsEndsAndPastItsEndToo()
+    {
+        Assert.InRange(Barred(0.3f, 0.5f).Near, Bar + Thick - 0.01f, 0.1f);       // half way down
+        Assert.InRange(Barred(0.8f, 1f).Near, Bar + Thick - 0.01f, 0.1f);         // below its end, where its tip is
+        Assert.InRange(Barred(0.8f, 0.5f).End.Z, -1e-3f, 1e-3f);                  // nothing hangs there: it isn't touched
+    }
+
+    // Two that swing, on a hand that is thrown about and on the hips: whichever came first, the same.
+    [Fact]
+    public void WhatIsAJumpDoesntGoByTheOrderOfItsRows()
+    {
+        Vector3[] Ends(bool turned)
+        {
+            int[] parents = [-1, 0, 0, 1];
+            JointPose[] rest = [Rest(new(0f, 1f, 0f)), Rest(new(0.3f, 0f, 0f)), Rest(new(0f, 0f, -0.2f)), Rest(new(0f, -0.1f, 0f))];
+            var rig = new SwingRig(parents, rest, Matrix4x4.Identity, [default, default, new(0f, -0.4f, 0f), new(0f, -0.2f, 0f)]);
+            foreach (var joint in turned ? new[] { 3, 2 } : [2, 3]) Assert.True(rig.Add(new SwingBone { Joint = joint, Rate = 2f, Damp = 0.4f, Follows = 1f, Most = 1f }));
+            var (state, pose) = (new SwingState(), new JointPose[4]);
+            for (var frame = 0; frame < 30; frame++)
+            {
+                rest.CopyTo(pose, 0);
+                if (frame > 20) pose[1].Translation.Z = 2f;                     // 2 m in a frame: the hand alone
+                Swing3D.Step(rig, ref state, pose, new Vector3(0f, 0f, frame * 0.05f), Quaternion.Identity, 1f / 60f);
+            }
+            return [Vector3.Transform(-Vector3.UnitY, pose[2].Rotation), Vector3.Transform(-Vector3.UnitY, pose[3].Rotation)];
+        }
+        static JointPose Rest(Vector3 at) => new() { Translation = at, Rotation = Quaternion.Identity, Scale = Vector3.One };
+        var (one, other) = (Ends(false), Ends(true));
+        Assert.True(Vector3.Distance(one[0], other[0]) < 1e-5f && Vector3.Distance(one[1], other[1]) < 1e-5f, $"{one[0]} {other[0]}, {one[1]} {other[1]}");
+    }
+
+    // A model that is turned by a half or a quarter: its numbers are the same to the last bit, only the other way.
+    [Fact]
+    public void AHalfTurnOfTheModelTurnsItsBodiesExactly()
+    {
+        JointPose[] rest = [new() { Rotation = Quaternion.Identity, Scale = Vector3.One }];
+        var data = new SwingData([new SwingBody { From = new(0.013f, -0.05f, 0.0171f), To = new(0.05f, -0.38f, -0.005f), Radius = 0.1f }], ["thigh"], []);
+        SwingBody Turned(float by)
+        {
+            var rig = new SwingRig([-1], rest, Matrix4x4.CreateFromQuaternion(Quaternion.CreateFromAxisAngle(Vector3.UnitY, by)), [default]);
+            data.Into(rig, out _, out _);
+            return rig.Bodies[0];
+        }
+        Assert.Equal((new Vector3(-0.013f, -0.05f, -0.0171f), new Vector3(-0.05f, -0.38f, 0.005f)), (Turned(MathF.PI).From, Turned(MathF.PI).To));
+        Assert.Equal(new Vector3(0.0171f, -0.05f, -0.013f), Turned(MathF.PI / 2f).From);
+    }
 }

@@ -29,14 +29,21 @@ public sealed class SwingData(SwingBody[] bodies, string[] bodyNames, SwingBone[
     public void Into(SwingRig rig, out int body, out int bone)
     {
         (body, bone) = (-1, -1);
+        // A half or a quarter turn is kept with a rounded sine: exact here, or a body would lie a hair elsewhere than its numbers say.
+        var turn = rig.RootTurn;
+        var (x, y, z) = (Exact(Vector3.Transform(Vector3.UnitX, turn)), Exact(Vector3.Transform(Vector3.UnitY, turn)), Exact(Vector3.Transform(Vector3.UnitZ, turn)));
         for (var i = 0; i < Bodies.Length; i++)
         {
             var its = Bodies[i];
-            (its.From, its.To) = (Vector3.Transform(its.From, rig.RootTurn), Vector3.Transform(its.To, rig.RootTurn));
+            (its.From, its.To) = (Turned(its.From), Turned(its.To));
             if (!rig.AddBody(its) && body < 0) body = i;
         }
         for (var i = 0; i < Bones.Length; i++)
-            if (!rig.Add(Bones[i] with { Hinge = Vector3.Transform(Bones[i].Hinge, rig.RootTurn) }) && bone < 0) bone = i;
+            if (!rig.Add(Bones[i] with { Hinge = Turned(Bones[i].Hinge) }) && bone < 0) bone = i;
+
+        Vector3 Turned(Vector3 v) => x * v.X + y * v.Y + z * v.Z;
+        static Vector3 Exact(Vector3 v) => new(Whole(v.X), Whole(v.Y), Whole(v.Z));
+        static float Whole(float f) => MathF.Abs(f - MathF.Round(f)) < 1e-6f ? MathF.Round(f) : f;
     }
 
     internal static void Write(BinaryWriter writer, SwingData swing, int jointCount)

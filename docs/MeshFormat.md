@@ -1189,8 +1189,8 @@ swing {
 | `body <name> <bone> radius=<m> [pushes=#true] [{ from x y z; to x y z }]` | A capsule on a bone that what swings stays out of: from and to in metres from the bone's head, **along the mesh's axes at rest** (not the bone's own). `from` left out is the head, `to` left out makes a ball. `pushes`: a limb that comes to where a bone rests, an arm beside the head: the bone gives way to it wholly. At most 16. |
 | `bone <name> rate=<r> damp=<d> most=<degrees> ...` | How a bone swings, by its name, or by how names begin and a `*` at the end. **The first row that fits a bone is the bone's**, so one for a single bone stands above the one for all. At most 12 bones swing. |
 | `rate`, `damp`, `most` | Swings to and fro a second; 0 swings on for ever, 1 comes back without passing its rest; the degrees it turns off its rest at the most. Required. |
-| `weight` (0), `follows` (1), `thick` (0) | How much of it hangs down when the body tips, 0 to 1; how much of the body's movement it feels, 1 all; its own radius for the bodies, in metres. |
-| `past="<body> <body>"` | The bodies it stays out of. |
+| `weight` (0), `follows` (1), `thick` (0) | How much of it hangs down when the body tips, 0 to 1; how much of the body's movement it feels, 1 all, under 0 it goes ahead of the body, a jaw that shuts in a leap, down to -1; its own radius for the bodies, in metres. |
+| `past="<body> <body>"` | The bodies it stays out of, with all its length: down to the next bone of its chain, or to the tip of what hangs on it. |
 | `firm=#true` | It is kept as far from them as it was modelled also where a pose takes its rest into one: a cloak that a leg takes along. |
 | `hinge x y z` | It turns about this axis only (the mesh's, at rest), one way from its rest: a jaw, a lid. |
 | `drawn x y z` | Degrees its rest turns when the game draws it (`Step`'s `drawn`): X up in front, Y in before the body, Z up and in over it, Y and Z to its own side. In the game's axes. |

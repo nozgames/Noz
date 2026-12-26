@@ -77,7 +77,8 @@ public sealed partial class Steps
             row.Rate = Number("rate", row.Rate);
             row.Damp = Number("damp", known == null && words["damp"] == null ? 0.4f : row.Damp);
             row.Weight = Number("weight", row.Weight);
-            row.Follows = Number("follows", row.Follows);
+            row.Follows = words.Number("follows") ?? row.Follows;
+            if (row.Follows < MeshSwingBone.LeastFollows) throw new ArtException($"`{words.Text}`: follows= goes down to {MeshSwingBone.LeastFollows:0}: under 0 it goes ahead of the body, a jaw that shuts in a leap");
             row.Most = Number("most", row.Most);
             row.Thick = Number("thick", row.Thick);
             if (!(row.Rate > 0f) || row.Most is not (> 0f and <= 180f)) throw new ArtException($"`{words.Text}`: a row needs rate=, its swings to and fro a second, and most=, the degrees it turns at the most, up to 180");
