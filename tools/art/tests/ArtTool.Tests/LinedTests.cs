@@ -49,7 +49,7 @@ public sealed class LinedTests(TestGame game) : IClassFixture<TestGame>
     {
         game.Write("assets/apart.mesh", RigTests.Tubes(clips: ""));
         var model = game.Studio.Model("apart", game.Root);
-        Assert.True(Tried.Tears(Tried.Made(game.Studio, model, "edit apart do=\"weights bone:LeftArm like=bone:LeftHand limb=off\"")!));
+        Assert.True(Tried.Tears(Tried.Made(game.Studio, model, "edit apart do=\"weights bone:LeftArm like=bone:Hips limb=off\"")!));
         Assert.False(Tried.Tears(Tried.Made(game.Studio, model, "edit apart do=\"weights bone:LeftArm smooth=2\"")!));
     }
 
