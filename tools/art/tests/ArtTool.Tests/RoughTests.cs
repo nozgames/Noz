@@ -185,7 +185,8 @@ public sealed class RoughTests(TestGame game) : IClassFixture<TestGame>
         game.Git("add", ".");
         game.Git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "stairs");
         Do(name, "colour all tone=0.6");
-        Assert.DoesNotContain("clean", game.Call("check", name, "since=HEAD").Text);
+        // What was so before is counted below, and not in the verdict.
+        Assert.DoesNotContain("clean", game.Call("check", name, "since=HEAD").Text.Split('\n')[0]);
         Do(name, "plane near:0.35,0.55,0,0.02 to=low");
         var said = game.Call("check", name, "since=HEAD").Text;
         Assert.StartsWith($"{name}: worse than before: ", said);

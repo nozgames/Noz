@@ -59,7 +59,7 @@ public sealed class SeeTests(TestGame game) : IClassFixture<TestGame>
         Assert.True(new Choice(mesh, "near:0.4,1.8,0.5").Faces[0]);
         Assert.Equal(new Choice(mesh, "near:0.4,1.8,0.5,0.05").Faces, new Choice(mesh, "0.4,1.8,0.5,0.05").Faces);
         Assert.Equal(1, new Choice(mesh, "near:0.3,1.8,0.5,0.03").Count);               // no middle is within 3 cm
-        Assert.Throws<ArtException>(() => new Choice(mesh, "near:0.3,1.8,0.6,0.03"));
+        Assert.Throws<NoneException>(() => new Choice(mesh, "near:0.3,1.8,0.6,0.03"));
         Assert.Equal(1, new Choice(mesh, "patch:0.4,1.9,0.5 red").Count);
     }
 

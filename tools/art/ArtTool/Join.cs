@@ -86,6 +86,7 @@ public sealed partial class Steps
             var nearest = rims.MinBy(Far)!;
             if (its == null) (_took, _points) = ([.. nearest.Faces.Distinct()], []);
             var middle = nearest.Vertices.Aggregate(Vector3.Zero, (sum, v) => sum + Mesh.Vertices[v]) / nearest.Vertices.Length;
+            middle = new(MathF.Round(middle.X, 3) + 0f, MathF.Round(middle.Y, 3) + 0f, MathF.Round(middle.Z, 3) + 0f);     // no "-0"
             _besides += FormattableString.Invariant($"; {places[0]} is the edge of {nearest.Vertices.Length} corners round {middle.X:0.###},{middle.Y:0.###},{middle.Z:0.###}, {Far(nearest) * 100f:0.#} cm from there");
             return [nearest];
         }

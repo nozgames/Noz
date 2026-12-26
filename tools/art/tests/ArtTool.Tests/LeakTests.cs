@@ -348,7 +348,7 @@ public sealed class LeakTests : IDisposable
         var (said, first) = (Since("shoulder"), Since("shoulder").Text.Split('\n')[0]);
         Assert.Matches("^shoulder: worse than before: 1 plane goes round a corner that didn't; 1 island is one now with what lies beside, up to [0-9]+ degrees apart; no other fault that wasn't before", first);
         Assert.Equal(1, said.Code);
-        Assert.StartsWith("now one island, lit as one", said.Text.Split('\n')[1]);
+        Assert.Contains("\nnow one island, lit as one", said.Text);
         Assert.Contains("\n~ chest is one island where its form is 2 planes", said.Text);
 
         game.Write("assets/sleeve.mesh", Sheet(true));

@@ -37,7 +37,7 @@ public sealed class WordsTests
         Assert.Equal(6, new Choice(mesh, "Head").Count);
         Assert.Equal(12, new Choice(mesh, "bone:Hips").Count);
         Assert.Contains("Head", Assert.Throws<ArtException>(() => new Choice(mesh, "Tail")).Message);
-        Assert.Throws<ArtException>(() => new Choice(mesh, "Head y<0.5"));
+        Assert.Throws<NoneException>(() => new Choice(mesh, "Head y<0.5"));
     }
 
     [Fact]

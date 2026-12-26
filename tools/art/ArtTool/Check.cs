@@ -145,7 +145,9 @@ public static class Check
             var unlike = args.Has("since") ? [] : Approved.Unlike(Measures.Of(model), [.. near.Select(n => Measures.Of(studio.Model(n, args.From)))]);
             // What this call leaves out: "nothing broken" and "no other fault" stand for all there is to know of it, or say what they are without.
             var whole = $"check {studio.Game.Again(model.File, model.Name)}";
-            string[] not = [.. new[] { model.Rigged && poses.Count == 0 && model.Clips.Any() ? "its clips" : several && over > 0 ? $"{Steps.Of(over, "clips")} of its {model.Played.Count()}" : "", model.Rigged && !bent ? "the twist test and its borders with an arm raised" : "" }.Where(s => s.Length > 0)];
+            // over: they were looked over, and where no pose came of it none shows more than it does at rest.
+            var omitted = poses.Count == 0 ? 0 : model.Played.Except(poses.Select(p => p.Clip), StringComparer.OrdinalIgnoreCase).Count();
+            string[] not = [.. new[] { model.Rigged && poses.Count == 0 && over == 0 && model.Clips.Any() ? "its clips" : several && over > 0 && omitted > 0 ? $"{Steps.Of(omitted, "clips")} of its {model.Played.Count()}" : "", model.Rigged && !bent ? "the twist test and its borders with an arm raised" : "" }.Where(s => s.Length > 0)];
             string[] back = [.. found.Where(f => !f.Fault && !all && f.What != form).GroupBy(f => f.Note.Length > 0 ? $"{f.What}, {f.Note}" : f.What).Select(g => (g.Count() > 1 ? $"{g.Count()} x " : "") + g.Key), .. several && rough.Hints.Count > 0 ? new[] { Steps.Of(rough.Hints.Count, "hints") + " at its borders" } : []];
             var kept = back.Length == 0 ? "" : $"held back, no fault by itself: {string.Join("; ", back)} ({whole} all=true)";
             var there = 0;                              // so many were so before
@@ -164,7 +166,7 @@ public static class Check
             text.Append($"{name}: {(held && light.Length + limbs.Length > 0 ? "worse than before: " : "")}{verdict}{(there > 0 ? $" {(other != null ? $"that {other} doesn't have" : "that wasn't before")} ({there} {(other != null ? "it has too" : "there already")})" : "")}{(model.Found.Length > 0 ? $" (from the game's folders: {Look.Few(model.Found, 6)})" : "")}");
             if (kept.Length > 0) text.Append($"; {kept}");
             if (where.Length > 0 && !several) text.Append($", {where}");
-            if (over > 0 && !several && model.Played.Except(poses.Select(p => p.Clip), StringComparer.OrdinalIgnoreCase).ToArray() is { Length: > 0 } omitted) text.Append($", not in {Look.Few(omitted, 4)}");
+            if (over > 0 && !several && model.Played.Except(poses.Select(p => p.Clip), StringComparer.OrdinalIgnoreCase).ToArray() is { Length: > 0 } others) text.Append($", not in {Look.Few(others, 4)}");
             if (cameras.Length > 0 && !several) text.Append($", as the game's camera sees it ({string.Join(", ", cameras.Select(c => c.Name.Length > 0 ? c.Name : "the one named"))}; px on a screen 1080 high)");
             text.Append('\n');
             if (not.Length > 0) text.Append($"NOT LOOKED AT: {string.Join(", ", not)} ({whole})\n");
