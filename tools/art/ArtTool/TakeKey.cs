@@ -14,15 +14,19 @@ public static class TakeKey
     private static readonly ConditionalWeakTable<AnimationClip3D, object> Clips = [];
     private static readonly ConditionalWeakTable<Take, object> Takes = [];
 
-    public static UInt128 Of(Take take) => (UInt128)Takes.GetValue(take, t =>
+    public static UInt128 Of(Take take) => (UInt128)Takes.GetValue(take, t => Bones(t.Mesh, t.Turns).Add(t.Fps).Done);
+
+    // All that a mesh is before a clip is put on it: its skin too.
+    public static UInt128 Of(SkinnedMesh mesh, Turns? turns) => Bones(mesh, turns).Add(mesh.Vertices).Add(mesh.Indices).Done;
+
+    private static KeyOf Bones(SkinnedMesh mesh, Turns? turns)
     {
-        var mesh = t.Mesh;
-        var key = new KeyOf().Add(string.Join('\n', mesh.JointNames)).Add(mesh.Parents).Add(mesh.InverseBindMatrices).Add(mesh.RestPose).Add<System.Numerics.Matrix4x4>([mesh.RootTransform]).Add(t.Turns?.Said ?? "").Add(t.Fps);
+        var key = new KeyOf().Add(string.Join('\n', mesh.JointNames)).Add(mesh.Parents).Add(mesh.InverseBindMatrices).Add(mesh.RestPose).Add<System.Numerics.Matrix4x4>([mesh.RootTransform]).Add(turns?.Said ?? "");
         foreach (var clip in mesh.Clips) key.Add(Of(clip));
         // Props move joints of their own by their clips.
         foreach (var prop in mesh.Props) key.Add(prop.Clip).Add(prop.ClipLoops ? 1 : 0).Add(prop.ClipJoints).Add(prop.KeyedBy);
-        return key.Done;
-    });
+        return key;
+    }
 
     private static UInt128 Of(AnimationClip3D clip) => (UInt128)Clips.GetValue(clip, c =>
         new KeyOf().Add(c.SampleRate).Add(c.FrameCount).Add(c.JointCount).Add(c.Additive ? 1 : 0).Add(c.Samples).Done);

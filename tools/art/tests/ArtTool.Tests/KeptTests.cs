@@ -119,7 +119,7 @@ public sealed class KeptTests(ITestOutputHelper output)
             var spent = Spent.Begin();
             var said = Timeless(of.Call("check", SpeedBody.Name).Text);
             output.WriteLine($"{(disk ? "with" : "without")} the disk: {spent}");
-            return (said, spent.Times(Spent.Stands));
+            return (said, spent.Times(Spent.Stands) + spent.Times(Spent.Bent));
         }
         try
         {
@@ -129,7 +129,7 @@ public sealed class KeptTests(ITestOutputHelper output)
             Assert.Equal((anew.Said, 0), Check(true));
             // The same mesh in another worktree. What tells them apart is its sum, no name.
             Assert.Equal((anew.Said, 0), Check(true, other));
-            Assert.All(Directory.GetFiles(folder, "*", SearchOption.AllDirectories), f => Assert.Matches("^(stands|seen|holes)-[0-9a-f]{32}[.]bin$", Path.GetFileName(f)));
+            Assert.All(Directory.GetFiles(folder, "*", SearchOption.AllDirectories), f => Assert.Matches("^(stands|seen|holes|twists)-[0-9a-f]{32}[.]bin$", Path.GetFileName(f)));
 
             Edit(game, "weights points near:0.2,1.2,0,0.05 to=RightLeg");
             var kept = Check(true);

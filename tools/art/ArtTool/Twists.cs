@@ -164,9 +164,26 @@ public static class Twists
 
     private static float PastOf(float left, float torn, bool thin, float theirs) => (thin ? Rings.LeftLeast / MathF.Max(left, 0.05f) : 0f) + torn / Most(theirs);
 
+    // The same, or as a program before this one found it: the approved ones of every mesh are measured for each.
+    private static Shown[] Measured(Game game, Model model, Way[] ways)
+    {
+        if (OnDisk.Folder == null) return Measured(model, ways, TakeOf(game, model, ways));
+        var said = new KeyOf().Add(TakeKey.Of(model.Skeleton, model.Turns)).Add(string.Join('|', ways.Select(w => FormattableString.Invariant($"{w.Joint} {w.Axis} {w.Degrees:R}")))).Done;
+        return KeptOf.Get(model, $"twists on disk {said}", () =>
+        {
+            var names = model.Skeleton.JointNames;
+            if (OnDisk.Read("twists", said) is [var there])
+                return new Seen([.. there.Value.Chunk(4).Select(n => new Shown(names[n[0]], n[1], BitConverter.Int32BitsToSingle(n[2]), BitConverter.Int32BitsToSingle(n[3])))]);
+            var all = Measured(model, ways, TakeOf(game, model, ways));
+            OnDisk.Write("twists", said, [new(said, [.. all.SelectMany(s => new[] { Array.IndexOf(names, s.Joint), s.Frame, BitConverter.SingleToInt32Bits(s.Left), BitConverter.SingleToInt32Bits(s.Torn) })])]);
+            return new Seen(all);
+        }).All;
+    }
+
     // Every joint in its own poses.
     private static Shown[] Measured(Model model, Way[] ways, Take take) => KeptOf.Get(model, $"twists {TakeKey.Of(take)}", () =>
     {
+        using var spent = Spent.On(Spent.Bent);
         var (skin, rings) = (Skin.Of(model.Skeleton), Rings.Of(model));
         var joints = Joints(model).GroupBy(j => Plain(model.Skeleton.JointNames[j])).ToDictionary(g => g.Key, g => g.Select(j => Round(skin, j) is var round ? (Joint: j, Round: round, Skin: MathF.Max(round.Sum(t => skin.Area(skin.Rest, t)), 1e-8f)) : default).ToArray());
         return new Seen([.. Together.Of(ways.Length, w =>
@@ -190,11 +207,11 @@ public static class Twists
         var theirs = new Dictionary<(string, int), List<Shown>>();
         foreach (var other in them)
             if (other.Rigged && other.File != model.File)
-                foreach (var s in Measured(other, ways, TakeOf(game, other, ways)))
+                foreach (var s in Measured(game, other, ways))
                     if (theirs.TryGetValue((MeshWhole.LastOf(s.Joint), s.Frame), out var its)) its.Add(s); else theirs[(MeshWhole.LastOf(s.Joint), s.Frame)] = [s];
         var names = model.Skeleton.JointNames;
         var found = new List<Twist>();
-        foreach (var s in Measured(model, ways, take))
+        foreach (var s in Measured(game, model, ways))
         {
             var its = theirs.GetValueOrDefault((MeshWhole.LastOf(s.Joint), s.Frame));
             var (left, torn) = its == null ? (-1f, -1f) : (its.Min(i => i.Left), its.Max(i => i.Torn));
