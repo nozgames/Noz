@@ -254,6 +254,7 @@ internal unsafe struct EditableTextElement
     public bool MultiLine;
     public bool Focused;
     public bool CommitOnEnter;
+    public bool KeepsKeys;
     public bool FitNumber;
     public ushort Font;
     public int CursorIndex;

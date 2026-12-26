@@ -92,7 +92,8 @@ public static partial class UI
             multiLine,
             false,
             s.Scope,
-            fitNumber && !multiLine);
+            fitNumber && !multiLine,
+            keepsKeys: s.KeepsKeys);
 
         if (hasIcon)
             ElementTree.EndRow();

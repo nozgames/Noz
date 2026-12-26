@@ -441,8 +441,8 @@ public static unsafe partial class ElementTree
         if (IsInsideNonInteractivePopup(e.Index))
             return;
 
-        // The pad has the focus (ElementTree.PadFocus.cs): the mouse neither hovers nor presses.
-        if (PadFocusEnabled)
+        // The pad has the focus, or a button of it is waited for (ElementTree.PadFocus.cs): the mouse neither hovers nor presses.
+        if (PadFocusEnabled || PadFocusHeld)
             return;
 
         Matrix3x2.Invert(e.Transform, out var inv);

@@ -131,7 +131,8 @@ public static unsafe partial class ElementTree
         bool multiLine = false,
         bool commitOnEnter = false,
         InputScope scope = default,
-        bool fitNumber = false)
+        bool fitNumber = false,
+        bool keepsKeys = false)
     {
         ref var e = ref BeginElement(ElementType.EditableText);
         ref var d = ref e.Data.EditableText;
@@ -192,6 +193,7 @@ public static unsafe partial class ElementTree
         d.Placeholder = placeholder != null ? AllocString(placeholder.AsSpan()) : default;
         d.MultiLine = multiLine;
         d.CommitOnEnter = commitOnEnter;
+        d.KeepsKeys = keepsKeys;
         d.FitNumber = fitNumber;
         d.Focused = focused;
         d.Font = AddObject(font);
@@ -328,7 +330,7 @@ public static unsafe partial class ElementTree
         var prevCursor = state.CursorIndex;
         var prevSelection = state.SelectionStart;
         var prevHash = state.TextHash;
-        HandleTextInput(ref state, font, d.FontSize, d.MultiLine, e.Rect.Width, d.Scope, d.CommitOnEnter, e.Index, widgetId);
+        HandleTextInput(ref state, font, d.FontSize, d.MultiLine, e.Rect.Width, d.Scope, d.CommitOnEnter, d.KeepsKeys, e.Index, widgetId);
         // (A change without the room for it was not made.)
         state.CursorIndex = Math.Min(state.CursorIndex, state.EditText.Length);
         state.SelectionStart = Math.Min(state.SelectionStart, state.EditText.Length);
@@ -388,6 +390,8 @@ public static unsafe partial class ElementTree
             new Platform.NativeTextboxStyle { FontSize = (int)d.FontSize });
     }
 
+    private static string _shownText = "";          // what the platform's text box was last told, a string anew only when it changes
+
     internal static void SyncTextboxToFocus()
     {
         var focusedIdx = FindFocusedEditableText(0);
@@ -399,9 +403,11 @@ public static unsafe partial class ElementTree
 
         ref var e = ref GetElement(focusedIdx);
         ref var d = ref e.Data.EditableText;
+        var text = d.Text.AsReadOnlySpan();
+        if (!text.SequenceEqual(_shownText)) _shownText = new string(text);
         Application.Platform.ShowTextbox(
             e.Rect,
-            new string(d.Text.AsReadOnlySpan()),
+            _shownText,
             new Platform.NativeTextboxStyle { FontSize = (int)d.FontSize });
     }
 
@@ -445,6 +451,7 @@ public static unsafe partial class ElementTree
         float contentWidth,
         InputScope scope,
         bool commitOnEnter,
+        bool keepsKeys,
         int elementIndex,
         WidgetId widgetId)
     {
@@ -455,6 +462,7 @@ public static unsafe partial class ElementTree
         // Escape — cancel
         if (Input.WasButtonPressed(InputCode.KeyEscape, true, scope))
         {
+            if (keepsKeys) Input.ConsumeButton(InputCode.KeyEscape);
             state.WasCancelled = 1;
             state.FocusExited = 1;
             state.Focused = 0;
@@ -481,6 +489,7 @@ public static unsafe partial class ElementTree
         if (_enterText && multiLine && !commitOnEnter) _enterText = false;
         if (_enterText || Input.WasButtonPressed(InputCode.KeyEnter, true, scope))
         {
+            if (keepsKeys) Input.ConsumeButton(InputCode.KeyEnter);
             if (multiLine && !commitOnEnter)
             {
                 RemoveSelected(ref state);

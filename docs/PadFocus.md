@@ -19,7 +19,7 @@ With `ElementTree.PadFocusKeys` as well, the arrow keys move the focus and Enter
 - **Showing it**: the focus gets the `Hovered` flag (and `HoverChanged` when it arrives), so the widget's own style shows it and its hover sound ticks. A `ButtonStyle` whose `Resolve` changes colours and `Scale` when hovered, with an `AnimationTime`, grows and turns by itself; what is around it doesn't move. A ring can be drawn round it too, over everything (`PadFocusRingWidth`, 0 for none; `PadFocusRingColor`, `PadFocusRingRadius`, `PadFocusRingMargin`), for styles that don't show it; a game draws none.
 - **Pressing**: A gives the focus `Pressed` (a click) and is consumed, so nothing else hears it; held, `Down`.
 - **Other buttons**: `ElementTree.TakePadPress(id, InputCode.GamepadX)` is true once when that button is pressed on the focused widget, and uses it up (for example: X puts a row back to its default). What isn't a widget's, a screen reads as any button (`Input.WasButtonPressed(InputCode.GamepadLeftShoulder)` for the page before).
-- **Standing still**: while `ElementTree.PadFocusHeld` is on, the focus shows but neither moves nor presses, and `TakePadPress` hears nothing: the application waits for any button (for example: a new one for an action).
+- **Standing still**: while `ElementTree.PadFocusHeld` is on, the focus shows but neither moves nor presses, `TakePadPress` hears nothing and the mouse presses nothing, whether `PadFocusEnabled` is on or not: the application waits for any button (for example: a new one for an action).
 - **Scrolling**: the list the focus is in scrolls to show it, and the right stick scrolls it (`PadScrollSpeed`).
 
 ## Text

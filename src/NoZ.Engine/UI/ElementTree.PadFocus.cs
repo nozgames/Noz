@@ -72,7 +72,8 @@ public static unsafe partial class ElementTree
     public static bool PadFocusKeys { get; set; }
     // Whether the left stick moves the focus as the d-pad does (off for a screen that shows the sticks).
     public static bool PadStickMoves { get; set; } = true;
-    // The focus shows, and neither moves nor presses: the application waits for any button of the pad.
+    // The focus shows, and neither moves nor presses: the application waits for any button of the pad. The mouse presses
+    // nothing either, also while PadFocusEnabled is off.
     public static bool PadFocusHeld { get; set; }
     public static WidgetId PadFocusId { get; private set; }
     public static int PadMoves { get; private set; }

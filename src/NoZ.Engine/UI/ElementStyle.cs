@@ -126,6 +126,9 @@ public struct TextInputStyle()
     public EdgeInsets Padding = EdgeInsets.Zero;
     public bool IsPassword = false;
     public InputScope Scope = InputScope.All;
+    // Escape and Enter that leave the box (or make a new line in it) are used up by it: nothing else hears them. Off: who drew
+    // the box may ask for them after it, as a rename field does. On, UI.HotExit says that it was left, and Escape gave the old text back.
+    public bool KeepsKeys = false;
     public int PadMaxLength = 0;            // how much a pad's keys on the screen type (UI.PadKeyboard), 0: as much as they can
     public float LabelFontSize = 9;
     public Color LabelColor = new(0.47f, 0.47f, 0.47f, 1f);
