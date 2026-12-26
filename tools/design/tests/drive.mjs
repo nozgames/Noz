@@ -22,7 +22,7 @@ tool('review', { id: 'wide-gutter', title: 'The wider gutter', what: 'The gutter
 const site = spawn('dotnet', [dll, '--no-browser', '--idle', '60'], { env, windowsHide: true });
 const base = await new Promise((r, no) => { let s = ''; site.stdout.on('data', d => { s += d; const m = /Design site: (\S+)/.exec(s); if (m) r(m[1]); }); site.on('exit', () => no(new Error('the site did not start: ' + s))); });
 const profile = join(root, 'browser');
-const chrome = spawn(browser, ['--headless=new', '--disable-gpu', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--disable-component-update', '--no-default-browser-check', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--no-first-run', '--window-size=1280,900', 'about:blank'], { windowsHide: true });
+const chrome = spawn(browser, ['--headless=new', '--mute-audio', '--disable-gpu', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--disable-component-update', '--no-default-browser-check', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--no-first-run', '--window-size=1280,900', 'about:blank'], { windowsHide: true });
 const ws = await new Promise(r => { let s = ''; chrome.stderr.on('data', d => { s += d; const m = /ws:\/\/\S+/.exec(s); if (m) r(m[0]); }); });
 const port = new URL(ws).port;
 const page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'page');
@@ -112,6 +112,19 @@ try {
   await click('#i-late button.pick');
   await until('go with the pick', `${q('late')}.innerText.includes('Your pick: yes')`);
   await js("document.querySelectorAll('article.waits .fold').forEach(d=>d.open=true)");
+  // Sounds in a table: nothing is read before one is played, one plays at a time, a click or a key goes to the other.
+  const sound = n => `document.querySelectorAll('td button.play')[${n}]`, plays = (...on) => `[...document.querySelectorAll('td button.play')].map(b=>+b.matches('.on')).join('')==='${on.join('')}'`;
+  const heard = "[...document.querySelectorAll('audio')].filter(a=>!a.paused).length", press = n => js(`${sound(n)}.id='press${n}'`).then(() => click('#press' + n));
+  await open('play/everything');
+  await until('no sound is read with its page', "document.querySelectorAll('td button.play').length===4 && !document.querySelector('audio') && !performance.getEntriesByType('resource').some(r=>r.name.endsWith('.wav'))");
+  await press(2);
+  await until('a click plays it, and its button stops it', `${plays(0, 0, 1, 0)} && ${heard}===1 && ${sound(2)}.ariaLabel.startsWith('Stop Roll, Now') && ${sound(2)}.querySelector('i').offsetWidth>0`);
+  await press(3); await until('another stops the first', `${plays(0, 0, 0, 1)} && ${heard}===1`);
+  await key('ArrowRight'); await until('an arrow key goes to the one beside it', `${plays(0, 0, 1, 0)} && ${heard}===1 && document.activeElement===${sound(2)}`);
+  await press(2); await until('a second click stops it', `${plays(0, 0, 0, 0)} && ${heard}===0`);
+  await press(0); await until('at its end it is as before', `${plays(0, 0, 0, 0)} && ${sound(0)}.ariaLabel.startsWith('Play Bump, Now')`);
+  await until('only what was played, and beside it, is read', "document.querySelectorAll('audio').length===4 && document.querySelectorAll('p audio').length===0");
+  await until('it is no higher than a line and a half', `${sound(0)}.offsetHeight<=1.5*parseFloat(getComputedStyle(${sound(0)}.closest('td')).lineHeight)`);
   // The agents' list: the same cards, only read.
   const left = join(root, 'artifacts/notes/one');
   mkdirSync(left, { recursive: true }); cpSync(png, join(left, 'marked.png')); writeFileSync(join(left, 'state.json'), '{ "text": "The gutter is too dark" }'); writeFileSync(join(left, 'note.md'), 'The gutter is too dark');

@@ -1,4 +1,4 @@
-# The words, the items and the site's code have a history; pictures, films, models and what is built do not.
+# The words, the items and the site's code have a history; pictures, films, sounds, models and what is built do not.
 /artifacts/
 /wwwroot/items/
 *.png
@@ -8,5 +8,6 @@
 *.gif
 *.mp4
 *.wav
+*.ogg
 *.fbx
 *.glb

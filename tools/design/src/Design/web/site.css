@@ -311,6 +311,20 @@ s.nolink { color: var(--dim); text-decoration-color: var(--accent); text-decorat
 .cmore { margin-top: 24px; }
 .cmore summary { margin-bottom: 24px; }
 
+/* A sound among the words or in a table's cell: one button, no higher than a line and a half. */
+.sound button.play { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--panel2); color: var(--text); font: var(--small)/1 "Segoe UI", system-ui, sans-serif; vertical-align: middle; white-space: nowrap; cursor: pointer; }
+.sound svg { width: 12px; height: 12px; flex: none; fill: currentColor; }
+.sound .stop, .sound .on .start { display: none; }
+.sound .on .stop { display: inline; }
+.sound .at { width: 56px; height: 2px; border-radius: 1px; background: color-mix(in srgb, var(--dim) 45%, transparent); }
+.sound .at i { display: block; width: 0; height: 100%; border-radius: 1px; background: var(--accent); }
+.sound .length { min-width: 42px; text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
+.sound button.play:is(:hover, .on) .length { color: var(--text); }
+.sound .on svg { color: var(--accent); }
+.sound button.play:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sound button.play:disabled { cursor: default; }
+.sound button.play[title]:disabled { opacity: .5; }
+
 /* A narrow window. */
 /* What is wider than its place scrolls sideways: it fades out where there is more (site.js). */
 .moreright { --right: 56px; }
@@ -456,6 +470,9 @@ details.finished .tdate { margin-right: 6px; }
 @media (max-width: 700px) { article.item .shown, article.item .shown figure.pair { grid-template-columns: minmax(0, 1fr); } article.item .shown figure.pair { row-gap: 20px; } article.item .shown figure.pair figcaption { margin-top: -12px; } }
 /* A phone: the line is the title's; the page it is about comes under it, once open. */
 @media (max-width: 520px) {
+  /* The line lies under the rest, so that two fit beside each other. */
+  .sound button.play { position: relative; padding: 0 8px; gap: 4px; }
+  .sound .at { position: absolute; left: 8px; right: 8px; bottom: 4px; width: auto; }
   th, td { padding-right: 12px; }
   article.item { padding-right: 16px; }
   article.item .fold:not([open]) .about { display: none; }
@@ -465,6 +482,7 @@ details.finished .tdate { margin-right: 6px; }
 }
 /* A finger: bigger to touch, and a box of 16px, for an iPhone enlarges the page at a smaller one. */
 @media (pointer: coarse) {
+  .sound button.play { height: 36px; }
   article.item details.fold > summary { padding: 10px 0; margin: -10px 0; }
   article.item .fold[open] > summary { margin-bottom: -2px; }
   article.item details.fold > summary::before { top: calc(10px + var(--row) / 2 - 4px); }

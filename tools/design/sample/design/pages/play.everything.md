@@ -34,6 +34,15 @@ A push is short, {{marble.PushMs}}, so you give many. **The heavy marble** start
 | **Light** | Quick, easily pushed | Slides past every bend |
 | **Hollow** | Loud, and bounces high | Spins on the spot |
 
+## Sounds
+
+The bump as it is, {{sound play.everything/bump-now.wav}}, is a little long.
+
+| | Now | New |
+|---|---|---|
+| **Bump** | {{sound play.everything/bump-now.wav}} | {{sound play.everything/bump-new.wav}} |
+| **Roll** | {{sound play.everything/roll-now.wav}} | {{sound play.everything/roll-new.wav "softer"}} |
+
 ### Its numbers
 
 {{numbers marble}}

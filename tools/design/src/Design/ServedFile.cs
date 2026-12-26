@@ -2,7 +2,7 @@ namespace NoZ.Design;
 
 // The files the site serves besides its own two, by their address: the one rule for what a request
 // gets (Site.cs) and what a link in the words may name (DesignData.NoPage).
-//   /images/...            pictures and videos of design/images
+//   /images/...            pictures, videos and sounds of design/images
 //   /concepts/...          those of design/concepts
 //   /items/<id>/<file>     an item's pictures and a todo's files, whatever they are
 // Never one that Git LFS has not brought yet: a pointer is no picture.
@@ -26,7 +26,7 @@ public sealed record ServedFile(string Path, string Type)
         if (!names.All(SitePaths.SafeName)) return null;
         var (folder, type) = names[0] switch
         {
-            "images" => (paths.Images, Concepts.ContentType(names[^1])),
+            "images" => (paths.Images, Concepts.ContentType(names[^1]) ?? Sound.ContentType(names[^1])),
             "concepts" => (paths.Concepts, Concepts.ContentType(names[^1])),
             "items" when names.Length == 3 => (Directory.Exists(System.IO.Path.Combine(paths.Items, names[1])) ? paths.Items : paths.ItemPictures, ItemType(names[^1])),
             _ => ("", null),
@@ -34,10 +34,9 @@ public sealed record ServedFile(string Path, string Type)
         return type == null ? null : new(System.IO.Path.Combine([folder, .. names[1..]]), type);
     }
 
-    static string ItemType(string file) => Concepts.ContentType(file) ?? System.IO.Path.GetExtension(file).ToLowerInvariant() switch
+    static string ItemType(string file) => Concepts.ContentType(file) ?? Sound.ContentType(file) ?? System.IO.Path.GetExtension(file).ToLowerInvariant() switch
     {
         ".gif" => "image/gif",
-        ".wav" => "audio/wav",
         ".json" => "application/json; charset=utf-8",
         ".md" or ".txt" or ".log" => "text/plain; charset=utf-8",
         _ => "application/octet-stream",

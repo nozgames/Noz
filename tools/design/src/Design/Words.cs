@@ -68,7 +68,7 @@ public sealed partial record Words(string Summary, string Body, string AgentNote
     private static partial Regex TableRule { get; }
 
     // A cell that is a number and nothing else, one of the game's too: its column stands right.
-    [GeneratedRegex(@"^([-+]?\d[\d.,]*( ?(%|m|s|ms|m/s|×))?|\{\{[^{}]*\}\}|–)$")]
+    [GeneratedRegex(@"^([-+]?\d[\d.,]*( ?(%|m|s|ms|m/s|×))?|\{\{(?!\s*sound\s)[^{}]*\}\}|–)$")]
     private static partial Regex NumberCell { get; }
 
     // The line that opens a fenced block.
@@ -165,10 +165,13 @@ public sealed partial record Words(string Summary, string Body, string AgentNote
         var head = lines.Count > 1 && TableRule.IsMatch(lines[1]) ? CellsOf(lines[0]) : [];
         var rows = lines.Skip(head.Length > 0 ? 2 : 0).Select(CellsOf).ToList();
         bool Number(int c) => c > 0 && rows.Count > 0 && rows.All(r => c >= r.Length || NumberCell.IsMatch(r[c]));
+        // A cell's row and column, for a sound in it: "Bump, Now".
+        string Plain(string cell) => WebUtility.HtmlDecode(Regex.Replace(Inline(cell, data), "<[^>]*>", "")).Trim();
+        string Place(string[] cells, int c) => !cells[c].Contains("{{", StringComparison.Ordinal) ? "" : string.Join(", ", new[] { c > 0 ? cells[0] : "", c < head.Length ? head[c] : "" }.Select(Plain).Where(s => s.Length > 0));
         void Row(string[] cells, string tag)
         {
             html.Append("<tr>");
-            for (var c = 0; c < cells.Length; c++) html.Append('<').Append(tag).Append(Number(c) ? " class=\"n\">" : ">").Append(Inline(cells[c], data)).Append("</").Append(tag).Append('>');
+            for (var c = 0; c < cells.Length; c++) html.Append('<').Append(tag).Append(Number(c) ? " class=\"n\">" : ">").Append(Inline(cells[c], data, Place(cells, c))).Append("</").Append(tag).Append('>');
             html.Append("</tr>\n");
         }
         html.Append("<table class=\"plain\">\n");
@@ -177,13 +180,13 @@ public sealed partial record Words(string Summary, string Body, string AgentNote
         html.Append("</table>\n");
     }
 
-    // Inside a block: `code`, a number of the game, a {{ without its }}, a [link](url).
+    // Inside a block: `code`, a number of the game or a sound, a {{ without its }}, a [link](url).
     [GeneratedRegex(@"`(?<code>[^`]+)`|\{\{(?<value>(?:(?!\{\{|\}\}).)*)\}\}|(?<open>\{\{)|\[(?<text>[^\]]+)\]\((?<url>[^)\s]+)\)", RegexOptions.Singleline)]
     private static partial Regex Mark { get; }
 
     static Directive Open => new BadDirective("{{", "", "no }} after it");
 
-    // The numbers of the game and the links in a text, and where each starts.
+    // The numbers of the game, the sounds and the links in a text, and where each starts.
     public static IEnumerable<(int Index, Directive? Value, string? Url)> Marks(string text)
     {
         foreach (Match m in Mark.Matches(text))
@@ -198,14 +201,14 @@ public sealed partial record Words(string Summary, string Body, string AgentNote
         }
     }
 
-    // A text with its marks and **bold**.
-    public static string Inline(string text, DesignData data)
+    // A text with its marks and **bold**. place: where it stands, for a sound's name.
+    public static string Inline(string text, DesignData data, string place = "")
     {
         // Bold goes round the other marks, and is nothing inside them: they are put in after it.
         var marks = new List<string>();
         var s = Mark.Replace(text.Replace('\n', ' ').Replace("\u0001", ""), m =>
         {
-            marks.Add(Shown(m, data));
+            marks.Add(Shown(m, data, place));
             return "\u0001";
         });
         s = Regex.Replace(WebUtility.HtmlEncode(s), @"\*\*(.+?)\*\*", "<b>$1</b>");
@@ -213,7 +216,7 @@ public sealed partial record Words(string Summary, string Body, string AgentNote
         return Regex.Replace(s, "\u0001", _ => marks[n++]);
     }
 
-    static string Shown(Match m, DesignData data)
+    static string Shown(Match m, DesignData data, string place)
     {
         if (m.Groups["code"].Success) return "<code>" + Html.E(m.Groups["code"].Value) + "</code>";
         if (m.Groups["url"].Success)
@@ -222,6 +225,7 @@ public sealed partial record Words(string Summary, string Body, string AgentNote
             return data.NoPage(url) is { } why ? $"<s class=\"nolink\" title=\"{Html.E(why)}\">{words}</s>" : $"<a href=\"{Html.E(url)}\">{words}</a>";
         }
         var value = m.Groups["open"].Success ? Open : Directive.InWords(m.Groups["value"].Value);
+        if (value is SoundDirective sound && sound.Why(data, "") == null) return sound.Player(data, place);
         return value is ValueDirective v && data.Number(v.Reference, out _) is { } number
             ? $"<span class=\"num\"{Html.Spot(v.Reference)} title=\"{Html.E(v.Reference)}\">{Html.E(number.InWords(v.Form))}</span>"
             : $"<span class=\"error\"><code>{Html.E(value.Source)}</code> {Html.E(value.Why(data, ""))}</span>";

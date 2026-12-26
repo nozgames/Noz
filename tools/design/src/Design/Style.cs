@@ -21,7 +21,9 @@ public static partial class Style
         new("What happens in turn", "1. a numbered list", "<ol><li>You press the key.</li><li>The marble rolls.</li></ol>"),
         new("The same few facts of several things", "| a table |, the things down, the facts across", "<table class=\"plain\"><tr><th></th><th>On the track</th><th>On ice</th></tr><tr><td>Heavy</td><td>Holds its line</td><td>Hardly turns</td></tr><tr><td>Light</td><td>Easily pushed</td><td>Slides past a bend</td></tr></table>"),
         new("All numbers of a table of the game", "{{numbers <table>}}", "<table class=\"numbers\"><tr><th>Number</th><th class=\"n\">Value</th><th></th></tr><tr><td>Top speed</td><td class=\"n\">6</td><td class=\"unit\">m/s</td></tr><tr><td>Push</td><td class=\"n\">0.4</td><td class=\"unit\">s</td></tr></table>"),
-        new("Pictures", "{{picture <file> \"Caption\"}}, a line each; lines together stand side by side", $"<div class=\"pictures\"><figure>{Blank}<figcaption>As it was</figcaption></figure><figure>{Blank}<figcaption>As it is now</figcaption></figure></div>"),
+        new("A sound, also in a table's cell", "{{sound <file>}} among the words, {{sound <file> \"Words\"}} with words beside it; the file (.wav, .ogg) is by its path in the design's images, as a picture's. To compare: a row a sound, the columns Now and New",
+            $"<table class=\"plain\"><tr><th></th><th>Now</th><th>New</th></tr><tr><td>Bump</td><td>{Player("0.42 s")}</td><td>{Player("0.38 s")}</td></tr><tr><td>Roll</td><td>{Player("2.10 s")}</td><td>{Player("1.85 s")}</td></tr></table>"),
+        new("Pictures and films", "{{picture <file> \"Caption\"}}, a line each; lines together stand side by side. A film (.mp4) starts silent: the loudspeaker in its controls lets it be heard, so say in the caption that it has a sound", $"<div class=\"pictures\"><figure>{Blank}<figcaption>As it was</figcaption></figure><figure>{Blank}<figcaption>As it is now</figcaption></figure></div>"),
         new("Work in its order, with its pages", "{{step \"Title\" <page> \"One line\"}}", "<ol class=\"steps\"><li><div class=\"steptitle\">Roll</div><div class=\"stepline\">One marble, one track, and the push.</div></li></ol>"),
         new("The things of an area", "{{things}} or {{things <kind>}}; without it they follow the words",
             "<table class=\"plain\"><tr><td>The push</td><td>One key pushes your marble the way you look.</td></tr><tr><td>Bumping</td><td>You knock another marble off its line.</td></tr></table>"),
@@ -113,6 +115,8 @@ public static partial class Style
     }
 
     const string Blank = "<svg viewBox=\"0 0 16 9\" style=\"display:block;width:100%;border-radius:8px;background:var(--panel2)\"></svg>";
+
+    static string Player(string length) => $"<span class=\"sound\"><button type=\"button\" class=\"play\" disabled>{Sound.Look(length)}</button></span>";
 
     static string Tile(string label, string value, string unit, string beside = "")
     {

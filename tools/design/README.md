@@ -7,7 +7,7 @@ engine's code: it is in no solution, and neither the engine nor a game builds it
 - **For you** is the page of the person whose game it is: the questions and reviews that wait for them, one line each.
   They answer there, and the answer comes to the chat of the agent that asked. No tool can answer for them.
 - **For agents** is the agents' inbox: feedback (the notes left in the game with F11, [Annotate.md](../../docs/Annotate.md)) and todos.
-- **The pages** are words in Markdown, with the game's numbers in them from the game's own code, pictures, concepts,
+- **The pages** are words in Markdown, with the game's numbers in them from the game's own code, pictures, sounds, concepts,
   and how far each thing is.
 - **The tools** are an MCP server, and the same from a shell: `ask`, `review`, `todo`, `link`, `state`, `finish`,
   `remove`, `find`, `style`. `design.cmd help` lists them.

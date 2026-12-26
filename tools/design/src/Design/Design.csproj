@@ -6,7 +6,7 @@
     <TargetFramework>net11.0</TargetFramework>
     <AssemblyName>NoZ.Design</AssemblyName>
     <RootNamespace>NoZ.Design</RootNamespace>
-    <Version>0.9.1</Version>
+    <Version>0.10.0</Version>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>

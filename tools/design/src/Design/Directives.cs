@@ -13,8 +13,10 @@ namespace NoZ.Design;
 //                                               the same without a number, for work in no order
 //   {{things [<kind>]}}                         the index of an area's things (Pages.cs)
 //   {{<a game's own>}}                        what Game.Blocks names
-// And a number among the words (Words.Inline), a reference alone: {{<ref> [<form>]}}. The forms: % as a
-// share of 100, +% what it adds or takes, - without its unit.
+// Among the words and in a table's cell (Words.Inline):
+//   {{<ref> [<form>]}}                          a number, its reference alone. The forms: % as a share of 100,
+//                                               +% what it adds or takes, - without its unit
+//   {{sound <file> ["<words>"]}}                a small player for a file of design/images (Sound.cs)
 // One that can't be shown says why (Why): the page shows it in its place, `check` lists it.
 public abstract partial record Directive(string Source)
 {
@@ -43,6 +45,8 @@ public abstract partial record Directive(string Source)
         var text = line.Trim();
         if (FirstWord.Match(text) is not { Success: true } start) return null;
         var first = start.Groups[1].Value;
+        // A sound is among words, also when it is alone in its line.
+        if (first == "sound" && !Game.Current.Blocks.Contains(first)) return null;
         if (!Names.Contains(first) && !Game.Current.Blocks.Contains(first) && (!Alone.IsMatch(text) || IsReference(first))) return null;
         BadDirective Bad(string why, string name = "") => new(text, name, why);
 
@@ -68,19 +72,22 @@ public abstract partial record Directive(string Source)
             "step" or "part" => Is(texts.Count is 1 or 2 && args[0].Quoted, name + " \"<title>\" [\"<line>\"] [<page>...]", () => new StepDirective(text, name == "step", texts[0], texts.ElementAtOrDefault(1) ?? "", names)),
             "things" => Is(texts.Count == 0 && names.Count < 2, "things [<kind>]", () => new ThingsDirective(text, names.ElementAtOrDefault(0) ?? "")),
             _ when Game.Current.Blocks.Contains(name) => Game.Current.Block(text, name, names, texts),
-            _ => Bad($"no directive {name}: {string.Join(", ", Names.Concat(Game.Current.Blocks))}"),
+            _ => Bad($"no directive {name}: {string.Join(", ", Names.Append("sound").Concat(Game.Current.Blocks))}"),
         };
     }
 
-    // A number among the words, by what stands between its {{ and }}.
+    // A number or a sound among the words, by what stands between its {{ and }}.
     public static Directive InWords(string inside)
     {
         var text = "{{" + inside + "}}";
         var words = Tokens(inside);
+        if (words is [("sound", false), .. var args])
+            return inside.Count(c => c == '"') % 2 == 0 && args is [(_, false)] or [(_, false), ({ Length: > 0 }, true)] ? new SoundDirective(text, args[0].Text, args.Count > 1 ? args[1].Text : "")
+                : new BadDirective(text, "sound", "it is {{sound <file>}} or {{sound <file> \"<words>\"}}");
         if (words.Count > 0 && (Names.Contains(words[0].Text) || Game.Current.Blocks.Contains(words[0].Text))) return new BadDirective(text, "", "a directive has a line of its own");
         return words.Count is 1 or 2 && !words.Any(w => w.Quoted) && words.Skip(1).All(w => Number.Forms.Contains(w.Text))
             ? new ValueDirective(text, words[0].Text, words.Count == 2 ? words[1].Text : "")
-            : new BadDirective(text, "", "a number among words is {{<ref>}} or {{<ref> %}}");
+            : new BadDirective(text, "", "a number among words is {{<ref>}} or {{<ref> %}}, a sound {{sound <file>}}");
     }
 
     // Directives one after another: tiles side by side make one row, pictures stand side by side, steps
@@ -235,6 +242,7 @@ public sealed record PictureDirective(string Source, string File, string Caption
     // One that Git LFS hasn't brought yet is there: it is named, not shown.
     public override string? Why(DesignData data, string page) =>
         ServedFile.Named(data.Paths, Address(File)) is not { } named ? "a picture is a .png, .jpg, .webp or .mp4 by its path in " + data.Paths.Called(data.Paths.Images)
+        : Sound.Is(named) ? $"a sound is {{{{sound {File}}}}}"
         : System.IO.File.Exists(named.Path) ? null : $"no {data.Paths.Called(data.Paths.Images)}/{File}";
 
     public static string Address(string file) => "/images/" + string.Join('/', file.Split('/').Select(Uri.EscapeDataString));

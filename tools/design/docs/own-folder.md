@@ -51,5 +51,5 @@ For the game's own main agent, in the main checkout, at a moment that suits its 
 - **A call looks at the game of its checkout.** From a worktree the pages are the same ones, the numbers are the worktree's. So a page may name what the main checkout has not yet: the user sees "can't be shown" at that place, `check` names it and does not count it.
 - **A page is seen by the user as soon as it is written.** What is not decided stays in the agents' notes, as before.
 - **Two agents on one page:** read it just before you change it; `git log -p` in FOLDER has what was there.
-- **Pictures, films and models have no history, and are on this PC only:** give a new one a new name, and keep the old file when you write over one.
+- **Pictures, films, sounds and models have no history, and are on this PC only:** give a new one a new name, and keep the old file when you write over one. A sound to be compared with the one before it needs both files.
 - `design.cmd update` changes FOLDER, so all checkouts at once.

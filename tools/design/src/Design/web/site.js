@@ -1,6 +1,7 @@
 // A list (table.sortable) sorts by a column when its name is clicked: up, down, then as it was. A
 // cell with data-sort (a thing's name) sorts by that, the others by what they show.
 // A list's row opens its page. A picture opens over the page. What scrolls sideways shows on which side there is more.
+// A sound (button.play) plays, one at a time.
 (() => {
   // --- sorting the lists ---
   const sortValue = td => {
@@ -123,6 +124,51 @@
     large.showModal();
     history.pushState({ picture: true }, '');
   });
+
+  // --- a sound among the words (button.play) ---
+  // A click plays it from its start, another stops it. Left and right go to the one beside it, and play it. Its file is
+  // read when it is first played, with those beside it: to change from one to the other takes no time.
+  const line = b => [...(b.closest('tr, li, p') ?? b.parentElement).querySelectorAll('button.play')];
+  const media = b => {
+    let a = b.parentElement.querySelector('audio');
+    if (a) return a;
+    a = document.createElement('audio');
+    a.preload = 'auto';
+    a.src = b.dataset.src;
+    const shows = on => { b.classList.toggle('on', on); b.setAttribute('aria-label', (on ? 'Stop ' : 'Play ') + b.dataset.name); if (!on) b.querySelector('i').style.width = ''; };
+    const moves = () => { if (a.paused) return; b.querySelector('i').style.width = 100 * a.currentTime / (a.duration || Infinity) + '%'; requestAnimationFrame(moves); };
+    a.addEventListener('play', () => { shows(true); moves(); });
+    a.addEventListener('pause', () => shows(false));
+    a.addEventListener('error', () => { shows(false); b.disabled = true; b.title = "This browser can't play it"; });
+    b.after(a);
+    return a;
+  };
+  const play = b => {
+    const a = media(b);
+    a.currentTime = 0;
+    a.play().catch(() => {});
+    line(b).forEach(media);
+  };
+  document.addEventListener('click', e => {
+    const b = e.target.closest('button.play');
+    if (!b || b.disabled) return;
+    e.preventDefault();
+    if (b.classList.contains('on')) media(b).pause(); else play(b);
+  });
+  document.addEventListener('keydown', e => {
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!by || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || !e.target.matches('button.play')) return;
+    const all = line(e.target).filter(b => !b.disabled), to = all[(all.indexOf(e.target) + by + all.length) % all.length];
+    if (all.length < 2) return;
+    e.preventDefault();
+    to.focus();
+    play(to);
+  });
+  // What begins to be heard stops the sound before it, a review's too; two films may run beside each other.
+  document.addEventListener('play', e => {
+    if (e.target.muted) return;
+    document.querySelectorAll('audio, video').forEach(m => { if (m !== e.target && !m.paused && !m.muted && (m.matches('audio') || e.target.matches('audio'))) m.pause(); });
+  }, true);
 
   // --- what is wider than its place ---
   const wide = 'main table, main pre.code, main figure.drawing';
