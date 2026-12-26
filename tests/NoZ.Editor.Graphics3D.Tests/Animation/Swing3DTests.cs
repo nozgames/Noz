@@ -14,7 +14,7 @@ public class Swing3DTests
     private const int Leg = 1, Cloth = 2;
     private const float Radius = 0.1f, Thick = 0.02f, Behind = 0.16f;
 
-    // The nearest the cloth's end comes to the leg's middle line while the leg goes back by `turn` and stays there.
+    // The nearest any place of the cloth's length comes to the leg's middle line while the leg goes back by `turn` and stays there.
     private static float Nearest(bool firm, bool pushes = false, float behind = Behind, float turn = 0.5f)
     {
         int[] parents = [-1, 0, 0];
@@ -38,9 +38,12 @@ public class Swing3DTests
             if (Vector3.Transform(-Vector3.UnitY, back).Z > 0f) back = Quaternion.Conjugate(back);
             pose[Leg].Rotation = back;
             Swing3D.Step(rig, ref state, pose, Vector3.Zero, Quaternion.Identity, 1f / 60f);
-            var end = pose[Cloth].Translation + Vector3.Transform(new Vector3(0f, -0.5f, 0f), pose[Cloth].Rotation);
             // In its first frame it hangs as it was modelled, whatever is there.
-            if (frame > 0) nearest = MathF.Min(nearest, Swing3D.Distance(Vector3.Zero, Vector3.Transform(new Vector3(0f, -0.8f, 0f), back), end, out _));
+            for (var n = 1; n <= 5 && frame > 0; n++)
+            {
+                var spot = pose[Cloth].Translation + Vector3.Transform(new Vector3(0f, -0.1f * n, 0f), pose[Cloth].Rotation);
+                nearest = MathF.Min(nearest, Swing3D.Distance(Vector3.Zero, Vector3.Transform(new Vector3(0f, -0.8f, 0f), back), spot, out _));
+            }
         }
         return nearest;
     }
@@ -55,7 +58,8 @@ public class Swing3DTests
     [Fact]
     public void ABodyThatPushesTakesALooseClothAlong() => Assert.InRange(Nearest(false, pushes: true), Radius + Thick - 0.015f, Behind + 0.01f);
 
-    // Modelled into the leg, which stands still: it may stay as deep as that, firm or not, but not in one that pushes.
+    // Modelled into the leg, which stands still: it may stay as deep as that, firm or not, but not in one that pushes: its end goes further
+    // out than that then, for the joint it hangs on stands over the leg and the places just below it have to come out as well.
     [Fact]
     public void OutOfABodyThatPushesItGoesAllTheWay()
     {
