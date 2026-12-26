@@ -42,10 +42,14 @@ public sealed partial class ClipWork
         if (rest == "off" || rest.EndsWith(" off", StringComparison.Ordinal) && !rest.Contains('|') && !rest.StartsWith("at ", StringComparison.Ordinal))
         {
             if (rest.Length > 3) name = Path.GetFileNameWithoutExtension(rest[..^4].Trim());
-            if (!_laid.ContainsKey(name)) throw new ArtException(_laid.Keys.Where(k => !k.EndsWith(Was, StringComparison.Ordinal)).ToArray() is { Length: > 0 } there ? $"no pose `{name}` in it; there is {string.Join(", ", there)}" : "there is no pose in it");
-            var had = _laid[name].KeyCount;
-            var left = TakeBack(name, anew);
-            _laid.Remove(name);
+            var tracks = Tracks(name);
+            if (tracks.Count == 0) throw new ArtException(_laid.Keys.Where(k => !k.EndsWith(Was, StringComparison.Ordinal)).ToArray() is { Length: > 0 } there ? $"no pose `{name}` in it; there is {string.Join(", ", there)}" : "there is no pose in it");
+            var (had, left) = (tracks.Sum(t => _laid[t].KeyCount), new HashSet<(string, AnimChannel, int)>());
+            foreach (var track in tracks)
+            {
+                left.UnionWith(TakeBack(track, anew));
+                _laid.Remove(track);
+            }
             Said.Add($"pose{(name == "pose" ? "" : " " + name)}: its {had} keys are taken off" + (left.Count > 0 ? $", but for {Kept(left)}" : ""));
             return;
         }
@@ -61,12 +65,40 @@ public sealed partial class ClipWork
             if (colon > 0 && rest[..colon].All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-')) (name, rest) = (rest[..colon], rest[(colon + 1)..].Trim());
             text = rest;
         }
-        Pose(PoseText.Read(text, name), anew);
+        Pose(PoseText.Read(text, name), name, anew);
+    }
+
+    // What a text of this name laid, the last first as far as is known.
+    private List<string> Tracks(string name) => [.. _laid.Keys.Where(k => (k == name || k.StartsWith(name + "/", StringComparison.Ordinal)) && !k.EndsWith(Was, StringComparison.Ordinal)).OrderByDescending(k => k, StringComparer.Ordinal)];
+
+    // Each of its tracks on top of those before it.
+    private void Pose(List<PoseText> all, string name, bool anew)
+    {
+        // Nothing moves in it: it is as long as what is done in it.
+        var last = all.SelectMany(p => p.Moments).Select(m => (Frame: (int)MathF.Round(At(m.At)), m.At)).MaxBy(m => m.Frame);
+        if (last.Frame > End)
+        {
+            if (!Still) throw new ArtException(FormattableString.Invariant($"at {last.At}: the clip ends at {Length:0.##}s, frame {End} (`length` before it; one that began with from=rest: say from=rest again, and it is as long as its last moment)"));
+            _played = [.. _played, .. Enumerable.Range(End, last.Frame - End).Select(_ => (JointPose[])_played[^1].Clone())];
+            _keys = null;
+        }
+
+        // What it laid before goes first, the uppermost before what it lies on.
+        var before = Tracks(name);
+        string[] now = [.. all.Select(p => p.Name)];
+        var kept = new Dictionary<string, HashSet<(string, AnimChannel, int)>>();
+        foreach (var track in before.OrderByDescending(t => Array.IndexOf(now, t) is >= 0 and var at ? at : now.Length))
+        {
+            kept[track] = TakeBack(track, anew);
+            _laid.Remove(track);
+        }
+        foreach (var said in all) Pose(said, kept.GetValueOrDefault(said.Name) ?? [], before.Contains(said.Name));
     }
 
     private readonly record struct Posed(int Frame, Dictionary<string, PoseGoal> Goals, string Moment);
 
-    private void Pose(PoseText said, bool anew)
+    // kept: keys it laid before that a user has changed since. again: it laid some before.
+    private void Pose(PoseText said, HashSet<(string Bone, AnimChannel Channel, int Frame)> kept, bool again)
     {
         var body = new PoseBody(_model, _mesh, _rig);
         var over = said.Over is { } word ? Span(word) : PoseOver * Fps;
@@ -74,16 +106,8 @@ public sealed partial class ClipWork
         for (var i = 0; i < at.Length; i++)
         {
             if (at[i] < 0 || i > 0 && at[i] <= at[i - 1]) throw new ArtException($"at {said.Moments[i].At}: the moments go forward, each a frame at least after the one before");
-            if (at[i] <= End) continue;
-            if (!Still) throw new ArtException(FormattableString.Invariant($"at {said.Moments[i].At}: the clip ends at {Length:0.##}s, frame {End} (`length` before it; one that began with from=rest: say from=rest again, and it is as long as its last moment)"));
-            // Nothing moves in it: it is as long as what is done in it.
-            _played = [.. _played, .. Enumerable.Range(End, at[^1] - End).Select(_ => (JointPose[])_played[^1].Clone())];
-            _keys = null;
         }
 
-        // What it laid before goes first; what is played then is what the pose is laid on.
-        var again = _laid.ContainsKey(said.Name);
-        var kept = again ? TakeBack(said.Name, anew) : [];
         var under = _played.Select((_, f) => Under(f)).ToArray();
         var clip = _played.Select(p => (JointPose[])p.Clone()).ToArray();
 
@@ -178,7 +202,7 @@ public sealed partial class ClipWork
         // ---- said ----
 
         var frames = laid.Frames();
-        Said.Add($"pose{(said.Name == "pose" ? "" : " " + said.Name)}: {laid.KeyCount} keys on {Look.Few([.. laid.Bones.Select(b => b.Name[(b.Name.LastIndexOf(':') + 1)..])], 12)} at the frames {string.Join(", ", frames.Take(16))}{(frames.Length > 16 ? $" and {frames.Length - 16} more" : "")}"
+        Said.Add($"pose{(said.Name == "pose" ? "" : " " + said.Name.Replace("pose/", "track ", StringComparison.Ordinal))}: {laid.KeyCount} keys on {Look.Few([.. laid.Bones.Select(b => b.Name[(b.Name.LastIndexOf(':') + 1)..])], 12)} at the frames {string.Join(", ", frames.Take(16))}{(frames.Length > 16 ? $" and {frames.Length - 16} more" : "")}"
             + (again ? "; what it laid before has given way (`pose second: at ..` keeps both)" : ""));
         if (laid.KeyCount > told) Said.Add($"{laid.KeyCount - told} more keys between the moments keep {string.Join(" and ", held)} at its place");
         // The sheet shows what was asked for.

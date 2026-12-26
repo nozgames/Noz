@@ -675,6 +675,8 @@ writes it and lists a new one in the mesh, `undo=1` takes a call back.
 - it comes in over 0.2 s, a hand from the hip to the head better over 0.4 s (`at 0.6s over 0.4s`, or `over 0.4s` first for all), the joints one after the other; `follow 0` first: all at once
 - it lays keys the user sees and moves in the editor's timeline, on top of the clip. Run again its own give way, what the user changed stays and is
   named (`anew` at the end: lay it all again). `pose second: at ..` keeps two apart, `pose off` takes it away
+- parts that go at times of their own, over each other: a `track` each, with its own moments, the body first and what it carries after it:
+  `pose track body | at 0.3s | chest turn right 30 | at 0.8s off | track arm | at 0.45s | hand_r to Head -0.2 0.1 0.1 | at 1s off`
 - *short of its place*: bring the chest or the place nearer; a centimetre or two nobody sees, but the elbow is locked straight then. How big he is: `look zebra`, its height
 - a clip there is, as such words, to read, change and play again: `clip zebra:cheer words=cheer.pose`, then `clip zebra:cheer2 from=rest do="pose cheer.pose"`; with
   from=rest the clip is as long as its last moment. To hold one longer, put as much onto every later `at`. A stretch of many moments a little higher: leave the text and lay

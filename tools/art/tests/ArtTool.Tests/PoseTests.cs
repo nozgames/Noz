@@ -334,4 +334,26 @@ public sealed class PoseTests : IDisposable
         Assert.DoesNotContain("the other hand holds", Across("pose at 0 | hand_l on staff 0.2 up"));
         Assert.Contains("the left forearm goes through the staff the other hand holds, frames ", Across("pose at 0 | hand_l to hand_r 0.2 0.15 0 | at 0.5s | hand_l to hand_r -0.2 0.15 0 | at 1s | hand_l to hand_r 0.2 0.15 0"));
     }
+
+    [Fact]
+    public void Parts_go_at_times_of_their_own_in_one_text()
+    {
+        const string Body = "at 0.2s | chest turn right 30 | at 0.5s off", Arm = "at 0.4s | hand_l to Head 0.25 -0.1 0.2 | at 0.8s off";
+        // As the two laid over each other by hand.
+        Clip("doll:two", $"pose body: {Body}; pose arm: {Arm}", "from=sway");
+        Clip("doll:sway", $"pose track body | {Body} | track arm | {Arm}");
+        var (one, two) = (Take("sway"), Take("two"));
+        for (var f = 0; f <= 30; f += 2) Near(Of(one, f, "LeftHand"), Of(two, f, "LeftHand"), 0.002f);
+        // The arm is on its way while the chest goes back already, and the hand is where it was told to be.
+        Assert.Equal(["pose/arm", "pose/body"], one.File.Posed.Select(p => p.Name).Where(n => !n.EndsWith("/was", StringComparison.Ordinal)));
+        Near(Of(one, 12, "LeftHand"), Of(one, 12, "Head") + new Vector3(0.25f, -0.1f, 0.2f));
+        // Run again with one track less, that one is gone; `off` takes all.
+        var text = Clip("doll:sway", $"pose track arm | {Arm}");
+        Assert.DoesNotContain("changed by hand", text);
+        Assert.Equal(["pose/arm"], Take("sway").File.Posed.Select(p => p.Name).Where(n => !n.EndsWith("/was", StringComparison.Ordinal)));
+        Clip("doll:sway", "pose off");
+        Assert.Empty(Take("sway").File.Posed);
+        for (var f = 0; f <= 30; f += 5) Near(Of(Take("sway"), f, "LeftHand"), Of(Take("sway", "@file"), f, "LeftHand"), 0.002f);
+        Assert.Contains("names a moment", Fails($"pose track body | track arm | {Arm}"));
+    }
 }

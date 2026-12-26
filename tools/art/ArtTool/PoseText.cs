@@ -11,6 +11,17 @@
 //      at 0.9s hold                              as the moment before
 //      at 1.2s off                               back at the clip
 //
+//  Parts of him that go at times of their own, over each other, each in a `track` with its own moments. A later one is
+//  laid on the earlier ones, so the body stands first and the arm it carries after it; what stands before the first is for all:
+//
+//      track body
+//      at 0.2s
+//        chest turn right 30
+//      at 0.6s off
+//      track arm
+//      at 0.35s
+//        hand_r to Head -0.2 0.1 0.1
+//
 //  What a moment does not name stays as the moment before had it, and what none names is the clip's. In a
 //  call `|` stands for a new line. Directions are his own: left, right, ahead, back, up, down, and for what
 //  there are two of also out and in. PoseBody does them.
@@ -84,9 +95,11 @@ public sealed class PoseText
 
     public const string Example = "at 0.3s | hand_r to Head 0.25 0.1 0.1, palm ahead | at 0.9s hold | at 1.2s off";
 
-    public static PoseText Read(string text, string name)
+    // One for each track, in their order; without a `track` it is one. The first keeps the name, the others are `<name>/<track>`.
+    public static List<PoseText> Read(string text, string name)
     {
         var pose = new PoseText { Name = name };
+        var all = new List<PoseText> { pose };
         (string At, string? Over, bool Off, List<PoseLine> Lines)? now = null;
         void Close()
         {
@@ -98,6 +111,16 @@ public sealed class PoseText
             var line = raw.Split('#')[0].Trim();
             if (line.Length == 0) continue;
             var words = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (words[0] == "track")
+            {
+                if (words.Length != 2 || !words[1].All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-') || words[1] == "was") throw new ArtException($"`{line}`: `track arm`: one word names what goes at times of its own");
+                Close();
+                var track = $"{name}/{words[1]}";
+                if (all.Exists(p => p.Name == track)) throw new ArtException($"`{line}`: there are two of that name: all moments of a track stand together");
+                pose = new PoseText { Name = track, Over = all[0].Over, Follow = all[0].Follow };
+                all.Add(pose);
+                continue;
+            }
             if (words[0] == "over")
             {
                 if (words.Length != 2 || now != null) throw new ArtException($"`{line}`: `over 0.2s` stands before the first moment; one moment's own is `at 0.9s over 0.1s`");
@@ -131,6 +154,7 @@ public sealed class PoseText
             its.Add(new PoseLine(words[0], absolute, clauses is [["off"]], clauses, line));
         }
         Close();
-        return pose.Moments.Count > 0 ? pose : throw new ArtException($"a pose names a moment and what he does there: {Example}");
+        if (all.Count > 1 && all[0].Moments.Count == 0) all.RemoveAt(0);
+        return all.Find(p => p.Moments.Count == 0) is not { } none ? all : throw new ArtException($"{(none.Name.Contains('/') ? $"track {none.Name[(name.Length + 1)..]}" : "a pose")} names a moment and what he does there: {Example}");
     }
 }

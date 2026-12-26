@@ -152,7 +152,7 @@ public sealed partial class ClipWork
         {
             text = Lined(body, frames, rest, named);
             var work = new ClipWork(_studio, _model, standing(Fps), _from);
-            work.Pose(PoseText.Read(text, "pose"), false);
+            work.Pose(PoseText.Read(text, "pose"), "pose", false);
             var off = new float[End + 1];
             (near, turned) = (0f, 0f);
             for (var f = 0; f <= End; f++)
