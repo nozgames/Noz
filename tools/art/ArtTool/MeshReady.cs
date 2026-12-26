@@ -48,7 +48,7 @@ public static class MeshReady
         new("skeleton", Ready.Mesh, "whether its skeleton has test poses, and limits for its joints", w => [.. Body(w), "art.cfg#skeleton"], Known, Rule: 2),
         new("clips", Ready.Mesh, "whether each clip it plays is ready: `ready zebra:*` judges them", ClipRecords, Played, Rule: 2, Anew: true, Turned: true),
         new("light", Ready.Mesh, "planes that are not one even tone at rest", w => [.. Body(w), "art.cfg#camera"], Uneven, Rule: 5),
-        new("smears", Ready.Mesh, "light that runs over a plane in its clips", Moved, Smeared, Rule: 3, Turned: true),
+        new("smears", Ready.Mesh, "light that runs over a plane in its clips", Moved, Smeared, Rule: 4, Turned: true),
         new("unlike", Ready.Mesh, "what is unlike the approved ones of its kind", w => [.. Body(w), "art.cfg#approved", .. Near(w).Select(n => w.Studio.Game.Mesh(n))], Unlike),
         new("look", Ready.Mesh, "what no number tells", w => [.. Body(w), "art.cfg#approved", "art.cfg#dress", "art.cfg#sheet", "art.cfg#needs", "art.cfg#skeleton"], Looks, Turned: true),
         new("quads", Ready.Mesh, "triangles that could be quads, and then how many faces could go: rows that neither its form nor any frame of its clips needs", Moved, Quads, Rule: 3),
@@ -190,7 +190,7 @@ public static class MeshReady
         told = [.. told.Where(l => l.Leak.Step.Length > 0 || fresh.Contains(l.Leak) && !l.Leak.Seam)];
         foreach (var one in joined) yield return one;
         foreach (var (l, says) in told.Take(told.Length > Leading + 1 ? Leading : told.Length))
-            yield return new ReadyRow { Fresh = fresh.Contains(l), Id = "light." + l.Kind.ToString().ToLowerInvariant(), Says = says + (l.Step.Length > 0 ? "" : ". No line along its edges parts it into even planes: it wants a `cut`"), At = l.At, Past = l.Pixels / Faults.Plainly, Size = l.Pixels, Unit = " px", Try = l.Step.Length == 0 ? "" : $"edit {(l.Mesh.Length > 0 ? l.Mesh : model.Name)} do=\"{l.Step}\"", Picture = $"look {model.Name} leaks=true" };
+            yield return new ReadyRow { Fresh = fresh.Contains(l), Id = "light." + l.Kind.ToString().ToLowerInvariant(), Says = says + (l.Step.Length > 0 ? "" : l.Waits ? ". Its step doesn't go with those told before it: do these first" : ". No line along its edges parts it into even planes: it wants a `cut`"), At = l.At, Past = l.Pixels / Faults.Plainly, Size = l.Pixels, Unit = " px", Try = l.Step.Length == 0 ? "" : $"edit {(l.Mesh.Length > 0 ? l.Mesh : model.Name)} do=\"{l.Step}\"", Picture = $"look {model.Name} leaks=true" };
         if (told.Length > Leading + 1 && told[Leading..].Count(l => fresh.Contains(l.Leak)) is var news)
             yield return new ReadyRow { Id = "light.more", State = news > 0 ? ReadyState.Open : ReadyState.Look, Fresh = news > 0, Past = 1f, Size = told.Length - Leading, Unit = " planes", Says = $"{told.Length - Leading} more planes not in one tone, less seen{(news > 0 ? $", {news} of them new or worse than in the last commit" : "")}: does any of it catch the eye?", Picture = $"look {model.Name} leaks=true" };
         foreach (var (l, says) in seams.Take(Leading))
@@ -203,11 +203,25 @@ public static class MeshReady
     private static IEnumerable<ReadyRow> Smeared(ReadyWork work)
     {
         var rows = LightOf(work);
-        var runs = Leaks(rows, work, null).Where(l => l.Kind == LeakKind.Runs).ToArray();
-        var (fresh, parted) = Fresh(work, runs, null);
+        var found = Leaks(rows, work, null);
+        var (fresh, parted) = Fresh(work, [.. found.Where(l => l.Kind is LeakKind.Runs or LeakKind.Folds)], null);
+        foreach (var one in parted) yield return one;
+        // Planes that turn as one and go over a joint are off their light as those at rest are, each with its step.
+        var folds = found.Where(l => l.Kind == LeakKind.Folds).OrderByDescending(fresh.Contains).ToArray();
+        // The steps of those at rest are told in rows of another part: the names they give count here too.
+        if (folds.Length > 0) foreach (var l in found.Where(l => l.Kind is not (LeakKind.Runs or LeakKind.Folds))) rows.Describe(l);
+        foreach (var l in folds.Take(Leading))
+        {
+            var says = rows.Describe(l).Split('\n')[0];
+            yield return new ReadyRow { Id = "light.folds", State = l.Step.Length > 0 || fresh.Contains(l) ? ReadyState.Open : ReadyState.Look, Fresh = fresh.Contains(l), Says = says + (l.Step.Length > 0 ? ". It wants a border at the fold" : l.Waits ? ". Its step doesn't go with those told before it: do these first" : ". No border between two of its bones is enough: does one see a wrong tone, and do smaller planes at the fold help?"), At = l.At, Past = l.Pixels / Faults.Plainly, Size = l.Pixels, Unit = " px", Try = l.Step.Length > 0 ? $"edit {l.Mesh} do=\"{l.Step}\"" : "", Picture = $"look {work.Subject.Model.Name} leaks=true" };
+        }
+        if (folds.Length > Leading)
+            yield return new ReadyRow { Id = "light.folds.more", State = folds[Leading..].Any(fresh.Contains) ? ReadyState.Open : ReadyState.Look, Fresh = folds[Leading..].Any(fresh.Contains), Past = 1f, Size = folds.Length - Leading, Unit = " planes", Says = $"{folds.Length - Leading} more planes that fold over a joint, less seen: is any of them a wrong tone? check {work.Subject.Model.Name} all=true names them", Picture = $"look {work.Subject.Model.Name} leaks=true" };
+        fresh.RemoveWhere(l => l.Kind == LeakKind.Folds);
+        var runs = found.Where(l => l.Kind == LeakKind.Runs).ToArray();
         runs = [.. runs.OrderByDescending(fresh.Contains)];
-        if (runs.Length == 0) return [.. parted, new ReadyRow { Id = "smears", State = ReadyState.Passed }];
-        return [.. parted, new ReadyRow { Id = "smears", State = fresh.Count > 0 ? ReadyState.Open : ReadyState.Look, Fresh = fresh.Count > 0, Past = 1f, Size = runs.Length, Unit = " planes", Says = $"light runs over {runs.Length} plane{(runs.Length > 1 ? "s" : "")} in its clips{(fresh.Count > 0 ? $", {fresh.Count} of them new or worse than in the last commit" : "")}, most in {Look.Few([.. runs.Take(3).Select(l => FormattableString.Invariant($"{l.Clip} frame {l.Frame:0} near:{l.At.X:0.##},{l.At.Y:0.##},{l.At.Z:0.##},0.1 ({l.Degrees:0} degrees over {l.Pixels:0} px)"))])}: does it look like a smear?", Picture = $"look {work.Subject.Model.Name} leaks=true" }];
+        if (runs.Length == 0) { yield return new ReadyRow { Id = "smears", State = ReadyState.Passed }; yield break; }
+        yield return new ReadyRow { Id = "smears", State = fresh.Count > 0 ? ReadyState.Open : ReadyState.Look, Fresh = fresh.Count > 0, Past = 1f, Size = runs.Length, Unit = " planes", Says = $"light runs over {runs.Length} plane{(runs.Length > 1 ? "s" : "")} in its clips{(fresh.Count > 0 ? $", {fresh.Count} of them new or worse than in the last commit" : "")}, most in {Look.Few([.. runs.Take(3).Select(l => FormattableString.Invariant($"{l.Clip} frame {l.Frame:0} near:{l.At.X:0.##},{l.At.Y:0.##},{l.At.Z:0.##},0.1 ({l.Degrees:0} degrees over {l.Pixels:0} px)"))])}: does it look like a smear?", Picture = $"look {work.Subject.Model.Name} leaks=true" };
     }
 
     private static LeakRows LightOf(ReadyWork work) => new(work.Subject.Model, Cameras.For(work.Subject.Model, Cameras.Of(work.Studio.Game, work.Args)));

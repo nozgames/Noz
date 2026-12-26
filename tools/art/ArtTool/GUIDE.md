@@ -761,6 +761,8 @@ The name before the dot is the part that asked. How rows are closed: `guide read
   beside it, and whole faces only where no line does it without slivers
 - `light.parted`: an island that fell apart since the last commit. Open where a part is not even at rest, its light runs further in the clips than it did in that place, its border has a hole or slit, or there are
   more parts than its form has planes; else to be looked at. One that `check` had told to be several planes, parted along the lines it was told, has no row. `check since=` says the same: `fell apart` is a fault, `parted` none
+- `light.folds`, only with `[mesh] island_weights = mean`: a plane that goes over a joint and turns as one, so that in a tenth of the moments or more over half of it looks 45 degrees or more off its light. Its step
+  draws a border at the fold, between two bones; where none is enough it is to be looked at, and wants smaller planes there. `check` begins with the same planes
 - `borders`, as `check` tells them, to be looked at: *goes in stairs*, down one column of faces, a face aside, on in the next; *has a tooth*; *a point of it lies off the line of its
   neighbours*. The step gives the few faces to the other plane that make one column run through, or lays the point straight. A corner, a zigzag, a hem that bends are not told.
   *A hint*: a border that ends a face beside where it was going

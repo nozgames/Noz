@@ -46,7 +46,7 @@ public static class ClipReady
         public List<Dull>? Dulls => Once(nameof(Dulls), () => ClipFaults.Dulls(studio.Game, Motion));
         public List<Misfit> Fits => Once(nameof(Fits), () => ClipFits.Of(studio, Motion, args));
         public string[] Skin => Once(nameof(Skin), () => Skeleton.Of(studio.Game, model).Stiff ? [] : Rig.In(studio, model, Motion.Take, args));
-        public List<Leak> Light => Once(nameof(Light), () => new LeakRows(model, Cameras.For(model, Cameras.Of(studio.Game, args))).InMotion(Motion).Where(l => l.Degrees >= RunsDegrees && l.Pixels >= RunsPixels).ToList());
+        public List<Leak> Light => Once(nameof(Light), () => new LeakRows(model, Cameras.For(model, Cameras.Of(studio.Game, args))).InMotion(Motion).Where(l => l.Kind == LeakKind.Runs && l.Degrees >= RunsDegrees && l.Pixels >= RunsPixels).ToList());
     }
 
     // One run's clip, the one it was (since=), and what it is held against: that one, and the clip on the mesh whose it is.

@@ -5,6 +5,7 @@
 //  `check since=` say, what the picture shows.
 //
 
+using System.Numerics;
 using System.Text;
 using System.Text.RegularExpressions;
 using NoZ.Art;
@@ -247,6 +248,27 @@ public sealed class LeakTests : IDisposable
         Assert.DoesNotContain("the light runs inside", Check("half"));
         Config("");
         Assert.Contains("the light runs inside", Check("half"));
+    }
+
+    // Where planes turn as one, one that goes over a joint has no light running in it: it is wrong as a whole, and told so.
+    [Theory]
+    [InlineData("", "sharp edges=1-4-7")]
+    [InlineData(" plane=wing", "plane plane:wing bone:Head to=wing_2")]
+    public void APlaneThatFoldsOverAJointIsToldWithTheBorderAtTheFold(string plane, string step)
+    {
+        game.Write("assets/nod.anim", "version 1\nanim fps=30 end=30\nbone Head {\n    r 0 0 0 0; r 30 0 0 120\n}\n");
+        game.Write("assets/fold.mesh", Roof(0f, left: plane, right: plane, rig: Rig, weights: n => (n % 3) switch { 0 => " { w Head 1 }", 1 => " { w Hips 0.5; w Head 0.5 }", _ => " { w Hips 1 }" }));
+        Assert.DoesNotContain("turns as one", Check("fold"));
+        Assert.DoesNotContain("folds", game.Call("ready", "fold").Text);
+        Config(AsOne);
+        var said = Check("fold");
+        Assert.Contains("1 plane folds over a joint and is one wrong tone", said.Split('\n')[0]);
+        Assert.Contains("folds, and turns as one", said);
+        Assert.Contains("a border at the fold", said);
+        Assert.Contains("light.folds", game.Call("ready", "fold").Text);
+        Assert.Equal(step, Mended("fold", said));
+        Assert.DoesNotContain("turns as one", Check("fold"));
+        Assert.DoesNotContain("light.folds", game.Call("ready", "fold").Text);
     }
 
     // What `ready` keeps goes by the setting where it tells of light in a pose, and by nothing else; off, no file of it names the setting.
@@ -554,6 +576,49 @@ public sealed class LeakTests : IDisposable
         Assert.True(names.Length >= 2, said);
         Assert.Equal(names.Length, names.Distinct().Count());
         Assert.DoesNotContain("\n~ ", Check("roofs", "all=true"));
+    }
+
+    // An uneven plane at rest and one that folds, of one name: the border at the fold mends nothing at rest, and both steps in one call do what
+    // each says, with names of their own.
+    [Theory]
+    [InlineData(2f)]
+    [InlineData(0.01f)]
+    public void AStepAtRestAndABorderAtAFoldAreDoneTogether(float larger)
+    {
+        game.Write("assets/nod.anim", "version 1\nanim fps=30 end=30\nbone Head {\n    r 0 0 0 0; r 30 0 0 120\n}\n");
+        var bent = Roof(2f, left: " plane=wing", right: " plane=wing", weights: _ => " { w Hips 1 }");
+        var flat = Roof(0f, left: " plane=wing", right: " plane=wing", rig: Rig, weights: n => (n % 3) switch { 0 => " { w Head 1 }", 1 => " { w Hips 0.5; w Head 0.5 }", _ => " { w Hips 1 }" });
+        var points = Regex.Replace(string.Concat(Regex.Matches(bent, @"    v [^\n]+\n")), @"v (\S+)", m => FormattableString.Invariant($"v {float.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) * (1f + larger) + 8f}"));
+        var faces = Regex.Replace(string.Concat(Regex.Matches(bent, @"    f [^\n]+\n")), @"(?<= )\d+(?= )", m => $"{int.Parse(m.Value) + 9}");
+        game.Write("assets/both.mesh", flat.Replace("}\nfaces", points + "}\nfaces", StringComparison.Ordinal).TrimEnd()[..^1] + faces + "}\n");
+        Config(AsOne);
+        var said = Check("both", "all=true");
+        Assert.Contains("a border at the fold", said);
+        Assert.Contains("to part it", said);
+        Assert.Contains("these steps are tried together", said);
+        var ready = Regex.Matches(game.Call("ready", "both").Text, "edit both do=\"[^\"\n]*").SelectMany(m => Regex.Matches(m.Value, @"to=(\S+)").Select(t => t.Groups[1].Value)).ToArray();
+        Assert.True(ready.Length >= 2 && ready.Distinct().Count() == ready.Length, string.Join(' ', ready));
+        var names = Together("both", said).SelectMany(s => Regex.Matches(s, @"to=(\S+)").Select(m => m.Groups[1].Value)).ToArray();
+        Assert.True(names.Length >= 2, said);
+        Assert.Equal(names.Length, names.Distinct().Count());
+        Assert.DoesNotContain("\n~ ", Check("both", "all=true"));
+    }
+
+    // Each step alone is good, but this one makes one plane again of what the border at the fold has parted: it is held back.
+    [Fact]
+    public void AStepThatUndoesABorderAtAFoldIsHeldBack()
+    {
+        var mesh = Roof(0f, left: " plane=wing", right: " plane=wing", rig: Rig, weights: n => n % 3 == 0 ? " { w Head 1 }" : " { w Hips 1 }");
+        game.Write("assets/wing.mesh", mesh);
+        var mend = new LeakMend(game.Studio.Model("wing", game.Root).Source);
+        // Half of it looks forward there, half up.
+        var posed = Enumerable.Range(0, 4).ToDictionary(f => f, f => f % 2 == 0 ? Vector3.UnitZ : Vector3.UnitY * 1.1f);
+        Assert.True(LeakMend.OffPosed(posed.Values) > 1f);
+        var others = new LeakRows.Together(mend);
+        Assert.True(others.Takes("plane faces:0,2 to=wing_2", posed, 2f));
+        Assert.False(others.Takes("plane faces:0-3 to=wing_3"));
+        Assert.Equal(1, others.Count);
+        Assert.True(others.Takes("plane faces:0 to=wing_3"));
     }
 
     [Fact]

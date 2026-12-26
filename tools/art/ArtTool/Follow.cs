@@ -17,6 +17,9 @@ public sealed partial class Steps
     private int[][]? _facesNow;                         // of each face from before the first step those it is now, null while no number changed
     private int[]? _verticesNow;                        // of each vertex the one it is now, -1 for none
 
+    // What a face from before the first step is now: its pieces, none where it is gone.
+    public int[] Now(int face) => _facesNow == null ? [face] : (uint)face < (uint)_facesNow.Length ? _facesNow[face] : [];
+
     // Whether any step is still to come that names something by its number: else nobody has to follow them.
     public bool Follows = true;
 

@@ -289,6 +289,61 @@ public sealed partial class LeakMend
         });
     }
 
+    // What faces look which way in a pose, by their numbers in this file.
+    public Dictionary<int, Vector3> Own(Dictionary<int, Vector3> posed) => posed.ToDictionary(p => p.Key - _first, p => p.Value);
+
+    // How much of a part is off its light in a pose, each face's way its area long: it is lit the way it looks as a whole, which is what its mean
+    // weights come to.
+    public static float OffPosed(IEnumerable<Vector3> ways)
+    {
+        Vector3[] its = [.. ways];
+        var way = its.Aggregate(Vector3.Zero, (s, w) => s + w);
+        if (way.LengthSquared() < 1e-16f) return float.MaxValue;
+        way = Vector3.Normalize(way);
+        return its.Sum(w => w.Length() is > 1e-12f and var area && Leaks.Angle(w / area, way) > LeakRows.FoldsMost ? area : 0f);
+    }
+
+    // A plane that folds in a pose, parted between two of its bones, where that leaves at most half as much off its light. posed: which way each of
+    // its faces looks there (the whole's numbers), its area long; off: how much of it was off. "" where no such border does it.
+    public string Fold(int island, Dictionary<int, Vector3> posed, float off)
+    {
+        if (!Ours || island < 0) return "";
+        var its = _leaks.Islands[island];
+        var planes = its.Select(f => _faces[f].Plane).Distinct().ToArray();
+        if (planes.Length != 1) return "";
+        Vector3 Way(int f) => posed.GetValueOrDefault(f + _first);
+        var (best, least, bone) = (Array.Empty<int>(), off * 0.5f, "");
+        foreach (var b in its.SelectMany(f => _faces[f].Vertices).Distinct().SelectMany(v => _mesh.WeightsOf(v) ?? []).Select(w => w.Bone).Distinct().Order(StringComparer.Ordinal))
+        {
+            HashSet<int> hung;
+            try { hung = [.. new Choice(_mesh, "bone:" + b).Faces.Select((on, f) => on ? f : -1).Where(f => f >= 0)]; } catch (ArtException) { continue; }
+            int[][] parts = [[.. its.Where(hung.Contains)], [.. its.Where(f => !hung.Contains(f))]];
+            var all = its.Sum(f => Way(f).Length());
+            if (parts.Any(p => p.Sum(f => Way(f).Length()) < LeastShare * all)) continue;
+            if (parts.Sum(p => OffPosed(p.Select(Way))) is var left && left < least) (best, least, bone) = (parts[0], left, b);
+        }
+        if (best.Length == 0) return "";
+        var step = "";
+        if (planes[0].Length == 0) step = "sharp edges=" + EdgeLines.Write(_leaks.Edges.Where(e => e.Value.Count == 2 && _leaks.Of[e.Value[0]] == island && _leaks.Of[e.Value[1]] == island && best.Contains(e.Value[0]) != best.Contains(e.Value[1])).Select(e => e.Key));
+        else
+        {
+            var taken = _faces.Select(f => f.Plane).Concat(_taken).ToHashSet(StringComparer.Ordinal);
+            var n = 2;
+            while (taken.Contains($"{planes[0]}_{n}")) n++;
+            // Halves of a body that share a name are parted alike.
+            var both = BoneSides.Named(bone) != null && _faces.Select((f, i) => (f, i)).Any(x => x.f.Plane == planes[0] && (Choice.Middle(_mesh, x.f).X - _middle) * (Choice.Middle(_mesh, _faces[best[0]]).X - _middle) < 0f);
+            step = $"plane plane:{planes[0]} bone:{bone} to={planes[0]}_{n}{(both ? " both=on" : "")}";
+        }
+        try
+        {
+            var work = new Steps(_mesh.Copy(), null);
+            work.Do(step);
+            var made = new Leaks(work.Mesh);
+            return its.Select(f => made.Of[f]).Distinct().Count() > 1 ? step : "";
+        }
+        catch (ArtException) { return ""; }
+    }
+
     // The edges between the parts.
     public (int A, int B)[] Between(int island, int[] part)
     {
