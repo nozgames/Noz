@@ -309,6 +309,27 @@ public class ImportStampTests : IDisposable
         Assert.Equal(ProjectImport.Outcome.UpToDate, Import());
     }
 
+    // The atlas is no document's: gone, or older than a sprite it should hold, it is made again.
+    [Fact]
+    public void AMissingOrOlderAtlasIsMadeAgain()
+    {
+        const string Square = "version 1\npath {\n    fill \"#FFFFFF\"\n    contour {\n        a 0 0\n        a 0.5 0\n        a 0.5 0.5\n        a 0 0.5\n    }\n}\n";
+        var atlas = Path.Combine(Output, "atlas", AtlasManager.GameAtlasName);
+        WriteAsset("square.sprite", Square);
+        Import();
+        var made = File.ReadAllBytes(atlas);
+        File.Delete(atlas);
+        Assert.Equal(ProjectImport.Outcome.Imported, Import(out var report));
+        Assert.Empty(report!.Exports);
+        Assert.Equal(made, File.ReadAllBytes(atlas));
+        Assert.Equal(ProjectImport.Outcome.UpToDate, Import());
+
+        File.WriteAllBytes(atlas, new byte[made.Length]);
+        File.SetLastWriteTimeUtc(atlas, DateTime.UtcNow.AddHours(-1));
+        Import();
+        Assert.Equal(made, File.ReadAllBytes(atlas));
+    }
+
     [Fact]
     public void RemovedOrTouchedGeneratedFileBreaksIt()
     {

@@ -71,6 +71,23 @@ public static class AtlasManager
         _game.NeedsFullRepack = true;
         _editor.NeedsFullRepack = true;
         Update();
+        if (IsGameAtlasStale()) _game.ExportPending = true;
+    }
+
+    private static string GameAtlasPath => Path.Combine(Project.OutputPath, "atlas", _game.Name);
+
+    // It is gone, or a sprite was exported after it (an import that ended before its atlas).
+    private static bool IsGameAtlasStale()
+    {
+        if (_game.Sources.Count == 0) return false;
+        if (!File.Exists(GameAtlasPath)) return true;
+        var written = File.GetLastWriteTimeUtc(GameAtlasPath);
+        foreach (var sprite in _game.Sources)
+        {
+            var target = Project.GetTargetPath(sprite);
+            if ((File.Exists(target) || Directory.Exists(target)) && Project.GetExportTargetWriteTime(target) > written) return true;
+        }
+        return false;
     }
 
     public static void Shutdown()
@@ -669,8 +686,7 @@ public static class AtlasManager
         if (group.NeedsFullRepack || group.UploadPending) IncrementalUpdate(group);
         if (group.NeedsFullRepack) FullPack(group);
 
-        var outputDir = Path.Combine(Project.OutputPath, "atlas");
-        Directory.CreateDirectory(outputDir);
+        Directory.CreateDirectory(Path.GetDirectoryName(GameAtlasPath)!);
 
         using var stream = new MemoryStream();
         SerializeAtlas(
@@ -678,6 +694,6 @@ public static class AtlasManager
             Project.Config.AtlasPadding,
             stream,
             includeMultiSpriteComposites: false);
-        OutputFiles.WriteIfChanged(Path.Combine(outputDir, group.Name), stream.ToArray());
+        Project.WriteOutput(GameAtlasPath, stream.ToArray());
     }
 }

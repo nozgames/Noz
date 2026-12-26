@@ -1343,7 +1343,7 @@ public static class Project
         }
     }
 
-    private static DateTime GetExportTargetWriteTime(string path)
+    internal static DateTime GetExportTargetWriteTime(string path)
     {
         if (File.Exists(path))
             return File.GetLastWriteTimeUtc(path);
@@ -1369,6 +1369,22 @@ public static class Project
         {
             return false;
         }
+    }
+
+    // An output that is no document's (the atlas), written if its bytes changed; cut off, it is made
+    // again as an asset is.
+    internal static void WriteOutput(string path, byte[] contents)
+    {
+        var held = ImportLock ?? _frameLock;
+        var before = TargetState(path);
+        held?.Writing(path);
+        try { OutputFiles.WriteIfChanged(path, contents); }
+        catch
+        {
+            DeleteHalfWritten(path, before);
+            throw;
+        }
+        finally { held?.Writing(null); }
     }
 
     private static (DateTime Written, long Length) TargetState(string path)
