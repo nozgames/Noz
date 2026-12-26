@@ -491,14 +491,15 @@ public sealed partial class MeshBacks
         return volume;
     }
 
-    // The backs that stand in a block of 2 by 2.
+    // The backs that stand in a block of 2 by 2, in the part that is drawn.
     private static bool[] Sure(Picture p, bool[]? into = null)
     {
         var count = p.Width * p.Height;
         var sure = into ?? new bool[count];
-        Array.Clear(sure, 0, count);
-        for (var y = 0; y + 1 < p.Height; y++)
-            for (var x = 0; x + 1 < p.Width; x++)
+        var (fromX, fromY, toX, toY) = p.Part;
+        for (var y = fromY; y <= toY && toX >= fromX; y++) Array.Clear(sure, y * p.Width + fromX, toX - fromX + 1);
+        for (var y = fromY; y < toY; y++)
+            for (var x = fromX; x < toX; x++)
             {
                 var i = y * p.Width + x;
                 if (p.Back[i] && p.Back[i + 1] && p.Back[i + p.Width] && p.Back[i + p.Width + 1])

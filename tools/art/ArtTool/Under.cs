@@ -520,14 +520,35 @@ public static partial class Under
             cut[t] = skin.Fair(t) ? Math.Clamp((int)MathF.Ceiling(most / (Fine * skin.Size)), 1, Cuts) : 0;
             start[t + 1] = start[t] + cut[t] * cut[t] * 2;
         }
+        var rest = new Bounds(skin, skin.Rest, [.. Enumerable.Range(0, skin.Count)]);
+        // What may lie that way from a triangle, on another layer and turned as it is: asked once for all its spots.
+        using var beside = new ThreadLocal<(int Of, float Side, bool Sheets, List<int> Which)>(() => (-1, 0f, false, []));
+        List<int> Beside(int t, Vector3 normal, float side, bool sheets)
+        {
+            var (of, was, kind, which) = beside.Value;
+            if (of == t && was == side && kind == sheets) return which;
+            which.Clear();
+            var (deep, spare) = (normal * side * reach, new Vector3(skin.Size * 1e-5f));
+            var (least, most) = (Vector3.Min(rest.Low[t], rest.Low[t] + deep) - spare, Vector3.Max(rest.High[t], rest.High[t] + deep) + spare);
+            var (low, high) = (Of(least), Of(most));
+            for (var x = low.Item1; x <= high.Item1; x++) for (var y = low.Item2; y <= high.Item2; y++) for (var z = low.Item3; z <= high.Item3; z++)
+                foreach (var o in cells.GetValueOrDefault((x, y, z)) ?? [])
+                    if (!Vector3.GreaterThanAny(rest.Low[o], most) && !Vector3.LessThanAny(rest.High[o], least) && Vector3.Dot(rest.Way[o], normal) is > 0f and var turned
+                        && (sheets ? sheet[t] != sheet[o] && turned > 0.8f * rest.Way[o].Length() : !Alike(t, o)) && !Touch(t, o)) which.Add(o);
+            // One is in more cells than one.
+            which.Sort();
+            var count = 0;
+            for (var i = 0; i < which.Count; i++) if (i == 0 || which[i] != which[count - 1]) which[count++] = which[i];
+            which.RemoveRange(count, which.Count - count);
+            beside.Value = (t, side, sheets, which);
+            return which;
+        }
         // The nearest layer that way from a place on a triangle, turned as it is.
         Spot? Next(int t, float u, float v, Vector3 normal, float side, bool sheets = false)
         {
             var (from, way, nearest, found) = (On(skin, skin.Rest, t, u, v), normal * side, sheets ? Shallow * skin.Size : reach, (Spot?)null);
-            var (low, high) = (Of(Vector3.Min(from, from + way * reach)), Of(Vector3.Max(from, from + way * reach)));
-            for (var x = low.Item1; x <= high.Item1; x++) for (var y = low.Item2; y <= high.Item2; y++) for (var z = low.Item3; z <= high.Item3; z++)
-                foreach (var o in cells.GetValueOrDefault((x, y, z)) ?? [])
-                    if (Vector3.Dot(Normal(skin, skin.Rest, o), normal) is > 0f and var turned && (sheets ? sheet[t] != sheet[o] && turned > 0.8f * Normal(skin, skin.Rest, o).Length() : !Alike(t, o)) && !Touch(t, o) && Hit(skin, skin.Rest, o, from, way) is { } hit && hit.Far < nearest) (nearest, found) = (hit.Far, new Spot(t, u, v, o, side < 0f));
+            foreach (var o in Beside(t, normal, side, sheets))
+                if (Hit(skin, skin.Rest, o, from, way) is { } hit && hit.Far < nearest) (nearest, found) = (hit.Far, new Spot(t, u, v, o, side < 0f));
             return found;
         }
         var covered = new Spot?[start[^1]];
