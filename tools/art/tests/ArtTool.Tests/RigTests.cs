@@ -319,6 +319,10 @@ public sealed class RigTests : IClassFixture<TestGame>
         Assert.True(Regex.IsMatch(text, "comes through, .* in throw frame 4[0-9]"), text);
         Assert.DoesNotContain(Under.What, _game.Call("check", "well", "picture=false").Text);
         Assert.DoesNotContain(Under.What, _game.Call("check", "late", "clip=calm", "picture=false").Text);
+        // With no clip that bends it so, a test pose does.
+        _game.Write("assets/still.mesh", Sleeved(0.07f, 0.057f).Replace("    clip throw \"tube/throw.anim\"\n", ""));
+        foreach (var words in new[] { new[] { "still" }, ["still", "clip=poses"] })
+            Assert.Matches("comes through, .* in the test pose `elbows bent [0-9]+`, in poses frame ", _game.Call("check", [.. words, "picture=false"]).Text);
         Has("like=faces:", _game.Call("ready", "late").Text);
     }
 

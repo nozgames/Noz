@@ -79,15 +79,18 @@ public static partial class Under
 
     private static readonly ConditionalWeakTable<Model, Layers> Known = [];
 
-    // At rest, and in these of its clips, of an older mesh as the newer one plays them; its test poses only where it has none. still: at rest alone.
+    // At rest, and in these of its clips, of an older mesh as the newer one plays them; without any named in all of them and in its test poses, for no clip
+    // may bend a wrist as far as the next one will. still: at rest alone.
     public static List<Finding> In(Game game, Model model, IReadOnlyList<MeshBacks.Sight> sights, string[]? only = null, Model? newer = null, bool still = false, Near? near = null)
     {
         if (!model.Rigged) return [];
         var plays = newer ?? model;
         List<(string, Take)> takes = [.. (only is { Length: > 0 } ? only : plays.Readable(out _)).Select(c => plays.Listed(c)).OfType<MeshClipRef>().Select(c => (c.Name, model.Take(plays.Read(c))))];
         if (still) takes.Clear();
-        else if (takes.Count == 0 && only is not { Length: > 0 } && TestPoses.Of(game, model) is { } test) takes.Add((TestPoses.Called, test));
-        return Of(model, takes, sights, rest: true, near);
+        else if ((only is not { Length: > 0 } || only.Contains(TestPoses.Called, StringComparer.OrdinalIgnoreCase)) && !takes.Exists(t => t.Item1 == TestPoses.Called) && TestPoses.Of(game, model) is { } test) takes.Add((TestPoses.Called, test));
+        var found = Of(model, takes, sights, rest: true, near);
+        foreach (var f in found) if (f.Clip == TestPoses.Called) f.Note = $"in the test pose `{TestPoses.Name(game, model, f.Frame)}`";
+        return found;
     }
 
     // near: only places that have one of these faces, or lie under one.
@@ -192,9 +195,11 @@ public static partial class Under
             // Of each take the frame that has most of it out; for a slit some more, for where most is out it is often open at the hem.
             var most = one.Value.Where(v => v.Hidden > least).GroupBy(v => frames[v.Frame].Take).Select(g => g.MaxBy(v => v.Hidden)).OrderByDescending(v => v.Hidden).ToArray();
             var slits = new List<int>();
+            bool Test(int f) => takes[frames[f].Take].Name == TestPoses.Called;
             foreach (var (_, all, f) in one.Value.OrderByDescending(v => v.All))
-                if (all > Half * Mark * skin.Size * skin.Size && slits.Count < Tries && !slits.Exists(o => frames[o].Take == frames[f].Take && MathF.Abs(frames[o].Frame - frames[f].Frame) < Apart)) slits.Add(f);
-            foreach (var (f, slit) in most.Take(Tries).Select(v => (v.Frame, false)).Concat(slits.Select(f => (f, true))))
+                if (all > Half * Mark * skin.Size * skin.Size && slits.Count(o => Test(o) == Test(f)) < Tries && !slits.Exists(o => frames[o].Take == frames[f].Take && MathF.Abs(frames[o].Frame - frames[f].Frame) < Apart)) slits.Add(f);
+            // A clip's before a test pose's, whichever has more of it out: that is what the game shows.
+            foreach (var (f, slit) in most.Where(v => !Test(v.Frame)).Take(Tries).Concat(most.Where(v => Test(v.Frame))).Select(v => (v.Frame, false)).Concat(slits.Select(f => (f, true))).OrderBy(v => Test(v.Item1)))
             {
                 if (Asked(f, slit) is not { } finding) continue;
                 // The frame beside it can show more of a slit.

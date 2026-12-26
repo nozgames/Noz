@@ -80,7 +80,7 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   *NOT LOOKED AT*: clips that can't be read, and why; the rest is checked;
   of its clips it looks at the eight poses that show most, after an edit still in those of the file, and in what shows more now (`poses=20`, `clip=run`); it names the clips left out, `ready` asks all.
   *what lies under comes through*, with how long and wide the slit is: skin, a shirt, a strap or a pocket that stands out through what is worn over it, looked for in every other
-  frame of every clip, and at rest (of one colour too). Its step stands below it: the lower one gets the weights of what
+  frame of every clip, in the test poses and at rest (of one colour too). Its step stands below it: the lower one gets the weights of what
   covers it (`weights <faces> like=<the cloth's>`), at rest it goes further in (`tuck points <faces> behind <the cloth's>`).
   *an inner layer comes through*: a lining or what lies under a cloth stands out in that pose; move it in or give both the same `weights`.
   A joint that folds into itself in its own colour is not told: `rig` judges it;
