@@ -127,8 +127,9 @@ public static class Held
     }
 
     // The surface with the props joined: each prop's vertices at their rest place on the
-    // holder (the prop frame on the joint's rest frame), weighted wholly to the joint.
-    public static Rigged With(Rigged rig, List<HeldProp> props)
+    // holder (the prop frame on the joint's rest frame), weighted wholly to the joint. longest: a prop's face
+    // with a longer edge (m) is cut into smaller ones; 0: none is.
+    public static Rigged With(Rigged rig, List<HeldProp> props, float longest = 0)
     {
         if (props.Count == 0) return rig;
         static string R(float v) => v.ToString("R", CultureInfo.InvariantCulture);
@@ -143,35 +144,33 @@ public static class Held
             sb.Append('\n');
         }
         for (var v = 0; v < count; v++) Vertex(rig.File.Vertices[v], weights[v]);
-        var propFiles = new List<RigFile>();
+        var painted = new List<string>[props.Count];        // of each face of a prop: its paint
         foreach (var prop in props)
         {
             var file = RigFile.Read(prop.Path);
-            propFiles.Add(file);
             prop.Faces = file.Faces;
+            var from = Enumerable.Range(0, file.Faces.Count).ToList();
             if (prop.Hand && Pieces(file) is { Count: >= 3 } pieces && pieces.Max(piece => Extent(file, piece)) < RopeLink * Extent(file, Enumerable.Range(0, file.Faces.Count)))
             {
                 prop.Rope = true;
                 var grip = pieces.MinBy(piece => piece.SelectMany(f => file.Faces[f]).Min(v => file.Vertices[v].LengthSquared()))!;
                 prop.Faces = [.. grip.Select(f => file.Faces[f])];
+                from = grip;
             }
             prop.Start = count;
-            prop.Count = file.Vertices.Count;
             var toModel = prop.Local * rig.Bones[prop.Joint].Model;
-            foreach (var p in file.Vertices) Vertex(Vector3.Transform(p, toModel), [(rig.Bones[prop.Joint].Name, 1f)]);
-            count += file.Vertices.Count;
+            var points = file.Vertices.Select(p => Vector3.Transform(p, toModel)).ToList();
+            if (longest > 0) (prop.Faces, from) = Cut(points, prop.Faces, from, longest);
+            painted[props.IndexOf(prop)] = [.. from.Select(f => file.FacePaint(f))];
+            prop.Count = points.Count;
+            foreach (var p in points) Vertex(p, [(rig.Bones[prop.Joint].Name, 1f)]);
+            count += points.Count;
         }
         sb.Append("}\nfaces {\n");
-        void Faces(RigFile file, IReadOnlyList<int[]> faces, int start)
-        {
-            for (var f = 0; f < file.Faces.Count; f++)
-            {
-                if (!ReferenceEquals(faces, file.Faces) && !faces.Contains(file.Faces[f])) continue;
-                sb.Append("    f ").Append(string.Join(' ', file.Faces[f].Select(c => c + start))).Append(file.FacePaint(f)).Append('\n');
-            }
-        }
-        Faces(rig.File, rig.File.Faces, 0);
-        for (var k = 0; k < props.Count; k++) Faces(propFiles[k], props[k].Faces, props[k].Start);
+        void Face(int[] face, int start, string paint) => sb.Append("    f ").Append(string.Join(' ', face.Select(c => c + start))).Append(paint).Append('\n');
+        for (var f = 0; f < rig.File.Faces.Count; f++) Face(rig.File.Faces[f], 0, rig.File.FacePaint(f));
+        for (var k = 0; k < props.Count; k++)
+            for (var f = 0; f < props[k].Faces.Count; f++) Face(props[k].Faces[f], props[k].Start, painted[k][f]);
         sb.Append("}\n");
         var skeleton = rig.Parent.Length > 0 ? rig.Parent : rig.Path;
         var scene = Rigged.Load(rig.Path, RigFile.Parse(sb.ToString(), rig.Path), skeleton, rig.Bones);
@@ -182,6 +181,38 @@ public static class Held
             scene.Tint[scene.Mesh.Weld[v]] = prop != null ? PropTint : rig.Tint != null && v < rig.File.Vertices.Count ? rig.Tint[rig.Mesh.Weld[v]] : Worn.SkinTint;
         }
         return scene;
+    }
+
+    // Faces with an edge longer than that, halved at their longest edge until none is; points gets the new corners. An edge is
+    // halved at the same place from both its sides, so what was closed stays closed. from: which face each comes from.
+    private static (List<int[]> Faces, List<int> From) Cut(List<Vector3> points, List<int[]> faces, List<int> from, float longest)
+    {
+        var (made, its) = (new List<int[]>(), new List<int>());
+        var middle = new Dictionary<(int, int), int>();
+        var open = new Stack<(int A, int B, int C)>();
+        float Long(int a, int b) => Vector3.DistanceSquared(points[a], points[b]);
+        for (var f = 0; f < faces.Count; f++)
+        {
+            var face = faces[f];
+            if (Enumerable.Range(0, face.Length).All(k => Long(face[k], face[(k + 1) % face.Length]) <= longest * longest)) { made.Add(face); its.Add(from[f]); continue; }
+            for (var k = 1; k + 1 < face.Length; k++) open.Push((face[0], face[k], face[k + 1]));
+            while (open.TryPop(out var t))
+            {
+                var (ab, bc, ca) = (Long(t.A, t.B), Long(t.B, t.C), Long(t.C, t.A));
+                if (MathF.Max(ab, MathF.Max(bc, ca)) <= longest * longest) { made.Add([t.A, t.B, t.C]); its.Add(from[f]); continue; }
+                if (bc >= ab && bc >= ca) t = (t.B, t.C, t.A);
+                else if (ca >= ab) t = (t.C, t.A, t.B);
+                var edge = t.A < t.B ? (t.A, t.B) : (t.B, t.A);
+                if (!middle.TryGetValue(edge, out var m))
+                {
+                    middle[edge] = m = points.Count;
+                    points.Add((points[t.A] + points[t.B]) * 0.5f);
+                }
+                open.Push((t.A, m, t.C));
+                open.Push((m, t.B, t.C));
+            }
+        }
+        return (made, its);
     }
 
     // The longest side of the box round some faces.

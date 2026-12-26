@@ -51,7 +51,7 @@ public sealed class HeldTests : IDisposable
         Assert.Empty(Motion("nod").Model.Props);
         // Both in one check, each with its own; and the sword that is swung into the ground is told.
         Assert.DoesNotContain("not known: whether a limb goes through another", Done("check", "doll:guard,nod", "through=true").Text);
-        _game.Write("art.cfg", "[held]\ndoll:guard = sword on RightHand at 0 -0.4 0 turn 180 0 0\n");
+        _game.Write("art.cfg", "[held]\ndoll:guard = sword on RightHand at 0 -0.05 0 turn 180 0 0\n");
         Assert.Contains("sword goes", _game.Call("check", "doll:guard", "through=true").Text);
         Assert.DoesNotContain("sword goes", _game.Call("check", "doll:guard", "through=true", "held=none").Text);
     }

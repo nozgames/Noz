@@ -45,6 +45,7 @@ public static class ThroughLimits
     public const float HoleGap = 0.02f;         // of the height: an item moved this far off a face it hides
     public const float GripGap = 0.012f;        // of the height: a held prop this far from all of the hand floats
     public const float StandOff = 0.02f;        // of the height: a worn piece this far from all of the body hangs in the air
+    public const float PropStep = 0.05f;        // m: a prop's triangles are judged by their middles, so none is longer; a blade may be two of a metre each
     public const float InsideWeight = 0.3f;     // the share of a crease at a joint that counts
     public const int Fold = 3;                  // body parts meeting at a joint within this many bones of both
     public const float SeenFail = 60, SeenWarn = 20;
@@ -134,7 +135,7 @@ public static class ThroughScan
             scene.Props = Held.Of(path, drawn);
             if (Held.ThrownBy(System.IO.Path.GetFileNameWithoutExtension(path)) is { } thrown)
                 foreach (var prop in scene.Props) prop.Thrown |= prop.Name == thrown;
-            scene.Rig = Held.With(drawn, scene.Props);
+            scene.Rig = Held.With(drawn, scene.Props, ThroughLimits.PropStep);
             return scene;
         }
     }

@@ -75,8 +75,8 @@ public class ThroughScanTests(ScoreFixture figure, TunicFixture tunic) : IClassF
         Assert.Throws<ArgumentException>(() => ThroughScan.Run(One("no_such_row"), "kick", 1));
     }
 
-    // The figure holding a stick 1.4 m long in its left hand, pointing down past its feet.
-    private string WithStick(string name, bool released)
+    // The figure holding a stick 1.4 m long in its left hand, pointing down past its feet. under: so long that it ends that far under the floor.
+    private string WithStick(string name, bool released, float? under = null)
     {
         var mesh = figure.With(name, new() { ["hold"] = new() { ["LeftForeArm"] = [(0, 0, 0, 0), (10, 0, 0, 0)] } });
         var rig = Rigged.Load(mesh);
@@ -84,10 +84,11 @@ public class ThroughScanTests(ScoreFixture figure, TunicFixture tunic) : IClassF
         var at = hand.Model.Translation;
         var folder = Path.GetDirectoryName(mesh)!;
         var vertices = new List<Vector3>();
+        var length = under is { } deep ? at.Y - rig.Mesh.P.Min(p => p.Y) + deep : 1.4f;
         // Straight down in the world at rest, written in the hand's own frame.
         Matrix4x4.Invert(hand.Model, out var toHand);
         for (var k = 0; k < 8; k++)
-            vertices.Add(Vector3.TransformNormal(new Vector3((k & 1) == 0 ? -0.02f : 0.02f, (k & 2) == 0 ? -1.4f : 0f, (k & 4) == 0 ? -0.02f : 0.02f), toHand));
+            vertices.Add(Vector3.TransformNormal(new Vector3((k & 1) == 0 ? -0.02f : 0.02f, (k & 2) == 0 ? -length : 0f, (k & 4) == 0 ? -0.02f : 0.02f), toHand));
         int[][] faces = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
         File.WriteAllText(Path.Combine(folder, "stick.mesh"), RigBench.StaticText(vertices, faces));
         var text = File.ReadAllText(mesh).Replace("\r\n", "\n").TrimEnd('\n');
@@ -115,6 +116,31 @@ public class ThroughScanTests(ScoreFixture figure, TunicFixture tunic) : IClassF
         // It throws the stick (`throws` in art.cfg).
         var thrown = Scan(WithStick("through_thrown", released: true));
         Assert.DoesNotContain(thrown.Patches, p => p.Kind == "prop_floor" || p.Part == "stick");
+    }
+
+    // Two triangles a side, as long as it is: their middles are far above the floor.
+    [Fact]
+    public void OnlyTheEndOfALongStickUnderTheFloorIsToldAndNoMoreThanThat()
+    {
+        var row = Assert.Single(Scan(WithStick("through_tip", released: false, under: 0.15f)).Patches, p => p.Kind == "prop_floor");
+        Assert.InRange(row.Depth, 0.1f, 0.15f);
+        // Four sides 4 cm wide and the end: not the whole stick's.
+        Assert.InRange(row.AreaCm2, 150f, 4 * 4 * 21f + 16f);
+        Assert.DoesNotContain(Scan(WithStick("through_above", released: false, under: -0.02f)).Patches, p => p.Kind == "prop_floor");
+    }
+
+    [Fact]
+    public void AStickCutIntoShortFacesIsClosedStillAndTheSameStick()
+    {
+        var scene = ThroughScan.Scene.Load(WithStick("through_cut", released: false));
+        var (prop, mesh) = (scene.Props.Single(), scene.Rig.Mesh);
+        Vector3 At(int v) => mesh.P[mesh.Weld[v + prop.Start]];
+        var edges = prop.Faces.SelectMany(f => f.Select((v, k) => (A: mesh.Weld[v + prop.Start], B: mesh.Weld[f[(k + 1) % f.Length] + prop.Start]))).ToArray();
+        Assert.All(edges, e => Assert.True(Vector3.Distance(mesh.P[e.A], mesh.P[e.B]) <= ThroughLimits.PropStep + 1e-5f));
+        Assert.Equal(edges.Length, edges.Distinct().Count());
+        Assert.All(edges, e => Assert.Contains((e.B, e.A), edges));
+        var area = prop.Faces.Sum(f => Enumerable.Range(1, f.Length - 2).Sum(k => Vector3.Cross(At(f[k]) - At(f[0]), At(f[k + 1]) - At(f[0])).Length() * 0.5f));
+        Assert.Equal(4 * 0.04f * 1.4f + 2 * 0.04f * 0.04f, area, 3);
     }
 
     [Theory]
