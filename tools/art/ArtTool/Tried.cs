@@ -267,7 +267,7 @@ public static partial class Tried
         var (both, frames) = (twin ? " both=on" : "", Shown(studio, model, at, reach));
         var calls = Fades.Select(f => Over(step, f.Wider, f.Further, f.Centred)).Prepend(step).Concat(Theirs(studio, model, at, reach, frames, both, " share=0.4" + both));
         // The cloth and the lining over it bend in the pose the joint is mended in as well, and there a step opens them.
-        return Best(studio, model, calls.Distinct(), m => !still(m), m => Past(studio, m, at, reach, frames), poses: [.. frames.Take(Bent).Append((int)frame).Distinct().Select(f => (TestPoses.Called, (float)f))]);
+        return Best(studio, model, calls.Distinct(), m => !still(m), m => Past(studio, m, at, reach, frames), poses: TestPoses.Of(studio.Game, model) == null ? null : [.. frames.Take(Bent).Append((int)frame).Distinct().Select(f => (TestPoses.Called, (float)f))]);
     }));
 
     private const string OwnHand = "It lies on a finger: no step, for weights that are smoothed or taken from others make webs there. A hand taken over whole keeps its own";
