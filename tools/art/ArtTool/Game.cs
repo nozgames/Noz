@@ -16,6 +16,9 @@ namespace NoZ.Art;
 // What an agent did wrong or what isn't there: its message is the call's answer.
 public class ArtException(string message) : Exception(message);
 
+// All that is named is there, but no face lies where the words say (x>0.13, facing:up).
+public sealed class NoneException(string message) : ArtException(message);
+
 // A step that is right and finds nothing to do: `edit` says so and goes on with the others.
 public sealed class IdleException(string message) : ArtException(message);
 

@@ -115,8 +115,8 @@ public sealed class Choice
             // The kind said again before the next name, `corner:a,corner:b`, is as good.
             var value = kind == "not" ? term[(colon + 1)..] : term[(colon + 1)..].Replace($",{kind}:", ",", StringComparison.OrdinalIgnoreCase);
             Func<int, bool> fits;
-            if (kind != "not" && Either(term) is { Length: > 1 } either) fits = either.Select(one => new Choice(mesh, one, whole).Faces).ToArray() is var some ? f => some.Any(its => its[f]) : null!;
-            else if (kind == "not") fits = new Choice(mesh, value, whole).Faces is var but ? f => !but[f] : null!;
+            if (kind != "not" && Either(term) is { Length: > 1 } either) fits = either.Select(Some).ToArray() is var some ? f => some.Any(its => its[f]) : null!;
+            else if (kind == "not") fits = Some(value) is var but ? f => !but[f] : null!;
             else if (term.Equals("all", StringComparison.OrdinalIgnoreCase)) fits = _ => true;
             else if (kind == "vertices") throw new ArtException($"`{term}`: vertices are for an edit's move, rotate, scale and weld; here faces are named");
             else if (kind is "side" or "inside") fits = PlaceOf(term, [.. faces.Select(f => Within(mesh, f))]);
@@ -171,7 +171,13 @@ public sealed class Choice
             for (var f = 0; f < Faces.Length; f++) Faces[f] &= fits(f);
         }
         for (var f = 0; whole?.Hidden != null && f < Faces.Length; f++) Faces[f] &= !whole.Hidden[f];
-        if (Count == 0) throw new ArtException($"no face fits `{text}`");
+        if (Count == 0) throw terms.Any(Narrows) ? new NoneException($"no face fits `{text}`") : new ArtException($"no face fits `{text}`");
+
+        bool[] Some(string one)
+        {
+            try { return new Choice(mesh, one, whole).Faces; }
+            catch (NoneException) { return new bool[faces.Length]; }
+        }
 
         Func<int, bool> Named(string term, string kind, string value)
         {
@@ -224,6 +230,10 @@ public sealed class Choice
             }
         return patch;
     }
+
+    // Whether a term says where or how faces lie, so that there may be none, and not which: a name or a number that fits nothing is wrong.
+    private static bool Narrows(string term) =>
+        Either(Spelt(term)).Any(t => AsPlane(t).Success || new[] { "box:", "side:", "inside:", "facing:", "tone:", "not:" }.Any(k => t.StartsWith(k, StringComparison.OrdinalIgnoreCase)) || t.StartsWith("near:", StringComparison.OrdinalIgnoreCase) && t.Split(',').Length == 4);
 
     private static Match AsPlane(string term) => Regex.Match(term, "^([xyz])(<=|>=|<|>)(-?[0-9.]+)$");
 

@@ -42,6 +42,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     public Func<string, IReadOnlyCollection<string>, IEnumerable<string>>? Uses;
 
     private int[] _last = [];
+    private bool _none;                                 // the step before was passed over, for it found no face: `last` is nothing, and that is right
     public IReadOnlyList<int> Last => _last;            // what `last` would name now
     public void Before(int[] last) { if (last.All(f => f < Mesh.FaceCount)) _last = last; }    // what the call before left
     public float CentreX;                               // where an empty mesh has its middle: the one's it was made from
@@ -188,6 +189,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         var (count, mesh, doubts) = (Said.Count, Mesh, Doubts.Count);
         (_besides, _alone) = ("", false);
         verb.Run(this, words);
+        _none = false;
         KeepIslands(mesh, words);
         if (since.Count > 0) _besides += $"; {string.Join("; ", since.Distinct())}";
         _besides += Behind(mesh);
@@ -225,7 +227,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
 
     private IdleException Idle(Words words, string why, int[]? last)
     {
-        _last = last ?? [];
+        (_last, _none) = (last ?? [], false);
         return new IdleException($"`{words.Text}`: {why}");
     }
 
@@ -242,7 +244,13 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         if (words.What.Count == 0) throw new ArtException($"`{words.Text}`: what? Name a part, a gradient, a place, or `all`");
         var points = words.What.Exists(IsPoints);
         var terms = words.What.Where(t => !t.Equals("points", StringComparison.OrdinalIgnoreCase)).ToArray();
-        if ((terms.Contains("last", StringComparer.OrdinalIgnoreCase) || terms.Contains("not:last", StringComparer.OrdinalIgnoreCase)) && _last.Length == 0) throw new ArtException($"`{words.Text}`: the step before left nothing to name");
+        if ((terms.Contains("last", StringComparer.OrdinalIgnoreCase) || terms.Contains("not:last", StringComparer.OrdinalIgnoreCase)) && _last.Length == 0) 
+        {
+            if (!_none) throw new ArtException($"`{words.Text}`: the step before left nothing to name");
+            var idle = Idle(words, "the step before found no face", null);
+            _none = true;
+            throw idle;
+        }
         terms = [.. terms.Select(t => t.Equals("last", StringComparison.OrdinalIgnoreCase) ? "faces:" + string.Join(',', _last) : t.Equals("not:last", StringComparison.OrdinalIgnoreCase) ? "not:faces:" + string.Join(',', _last) : Choice.Spelt(t))];
         try
         {
@@ -281,9 +289,15 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
                 for (var v = 0; v < used.Length; v++) used[v] = used[v] && fits(v);
             }
             vertices = [.. Enumerable.Range(0, used.Length).Where(v => used[v])];
-            if (vertices.Length == 0) throw new ArtException("no vertex fits");
+            if (vertices.Length == 0) throw places.Any(p => !p.StartsWith("vertices:", StringComparison.OrdinalIgnoreCase)) ? new NoneException("no vertex fits") : new ArtException("no vertex fits");
             (_took, _points) = (Numbers(faces), points ? vertices : []);
             return faces;
+        }
+        catch (NoneException e)
+        {
+            var idle = Idle(words, e.Message, null);
+            _none = true;
+            throw idle;
         }
         catch (ArtException e) { throw new ArtException($"`{words.Text}`: {e.Message}"); }
     }

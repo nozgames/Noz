@@ -390,6 +390,23 @@ public sealed class WishTests(TestGame game) : IClassFixture<TestGame>
     }
 
     [Fact]
+    public void Where_no_face_lies_is_nothing_to_do_and_what_names_nothing_is_wrong()
+    {
+        game.Write("assets/bare.mesh", TestGame.Box());
+        var said = Edit("bare", "plane x>9 to=far", "colour last tone=0.9", "move points y>9 by=0,1,0", "colour all tone=0.3");
+        Assert.False(said.Failed, said.Text);
+        Assert.Contains("NOTHING TO DO for `plane x>9 to=far`: no face fits", said.Text);
+        Assert.Contains("NOTHING TO DO for `colour last tone=0.9`", said.Text);
+        Assert.Contains("NOTHING TO DO for `move points y>9 by=0,1,0`", said.Text);
+        Assert.All(Now("bare").Faces, f => Assert.Equal(0.3f, f.Tone, 2));
+        Assert.True(Edit("bare", "plane x>9 to=far").Failed);
+        Assert.True(Edit("bare", "plane sleeve to=far", "colour all tone=0.4").Failed);
+        Assert.True(Edit("bare", "plane faces:999 to=far", "colour all tone=0.4").Failed);
+        Assert.False(Edit("bare", "colour not:x>9 tone=0.6").Failed);             // all but none
+        Assert.All(Now("bare").Faces, f => Assert.Equal(0.6f, f.Tone, 2));
+    }
+
+    [Fact]
     public void What_lies_on_the_middle_hangs_on_both_sides()
     {
         game.Write("assets/flap.mesh", $"version 2\npalette paint\n{Arms}vertices {{\n    v 0 0 0 {{ w Spine 1 }}\n    v 0.3 0 0 {{ w Spine 1 }}\n    v 0 0.2 0 {{ w Spine 1 }}\n    v -0.3 0 0 {{ w Spine 1 }}\n}}\nfaces part=body {{\n    f 0 1 2 gradient=red\n    f 0 2 3 gradient=red\n}}\n");

@@ -292,8 +292,8 @@ the other side; the answer says which side it took, and the words for the other)
     edit zebra do="cut bone:Head line=0,1.9,0.1:0.05,1.86,0.12:0.1,1.9,0.08 view=front both=on" do="plane last side:0,1.9,0.1:0.05,1.86,0.12:0.1,1.9,0.08@front to=brow"
     edit zebra do="straight plane:brow corners=0,1.9,0.1:0.1,1.9,0.08 view=front"
 
-**A step that finds nothing to do** (no row can go, all is welded, the copy is there already) is told as *NOTHING TO DO* and the others are done all the same.
-One that is wrong, a name that names nothing or a place that is off, stops the whole call, and nothing is changed; with `keep=on` what the steps before it did stays, and
+**A step that finds nothing to do** (no row can go, all is welded, the copy is there already, no face of what you named lies at `x>0.13`) is told as *NOTHING TO DO* and the others are done all the same.
+One that is wrong, a name or a number that names nothing, stops the whole call, and nothing is changed; with `keep=on` what the steps before it did stays, and
 the answer names it and those after it, not done (of several meshes the others are done). Nothing is saved then.
 **Numbers** (`faces:12`, `vertices:3`, `v7`, `row:7544`) are in every step those from before the call's first step: a face that was cut is all its pieces, one that went is told.
 What a step made is `last`. Steps out of several calls put into one file have the numbers of several meshes: name these by place or plane.
