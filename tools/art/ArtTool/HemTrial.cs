@@ -136,7 +136,8 @@ public sealed partial class Steps
             {
                 var tree = cloth.Of_.Tree(_all, under);
                 var end = cloth.Hem.Max() + MathF.Max(longer, 0f) + 0.15f;
-                _lines = [.. Enumerable.Range(0, HemCloth.Round).AsParallel().AsOrdered().Select(a =>
+                var lines = new (int, int, int, Vector3, float)[HemCloth.Round][];
+                Parallel.For(0, lines.Length, a =>
                 {
                     var its = new List<(int, int, int, Vector3, float)>();
                     for (var s = start; s < end; s += 0.01f)
@@ -157,8 +158,9 @@ public sealed partial class Steps
                             break;
                         }
                     }
-                    return its.ToArray();
-                })];
+                    lines[a] = [.. its];
+                });
+                _lines = lines;
             }
             _poses = [.. cloth.Of_.Bent?.Invoke() ?? []];
             _tried = Hardest();
