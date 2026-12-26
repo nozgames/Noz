@@ -3,6 +3,9 @@
 //
 
 using System.Buffers.Binary;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 
 namespace NoZ;
 
@@ -188,7 +191,7 @@ public enum NetSlotState : byte
 public sealed class NetServer
 {
     private const int MaxTransports = 4;
-    private const int ChallengeCount = 64;
+    private const int ChallengeShift = 16;          // a challenge is good for 65 to 131 s
     private const int DisconnectRepeat = 3;
 
     private struct Slot
@@ -200,20 +203,11 @@ public sealed class NetServer
         public int UserInfoLength;
     }
 
-    private struct ChallengeEntry
-    {
-        public NetAddress Address;
-        public uint Challenge;
-        public int TimeMs;
-        public bool Used;
-    }
-
     private readonly NetServerConfig _config;
     private readonly INetTransport?[] _transports = new INetTransport?[MaxTransports];
     private readonly Slot[] _slots;
     private readonly NetChannel[] _channels;
     private readonly byte[] _userInfo;
-    private readonly ChallengeEntry[] _challenges = new ChallengeEntry[ChallengeCount];
     private readonly NetEventQueue _events;
     private readonly byte[] _receive = new byte[NetConstants.MaxReceiveSize];
     private readonly byte[] _send = new byte[NetChannel.MaxMessageSize];
@@ -221,7 +215,7 @@ public sealed class NetServer
     private readonly byte[] _reliable = new byte[NetChannel.MaxReliableSize];
     private readonly byte[] _gamestate;
     private int _gamestateLength;
-    private NetRandom _random;
+    private readonly ulong _challengeKey0, _challengeKey1;
     private readonly int _maxPackets;
     private int _polls;
     private readonly bool[] _behind = new bool[MaxTransports];          // the last Poll left packets unread
@@ -239,6 +233,7 @@ public sealed class NetServer
     public int GamestateId { get; private set; }
     public int EventsDropped => _events.Dropped;
 
+    // seed: for tests, whose runs are then the same. 0: the challenges' key is a real secret.
     public NetServer(in NetServerConfig config, uint seed = 0)
     {
         _config = config;
@@ -250,7 +245,9 @@ public sealed class NetServer
         _userInfo = new byte[config.MaxClients * config.MaxUserInfo];
         _gamestate = new byte[config.MaxGamestate];
         _events = new NetEventQueue(1024, 256 * 1024);
-        _random = new NetRandom(seed != 0 ? seed : (uint)Environment.TickCount | 1);
+        Span<ulong> key = [seed, ~(ulong)seed];
+        if (seed == 0) RandomNumberGenerator.Fill(MemoryMarshal.AsBytes(key));
+        (_challengeKey0, _challengeKey1) = (key[0], key[1]);
     }
 
     public int AddTransport(INetTransport transport)
@@ -442,7 +439,7 @@ public sealed class NetServer
                     SendReject(transport, from, NetDisconnectReason.BadProtocol);
                     return;
                 }
-                var challenge = GetChallenge(from, nowMs);
+                var challenge = Challenge(from, (uint)nowMs >> ChallengeShift);
                 var reply = NetOobWriter.Begin(_oob, NetOob.Challenge);
                 BinaryPrimitives.WriteUInt32LittleEndian(reply, challenge);
                 _transports[transport]!.Send(from, _oob.AsSpan(0, NetOobWriter.HeaderSize + 4));
@@ -481,7 +478,7 @@ public sealed class NetServer
             return;
         }
 
-        if (!CheckChallenge(from, challenge))
+        if (!CheckChallenge(from, challenge, nowMs))
         {
             SendReject(transport, from, NetDisconnectReason.BadChallenge);
             return;
@@ -604,40 +601,45 @@ public sealed class NetServer
         _events.Push(NetEventType.ClientDisconnected, slot, reason, 0, default);
     }
 
-    private uint GetChallenge(in NetAddress from, int nowMs)
+    private bool CheckChallenge(in NetAddress from, uint challenge, int nowMs)
     {
-        for (var i = 0; i < _challenges.Length; i++)
-        {
-            ref var c = ref _challenges[i];
-            if (c.Used && c.Address == from)
-            {
-                c.TimeMs = nowMs;
-                return c.Challenge;
-            }
-        }
-
-        // First free entry, else the oldest.
-        var slot = 0;
-        for (var i = 0; i < _challenges.Length; i++)
-        {
-            if (!_challenges[i].Used) { slot = i; break; }
-            if (_challenges[i].TimeMs - _challenges[slot].TimeMs < 0) slot = i;
-        }
-
-        ref var entry = ref _challenges[slot];
-        entry.Used = true;
-        entry.Address = from;
-        entry.TimeMs = nowMs;
-        entry.Challenge = _random.NextUInt() | 1;
-        return entry.Challenge;
+        var time = (uint)nowMs >> ChallengeShift;
+        return challenge == Challenge(from, time) || challenge == Challenge(from, (time - 1) & (uint.MaxValue >> ChallengeShift));
     }
 
-    private bool CheckChallenge(in NetAddress from, uint challenge)
+    // Shows that somebody hears us at the address they send from. Nothing is kept for it, so no number of others who ask
+    // pushes it out: it is the address and the time under our key (SipHash-2-4), and made again to compare.
+    private uint Challenge(in NetAddress from, uint time)
     {
-        for (var i = 0; i < _challenges.Length; i++)
-            if (_challenges[i].Used && _challenges[i].Address == from)
-                return _challenges[i].Challenge == challenge;
-        return false;
+        ReadOnlySpan<byte> bytes = from.Bytes;
+        var v0 = _challengeKey0 ^ 0x736f6d6570736575;
+        var v1 = _challengeKey1 ^ 0x646f72616e646f6d;
+        var v2 = _challengeKey0 ^ 0x6c7967656e657261;
+        var v3 = _challengeKey1 ^ 0x7465646279746573;
+        Take(BinaryPrimitives.ReadUInt64LittleEndian(bytes));
+        Take(BinaryPrimitives.ReadUInt64LittleEndian(bytes[8..]));
+        Take((ulong)time << 32 | (uint)from.Port << 8 | (byte)from.Kind);
+        Take(24ul << 56);
+        v2 ^= 0xff;
+        for (var i = 0; i < 4; i++) Round();
+        var hash = v0 ^ v1 ^ v2 ^ v3;
+        return (uint)(hash ^ hash >> 32) | 1;
+
+        void Take(ulong m)
+        {
+            v3 ^= m;
+            Round();
+            Round();
+            v0 ^= m;
+        }
+
+        void Round()
+        {
+            v0 += v1; v1 = BitOperations.RotateLeft(v1, 13) ^ v0; v0 = BitOperations.RotateLeft(v0, 32);
+            v2 += v3; v3 = BitOperations.RotateLeft(v3, 16) ^ v2;
+            v0 += v3; v3 = BitOperations.RotateLeft(v3, 21) ^ v0;
+            v2 += v1; v1 = BitOperations.RotateLeft(v1, 17) ^ v2; v2 = BitOperations.RotateLeft(v2, 32);
+        }
     }
 }
 
@@ -713,7 +715,7 @@ public sealed class NetClient
     public NetClient(in NetClientConfig config, uint seed = 0)
     {
         _config = config;
-        _random = new NetRandom(seed != 0 ? seed : (uint)Environment.TickCount | 1);
+        _random = new NetRandom(seed != 0 ? seed : (uint)RandomNumberGenerator.GetInt32(1, int.MaxValue));      // the qport is not to be guessed
     }
 
     public bool TryGetEvent(out NetEvent e) => _events.TryGet(out e);

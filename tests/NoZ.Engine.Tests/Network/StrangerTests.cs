@@ -190,6 +190,56 @@ public class StrangerTests
         Assert.InRange(line.In.Count, 18_000, 19_900);
     }
 
+    // ------------------------------------------------------------------ challenges
+
+    // However many ask meanwhile, on any line: who has a challenge comes in with it.
+    [Fact]
+    public void AChallenge_IsPushedOutByNobody()
+    {
+        var h = new Host();
+        var a = Address(1, 100);
+        var challenge = h.Challenge(1, a);
+        for (var i = 0; i < 1000; i++) h.Lines[i & 1].In.Enqueue((Address(i + 2, 1), Loose(1, U32(1))));
+        h.PollAll();
+        h.Lines[1].In.Enqueue((a, Host.Connect(challenge, 7)));
+        h.Poll();
+        Assert.Equal(1, h.Count(NetEventType.ClientConnected));
+    }
+
+    [Theory]
+    [InlineData(1, 100, 60_000, true)]          // a slow PC asks, stands still, and comes
+    [InlineData(1, 100, 140_000, false)]
+    [InlineData(1, 101, 0, false)]
+    [InlineData(2, 100, 0, false)]
+    public void AChallenge_IsGoodForItsAddress_AndForAWhile(int host, int port, int laterMs, bool taken)
+    {
+        // From any time of the server's, also where its clock comes round.
+        foreach (var now in new[] { 1000, 65_530, int.MaxValue - 100, -70_000, -100 })
+        {
+            var h = new Host { Now = now };
+            var challenge = h.Challenge(0, Address(1, 100));
+            h.Poll(laterMs);
+            h.Lines[0].In.Enqueue((Address(host, port), Host.Connect(challenge, 7)));
+            h.Poll();
+            Assert.Equal(taken ? 1 : 0, h.Count(NetEventType.ClientConnected));
+        }
+    }
+
+    [Fact]
+    public void Challenges_AreEachServersOwn()
+    {
+        var servers = Enumerable.Range(0, 2).Select(_ => new NetServer(NetServerConfig.Default)).ToArray();
+        var challenges = servers.Select(s =>
+        {
+            var line = new Line();
+            s.AddTransport(line);
+            line.In.Enqueue((Address(1, 1), Loose(1, U32(1))));
+            s.Poll(0);
+            return BitConverter.ToUInt32(line.Out.Single().Data, 5);
+        }).ToArray();
+        Assert.NotEqual(challenges[0], challenges[1]);
+    }
+
     // ------------------------------------------------------------------ damaged packets
 
     [Fact]
