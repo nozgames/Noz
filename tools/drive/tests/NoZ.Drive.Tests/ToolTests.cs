@@ -47,6 +47,30 @@ public class ToolTests : IDisposable
         return rec;
     }
 
+    // A shell whose %TEMP% is another one than the server's finds the same games.
+    [Fact]
+    public void The_list_of_what_runs_does_not_go_by_the_temp_folder()
+    {
+        var (state, variable) = (Instances.StateDir, OperatingSystem.IsWindows() ? "TMP" : "TMPDIR");
+        var temp = Environment.GetEnvironmentVariable(variable);
+        try
+        {
+            Assert.Equal(state, Instances.ListsDir);
+            Instances.StateDir = null!;
+            var lists = Instances.ListsDir;
+            Environment.SetEnvironmentVariable(variable, _root);
+            Instances.StateDir = null!;
+            Assert.StartsWith(Path.TrimEndingDirectorySeparator(_root), Instances.StateDir);
+            Assert.Equal(lists, Instances.ListsDir);
+            Assert.StartsWith(lists, Apps.Dir);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable, temp);
+            Instances.StateDir = state;
+        }
+    }
+
     Task<ToolResult> Call(string tool, JsonObject args)
     {
         args["root"] = _root;

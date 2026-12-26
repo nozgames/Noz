@@ -9,12 +9,12 @@ using System.Text.Json.Nodes;
 namespace NoZ.Drive;
 
 // The programs besides game instances that a working copy keeps running for its tools (the
-// editor, a tool of the game's own): one record each in <StateDir>\apps, so a later CLI call
+// editor, a tool of the game's own): one record each in <ListsDir>\apps, so a later CLI call
 // or another MCP session finds what an earlier one started. Game instances have their own list
 // (Instances), which game_list and game_stop all act on.
 public static class Apps
 {
-    public static string Dir => Path.Combine(Instances.StateDir, "apps");
+    public static string Dir => Path.Combine(Instances.ListsDir, "apps");
     static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     static string FileFor(string hash, string name) => Path.Combine(Dir, $"{hash}-{name}.json");
 

@@ -99,7 +99,8 @@ sets any, a bare `--flag` is true, a list given again appends. Exit code: 0 ok, 
 come), 2 a call it doesn't understand. cmd.exe reads the line first: `|`, `&`, `<` and `>` need quotes; `wait` takes `ge gt le lt eq ne`.
 An answer with pictures ends with `look: <png>`: all of them on one sheet, to be read once.
 
-Each worktree has pipes, a UDP port and records of its own (`%TEMP%\<game>-mcp`). A game starts muted, in the background, and ends with
+Each worktree has pipes, a UDP port and records of its own. The list of what runs is one for the MCP server and every shell, `%LOCALAPPDATA%\noz\drive\<game>` as
+the system names it, whatever `%TEMP%` a shell was given; logs and shots are in `%TEMP%\<game>-mcp`. A game starts muted, in the background, and ends with
 the server that started it or after 10 minutes without a question.
 
 **At most 60 frames a second.** A game in the background shares the graphics card with whoever plays on it, so `game_start` holds it to

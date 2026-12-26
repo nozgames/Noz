@@ -143,11 +143,24 @@ public static class Instances
 {
     public static string[] Names => ["host", .. Driver.Game.Joins, .. Driver.Game.Alone, .. Driver.Game.FrameRate != null ? new[] { Driver.FrameRateHere, Driver.FrameRateThere } : []];
 
-    // %TEMP%\<game>-mcp, overridable for tests.
-    public static string StateDir { get => _stateDir ??= System.IO.Path.Combine(System.IO.Path.GetTempPath(), Driver.Game.Short + "-mcp"); set => _stateDir = value; }
+    // Logs, shots and scratch: %TEMP%\<game>-mcp, overridable for tests.
+    public static string StateDir { get => _stateDir ??= TempState; set => _stateDir = value; }
     static string? _stateDir;
 
-    static string InstancesDir => Path.Combine(StateDir, "instances");
+    // Where the lists of what runs are, the same for every program of this user: a server and a shell needn't have the same
+    // %TEMP%, so it is asked of the system and not of the environment. Tests keep theirs with their StateDir.
+    public static string ListsDir
+    {
+        get
+        {
+            if (_stateDir != null && _stateDir != TempState) return _stateDir;
+            var own = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
+            return own.Length > 0 ? Path.Combine(own, "noz", "drive", Driver.Game.Short) : StateDir;
+        }
+    }
+    static string TempState => Path.Combine(Path.GetTempPath(), Driver.Game.Short + "-mcp");
+
+    static string InstancesDir => Path.Combine(ListsDir, "instances");
     public static string LogsDir => Path.Combine(StateDir, "logs");
     public static string ShotsDir => Path.Combine(StateDir, "shots");
 
