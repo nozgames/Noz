@@ -208,9 +208,11 @@ public static class SpatialModel
     {
         var dir = s.Direction;
         var length = dir.Length();
-        if (length > 1e-6f) dir /= length;
-        else dir = default;
-        var focus = length > 1e-6f ? Math.Clamp(s.Focus, 0f, 1f) : 0f;
+        // What is not a number counts as nothing (Math.Clamp and MathF.Max let NaN through): a delay
+        // made from one would have the mixer read outside its line.
+        var placed = length > 1e-6f && length < float.PositiveInfinity;
+        dir = placed ? dir / length : default;
+        var focus = placed ? Unit(s.Focus) : 0f;
 
         ears = default;
         ears.ShadowLeft = 1f;
@@ -235,7 +237,7 @@ public static class SpatialModel
 
         var depth = mode == SpatialMode.Speakers ? LevelDepthSpeakers : Math.Clamp(LevelDepthHeadphones, 0f, 1f);
         var gain = 1f + (FromDb(-RearGainDb) - 1f) * back;
-        var occlusion = Math.Clamp(s.Occlusion, 0f, 1f);
+        var occlusion = Unit(s.Occlusion);
         gain *= 1f + (OccludedGain - 1f) * occlusion;
         ears.GainLeft = gain * MathF.Sqrt(MathF.Max(0f, 1f - depth * side));
         ears.GainRight = gain * MathF.Sqrt(MathF.Max(0f, 1f + depth * side));
@@ -257,9 +259,11 @@ public static class SpatialModel
 
         ears.RearHigh = 1f + (RearHighGain - 1f) * back;
         ears.Presence = (FromDb(PresenceDb * front) - 1f);
-        ears.AirCutoff = MathF.Max(AirFloor, OpenCutoff / (1f + MathF.Max(0f, s.Distance) / MathF.Max(0.1f, AirDistance)));
+        ears.AirCutoff = MathF.Max(AirFloor, OpenCutoff / (1f + (s.Distance > 0f ? s.Distance : 0f) / MathF.Max(0.1f, AirDistance)));
         ears.OcclusionCutoff = MathF.Exp(MathF.Log(OpenCutoff) + (MathF.Log(OccludedCutoff) - MathF.Log(OpenCutoff)) * occlusion);
     }
+
+    private static float Unit(float value) => value > 0f ? MathF.Min(value, 1f) : 0f;
 
     // Seconds from the head's centre to the ear whose axis has this cosine with the source
     // (Woodworth: straight to the near side, round the sphere to the far side).

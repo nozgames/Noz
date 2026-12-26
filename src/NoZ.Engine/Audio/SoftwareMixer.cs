@@ -58,13 +58,13 @@ public sealed class SoftwareMixer
     public float MasterVolume
     {
         get => _masterVolume;
-        set => _masterVolume = Math.Clamp(value, 0f, 1f);
+        set => _masterVolume = Held(value, 0f, 1f, _masterVolume);
     }
 
     public float SoundVolume
     {
         get => _soundVolume;
-        set => _soundVolume = Math.Clamp(value, 0f, 1f);
+        set => _soundVolume = Held(value, 0f, 1f, _soundVolume);
     }
 
     // What every voice but the ones marked with SetAbove is turned down to (1: not at all): the mix stepping back
@@ -73,7 +73,7 @@ public sealed class SoftwareMixer
     public float Duck
     {
         get => _duck;
-        set => _duck = Math.Clamp(value, 0f, 1f);
+        set => _duck = Held(value, 0f, 1f, _duck);
     }
 
     // How loud the room is that the spatial voices are heard in (RoomEcho), 0: none.
@@ -82,7 +82,7 @@ public sealed class SoftwareMixer
     public float Room
     {
         get => _room;
-        set => _room = Math.Clamp(value, 0f, 1f);
+        set => _room = Held(value, 0f, 1f, _room);
     }
 
     // How that room sounds. Taken whole at the next block: set it while the room is silent, a new echo length clicks.
@@ -96,8 +96,14 @@ public sealed class SoftwareMixer
     public float MusicVolume
     {
         get => _musicVolume;
-        set => _musicVolume = Math.Clamp(value, 0f, 1f);
+        set => _musicVolume = Held(value, 0f, 1f, _musicVolume);
     }
+
+    // Math.Clamp lets NaN through; here it changes nothing.
+    private static float Held(float value, float low, float high, float was) => float.IsNaN(value) ? was : Math.Clamp(value, low, high);
+
+    // A slower voice would hold its slot for ever, one that runs backwards read before its samples.
+    public const float MinPitch = 0.5f, MaxPitch = 2f;
 
     public nint CreateSound(ReadOnlySpan<byte> pcmData, int sampleRate, int channels, int bitsPerSample)
     {
@@ -179,14 +185,16 @@ public sealed class SoftwareMixer
     // A voice placed round the listener's head (AudioSpatial, SpatialModel): the direction,
     // distance and occlusion cues are mixed in by the voice's own filters.
     // start: seconds into the sound (a cue joined late), ramped in over its first block.
+    // Either is refused (0) when its volume, pitch or start is not a number.
     public ulong PlaySpatial(nint sound, float volume, float pitch, bool loop, in AudioSpatial where, float start = 0f) =>
         Start(sound, volume, pitch, loop, 0f, spatial: true, where, start);
 
     private ulong Start(nint sound, float volume, float pitch, bool loop, float pan, bool spatial, in AudioSpatial where, float start = 0f)
     {
+        if (float.IsNaN(volume) || float.IsNaN(pitch) || float.IsNaN(start)) return 0;
         var soundIndex = (int)sound - 1;
         var samples = Samples(soundIndex);
-        var position = ToPosition((double)start * SampleRate);
+        var position = ToPosition(Math.Max(0.0, (double)start * SampleRate));
         if (samples == null || position > 0 && position >> 32 >= samples.Length)
             return 0;
 
@@ -202,8 +210,8 @@ public sealed class SoftwareMixer
                 source.SoundIndex = soundIndex;
                 source.Position = position;
                 source.Volume = volume;
-                source.Pitch = pitch;
-                source.Pan = Math.Clamp(pan, -1f, 1f);
+                source.Pitch = Math.Clamp(pitch, MinPitch, MaxPitch);
+                source.Pan = Held(pan, -1f, 1f, 0f);
                 source.Spatial = spatial;
                 source.Where = where;
                 source.Loop = loop;
@@ -264,7 +272,7 @@ public sealed class SoftwareMixer
     public void SetVolume(ulong handle, float volume)
     {
         if (Owns(handle, out var index))
-            _sources[index].Volume = Math.Clamp(volume, 0f, 1f);
+            _sources[index].Volume = Held(volume, 0f, 1f, _sources[index].Volume);
     }
 
     // A plain pan again (the voice leaves the head model).
@@ -272,7 +280,7 @@ public sealed class SoftwareMixer
     {
         if (!Owns(handle, out var index))
             return;
-        _sources[index].Pan = Math.Clamp(pan, -1f, 1f);
+        _sources[index].Pan = Held(pan, -1f, 1f, _sources[index].Pan);
         _sources[index].Spatial = false;
     }
 
@@ -289,7 +297,7 @@ public sealed class SoftwareMixer
     public void SetPitch(ulong handle, float pitch)
     {
         if (Owns(handle, out var index))
-            _sources[index].Pitch = Math.Clamp(pitch, 0.5f, 2f);
+            _sources[index].Pitch = Held(pitch, MinPitch, MaxPitch, _sources[index].Pitch);
     }
 
     public float GetVolume(ulong handle) => Owns(handle, out var index) ? _sources[index].Volume : 0f;

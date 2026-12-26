@@ -13,6 +13,7 @@ internal sealed class RoomEcho
 {
     private const int Lines = 4;
     private const int LineSize = 4096, LineMask = LineSize - 1;
+    private const float Loudest = 1000f;        // more is no sound, but a number that went wrong
     private const int EchoSize = 16384, EchoMask = EchoSize - 1;
     // In samples at 44.1 kHz; no two share a factor, so that they never ring together.
     private static readonly int[] Delays = [1693, 2143, 2719, 3299];
@@ -31,6 +32,7 @@ internal sealed class RoomEcho
     // In place: the room of what is in output (interleaved stereo), added to it, as loud as level.
     public unsafe void Add(float* output, int frames, float level, RoomShape shape)
     {
+        level = Held(level, 0f, 1f);
         if (level <= 0f && _level <= 0f)
         {
             if (!_silent)
@@ -55,6 +57,7 @@ internal sealed class RoomEcho
             {
                 _level += step;
                 var dry = (output[i * 2] + output[i * 2 + 1]) * 0.5f;
+                if (!(MathF.Abs(dry) <= Loudest)) dry = 0f;
                 _in += lowCut * (dry - _in);
                 echo[_at & EchoMask] = dry - _in + 1e-18f;      // never a denormal
                 var near = echo[(_at - nearAt) & EchoMask];
