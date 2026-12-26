@@ -106,7 +106,8 @@ public sealed class SwingTests : IClassFixture<TestGame>
     [Fact]
     public void TheStepWritesRowsChangesThemAndTakesThemAway()
     {
-        _game.Write("assets/rows.mesh", Clothed(""));
+        // Two that swing: a row for all of which each has one of its own already is refused.
+        _game.Write("assets/rows.mesh", Clothed("").Replace("}\nclips {", "    bone Swing_Tail parent=Hips { head 0 0.95 -0.11; rot 180 0 0; length 0.2 }\n}\nclips {"));
         Assert.False(_game.Call("edit", "rows", "picture=false", "do=swing body thigh_l on=LeftUpLeg to=0,-0.4,0 radius=0.05 both=on", "do=swing bone Swing_* rate=1.5 most=60 past=thigh_l,thigh_r", "do=swing bone Swing_Cloth rate=2 most=30", "save=true").Failed);
         var swing = NoZ.Editor.Graphics3D.MeshFile.Load(Path.Combine(_game.Root, "assets/rows.mesh")).Swing!;
         Assert.Equal(["thigh_l", "thigh_r"], swing.Bodies.Select(b => b.Name));
