@@ -50,6 +50,7 @@ public struct SwingBody
     public int Joint;
     public Vector3 From, To;        // m from the joint, in the model's axes at rest
     public float Radius;
+    public bool Pushes;             // a limb that comes to where a bone rests, an arm beside the head: the bone gives way to it
 }
 
 public struct SwingBoneState
@@ -390,13 +391,15 @@ public static class Swing3D
         return rests * to + aside * (sin / far);
     }
 
-    // At rest it may touch a body it is modelled against: only what is deeper than that is too deep.
+    // At rest it may touch a body it is modelled against: only what is deeper than that is too deep. One that Pushes
+    // was elsewhere when it was modelled: out of it all the way.
     private static void Out(SwingRig rig, int k, ReadOnlySpan<SwingFrame> holds, in Vector3 joint, float length, float thick, in Vector3 rests, ref Vector3 points)
     {
         ref readonly var hold = ref holds[rig.BodyHold[k]];
         var from = hold.At + Vector3.Transform(rig.BodyFrom[k], hold.Turn);
         var to = hold.At + Vector3.Transform(rig.BodyTo[k], hold.Turn);
-        var least = MathF.Min(rig.Bodies[k].Radius + thick, Distance(from, to, joint + rests * length, out _));
+        var least = rig.Bodies[k].Radius + thick;
+        if (!rig.Bodies[k].Pushes) least = MathF.Min(least, Distance(from, to, joint + rests * length, out _));
         var end = joint + points * length;
         var far = Distance(from, to, end, out var away);
         if (far >= least) return;
