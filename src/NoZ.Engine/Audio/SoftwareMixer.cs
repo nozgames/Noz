@@ -448,9 +448,11 @@ public sealed class SoftwareMixer
                 var i = n % MaxSources;
                 if (placed[i] != n < MaxSources) continue;
                 ref var source = ref _sources[i];
+                // The generation first: a slot stopped and started again between the two is then
+                // another's, and what is written back below is dropped instead of ending the new voice.
+                var generation = Volatile.Read(ref source.Generation);
                 if (!Volatile.Read(ref source.Playing)) continue;
 
-                var generation = Volatile.Read(ref source.Generation);
                 var samples = Samples(source.SoundIndex);
                 if (samples == null)
                 {
