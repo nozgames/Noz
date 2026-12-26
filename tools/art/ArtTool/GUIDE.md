@@ -513,7 +513,7 @@ clip nobody has made yet may bend it further.
 
 ## Steps: every step of an edit, with all it takes
 
-**Every step of an edit**, with all it takes. In brackets what may be left out; `both=on` does the other side as well, on all but `mirror`, `weld` and `set`.
+In brackets what may be left out; `both=on` does the other side as well, on all but `mirror`, `weld` and `set`.
 
 - `move <what> by=x,y,z`, `by=0.01` (outward), `to=x,y,z`; `[soft=0.08]` takes what lies so near and hangs together with it along, less with the way; `[in=all|<faces>]` also what lies over or under it (`+` between words)
 - `rotate <what> by=x,y,z` in degrees, `[about=x,y,z]` the place it goes round, else its own middle; `[back=on]` with the same `by=` and `about=` undoes it

@@ -22,14 +22,16 @@ public readonly record struct View(string Name, float Yaw, float Pitch)
         new("top", 0f, 89.5f), new("below", -35f, -35f), new("bottom", 0f, -89.5f),
     ];
 
-    // A name, or `yaw,pitch` in degrees.
+    // A name, `yaw,pitch` in degrees, a name with a pitch of its own (front,-40), or a yaw alone, as high as `front`.
     public static View Parse(string text)
     {
         foreach (var view in Named)
             if (view.Name.Equals(text, StringComparison.OrdinalIgnoreCase)) return view;
         var parts = text.Split(',');
         if (parts.Length == 2 && Text.Number(parts[0], out var yaw) && Text.Number(parts[1], out var pitch)) return new View(text, yaw, Math.Clamp(pitch, -89.5f, 89.5f));
-        throw new ArtException($"no view `{text}`: {string.Join(", ", Named.Select(v => v.Name))}, or yaw,pitch in degrees");
+        if (parts.Length == 2 && Text.Number(parts[1], out var tilt) && Named.FirstOrDefault(v => v.Name.Equals(parts[0], StringComparison.OrdinalIgnoreCase)) is { Name: not null } from) return new View(text, from.Yaw, Math.Clamp(tilt, -89.5f, 89.5f));
+        if (parts.Length == 1 && Text.Number(text, out var alone)) return new View(text, alone, 5f);
+        throw new ArtException($"no view `{text}`: {string.Join(", ", Named.Select(v => v.Name))}, one of them with a pitch, front/-40, or yaw/pitch in degrees, 40/10");
     }
 }
 

@@ -83,7 +83,7 @@ public static class Check
         {
             var model = State.Of(studio, studio.Model(name, args.From, args), args);
             var sights = Cameras.For(model, cameras);
-            var poses = PosesOf(model, args, several, sights, out over);
+            var poses = PosesOf(studio, model, args, several, sights, out over);
             if (over > 0) left.Append(Plays.Note(studio.Game, model));
             var found = Faults.Find(model, poses, sights);
             found = Sorted([.. found, .. Under.In(studio.Game, model, sights, args.List("clip"), still: poses.Count == 0)]);
@@ -178,7 +178,7 @@ public static class Check
         {
             var model = State.Of(studio, studio.Model(names[i], args.From, args), args);
             var sights = Cameras.For(model, cameras);
-            Faults.Find(model, PosesOf(model, args, true, sights, out _), sights);
+            Faults.Find(model, PosesOf(studio, model, args, true, sights, out _), sights);
         }
         catch (Exception) { }                       // told where it is asked
         return true;
@@ -190,11 +190,11 @@ public static class Check
         catch (ArtException e) when (e.Message.StartsWith("git has no ", StringComparison.Ordinal)) { throw new ArtException($"{model.Name} was not there at {since}: since=<the mesh it began as> tells what that one hasn't"); }
     }
 
-    private static List<(string Clip, float Frame)> PosesOf(Model model, Args args, bool several, IReadOnlyList<NoZ.Editor.Graphics3D.MeshBacks.Sight> sights, out int looked)
+    private static List<(string Clip, float Frame)> PosesOf(Studio studio, Model model, Args args, bool several, IReadOnlyList<NoZ.Editor.Graphics3D.MeshBacks.Sight> sights, out int looked)
     {
         looked = 0;
         if (args.List("clip") is { Length: > 0 } clips)
-            return [.. clips.SelectMany(c => c.Contains('*') ? model.Played.Where(p => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(c, p)).ToArray() is { Length: > 0 } fit ? fit : throw new ArtException($"`{model.Name}` plays no clip `{c}`") : [c]).SelectMany(c => { var last = model.Take(c).Last; return Enumerable.Range(0, 5).Select(i => (c, MathF.Round(last * i / 4f))); }).Distinct()];
+            return [.. clips.SelectMany(c => c.Contains('*') ? model.Played.Where(p => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(c, p)).ToArray() is { Length: > 0 } fit ? fit : throw new ArtException($"`{model.Name}` plays no clip `{c}`") : [Clips.Named(studio, model, c, args)]).SelectMany(c => { var last = model.Take(c).Last; return Enumerable.Range(0, 5).Select(i => (c, MathF.Round(last * i / 4f))); }).Distinct()];
         return Faults.Poses(model, Math.Clamp((int)(args.Number("poses") ?? (several ? 0 : 8)), 0, 60), sights, out looked);
     }
 

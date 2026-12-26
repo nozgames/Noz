@@ -7,6 +7,7 @@
 //
 
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace NoZ.Art;
 
@@ -17,6 +18,7 @@ public sealed record Param(string Name, ParamKind Kind, string About, bool Main 
 public sealed class Args(JsonObject values, string from)
 {
     public readonly string From = from;                 // the folder the call was made in: paths are from there first
+    public Said Said { get; private init; } = new();    // what was taken for something else than it was called: told once, at the end of the answer
 
     public string? Text(string name) => values[name] switch
     {
@@ -28,9 +30,14 @@ public sealed class Args(JsonObject values, string from)
     public string[] List(string name) => values[name] switch
     {
         null => [],
-        JsonArray list => [.. list.Select(One).Where(t => t.Length > 0)],
+        JsonArray list => [.. list.Select(One).SelectMany(t => Parted(name, t))],
         var one => One(one).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
     };
+
+    // An entry of an MCP client's array may be a list as a shell takes it and as answers print it, `face:a,b`. Only a view (0,50) and the
+    // frames of a clip (throw:14,18) have a comma of their own.
+    private static IEnumerable<string> Parted(string name, string entry) =>
+        (name is "view" or "clip" ? Regex.Split(entry, @",(?!\s*-?[\d.])") : entry.Split(',')).Select(t => t.Trim()).Where(t => t.Length > 0);
 
     // Entries that have commas of their own: a list's, or one text with `;` or a new line between them.
     public string[] Lines(string name) =>
@@ -56,14 +63,14 @@ public sealed class Args(JsonObject values, string from)
     {
         var all = values.DeepClone().AsObject();
         all[name] = value;
-        return new Args(all, From);
+        return new Args(all, From) { Said = Said };
     }
 
     public Args With(string name, IEnumerable<string> lines)
     {
         var all = values.DeepClone().AsObject();
         all[name] = new JsonArray([.. lines.Select(l => (JsonNode)l)]);
-        return new Args(all, From);
+        return new Args(all, From) { Said = Said };
     }
 
     // These entries and no others: for a call made out of another, whose words mean other things there.
@@ -71,7 +78,7 @@ public sealed class Args(JsonObject values, string from)
     {
         var all = values.DeepClone().AsObject();
         foreach (var name in all.Select(a => a.Key).Except(names).ToArray()) all.Remove(name);
-        return new Args(all, From);
+        return new Args(all, From) { Said = Said };
     }
 
     private static string One(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : node?.ToJsonString() ?? "";
@@ -129,6 +136,14 @@ public sealed class Args(JsonObject values, string from)
         if (call.Params.Any(p => p.Needed)) schema["required"] = new JsonArray([.. call.Params.Where(p => p.Needed).Select(p => (JsonNode)p.Name)]);
         return schema;
     }
+}
+
+// Notes of a call, each once, from whichever thread.
+public sealed class Said
+{
+    private readonly List<string> _all = [];
+    public void Add(string note) { lock (_all) if (!_all.Contains(note)) _all.Add(note); }
+    public string Words { get { lock (_all) return string.Concat(_all.Select(n => "\n" + n)); } }
 }
 
 // A call's answer: few words, and files.

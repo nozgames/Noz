@@ -186,6 +186,84 @@ public sealed class AgentTests : IDisposable
         Assert.True(some.Length < all.Length);
         Assert.Contains("nothing open and nothing to look at of nosuch", _game.Call("ready", "box", "list=true", "rows=nosuch").Text);
     }
+
+    // As an MCP client sends what an answer prints: every field one string, a list's in an array of one.
+    private Answer Sent(string printed)
+    {
+        var words = System.Text.RegularExpressions.Regex.Matches(printed, @"(?:[^\s""]|""[^""]*"")+").Select(m => m.Value).ToArray();
+        var (call, values) = (Calls.Find(words[0]), new JsonObject());
+        foreach (var word in words.Skip(1))
+        {
+            var (name, value) = (word[..word.IndexOf('=')], word[(word.IndexOf('=') + 1)..].Replace("\"", ""));
+            values[name] = call.Params.FirstOrDefault(p => p.Name == name)?.Kind == ParamKind.List ? new JsonArray((JsonNode)value) : value;
+        }
+        return Calls.Run(_game.Studio, words[0], values, _game.Root);
+    }
+
+    [Fact]
+    public void A_call_an_answer_prints_runs_as_it_stands()
+    {
+        Figure();
+        _game.Write("assets/open.mesh", TestGame.Box().Replace("    f 0 1 2 3", "    # f 0 1 2 3"));
+        _game.Write("assets/turned.mesh", TestGame.Box(turned: 2));
+        string[] asked =
+        [
+            "list", "list what=box", "look mesh=box", "look mesh=figure", "look mesh=figure numbers=vertices close=Head", "look mesh=figure planes=true islands=true", "check mesh=open", "check mesh=turned", "check mesh=box,figure", "check mesh=figure:nod",
+            "rig mesh=figure", "ready mesh=open", "ready mesh=turned", "ready mesh=figure", "ready mesh=figure:nod", "poses mesh=figure", "compare mesh=box", "edit mesh=turned do=\"move all by=0,0.1,0\" picture=false",
+        ];
+        var names = string.Join('|', Calls.All.Select(c => c.Name));
+        var printed = new HashSet<string>();
+        foreach (var one in asked)
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(Fields.In(Sent(one).Text), $@"(?:`|(?<=: )|(?<=\())((?:{names})(?: [a-z]+=(?:[^\s""`();]|""[^""]*"")+)+)"))
+                printed.Add(m.Groups[1].Value.TrimEnd(',', '.', ':'));
+        // What stands for something the reader has to put in, and what goes out of this game or to its files.
+        var whole = printed.Where(p => !p.Contains('<') && !p.Contains("..") && !p.Contains("accept=") && !p.Contains("seen=") && !p.StartsWith("save") && !p.StartsWith("import")).ToArray();
+        Assert.True(whole.Length >= 8, string.Join('\n', printed));
+        // An edit's step may find its fault mended by the one before: it was understood all the same. Any other call has to run.
+        var wrong = whole.Select(p => (Call: p, Answer: Sent(p))).Where(p => p.Answer.Failed && p.Answer.Code != 1 && !p.Call.StartsWith("edit") || p.Answer.Text.Contains(" is no ") || p.Answer.Text.Contains(" has no `") || p.Answer.Text.Contains("nothing called") || p.Answer.Text.Contains("no mesh `")).Select(p => $"{p.Call}\n   {p.Answer.Text}").ToArray();
+        Assert.True(wrong.Length == 0, string.Join('\n', wrong));
+    }
+
+    [Fact]
+    public void A_list_in_one_string_of_an_array_is_a_list()
+    {
+        Args Of(string name, params string[] entries) => new(new JsonObject { [name] = new JsonArray([.. entries.Select(e => (JsonNode)e)]) }, _game.Root);
+        Assert.Equal(["face:a", "b", "c"], Of("each", "face:a,b,c").List("each"));
+        Assert.Equal(["0,50", "front", "-30,-10"], Of("view", "0,50,front", "-30,-10").List("view"));
+        Assert.Equal(["throw:14,18", "nod:3"], Of("clip", "throw:14,18,nod:3").List("clip"));
+        Assert.Equal(["10", "12"], Of("frame", "10,12").List("frame"));
+        Assert.Equal(["move a by=0,1,0"], Of("do", "move a by=0,1,0").Lines("do"));
+    }
+
+    [Fact]
+    public void A_view_may_have_a_pitch_of_its_own_or_be_a_yaw_alone()
+    {
+        Assert.Equal((0f, -40f), (View.Parse("front,-40").Yaw, View.Parse("front,-40").Pitch));
+        Assert.Equal((90f, 60f), (View.Parse("left,60").Yaw, View.Parse("left,60").Pitch));
+        Assert.Equal((135f, 5f), (View.Parse("135").Yaw, View.Parse("135").Pitch));
+        Assert.Contains("front/-40", Assert.Throws<ArtException>(() => View.Parse("ahead")).Message);
+        Assert.False(_game.Call("look", "box", "shots=front/-40; -90; 0/50").Failed);
+    }
+
+    // `run` where there is a fast_run: taken, and said. Two as near: the names. What writes has to know the name.
+    [Fact]
+    public void A_clip_by_a_near_name_is_taken_when_there_is_one_alone()
+    {
+        Figure();
+        var mesh = Path.Combine(_game.Root, "assets/figure.mesh");
+        void Clips(params string[] names) => _game.Write("assets/figure.mesh", TestGame.Rigged().Replace("    clip nod \"nod.anim\"\n", string.Concat(names.Select(n => $"    clip {n} \"bow.anim\"\n"))));
+        File.Move(Path.Combine(_game.Root, "assets/nod.anim"), Path.Combine(_game.Root, "assets/bow.anim"));         // a file nod.anim would be meant by `nod`
+        Clips("fast_nod", "nod_back", "idle");
+        foreach (var call in new[] { new[] { "look", "figure", "shots=nod:4 left; front" }, ["look", "figure", "clip=nod"], ["check", "figure", "clip=nod"], ["check", "figure:nod"], ["rig", "figure", "clip=nod"] })
+            Assert.Contains("has no clip `nod`: `fast_nod` was taken", _game.Call(call[0], call[1..]).Text);
+        Assert.Contains("`idle` was taken", _game.Call("look", "figure", "clip=idlle").Text);
+        Assert.True(_game.Call("clip", "figure:nod", "do=shift 1", "picture=false").Failed);
+        Clips("fast_nod", "slow_nod");
+        var two = _game.Call("look", "figure", "clip=nod");
+        Assert.True(two.Failed);
+        Assert.Contains("fast_nod, slow_nod", two.Text);
+        Assert.Contains("fast_nod", File.ReadAllText(mesh));
+    }
 }
 
 public sealed class FieldsTests

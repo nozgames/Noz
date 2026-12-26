@@ -24,7 +24,7 @@ public static class Swap
         var colon = words[0].IndexOf(':');
         var name = colon < 0 ? words[0] : words[0][..colon];
         var held = model.Source.PropBindings.Find(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? throw new ArtException($"each: `{model.Name}` holds no `{name}`; its props: {(model.Props.Any() ? string.Join(", ", model.Props) : "none; meshes that are whole each are seen side by side as `look a b c close=Head`")}");
-        string[] patterns = colon < 0 ? [Family(held.Asset)] : [words[0][(colon + 1)..], .. words[1..]];
+        string[] patterns = colon < 0 ? [Family(held.Asset)] : [words[0][(colon + 1)..], .. words[1..].Select(w => w.StartsWith(name + ":", StringComparison.OrdinalIgnoreCase) ? w[(colon + 1)..] : w)];
         var files = new List<string>();
         foreach (var pattern in patterns)
         {

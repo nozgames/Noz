@@ -101,7 +101,41 @@ public static class Clips
             }
             parent = owner.Source.ParentPath;
         }
+        if (args != null && Named(studio, model, clip, args) is var near && near != clip) return model.Take(near);
         throw new ArtException($"`{model.Name}` has no clip `{clip}`; it has {(model.Clips.Any() ? Look.Few([.. model.Clips], 60) : "none")}. Another mesh's is `lion:run`, a file `drafts/run.anim`");
+    }
+
+    // The one clip a name is near to, `fast_run` for `run`: a kind of it, else a way of it (`run_back`), else a letter off. Several: nobody knows which
+    // is meant. For calls that only look; what is written has to be called by its name.
+    public static string? Nearest(Studio studio, Model model, string clip)
+    {
+        if (model.Listed(clip) != null || clip.Length < 3 || clip.IndexOfAny([':', '*', '@', '/', '\\', '.']) >= 0 || Drafted(studio, model, clip) != null) return null;
+        string[] all = [.. model.Clips];
+        foreach (var fits in new Func<string, bool>[]
+        {
+            c => c.Replace("_", "").Equals(clip.Replace("_", ""), StringComparison.OrdinalIgnoreCase), c => c.EndsWith("_" + clip, StringComparison.OrdinalIgnoreCase),
+            c => c.StartsWith(clip + "_", StringComparison.OrdinalIgnoreCase), c => clip.Length > 3 && Apart(c.ToLowerInvariant(), clip.ToLowerInvariant()) == 1,
+        })
+            if (all.Where(fits).ToArray() is { Length: > 0 } some) return some.Length == 1 ? some[0] : null;
+        return null;
+    }
+
+    // As it is called here: the name itself where there is one, or none near.
+    public static string Named(Studio studio, Model model, string clip, Args args)
+    {
+        if (Nearest(studio, model, clip) is not { } near) return clip;
+        args.Said.Add($"`{model.Name}` has no clip `{clip}`: `{near}` was taken, the only one with a name like it");
+        return near;
+    }
+
+    // Letters to change, add or leave out, up to two.
+    private static int Apart(string a, string b)
+    {
+        if (Math.Abs(a.Length - b.Length) > 1) return 2;
+        var from = 0;
+        while (from < a.Length && from < b.Length && a[from] == b[from]) from++;
+        var (x, y) = (a[from..], b[from..]);
+        return x == y ? 0 : x.Length == y.Length && x[1..] == y[1..] || x.Length > y.Length && x[1..] == y || y.Length > x.Length && y[1..] == x ? 1 : 2;
     }
 
     // The clips a name with `*` means: of the mesh's own those something plays, or the takes of the game's moments.
