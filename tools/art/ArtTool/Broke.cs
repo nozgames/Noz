@@ -114,7 +114,7 @@ public sealed class Broke
     }
 
     // One moment of each of a few clips both play: those that turn the bones most which what is another one hangs on.
-    private static (string Clip, float Frame)[] Moments(Model before, Model after, Near was, Near now)
+    public static (string Clip, float Frame)[] Moments(Model before, Model after, Near was, Near now)
     {
         if (!after.Rigged || !before.Rigged) return [];
         // By name: the other state may have a bone more.

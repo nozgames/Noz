@@ -88,7 +88,7 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   *the border a/b goes in stairs* (down one column of faces, a face aside, on in the next), *has a tooth*, or *a point of it lies off the line of its neighbours*: the step below
   it gives the few faces to the other plane that make one column run through, or lays the point straight.
   With `since=` the planes your change turned off their light or further off, and islands that became one across 15 degrees and more, come first and are a fault of it (slivers or a ragged ring taken away on purpose are none); what was so before is counted at the end;
-  why the largest holes and folds are there, with a step that was tried: `why=true` (some seconds; `ready` says it);
+  why the largest holes and folds are there, with a step tried on a copy: `why=true` (`ready` says it). *no step: .. but then there is, newly*: it breaks what follows; done and taken back it isn't offered again;
   exit code 0: nothing broken, 1: something is, 2: something could not be looked at;
   parts of one thing cover each other: `check cart with=horse,wheel`, and are seen together with `look cart horse together=true`
 - a head that is a mesh of its own: `check okapi_*` puts each on the body that holds it (or its calm one): where that covers its open neck is no fault,

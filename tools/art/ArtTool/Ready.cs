@@ -217,7 +217,11 @@ public static partial class Ready
                 }
                 // No step is told that can't be done.
                 foreach (var row in rows.Where(r => r.Try.Length > 0 && subject.Clip == null))
-                    if (Tried.Fails(studio, subject.Model, row.Try) is { Length: > 0 } fails) (row.Try, row.Says) = ("", $"{row.Says}. No step: the one there is was tried on a copy and can't be done: {fails}");
+                    if (Tried.Fails(studio, subject.Model, row.Try) is { Length: > 0 } fails) (row.Try, row.Says) = ("", $"{row.Says}. No step: {(fails == Tried.Undone ? $"`{row.Try.Split('"')[1]}` {fails}" : $"the one there is was tried on a copy and can't be done: {fails}")}");
+                // Nor one that closes or lays something under and breaks another place by it. Those of `broken` are judged where they are found (Causes).
+                ReadyRow[] closing = part.Id == "broken" ? [] : [.. rows.Where(r => r.Try.Contains(" do=\"fill ", StringComparison.Ordinal) || r.Try.Contains(" do=\"tuck ", StringComparison.Ordinal))];
+                foreach (var (row, brought) in closing.Zip(Together.Of(closing.Length, i => Tried.Brought(studio, subject.Model, closing[i].Try))))
+                    if (brought.Length > 0) (row.Try, row.Says) = ("", $"{row.Says}. No step: `{row.Try.Split('"')[1]}` was tried on a copy, and then there is, newly: {brought}");
                 Number(rows, record);
                 // By the names the record knows files by.
                 var turned = files.Any(f => f.Path == ReadyMarks.Turned);

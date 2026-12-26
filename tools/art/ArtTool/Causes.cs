@@ -5,6 +5,9 @@
 //
 //      a cloth that folds inside out in a pose   the share of a bone jumps from one row to the next instead of rising evenly
 //      a hole                                     the open edge behind it: that is what is closed, not the faces one looks in past
+//      what lies under and comes through          the weights of what covers it; at rest it is laid under that
+//
+//  A step that mends its place and breaks another (Brings) is not told as one: the answer says what it brings.
 //
 
 using System.Numerics;
@@ -27,13 +30,13 @@ public static class Causes
     private static readonly (string, string) None = ("", "");
 
     // Whether there may be more to say of it than its place: that takes some tries, so `check` says it on asking (why=true), and `ready` always.
-    public static bool May(Model model, Finding found) => found.Fault && found.Faces.Length > 0 && (found.What == Faults.Hole || found.What == Faults.Through && found.Clip.Length > 0 && model.Rigged);
+    public static bool May(Model model, Finding found) => found.Fault && found.Faces.Length > 0 && (found.What == Faults.Hole || found.What == Under.What && found.By.Length > 0 || found.What == Faults.Through && found.Clip.Length > 0 && model.Rigged);
 
-    // In words and with the step. "": not known, or nothing that was tried mends it. poses: those that are looked at besides.
+    // In words and with the step. "": not known, or nothing that was tried mends it; words without a step: what mends it breaks something else. poses: those that are looked at besides.
     public static (string Says, string Step) Of(Studio studio, Model model, Finding found, IReadOnlyList<(string Clip, float Frame)> poses, IReadOnlyList<MeshBacks.Sight> sights)
     {
         if (!May(model, found) || !File.Exists(model.File)) return None;
-        return found.What == Faults.Hole ? Hole(studio, model, found, poses, sights) : Uneven(studio, model, found, poses, sights);
+        return found.What == Under.What ? Lies(studio, model, found, sights) : found.What == Faults.Hole ? Hole(studio, model, found, poses, sights) : Uneven(studio, model, found, poses, sights);
     }
 
     private static float HeightOf(MeshFile mesh) => MathF.Max(mesh.Vertices.Aggregate(Box.Empty, (box, p) => box.With(p)).Size.Y, 1e-3f);
@@ -84,8 +87,8 @@ public static class Causes
         var but = hands.Length > 0 ? $" not:bone:{string.Join(',', hands)}" : "";
         // Both sides at once where they are alike; where they aren't that step can't be done.
         var steps = Evenly.Select(e => FormattableString.Invariant($"weights points near:{found.At.X:0.###},{found.At.Y:0.###},{found.At.Z:0.###},{e.Reach * height:0.##}{but} smooth={e.Smooth}")).ToArray();
-        var (step, was, left) = Best(studio, model, found, poses, sights, [.. steps.Select(s => s + " both=on"), .. steps]);
-        return step.Length == 0 ? None : (FormattableString.Invariant($"it folds inside out: the share of {MeshWhole.LastOf(leap.Bone)} jumps by {leap.By:0.00} in {leap.Over * 1000f:0} mm at near:{leap.At.X:0.###},{leap.At.Y:0.###},{leap.At.Z:0.###},0.05. Let it rise evenly from row to row, cloth and lining alike; tried on a copy: {was * 1e4f:0.#} -> {left * 1e4f:0.#} cm2 there"), step);
+        var (step, was, left, brings) = Best(studio, model, found, poses, sights, [.. steps.Select(s => s + " both=on"), .. steps]);
+        return step.Length == 0 ? (brings, "") : (FormattableString.Invariant($"it folds inside out: the share of {MeshWhole.LastOf(leap.Bone)} jumps by {leap.By:0.00} in {leap.Over * 1000f:0} mm at near:{leap.At.X:0.###},{leap.At.Y:0.###},{leap.At.Z:0.###},0.05. Let it rise evenly from row to row, cloth and lining alike; tried on a copy: {was * 1e4f:0.#} -> {left * 1e4f:0.#} cm2 there"), step);
     }
 
     // ---- the open edge behind a hole ----
@@ -103,8 +106,8 @@ public static class Causes
         var rims = Rim.Of(mesh).Where(r => r.Closed && r.Vertices.Distinct().Count() > 2 && r.Faces.All(piece.Contains) && Spans(r) < Lid * whole)
             .Select(r => (Rim: r, Middle: r.Vertices.Aggregate(Vector3.Zero, (sum, v) => sum + mesh.Vertices[v]) / r.Vertices.Length, Far: r.Vertices.Min(v => Vector3.Distance(mesh.Vertices[v], found.At)))).OrderBy(r => r.Far).Take(Edges).ToArray();
         var steps = rims.Select(r => $"fill {Check.Listed(r.Rim.Faces.Distinct().Order(), 400)}").ToArray();
-        var (step, was, left) = Best(studio, model, found, poses, sights, steps);
-        if (step.Length == 0) return None;
+        var (step, was, left, brings) = Best(studio, model, found, poses, sights, steps);
+        if (step.Length == 0) return (brings, "");
         var rim = rims[Array.IndexOf(steps, step.Split('"')[1])];
         return (FormattableString.Invariant($"what lets one in is the open edge behind it, {rim.Rim.Vertices.Distinct().Count()} corners round near:{rim.Middle.X:0.###},{rim.Middle.Y:0.###},{rim.Middle.Z:0.###},{MathF.Max(rim.Rim.Vertices.Max(v => Vector3.Distance(mesh.Vertices[v], rim.Middle)), 0.01f) + 0.005f:0.###}: not the faces in front; tried on a copy: {was * 1e4f:0.#} -> {left * 1e4f:0.#} cm2 there"), step);
     }
@@ -120,10 +123,29 @@ public static class Causes
         return piece;
     }
 
+    // ---- what lies under and comes through ----
+
+    private static (string, string) Lies(Studio studio, Model model, Finding found, IReadOnlyList<MeshBacks.Sight> sights)
+    {
+        var step = Under.Step(model, found);
+        if (Tried.Made(studio, model, step) is not { } made) return Tried.Fails(studio, model, step) == Tried.Undone ? (Taken(step), "") : None;
+        var near = 0.06f * HeightOf(model.Source);
+        string[] clips = found.Clip.Length > 0 ? [found.Clip] : [];
+        var left = Under.In(studio.Game, made, sights, clips, model, still: clips.Length == 0, Near.Of(model, made).After).Where(f => f.Fault && Vector3.Distance(f.At, found.At) < near).Sum(f => f.Area);
+        var tried = FormattableString.Invariant($"{found.Area * 1e4f:0.#} -> {left * 1e4f:0.#} cm2 there");
+        if (left > found.Area * Mends) return ($"tried on a copy, `{Told(step)}` doesn't mend it: {tried}", "");
+        return Brings.Of(studio, model, made, found.Clip, found.Frame) is { Length: > 0 } brings ? (Instead(step, tried, brings), "") : ($"tried on a copy: {tried}", step);
+    }
+
     // ---- on a copy ----
 
+    private static string Told(string step) => step.Split('"')[1] is var said && said.Length > 100 ? said[..100] + ".." : said;
+    private static string Taken(string step) => $"no step: `{Told(step)}` {Tried.Undone}";
+    private static string Instead(string step, string tried, string brings) => $"no step: `{Told(step)}` mends it on a copy ({tried}), but then there is, newly: {brings}";
+
     // The first of them that leaves little enough of it to be seen in its pose, and no more in the others: the nearest edge, the shortest reach.
-    private static (string Step, float Was, float Left) Best(Studio studio, Model model, Finding found, IReadOnlyList<(string Clip, float Frame)> poses, IReadOnlyList<MeshBacks.Sight> sights, string[] steps)
+    // Brings: what the first of them breaks elsewhere, where all do.
+    private static (string Step, float Was, float Left, string Brings) Best(Studio studio, Model model, Finding found, IReadOnlyList<(string Clip, float Frame)> poses, IReadOnlyList<MeshBacks.Sight> sights, string[] steps)
     {
         var here = (found.Clip, found.Frame);
         var others = poses.Where(p => p != here).Take(Beside).ToArray();
@@ -131,14 +153,22 @@ public static class Causes
         List<Finding> In(Model m, (string Clip, float Frame) pose) => Faults.In(m, pose.Clip, pose.Frame, sights);
         float There(List<Finding> all) => all.Where(f => f.Fault && (f.What == found.What || f.What is Faults.Through or Faults.Hole) && Vector3.Distance(f.At, found.At) < near).Sum(f => f.Area);
         static float Whole(IEnumerable<Finding> all) => all.Where(f => f.Fault).Sum(f => f.Area);
-        if (steps.Length == 0 || In(model, here) is var now && There(now) <= 0f) return ("", 0f, 0f);
+        if (steps.Length == 0 || In(model, here) is var now && There(now) <= 0f) return ("", 0f, 0f, "");
+        var brings = "";
         var (was, whole) = (There(now), new Lazy<float>(() => Whole(now) + others.Sum(p => Whole(In(model, p)))));
         foreach (var step in steps)
         {
-            if (Tried.Made(studio, model, $"edit {model.Name} do=\"{step}\"") is not { } made) continue;
+            var call = $"edit {model.Name} do=\"{step}\"";
+            if (Tried.Made(studio, model, call) is not { } made)
+            {
+                if (brings.Length == 0 && Tried.Fails(studio, model, call) == Tried.Undone) brings = Taken(call);
+                continue;
+            }
             var then = In(made, here);
-            if (There(then) is var left && left <= was * Mends && Whole(then) + others.Sum(p => Whole(In(made, p))) <= whole.Value * Holds) return ($"edit {model.Name} do=\"{step}\"", was, left);
+            if (There(then) is var left && (left > was * Mends || Whole(then) + others.Sum(p => Whole(In(made, p))) > whole.Value * Holds)) continue;
+            if (Brings.Of(studio, model, made, found.Clip, found.Frame) is not { Length: > 0 } brought) return (call, was, left, "");
+            if (brings.Length == 0) brings = Instead(call, FormattableString.Invariant($"{was * 1e4f:0.#} -> {left * 1e4f:0.#} cm2 there"), brought);
         }
-        return ("", 0f, 0f);
+        return ("", 0f, 0f, brings);
     }
 }

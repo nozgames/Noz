@@ -312,7 +312,7 @@ none of this is named in the answer.
 - `Rough.cs` borders that aren't clean, stairs, teeth and points off their line, with the step that was tried for each, for `check` and `ready`.
 - `Scraps.cs` two more of them: a plane that lies in single faces among others, and a gap of a few millimetres where two parts meet.
 - `Teeth.cs` a border that goes in teeth in a bend since an edit of the weights, for `edit` and `rig since=`.
-- `Causes.cs` why a cloth folds inside out and which open edge lets one see in, each with a step that was tried: for `ready`, and `check why=true`.
+- `Causes.cs` why a cloth folds inside out and which open edge lets one see in, each with a step that was tried: for `ready`, and `check why=true`. `Brings.cs` what such a step breaks elsewhere: one that does is not printed; nor is one that was undone (`Draft.WasUndone`).
 - `Strangers.cs` `check since=` another mesh that has nothing in common with it.
 - `Folds.cs` an elbow or a knee that folds beside its joint, by its weights, for `ready`'s part `creases`.
 - `Reach.cs` `rig drag=`: the shares of an arm and its collar bone on the trunk by distance from the joint, as a table.

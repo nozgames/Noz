@@ -224,6 +224,38 @@ public sealed class TrialTests(TestGame game) : IClassFixture<TestGame>
         Assert.DoesNotContain("a hole", Call("check", "leaky", "camera=any"));
     }
 
+    // Whoever took it back knows why. The numbers of its faces may be others by then; done again it is meant after all.
+    [Fact]
+    public void A_step_that_was_taken_back_is_not_offered_again()
+    {
+        var box = TestGame.Box().Replace("}\nfaces", "    v -0.2 2 0.2\n    v 0.2 2 0.2\n    v 0.2 2 -0.2\n    v -0.2 2 -0.2\n}\nfaces", StringComparison.Ordinal);
+        game.Write("assets/again.mesh", box.Replace("    f 3 2 6 7 gradient=green\n", "    f 3 2 9 8 gradient=green\n    f 2 6 10 9 gradient=green\n    f 6 7 11 10 gradient=green\n    f 7 3 8 11 gradient=green\n", StringComparison.Ordinal));
+        var step = Regex.Match(Call("check", "again", "camera=any", "why=true"), "to try: edit again do=\"(fill [^\"]+)\"").Groups[1].Value;
+        Assert.NotEqual("", step);
+        Call("edit", "again", "picture=false", "do=" + step);
+        Call("edit", "again", "picture=false", "undo=1");
+        var said = Call("check", "again", "camera=any", "why=true");
+        Assert.DoesNotContain("to try: edit again do=\"fill", said);
+        Assert.Contains($"no step: `{step}` was done here and taken back", said);
+        var draft = game.Studio.Drafts.Of(Path.Combine(game.Root, "assets", "again.mesh"));
+        var mesh = NoZ.Editor.Graphics3D.MeshFile.Parse(File.ReadAllText(draft.Path), draft.Path);
+        Assert.True(draft.WasUndone([step], mesh));
+        Assert.False(draft.WasUndone(["fill faces:0"], mesh));
+        Call("edit", "again", "picture=false", "do=" + step);
+        Assert.False(draft.WasUndone([step], mesh));
+    }
+
+    // A step is judged by all it does: what mends one place and opens another is none.
+    [Fact]
+    public void What_a_step_breaks_elsewhere_is_named()
+    {
+        game.Write("assets/shut.mesh", TestGame.Box());
+        game.Write("assets/ajar.mesh", TestGame.Box().Replace("    f 3 2 6 7 gradient=green\n", "", StringComparison.Ordinal));
+        var (shut, ajar) = (game.Studio.Model("shut", game.Root), game.Studio.Model("ajar", game.Root));
+        Assert.StartsWith("a hole, ", Brings.Of(game.Studio, shut, ajar), StringComparison.Ordinal);
+        Assert.Equal("", Brings.Of(game.Studio, ajar, shut));
+    }
+
     [Fact]
     public void A_share_that_jumps_between_two_rows_is_named_with_its_width()
     {

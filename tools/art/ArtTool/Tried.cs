@@ -5,7 +5,8 @@
 //  that joint well, their weights are tried beside it, and the one that leaves least of the skin past a limit is told.
 //
 //  One that gives a joint its thickness back is no help if it opens instead: the skin round it in all test poses is measured before and after
-//  (Past), and no other joint may lose its form by it.
+//  (Past), and no other joint may lose its form by it. Nor may it bring a hole or an inner layer (Brings), and one that was done here and taken
+//  back (Draft.WasUndone) is not offered again.
 //
 
 using System.Collections.Concurrent;
@@ -42,6 +43,7 @@ public static partial class Tried
     private static (Model? Made, string Call, string Why) On(Studio studio, Model model, string call)
     {
         var steps = StepsOf(studio, call);
+        if (studio.Drafts.Of(model.File).WasUndone(steps, model.Source)) return (null, call, Undone);
         using var spent = Spent.On(Spent.Tried);
         var own = Once(model, "own", () => MeshFile.Parse(studio.Drafts.Of(model.File).Unsaved ?? File.ReadAllText(model.File), model.File));
         var work = Edit.On(studio, model.File, own, model, studio.Game.Root);
@@ -64,6 +66,8 @@ public static partial class Tried
     // null: it can't be done, or is none to try.
     public static Model? Made(Studio studio, Model model, string call) => Can(studio, model, call) ? On(studio, model, call).Made : null;
 
+    public const string Undone = "was done here and taken back";
+
     private static string[] StepsOf(Studio studio, string call) =>
         new Args(new JsonObject { ["do"] = new JsonArray([.. Regex.Matches(call, " do=\"([^\"]*)\"").Select(m => (JsonNode?)m.Groups[1].Value)]) }, studio.Game.Root).Lines("do");
 
@@ -73,7 +77,10 @@ public static partial class Tried
 
     // "": it can be done, or it is none to try; else why not. For every row that names a step.
     public static string Fails(Studio studio, Model model, string call) =>
-        !Can(studio, model, call) ? "" : Once(model, "can " + call, () => On(studio, model, call) is { Made: null } failed ? failed.Why : "");
+        !Can(studio, model, call) ? "" : Once(model, $"can {call} {studio.Drafts.Of(model.File).UndoneKey}", () => On(studio, model, call) is { Made: null } failed ? failed.Why : "");
+
+    // What a printed step breaks elsewhere, in words (Brings). "": nothing, or it is none to try.
+    public static string Brought(Studio studio, Model model, string call) => !Can(studio, model, call) ? "" : Once(model, "brings " + call, () => On(studio, model, call).Made is { } made ? Brings.Of(studio, model, made) : "");
 
     // ---- what stays known ----
 
@@ -101,7 +108,7 @@ public static partial class Tried
                 for (var k = 0; k < bones.Length; k++) bones[k] |= limb[k];
         var whole = !Skeleton.Of(studio.Game, model).Person || step.Contains("faces:", StringComparison.Ordinal) || step.Contains("vertices:", StringComparison.Ordinal) || step.Length > 0 && spots.Length < StepsOf(studio, step).Length;
         var number = new int[skin.Rest.Length];
-        var key = new KeyOf().Add(what).Add(step).Add(model.Name).Add(at.X).Add(at.Y).Add(at.Z).Add(skin.Height).Add(skin.Size).Add(Model.Front).Add(take);
+        var key = new KeyOf().Add(what).Add(step).Add(model.Name).Add(at.X).Add(at.Y).Add(at.Z).Add(skin.Height).Add(skin.Size).Add(Model.Front).Add(take).Add(studio.Drafts.Of(model.File).UndoneKey);
         key.Add(string.Join('\n', mesh.JointNames)).Add(mesh.Parents).Add(mesh.InverseBindMatrices).Add(TestPoses.Of(studio.Game, model) is { } tests ? TakeKey.Of(tests) : 0);
         foreach (var other in Art.Holds.Beside(studio, model, [])) key.Add(string.Join('\n', other.Files.Select(f => $"{f} {MeshConvert.FileMark.Of(f)}"))).Add(studio.Drafts.Stamp([.. other.Files]));
         if (whole) key.Add(model.Source.Write());
@@ -133,7 +140,7 @@ public static partial class Tried
         {
             if (!can) return new(one, "");
             var most = lessens ? was.Value * Mends : MathF.Max(was.Value * Much, was.Value + Open * scale * scale);
-            if (made == null) { No(call, $"can't be done: {why}"); continue; }
+            if (made == null) { No(call, why == Undone ? why : $"can't be done: {why}"); continue; }
             if (its > most) No(call, FormattableString.Invariant($"{(lessens ? "leaves" : "opens it:")} {was.Value * 1e4f:0} -> {its * 1e4f:0} cm2 past the limits"));
             else if (!lessens && its > was.Value * Slack) dearer.Add((call, its, made));
             else if (Stands(call, made)) return Told(call, its);
@@ -163,6 +170,7 @@ public static partial class Tried
         {
             if (!mends(made)) No(call, "doesn't mend it");
             else if (Lost(studio, model, made, them.Value) is { Length: > 0 } lost) No(call, $"makes {lost} worse");
+            else if (Brings.Of(studio, model, made) is { Length: > 0 } brought) No(call, $"mends it, but then there is, newly: {brought}");
             else return true;
             return false;
         }

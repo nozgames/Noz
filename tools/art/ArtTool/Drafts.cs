@@ -9,6 +9,7 @@
 //      0.mesh ...   as it was before the first edit, and after each call; the highest is what it is now
 //      1.steps ...  that call's steps, a line each
 //      failed.txt   the steps of the last call, when it failed and so left nothing to take back
+//      undone.txt   the steps that were taken back, each with the place it was at: no answer offers one again
 //
 //  A clip's (`clip`) the same with .anim, and beside each text what made it:
 //
@@ -21,9 +22,12 @@
 //  says why it can't be.
 //
 
+using System.Globalization;
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
@@ -42,6 +46,7 @@ public sealed class Draft(string folder, string path)
     private string NamedOf(int n) => System.IO.Path.Combine(folder, $"{n}.last");
     private string SeenFile => System.IO.Path.Combine(folder, "seen.txt");      // the file as this tool last knew it
     private string FailedFile => System.IO.Path.Combine(folder, "failed.txt");
+    private string UndoneFile => System.IO.Path.Combine(folder, "undone.txt");
     private string SavedFile => System.IO.Path.Combine(folder, "saved.txt");
     private int SavedLast => File.Exists(SavedFile) && int.TryParse(File.ReadAllText(SavedFile), out var n) ? n : 0;
     // A new clip has no file yet.
@@ -154,6 +159,8 @@ public sealed class Draft(string folder, string path)
         if (recipe != null) File.WriteAllText(RecipeOf(n), recipe.ToJsonString());
         if (named is { Count: > 0 }) File.WriteAllText(NamedOf(n), string.Join(' ', named));
         File.WriteAllText(At(n), text);
+        // Done again, it is meant after all.
+        if (!IsClip && steps.Count > 0 && File.Exists(UndoneFile) && Last > First) Undid(n, false);
         // A clip's are few and small, and all of them are needed to do it again.
         while (!IsClip && Last - First >= Kept) { File.Delete(NamedOf(First)); File.Delete(StepsOf(First)); File.Delete(At(First)); }
     }
@@ -176,6 +183,7 @@ public sealed class Draft(string folder, string path)
         return () =>
         {
             Drop();
+            File.Delete(UndoneFile);
             // Without a failed call's mark: what is said about that is said once.
             foreach (var (name, bytes) in files) File.WriteAllBytes(name, bytes);
         };
@@ -190,7 +198,9 @@ public sealed class Draft(string folder, string path)
         {
             // As wanted already: what comes with it is done all the same.
             if (Unsaved == null) return $"{name}: nothing to undo, it is as its file has it";
-            var gone = Enumerable.Range(Math.Max(First, SavedLast) + 1, Math.Max(0, Last - Math.Max(First, SavedLast))).Reverse().Select(Called).ToArray();
+            int[] calls = [.. Enumerable.Range(Math.Max(First, SavedLast) + 1, Math.Max(0, Last - Math.Max(First, SavedLast))).Reverse()];
+            var gone = calls.Select(Called).ToArray();
+            foreach (var n in calls) Undid(n, true);
             Drop();
             return $"{name} is as its file has it{(gone.Length > 0 ? $", without {string.Join(", ", gone)}" : "")}";
         }
@@ -203,10 +213,71 @@ public sealed class Draft(string folder, string path)
         while (taken.Count < count && Last > First)
         {
             taken.Add(Called(Last));
+            Undid(Last, true);
             foreach (var file in new[] { RecipeOf(Last), NamedOf(Last), StepsOf(Last), At(Last) }) File.Delete(file);
         }
         return $"{name}: {taken.Count} call{(taken.Count > 1 ? "s" : "")} taken back: {string.Join(", ", taken)}{(refused != null ? $", and the refused one after it had changed nothing ({refused})" : "")}{(Last > First ? $". The last is now {Called(Last)}" : "")}";
     }
+
+    // ---- what was taken back ----
+
+    private const int Remembered = 60;
+    private const float Same = 0.02f;                   // of the height: a step at another place is another
+
+    // By its words and its place: the numbers of faces are others after the next cut.
+    private static readonly Regex Numbers = new(@"\b(faces|vertices):([0-9,-]+)", RegexOptions.Compiled), Spot = new(@"\bnear:(-?[0-9.]+),(-?[0-9.]+),(-?[0-9.]+)", RegexOptions.Compiled);
+
+    private static (string Words, Vector3 At) PlaceOf(string step, MeshFile? mesh)
+    {
+        var (sum, count) = (Vector3.Zero, 0);
+        foreach (Match m in Spot.Matches(step))
+            if (float.TryParse(m.Groups[1].Value, CultureInfo.InvariantCulture, out var x) && float.TryParse(m.Groups[2].Value, CultureInfo.InvariantCulture, out var y) && float.TryParse(m.Groups[3].Value, CultureInfo.InvariantCulture, out var z)) (sum, count) = (sum + new Vector3(x, y, z), count + 1);
+        if (mesh != null && Numbers.Matches(step) is { Count: > 0 } lists)
+        {
+            var faces = mesh.Faces.ToArray();
+            foreach (Match m in lists)
+                foreach (var part in m.Groups[2].Value.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var ends = part.Split('-');
+                    if (!int.TryParse(ends[0], out var from) || !int.TryParse(ends[^1], out var to)) continue;
+                    var last = (m.Groups[1].Value == "faces" ? faces.Length : mesh.Vertices.Count) - 1;
+                    for (var i = from; i <= Math.Min(to, last); i++) (sum, count) = (sum + (m.Groups[1].Value == "faces" ? Choice.Middle(mesh, faces[i]) : mesh.Vertices[i]), count + 1);
+                }
+        }
+        return (Spot.Replace(Numbers.Replace(step.Trim(), "$1"), "near"), count > 0 ? sum / count : Vector3.Zero);
+    }
+
+    // A call's steps are written down as taken back, or struck out.
+    private void Undid(int n, bool back)
+    {
+        if (IsClip || Steps(n) is not { Length: > 0 } steps || n <= First) return;
+        var mesh = steps.Any(Numbers.IsMatch) ? MeshFile.Parse(File.ReadAllText(At(n - 1)), Path) : null;
+        var places = steps.Select(s => PlaceOf(s, mesh)).ToArray();
+        var height = mesh != null ? HeightOf(mesh) : 1f;
+        (string Words, Vector3 At)[] left = [.. Undone().Where(u => !Array.Exists(places, p => p.Words == u.Words && Vector3.Distance(p.At, u.At) < Same * height)), .. back ? places : []];
+        File.WriteAllLines(UndoneFile, left.TakeLast(Remembered).Select(u => FormattableString.Invariant($"{u.At.X:0.####} {u.At.Y:0.####} {u.At.Z:0.####} {u.Words}")));
+    }
+
+    private IEnumerable<(string Words, Vector3 At)> Undone()
+    {
+        if (IsClip || !File.Exists(UndoneFile)) yield break;
+        foreach (var line in File.ReadAllLines(UndoneFile))
+            if (line.Split(' ', 4) is { Length: 4 } its && float.TryParse(its[0], CultureInfo.InvariantCulture, out var x) && float.TryParse(its[1], CultureInfo.InvariantCulture, out var y) && float.TryParse(its[2], CultureInfo.InvariantCulture, out var z)) yield return (its[3], new(x, y, z));
+    }
+
+    private static float HeightOf(MeshFile mesh) => MathF.Max(mesh.Vertices.Aggregate(Box.Empty, (box, p) => box.With(p)).Size.Y, 1e-3f);
+
+    // Whether one of these steps was done here and taken back. mesh: as it is now.
+    public bool WasUndone(IReadOnlyList<string> steps, MeshFile mesh)
+    {
+        (string Words, Vector3 At)[] undone = [.. Undone()];
+        if (undone.Length == 0) return false;
+        var near = Same * HeightOf(mesh);
+        return steps.Any(s => PlaceOf(s, mesh) is var its && Array.Exists(undone, u => u.Words == its.Words && Vector3.Distance(u.At, its.At) < near));
+    }
+
+    // By which an answer that was kept goes with it.
+    public string UndoneKey => File.Exists(UndoneFile) ? File.ReadAllText(UndoneFile) : "";
 
     // Writes it, unless somebody wrote the file since Follow.
     public void Save()
@@ -229,7 +300,7 @@ public sealed class Draft(string folder, string path)
     public void Drop()
     {
         if (!Directory.Exists(folder)) return;
-        foreach (var file in Directory.EnumerateFiles(folder)) if (System.IO.Path.GetFileName(file) is not ("path.txt" or "start.txt" or "middle.txt" or "seen.txt")) File.Delete(file);
+        foreach (var file in Directory.EnumerateFiles(folder)) if (System.IO.Path.GetFileName(file) is not ("path.txt" or "start.txt" or "middle.txt" or "seen.txt" or "undone.txt")) File.Delete(file);
     }
 }
 

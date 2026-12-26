@@ -188,10 +188,10 @@ public static class Check
             {
                 text.Append($"{i + 1}. {Describe(model, shown[i])}\n");
                 if (shown[i].What == Faults.BentFace) text.Append($"   to try: edit {model.Name} do=\"split {Listed(shown[i].Faces, 400)}\"; the test of the project's mesh files refuses it\n");
-                if (Under.Step(model, shown[i]) is { Length: > 0 } step) text.Append($"   to try: {step}\n");
-                else if (!several && i < Reasons && Causes.May(model, shown[i]))
-                    if (!args.Flag("why")) text.Append($"   why, with a step that was tried: check {model.Name} why=true\n");
-                    else if (Causes.Of(studio, model, shown[i], poses, sights) is { Step.Length: > 0 } why) text.Append($"   {why.Says}\n   to try: {why.Step}\n");
+                // A step is told once it was tried: what comes through is seldom there, and tried at once.
+                if (!several && i < Reasons && Causes.May(model, shown[i]))
+                    if (!args.Flag("why") && shown[i].What != Under.What) text.Append($"   why, with a step that was tried: check {model.Name} why=true\n");
+                    else if (Causes.Of(studio, model, shown[i], poses, sights) is { Says.Length: > 0 } why) text.Append($"   {why.Says}\n{(why.Step.Length > 0 ? $"   to try: {why.Step}\n" : "")}");
                     else text.Append("   why: not found\n");
                 if (shown[i].Faces.Length > 0) pictured.Add((model, shown[i], several ? $"{model.Name} {i + 1}" : $"{i + 1}"));
             }

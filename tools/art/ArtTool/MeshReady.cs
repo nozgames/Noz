@@ -112,8 +112,8 @@ public static class MeshReady
             else places.Add((f, [f]));
         List<ReadyRow> rows = [.. places.Select(p => Row(model, p.First, id, p.All, scan, loose ?? []))];
         // Those with no step yet are asked for their cause, the largest: each is tried on copies.
-        for (int i = 0, asked = 0; because != null && i < rows.Count && asked < Asked; i++)
-            if (rows[i].Try.Length == 0 && ++asked > 0 && because(places[i].First) is { Step.Length: > 0 } why) (rows[i].Says, rows[i].Try) = ($"{rows[i].Says}; {why.Says}", why.Step);
+        for (int i = 0, asked = 0; because != null && i < rows.Count; i++)
+            if (rows[i].Try.Length == 0 && (places[i].First.What == Under.What || asked++ < Asked) && because(places[i].First) is { Says.Length: > 0 } why) (rows[i].Says, rows[i].Try) = ($"{rows[i].Says}; {why.Says}", why.Step);
         if (small.Length > 0)
             rows.Add(new ReadyRow
             {
@@ -139,7 +139,7 @@ public static class MeshReady
         var cause = f.Clip.Length > 0 ? loose.FirstOrDefault(l => l.Faces.Overlaps(f.Faces)) : null;
         return new()
         {
-            Id = $"{id}." + Regex.Replace(Regex.Replace(f.What.ToLowerInvariant(), "^an? |[0-9]+ ?", ""), "[^a-z]+", "_").Trim('_'), Firm = all.Exists(o => o.Firm), Try = cause?.Step(model.Name) ?? (f.What == Faults.BentFace ? $"edit {model.Name} do=\"split {Check.Listed([.. all.SelectMany(o => o.Faces).Distinct().Order()], 400)}\"" : null) ?? Under.Step(model, f), Says = (cause != null ? $"{cause.Says}. What one sees of it: " : "") + Check.Describe(model, f) + (more > 0 ? $"; and {more} more beside it" : ""), At = f.Faces.Length > 0 ? f.At : null, Past = 1f + f.Pixels / 6f + (f.Pixels > 0f ? 0f : MathF.Sqrt(f.Area) * 20f),
+            Id = $"{id}." + Regex.Replace(Regex.Replace(f.What.ToLowerInvariant(), "^an? |[0-9]+ ?", ""), "[^a-z]+", "_").Trim('_'), Firm = all.Exists(o => o.Firm), Try = cause?.Step(model.Name) ?? (f.What == Faults.BentFace ? $"edit {model.Name} do=\"split {Check.Listed([.. all.SelectMany(o => o.Faces).Distinct().Order()], 400)}\"" : ""), Says = (cause != null ? $"{cause.Says}. What one sees of it: " : "") + Check.Describe(model, f) + (more > 0 ? $"; and {more} more beside it" : ""), At = f.Faces.Length > 0 ? f.At : null, Past = 1f + f.Pixels / 6f + (f.Pixels > 0f ? 0f : MathF.Sqrt(f.Area) * 20f),
             Size = f.Share > 0f ? f.Pixels : MathF.Sqrt(f.Area) * 100f, Unit = f.Share > 0f ? " px" : " cm", Picture = $"check {model.Name}{(f.Clip.Length > 0 && f.Clip != TestPoses.Called ? $" clip={f.Clip}" : "")} picture=true",
         };
     }
