@@ -19,6 +19,8 @@
   <ItemGroup>
     <RuntimeHostConfigurationOption Include="System.GC.HeapCount" Value="6" />
     <RuntimeHostConfigurationOption Include="System.GC.NoAffinitize" Value="true" />
+    <!-- A pose's vertices are a megabyte and gone at once: as large ones each few of them had all of the memory looked through, a tenth of a call. -->
+    <RuntimeHostConfigurationOption Include="System.GC.LOHThreshold" Value="4000000" />
   </ItemGroup>
 
   <ItemGroup>

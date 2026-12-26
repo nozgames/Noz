@@ -157,6 +157,8 @@ public static class Front
             {
                 // Through the shell, so that it holds on to none of the caller's own handles.
                 var program = Away.Program();
+                // How much it may fill before it is collected, of each heap (ArtTool.csproj): there is no other way to say it.
+                Environment.SetEnvironmentVariable("DOTNET_GCgen0MaxBudget", "4000000");
                 started = Process.Start(new ProcessStartInfo(program, ["serve", root, Away.Home]) { WorkingDirectory = Path.GetDirectoryName(program)!, UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden, CreateNoWindow = true });
             }
             else if (started.HasExited)

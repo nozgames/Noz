@@ -37,8 +37,29 @@ public static class Causes
     {
         if (!May(model, found) || !File.Exists(model.File)) return None;
         // The tries take longer than all the rest of a `check` that was asked before: what came of them stays with the mesh, until a step is taken back.
-        var key = FormattableString.Invariant($"why {found.What} {found.Clip} {found.Frame:R} {found.At.X:R} {found.At.Y:R} {found.At.Z:R} {found.Area:R} {string.Join(',', found.Faces)} {string.Join(',', found.By)} {string.Join(',', poses.Select(p => FormattableString.Invariant($"{p.Clip} {p.Frame:R}")))} {KeptOf.Sights(sights)} {studio.Drafts.Of(model.File).UndoneKey}");
-        return KeptOf.Get(model, key, () => new Known(found.What == Under.What ? Lies(studio, model, found, sights) : found.What == Faults.Hole ? Hole(studio, model, found, poses, sights) : Uneven(studio, model, found, poses, sights))).Its;
+        var why = FormattableString.Invariant($"why {found.What} {found.Clip} {found.Frame:R} {found.At.X:R} {found.At.Y:R} {found.At.Z:R} {found.Area:R} {string.Join(',', found.Faces)} {string.Join(',', found.By)} {string.Join(',', poses.Select(p => FormattableString.Invariant($"{p.Clip} {p.Frame:R}")))} {KeptOf.Sights(sights)}");
+        return KeptOf.Get(model, $"{why} {studio.Drafts.Of(model.File).UndoneKey}", () =>
+        {
+            // What lets one in is an edge of all that hangs together there: that goes by the whole mesh.
+            if (found.What == Faults.Hole || !model.Rigged) return new Known(found.What == Faults.Hole ? Hole(studio, model, found, poses, sights) : Under.What == found.What ? Lies(studio, model, found, sights) : Uneven(studio, model, found, poses, sights));
+            // And after an edit that doesn't reach the place. A step is held to what all of the mesh shows in the poses it is looked at in.
+            var under = found.What == Under.What;
+            var shown = under ? 0f : Asked(poses, (found.Clip, found.Frame)).Sum(p => Whole(Faults.In(model, p.Clip, p.Frame, sights)));
+            return Tried.Stays(studio, model, FormattableString.Invariant($"{why} {shown:R}"), "", found.At, Clips(model), () => new Known(under ? Lies(studio, model, found, sights) : Uneven(studio, model, found, poses, sights)), k => 2L * (k.Its.Says.Length + k.Its.Step.Length), numbered: true);
+        }).Its;
+    }
+
+    // The pose it was found in, and the others a step for it is held to.
+    private static IEnumerable<(string Clip, float Frame)> Asked(IReadOnlyList<(string Clip, float Frame)> poses, (string, float) here) => poses.Where(p => p != here).Take(Beside).Prepend(here);
+    private static float Whole(IEnumerable<Finding> all) => all.Where(f => f.Fault).Sum(f => f.Area);
+
+    // All that moves it, with what is worn on it.
+    private static UInt128 Clips(Model model)
+    {
+        var key = new KeyOf();
+        foreach (var clip in model.Readable(out _)) if (model.Listed(clip) is { } its) key.Add(clip).Add(TakeKey.Of(model.Take(model.Read(its))));
+        foreach (var file in model.Files.Where(f => f != model.File && !f.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase))) key.Add($"{file} {MeshConvert.FileMark.Of(file)}");
+        return key.Done;
     }
 
     private sealed record Known((string Says, string Step) Its);
@@ -164,14 +185,20 @@ public static class Causes
     private static (string Step, float Was, float Left, string Brings) Best(Studio studio, Model model, Finding found, IReadOnlyList<(string Clip, float Frame)> poses, IReadOnlyList<MeshBacks.Sight> sights, string[] steps)
     {
         var here = (found.Clip, found.Frame);
-        var others = poses.Where(p => p != here).Take(Beside).ToArray();
+        var others = Asked(poses, here).Skip(1).ToArray();
         var near = 0.12f * HeightOf(model.Source);
         List<Finding> In(Model m, (string Clip, float Frame) pose) => Faults.In(m, pose.Clip, pose.Frame, sights);
         float There(List<Finding> all) => all.Where(f => f.Fault && (f.What == found.What || f.What is Faults.Through or Faults.Hole) && Vector3.Distance(f.At, found.At) < near).Sum(f => f.Area);
-        static float Whole(IEnumerable<Finding> all) => all.Where(f => f.Fault).Sum(f => f.Area);
         if (steps.Length == 0 || In(model, here) is var now && There(now) <= 0f) return ("", 0f, 0f, "");
         var brings = "";
         var (was, whole) = (There(now), new Lazy<float>(() => Whole(now) + others.Sum(p => Whole(In(model, p)))));
+        // One pose after the other, until it is too much.
+        bool More(Model made, List<Finding> then)
+        {
+            var (its, rest) = (Whole(then), 0.0);
+            for (var i = 0; i < others.Length && its + (float)rest <= whole.Value * Holds; i++) rest += Whole(In(made, others[i]));
+            return its + (float)rest > whole.Value * Holds;
+        }
         foreach (var step in steps)
         {
             var call = $"edit {model.Name} do=\"{step}\"";
@@ -181,7 +208,7 @@ public static class Causes
                 continue;
             }
             var then = In(made, here);
-            if (There(then) is var left && (left > was * Mends || Whole(then) + others.Sum(p => Whole(In(made, p))) > whole.Value * Holds)) continue;
+            if (There(then) is var left && (left > was * Mends || More(made, then))) continue;
             if (Brings.Of(studio, model, made, found.Clip, found.Frame) is not { Length: > 0 } brought) return (call, was, left, "");
             if (brings.Length == 0) brings = Instead(call, FormattableString.Invariant($"{was * 1e4f:0.#} -> {left * 1e4f:0.#} cm2 there"), brought);
         }

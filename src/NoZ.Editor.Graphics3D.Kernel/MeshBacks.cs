@@ -90,6 +90,8 @@ public sealed partial class MeshBacks
         _used = [.. Enumerable.Range(0, at.Length).Where(i => at[i])];
     }
 
+    private MeshBacks(Vector3[] positions, int[] corners, int[] faces, int count, int[] used) => (_positions, _corners, _faces, _faceCount, _used) = (positions, corners, faces, count, used);
+
     private static Vector3[] MakeViews()
     {
         var views = new List<Vector3> { Vector3.UnitY, -Vector3.UnitY };
@@ -134,6 +136,15 @@ public sealed partial class MeshBacks
         internal float[] Front = [], Behind = [];
         internal int[] FrontFace = [], BackFace = [];
         internal bool[] Back = [], Sure = [];
+        private bool[] _marks = [];
+
+        // So many, none set.
+        internal bool[] Marks(int count)
+        {
+            if (_marks.Length < count) _marks = new bool[count];
+            else Array.Clear(_marks, 0, count);
+            return _marks;
+        }
 
         internal void Hold(int count)
         {
@@ -159,7 +170,8 @@ public sealed partial class MeshBacks
         var up = Vector3.Cross(eye, right);
         var (minX, minY, maxX, maxY) = (float.MaxValue, float.MaxValue, float.MinValue, float.MinValue);
         // For a part, or a close picture, only the triangles that reach into it.
-        var (bunches, packs) = (Bunches(), Packs());
+        Bunches();
+        var packs = Packs();
         var some = reach > 0f || only != null || part != null;
         if (reach <= 0f && part == null) ((minX, maxX), (minY, maxY)) = (Along(packs, right), Along(packs, up));
         var longest = (_high - _low).Length();
@@ -189,11 +201,7 @@ public sealed partial class MeshBacks
         scratch ??= new Scratch();
         if (reached == null) scratch.Hold(count);
         var (front, back, frontFace, backFace) = (scratch.Front, scratch.Behind, scratch.FrontFace, scratch.BackFace);
-        var (steps, least) = (Vector256.Create(0f, 1f, 2f, 3f, 4f, 5f, 6f, 7f), Vector256.Create(-1e-5f));
         var (fromX, fromY, toX, toY) = part?.Its ?? (only == null ? (0, 0, picture.Width - 1, picture.Height - 1) : PartOf(only, margin, picture));
-        // Its middle and half its size as the mesh is measured, with pixels to spare for the rounding.
-        var (across, along) = (picture.Left + (fromX + toX + 1) * 0.5f * pixel, picture.Bottom + (fromY + toY + 1) * 0.5f * pixel);
-        var (halfX, halfY) = ((toX - fromX + 7) * 0.5f * pixel, (toY - fromY + 7) * 0.5f * pixel);
         picture.Part = (fromX, fromY, toX, toY);
         for (var y = fromY; reached == null && y <= toY && toX >= fromX; y++)
         {
@@ -204,13 +212,63 @@ public sealed partial class MeshBacks
             Array.Fill(backFace, -1, row, wide);
         }
 
+        Raster(right, up, eye, picture.Frame, picture.Part, some, scratch, null, 0, reached);
+        if (reached != null) return picture;
+        // Two layers on one another (a cloth's inside and outside) are its front.
+        (picture.Face, picture.Back, picture.Depth) = (frontFace, scratch.Back, front);
+        var (under, above, unders) = (float.MinValue, float.MaxValue, Vector256.Create(float.MinValue));
+        for (var y = fromY; y <= toY && toX >= fromX; y++)
+        {
+            Array.Clear(scratch.Back, y * picture.Width + fromX, toX - fromX + 1);
+            for (var i = y * picture.Width + fromX; i <= y * picture.Width + toX; i++)
+            {
+                // Eight at a time where no back is seen, which is nearly everywhere.
+                if (Vector256.IsHardwareAccelerated && i + 7 <= y * picture.Width + toX)
+                {
+                    var (there, of, before) = (Vector256.GreaterThanOrEqual(Vector256.Create<int>(backFace.AsSpan(i, 8)), Vector256<int>.Zero).AsSingle(), Vector256.Create<float>(back.AsSpan(i, 8)), Vector256.Create<float>(front.AsSpan(i, 8)));
+                    if ((there & Vector256.GreaterThan(of, before + Vector256.Create(near))) == Vector256<float>.Zero)
+                    {
+                        unders = Vector256.Max(unders, Vector256.ConditionalSelect(there, of - before, unders));
+                        i += 7;
+                        continue;
+                    }
+                }
+                if (backFace[i] < 0) continue;
+                var over = back[i] - front[i];
+                if (back[i] <= front[i] + near)
+                {
+                    under = MathF.Max(under, over);
+                    continue;
+                }
+                above = MathF.Min(above, over);
+                (picture.Face[i], picture.Back[i], picture.Depth[i]) = (backFace[i], true, back[i]);
+            }
+        }
+        for (var k = 0; k < 8; k++) under = MathF.Max(under, unders[k]);
+        (picture.Near, picture.Least, picture.Most) = (near, under + spare, above - spare);
+        return picture;
+    }
+
+    // Its triangles into the part of a picture that is drawn, over what stands there; of two in one place the first is seen.
+    // after, shared: where they are not all, but what comes to others drawn before: those have the numbers up to shared, and so many of them stand before each of these.
+    // some: not all of them reach into it. reached: Look's.
+    private void Raster(Vector3 right, Vector3 up, Vector3 eye, in Frame frame, (int FromX, int FromY, int ToX, int ToY) part, bool some, Scratch scratch, int[]? after, int shared, List<int>? reached = null)
+    {
+        var (bunches, packs, pixel) = (Bunches(), Packs(), frame.Pixel);
+        var (fromX, fromY, toX, toY) = part;
+        var (front, back, frontFace, backFace) = (scratch.Front, scratch.Behind, scratch.FrontFace, scratch.BackFace);
+        var (steps, least) = (Vector256.Create(0f, 1f, 2f, 3f, 4f, 5f, 6f, 7f), Vector256.Create(-1e-5f));
+        // Its middle and half its size as the mesh is measured, with pixels to spare for the rounding.
+        var (across, along) = (frame.Left + (fromX + toX + 1) * 0.5f * pixel, frame.Bottom + (fromY + toY + 1) * 0.5f * pixel);
+        var (halfX, halfY) = ((toX - fromX + 7) * 0.5f * pixel, (toY - fromY + 7) * 0.5f * pixel);
+
         // Eight triangles at a time as far as the box of pixels each may take; most of a whole mesh have none.
         var (rights, ups, eyes) = (new Wide(right), new Wide(up), new Wide(eye));
-        var (lefts, bottoms, pixels, half) = (Vector256.Create(picture.Left), Vector256.Create(picture.Bottom), Vector256.Create(pixel), Vector256.Create(0.5f));
+        var (lefts, bottoms, pixels, half) = (Vector256.Create(frame.Left), Vector256.Create(frame.Bottom), Vector256.Create(pixel), Vector256.Create(0.5f));
         var (fromXs, fromYs, toXs, toYs) = (Vector256.Create(fromX), Vector256.Create(fromY), Vector256.Create(toX), Vector256.Create(toY));
         Span<float> put = stackalloc float[10 * 8];
         Span<int> box = stackalloc int[4 * 8];
-        var width = picture.Width;
+        var width = frame.Width;
         for (var pack = 0; pack < packs.Length / Pack; pack++)
         {
             if (some && pack % (Bunch / 8) == 0)
@@ -246,7 +304,7 @@ public sealed partial class MeshBacks
                 var (ax, ay, za, bx, by, zb, cx, cy, zc) = (put[n], put[8 + n], put[16 + n], put[24 + n], put[32 + n], put[40 + n], put[48 + n], put[56 + n], put[64 + n]);
                 var (x0, x1, y0, y1, area) = (box[n], box[8 + n], box[16 + n], box[24 + n], put[72 + n]);
                 var (depth, face) = area > 0f ? (front, frontFace) : (back, backFace);
-                var (scale, its) = (1f / area, _faces[pack * 8 + n]);
+                var (scale, its, place) = (1f / area, _faces[pack * 8 + n], after?[pack * 8 + n] ?? 0);
                 var (axs, bxs, cxs, last) = (Vector256.Create(ax), Vector256.Create(bx), Vector256.Create(cx), Vector256.Create((float)x1));
                 var x = x0;
                 // Columns of eight: the same sums as one by one, so the same picture. Past the row's end they are left as they are; most triangles are not eight wide.
@@ -265,7 +323,14 @@ public sealed partial class MeshBacks
                         var wcs = Vector256<float>.One - was - wbs;
                         var had = Vector256.LoadUnsafe(ref depths, i);
                         var zs = was * za + wbs * zb + wcs * zc;
-                        var nearer = within & Vector256.GreaterThanOrEqual(was, least) & Vector256.GreaterThanOrEqual(wbs, least) & Vector256.GreaterThanOrEqual(wcs, least) & Vector256.GreaterThan(zs, had);
+                        var nearer = within & Vector256.GreaterThanOrEqual(was, least) & Vector256.GreaterThanOrEqual(wbs, least) & Vector256.GreaterThanOrEqual(wcs, least);
+                        var over = Vector256.GreaterThan(zs, had);
+                        if (after != null)
+                        {
+                            var whose = Vector256.LoadUnsafe(ref faces, i);
+                            over |= Vector256.Equals(zs, had) & (Vector256.GreaterThanOrEqual(whose, Vector256.Create(place)) & Vector256.LessThan(whose, Vector256.Create(shared))).AsSingle();
+                        }
+                        nearer &= over;
                         if (nearer == Vector256<float>.Zero) continue;
                         Vector256.ConditionalSelect(nearer, zs, had).StoreUnsafe(ref depths, i);
                         Vector256.ConditionalSelect(nearer.AsInt32(), Vector256.Create(its), Vector256.LoadUnsafe(ref faces, i)).StoreUnsafe(ref faces, i);
@@ -281,47 +346,12 @@ public sealed partial class MeshBacks
                         if (wa < -1e-5f || wb < -1e-5f || wc < -1e-5f) continue;
                         var z = za * wa + zb * wb + zc * wc;
                         var i = y * width + x;
-                        if (z <= depth[i]) continue;
+                        if (z < depth[i] || z == depth[i] && (after == null || face[i] < place || face[i] >= shared)) continue;
                         depth[i] = z;
                         face[i] = its;
                     }
             }
         }
-
-        if (reached != null) return picture;
-        // Two layers on one another (a cloth's inside and outside) are its front.
-        (picture.Face, picture.Back, picture.Depth) = (frontFace, scratch.Back, front);
-        var (under, above, unders) = (float.MinValue, float.MaxValue, Vector256.Create(float.MinValue));
-        for (var y = fromY; y <= toY && toX >= fromX; y++)
-        {
-            Array.Clear(scratch.Back, y * picture.Width + fromX, toX - fromX + 1);
-            for (var i = y * picture.Width + fromX; i <= y * picture.Width + toX; i++)
-            {
-                // Eight at a time where no back is seen, which is nearly everywhere.
-                if (Vector256.IsHardwareAccelerated && i + 7 <= y * picture.Width + toX)
-                {
-                    var (there, of, before) = (Vector256.GreaterThanOrEqual(Vector256.Create<int>(backFace.AsSpan(i, 8)), Vector256<int>.Zero).AsSingle(), Vector256.Create<float>(back.AsSpan(i, 8)), Vector256.Create<float>(front.AsSpan(i, 8)));
-                    if ((there & Vector256.GreaterThan(of, before + Vector256.Create(near))) == Vector256<float>.Zero)
-                    {
-                        unders = Vector256.Max(unders, Vector256.ConditionalSelect(there, of - before, unders));
-                        i += 7;
-                        continue;
-                    }
-                }
-                if (backFace[i] < 0) continue;
-                var over = back[i] - front[i];
-                if (back[i] <= front[i] + near)
-                {
-                    under = MathF.Max(under, over);
-                    continue;
-                }
-                above = MathF.Min(above, over);
-                (picture.Face[i], picture.Back[i], picture.Depth[i]) = (backFace[i], true, back[i]);
-            }
-        }
-        for (var k = 0; k < 8; k++) under = MathF.Max(under, unders[k]);
-        (picture.Near, picture.Least, picture.Most) = (near, under + spare, above - spare);
-        return picture;
     }
 
     // Three coordinates of eight corners.

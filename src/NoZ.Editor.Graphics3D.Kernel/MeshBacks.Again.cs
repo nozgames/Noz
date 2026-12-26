@@ -70,6 +70,20 @@ public sealed partial class MeshBacks
         public readonly long[] Fronts = new long[faces], Sighted = new long[faces];
         public readonly Dictionary<int, BackSum> Backs = [];
         public int Whole;
+
+        // A pixel. sure: a back one that is more than an edge's rounding.
+        public void Put(int face, bool back, bool sure, int x, int y, float depth, bool around)
+        {
+            if (!around) Sighted[face]++;
+            if (!back)
+            {
+                if (around) Fronts[face]++;
+                return;
+            }
+            if (!sure) return;
+            ref var sum = ref CollectionsMarshal.GetValueRefOrAddDefault(Backs, face, out _);
+            sum = new BackSum(face, sum.Pixels + 1, sum.X + x, sum.Y + y, sum.Depth + (long)(depth * Deep));
+        }
     }
 
     private Seeing See(Vector3[] eyes, int threads, Seeing? before)
@@ -79,7 +93,8 @@ public sealed partial class MeshBacks
         if (change != null) Parallel.For(0, eyes.Length, v => same[v] = Lies(eyes[v], before!.Frames[v]!.Value));
         // What a view that has another frame now showed has to be drawn once more, to be taken off.
         if (same.Count(s => s) * 2 <= eyes.Length) change = null;
-        var saw = new Seeing { Of = this, Eyes = eyes, Frames = new Frame?[eyes.Length], Backs = new BackSum[eyes.Length][], Fronts = new long[_faceCount], Sighted = new long[_faceCount] };
+        // Kept for long, and of the mesh nothing but its triangles is asked again.
+        var saw = new Seeing { Of = new MeshBacks(_positions, _corners, _faces, _faceCount, _used), Eyes = eyes, Frames = new Frame?[eyes.Length], Backs = new BackSum[eyes.Length][], Fronts = new long[_faceCount], Sighted = new long[_faceCount] };
         var most = Math.Max(_faceCount, before?.Of._faceCount ?? 0);
         var (gone, come) = (new Sums(most), new Sums(most));
         // A view's picture is dropped once counted: all of a big mesh's together would be gigabytes.
@@ -88,18 +103,18 @@ public sealed partial class MeshBacks
             var around = v < Views.Length;
             var backs = own.Come.Backs;
             backs.Clear();
-            if (change == null) saw.Frames[v] = Count(eyes[v], null, null, around, own.Come, own.Come.Scratch);
+            if (change == null) saw.Frames[v] = Count(eyes[v], null, around, own.Come, own.Come.Scratch);
             else
             {
                 var old = before!.Frames[v]!.Value;
                 own.Gone.Backs.Clear();
-                (int, int, int, int)? part = same[v] ? change.PartOf(eyes[v], old) : null;
                 if (same[v]) saw.Frames[v] = old;
-                if (!same[v] || part is var (fromX, fromY, toX, toY) && fromX <= toX && fromY <= toY)
+                else
                 {
-                    before.Of.Count(eyes[v], old, part, around, own.Gone, own.Come.Scratch);
-                    saw.Frames[v] = Count(eyes[v], same[v] ? old : null, part, around, own.Come, own.Come.Scratch);
+                    before.Of.Count(eyes[v], old, around, own.Gone, own.Come.Scratch);
+                    saw.Frames[v] = Count(eyes[v], null, around, own.Come, own.Come.Scratch);
                 }
+                if (same[v]) foreach (var part in change.PartsOf(eyes[v], old)) change.Count(eyes[v], old, part, around, own.Gone, own.Come);
                 foreach (var b in before.Backs[v])
                 {
                     var off = own.Gone.Backs.GetValueOrDefault(b.Face);
@@ -138,31 +153,13 @@ public sealed partial class MeshBacks
         return (high - low).Length() is > 0f and var longest && FrameOf(Stepped(longest), minX, minY, maxX, maxY) == f;
     }
 
-    // What one view shows, put to these sums. frame: where its picture lies, if that is known; part: only these pixels of it.
-    private Frame? Count(Vector3 eye, Frame? frame, (int FromX, int FromY, int ToX, int ToY)? part, bool around, Sums sums, Scratch scratch)
+    // What one view shows, put to these sums. frame: where its picture lies, if that is known.
+    private Frame? Count(Vector3 eye, Frame? frame, bool around, Sums sums, Scratch scratch)
     {
-        var drawn = part;
-        // Whether a back is sure the pixels beside it say.
-        if (frame is { } its && part is { } p0) drawn = (Math.Max(0, p0.FromX - 1), Math.Max(0, p0.FromY - 1), Math.Min(its.Width - 1, p0.ToX + 1), Math.Min(its.Height - 1, p0.ToY + 1));
-        if (Look(eye, 0, scratch: scratch, part: drawn is { } d ? (frame!.Value, d) : null) is not { } p) return null;
-        if (part == null) sums.Whole++;
+        if (Look(eye, 0, scratch: scratch, part: frame is { } its ? (its, (0, 0, its.Width - 1, its.Height - 1)) : null) is not { } p) return null;
+        sums.Whole++;
         var sure = Sure(p, scratch.Sure);
-        var (fromX, fromY, toX, toY) = part ?? p.Part;
-        for (var y = fromY; y <= toY; y++)
-            for (var x = fromX; x <= toX; x++)
-            {
-                var i = y * p.Width + x;
-                if (p.Face[i] is not (>= 0 and var face)) continue;
-                if (!around) sums.Sighted[face]++;
-                if (!p.Back[i])
-                {
-                    if (around) sums.Fronts[face]++;
-                    continue;
-                }
-                if (!sure[i]) continue;
-                ref var sum = ref CollectionsMarshal.GetValueRefOrAddDefault(sums.Backs, face, out _);
-                sum = new BackSum(face, sum.Pixels + 1, sum.X + x, sum.Y + y, sum.Depth + (long)(p.Depth[i] * Deep));
-            }
+        for (var i = 0; i < p.Width * p.Height; i++) if (p.Face[i] is >= 0 and var face) sums.Put(face, p.Back[i], sure[i], i % p.Width, i / p.Width, p.Depth[i], around);
         return p.Frame;
     }
 
@@ -171,6 +168,11 @@ public sealed partial class MeshBacks
     {
         public required int[] Now;                          // of each face of the older its number now, -1: nothing of it is as it was
         public required Vector3[] Gone, Come;               // the corners of the triangles only the one has, and only the other, three each
+        // What both have, and those: each triangle's face is its number here, first the shared ones, then those that are gone, then those that came. Faces: whose each is,
+        // of a shared one the older's face; Since: ... the newer's. Before: how many shared ones stand before each of Gone and of Come.
+        private MeshBacks _shared = null!, _gone = null!, _come = null!;
+        private int[] _faces = [], _since = [], _goneAfter = [], _comeAfter = [];
+        private int _count;
 
         // null: too much of it is another one.
         public static Change? Between(MeshBacks old, MeshBacks now)
@@ -204,22 +206,112 @@ public sealed partial class MeshBacks
                 if (to >= 0 && to != now._faces[t]) torn[old._faces[its[t]]] = true;
                 to = now._faces[t];
             }
-            var (kept, come, gone) = (new bool[old._faces.Length], new List<Vector3>(), new List<Vector3>());
+            var kept = new bool[old._faces.Length];
+            var (come, gone, shared) = (new List<Vector3>(), new List<Vector3>(), new List<Vector3>());
+            var (comeAfter, goneAfter, whose, since, came) = (new List<int>(), new List<int>(), new List<int>(), new List<int>(), new List<int>());
             for (var t = 0; t < its.Length; t++)
             {
-                if (its[t] >= 0 && !torn[old._faces[its[t]]]) { kept[its[t]] = true; continue; }
                 var (a, b, c) = now.Triangle(t);
+                if (its[t] >= 0 && !torn[old._faces[its[t]]])
+                {
+                    kept[its[t]] = true;
+                    shared.AddRange([a, b, c]);
+                    whose.Add(old._faces[its[t]]);
+                    since.Add(now._faces[t]);
+                    continue;
+                }
                 come.AddRange([a, b, c]);
+                comeAfter.Add(whose.Count);
+                came.Add(now._faces[t]);
             }
+            var (count, before) = (whose.Count, 0);
             for (var t = 0; t < kept.Length; t++)
             {
-                if (kept[t]) continue;
+                if (kept[t]) { before++; continue; }
                 var (a, b, c) = old.Triangle(t);
                 gone.AddRange([a, b, c]);
+                goneAfter.Add(before);
+                whose.Add(old._faces[t]);
+                since.Add(-1);
             }
             for (var f = 0; f < number.Length; f++) if (torn[f]) number[f] = -1;
             if ((come.Count + gone.Count) * 4 > (old._faces.Length + now._faces.Length) * 3) return null;
-            return new Change { Now = number, Gone = [.. gone], Come = [.. come] };
+            static MeshBacks Of(List<Vector3> at, int first) => new([.. at], [.. Enumerable.Range(0, at.Count)], [.. Enumerable.Range(first, at.Count / 3)]);
+            return new Change
+            {
+                Now = number, Gone = [.. gone], Come = [.. come], _shared = Of(shared, 0), _gone = Of(gone, count), _come = Of(come, count + goneAfter.Count),
+                _faces = [.. whose, .. came], _since = [.. since, .. came], _goneAfter = [.. goneAfter], _comeAfter = [.. comeAfter], _count = count,
+            };
+        }
+
+        // What of a part of a view's picture is another: of the pixels that show another triangle, and of those beside them, what the one showed and what the other does.
+        // What both have is drawn once.
+        public void Count(Vector3 eye, in Frame f, (int FromX, int FromY, int ToX, int ToY) part, bool around, Sums gone, Sums come)
+        {
+            var (right, up) = Axes(eye);
+            // Whether a back is sure the pixels beside it say.
+            var (fromX, fromY, toX, toY) = (Math.Max(0, part.FromX - 1), Math.Max(0, part.FromY - 1), Math.Min(f.Width - 1, part.ToX + 1), Math.Min(f.Height - 1, part.ToY + 1));
+            var (width, wide, was, its) = (f.Width, toX - fromX + 1, gone.Scratch, come.Scratch);
+            was.Hold(f.Width * f.Height);
+            its.Hold(f.Width * f.Height);
+            for (var y = fromY; y <= toY; y++)
+            {
+                var row = y * width + fromX;
+                Array.Fill(was.Front, float.MinValue, row, wide);
+                Array.Fill(was.Behind, float.MinValue, row, wide);
+                Array.Fill(was.FrontFace, -1, row, wide);
+                Array.Fill(was.BackFace, -1, row, wide);
+            }
+            if (_count > 0) _shared.Raster(right, up, eye, f, (fromX, fromY, toX, toY), true, was, null, 0);
+            for (var y = fromY; y <= toY; y++)
+            {
+                var row = y * width + fromX;
+                Array.Copy(was.Front, row, its.Front, row, wide);
+                Array.Copy(was.Behind, row, its.Behind, row, wide);
+                Array.Copy(was.FrontFace, row, its.FrontFace, row, wide);
+                Array.Copy(was.BackFace, row, its.BackFace, row, wide);
+            }
+            if (Gone.Length > 0) _gone.Raster(right, up, eye, f, (fromX, fromY, toX, toY), true, was, _goneAfter, _count);
+            if (Come.Length > 0) _come.Raster(right, up, eye, f, (fromX, fromY, toX, toY), true, its, _comeAfter, _count);
+
+            // Eight pixels at a time: whether one of them shows another.
+            const int Wide = 8;
+            var (across, near) = ((wide + Wide - 1) / Wide, f.Near);
+            var marks = was.Marks(across * (toY - fromY + 1));
+            for (var y = fromY; y <= toY; y++)
+            {
+                var row = y * width + fromX;
+                for (var b = 0; b < across; b++)
+                {
+                    var (at, count) = (row + b * Wide, Math.Min(Wide, wide - b * Wide));
+                    if (was.FrontFace.AsSpan(at, count).SequenceEqual(its.FrontFace.AsSpan(at, count)) && was.BackFace.AsSpan(at, count).SequenceEqual(its.BackFace.AsSpan(at, count))) continue;
+                    for (var u = Math.Max(0, y - fromY - 1); u <= Math.Min(toY - fromY, y - fromY + 1); u++) for (var o = Math.Max(0, b - 1); o <= Math.Min(across - 1, b + 1); o++) marks[u * across + o] = true;
+                }
+            }
+            for (var y = part.FromY; y <= part.ToY; y++)
+                for (var b = 0; b < across; b++)
+                {
+                    if (!marks[(y - fromY) * across + b]) continue;
+                    for (var x = Math.Max(part.FromX, fromX + b * Wide); x <= Math.Min(part.ToX, fromX + b * Wide + Wide - 1); x++)
+                    {
+                        Put(was, _faces, gone, x, y);
+                        Put(its, _since, come, x, y);
+                    }
+                }
+
+            void Put(Scratch of, int[] faces, Sums sums, int x, int y)
+            {
+                var i = y * width + x;
+                if (!Back(of, i))
+                {
+                    if (of.FrontFace[i] is >= 0 and var t) sums.Put(faces[t], false, false, x, y, 0f, around);
+                    return;
+                }
+                var (left, on, below, above) = (x > fromX && Back(of, i - 1), x < toX && Back(of, i + 1), y > fromY && Back(of, i - width), y < toY && Back(of, i + width));
+                var sure = left && below && Back(of, i - width - 1) || on && below && Back(of, i - width + 1) || left && above && Back(of, i + width - 1) || on && above && Back(of, i + width + 1);
+                sums.Put(faces[of.BackFace[i]], true, sure, x, y, of.Behind[i], around);
+            }
+            bool Back(Scratch of, int i) => of.BackFace[i] >= 0 && of.Behind[i] > of.Front[i] + near;
         }
 
         // Of these numbers the longest row that only rises, -1 for the others.
@@ -243,19 +335,61 @@ public sealed partial class MeshBacks
             for (var i = 0; i < of.Length; i++) if (!row[i]) of[i] = -1;
         }
 
-        // The pixels that may be others, with those beside them.
-        public (int FromX, int FromY, int ToX, int ToY) PartOf(Vector3 eye, in Frame f)
+        private const int Tile = 32;                        // px
+        private const float Wider = 1.3f;                   // two parts are drawn as one that has at most so many of their pixels: each costs a look for what reaches into it
+
+        // The pixels that may be others, with those beside them, in parts that have none in common: what an edit does to both arms, or along one that hangs
+        // aslant, is a small part of the box round it all.
+        public List<(int FromX, int FromY, int ToX, int ToY)> PartsOf(Vector3 eye, in Frame f)
         {
-            if (Gone.Length + Come.Length == 0) return (0, 0, -1, -1);
+            var parts = new List<(int FromX, int FromY, int ToX, int ToY)>();
             var (right, up) = Axes(eye);
-            var (low, high) = (new Vector2(float.MaxValue), new Vector2(float.MinValue));
+            var (wide, high) = ((f.Width + Tile - 1) / Tile, (f.Height + Tile - 1) / Tile);
+            var marks = new bool[wide * high];
             foreach (var all in new[] { Gone, Come })
-                foreach (var p in all)
+                for (var t = 0; t < all.Length; t += 3)
                 {
-                    var at = new Vector2((Vector3.Dot(p, right) - f.Left) / f.Pixel - 0.5f, (Vector3.Dot(p, up) - f.Bottom) / f.Pixel - 0.5f);
-                    (low, high) = (Vector2.Min(low, at), Vector2.Max(high, at));
+                    var (low, high2) = (new Vector2(float.MaxValue), new Vector2(float.MinValue));
+                    for (var e = 0; e < 3; e++)
+                    {
+                        var at = new Vector2((Vector3.Dot(all[t + e], right) - f.Left) / f.Pixel - 0.5f, (Vector3.Dot(all[t + e], up) - f.Bottom) / f.Pixel - 0.5f);
+                        (low, high2) = (Vector2.Min(low, at), Vector2.Max(high2, at));
+                    }
+                    var (x0, y0) = (Math.Max(0, (int)MathF.Ceiling(low.X) - 1) / Tile, Math.Max(0, (int)MathF.Ceiling(low.Y) - 1) / Tile);
+                    var (x1, y1) = (Math.Min(f.Width - 1, (int)MathF.Floor(high2.X) + 1), Math.Min(f.Height - 1, (int)MathF.Floor(high2.Y) + 1));
+                    if (x1 < 0 || y1 < 0) continue;
+                    for (var y = y0; y <= y1 / Tile; y++) for (var x = x0; x <= x1 / Tile; x++) marks[y * wide + x] = true;
                 }
-            return (Math.Max(0, (int)MathF.Ceiling(low.X) - 1), Math.Max(0, (int)MathF.Ceiling(low.Y) - 1), Math.Min(f.Width - 1, (int)MathF.Floor(high.X) + 1), Math.Min(f.Height - 1, (int)MathF.Floor(high.Y) + 1));
+            // Row by row its runs, each put to one above it where that takes in little else.
+            for (var y = 0; y < high; y++)
+                for (var x = 0; x < wide; x++)
+                {
+                    if (!marks[y * wide + x]) continue;
+                    var from = x;
+                    while (x + 1 < wide && marks[y * wide + x + 1]) x++;
+                    var its = (FromX: from, FromY: y, ToX: x, ToY: y);
+                    var on = -1;
+                    for (var i = 0; i < parts.Count && on < 0; i++)
+                    {
+                        var p = parts[i];
+                        if (p.ToY != y - 1 || p.ToX < its.FromX || p.FromX > its.ToX) continue;
+                        var both = (FromX: Math.Min(p.FromX, its.FromX), p.FromY, ToX: Math.Max(p.ToX, its.ToX), its.ToY);
+                        if (Many(both) <= Wider * (Many(p) + Many(its)) && !parts.Where((_, n) => n != i).Any(o => Meet(o, both)) && Free(both, its, y)) (on, parts[i]) = (i, both);
+                    }
+                    if (on < 0) parts.Add(its);
+                }
+            for (var i = 0; i < parts.Count; i++)
+                parts[i] = (parts[i].FromX * Tile, parts[i].FromY * Tile, Math.Min(f.Width - 1, parts[i].ToX * Tile + Tile - 1), Math.Min(f.Height - 1, parts[i].ToY * Tile + Tile - 1));
+            return parts;
+
+            static int Many((int FromX, int FromY, int ToX, int ToY) p) => (p.ToX - p.FromX + 1) * (p.ToY - p.FromY + 1);
+            static bool Meet((int FromX, int FromY, int ToX, int ToY) a, (int FromX, int FromY, int ToX, int ToY) b) => a.FromX <= b.ToX && b.FromX <= a.ToX && a.FromY <= b.ToY && b.FromY <= a.ToY;
+            // The run after this one in its row is not come to yet.
+            bool Free((int FromX, int FromY, int ToX, int ToY) both, (int FromX, int FromY, int ToX, int ToY) run, int y)
+            {
+                for (var x = run.ToX + 1; x <= both.ToX; x++) if (marks[y * wide + x]) return false;
+                return true;
+            }
         }
     }
 

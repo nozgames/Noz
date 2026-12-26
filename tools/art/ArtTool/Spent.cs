@@ -14,7 +14,7 @@ namespace NoZ.Art;
 public sealed class Spent
 {
     public const string Read = "mesh read", Drawable = "made drawable", Clip = "clip baked", Pose = "pose skinned", Holes = "hole search", Moments = "moments looked over", Flicker = "flicker", Under = "under cloth", Stands = "clip over cloth", Sighted = "place under cloth", Notched = "notch in a cloth", Sunk = "what sinks in", Side = "side of one", Light = "light", LightSeen = "light seen", Skin = "skin measured",
-        Frames = "rig frames", Seen = "rig poses", Holds = "joints", Loose = "loose edges", Older = "older version", Drawn = "drawing", Queued = "waiting to draw", Frame = "a frame", Back = "reading back", Smooth = "making smooth", Packed = "packing", Difference = "difference", Broke = "what it broke", Text = "text read", Tried = "step tried", Brings = "what a step brings", Twisted = "twist test", Bent = "joints bent", Swung = "swing", Hung = "cloth against limbs";
+        Frames = "rig frames", Seen = "rig poses", Holds = "joints", Loose = "loose edges", Older = "older version", Drawn = "drawing", Queued = "waiting to draw", Frame = "a frame", Back = "reading back", Smooth = "making smooth", Packed = "packing", Difference = "difference", Broke = "what it broke", Text = "text read", Tried = "step tried", Stood = "step as before", Brings = "what a step brings", Twisted = "twist test", Bent = "joints bent", Swung = "swing", Hung = "cloth against limbs";
 
     private static readonly AsyncLocal<Spent?> Now = new();
     private readonly ConcurrentDictionary<string, (int Times, long Ticks)> _all = new(StringComparer.Ordinal);
@@ -45,6 +45,9 @@ public sealed class Spent
             of?._all.AddOrUpdate(what, (1, ticks), (_, was) => (was.Times + 1, was.Ticks + ticks));
         }
     }
+
+    // So often for this call as yet; 0 where nobody counts.
+    public static int SoFar(string what) => Now.Value?.Times(what) ?? 0;
 
     public int Times(string what) => _all.TryGetValue(what, out var its) ? its.Times : 0;
 

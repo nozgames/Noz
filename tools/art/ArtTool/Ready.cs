@@ -190,7 +190,7 @@ public static partial class Ready
             return report;
         }
         var now = new ReadyRecord { Subject = subject.Name };
-        var clock = Stopwatch.StartNew();
+        var (clock, stood) = (Stopwatch.StartNew(), Spent.SoFar(Spent.Stood));
         var asks = parts.Select(part =>
         {
             (string Path, string Mark)[] files = [];
@@ -233,6 +233,7 @@ public static partial class Ready
             report.Took.Add((part.Id, kept != null ? null : seconds));
         }
         report.Seconds = clock.Elapsed.TotalSeconds;
+        report.Stood = Spent.SoFar(Spent.Stood) - stood;
         if (report.Took.Exists(t => t.Seconds > 0.1)) Log.Info(FormattableString.Invariant($"ready {subject.Name}, seconds a part: {string.Join(", ", report.Took.Where(t => t.Seconds > 0.1).OrderByDescending(t => t.Seconds).Select(t => FormattableString.Invariant($"{t.Part} {t.Seconds:0.0}")))}"));
         // What is said of a row that is no more goes with it.
         foreach (var said in beside.Said.Where(s => now.Rows.Exists(r => r.Row.Id == s.Id))) now.Said.Add(said);
@@ -401,6 +402,7 @@ public static partial class Ready
         public readonly List<(ReadyRow Row, ReadySaid Said)> Accepted = [], Seen = [];
         public readonly List<(string Part, double? Seconds)> Took = [];     // each by itself: several at a time
         public double Seconds;                          // all of them
+        public int Stood;                               // places whose steps were not tried again
         public bool IsReady => Open.Count == 0 && Look.Count == 0 && Note.Length == 0 && Record.Parts.Count > 0;
         public IEnumerable<(string Part, ReadyRow Row)> Numbered => Open.Concat(Look);
 
@@ -455,6 +457,7 @@ public static partial class Ready
             // What a part says besides the rows that keep it open, and besides its first.
             string[] besides = [.. Record.Rows.Where(r => r.Row is { State: ReadyState.Passed, Says.Length: > 0 }).GroupBy(r => r.Part).SelectMany(g => busy.Contains(g.Key) ? g : g.Skip(1)).Select(r => r.Row.Says)];
             if (besides.Length > 0) text.Append($"besides: {string.Join("; ", besides)}\n");
+            if (Stood > 0) text.Append($"as before: what was tried for {Stood} place{(Stood > 1 ? "s" : "")}, for no change since reaches there\n");
             var slow = Took.Where(t => t.Seconds >= 0.1).OrderByDescending(t => t.Seconds).ToArray();
             if (slow.Length > 0) text.Append($"took: {string.Join(", ", slow.Select(t => FormattableString.Invariant($"{t.Part} {t.Seconds:0.0} s")))}\n");
             if (Open.Count > 0) text.Append($"A row goes by its mend, or by a reason: ready {name} accept=<row> why=\"...\" by=<whose word>\n");

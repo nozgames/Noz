@@ -6,7 +6,7 @@
 //  other one has that thread to itself, and but for a save the program too. Which waits for which: Order. What an
 //  edit's `then=` asks is worked out beside others when the edit is done. It runs from a copy (Away) and leaves no file of the game open between
 //  calls, so that the game's folder can be removed while it runs; then it ends. How many cores its loops take is
-//  limited where they are shared out (Share), never by a cap on the system's threads: what waits for all its parts
+//  limited where they are shared out (Share, Cores), never by a cap on the system's threads: what waits for all its parts
 //  would stand for good. A call without an answer for long is told of and at last given up: Stalled.
 //
 
@@ -23,8 +23,8 @@ public static class Server
 {
     private static readonly TimeSpan Idle = TimeSpan.FromMinutes(30);
 
-    // One agent's calls leave the PC to the others: so many at once, and as many light ones, and this many threads that help all of them (Share).
-    private const int Most = 3, Helpers = 5;
+    // One agent's calls leave the PC to the others: so many at once, and as many light ones. How many threads help all of them: Cores.
+    private const int Most = 3;
 
     private sealed record Job(JsonNode Request, Turn Turn, TaskCompletionSource Begun, TaskCompletionSource<JsonObject?> Done, Doing Doing)
     {
@@ -50,7 +50,8 @@ public static class Server
         {
             MeshConvert.Project.Fixed = MeshConvert.Project.Load(root);      // which it would look for from the working folder
             Share.Waits = what => Doing.For(what);
-            Share.Helpers = Math.Min(Helpers, Math.Max(Environment.ProcessorCount / 2 - 1, 1));
+            Cores.Watch();
+            Room.Watch();
             SixLabors.ImageSharp.Configuration.Default.MaxDegreeOfParallelism = 2;       // it shares out by itself
             Log.ConsoleOutput = false;
             Log.Path = Path.Combine(work, "log.txt");

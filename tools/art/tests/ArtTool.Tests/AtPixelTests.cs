@@ -63,6 +63,29 @@ public sealed class AtPixelTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("is no pixel", game.Call("look", number, "at=here").Text);
     }
 
+    // All that was worked out of a mesh went on with its picture: after an hour the program held gigabytes, and let go of all else after every call.
+    [PictureFact]
+    public void A_picture_keeps_of_its_mesh_the_faces_alone()
+    {
+        game.Write("assets/kept.mesh", TestGame.Rigged());
+        var model = Seen();
+        // A few more calls, for what the last one still has in its hands.
+        for (var i = 0; i < 3; i++) Look("kept", "shots=left", "size=100");
+        game.Studio.Forget(0);
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
+        GC.WaitForPendingFinalizers();
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
+        Assert.True(AtPixel.Meshes > 0);
+        Assert.False(model.TryGetTarget(out _), "the mesh is held by its picture");
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        WeakReference<Model> Seen()
+        {
+            Look("kept", "shots=front", "size=100");
+            return new(game.Studio.Model("kept", game.Root));
+        }
+    }
+
     [PictureFact]
     public void A_shot_may_bend_a_bone_and_leave_out_a_part()
     {

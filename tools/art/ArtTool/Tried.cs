@@ -12,6 +12,7 @@
 using System.Collections.Concurrent;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using NoZ.Editor.Graphics3D;
@@ -58,6 +59,7 @@ public static partial class Tried
         {
             work.Finish();
             var made = studio.Copy(model.File, work.Mesh.Write());
+            made.Trial = true;
             Reworked.Told(model, made);
             if (work.Tears) Torn.AddOrUpdate(made, Undone);
             return (made, done.Count == steps.Length ? call : $"edit {model.Name} do=\"{string.Join("; ", done)}\"", "");
@@ -97,13 +99,29 @@ public static partial class Tried
 
     private sealed record Answered(Outcome Its);
 
+    [GeneratedRegex(@"\b(faces|vertices):([\d,-]+)")]
+    private static partial Regex Numbers();
+
     [GeneratedRegex(@"near:(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),([\d.]+)")]
     private static partial Regex Near();
 
     // What came of it is the same until an edit reaches the place. Its key: the skin as far as a step goes there and on the other side, with what lies
     // round the joints it can reach; the whole of a limb that begins there, for a corner or an arm that draws goes by that; and the approved ones.
-    // A step that names faces or points by number, or no place, goes by the whole mesh, and so does one on a body that is no person.
-    private static Outcome Stays(Studio studio, Model model, string what, string step, Vector3 at, UInt128 take, Func<Outcome> make)
+    // Where faces or points are named by number, theirs there go into it too. A step that names some that lie elsewhere, or no place, goes by the
+    // whole mesh, and so does one on a body that is no person.
+    internal static T Stays<T>(Studio studio, Model model, string what, string step, Vector3 at, UInt128 take, Func<T> make, Func<T, long> bytes, bool numbered = false) where T : class
+    {
+        var made = false;
+        var its = Kept.Get("tried", There(studio, model, what, step, at, take, numbered), () => { made = true; return make(); }, bytes);
+        if (!made) Spent.On(Spent.Stood).Dispose();
+        return its;
+    }
+
+    private static Outcome Stays(Studio studio, Model model, string what, string step, Vector3 at, UInt128 take, Func<Outcome> make) =>
+        Stays(studio, model, what, step, at, take, () => new Answered(make()), a => 2L * (a.Its.Says.Length + a.Its.Step.Length)).Its;
+
+    // numbered: what is asked counts faces and names their colours, whatever the step says.
+    public static UInt128 There(Studio studio, Model model, string what, string step, Vector3 at, UInt128 take, bool numbered = false)
     {
         var (mesh, skin) = (model.Skeleton, SkinOf(model));
         var spots = Near().Matches(step).Select(m => m.Groups.Values.Skip(1).Select(g => float.Parse(g.Value, System.Globalization.CultureInfo.InvariantCulture)).ToArray()).ToArray();
@@ -115,11 +133,14 @@ public static partial class Tried
         for (var j = 0; j < bones.Length; j++)
             if (Limbs.Contains(skin.Canonical[j]) && Corner.Limb(skin, j) is var limb && limb.Where((its, k) => its && moved[k]).Any())
                 for (var k = 0; k < bones.Length; k++) bones[k] |= limb[k];
-        var whole = !Skeleton.Of(studio.Game, model).Person || step.Contains("faces:", StringComparison.Ordinal) || step.Contains("vertices:", StringComparison.Ordinal) || step.Length > 0 && spots.Length < StepsOf(studio, step).Length;
+        var named = Numbers().Matches(step);
+        numbered |= named.Count > 0;
+        var whole = !Skeleton.Of(studio.Game, model).Person || step.Length > 0 && StepsOf(studio, step).Any(s => !Near().IsMatch(s) && !Numbers().IsMatch(s));
         var number = new int[skin.Rest.Length];
         var key = new KeyOf().Add(what).Add(step).Add(model.Name).Add(at.X).Add(at.Y).Add(at.Z).Add(skin.Height).Add(skin.Size).Add(Model.Front).Add(take).Add(studio.Drafts.Of(model.File).UndoneKey);
         key.Add(string.Join('\n', mesh.JointNames)).Add(mesh.Parents).Add(mesh.InverseBindMatrices).Add(TestPoses.Of(studio.Game, model) is { } tests ? TakeKey.Of(tests) : 0);
         foreach (var other in Art.Holds.Beside(studio, model, [])) key.Add(string.Join('\n', other.Files.Select(f => $"{f} {MeshConvert.FileMark.Of(f)}"))).Add(studio.Drafts.Stamp([.. other.Files]));
+        if (numbered && !whole) whole = !Numbered(key, model.Source, named, p => Within(p, far + 0.2f * skin.Height));
         if (whole) key.Add(model.Source.Write());
         var all = new List<float>();
         var count = 0;
@@ -134,7 +155,37 @@ public static partial class Tried
             for (var k = 0; k < 4; k++) all.AddRange([v.Weights[k], v.Weights[k] > 0f ? v.GetJoint(k) : 0]);
         }
         key.Add(all.ToArray()).Add([.. Enumerable.Range(0, skin.Count).Where(t => number[skin.Corners[t * 3]] > 0 && number[skin.Corners[t * 3 + 1]] > 0 && number[skin.Corners[t * 3 + 2]] > 0).SelectMany(t => new[] { number[skin.Corners[t * 3]], number[skin.Corners[t * 3 + 1]], number[skin.Corners[t * 3 + 2]] })]);
-        return Kept.Get("tried", key.Done, () => new Answered(make()), a => 2L * (a.Its.Says.Length + a.Its.Step.Length)).Its;
+        return key.Done;
+    }
+
+    // The faces that have a corner there, by their numbers and their corners', with their colours. False: one that is named has none there.
+    private static bool Numbered(KeyOf key, MeshFile mesh, MatchCollection named, Func<Vector3, bool> there)
+    {
+        var (near, held, all, colours) = (mesh.Vertices.Select(there).ToArray(), new HashSet<int>(), new List<int>(), new StringBuilder());
+        var f = 0;
+        foreach (var face in mesh.Faces)
+        {
+            if (Array.Exists(face.Vertices, v => near[v]))
+            {
+                held.Add(f);
+                all.Add(f);
+                all.Add(face.Vertices.Length);
+                all.AddRange(face.Vertices);
+                colours.Append(face.Gradient).Append(' ').Append(face.Plane).Append(' ').Append(face.Tone.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+                foreach (var tone in face.CornerTones ?? []) colours.Append(' ').Append(tone.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+                colours.Append('\n');
+            }
+            f++;
+        }
+        key.Add(all.ToArray()).Add(colours.ToString());
+        foreach (Match m in named)
+            foreach (var part in m.Groups[2].Value.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var ends = part.Split('-');
+                if (ends.Length > 2 || !int.TryParse(ends[0], out var from) || !int.TryParse(ends[^1], out var to) || to < from) return false;
+                for (var n = from; n <= to; n++) if (m.Groups[1].Value == "faces" ? !held.Contains(n) : n >= near.Length || !near[n]) return false;
+            }
+        return true;
     }
 
     // ---- which of them ----

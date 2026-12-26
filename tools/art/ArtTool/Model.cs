@@ -125,7 +125,7 @@ public sealed class Model
     private readonly SkinnedMesh? _rest;
     private readonly int[] _faces;
     private readonly int[]? _corners;                   // each drawn vertex's number in Source; null: not known, the import crops it
-    private readonly ConcurrentDictionary<string, Lazy<Take>> _clips = new(StringComparer.OrdinalIgnoreCase);
+    private ConcurrentDictionary<string, Lazy<Take>> _clips = new(StringComparer.OrdinalIgnoreCase);
     private (ImportedMesh Mesh, List<int> Sources)? _made;      // the surface at rest: a clip needs it, and changes nothing on it
     private readonly Func<string, string>? _at;         // where a file is as it was at this mesh's revision
     private readonly string? _effectsFault;
@@ -140,7 +140,7 @@ public sealed class Model
     private Numbers? _numbers;
     private Vector4[]? _colours;                        // of each face of its own, in place of the texture
     private IReadOnlyList<Model> _others = [];          // what stands with it in its state (Whole.Others)
-    private readonly Dictionary<string, Model> _props = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, Model> _props = new(StringComparer.OrdinalIgnoreCase);
 
     // Where the game's things look at rest (Game.Front), as art.cfg says it at each call.
     public static float Front;
@@ -247,6 +247,7 @@ public sealed class Model
         }
     }
 
+    public bool Trial;                                  // a copy on which a step is tried (Tried)
     public bool Lent;                                   // its `swing` is another mesh's (Since.Hung)
 
     // The same in another version's clips, as they are for that one.
@@ -254,6 +255,15 @@ public sealed class Model
     {
         var model = (Model)MemberwiseClone();
         (model._plays, model._like) = (newer, null);
+        return model;
+    }
+
+    // Its faces, corners and weights alone, for who keeps it for long: no clip, no other mesh, and nothing that is known of this one (KeptOf).
+    public Model Alone()
+    {
+        var model = (Model)MemberwiseClone();
+        (model._clips, model._props, model._others) = (new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), []);
+        (model._as, model._like, model._plays, model._made, model.Bare) = (null, null, null, null, null);
         return model;
     }
 

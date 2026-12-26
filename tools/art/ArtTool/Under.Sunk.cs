@@ -57,15 +57,10 @@ public static partial class Under
         if (spots.Length == 0) return;
         // What each cloth lies over: a layer's layers.
         var below = Pairs(its).GroupBy(p => p.Cloth).ToDictionary(g => g.Key, g => g.SelectMany(p => its.Of[p.Skin]).ToArray());
-        Vector3 Middle(int t) => On(skin, skin.Rest, t, 1f / 3f, 1f / 3f);
-        float Round(int t) => Enumerable.Range(0, 3).Max(e => Vector3.Distance(Middle(t), skin.Rest[skin.Corners[t * 3 + e]]));
+        var round = its.Middles.Round;
         var still = model.Pose();
         (int Triangle, int[] Spots)[] all = [.. Enumerable.Range(0, spots.Length).GroupBy(i => spots[i].Triangle).Select(g => (g.Key, g.ToArray()))];
-        var lists = Art.Together.Of(all.Length, i =>
-        {
-            var (t, reach) = (all[i].Triangle, Round(all[i].Triangle) + Slides * skin.Size);
-            return Array.FindAll(below[its.Layer[t]], o => Vector3.Distance(Middle(t), Middle(o)) < reach + Round(o));
-        });
+        var lists = Art.Together.Of(all.Length, i => its.Within(all[i].Triangle, round[all[i].Triangle] + Slides * skin.Size, [below[its.Layer[all[i].Triangle]]]));
         var near = Enumerable.Range(0, all.Length).ToDictionary(i => all[i].Triangle, i => lists[i]);
         // One that is under at rest is meant to be, or `rest` tells it.
         var lies = PlacesOf(skin, still[0]);

@@ -84,8 +84,9 @@ public static class Faults
     }
 
     // What one sees in one pose alone, for whoever tries a step there: rest is not held against it, and nothing else is looked for.
-    public static List<Finding> In(Model model, string clip, float frame, IReadOnlyList<MeshBacks.Sight> sights) =>
-        Backs(model, clip.Length > 0 ? model.Pose(clip, frame) : model.Pose(), clip, frame, MathF.Max(LeastArea, model.Pose().Sum(Silhouette) * LeastShare), sights, out _);
+    // Each step for a row asks it of the mesh as it is once more.
+    public static List<Finding> In(Model model, string clip, float frame, IReadOnlyList<MeshBacks.Sight> sights) => [.. KeptOf.Get(model, FormattableString.Invariant($"backs in {clip} {frame:R} {KeptOf.Sights(sights)}"), () =>
+        Backs(model, clip.Length > 0 ? model.Pose(clip, frame) : model.Pose(), clip, frame, MathF.Max(LeastArea, model.Pose().Sum(Silhouette) * LeastShare), sights, out _)).Select(f => f.Copy())];
 
     private static List<Finding> Look(Model model, IReadOnlyList<(string Clip, float Frame)> poses, IReadOnlyList<MeshBacks.Sight> sights)
     {
@@ -99,8 +100,9 @@ public static class Faults
 
         // A pose's fault is one that rest doesn't have, or that is much bigger there; the worst pose tells it.
         var posed = new List<Finding>();
-        foreach (var (clip, frame) in poses)
-            foreach (var fault in Backs(model, model.Pose(clip, frame), clip, frame, worth, sights, out _))
+        // The poses beside each other: what is done once all sides of one are drawn is one thread's work.
+        foreach (var its in Together.Of(poses.Count, i => Backs(model, model.Pose(poses[i].Clip, poses[i].Frame), poses[i].Clip, poses[i].Frame, worth, sights, out _)))
+            foreach (var fault in its)
                 if (fault.Fault && !fault.Faces.Any(f => known.TryGetValue(f, out var area) && area * 3f > fault.Area)) posed.Add(fault);
         foreach (var fault in posed.OrderByDescending(f => f.Area))
         {
@@ -345,12 +347,17 @@ public static class Faults
         var backs = MeshOf(model, surfaces);
         // As it was looked at last, whatever state that was: only what differs is drawn again.
         var key = new KeyOf().Add(model.Place).Add(clip).Add(frame).Add(KeptOf.Sights(sights)).Done;
-        var last = Kept.Get("backs seen", key, () => new LastSeen(), _ => 4 << 20);
+        var last = Kept.Get("backs seen", key, () => new LastSeen(), _ => 2 << 20);
         if (last.Saw == null && OnDisk.Read("holes", key) is [var there]) last.Saw = MeshBacks.Seeing.FromNumbers(there.Value, sights);
+        // Never yet: as any mesh was seen in it, for the one before a work began is nearly this one. Another body has no triangle of it, and is drawn whole.
+        var any = Kept.Get("backs seen of any", new KeyOf().Add(clip).Add(frame).Add(KeptOf.Sights(sights)).Done, () => new LastSeen(), _ => 100);
+        last.Saw ??= any.Saw;
         var places = backs.Find(LeastArea, 0, sights, last.Saw);
-        last.Saw = backs.Saw;
+        if (!model.Trial) any.Saw = backs.Saw;
+        // Copies on which steps are tried are held against the mesh itself, not one against the other.
+        if (!model.Trial || last.Saw == null) last.Saw = backs.Saw;
         // With the mesh it was seen of: another program draws only in what that and its own differ. Not anew for the little that an edit changes.
-        if (OnDisk.Folder != null && backs.Saw!.Whole > sights.Count / 8) OnDisk.Write("holes", key, [new(key, backs.Saw.ToNumbers())]);
+        if (!model.Trial && OnDisk.Folder != null && backs.Saw!.Whole > sights.Count / 8) OnDisk.Write("holes", key, [new(key, backs.Saw.ToNumbers())]);
         var sources = model.Whole.Mesh.Faces.ToArray();
         // A look close at each takes longest of all: several at a time.
         _ = backs.Pieces;

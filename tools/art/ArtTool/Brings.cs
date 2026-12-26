@@ -26,19 +26,24 @@ public static class Brings
         string[] clips = [.. poses.Select(p => p.Clip).Distinct()];
         var rigged = after.Rigged && before.Rigged;
         if (rigged && Teeth.Since(studio, before, after) is { Count: > 0 } teeth) return $"the border {teeth[0].One}/{teeth[0].Other} in teeth with the arm raised";
-        // Side by side. Weights alone change nothing at rest.
+        // Weights alone change nothing at rest. What the mesh showed before is known after the first step that is asked of it.
         var stands = rigged && Same(before.Source, after.Source);
-        Finding? cloth = null;
-        var (had, holes) = (new List<Finding>[poses.Count + 1], new List<Finding>[poses.Count + 1]);
-        Together.Of(poses.Count + 2, i =>
+        List<Finding> had = [.. Together.Of(poses.Count + 1, i => i > 0 ? Faults.In(before, poses[i - 1].Clip, poses[i - 1].Frame, saw) : stands ? [] : Faults.Find(before, [], saw)).SelectMany(h => h)];
+        // One pose after the other, and the cloth last: most steps that break something do so in the first ones, and the first that is seen is told.
+        // One that is new whatever else is found is told at once; where it may be an old one, that goes by all of them (MeshFault.Known).
+        var (holes, sure) = (new List<Finding>(), true);
+        for (var i = 0; i <= poses.Count; i++)
         {
-            if (i == 0) cloth = Cloth(studio, before, after, clips, old, its);
-            else if (i <= poses.Count) (had[i], holes[i]) = (Faults.In(before, poses[i - 1].Clip, poses[i - 1].Frame, saw), Faults.In(after, poses[i - 1].Clip, poses[i - 1].Frame, seen));
-            else (had[0], holes[0]) = stands ? ([], []) : (Faults.Find(before, [], saw), Faults.Find(after, [], seen));
-            return true;
-        });
-        if (Fresh([.. had.SelectMany(h => h)], [.. holes.SelectMany(h => h)]) is { } hole) return Short(hole);
-        return cloth != null ? Short(cloth) : "";
+            var now = i > 0 ? Faults.In(after, poses[i - 1].Clip, poses[i - 1].Frame, seen) : stands ? [] : Faults.Find(after, [], seen);
+            foreach (var one in now.Where(Counts).TakeWhile(_ => sure))
+            {
+                if (Fresh(had, [one]) != null) return Short(one);
+                sure = false;
+            }
+            holes.AddRange(now);
+        }
+        if (Fresh(had, holes) is { } hole) return Short(hole);
+        return Cloth(studio, before, after, clips, old, its) is { } cloth ? Short(cloth) : "";
 
         Finding? Fresh(List<Finding> was, List<Finding> now) => Check.New(before, was, after, now).Find(Counts);
     }

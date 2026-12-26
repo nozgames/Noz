@@ -20,9 +20,11 @@ public static class AtPixel
 
     private readonly record struct Hit(float Far, Posed Of, int Triangle, float U, float V);
 
-    private const long Most = 128L << 20;
+    private const long Most = 128L << 20;               // bytes, about: of the positions, and of each mesh once
+    private const int OfFace = 500;
     private const int Behind = 5;
     private static readonly List<Kept> _kept = [];       // the newest last
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Model, Model> Bare = [];      // of each its faces alone: all that was worked out of it would stay with the picture
 
     // What a sheet shows, as it was laid out.
     public static void Keep(string file, IReadOnlyList<IReadOnlyList<Cell>> rows)
@@ -33,7 +35,7 @@ public static class AtPixel
         {
             if (known.TryGetValue(s, out var its)) return its;
             bytes += s.Vertices.Length * 12L;
-            return known[s] = new Posed(Array.ConvertAll(s.Vertices, v => v.Position), s.Indices, s.Faces!, s.Corners, s.Model!);
+            return known[s] = new Posed(Array.ConvertAll(s.Vertices, v => v.Position), s.Indices, s.Faces!, s.Corners, Bare.GetValue(s.Model!, m => m.Alone()));
         }
         Piece[] pieces = [.. Sheet.Laid(rows).Where(l => l.Cell.Shot.Game == null && l.Cell.Shot.Surfaces.Any(s => s.Model != null)).Select(l =>
             new Piece(l.Cell.Label, l.Box, l.Cell.Shot.From, l.Cell.Shot.Zoom, [.. l.Cell.Shot.Surfaces.Where(s => s is { Model: not null, Faces: not null }).Select(Of)]))];
@@ -41,9 +43,14 @@ public static class AtPixel
         {
             _kept.RemoveAll(k => k.File.Equals(file, StringComparison.OrdinalIgnoreCase));
             _kept.Add(new Kept(file, pieces, bytes));
-            for (var sum = _kept.Sum(k => k.Bytes); sum > Most && _kept.Count > 1; _kept.RemoveAt(0)) sum -= _kept[0].Bytes;
+            while (_kept.Count > 1 && Bytes > Most) _kept.RemoveAt(0);
         }
     }
+
+    private static long Bytes => _kept.Sum(k => k.Bytes) + _kept.SelectMany(k => k.Pieces).SelectMany(p => p.Posed).Select(p => p.Model).Distinct().Sum(m => (long)m.Whole.Mesh.FaceCount * OfFace);
+
+    // How many meshes its pictures hold.
+    public static int Meshes { get { lock (_kept) return _kept.SelectMany(k => k.Pieces).SelectMany(p => p.Posed).Select(p => p.Model).Distinct().Count(); } }
 
     public static string Said(string file, string name, string[] places)
     {

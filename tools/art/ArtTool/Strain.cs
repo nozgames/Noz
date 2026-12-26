@@ -274,10 +274,8 @@ public sealed class Skin
                 (longs[i], shorts[i]) = (posed.Long[near[i]], posed.Short[near[i]]);
                 sum += Quaternion.Dot(posed.Turn[near[i]], posed.Turn[t]) < 0f ? -posed.Turn[near[i]] : posed.Turn[near[i]];
             }
-            Array.Sort(longs, 0, many);
-            Array.Sort(shorts, 0, many);
             var turned = sum.Length() < 1e-6f ? 180f : 2f * MathF.Acos(Math.Clamp(MathF.Abs(Quaternion.Dot(Quaternion.Normalize(sum), posed.Turn[t])), 0f, 1f)) * (180f / MathF.PI);
-            posed.Odd[t] = MathF.Max(MathF.Abs(posed.Long[t] - longs[many / 2]) / OddStretch, MathF.Max(MathF.Abs(posed.Short[t] - shorts[many / 2]) / OddSquash, turned / OddTurn));
+            posed.Odd[t] = MathF.Max(MathF.Abs(posed.Long[t] - Middle(longs.AsSpan(0, many))) / OddStretch, MathF.Max(MathF.Abs(posed.Short[t] - Middle(shorts.AsSpan(0, many))) / OddSquash, turned / OddTurn));
 
             // About the bone, seen from the bone: the slope of the turn along it.
             var joint = Joint[t];
@@ -308,6 +306,28 @@ public sealed class Skin
         }
 
         return posed;
+    }
+
+    // What would stand in the middle if they were sorted. They are put in another order.
+    public static float Middle(Span<float> of)
+    {
+        var (low, high, middle) = (0, of.Length - 1, of.Length / 2);
+        while (low < high)
+        {
+            var (by, i, j) = (of[(low + high) / 2], low, high);
+            while (i <= j)
+            {
+                while (of[i] < by) i++;
+                while (of[j] > by) j--;
+                if (i > j) break;
+                (of[i], of[j]) = (of[j], of[i]);
+                (i, j) = (i + 1, j - 1);
+            }
+            if (middle <= j) high = j;
+            else if (middle >= i) low = i;
+            else break;
+        }
+        return of[middle];
     }
 
     private float Along(int t, Vector3 axis) => Vector3.Dot(Rest[Corners[t * 3]] + Rest[Corners[t * 3 + 1]] + Rest[Corners[t * 3 + 2]], axis) / 3f;

@@ -201,6 +201,41 @@ public sealed class KeptPosesTests
         string Again() { Tries(out var said); return said; }
     }
 
+    // So does a step that names its faces by number, unless one of them lies elsewhere or is another by then.
+    [Fact]
+    public void What_was_tried_for_faces_by_number_goes_by_what_lies_round_them()
+    {
+        using var game = Game(clips: 1);
+        var knee = new System.Numerics.Vector3(0.1f, 0.5f, 0f);
+        int Nearest(System.Numerics.Vector3 to)
+        {
+            var mesh = Now().Source;
+            return mesh.Faces.Select((face, f) => (f, Far: face.Vertices.Min(v => System.Numerics.Vector3.Distance(mesh.Vertices[v], to)))).MinBy(f => f.Far).f;
+        }
+        Model Now() => game.Studio.Model(SpeedBody.Name, game.Root);
+        UInt128 Key(params int[] faces) => Tried.There(game.Studio, Now(), "test", $"edit {SpeedBody.Name} do=\"weights faces:{string.Join(',', faces)} smooth=2\"", knee, 0);
+        void Did(string step) => Assert.False(game.Call("edit", SpeedBody.Name, "do=" + step, "picture=false").Failed);
+        var (there, head) = (Nearest(knee), Nearest(new(0f, 1.7f, 0f)));
+        var (own, other) = (Key(there), Key(there, head));
+        Did("move points near:0,1.6,0.11,0.06 by=0,0,0.002");
+        Assert.Equal(own, Key(there));
+        Assert.NotEqual(other, Key(there, head));
+        Did("move points near:0.1,0.55,0,0.08 by=0,0,0.002");
+        Assert.NotEqual(own, Key(there));
+    }
+
+    // Each triangle is held against the middle one of those round it.
+    [Fact]
+    public void The_middle_one_is_what_it_is_when_all_are_sorted()
+    {
+        var random = new Random(4);
+        for (var n = 1; n < 200; n++)
+        {
+            var all = Enumerable.Range(0, n).Select(_ => random.Next(n) * 0.5f - 7f).ToArray();
+            Assert.Equal(all.Order().ElementAt(n / 2), Skin.Middle([.. all]));
+        }
+    }
+
     // A joint an edit doesn't reach keeps what each clip was found to do to it: `rig` says what a new program says.
     [Fact]
     public void What_a_clip_strains_is_known_until_an_edit_reaches_the_joint()
