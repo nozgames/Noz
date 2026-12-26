@@ -26,6 +26,7 @@ public static class Check
             new("beside", ParamKind.List, "the approved ones to hold it against, by name or kind (default: its kind's in art.cfg [approved])"),
             new("since", ParamKind.Text, "only what a git revision (HEAD) didn't have yet, or `file` (as saved): the faults of your own change, in the same poses. Another mesh, since=zebra or a file anywhere, since=D:/x/before.mesh: only what that one hasn't, for one that began as it. `whole`: only what this state (without=, with=) has and the whole mesh hasn't"),
             new("clip", ParamKind.List, "look at it in these clips, five moments each"),
+            SwingThrough.Pushed, SwingThrough.Drawn,
             new("through", ParamKind.Flag, "clips: look for limbs inside others also in more than sixteen at once, or not at all (false); about a second a clip"),
             new("poses", ParamKind.Text, "how many moments of its clips to look at, those that show most (default 8, of several meshes 0), or which: `landing:0; run:4,9`"),
             new("why", ParamKind.Flag, "also why the largest holes and folds are there, each with a step that was tried on a copy; takes some seconds more (`ready` always says it)"),
@@ -199,6 +200,7 @@ public static class Check
             // As much a fault as a hole, and told with them.
             text.Append(Ends.Lines(studio, model, ends, most, Math.Min(told, shown.Count))).Append(Twists.Lines(studio, model, twists, most, args.Flag("why"), Math.Min(told, shown.Count) + Math.Min(most, wrong)));
             text.Append(SwingThrough.Lines(studio, model, hangs, all, args.Flag("why")));
+            if (!several) text.Append(SwingThrough.Beyond(model, args));
             if (!several && SwingThrough.Untold(model) is { Length: > 0 } untold) text.Append(SwingThrough.NotKnown(untold).Replace("<mesh>", studio.Game.Again(model.File, model.Name))).Append('\n');
             if (model.Rigged && found.Exists(f => f.Fault && f.What == Faults.Hole && f.Clip.Length > 0) && new Blame(model.Name, model.Source) is var blame && blame.Facts().Torn is { Length: > 0 } torn)
                 text.Append($"a hole only in motion: {blame.Vertices(torn)} lie on others and have not the same weights, so they part there. That first, before a `fill`: edit {model.Name} do=\"weld all weights=mean\"\n");

@@ -8,6 +8,9 @@
 //  is laid over with spots, and each is asked how deep it lies in there, less than it does at rest: a cloak is modelled against the back. It is a
 //  fault from two centimetres on, on a person.
 //
+//  Where the game moves him otherwise than his clips do it goes deeper: the blend from one into the next, a dash, a knock, and what the
+//  game draws (Swing3D). `pushed=` and `drawn=` have the last ones in the clips, a take of the game has them all; an answer without says so.
+//
 //  The step is tried on copies: a body on that limb and the row that stays out of it, then firm, then the row thicker, then with more way to go.
 //
 
@@ -17,7 +20,11 @@ using NoZ.Editor.Graphics3D;
 namespace NoZ.Art;
 
 // Row: of the mesh's `swing`. From, To, Worst: frames of the clip. Depth: metres. Spot: at rest. Out: which way the cloth lies from the limb there, in that pose. Others: clips it does it in too.
-public sealed record Hang(string Row, int Limb, string Clip, float From, float To, float Worst, float Depth, float Past, Vector3 Spot, Vector3 Out, string[] Others);
+public sealed record Hang(string Row, int Limb, string Clip, float From, float To, float Worst, float Depth, float Past, Vector3 Spot, Vector3 Out, string[] Others)
+{
+    public float Drawn { get; init; }                   // as the call had the clips (Take.Moved)
+    public Vector3 Pushed { get; init; }
+}
 
 public static class SwingThrough
 {
@@ -257,21 +264,41 @@ public static class SwingThrough
             var spot = body.Spots[run.Spot];
             var a = skin.Rest[skin.Corners[spot.Triangle * 3]];
             var rest = a + (skin.Rest[skin.Corners[spot.Triangle * 3 + 1]] - a) * spot.U + (skin.Rest[skin.Corners[spot.Triangle * 3 + 2]] - a) * spot.V;
-            return new Hang(run.Row, run.Limb, clip, run.From, run.To, run.Worst, run.Depth, run.Depth / (Deep * skin.Height), rest, run.Out, [.. g.Where(r => r.Clip != clip).OrderByDescending(r => r.Run.Depth).Select(r => r.Clip).Distinct()]);
+            return new Hang(run.Row, run.Limb, clip, run.From, run.To, run.Worst, run.Depth, run.Depth / (Deep * skin.Height), rest, run.Out, [.. g.Where(r => r.Clip != clip).OrderByDescending(r => r.Run.Depth).Select(r => r.Clip).Distinct()]) { Drawn = takes[0].Take.Drawn, Pushed = takes[0].Take.Pushed };
         }).OrderByDescending(h => h.Depth)];
     }
 
-    private static (string, Take)[] Clips(Model model) => [.. model.Readable(out _).Select(c => (c, model.Take(c)))];
+    public static readonly Param Drawn = new("drawn", ParamKind.Number, "what swings as far drawn to its rows' `drawn` as the game does it, 0 to 1"),
+        Pushed = new("pushed", ParamKind.Text, "what swings when he is at this speed at once as each clip begins, a dash or a knock back: 0,0,-20 metres a second along the mesh's axes");
+
+    private static (float Drawn, Vector3 Pushed) Moved(Args args)
+    {
+        var drawn = args.Number(Drawn.Name) ?? 0f;
+        if (drawn is not (>= 0f and <= 1f)) throw new ArtException("drawn= goes from 0 to 1");
+        var pushed = args.Text(Pushed.Name) is { Length: > 0 } said ? Steps.Three(said) ?? throw new ArtException($"pushed={said} is not x,y,z in metres a second, 0,0,-20") : Vector3.Zero;
+        return pushed.Length() <= 60f ? (drawn, pushed) : throw new ArtException("pushed= goes up to 60 metres a second");
+    }
+
+    // What the clips alone don't show; "": nothing swings, or the call asked for more than them.
+    public static string Beyond(Model model, Args args)
+    {
+        if (!Swings(model) || args.Text("poses") == "0" || args.Has("clip") || args.Has(Drawn.Name) || args.Has(Pushed.Name)) return "";
+        return "what swings was seen in its clips alone: the game's blends, dashes and knocks take it up to twice as deep. Those are asked for with `pushed=0,0,-20`, metres a second at once as each clip begins"
+            + (model.Skeleton.Swing!.Bones.Any(b => b.Drawn != Vector3.Zero) ? ", `drawn=1`, what the game draws of it" : "") + ", or all of it in a take of the game, `clip=<take>`\n";
+    }
+
+    private static (string, Take)[] Clips(Model model, (float Drawn, Vector3 Pushed) moved) => [.. model.Readable(out _).Select(c => (c, model.Take(c).Moved(moved.Drawn, moved.Pushed)))];
 
     // In all its clips, or in those a call names. older: what was so there, as deep or nearly, is left out.
     public static List<Hang> Found(Studio studio, Model model, Model? older, Args args)
     {
         if (!Swings(model)) return [];
+        var moved = Moved(args);
         var found = Of(model, args.List("clip") is { Length: > 0 } named
-            ? [.. named.SelectMany(c => c.Contains('*') ? model.Played.Where(p => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(c, p)) : [c]).Select(c => (c, Art.Clips.Find(studio, model, c, args.From, out _, args)))]
-            : Clips(model));
+            ? [.. named.SelectMany(c => c.Contains('*') ? model.Played.Where(p => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(c, p)) : [c]).Select(c => (c, Art.Clips.Find(studio, model, c, args.From, out _, args).Moved(moved.Drawn, moved.Pushed)))]
+            : Clips(model, moved));
         if (older == null || found.Count == 0 || !Swings(older)) return found;
-        var was = Of(older, Clips(older));
+        var was = Of(older, Clips(older, moved));
         return [.. found.Where(h => !was.Exists(w => older.Skeleton.JointNames[w.Limb] == model.Skeleton.JointNames[h.Limb] && w.Row == h.Row && h.Depth < w.Depth * 1.33f))];
     }
 
@@ -293,6 +320,7 @@ public static class SwingThrough
 
     public static string Says(Model model, Hang h) =>
         FormattableString.Invariant($"what hangs on {h.Row} goes through the {LimbOf(model.Skeleton.JointNames[h.Limb])} in {h.Clip}, {Frames(h)}, {h.Depth * 100f:0.#} cm deep")
+        + (h.Pushed != Vector3.Zero ? FormattableString.Invariant($", pushed at {h.Pushed.Length():0.#} m/s") : "") + (h.Drawn > 0f ? ", drawn" : "")
         + (h.Others.Length > 0 ? $"; also in {Look.Few(h.Others, 5)}" : "");
 
     // From the side the cloth lies on.
@@ -343,20 +371,20 @@ public static class SwingThrough
         var tries = new[] { Row(false, 0f, 0f), Row(true, 0f, 0f), Row(true, row.Thick + depth * 0.6f, 0f), Row(true, row.Thick + depth * 1.2f, 0f), Row(true, row.Thick + depth * 1.2f, wide), Row(true, row.Thick + depth * 2f, wide) }
             .Where(s => s.Contains('=')).Distinct().ToArray();
         float All(List<Hang> found) => found.Sum(f => f.Past);
-        var before = All(Of(model, [(h.Clip, model.Take(h.Clip))]));
+        var before = All(Of(model, [(h.Clip, model.Take(h.Clip).Moved(h.Drawn, h.Pushed))]));
         var (best, least) = ("", h.Past * Mends);
         foreach (var one in tries)
         {
             var call = $"edit {model.Name} {string.Join(' ', steps.Append(one).Select(s => $"do=\"{s}\""))}";
             if (Tried.Made(studio, model, call) is not { } made) continue;
-            var now = Of(made, [(h.Clip, made.Take(h.Clip))]);
+            var now = Of(made, [(h.Clip, made.Take(h.Clip).Moved(h.Drawn, h.Pushed))]);
             var left = now.Where(f => f.Row == h.Row && made.Skeleton.JointNames[f.Limb] == joint).Select(f => f.Past).DefaultIfEmpty(0f).Max();
             // Out of one limb and into another is no help.
             if (left >= least || All(now) - left > (before - h.Past) * 1.1f + 0.5f) continue;
             (best, least) = (call, left);
             if (left <= 0f) break;
         }
-        if (best.Length == 0) why = "no body on it, firm=on, thick= or most= keeps it out: the bone's end is held off the limb, not all that hangs on it; a second bone down its length, or it hangs further off at rest";
+        if (best.Length == 0) why = "no body on it, firm=on, thick= or most= keeps it out: the bone is held off the limb down its length, not what hangs beside it; a second bone, or it hangs further off at rest";
         return best;
     }
 
@@ -372,12 +400,14 @@ public static class SwingThrough
         {
             var (step, not) = ("", "");
             if (why) step = Step(studio, model, h, out not);
-            text.Append($"{Says(model, h)}\n{(step.Length > 0 ? $"   to try: {step}\n" : not.Length > 0 ? $"   {not}\n" : "")}   picture: {Picture(model, h)}\n");
+            text.Append($"{Says(model, h)}\n{(step.Length > 0 ? $"   to try: {step}\n" : not.Length > 0 ? $"   {not}\n" : "")}{(h.Drawn > 0f || h.Pushed != Vector3.Zero ? "" : $"   picture: {Picture(model, h)}\n")}");      // `look` has the clip alone
         }
         if (!all && found.Count > Told) text.Append($"and {found.Count - Told} more limbs that what swings goes through (all=true)\n");
-        if (!why && found.Count > 0) text.Append($"   with a step that was tried: check {model.Name} why=true\n");
+        if (!why && found.Count > 0) text.Append($"   with a step that was tried: check {model.Name}{Again(found[0])} why=true\n");
         return text.ToString();
     }
+
+    private static string Again(Hang h) => (h.Pushed != Vector3.Zero ? FormattableString.Invariant($" pushed={h.Pushed.X:0.##},{h.Pushed.Y:0.##},{h.Pushed.Z:0.##}") : "") + (h.Drawn > 0f ? FormattableString.Invariant($" drawn={h.Drawn:0.##}") : "");
 
     public static string NotKnown(string[] bones) => $"what hangs on {Look.Few(bones, 6)} is seen as if it stood still: the mesh doesn't say how it swings. `edit <mesh> do=\"swing bone <Name*> rate= damp= most=\"` with the game's numbers (docs/MeshFormat.md, \"Swing\")";
 

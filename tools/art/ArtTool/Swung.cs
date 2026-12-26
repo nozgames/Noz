@@ -4,6 +4,8 @@
 //  How a mesh's swinging bones hang through a clip: the engine's own Swing3D by the mesh's own numbers (its `swing`), stepped as a game does
 //  at 60 frames a second. A loop has gone round until it repeats; what plays once begins from its first pose, held a while. How fast the
 //  game moves him over the ground makes no difference, for at an even speed nothing swings; a loop that goes somewhere itself goes on from there.
+//  What the clip alone hasn't, a call can ask for: that he is at a speed at once as it begins, a dash or a knock (Take.Pushed), and that
+//  the game draws what swings (Take.Drawn).
 //
 //  A take of the running game in which they move has them as the game drew them, and they stay so. The poses the tool bends a body into
 //  are no motion: there they rest.
@@ -55,7 +57,7 @@ public sealed class Swung
         void Step(int f, Vector3 place, float dt)
         {
             poses[f].CopyTo(pose, 0);
-            Swing3D.Step(rig, ref state, pose, place, Quaternion.Identity, dt);
+            Swing3D.Step(rig, ref state, pose, place, Quaternion.Identity, dt, drawn: take.Drawn);
         }
         bool Keep(int f)
         {
@@ -69,11 +71,14 @@ public sealed class Swung
             return same;
         }
 
+        var pushed = Vector3.TransformNormal(take.Pushed, mesh.RootTransform);
+        Vector3 Gone(int f) => pushed * (f * step);
+
         for (var f = 0; f < Held * FramesPerSecond; f++) Step(0, Vector3.Zero, 1f / FramesPerSecond);
         Keep(0);
         if (!clip.Loop || clip.Duration <= 0f)
         {
-            for (var f = 1; f <= count; f++) { Step(f, Vector3.Zero, step); Keep(f); }
+            for (var f = 1; f <= count; f++) { Step(f, Gone(f), step); Keep(f); }
             return new Swung(joints, step, turns);
         }
 
@@ -84,13 +89,16 @@ public sealed class Swung
             return world.Aggregate(Vector3.Zero, (sum, m) => sum + m.Translation) / world.Length;
         }
         var gone = (Middle(count) - Middle(0)) with { Y = 0f };
-        for (var round = 0; round < Rounds; round++)
+        var rounds = 0;
+        for (; rounds < Rounds; rounds++)
         {
             var same = true;
-            for (var f = 1; f <= count; f++) { Step(f, gone * round, step); same &= Keep(f); }
+            for (var f = 1; f <= count; f++) { Step(f, gone * rounds, step); same &= Keep(f); }
             Array.Copy(turns, count * joints.Length, turns, 0, joints.Length);       // its end is its beginning
-            if (same) break;
+            if (same) { rounds++; break; }
         }
+        // Pushed in the round after it hangs as ever.
+        if (pushed != Vector3.Zero) for (var f = 1; f <= count; f++) { Step(f, gone * rounds + Gone(f), step); Keep(f); }
         return new Swung(joints, step, turns);
     }
 }

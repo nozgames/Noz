@@ -59,6 +59,17 @@ public sealed record Take(SkinnedMesh Mesh, AnimFile File, MeshClipRef Reference
     // Its swinging bones, as they hang in each frame; null: it has none, says nothing of them, or this is no motion.
     public Swung? Swung => Mesh.Swing == null || Stands ? null : LazyInitializer.EnsureInitialized(ref _swung, ref _hung, ref _lock, () => Art.Swung.Of(this));
     public bool Stands { get; init; }                   // a row of poses, each for itself (TestPoses)
+    // As the game moves him besides: how far its rows' `drawn` is, 0 to 1, and how fast he moves at once as the clip begins, m/s
+    // along the mesh's axes. Bones that hang in it as the game drew them stay so.
+    public float Drawn { get; private init; }
+    public Vector3 Pushed { get; private init; }
+    public Take Moved(float drawn, Vector3 pushed)
+    {
+        if (drawn == Drawn && pushed == Pushed) return this;
+        if (_moved is { } known && known.Drawn == drawn && known.Pushed == pushed) return known;
+        return _moved = new Take(Mesh, File, Reference, Turns) { Stands = Stands, Drawn = drawn, Pushed = pushed };
+    }
+    private Take? _moved;
     private Swung? _swung;
     private bool _hung;
     private object? _lock;

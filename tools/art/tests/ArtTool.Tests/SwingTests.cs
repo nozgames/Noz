@@ -80,6 +80,27 @@ public sealed class SwingTests : IClassFixture<TestGame>
         Assert.DoesNotContain("goes through the left thigh", _game.Call("check", "cloak", "clip=stand").Text);
     }
 
+    // Knocked off backwards the cloth stays behind, which is ahead of him, in the leg that stands: no clip shows that, and the answer says so.
+    [Fact]
+    public void WhatTheClipsAloneDontShowIsSaidAndCanBeAskedFor()
+    {
+        var plain = _game.Call("check", "cloak").Text;
+        Assert.Contains("seen in its clips alone", plain);
+        Assert.Contains("pushed=0,0,-20", plain);
+        Assert.DoesNotContain("drawn=1", plain);                    // no row of it is drawn
+        var pushed = _game.Call("check", "cloak", "pushed=0,0,-9").Text;
+        Assert.Matches(@"goes through the left thigh in (step|stand|back)[^\n]*, pushed at 9 m/s", pushed);
+        Assert.DoesNotContain("seen in its clips alone", pushed);
+        Assert.True(_game.Call("check", "cloak", "drawn=2").Failed);
+        Assert.True(_game.Call("check", "cloak", "pushed=fast").Failed);
+
+        var take = _game.Studio.Model("cloak", _game.Root).Take("stand");
+        Assert.InRange(take.Swung!.Turns.Max(t => MathF.Abs(1f - MathF.Abs(Quaternion.Dot(t, take.Swung.Turns[0])))), 0f, 1e-4f);
+        var knocked = take.Moved(0f, new Vector3(0f, 0f, -9f)).Swung!;
+        Assert.True(knocked.Turns.Max(t => Degrees(Quaternion.Normalize(t * Quaternion.Conjugate(knocked.Turns[0])))) > 10f);
+        Assert.Same(take, take.Moved(0f, default));
+    }
+
     [Fact]
     public void TheStepItNamesKeepsItOut()
     {
