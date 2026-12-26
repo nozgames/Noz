@@ -195,6 +195,47 @@ public sealed class HostTests : IDisposable
         Assert.Null(_game.Studio.Drafts.Of(path).Unsaved);
     }
 
+    // Before a save the draft is put together with what somebody else wrote: whoever reads it meanwhile never has theirs alone.
+    [Fact]
+    public void A_draft_is_never_without_its_steps_while_it_is_put_together_with_the_file()
+    {
+        var (first, mine) = (TestGame.Box(), TestGame.Box(front: "blue"));
+        var theirs = first.Replace("0.5 2 -0.5", "0.5 2 -0.7", StringComparison.Ordinal);
+        Assert.NotEqual(first, theirs);
+        var (at, stop, reads) = ((string?)null, false, 0);
+        var reader = Task.Factory.StartNew(() =>
+        {
+            while (!Volatile.Read(ref stop))
+                if (Volatile.Read(ref at) is { } path)
+                {
+                    var text = _game.Studio.Drafts.Of(path).Unsaved;
+                    // Saved or another one's turn by now: what was read may be either.
+                    if (Volatile.Read(ref at) != path) continue;
+                    Assert.True(text != null && text.Contains("blue", StringComparison.Ordinal), "the file as somebody else wrote it, without the steps of the draft");
+                    Interlocked.Increment(ref reads);
+                }
+        }, TaskCreationOptions.LongRunning);
+        for (var i = 0; i < 40 && !reader.IsCompleted; i++)
+        {
+            var path = _game.Write($"assets/both{i}.mesh", first);
+            var draft = _game.Studio.Drafts.Of(path);
+            draft.Follow();
+            draft.Push(mine, []);
+            File.WriteAllText(path, theirs);
+            var before = Volatile.Read(ref reads);
+            Volatile.Write(ref at, path);
+            SpinWait.SpinUntil(() => Volatile.Read(ref reads) > before || reader.IsCompleted, 10000);
+            draft.Follow();
+            Volatile.Write(ref at, null);
+            draft.Save();
+            var saved = File.ReadAllText(path);
+            Assert.True(saved.Contains("blue", StringComparison.Ordinal) && saved.Contains("-0.7", StringComparison.Ordinal), saved);
+        }
+        Volatile.Write(ref stop, true);
+        reader.GetAwaiter().GetResult();
+        Assert.True(reads >= 40);
+    }
+
     // Ended from outside in the middle of a call: what only reads is asked again, a change is told, for it may be made.
     [Fact]
     public void A_look_whose_program_was_ended_is_asked_again_and_an_edit_is_not()

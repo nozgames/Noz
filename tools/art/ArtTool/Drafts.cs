@@ -102,8 +102,7 @@ public sealed class Draft(string folder, string path)
             throw new ArtException($"{System.IO.Path.GetFileName(Path)} was written by somebody else since, and the two can't be put together: {merged.Why}. Nothing is written. `compare {Name} with=file` shows the two; `edit {Name} undo=all` drops yours");
         // From here on it is one call: what came before was made on another file.
         var steps = Enumerable.Range(First, Last - First + 1).SelectMany(Steps).ToArray();
-        Start(disk);
-        Push(merged.Text, steps);
+        Changing(() => { Start(disk); Push(merged.Text, steps); });      // as one: between the two it is the file, without a step of yours
         return merged.Clashes;
     }
 
@@ -125,8 +124,11 @@ public sealed class Draft(string folder, string path)
         var text = disk;
         try { foreach (var recipe in recipes) made.Add(text = again(text, disk, recipe)); }
         catch (ArtException e) { throw new ArtException($"{System.IO.Path.GetFileName(Path)} was written by somebody else since, and your steps can't be done on it: {e.Message}. Nothing is written; undo=all drops yours"); }
-        Start(disk);
-        for (var i = 0; i < made.Count; i++) Push(made[i], steps[i], recipes[i]);
+        Changing(() =>
+        {
+            Start(disk);
+            for (var i = 0; i < made.Count; i++) Push(made[i], steps[i], recipes[i]);
+        });
         return ["somebody else wrote it meanwhile: your steps are done again on that, look at it once more"];
     }
 
