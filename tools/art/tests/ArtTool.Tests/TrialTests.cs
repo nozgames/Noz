@@ -215,7 +215,8 @@ public sealed class TrialTests(TestGame game) : IClassFixture<TestGame>
     {
         var box = TestGame.Box().Replace("}\nfaces", "    v -0.2 2 0.2\n    v 0.2 2 0.2\n    v 0.2 2 -0.2\n    v -0.2 2 -0.2\n}\nfaces", StringComparison.Ordinal);
         game.Write("assets/leaky.mesh", box.Replace("    f 3 2 6 7 gradient=green\n", "    f 3 2 9 8 gradient=green\n    f 2 6 10 9 gradient=green\n    f 6 7 11 10 gradient=green\n    f 7 3 8 11 gradient=green\n", StringComparison.Ordinal));
-        var said = Call("check", "leaky", "camera=any");
+        Assert.Contains("why, with a step that was tried: check leaky why=true", Call("check", "leaky", "camera=any"));
+        var said = Call("check", "leaky", "camera=any", "why=true");
         Fits("what lets one in is the open edge behind it, 4 corners round near:-?0,2,-?0,", said);
         var step = Regex.Match(said, "to try: edit leaky do=\"(fill [^\"]+)\"").Groups[1].Value;
         Assert.NotEqual("", step);
@@ -235,19 +236,6 @@ public sealed class TrialTests(TestGame game) : IClassFixture<TestGame>
         Assert.InRange(Causes.Most(Skirt(0f, 0.25f, 0.5f, 0.75f, 1f), at, 0.2f, 0.01f).By, 0.24f, 0.26f);
         // A hem's two points are no two rows.
         Assert.Equal(0f, Causes.Most(Skirt(0f, 0.5f, 1f), at, 0.2f, 0.06f).By);
-    }
-
-    [Fact]
-    public void The_poses_stay_from_edit_to_edit_and_new_ones_come_beside()
-    {
-        game.Write("assets/nodder.mesh", TestGame.Rigged());
-        var model = game.Studio.Model("nodder", game.Root);
-        List<(string, float)> With(float frame, Model? older = null) => PosesKept.With(game.Studio, model, 8, [("nod", frame)], older, _ => [("nod", 7f), ("gone", 1f)]);
-        Assert.Equal([("nod", 1f)], With(1f));
-        Assert.Equal([("nod", 1f), ("nod", 5f)], With(5f));
-        Assert.Equal([("nod", 1f), ("nod", 6f)], With(6f));
-        // With since= those of the older one, but for a clip this one hasn't.
-        Assert.Equal([("nod", 7f), ("nod", 5f)], With(5f, model));
     }
 
     [Fact]

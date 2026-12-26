@@ -36,6 +36,7 @@ public sealed record Drag(int Joint, string Way, float Moves, float Area, Vector
             var (head, elbow) = (skin.Heads[j], skin.Heads[n]);
             var down = Vector3.Normalize(elbow - head);
             var under = Corner.Under(skin.Mesh, j);
+            if (Reworked.Of(model) is { } was && was.Spares(under) && Skin.Of(was.From.Skeleton).Radius[j] == skin.Radius[j]) { found.AddRange(All(game, was.From).Where(d => d.Joint == j)); continue; }
             var share = Corner.Share(skin, under);
             // The trunk: what hangs on the limb by less than half; and what hangs on it by more and lies beside the upper bone, twice as far off as the limb is thick.
             bool Trunk(Vector3 p, float its)

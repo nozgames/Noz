@@ -26,12 +26,14 @@ public static class Causes
 
     private static readonly (string, string) None = ("", "");
 
+    // Whether there may be more to say of it than its place: that takes some tries, so `check` says it on asking (why=true), and `ready` always.
+    public static bool May(Model model, Finding found) => found.Fault && found.Faces.Length > 0 && (found.What == Faults.Hole || found.What == Faults.Through && found.Clip.Length > 0 && model.Rigged);
+
     // In words and with the step. "": not known, or nothing that was tried mends it. poses: those that are looked at besides.
     public static (string Says, string Step) Of(Studio studio, Model model, Finding found, IReadOnlyList<(string Clip, float Frame)> poses, IReadOnlyList<MeshBacks.Sight> sights)
     {
-        if (!found.Fault || found.Faces.Length == 0 || !File.Exists(model.File)) return None;
-        if (found.What == Faults.Hole) return Hole(studio, model, found, poses, sights);
-        return found.What == Faults.Through && found.Clip.Length > 0 && model.Rigged ? Uneven(studio, model, found, poses, sights) : None;
+        if (!May(model, found) || !File.Exists(model.File)) return None;
+        return found.What == Faults.Hole ? Hole(studio, model, found, poses, sights) : Uneven(studio, model, found, poses, sights);
     }
 
     private static float HeightOf(MeshFile mesh) => MathF.Max(mesh.Vertices.Aggregate(Box.Empty, (box, p) => box.With(p)).Size.Y, 1e-3f);
@@ -82,7 +84,7 @@ public static class Causes
         var but = hands.Length > 0 ? $" not:bone:{string.Join(',', hands)}" : "";
         // Both sides at once where they are alike; where they aren't that step can't be done.
         var steps = Evenly.Select(e => FormattableString.Invariant($"weights points near:{found.At.X:0.###},{found.At.Y:0.###},{found.At.Z:0.###},{e.Reach * height:0.##}{but} smooth={e.Smooth}")).ToArray();
-        var (step, was, left) = Best(studio, model, found, poses, sights, [.. steps.Select(s => s + " both=on"), .. steps], first: true);
+        var (step, was, left) = Best(studio, model, found, poses, sights, [.. steps.Select(s => s + " both=on"), .. steps]);
         return step.Length == 0 ? None : (FormattableString.Invariant($"it folds inside out: the share of {MeshWhole.LastOf(leap.Bone)} jumps by {leap.By:0.00} in {leap.Over * 1000f:0} mm at near:{leap.At.X:0.###},{leap.At.Y:0.###},{leap.At.Z:0.###},0.05. Let it rise evenly from row to row, cloth and lining alike; tried on a copy: {was * 1e4f:0.#} -> {left * 1e4f:0.#} cm2 there"), step);
     }
 
@@ -120,40 +122,23 @@ public static class Causes
 
     // ---- on a copy ----
 
-    // The one that leaves least of it to be seen in its pose, and no more in the others. first: the first that is good enough, for it reaches least far.
-    private static (string Step, float Was, float Left) Best(Studio studio, Model model, Finding found, IReadOnlyList<(string Clip, float Frame)> poses, IReadOnlyList<MeshBacks.Sight> sights, string[] steps, bool first = false)
+    // The first of them that leaves little enough of it to be seen in its pose, and no more in the others: the nearest edge, the shortest reach.
+    private static (string Step, float Was, float Left) Best(Studio studio, Model model, Finding found, IReadOnlyList<(string Clip, float Frame)> poses, IReadOnlyList<MeshBacks.Sight> sights, string[] steps)
     {
-        if (steps.Length == 0) return ("", 0f, 0f);
-        (string Clip, float Frame)[] here = found.Clip.Length > 0 ? [(found.Clip, found.Frame)] : [];
-        var others = poses.Where(p => !here.Contains(p)).Take(Beside).ToArray();
+        var here = (found.Clip, found.Frame);
+        var others = poses.Where(p => p != here).Take(Beside).ToArray();
         var near = 0.12f * HeightOf(model.Source);
-        float There(Model m) => Faults.Find(m, here, sights).Where(f => f.Fault && f.Clip == found.Clip && (f.What == found.What || f.What is Faults.Through or Faults.Hole) && Vector3.Distance(f.At, found.At) < near).Sum(f => f.Area);
-        float Whole(Model m) => Faults.Find(m, [.. here, .. others], sights).Where(f => f.Fault).Sum(f => f.Area);
-        var was = There(model);
-        if (was <= 0f) return ("", 0f, 0f);
-        var tried = Together.Of(steps.Length, i => Tried.Made(studio, model, $"edit {model.Name} do=\"{steps[i]}\"") is { } made ? (Made: (Model?)made, Left: There(made)) : (Made: null, Left: float.MaxValue));
-        var whole = new Lazy<float>(() => Whole(model));
-        foreach (var i in Enumerable.Range(0, steps.Length).Where(i => tried[i].Left <= was * Mends).OrderBy(i => first ? 0f : tried[i].Left).ThenBy(i => i))
-            if (Whole(tried[i].Made!) is var its && its <= whole.Value * Holds) return ($"edit {model.Name} do=\"{steps[i]}\"", was, tried[i].Left);
-        return ("", 0f, 0f);
-    }
-}
-
-// The poses `check` goes by stay the same from edit to edit: those it chose first, or those of the older one with since=, and beside them what
-// shows most now. Else what an edit mends is gone from the list because another clip was looked at.
-public static class PosesKept
-{
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Studio, Dictionary<string, List<(string Clip, float Frame)>>> Chosen = [];
-
-    public static List<(string Clip, float Frame)> With(Studio studio, Model model, int count, List<(string Clip, float Frame)> now, Model? older, Func<Model, List<(string, float)>> choose)
-    {
-        List<(string Clip, float Frame)>? first;
-        if (older != null) first = older.Rigged ? choose(older) : [];
-        else
+        List<Finding> In(Model m, (string Clip, float Frame) pose) => Faults.In(m, pose.Clip, pose.Frame, sights);
+        float There(List<Finding> all) => all.Where(f => f.Fault && (f.What == found.What || f.What is Faults.Through or Faults.Hole) && Vector3.Distance(f.At, found.At) < near).Sum(f => f.Area);
+        static float Whole(IEnumerable<Finding> all) => all.Where(f => f.Fault).Sum(f => f.Area);
+        if (steps.Length == 0 || In(model, here) is var now && There(now) <= 0f) return ("", 0f, 0f);
+        var (was, whole) = (There(now), new Lazy<float>(() => Whole(now) + others.Sum(p => Whole(In(model, p)))));
+        foreach (var step in steps)
         {
-            var chosen = Chosen.GetOrCreateValue(studio);
-            lock (chosen) if (!chosen.TryGetValue($"{Path.GetFullPath(model.File).ToLowerInvariant()} {count}", out first)) chosen[$"{Path.GetFullPath(model.File).ToLowerInvariant()} {count}"] = first = now;
+            if (Tried.Made(studio, model, $"edit {model.Name} do=\"{step}\"") is not { } made) continue;
+            var then = In(made, here);
+            if (There(then) is var left && left <= was * Mends && Whole(then) + others.Sum(p => Whole(In(made, p))) <= whole.Value * Holds) return ($"edit {model.Name} do=\"{step}\"", was, left);
         }
-        return [.. first.Where(p => model.Played.Contains(p.Clip, StringComparer.OrdinalIgnoreCase)).Concat(now).Distinct()];
+        return ("", 0f, 0f);
     }
 }

@@ -67,7 +67,7 @@ public static class Faults
     private sealed class Asked
     {
         public readonly Dictionary<string, List<Finding>> Found = [];
-        public readonly Dictionary<string, (List<(string Clip, float Frame)> Poses, int Looked)> Poses = [];
+        public readonly Dictionary<string, (List<(string Clip, float Frame)> Poses, Dictionary<(string, float), float> Shows)> Poses = [];
     }
 
     private static readonly ConditionalWeakTable<Model, Asked> Known = [];
@@ -82,6 +82,10 @@ public static class Faults
             return [.. found.Select(f => f.Copy())];
         }
     }
+
+    // What one sees in one pose alone, for whoever tries a step there: rest is not held against it, and nothing else is looked for.
+    public static List<Finding> In(Model model, string clip, float frame, IReadOnlyList<MeshBacks.Sight> sights) =>
+        Backs(model, clip.Length > 0 ? model.Pose(clip, frame) : model.Pose(), clip, frame, MathF.Max(LeastArea, model.Pose().Sum(Silhouette) * LeastShare), sights, out _);
 
     private static List<Finding> Look(Model model, IReadOnlyList<(string Clip, float Frame)> poses, IReadOnlyList<MeshBacks.Sight> sights)
     {
@@ -149,14 +153,32 @@ public static class Faults
     // looked over from a few sides, small. looked: how many. only: of these clips alone.
     public static List<(string Clip, float Frame)> Poses(Model model, int count, IReadOnlyList<MeshBacks.Sight> sights, out int looked, string[]? only = null)
     {
+        var (poses, shows) = Chosen(model, count, sights, only);
+        looked = shows.Count;
+        return [.. poses];
+    }
+
+    // An edited mesh in the poses that were chosen before the edits, and in those besides that show more backs now than they did then: what an edit
+    // mends is not gone from the list only because another clip was looked at.
+    public static List<(string Clip, float Frame)> Poses(Model model, Model before, int count, IReadOnlyList<MeshBacks.Sight> sights, IReadOnlyList<MeshBacks.Sight> its, out int looked)
+    {
+        var ((now, shows), (first, showed)) = (Chosen(model, count, sights, null), Chosen(before, count, its, null));
+        looked = shows.Count;
+        return [.. first.Where(p => model.Played.Contains(p.Clip, StringComparer.OrdinalIgnoreCase)),
+            .. now.Where(p => !first.Contains(p) && (!showed.TryGetValue(p, out var was) || shows[p] > was * MuchMore + LeastNew))];
+    }
+
+    private const float MuchMore = 1.1f;
+
+    private static (List<(string Clip, float Frame)> Poses, Dictionary<(string, float), float> Shows) Chosen(Model model, int count, IReadOnlyList<MeshBacks.Sight> sights, string[]? only)
+    {
         string[] clips = only ?? model.Readable(out _);          // whoever asks tells of the others
         var known = Known.GetOrCreateValue(model).Poses;
         var key = $"{count}|{string.Join('|', clips)}||{string.Join('|', sights)}";
         lock (known)
         {
-            if (!known.TryGetValue(key, out var its)) known[key] = its = (Scan(model, count, sights, clips, Scanned, out var scan), scan.Moments.Count);
-            looked = its.Looked;
-            return [.. its.Poses];
+            if (!known.TryGetValue(key, out var its)) known[key] = its = (Scan(model, count, sights, clips, Scanned, out var scan), scan.Moments.Select((m, i) => (m, scan.Seen[i])).ToDictionary(m => m.m, m => m.Item2.SkipLast(1).Sum()));
+            return its;
         }
     }
 

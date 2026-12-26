@@ -46,7 +46,7 @@ public sealed record Corner(int Joint, int Above, float Turns, float Straight, f
         if (its.Stiff) return [];
         // The limits are art.cfg's, which may change: a person's are the tool's.
         if (its.Person && Known.TryGetValue(model, out var known)) return known;
-        var (mesh, skin, found) = (model.Skeleton, Skin.Of(model.Skeleton), new List<Corner>());
+        var (mesh, skin, found, was) = (model.Skeleton, Skin.Of(model.Skeleton), new List<Corner>(), its.Person ? Reworked.Of(model) : null);
         for (var j = 0; j < mesh.JointCount; j++)
         {
             if (mesh.Parents[j] < 0 || skin.Told[j] != j) continue;
@@ -54,6 +54,8 @@ public sealed record Corner(int Joint, int Above, float Turns, float Straight, f
             if (its.Person)
             {
                 if (Person.FirstOrDefault(p => p.Joint == skin.Canonical[j]) is not { Joint: not null } hinge) continue;
+                // On a copy where nothing of this limb hangs otherwise.
+                if (was != null && was.Spares(Limb(skin, j))) { found.AddRange(All(game, was.From).Where(c => c.Joint == j)); continue; }
                 var ahead = Vector3.Transform(Vector3.UnitZ, Matrix4x4.CreateRotationY(Model.Front * (MathF.PI / 180f)));
                 axis = Vector3.Cross(skin.Tails[j] - skin.Heads[j], ahead * hinge.Way);
             }
@@ -88,6 +90,14 @@ public sealed record Corner(int Joint, int Above, float Turns, float Straight, f
         return under;
     }
 
+    // The bone above with what is told by it, and all below the joint.
+    public static bool[] Limb(Skin skin, int joint)
+    {
+        var (limb, above) = (Under(skin.Mesh, joint), skin.Told[skin.Mesh.Parents[joint]]);
+        for (var k = 0; k < limb.Length; k++) limb[k] |= skin.Told[k] == above;
+        return limb;
+    }
+
     private static Corner? Measure(Skin skin, int joint, Vector3 axis, float bent)
     {
         var (mesh, above) = (skin.Mesh, skin.Told[skin.Mesh.Parents[joint]]);
@@ -100,9 +110,7 @@ public sealed record Corner(int Joint, int Above, float Turns, float Straight, f
         var (top, bottom, length) = (Vector3.Dot(up, along), Vector3.Dot(down, along), up.Length() + down.Length());
 
         // What is the limb's: the bone above with what is told by it, and all below the joint.
-        var below = Under(mesh, joint);
-        var limb = new bool[mesh.JointCount];
-        for (var k = 0; k < limb.Length; k++) limb[k] = below[k] || skin.Told[k] == above;
+        var (below, limb) = (Under(mesh, joint), Limb(skin, joint));
         var (share, own) = (Share(skin, below), Share(skin, limb));
         // The hinge moves only what hangs below it: each place goes over by its share.
         var turn = Matrix4x4.CreateFromAxisAngle(axis, bent * (MathF.PI / 180f));

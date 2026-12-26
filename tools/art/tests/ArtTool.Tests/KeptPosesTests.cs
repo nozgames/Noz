@@ -149,6 +149,57 @@ public sealed class KeptPosesTests
         Assert.Equal(rig, Said("rig"));
     }
 
+    private static string Untimed(string said) => Regex.Replace(said, @"(?m)^took: .*\n?|, [\d.]+ s\b", "");
+
+    // `check` looks at a draft in the poses of its file, found again from that file: nobody has to have asked before, and what shows more comes beside.
+    [Fact]
+    public void An_edited_mesh_is_checked_in_the_poses_of_its_file_whoever_asks()
+    {
+        using var game = Game(clips: SpeedBody.Clips);
+        var sights = Cameras.For(game.Studio.Model(Child, game.Root), Cameras.Of(game.Studio.Game, new Args([], game.Root)));
+        var first = Faults.Poses(game.Studio.Model(Child, game.Root), 2, sights, out var looked);
+        Assert.True(looked > 2 && first.Count == 2);
+        foreach (var step in new[] { "delete faces:190-191", "move faces:20-40 by=0,0,0.05", "fill faces:178,179,189,192,202,203" })
+        {
+            Edit(game, step);
+            var kept = Untimed(game.Call("check", Child, "poses=2").Text);
+            Kept.Clear();
+            game.Studio.Forget(0);
+            Assert.Equal(kept, Untimed(game.Call("check", Child, "poses=2").Text));
+            var (model, file) = (game.Studio.Model(Child, game.Root), game.Studio.At(Path.Combine(game.Root, "assets", Child + ".mesh"), "file"));
+            Assert.Equal(first, Faults.Poses(model, file, 2, sights, sights, out _).Take(2));
+        }
+        // The same mesh shows nothing more than itself.
+        var saved = game.Studio.At(Path.Combine(game.Root, "assets", Child + ".mesh"), "file");
+        Assert.Equal(first, Faults.Poses(saved, saved, 2, sights, sights, out _));
+    }
+
+    // What was tried for a joint is known until an edit reaches it, and then it is what a new program finds.
+    [Fact]
+    public void A_step_is_tried_again_only_where_an_edit_reaches_it()
+    {
+        using var game = Game(clips: 2);
+        Kept.Clear();
+        int Tries(out string said) { var spent = Spent.Begin(); said = Untimed(game.Call("rig", SpeedBody.Name, "picture=false").Text); return spent.Times(Spent.Tried); }
+        void Did(string step) => Assert.False(game.Call("edit", SpeedBody.Name, "do=" + step, "picture=false").Failed);
+        Did("weights points near:0.1,0.5,0,0.2 bone:LeftUpLeg,LeftLeg smooth=60");
+        var first = Tries(out var knee);
+        Assert.Contains("LeftLeg", knee);
+        Assert.True(first > 0, knee);
+        // The hand is far from the knee.
+        Did("move points near:-0.2,0.9,0,0.06 by=0,0,0.002");
+        Assert.True(Tries(out var far) < first, far);
+        Kept.Clear();
+        game.Studio.Forget(0);
+        Assert.Equal(far, Again());
+        Did("move points near:0.1,0.55,0,0.08 by=0,0,0.002");
+        Assert.True(Tries(out var near) > 0, near);
+        Kept.Clear();
+        game.Studio.Forget(0);
+        Assert.Equal(near, Again());
+        string Again() { Tries(out var said); return said; }
+    }
+
     // Written while a call is at it: what that call made goes by the clip's name, and is not what the next one gets with the file back.
     [Fact]
     public void A_clip_changed_and_put_back_within_a_call_leaves_nothing()

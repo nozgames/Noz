@@ -26,6 +26,7 @@ public static class Check
             new("clip", ParamKind.List, "look at it in these clips, five moments each"),
             new("through", ParamKind.Flag, "clips: look for limbs inside others also in more than sixteen at once, or not at all (false); about a second a clip"),
             new("poses", ParamKind.Text, "how many moments of its clips to look at, those that show most (default 8, of several meshes 0), or which: `landing:0; run:4,9`"),
+            new("why", ParamKind.Flag, "also why the largest holes and folds are there, each with a step that was tried on a copy; takes some seconds more (`ready` always says it)"),
             new("picture", ParamKind.Flag, "a sheet of the first six: whole, close with the faces in magenta, close as it is"),
             new("full", ParamKind.Flag, "lists of faces whole, however long, to be pasted into a step"),
             new("all", ParamKind.Flag, "every one, also what is no fault by itself (single layers, seen from below only)"),
@@ -94,7 +95,8 @@ public static class Check
             // Of a state the whole, of one that git doesn't have yet the mesh it began as.
             var other = asked is { Length: > 0 } than ? (than == "whole" ? "the whole mesh" : Since.IsMesh(studio, than) ? Path.GetFileNameWithoutExtension(than) : null) : null;
             var past = asked is not { Length: > 0 } ? null : asked == "whole" ? studio.Model(name, args.From, args) : State.Of(studio, Since.Of(studio, model, asked, args.From), args, other != null ? null : asked);
-            if (over > 0 && !several) poses = PosesKept.With(studio, model, poses.Count, poses, past, m => PosesOf(studio, m, args, several, Cameras.For(m, cameras), out _));
+            // What an edit mends would be gone from the list only because another clip shows most now: a draft is looked at in the poses of its file.
+            if (over > 0 && !several && (past ?? Saved(studio, model, name, args)) is { Rigged: true } begun) poses = Faults.Poses(model, begun, Many(args, several), sights, Cameras.For(begun, cameras), out _);
             var found = Faults.Find(model, poses, sights);
             found = Sorted([.. found, .. Under.In(studio.Game, model, sights, Since.Clips(model, args), still: poses.Count == 0)]);
             var before = 0;
@@ -149,7 +151,10 @@ public static class Check
                 text.Append($"{i + 1}. {Describe(model, shown[i])}\n");
                 if (shown[i].What == Faults.BentFace) text.Append($"   to try: edit {model.Name} do=\"split {Listed(shown[i].Faces, 400)}\"; the test of the project's mesh files refuses it\n");
                 if (Under.Step(model, shown[i]) is { Length: > 0 } step) text.Append($"   to try: {step}\n");
-                else if (!several && i < Reasons && Causes.Of(studio, model, shown[i], poses, sights) is { Step.Length: > 0 } why) text.Append($"   {why.Says}\n   to try: {why.Step}\n");
+                else if (!several && i < Reasons && Causes.May(model, shown[i]))
+                    if (!args.Flag("why")) text.Append($"   why, with a step that was tried: check {model.Name} why=true\n");
+                    else if (Causes.Of(studio, model, shown[i], poses, sights) is { Step.Length: > 0 } why) text.Append($"   {why.Says}\n   to try: {why.Step}\n");
+                    else text.Append("   why: not found\n");
                 if (shown[i].Faces.Length > 0) pictured.Add((model, shown[i], several ? $"{model.Name} {i + 1}" : $"{i + 1}"));
             }
             if (model.Rigged && found.Exists(f => f.Fault && f.What == Faults.Hole && f.Clip.Length > 0) && new Blame(model.Name, model.Source) is var blame && blame.Facts().Torn is { Length: > 0 } torn)
@@ -202,10 +207,20 @@ public static class Check
         if (Since.Poses(model, args) is { } named) return named;
         if (args.List("clip") is { Length: > 0 } clips)
             return [.. clips.SelectMany(c => c.Contains('*') ? model.Played.Where(p => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(c, p)).ToArray() is { Length: > 0 } fit ? fit : throw new ArtException($"`{model.Name}` plays no clip `{c}`") : [Clips.Named(studio, model, c, args)]).SelectMany(c => { var last = model.Take(c).Last; return Enumerable.Range(0, 5).Select(i => (c, MathF.Round(last * i / 4f))); }).Distinct()];
-        return Faults.Poses(model, Math.Clamp((int)(args.Number("poses") ?? (several ? 0 : 8)), 0, 60), sights, out looked);
+        return Faults.Poses(model, Many(args, several), sights, out looked);
     }
 
-    private const int Reasons = 2;                      // of the largest the cause is looked for, by trying
+    private static int Many(Args args, bool several) => Math.Clamp((int)(args.Number("poses") ?? (several ? 0 : 8)), 0, 60);
+
+    // The file a draft was made on, in its clips. null: nothing is unsaved, or there was no such mesh.
+    private static Model? Saved(Studio studio, Model model, string name, Args args)
+    {
+        if (name.Contains('@') || !studio.Drafts.Of(model.File).IsUnsaved) return null;
+        try { return State.Of(studio, Since.Of(studio, model, "file", args.From), args, "file"); }
+        catch (ArtException) { return null; }
+    }
+
+    private const int Reasons = 4;                      // of the largest: those whose cause is looked for with why=true
 
     private static List<Finding> Sorted(List<Finding> found) => [.. found.OrderByDescending(f => f.Fault).ThenByDescending(f => f.Share)];
 

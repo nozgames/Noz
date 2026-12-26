@@ -55,7 +55,10 @@ public sealed class Skin
 
     public static bool IsPerson(string bone) => ClipNames.Canonical(bone) is var name && (Person.Contains(name) || name.StartsWith("lefthand", StringComparison.Ordinal) || name.StartsWith("righthand", StringComparison.Ordinal));
 
-    private Skin(SkinnedMesh mesh)
+    // Of a copy whose form is that of another, and only its weights are not: what goes by the form alone is taken over.
+    public static Skin Of(SkinnedMesh mesh, Skin like) => Known.GetValue(mesh, m => new(() => new Skin(m, like))).Value;
+
+    private Skin(SkinnedMesh mesh, Skin? like = null)
     {
         using var spent = Spent.On(Spent.Skin);
         Mesh = mesh;
@@ -113,6 +116,7 @@ public sealed class Skin
         }
 
         // ---- triangles ----
+        if (like != null && like.Rest.AsSpan().SequenceEqual(Rest) && like.Corners.AsSpan().SequenceEqual(Corners)) { (_frames, _near, _ring) = (like._frames, like._near, like._ring); return; }
         _frames = new (Vector3, Vector3, Vector3, float, float, float)[Count];
         var of = new List<int>[Rest.Length];
         for (var i = 0; i < of.Length; i++) of[i] = [];
@@ -165,14 +169,15 @@ public sealed class Skin
     }
 
     // As a clip poses it at a frame of the .anim's.
-    public Posed At(Take take, float frame, out Vector3[] at, out Matrix4x4[] skin)
+    // only: these triangles alone are worked out, to the same numbers.
+    public Posed At(Take take, float frame, out Vector3[] at, out Matrix4x4[] skin, int[]? only = null)
     {
         var (local, world) = (new JointPose[take.Mesh.JointCount], new Matrix4x4[take.Mesh.JointCount]);
         skin = new Matrix4x4[local.Length];
         take.Sample(frame / take.Fps, local, new JointPose[local.Length]);
         take.Mesh.ComputeSkin(local, world, skin);
         Place(skin, at = new Vector3[Rest.Length]);
-        return Of(at, world);
+        return Of(at, world, only);
     }
 
     public float Area(Vector3[] at, int t) => 0.5f * Vector3.Cross(at[Corners[t * 3 + 1]] - at[Corners[t * 3]], at[Corners[t * 3 + 2]] - at[Corners[t * 3]]).Length();
@@ -199,12 +204,13 @@ public sealed class Skin
     }
 
     // Each triangle's stretch (the logarithms of its longest and its shortest) and its turn from rest.
-    private void Turned(Vector3[] at, Posed into)
+    private void Turned(Vector3[] at, Posed into, IReadOnlyList<int>? only = null)
     {
-        for (var t = 0; t < Count; t++)
+        for (var n = 0; n < (only?.Count ?? Count); n++)
         {
+            var t = only == null ? n : only[n];
             into.Turn[t] = Quaternion.Identity;
-            var (e1, e2, n, ax, bx, by) = _frames[t];
+            var (e1, e2, up, ax, bx, by) = _frames[t];
             if (ax <= 0f) continue;
             var a = at[Corners[t * 3]];
             var (u, w) = (at[Corners[t * 3 + 1]] - a, at[Corners[t * 3 + 2]] - a);
@@ -222,7 +228,7 @@ public sealed class Skin
             if (r1.LengthSquared() < 1e-12f) continue;
             r1 = Vector3.Normalize(r1);
             var r2 = Vector3.Cross(normal, r1);
-            into.Turn[t] = Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(Lying(e1, e2, n) * Standing(r1, r2, normal)));
+            into.Turn[t] = Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(Lying(e1, e2, up) * Standing(r1, r2, normal)));
         }
         static Matrix4x4 Standing(Vector3 x, Vector3 y, Vector3 z) => new(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1);
         static Matrix4x4 Lying(Vector3 x, Vector3 y, Vector3 z) => Matrix4x4.Transpose(Standing(x, y, z));
@@ -244,15 +250,16 @@ public sealed class Skin
     }
 
     // Everything of one pose. world: its joints.
-    public Posed Of(Vector3[] at, Matrix4x4[] world)
+    public Posed Of(Vector3[] at, Matrix4x4[] world, int[]? only = null)
     {
         var posed = new Posed(Count);
-        Turned(at, posed);
+        Turned(at, posed, only == null ? null : [.. only.Concat(only.SelectMany(t => _near[t] ?? [])).Distinct()]);
         var bones = new Quaternion[world.Length];
         for (var j = 0; j < bones.Length; j++) bones[j] = Matrix4x4.Decompose(_unbind[j] * world[j], out _, out var q, out _) ? q : Quaternion.Identity;
         var (longs, shorts) = (new float[256], new float[256]);
-        for (var t = 0; t < Count; t++)
+        for (var n = 0; n < (only?.Length ?? Count); n++)
         {
+            var t = only == null ? n : only[n];
             if (!Fair(t)) continue;
             posed.Stretched[t] = MathF.Exp(posed.Long[t]);
             posed.Squashed[t] = MathF.Exp(-posed.Short[t]);

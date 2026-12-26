@@ -46,14 +46,16 @@ public static class Holds
         if (!model.Rigged || model.Skeleton.Vertices.Length == 0 || TestPoses.Of(game, model) is not { } take) return new("", [], []);
         var key = take.Reference.Path + MeshConvert.FileMark.Of(take.Reference.Path);
         if (Kept.TryGetValue(model, out var known) && known.Key == key) return known;
-        var all = Measure(model.Skeleton, Skin.Of(model.Skeleton), take);
+        var was = Reworked.Of(model);
+        var all = Measure(model.Skeleton, Skin.Of(model.Skeleton), take, was, was == null ? null : All(game, was.From));
         var (joints, poses) = (model.Skeleton.JointNames.Select(ClipNames.Canonical).ToArray(), all.Select(h => h.Frame).Distinct().ToDictionary(f => f, f => TestPoses.Name(game, model, f)));
         var made = new Known(key, all, [.. all.Select(h => (joints[h.Joint], poses[h.Frame]))]);
         Kept.AddOrUpdate(model, made);
         return made;
     }
 
-    private static List<Hold> Measure(SkinnedMesh mesh, Skin skin, Take take)
+    // was, old: what it is a copy of and what that holds. Only the joints that something changed round are measured then.
+    private static List<Hold> Measure(SkinnedMesh mesh, Skin skin, Take take, Reworked? was, List<Hold>? old)
     {
         using var spent = Spent.On(Spent.Holds);
         // What lies round each joint, and how much each place counts: what is far from the joint has more to lose.
@@ -74,6 +76,9 @@ public static class Holds
 
         var frames = (int)MathF.Round(take.Last / TestPoses.Step) + 1;
         var found = new List<Hold>[frames];
+        var like = was != null && old!.Count == frames * round.Count && round.Select((r, n) => r.Joint == old[n].Joint).All(s => s) ? was : null;
+        bool[] stays = [.. round.Select(r => like != null && ReachOf(Skin.Of(like.From.Skeleton), r.Joint) == ReachOf(skin, r.Joint) && !r.Places.Any(p => like.Places[p.Place]))];
+        int[] asked = [.. round.Where((_, n) => !stays[n]).SelectMany(r => r.Places).Select(p => p.Place).Distinct()];
         Parallel.For(0, frames, Skin.Quarter, p =>
         {
             var (local, world, joints) = (new JointPose[mesh.JointCount], new Matrix4x4[mesh.JointCount], new Matrix4x4[mesh.JointCount]);
@@ -81,7 +86,7 @@ public static class Holds
             take.Mesh.ComputeSkin(local, world, joints);
             var size = joints.Select(m => MathF.Max(MathF.Abs(m.GetDeterminant()), 1e-9f)).ToArray();
             var left = new float[skin.Rest.Length];
-            for (var i = 0; i < left.Length; i++)
+            foreach (var i in asked)
             {
                 ref readonly var v = ref mesh.Vertices[skin.First[i]];
                 var (sum, whole) = (new Matrix4x4(), 0f);
@@ -91,8 +96,10 @@ public static class Holds
                 left[i] = whole <= 0f ? 1f : MathF.Sqrt(Math.Clamp(sum.GetDeterminant() / whole, 0f, 1f));
             }
             var its = found[p] = [];
-            foreach (var (j, places) in round)
+            for (var n = 0; n < round.Count; n++)
             {
+                if (stays[n]) { its.Add(old![p * round.Count + n]); continue; }
+                var (j, places) = round[n];
                 var (kept, all) = (0f, 0f);
                 foreach (var (place, counts) in places) (kept, all) = (kept + left[place] * counts, all + counts);
                 var half = Matrix4x4.Decompose(joints[j], out _, out var own, out _) && Matrix4x4.Decompose(joints[skin.Told[mesh.Parents[j]]], out _, out var before, out _) ? MathF.Min(MathF.Abs(Quaternion.Dot(own, before)), 1f) : 1f;

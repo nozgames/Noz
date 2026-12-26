@@ -285,6 +285,11 @@ public static class Edit
         MeshFile own;
         try { own = MeshFile.Parse(text, path); }
         catch (Exception e) when (e is KdlException or InvalidDataException) { throw new ArtException(e.Message); }
+        return On(studio, path, own, before, from);
+    }
+
+    internal static Steps On(Studio studio, string path, MeshFile own, Model before, string from)
+    {
         if (own.FaceCount == 0 && own.Parent != null)
             throw new ArtException($"{Path.GetFileNameWithoutExtension(path)} has no surface of its own, it is that of {Path.GetFileNameWithoutExtension(own.Parent)}{(own.IsKit ? " and its items " + string.Join(", ", own.ItemPaths.Select(Path.GetFileNameWithoutExtension)) : "")}: edit there");
         return new Steps(own, studio.Game.Palette(before.Source.Palette), before.Source.Bones, other => Reference(studio, other, from), other => studio.Model(other, from).Source, file => Read(studio, path, file, from))

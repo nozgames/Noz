@@ -17,7 +17,7 @@ using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
 
-public static class Tried
+public static partial class Tried
 {
     // Step: the call to print, "": none helps. Says: what came of it on the copy.
     public readonly record struct Outcome(string Step, string Says);
@@ -41,15 +41,22 @@ public static class Tried
     private static (Model? Made, string Call, string Why) On(Studio studio, Model model, string call)
     {
         var steps = StepsOf(studio, call);
-        var draft = studio.Drafts.Of(model.File);
-        var work = Edit.On(studio, model.File, draft.Unsaved ?? File.ReadAllText(model.File), model, studio.Game.Root);
+        using var spent = Spent.On(Spent.Tried);
+        var own = Once(model, "own", () => MeshFile.Parse(studio.Drafts.Of(model.File).Unsaved ?? File.ReadAllText(model.File), model.File));
+        var work = Edit.On(studio, model.File, own, model, studio.Game.Root);
         var (done, why) = (new List<string>(), "");
         foreach (var step in steps)
             try { work.Do(step); done.Add(step); }
             catch (Exception e) when (e is ArtException or ArgumentException or InvalidOperationException) { why = Regex.Replace(e.Message.Split('\n')[0], "^`[^`]*`: ", ""); }
         // Those of several that reach nothing are no loss; the last one has to stand, the others only prepare it.
         if (done.Count == 0 || done[^1] != steps[^1]) return (null, call, why);
-        try { work.Finish(); return (studio.Copy(model.File, work.Mesh.Write()), done.Count == steps.Length ? call : $"edit {model.Name} do=\"{string.Join("; ", done)}\"", ""); }
+        try
+        {
+            work.Finish();
+            var made = studio.Copy(model.File, work.Mesh.Write());
+            Reworked.Told(model, made);
+            return (made, done.Count == steps.Length ? call : $"edit {model.Name} do=\"{string.Join("; ", done)}\"", "");
+        }
         catch (Exception e) when (e is ArtException or ArgumentException or InvalidOperationException) { return (null, call, e.Message.Split('\n')[0]); }
     }
 
@@ -67,32 +74,83 @@ public static class Tried
     public static string Fails(Studio studio, Model model, string call) =>
         !Can(studio, model, call) ? "" : Once(model, "can " + call, () => On(studio, model, call) is { Made: null } failed ? failed.Why : "");
 
+    // ---- what stays known ----
+
+    private static readonly string[] Limbs = ["leftforearm", "rightforearm", "leftleg", "rightleg"];     // the hinges: a limb is what is above one and all below it
+
+    private sealed record Answered(Outcome Its);
+
+    [GeneratedRegex(@"near:(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),([\d.]+)")]
+    private static partial Regex Near();
+
+    // What came of it is the same until an edit reaches the place. Its key: the skin as far as a step goes there and on the other side, with what lies
+    // round the joints it can reach; the whole of a limb that begins there, for a corner or an arm that draws goes by that; and the approved ones.
+    // A step that names faces or points by number, or no place, goes by the whole mesh, and so does one on a body that is no person.
+    private static Outcome Stays(Studio studio, Model model, string what, string step, Vector3 at, UInt128 take, Func<Outcome> make)
+    {
+        var (mesh, skin) = (model.Skeleton, SkinOf(model));
+        var spots = Near().Matches(step).Select(m => m.Groups.Values.Skip(1).Select(g => float.Parse(g.Value, System.Globalization.CultureInfo.InvariantCulture)).ToArray()).ToArray();
+        var far = spots.Select(n => Vector3.Distance(new(n[0], n[1], n[2]), at) + n[3] * Fades.Max(f => f.Further)).Append(0.18f * skin.Height).Max();
+        bool Within(Vector3 p, float reach) => Vector3.Distance(p, at) < reach || Vector3.Distance(p, at with { X = -at.X }) < reach;
+        void Hung(int place, Action<int> on) { ref readonly var v = ref mesh.Vertices[skin.First[place]]; for (var k = 0; k < 4; k++) if (v.Weights[k] > 0f) on(v.GetJoint(k)); }
+        var (moved, bones) = (new bool[mesh.JointCount], new bool[mesh.JointCount]);
+        for (var i = 0; i < skin.Rest.Length; i++) if (Within(skin.Rest[i], far)) Hung(i, j => moved[j] = true);
+        for (var j = 0; j < bones.Length; j++)
+            if (Limbs.Contains(skin.Canonical[j]) && Corner.Limb(skin, j) is var limb && limb.Where((its, k) => its && moved[k]).Any())
+                for (var k = 0; k < bones.Length; k++) bones[k] |= limb[k];
+        var whole = !Skeleton.Of(studio.Game, model).Person || step.Contains("faces:", StringComparison.Ordinal) || step.Contains("vertices:", StringComparison.Ordinal) || step.Length > 0 && spots.Length < StepsOf(studio, step).Length;
+        var number = new int[skin.Rest.Length];
+        var key = new KeyOf().Add(what).Add(step).Add(model.Name).Add(at.X).Add(at.Y).Add(at.Z).Add(skin.Height).Add(skin.Size).Add(Model.Front).Add(take);
+        key.Add(string.Join('\n', mesh.JointNames)).Add(mesh.Parents).Add(mesh.InverseBindMatrices).Add(TestPoses.Of(studio.Game, model) is { } tests ? TakeKey.Of(tests) : 0);
+        foreach (var other in Art.Holds.Beside(studio, model, [])) key.Add(string.Join('\n', other.Files.Select(f => $"{f} {MeshConvert.FileMark.Of(f)}"))).Add(studio.Drafts.Stamp([.. other.Files]));
+        if (whole) key.Add(model.Source.Write());
+        var all = new List<float>();
+        var count = 0;
+        for (var i = 0; i < number.Length; i++)
+        {
+            var held = Within(skin.Rest[i], far + 0.2f * skin.Height);
+            if (!held) Hung(i, j => held |= bones[j]);
+            if (!held) continue;
+            number[i] = ++count;
+            ref readonly var v = ref mesh.Vertices[skin.First[i]];
+            all.AddRange([skin.Rest[i].X, skin.Rest[i].Y, skin.Rest[i].Z]);
+            for (var k = 0; k < 4; k++) all.AddRange([v.Weights[k], v.Weights[k] > 0f ? v.GetJoint(k) : 0]);
+        }
+        key.Add(all.ToArray()).Add([.. Enumerable.Range(0, skin.Count).Where(t => number[skin.Corners[t * 3]] > 0 && number[skin.Corners[t * 3 + 1]] > 0 && number[skin.Corners[t * 3 + 2]] > 0).SelectMany(t => new[] { number[skin.Corners[t * 3]], number[skin.Corners[t * 3 + 1]], number[skin.Corners[t * 3 + 2]] })]);
+        return Kept.Get("tried", key.Done, () => new Answered(make()), a => 2L * (a.Its.Says.Length + a.Its.Step.Length)).Its;
+    }
+
     // ---- which of them ----
 
-    // calls: the tool's own first. mends: whether the fault is gone. past: how much of the skin there is past a limit, m2.
-    private static Outcome Best(Studio studio, Model model, string[] calls, Func<Model, bool> mends, Func<Model, float> past, bool lessens = false)
+    // calls: the tool's own first, each made only when those before it don't do. mends: whether the fault is gone. past: how much of the skin there
+    // is past a limit, m2. The first that mends it and leaves no more of that is told; else of those that open it a little the one that does least.
+    private static Outcome Best(Studio studio, Model model, IEnumerable<string> calls, Func<Model, bool> mends, Func<Model, float> past, bool lessens = false)
     {
-        if (calls.Length == 0 || !Can(studio, model, calls[0])) return new(calls.FirstOrDefault() ?? "", "");
-        var (was, scale) = (past(model), SkinOf(model).Height);
-        var most = lessens ? was * Mends : MathF.Max(was * Much, was + Open * scale * scale);
-        var them = Art.Holds.Beside(studio, model, []);
-        var tried = Together.Of<(string Call, float Past, string Why)>(calls.Length, i =>
+        var (was, scale, them, whys) = (new Lazy<float>(() => past(model)), SkinOf(model).Height, new Lazy<Model[]>(() => Art.Holds.Beside(studio, model, [])), new List<string>());
+        var dearer = new List<(string Call, float Past, Model Made)>();
+        foreach (var one in calls)
         {
-            var (made, call, why) = On(studio, model, calls[i]);
-            if (made == null) return (Call: call, Past: float.MaxValue, Why: $"can't be done: {why}");
+            if (!Can(studio, model, one)) return new(one, "");
+            var most = lessens ? was.Value * Mends : MathF.Max(was.Value * Much, was.Value + Open * scale * scale);
+            var (made, call, why) = On(studio, model, one);
+            if (made == null) { No(call, $"can't be done: {why}"); continue; }
             var its = past(made);
-            return (call, its, its > most ? FormattableString.Invariant($"{(lessens ? "leaves" : "opens it:")} {was * 1e4f:0} -> {its * 1e4f:0} cm2 past the limits") : "");
-        });
-        // The best first, its own where another is hardly better: what each does to the joints is asked only until one stands.
-        var least = tried.Where(t => t.Why.Length == 0).Select(t => t.Past).DefaultIfEmpty(0f).Min();
-        foreach (var i in Enumerable.Range(0, tried.Length).Where(i => tried[i].Why.Length == 0).OrderBy(i => i == 0 && tried[0].Past <= least * Slack ? 0f : tried[i].Past))
-        {
-            var made = On(studio, model, tried[i].Call).Made!;
-            if (!mends(made)) tried[i].Why = "doesn't mend it";
-            else if (Lost(studio, model, made, them) is { Length: > 0 } lost) tried[i].Why = $"makes {lost} worse";
-            else return new(tried[i].Call, FormattableString.Invariant($"Tried on a copy: {was * 1e4f:0} -> {tried[i].Past * 1e4f:0} cm2 past the limits round it{(tried[i].Past > was * Slack ? ", which it opens a little more: look at it bent" : "")}"));
+            if (its > most) No(call, FormattableString.Invariant($"{(lessens ? "leaves" : "opens it:")} {was.Value * 1e4f:0} -> {its * 1e4f:0} cm2 past the limits"));
+            else if (!lessens && its > was.Value * Slack) dearer.Add((call, its, made));
+            else if (Stands(call, made)) return Told(call, its);
         }
-        return new("", "Tried on a copy, and none told for that: " + string.Join("; ", tried.Select(t => $"`{Short(t.Call)}` {t.Why}").Distinct().Take(3)));
+        foreach (var (call, its, made) in dearer.OrderBy(d => d.Past)) if (Stands(call, made)) return Told(call, its);
+        return whys.Count == 0 ? new("", "") : new("", "Tried on a copy, and none told for that: " + string.Join("; ", whys.Distinct().Take(3)));
+
+        void No(string call, string why) => whys.Add($"`{Short(call)}` {why}");
+        bool Stands(string call, Model made)
+        {
+            if (!mends(made)) No(call, "doesn't mend it");
+            else if (Lost(studio, model, made, them.Value) is { Length: > 0 } lost) No(call, $"makes {lost} worse");
+            else return true;
+            return false;
+        }
+        Outcome Told(string call, float its) => new(call, FormattableString.Invariant($"Tried on a copy: {was.Value * 1e4f:0} -> {its * 1e4f:0} cm2 past the limits round it{(its > was.Value * Slack ? ", which it opens a little more: look at it bent" : "")}"));
     }
 
     private static string Short(string call) => Regex.Match(call, "(fade|from|to|without|smooth|mirror|weld|share|like)=[^ \";]+( share=[^ \";]+)?") is { Success: true } said ? said.Value : call.Length > 60 ? call[..60] + ".." : call;
@@ -138,22 +196,22 @@ public static class Tried
     {
         if (TestPoses.Of(studio.Game, model) is not { } take) return [];
         var skin = SkinOf(model);
+        var there = Around(skin, at, reach);
         frames ??= [.. Enumerable.Range(0, (int)MathF.Round(take.Last / TestPoses.Step) + 1).Select(p => p * TestPoses.Step)];
-        return [.. Together.Of(frames.Length, p => (Area: Past(skin, take, frames[p], at, reach), Frame: frames[p])).OrderByDescending(p => p.Area)];
+        return [.. Together.Of(frames.Length, p => (Area: Past(skin, take, frames[p], there), Frame: frames[p])).OrderByDescending(p => p.Area)];
     }
 
     private static int[] Shown(Studio studio, Model model, Vector3 at, float reach) => [.. Worst(studio, model, at, reach).Take(Poses).Select(p => p.Frame)];
 
-    private static float Past(Skin skin, Take take, float frame, Vector3 at, float reach)
+    private static int[] Around(Skin skin, Vector3 at, float reach) =>
+        [.. Enumerable.Range(0, skin.Count).Where(t => Vector3.Distance((skin.Rest[skin.Corners[t * 3]] + skin.Rest[skin.Corners[t * 3 + 1]] + skin.Rest[skin.Corners[t * 3 + 2]]) / 3f, at) < reach)];
+
+    private static float Past(Skin skin, Take take, float frame, int[] there)
     {
-        var posed = skin.At(take, frame, out var places, out _);
+        var posed = skin.At(take, frame, out var places, out _, there);
         var sum = 0f;
-        for (var t = 0; t < skin.Count; t++)
-        {
-            if (posed.Stretched[t] <= Skin.StretchMost && posed.Squashed[t] <= Breaks.SquashMost && posed.Twisted[t] <= Skin.TwistMost && posed.Odd[t] <= 1f) continue;
-            var middle = (skin.Rest[skin.Corners[t * 3]] + skin.Rest[skin.Corners[t * 3 + 1]] + skin.Rest[skin.Corners[t * 3 + 2]]) / 3f;
-            if (Vector3.Distance(middle, at) < reach) sum += skin.Area(places, t);
-        }
+        foreach (var t in there)
+            if (posed.Stretched[t] > Skin.StretchMost || posed.Squashed[t] > Breaks.SquashMost || posed.Twisted[t] > Skin.TwistMost || posed.Odd[t] > 1f) sum += skin.Area(places, t);
         return sum;
     }
 
@@ -169,26 +227,26 @@ public static class Tried
     }
 
     // A joint that lost its form. still: whether a mesh has the fault yet.
-    public static Outcome Joint(Studio studio, Model model, string step, Func<Model, bool> still, Vector3 at, bool twin) => Once(model, $"joint {step}", () =>
+    public static Outcome Joint(Studio studio, Model model, string step, Func<Model, bool> still, Vector3 at, bool twin) => Once(model, $"joint {step}", () => Stays(studio, model, $"joint {twin}", step, at, 0, () =>
     {
         var reach = 0.1f * SkinOf(model).Height;
         var (both, frames) = (twin ? " both=on" : "", Shown(studio, model, at, reach));
-        string[] calls = [step, .. Fades.Select(f => Over(step, f.Wider, f.Further, f.Centred)), .. Theirs(studio, model, at, reach, frames, both, " share=0.4" + both)];
-        return Best(studio, model, [.. calls.Distinct()], m => !still(m), m => Past(studio, m, at, reach, frames));
-    });
+        var calls = Fades.Select(f => Over(step, f.Wider, f.Further, f.Centred)).Prepend(step).Concat(Theirs(studio, model, at, reach, frames, both, " share=0.4" + both));
+        return Best(studio, model, calls.Distinct(), m => !still(m), m => Past(studio, m, at, reach, frames));
+    }));
 
     // A place where the skin breaks in a pose. step: "" where nothing stands out in its weights.
-    public static Outcome Break(Studio studio, Model model, string step, Take take, float frame, Vector3 at, float reach) => Once(model, FormattableString.Invariant($"break {step} {take.Reference.Path} {frame} {at}"), () =>
+    public static Outcome Break(Studio studio, Model model, string step, Take take, float frame, Vector3 at, float reach) => Once(model, FormattableString.Invariant($"break {step} {take.Reference.Path} {frame} {at}"), () => Stays(studio, model, FormattableString.Invariant($"break {frame} {reach}"), step, at, TakeKey.Of(take), () =>
     {
-        float There(Model m) => Past(SkinOf(m), take, frame, at, reach);
+        float There(Model m) => Past(SkinOf(m), take, frame, Around(SkinOf(m), at, reach));
         var frames = Shown(studio, model, at, reach);
         var all = Past(studio, model, at, reach, frames);
         // Two points that lie nearly on each other and hang otherwise: one of them is enough, or the same weights.
         var evened = Regex.Match(step, "do=\"weld (vertices:[^ ]+|faces:[^ ]+) within=") is { Success: true } weld ? $"edit {model.Name} do=\"weights {weld.Groups[1].Value} smooth=3\"" : "";
-        string[] calls = [.. new[] { step, evened }.Where(s => s.Length > 0), .. Theirs(studio, model, at, reach, frames, "", " share=0.4")];
+        var calls = new[] { step, evened }.Where(s => s.Length > 0).Concat(Theirs(studio, model, at, reach, frames, "", " share=0.4"));
         var scale = SkinOf(model).Height;
         return Best(studio, model, calls, m => Past(studio, m, at, reach, frames) <= MathF.Max(all * Slack, all + Speck * scale * scale), There, true) is var its && its.Step.Length == 0 && step.Length == 0 ? new("", "") : its;
-    });
+    }));
 
     // After an edit: a joint that has its thickness again and is open instead, in words. "": it isn't.
     public static string Opened(Studio studio, Model before, Model after, int joint)
