@@ -65,8 +65,9 @@ One line for the whole PC, whatever project the work is from. What an agent has 
 
 1. `turn <program> <arguments>` for whatever is heavy: test suites, builds of several projects, sweeps, films. `src/noz/tools/eng/turn` in Git
    Bash, `turn.cmd` in cmd and PowerShell. It waits, first come first served, and its exit code is the program's.
-2. What takes under two minutes, a build of one project: `turn --short <program> <arguments>`. It has a narrow place of its own and never stands
-   behind a suite; after two minutes it is ended.
+2. What takes under five minutes, a build of one project: `turn --short <program> <arguments>`. It has a narrow place of its own and never stands
+   behind a suite; after five minutes it is ended. Where only the project itself has changed since its last build, `dotnet build <project>
+   --no-restore --no-dependencies` skips the look at all it stands on, and the others in that line come sooner.
 3. A turn ends after 20 minutes, with all it started: exit code 124 and a sentence (`--max <minutes>`). Longer work: several turns, one after the other.
 4. What the program leaves running ends with it (servers, a game). What must stay is started outside.
 5. `turn status` says who runs and who waits, the next one first: a folder's second job stands behind every other
@@ -77,7 +78,7 @@ The arguments arrive as they were typed; only from PowerShell a quote inside a w
 is no such program, 2 wrong use, 125 it could not run or whoever asked is gone. A build in a turn does without the compiler's and MSBuild's servers.
 
 `%LOCALAPPDATA%\noz\turn.env` is the PC's own, every line of it optional: `PLACES=` (2, on fewer than 12 cores 1), `CORES=` a place and
-`SHORTCORES=` for the short one (all together half of the PC, 2 of it for the short one), `MAX=` and `SHORTMAX=` minutes (20, 2), `PRIORITY=`
+`SHORTCORES=` for the short one (all together half of the PC, 2 of it for the short one), `MAX=` and `SHORTMAX=` minutes (20, 5), `PRIORITY=`
 (`BelowNormal`, or `Idle`, `Normal`), and for one line with a script that has the same kind of mutexes `NAME=` (theirs without the 0 and 1) and
 `INSIDE=` (the variable it sets in a turn).
 

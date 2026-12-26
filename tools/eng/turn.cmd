@@ -1,7 +1,7 @@
 @echo off
 rem Heavy work takes turns on this PC, whatever project it is from (README.md).
 rem   turn [--as <name>] [--max <minutes, 20>] <program> <arguments>
-rem   turn --short <program> <arguments>       2 minutes at most, on a place of its own
+rem   turn --short <program> <arguments>       5 minutes at most, on a place of its own
 rem   turn status [--json]             who runs and who waits
 rem The first call makes turn.exe of turn.cs, with the compiler that is part of Windows.
 setlocal DisableDelayedExpansion

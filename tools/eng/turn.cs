@@ -35,7 +35,7 @@ static class Turn
     // This PC's own: turn.env.
     static string _name = "NoZTurn", _inside = "NOZ_TURN", _priority = "BelowNormal";
     static int _places, _cores, _shortCores;
-    static double _shortMax = 2;
+    static double _shortMax = 5;     // a tool's test project with all it stands on, on two cores: ended half way it is built twice
     static int[] _all;              // the cores there are, for this process
     static double _max = 20;
 
