@@ -302,21 +302,27 @@ public sealed class MakeTests(TestGame game) : IClassFixture<TestGame>
     public void What_has_no_twin_is_told_with_its_place()
     {
         var name = New("0.1 0 0; 0.2 0 0; 0.2 0 -0.1; 0.1 0 -0.1; -0.1 0 0; -0.2 0 0; -0.2 0 -0.1; -0.1 0 -0.1; 0.15 0 0.05", "0 1 2 3; 7 6 5 4; 0 8 1");
-        var (_, said) = Done(name, "move points x>0 by=0,0.02,0 both=on");
+        var (mesh, said) = Done(name, "move points x>0 by=0,0.02,0 both=on");
         Assert.Contains("1 vertex without a twin on the other side, done on this one alone: vertices:8, near:0.15,0,0.05", said);
-        var refused = Edit(name, "move points z>0.01 by=0,0.02,0 both=on").Text;
-        Assert.True(refused.Contains("near:0.15,0.02,0.05", StringComparison.Ordinal), refused);
+        // Most or all without one: this side is done, and that is said aloud.
+        (mesh, said) = Done(name, "move points z>0.01 by=0,0.02,0 both=on");
+        Assert.Contains("! `move points z>0.01 by=0,0.02,0 both=on`: 1 of 1 vertex have no twin on the other side, near:0.15,0.02,0.05", said);
+        Assert.Contains("done on this side alone", said);
+        Assert.Equal(0.04f, mesh.Vertices[8].Y, 4);
     }
 
-    // `add` takes no number from anybody: the next one may name vertices as well.
+    // The numbers are those from before the first step, whatever goes or comes between.
     [Fact]
-    public void Vertices_keep_their_numbers_until_one_goes()
+    public void Vertices_are_named_by_the_numbers_from_before_the_call()
     {
         var name = Ground();
         Done(name, "add v1 0.3,0,0 0.3,0,-0.1 v2", "add v4 v7 0,0,-0.1 0,0,0", "move vertices:0 by=0,0.01,0");
-        var gone = Edit(name, "delete faces:0", "add v4 v7 0,0.1,0");
+        var gone = Edit(Ground(), "delete faces:0", "add v0 v7 0,0.1,0");
         Assert.True(gone.Failed);
-        Assert.Contains("changed the numbers", gone.Text);
+        Assert.Contains("a step before it took vertex 0 away", gone.Text);
+        var (mesh, _) = Done(Ground(), "delete faces:0", "add v4 v7 0,0.1,0", "move vertices:5 by=0,0.5,0");
+        Assert.Equal(2, mesh.FaceCount);
+        Assert.Equal(-0.2f, mesh.Vertices.MaxBy(v => v.Y).X, 4);
     }
 
     // Two islands on the ground, a sharp edge between them: each its own mean by area, a colour of the palette for itself.

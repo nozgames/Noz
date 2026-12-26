@@ -74,12 +74,10 @@ public sealed class ClipTests : IDisposable
         Assert.Equal([10f, 14f], now.Take("wave").File.Markers.Select(m => m.Frame));
 
         // A key outside goes, what it did inside stays; places by marker and in seconds.
-        // A call that failed costs no good one, and an undo whose steps fail takes nothing.
+        // An undo whose steps fail takes nothing; a call that failed is not counted.
         Assert.True(_game.Call("clip", "doll:wave", "do=cut 5..40", "picture=0").Failed);
-        Assert.Contains("failed and left nothing to undo", _game.Call("clip", "doll:wave", "undo=1").Text);
         Assert.Contains("Nothing is taken back either", _game.Call("clip", "doll:wave", "undo=1", "do=cut 5..400").Text);
         Assert.Equal(16f, Doll().Take("wave").File.EndFrame);
-        _game.Call("clip", "doll:wave", "undo=1");
         answer = Clip("doll:wave", "cut start..0.4s", "undo=1");
         Assert.Contains("taken back: `cut 6..22`", answer.Text);
         Assert.Contains("1 of the 3 keys edited by hand lay outside", answer.Text);
@@ -417,11 +415,9 @@ public sealed class ClipTests : IDisposable
         Assert.Contains("doll:bow: step 1: no marker `top`", answer.Text);
         Assert.Contains("None of them is changed", answer.Text);
         Assert.Equal(30f, Doll().Take("wave").Last);
-        // It failed for both: an undo takes the good call of neither, and says so once.
+        // It failed for both: an undo takes the good call before it of both, and says so.
         text = Done(_game.Call("clip", "doll:wave,bow", "undo=1")).Text;
         Assert.Equal(3, text.Split("failed and left nothing to undo").Length);
-        Assert.Equal((60f, 60f), (Doll().Take("wave").Fps, Doll().Take("bow").Fps));
-        Done(_game.Call("clip", "doll:wave,bow", "undo=1"));
         Assert.Equal((30f, 30f), (Doll().Take("wave").Fps, Doll().Take("bow").Fps));
     }
 

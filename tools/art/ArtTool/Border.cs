@@ -31,8 +31,8 @@ public sealed partial class Steps
         {
             var bone = LimbRow.Of(Named(), "ring:" + to)[0].Bone;
             var other = Opposite(bone);
-            if (other == bone) throw new ArtException($"`{words.Text}`: {MeshWhole.LastOf(bone)} has no pair on the other side, so not both");
-            places.Add(other + to[to.IndexOf('@')..]);
+            if (other == bone) OneSide(words, $"{MeshWhole.LastOf(bone)} has no pair on the other side");
+            else places.Add(other + to[to.IndexOf('@')..]);
         }
         var at = new List<List<int>>();
         var place = Blame.Weld(Mesh, at);
@@ -56,7 +56,7 @@ public sealed partial class Steps
         // A plane that lost its last face is a slip of the place.
         var gone = pairs.SelectMany(p => new[] { p.Item1, p.Item2 }).Distinct().Where(p => !Enumerable.Range(0, edit.FaceCount).Any(f => edit.IsFaceLive(f) && edit.FacePlane(f) == p)).ToArray();
         if (gone.Length > 0) throw new ArtException($"`{words.Text}`: nothing would be left of {Look.Few(gone, 6)}: is the place right?");
-        Mesh = edit.Commit().Mesh;
+        Became(edit.Commit());
         _last = [.. goes.Keys.Order()];
         _took = _last;
         Said.Add($"border on the row round {string.Join(" and ", places.Select(MeshWhole.LastOf))}: {string.Join(", ", goes.GroupBy(g => (From: all[g.Key].Plane, To: g.Value)).OrderByDescending(g => g.Count()).Take(8).Select(g => $"{g.Count()} from {g.Key.From} to {g.Key.To}"))}");

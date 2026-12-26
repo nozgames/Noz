@@ -118,7 +118,7 @@ public sealed partial class Steps
             var mean = words["tone"] is "mean" || add ? MeshPlanes.Mean(Mesh, plane.Select(f => all[f])) : 0f;
             MeshPlanes.Assign(edit, plane, plane.Key, null, words["tone"] is null ? null : words["tone"] is "mean" ? mean : Math.Clamp(add ? mean + tone!.Value : tone!.Value, 0f, 1f));
         }
-        Mesh = edit.Commit().Mesh;
+        Became(edit.Commit());
         _last = Numbers(faces);
         Said.Add($"{Of(its.Length, "planes")} made of the islands of {Of(_last.Length, "faces")}: {Look.Few([.. its.Select(p => p.Key)], 24)}{(left > 0 ? $"; {Of(left, "faces")} in a plane already stay in it" : "")}; twins on the two sides share one");
     }
@@ -142,7 +142,7 @@ public sealed partial class Steps
         var edit = Begin();
         var its = round.SelectMany(i => i).GroupBy(f => $"{name}_{Choice.Facing(Choice.Normal(Mesh, all[f]))}").ToArray();
         foreach (var plane in its) MeshPlanes.Assign(edit, plane, plane.Key, null, null);
-        Mesh = edit.Commit().Mesh;
+        Became(edit.Commit());
         _last = [.. its.SelectMany(p => p)];
         Said.Add($"{Of(round.Length, "islands")} whose faces cancelled out split into {string.Join(", ", its.Select(p => $"{p.Key} ({p.Count()})"))}{(islands.Length > round.Length ? $"; {islands.Length - round.Length} others left as they are" : "")}{(large.Length > 0 ? $"; {Of(large.Length, "islands")} among them large surfaces without borders: name their planes" : "")}");
     }

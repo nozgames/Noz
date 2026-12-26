@@ -35,7 +35,7 @@ public static class ClipCall
             new("fit", ParamKind.Text, Clips.FitAbout),
             new("source", ParamKind.Flag, "a second picture: the skeleton it was made for above, this mesh below, the same frames, and how far off its bones are"),
             new("do", ParamKind.List, "the steps in their order, one a string (or with `;` between them): \"cut 12..40\", \"loop\""),
-            new("undo", ParamKind.Text, "before the steps, take back this many clip calls (1), or `all`: it names their steps; after a call that failed it takes nothing back and says so"),
+            new("undo", ParamKind.Text, "before the steps, take back this many clip calls (1), or `all`: it names their steps. A call that failed left nothing and is not counted"),
             new("save", ParamKind.Flag, "write it to its file at once, and list it in the mesh"),
             new("words", ParamKind.Text, "writes what he does into this file as poses in words (after the steps, if there are any): words=cheer.pose; the clip stays. To read it, change it and play it again with do=\"pose cheer.pose\""),
             new("picture", ParamKind.Flag, "false: words only"),
@@ -136,9 +136,7 @@ public static class ClipCall
             if (few && !draft.Undoable(undo)) return new Answer { Text = $"{model.Name}:{name}: nothing to undo" };
             var goesOn = steps.Length > 0 || source.Length > 0;
             if (goesOn) keep = draft.Keep();
-            var (said, taken) = draft.TakeBack(undo, $"{model.Name}:{name}", goesOn);
-            text.Append(said).Append('\n');
-            if (!taken) return new Answer { Text = said };
+            text.Append(draft.TakeBack(undo, $"{model.Name}:{name}")).Append('\n');
             if (steps.Length == 0 && source.Length == 0)
             {
                 var now = draft.Last >= 0 ? draft.Now : File.Exists(draft.Path) ? File.ReadAllText(draft.Path) : "";

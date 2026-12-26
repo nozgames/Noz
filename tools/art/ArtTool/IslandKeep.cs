@@ -34,7 +34,7 @@ public sealed partial class Steps
             foreach (var (a, b) in one.Edges) edit.SetSharp(a, b, true);
             Said[^1] += $"; {change.Names(one)} would have become one island {change.Through(one)}: made sharp there, they stay apart";
         }
-        Mesh = edit.Commit().Mesh;
+        Became(edit.Commit());
     }
 
     // At the end, when every vertex has its number.

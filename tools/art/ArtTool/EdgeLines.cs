@@ -61,7 +61,6 @@ public sealed partial class Steps
     private void MarkEdges(Words words, bool sharp)
     {
         if (words.What.Count > 0) throw new ArtException($"`{words.Text}`: faces or edges=, not both");
-        if (_moved) throw new ArtException($"`{words.Text}`: a step before it has changed the vertices' numbers; do this one first");
         var there = Edges();
         var edges = EdgeLines.Parse(words["edges"]!).Select(e => MeshTopology.Key(e.A, e.B)).ToHashSet();
         var without = 0;
@@ -77,7 +76,7 @@ public sealed partial class Steps
             if (!there.ContainsKey((a, b))) throw new ArtException($"`{words.Text}`: no face has an edge from {a} to {b} (look numbers=true shows the numbers)");
         var made = edges.Count(e => edit.IsSharp(e.Item1, e.Item2) != sharp);
         foreach (var (a, b) in edges) edit.SetSharp(a, b, sharp);
-        Mesh = edit.Commit().Mesh;
+        Became(edit.Commit());
         _last = [.. edges.SelectMany(e => there[e]).Distinct().Order()];
         Said.Add($"{Of(made, "edges")} {(sharp ? "made sharp" : "no longer sharp")}{(edges.Count > made ? $", {edges.Count - made} {(sharp ? "were" : "were not")}" : "")}{(without > 0 ? $"; {without} without a twin on the other side" : "")}");
     }

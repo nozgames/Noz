@@ -116,7 +116,7 @@ internal static class FaceRow
     }
 
     // The bone a face hangs on most, from its head to its end. Without one: upright, or on level ground from back to front.
-    private static (Vector3 Way, string Name) Along(MeshFile mesh, MeshFace face)
+    public static (Vector3 Way, string Name) Along(MeshFile mesh, MeshFace face)
     {
         var most = face.Vertices.SelectMany(v => mesh.WeightsOf(v) ?? []).GroupBy(w => w.Bone).MaxBy(g => g.Sum(w => w.Weight))?.Key;
         if (most != null && mesh.Bones.Find(b => b.Name == most) is { } bone) return (Vector3.Transform(Vector3.UnitY, MeshFile.BoneRestRotation(bone)), MeshWhole.LastOf(most));

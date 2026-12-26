@@ -161,8 +161,9 @@ public sealed class LineTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("17, an open edge", said);
         Assert.Contains("the last face is 35", Edit(name, "plane row:12..99 to=strip").Text);
         Assert.Contains("from one face to another", Edit(name, "plane row:twelve to=strip").Text);
-        // A face of three corners ends it, and a step before it has changed the numbers.
-        Assert.Contains("has changed the numbers", Edit(name, "cut all across=x at=0.05", "plane row:12..17 to=strip").Text);
+        // After a cut from the outer piece on, the numbers being those from before it.
+        Assert.Equal(7, Done(New(Sheet(6, 6)), "cut all across=x at=0.05", "plane row:12..17 to=strip").Faces.Count(f => f.Plane == "strip"));
+        // A face of three corners ends it.
         Done(name, "delete faces:14", "add 0.2,0.2,0 0.3,0.2,0 0.3,0.3,0", "add 0.2,0.2,0 0.3,0.3,0 0.2,0.3,0");
         Assert.Contains("which has 3 corners", Edit(name, "plane row:0.05,0.25,0:0.55,0.25,0 to=strip").Text);
         // Through one face: to its plane's border, or past it, and the answer says which way that is.
@@ -337,15 +338,13 @@ public sealed class LineTests(TestGame game) : IClassFixture<TestGame>
         var answer = Edit("herd_*", "move all by=0,1,0");
         Assert.False(answer.Failed, answer.Text);
         Assert.All(new[] { "one", "two", "red" }, n => { Assert.Contains($"herd_{n}:", answer.Text); Assert.Equal(1f, Low(n)); });
-        // One of them has no red face: none is changed, and undo takes the good call of none.
+        // One of them has no red face: none is changed, and undo takes the good call before it.
         answer = Edit("herd_red,herd_one", "move gradient:red by=0,1,0");
         Assert.True(answer.Failed);
         Assert.StartsWith("herd_one", answer.Text);
         Assert.Contains("None of the meshes is changed", answer.Text);
         Assert.Equal(1f, Now("herd_red").Vertices.Where(v => v.Z > 0f).Min(v => v.Y));
         Assert.Contains("left nothing to undo", game.Call("edit", "herd_*", "undo=1", "picture=0").Text);
-        Assert.Equal((1f, 1f), (Low("one"), Low("red")));
-        Assert.False(game.Call("edit", "herd_*", "undo=all", "picture=0").Failed);
         Assert.Equal((0f, 0f), (Low("one"), Low("two")));
         Assert.Contains("no mesh is called", Edit("flock_*", "flip all").Text);
     }

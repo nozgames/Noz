@@ -62,6 +62,10 @@ editor at any time: nothing of theirs is lost.
 - its faces' edges, the triangles tinted, with the number of quads and the longest rows: add `edges=true`
 - a setting tried, nothing written: `look zebra set=island_normals=1`, beside the last commit `compare zebra set=island_normals=1`
 
+A `.mesh` out of a generator, or somebody's draft: `look` and `check` read any file. It need not lie in the game's
+folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in the game when they are not beside it, and says so;
+`compare D:/try/zebra.mesh with=zebra` holds it against the game's. `parent=horse`: for this call on another one's bones and clips.
+
 ## Check: what is broken, what changed, does the rig hold, take it back
 
 - what did I, or somebody else, change: `compare zebra` (since the last commit), `compare zebra with=HEAD~3`, `with=<hash>`,
@@ -112,8 +116,8 @@ editor at any time: nothing of theirs is lost.
   `since=whole` tells only what that state adds to the whole mesh's faults
 - as the game's camera sees it: that is what `check` goes by, where the game says its cameras; `camera=any` for every side, or
   `camera="pitch 30 distance 18 fov 46"`. px is how large a fault is on the screen
-- take it back: `edit zebra undo=1`, everything not saved `edit zebra undo=all`. It names the steps it took back. A call that failed did nothing:
-  `undo=1` after it says so and leaves the good one before it alone
+- take it back: `edit zebra undo=1`, everything not saved `edit zebra undo=all`. It names the steps it took back. A call that failed did nothing
+  and is not counted: `undo=1` after it takes back the last one that did something
 
 ## Motion: is a clip there, is it good, how a motion sheet is read
 
@@ -256,6 +260,7 @@ in one colour to the face there: what was drawn as one plane), `island:x,y,z` (a
 up +Y. Front is +Z and its left +X, unless the game says otherwise (art.cfg `[look] front`): `front`, `left` and the views follow it,
 x, y and z never do. `check` and `compare` name places in these words. In an edit also `last` (what the step before left, of the last call too) and
 `points` (vertices by their own place: `move points y>1.9 by=0,0.02,0`).
+A file of steps tried again from the beginning, also after a `save`: `edit zebra from=start do=zebra.steps`.
 A list of faces that ends in `... 127 in all` is cut short: the same call with `full=true` writes it whole, to be pasted into a step.
 
 An edit takes also what is hidden inside: read what each step says it took, and look at the picture.
@@ -279,7 +284,10 @@ the other side), `inside:<line>@front` what it goes round. Only what faces you i
     edit zebra do="straight plane:brow corners=0,1.9,0.1:0.1,1.9,0.08 view=front"
 
 **A step that finds nothing to do** (no row can go, all is welded, the copy is there already) is told as *NOTHING TO DO* and the others are done all the same.
-One that is wrong, a name that names nothing or a place that is off, stops the whole call, and nothing is changed.
+One that is wrong, a name that names nothing or a place that is off, stops the whole call, and nothing is changed; with `keep=on` what the steps before it did stays, and
+the answer names it and those after it, not done (of several meshes the others are done). Nothing is saved then.
+**Numbers** (`faces:12`, `vertices:3`, `v7`, `row:7544`) are in every step those from before the call's first step: a face that was cut is all its pieces, one that went is told.
+What a step made is `last`. Steps out of several calls put into one file have the numbers of several meshes: name these by place or plane.
 
 **Several meshes by the same steps:** `edit zebra,lion do=...` or `edit zebra_* do=...`, all or none; one of them on which there is nothing to do stops none of the others.
 
@@ -303,7 +311,7 @@ has the `add` that closes it, with `both=on` for the other side as well, if it i
 place already: `weld`; it is also the first thing for a hole that shows only in motion: two that lie together and are weighted otherwise part there, `weld all weights=mean`.
 
 `both=on` names what finds no twin over there. For `plane` and `colour` a twin is of the same colour and of the plane opposite: a belt or a bandage over there stays and is named. Where the two sides are cut otherwise: `delete`, `colour`, `shade` and `part` take the faces there that lie wholly on yours and name those
-that reach past; the other steps say so and do nothing.
+that reach past. What has no twin is done on this side alone; where that is most of it a line with `!` says so, with the step for the other side.
 
 **A part of another mesh**, a shoe, a belt, a head: `edit okapi do="take bone:LeftFoot from=zebra over=bone:LeftFoot both=on"`, then the `join` or `bridge` its answer names. For a new file out of one mesh it is `new okapi from=zebra only=..`.
 **Bridging.** Two open edges that go round and lie apart, or differ much in their corners (a head of planes, a neck of 48): `bridge part:head to bone:Neck`
@@ -363,8 +371,12 @@ sixty corners and sixty planes as well as six. `both=on` makes the other side: g
   one plane of two polygons (a cheek round an eye): the colour once is enough, and between them is no sharp edge.
 - the answer says which planes are not flat and by how much (bent by more than 1 mm it is split where it lies furthest out), and which edges are open, by the corners' names. Is something wrong, all of it is said at once
   and nothing is done.
-- the same names again, without `new`, move the corners (`?`: that number stays, one or two of them), the answer says each by name and how far; and a plane named again takes the place of the old one, of all its polygons. That is
+- the same names again, without `new`, move the corners (`?`: that number stays, one or two of them), the answer says each by name and how far; and a plane named again takes the place of the old one, of all its polygons,
+  with the back and the walls `thicken` gave it. That is
   how a head is brought into form: ten corners in one call and not ten calls. One alone: `move corner:brow by=0,0.004,0 both=on`.
+- `on=surface`: a corner given as x,y lies on the surface there as seen from the front, `lift=0.006` before it: brows and mouths on a face. What hangs on the corners the step
+  moves is no surface for them. It is weighted as what lies under it.
+- `planes add=on neck=a,b,c` beside the faces that plane has, in its colour, not in their place.
 - other planes than before on the same corners: `delete plane:mouth*`, then `planes`, in one call: a corner that no plane has at the end of it is gone.
 - `brow` means the left one, `brow.R` the right, `corner:lid*` all that begin so. `look zebra close=corner:brow numbers=true` shows the names.
   They stay in the file, the user sees and changes them in the editor.
@@ -375,6 +387,11 @@ makes it thicker or thinner about its own middle, several each about theirs, and
 skin of many rows always say it, else one row stands out as a ridge.
 
     edit zebra do="scale ring:LeftUpLeg@0.2,0.5,LeftLeg@0.3 by=1.12 soft=0.15 both=on" do="scale ring:Spine@0.5 by=0.9 soft=0.1" do="move ring:LeftLeg@1 by=0,0,0.01 both=on"
+
+Onto an outline, a trunk or a leg in one step: `profile` with the half width at some heights (`x=`, front to back `z=`). Between them it goes over in one curve, past the first and the
+last it runs out over a quarter of the way, and only what is named moves: name the trunk without the arms.
+
+    edit zebra do="profile part:torso x=0.95:0.15,1.1:0.12,1.35:0.18 z=0.95:0.1,1.35:0.12"
 
 **What sits askew** (a tilted cap on a head that is the same on both sides): a part of its own, made upright with `both=on` as the head is, and turned
 last, without it. The answer says what it was turned about. To shape it further turn it back, shape, and turn it again, in one call: `corners` are
@@ -392,6 +409,8 @@ it is weighted from one to the next, `on=Head` hangs all of it on one, else it i
 
     edit zebra do="tube along=0.03,1.9,-0.02:0.08,1.84,-0.06:0.09,1.74,-0.06 rows=0.05x0.02,0.045x0.02,0 sides=4 ends=start to=lock gradient=mane tone=0.4 on=Head both=on"
     edit zebra do="tube along=LeftArm,LeftForeArm rows=0:0.14,0.42:0.11,0.58:0.11,1:0.09 to=sleeve gradient=cloth tone=0.6 part=jacket both=on"
+
+More rows on one that is there: `rows plane:lock by=2 round=on`.
 
 **A cloth** over a body that is there: `off=` metres off those faces, with their weights and so moving as they do, `edge=` its thickness, with a lining inside.
 It is the part `vest`; where the skin has planes it has them too (`vest_chest`), its lining is the plane `vest_lining`. Then `delete` the skin nobody sees any more.
@@ -451,7 +470,7 @@ edges are sharp: `plane` names them, makes the border sharp, clears what is mark
 lists what is in none yet by its patches of one colour, each as the words a step takes, and shows the planes: move faces from one to the
 other by naming them again. After steps that cut or move a border: `plane all`. The list is cut short on a large mesh: `all=true`.
 `plane <faces> like=<mesh>` takes the planes of another mesh where it has the same faces (hands that two figures share), also moved or turned as a
-whole, and says which faces found no like; a mesh without names gives those between its sharp lines, named by bone and number.
+whole, and says which faces found no like (a plane's faces elsewhere keep their colour); a mesh without names gives those between its sharp lines, named by bone and number.
 
     edit zebra do="plane bone:LeftUpLeg x>0.1 to=thigh_side tone=0.55 both=on" do="plane bone:LeftUpLeg facing:front to=thigh_front tone=0.7 both=on"
 
@@ -513,46 +532,44 @@ clip nobody has made yet may bend it further.
 
 ## Steps: every step of an edit, with all it takes
 
-In brackets what may be left out; `both=on` does the other side as well, on all but `mirror`, `weld` and `set`.
+In brackets what may be left out; `both=on` does the other side as well, on all but `mirror` and `set`; of what is named on both sides one goes as told, the other as its mirror image.
+In an option `+` stands for the space, between names of one kind for "or": `like=plane:a+plane:b`.
 
-- `move <what> by=x,y,z`, `by=0.01` (outward), `to=x,y,z`; `[soft=0.08]` takes what lies so near and hangs together with it along, less with the way; `[in=all|<faces>]` also what lies over or under it (`+` between words)
+- `move <what> by=x,y,z`, `by=0.01` (outward), `to=x,y,z`; `[soft=0.08]` takes what lies so near and hangs together with it along, less with the way; `[in=all|<faces>]` also what lies over or under it
 - `rotate <what> by=x,y,z` in degrees, `[about=x,y,z]` the place it goes round, else its own middle; `[back=on]` with the same `by=` and `about=` undoes it
 - `scale <what> by=1.1` or `by=x,y,z`, `[about=x,y,z]`, `[soft=0.15] [in=]` as in `move`
-- `extrude <faces> by=0.02` outward or `by=x,y,z`; `[wall=lapel_edge] [top=lapel_top]` name the planes its sides and what is lifted become, their borders sharp: no `plane` step after it
-- `colour <faces> [gradient=name] [tone=0..1]`; `tone=+0.1` lighter, `tone=mean` each plane in its own mean tone, `tone=match` with `gradient=` as bright as it was; `[except=eyes,bone:Jaw]`; `sheet=concept.png` each plane as that sheet has it
-- `delete <faces>`; `delete loose` the loose vertices, those in no face, which `check` counts; or `delete bone Swing_A,Swing_B*`: bones of its own, also those an approved mesh left you; while a corner or a bone hangs on one, or a prop, a clip, the ragdoll or a setting names it, it stays and the answer says which. `flip <faces>`, `shade <faces> smooth=on|off|angle`, `sharp <faces>` (their rim), `soften <faces>`, both also `edges=3-4-5,8-9` (these edges, by their vertices' numbers), `part <faces> to=name`
+- `extrude <faces> by=0.02` outward or `by=x,y,z`; `[wall=lapel_edge] [top=lapel_top]` name the planes its sides and what is lifted become, borders sharp
+- `colour <faces> [gradient=name] [tone=0..1]`; `tone=+0.1` lighter, `tone=mean` each plane its own mean, `tone=match` with `gradient=` as bright as it was; `[except=eyes,bone:Jaw]`; `sheet=concept.png` each plane as that sheet has it
+- `delete <faces>`; `delete loose` the loose vertices, those in no face; or `delete bone Swing_A,Swing_B*`: bones of its own, also those an approved mesh left you; one on which something hangs, or that a prop, a clip, the ragdoll or a setting names, stays and the answer says why. `flip <faces>`, `shade <faces> smooth=on|off|angle`, `sharp <faces>` (their rim), `soften <faces>`, both also `edges=3-4-5,8-9` (these edges, by their vertices' numbers), `part <faces> to=name`
 - `cut <faces> across=x at=0.1`, or `line=x,y,z:x,y,z:x,y,z [view=front|40/10]`; `[through=on]` also what is turned away, `[snap=0.004]` a corner so near is taken for on it (drawn: 4 mm on a body, less on a short edge; across: only when told); drawn, such a corner inside a plane goes onto the line, one on a border stays and is laid by `straight`
-- `straight <faces> corners=x,y,z:x,y,z [view=]` their border; `straight border=vest_chest/coat_front corners=..` the one between these two planes and no other (`[moves=coat_front]` the points of that one alone, where the two have their own). Without `view=` seen from the front, at the side from the side; a place off the border means its point nearest as seen, whatever the depth
+- `straight <faces> corners=x,y,z:v12:brow [view=]` their border, from place, vertex or named corner to the next (so `line=` too); `straight border=vest_chest/coat_front corners=..` the one between these two planes and no other (`[moves=coat_front]` the points of that one alone, where the two have their own). Without `view=` seen from the front, at the side from the side; a place off the border means its point nearest as seen
 - `fill <faces> [to=name] [gradient=] [tone=0.6|+0.1]`, without them as what lies round it; a hole nobody sees whose edge would draw a line on another surface stays open and is told, `[buried=on]` closes it too
-- `weld <what> [within=0.0005] [weights=mean|first|<a part or gradient>]`; `weld along=lapel_edge/lapel_top within=0.004` the points of that border alone, each with its nearest. The two sides of a thin wall stay two, however far `within=` reaches: what is left is told, why and where
+- `weld <what> [within=0.0005] [weights=mean|first|<a part or gradient>]`; `weld along=lapel_edge/lapel_top within=0.004` the points of that border alone, each with its nearest. The two sides of a thin wall stay two: what is left is told, why and where
 - `join <faces of a piece> to <faces> [within=] [moves=first|to|both] [weights=mean|first|to] [seam=sharp|soft]`; `[open=on]` where the edge closes nowhere on them: what lies along theirs is joined, the rest stays open
-- `tuck <points or faces> behind <faces> [by=0.001]` a row, or the open edge of these faces, laid so far under another surface from inside, `[soft=0.03] [in=]` as in `move`
+- `tuck <points or faces> behind <faces> [by=0.001]` a row, or the open edge of these faces, laid so far under another surface from inside, `[soft=0.03] [in=]` as in `move`; `[clip=run:12]` what of them comes through in that frame, laid back as it is there
 - `bridge <faces> to <faces> [name=] [gradient=] [tone=]`
 - `quads <faces|all> [bend=20]` degrees between the two, though it shows, `[flat=0.001]` metres its points may move, `[rows=keep|all]` leaves every edge between quads there or takes those out too, `[polygons=on]` faces of more than four corners
 - `thin <island|faces> [border=on] [to=120]` faces left, `[within=0.002] [rows=along|across]`; `thin all keep=joints` the whole body, but for the rows in a joint's fade
-- `mirror <faces> [across=x] [replace=on]` takes away what is there: of a whole side of a part the whole other side, of a piece only what lies opposite it
-- `take <faces there> from=zebra` a part of another mesh, named by words as there: planes, tones, borders, weights come along, set on the same bones here, where and as these stand; `[over=<faces here>]` away with the old one (`+` between words),
+- `mirror <faces> [across=x] [replace=on]` takes away what is there: of a whole side of a part the whole other side, of a piece what lies opposite it. A piece by itself goes onto the bones there where the two sides' differ (`[bones=on|off]`)
+- `take <faces there> from=zebra` a part of another mesh, named by words as there: planes, tones, borders, weights come along, set on the same bones here, where and as these stand; `[over=<faces here>]` away with the old one,
   `[scale=1.1|fit]` larger, or as each bone is longer here, `[gradient=]` for colours this palette lacks, `[part=]`. `last` is what came; the answer names what is open on both sides and the step that closes it
 - `plane <faces> to=name [gradient=] [tone=0.6|+0.1|mean]`; without `to=` closes their planes' borders again; `by=island [to=name] [tone=mean]`; `by=direction to=name` the islands that cancel out, split into name_up, name_front ..; `like=<mesh> [within=0.001] [tone=keep]`
 - `border <plane>/<plane> to=LeftForeArm|LeftArm@0.9 [both=on]` where the two meet round a limb, on the row of edges there; `sleeve_*/sleeve_low_*` each two that fit
 - `add <corner> <corner> <corner>.. [gradient=] [tone=] [part=] [turn=keep]` as told and not as its neighbours face, `[diagonal=1-3|2-4]`
-- `corners [new] [on=Bone] name=x,y,z ..`, with `new` a name that is there is refused; or `corners head.form` and `planes head.form`, out of a file; `planes [part=] [gradient=]` for all that name none, `name=corner,corner,corner:gradient/tone ..`
+- `corners [new] [on=Bone|surface] [lift=0.006] name=x,y,z ..`, with `new` a name that is there is refused; or `corners head.form` and `planes head.form`, out of a file; `planes [part=] [gradient=]` for all that name none, `[add=on]` beside the plane's faces, `name=corner,corner,corner:gradient/tone ..`
 - `tube along=x,y,z:x,y,z|LeftArm,LeftForeArm rows=0.1x0.08,0.09,0 to=name gradient= [sides=6] [tone=] [ends=open|closed|start|end] [on=Bone] [turn=degrees] [part=]`
+- `profile <faces> x=0.9:0.14,1.1:0.17 [z=..]` so wide from the middle at each height, on one curve
+- `rows <tube> [by=2] [round=on]` so many rows out of each, on a curve
 - `cloth <faces> off=0.015 to=name [edge=0.008] [gradient=] [tone=] [lining=dark/0.2] [part=]`
 - `split <faces>` the bent ones among them, over the line across that lies furthest out
-- `thicken <faces> by=0.01` (as `cloth`, `planes` and the walls of `extrude`: a face bent by more than 1 mm is split where it lies furthest out, alike in both layers and on both sides, and told) a back so far behind it, `[rim=0.03]` only so deep from the open edge (a mask with a mouth, a sleeve's end), `by=-0.01` grows forward; `[gradient=] [tone=]` the back's
-- `weights <what>` one of `smooth=3` toward their neighbours so many times (`[only=Spine,Spine1]` or `[not=Head]` what these hold alone), `without=LeftArm,Cap_L` those bones taken out and the rest made whole, `mirror=on` as their twins on the other side, `from=mesh [like=<its faces>] [within=0.05] [limb=on]` as an approved one is weighted there, of these faces only, no farther than so many metres, `like=<faces of this mesh>`
-  as a lining is as its cloth (`+` between words), each corner only from its own limb, the bone it hangs on most and the next of that chain (what finds none keeps its weights and is told; `limb=off` the nearest of any), `fade=Spine,Spine1,Spine2 [over=0.05] [centre=on]` metres from each bone onto the next, all of them in one step (it begins at the next one's joint; with `centre=on` it is half and half there, as an elbow or a knee folds), `to=Head`, `to=Head:0.7,LeftEar:0.3`; `[share=0..1]` only so far;
+- `thicken <faces> by=0.01` (a face bent by more than 1 mm is split, alike in both layers, and told) a back so far behind it, `[rim=0.03]` only so deep from the open edge, `by=-0.01` grows forward; `[gradient=] [tone=]` the back's; `[wall=] [back=]` their planes, borders sharp, those of before replaced
+- `weights <what>` one of `smooth=3` toward their neighbours so many times (`[only=Spine,Spine1]` or `[not=Head]` what these hold alone), `without=LeftArm,Cap_L` those bones taken out and the rest made whole, `mirror=on` as their twins on the other side (what has none stays), `from=mesh [like=<its faces>] [within=0.05] [limb=on]` as an approved one is weighted there, of these faces only, no farther than so many metres (with `from=`, `like=` or `to=` also `[fade=0.08]`: on over the surface beside them, less and less), `like=<faces of this mesh>`
+  as a lining is as its cloth, each corner only from its own limb (what finds none keeps its weights and is told; `limb=off` the nearest of any), `fade=Spine,Spine1,Spine2 [over=0.05] [centre=on]` metres from each bone onto the next, all in one step (from the next one's joint on; `centre=on` half and half there, as an elbow or a knee folds), `to=Head`, `to=Head:0.7,LeftEar:0.3`; `[share=0..1]` only so far;
   `spread=LeftArm,Cap_L reach=0.16` with what hangs from them, evenly over the surface: into what lies round so far from where they go over today, never over a gap (an armpit), layers alike; `[reach=0.16,down:0,front:0.2]` another way another reach,
   `[whole=0.06]` whole again so far back on their own side (or `<faces>`), `[gives=Spine1,Spine2]` only these give; `spread=LeftShoulder:0.6 whole=<faces>` so much there and less from there on.
-  A bone's pair is known by its name (`LeftEar`, `hand_l`, `Cap_L`, `HemL`); of one without a pair the answer says which bone took its weight on the other side. `! 75 corners now hang on a bone of the other side`:
-  no sound body has such, weight them again
+  A bone's pair is known by its name (`LeftEar`, `hand_l`, `Cap_L`, `HemL`); of one without a pair the answer says which bone took its weight on the other side. `! 75 corners now hang on a bone of the other side`: weight them again
 - `bone name on=Head at=x,y,z to=x,y,z`; the same name again moves it
 - `set [island_normals=1] [smooth_angle=30] [shading=own]`
-
-A `.mesh` out of a generator, or somebody's draft: `look` and `check` read any file. It need not lie in the game's
-folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in the game when they are not beside it, and says so;
-`compare D:/try/zebra.mesh with=zebra` holds it against the game's. `parent=horse`: for this call on another one's bones and clips.
 
 ## Clips: finding, making and changing one
 

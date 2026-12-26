@@ -40,6 +40,7 @@ public sealed class Draft(string folder, string path)
     private string RecipeOf(int n) => System.IO.Path.Combine(folder, $"{n}.json");
     private string StepsOf(int n) => System.IO.Path.Combine(folder, $"{n}.steps");
     private string NamedOf(int n) => System.IO.Path.Combine(folder, $"{n}.last");
+    private string SeenFile => System.IO.Path.Combine(folder, "seen.txt");      // the file as this tool last knew it
     private string FailedFile => System.IO.Path.Combine(folder, "failed.txt");
     private string SavedFile => System.IO.Path.Combine(folder, "saved.txt");
     private int SavedLast => File.Exists(SavedFile) && int.TryParse(File.ReadAllText(SavedFile), out var n) ? n : 0;
@@ -106,14 +107,32 @@ public sealed class Draft(string folder, string path)
 
     private void Start(string text)
     {
+        // Dropped and taken up again it is the same file; somebody else's is another beginning.
+        var known = File.Exists(SeenFile) ? File.ReadAllText(SeenFile) : null;
         Drop();
         Directory.CreateDirectory(folder);
         File.WriteAllText(System.IO.Path.Combine(folder, "path.txt"), Path);
+        if (!IsClip && (known != text || !File.Exists(BeginFile))) File.WriteAllText(BeginFile, text);
+        if (!IsClip) File.WriteAllText(SeenFile, text);
         File.WriteAllText(Base, text);
         File.WriteAllText(At(0), text);
     }
 
     public string Now => File.ReadAllText(At(Last));
+
+    // What `from=start` begins with: as `new` made it, else as it was when it was first edited here, or somebody else wrote it. Kept over
+    // a save and an `undo=all`; the middle is that of the mesh an empty one was made from, which has no vertex to tell it.
+    private string BeginFile => System.IO.Path.Combine(folder, "start.txt");
+    private string MiddleFile => System.IO.Path.Combine(folder, "middle.txt");
+    public string Begin => File.Exists(BeginFile) ? File.ReadAllText(BeginFile) : File.Exists(Base) ? File.ReadAllText(Base) : File.ReadAllText(Path);
+    public string BeginsAt => File.Exists(BeginFile) ? $"on {File.GetLastWriteTime(BeginFile).ToString("d MMMM, HH:mm", System.Globalization.CultureInfo.InvariantCulture)}" : "in its file";
+    public float Middle => File.Exists(MiddleFile) && float.TryParse(File.ReadAllText(MiddleFile), System.Globalization.CultureInfo.InvariantCulture, out var x) ? x : 0f;
+    public void New(string text, float middle)
+    {
+        Start(text);
+        File.WriteAllText(BeginFile, text);
+        if (middle != 0f) File.WriteAllText(MiddleFile, middle.ToString("R", System.Globalization.CultureInfo.InvariantCulture)); else File.Delete(MiddleFile);
+    }
 
     private string[] Steps(int n) => File.Exists(StepsOf(n)) ? File.ReadAllLines(StepsOf(n)) : [];
 
@@ -139,7 +158,7 @@ public sealed class Draft(string folder, string path)
         while (!IsClip && Last - First >= Kept) { File.Delete(NamedOf(First)); File.Delete(StepsOf(First)); File.Delete(At(First)); }
     }
 
-    // A call that did nothing: `undo` after it must not take the good one before it.
+    // A call that did nothing: `undo` after it says that it takes the one before.
     public void Failed(IReadOnlyList<string> steps)
     {
         if (Last >= 0 && Last > First) File.WriteAllLines(FailedFile, steps);
@@ -160,35 +179,30 @@ public sealed class Draft(string folder, string path)
         };
     }
 
-    // `undo` of a call, a number or `all`, in words: what each call taken back had done. goesOn: steps follow it.
-    // Taken false: it took nothing back, for the last call had failed.
-    public (string Said, bool Taken) TakeBack(string undo, string name, bool goesOn)
+    // `undo` of a call, a number or `all`, in words: what each call taken back had done.
+    public string TakeBack(string undo, string name)
     {
         var count = 0;
         if (undo != "all" && !(int.TryParse(undo, out count) && count > 0)) throw new ArtException($"undo: `{undo}` is a number of calls or `all`");
         if (undo == "all")
         {
             // As wanted already: what comes with it is done all the same.
-            if (Unsaved == null) return ($"{name}: nothing to undo, it is as its file has it", goesOn);
+            if (Unsaved == null) return $"{name}: nothing to undo, it is as its file has it";
             var gone = Enumerable.Range(Math.Max(First, SavedLast) + 1, Math.Max(0, Last - Math.Max(First, SavedLast))).Reverse().Select(Called).ToArray();
             Drop();
-            return ($"{name} is as its file has it{(gone.Length > 0 ? $", without {string.Join(", ", gone)}" : "")}", true);
+            return $"{name} is as its file has it{(gone.Length > 0 ? $", without {string.Join(", ", gone)}" : "")}";
         }
         if (Last < 0 || Last <= First) throw new ArtException($"{name}: nothing to undo");
-        if (File.Exists(FailedFile))
-        {
-            var failed = string.Join("; ", File.ReadAllLines(FailedFile).Take(3).Select(Shown));
-            File.Delete(FailedFile);
-            var said = $"{name}: the last call failed and left nothing to undo ({failed}), so nothing is taken back. The last one that did something is {Called(Last)}: undo=1 again takes that back";
-            return goesOn ? throw new ArtException($"{said}; without undo your steps go on from it. None of them is done") : (said, false);
-        }
+        // A failed call left nothing, so it is none of those counted.
+        var failed = HasFailed ? $" (the last call failed and left nothing to undo: {string.Join("; ", File.ReadAllLines(FailedFile).Take(3).Select(Shown))})" : "";
+        File.Delete(FailedFile);
         var taken = new List<string>();
         while (taken.Count < count && Last > First)
         {
             taken.Add(Called(Last));
             foreach (var file in new[] { RecipeOf(Last), NamedOf(Last), StepsOf(Last), At(Last) }) File.Delete(file);
         }
-        return ($"{name}: {taken.Count} call{(taken.Count > 1 ? "s" : "")} taken back: {string.Join(", ", taken)}{(Last > First ? $". The last is now {Called(Last)}" : "")}", true);
+        return $"{name}: {taken.Count} call{(taken.Count > 1 ? "s" : "")} taken back: {string.Join(", ", taken)}{failed}{(Last > First ? $". The last is now {Called(Last)}" : "")}";
     }
 
     // Writes it, unless somebody wrote the file since Follow.
@@ -204,6 +218,7 @@ public sealed class Draft(string folder, string path)
         }
         finally { File.Delete(temporary); }
         File.WriteAllText(Base, text);
+        if (!IsClip) File.WriteAllText(SeenFile, text);
         File.Delete(FailedFile);
         File.WriteAllText(SavedFile, Last.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
@@ -211,7 +226,7 @@ public sealed class Draft(string folder, string path)
     public void Drop()
     {
         if (!Directory.Exists(folder)) return;
-        foreach (var file in Directory.EnumerateFiles(folder)) if (System.IO.Path.GetFileName(file) != "path.txt") File.Delete(file);
+        foreach (var file in Directory.EnumerateFiles(folder)) if (System.IO.Path.GetFileName(file) is not ("path.txt" or "start.txt" or "middle.txt" or "seen.txt")) File.Delete(file);
     }
 }
 

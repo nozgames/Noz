@@ -27,7 +27,7 @@ public sealed partial class Steps
             its.What.AddRange(words.What);
             one = Faces(its);
         }
-        var line = Drawn.Parse(words.Text, words["line"]!, words["view"] ?? "front");
+        var line = Drawn.Parse(words.Text, Places(words, words["line"]!), words["view"] ?? "front");
         // Where several cuts cross a sliver is left beside a corner, and tears when a joint turns: told nothing, a corner is near
         // by the size of the mesh and of the edge the line crosses.
         var (snap, through) = (words.Number("snap"), words.On("through"));
@@ -227,6 +227,16 @@ public sealed partial class Steps
 
     // The border of these faces, or with border= the one between two planes and no other, between places laid straight, as seen
     // from there: its points go along the surface.
+    // A line's places, of which one may be a vertex by number, v12, or a named corner.
+    private string Places(Words words, string text) => string.Join(':', text.Replace("corner:", "", StringComparison.OrdinalIgnoreCase).Split(':', StringSplitOptions.RemoveEmptyEntries).Select(one =>
+    {
+        if (one.Contains(',')) return one;
+        var v = int.TryParse(one.AsSpan(one[0] is 'v' or 'V' ? 1 : 0), out var n) ? n : MeshCorners.Find(Mesh, one);
+        if ((uint)v >= (uint)Mesh.Vertices.Count) throw new ArtException($"`{words.Text}`: `{one}` is {(n > 0 ? "no vertex" : NoCorner(Mesh, one))}; a line goes from place to place, each x,y,z, a vertex (v12) or a named corner");
+        var p = Mesh.Vertices[v];
+        return FormattableString.Invariant($"{p.X:R},{p.Y:R},{p.Z:R}");
+    }));
+
     private void Straight(Words words)
     {
         var pairs = words["border"] is { Length: > 0 } two ? PairsOf(words, two, Mesh.Faces.Select(f => f.Plane).Where(p => p.Length > 0).ToHashSet(StringComparer.Ordinal)).ToArray() : null;
@@ -234,7 +244,7 @@ public sealed partial class Steps
         if (alone != null && (pairs == null || !pairs.Any(p => p.A == alone || p.B == alone))) throw new ArtException($"`{words.Text}`: moves= is one of the two planes of border=, whose points alone go");
         if (pairs != null && words.What.Count == 0) words.What.Add("all");
         var faces = Faces(words, alike: true);
-        var text = words["corners"] ?? throw new ArtException($"`{words.Text}`: straight needs corners=x,y,z:x,y,z, the places between which the border is laid straight");
+        var text = words["corners"] ?? throw new ArtException($"`{words.Text}`: straight needs corners=x,y,z:x,y,z or v12:v40, the places between which the border is laid straight");
         var all = Mesh.Faces.ToArray();
         // By place: what lies at one place goes together.
         var at = new List<List<int>>();
@@ -279,7 +289,7 @@ public sealed partial class Steps
         }
         if (next.Count == 0) throw new ArtException(pairs != null ? $"`{words.Text}`: {string.Join(", ", pairs.Select(p => $"{p.A} and {p.B}"))} meet at no edge: is it welded? `weld along={words["border"]} within=0.002`" : $"`{words.Text}`: these faces have no border");
         // From where it lies when nobody says: seen from the front as a line is drawn, a border at the side from the side.
-        var line = Drawn.Parse(words.Text, text, words["view"] ?? Facing());
+        var line = Drawn.Parse(words.Text, Places(words, text), words["view"] ?? Facing());
         var tree = Tree(all);
         var moved = new Dictionary<int, (Vector3 To, int Face)>();
         var (furthest, corner) = (0f, 0f);
@@ -302,7 +312,7 @@ public sealed partial class Steps
         }
         var over = Enumerable.Range(0, all.Length).Count(f => edit.IsFaceLive(f) && Choice.Normal(Mesh, all[f]) is var was && was != Vector3.Zero && Vector3.Dot(Normal(edit, all[f].Vertices), was) < 0.1f);
         if (over > 0) throw new ArtException($"`{words.Text}`: that would turn {Of(over, "faces")} over, the border is too far from that line ({furthest * 1000f:0} mm): cut along it (`cut ... line=`) and name the planes again");
-        Mesh = edit.Commit().Mesh;
+        Became(edit.Commit());
         _last = pairs != null ? _took : Numbers(faces);
         if (own != null && moved.Keys.Any(p => at[p].Any(v => own[v] && all.Any(f => f.Plane != alone && f.Vertices.Contains(v))))) _besides += $"; {alone} shares points with what lies beside it, so that went with them";
         Said.Add(FormattableString.Invariant($"{Of(moved.Count, "points")} of the border on straight lines, moved by {furthest * 1000f:0.#} mm at most{(corner > 0.005f ? $"; its nearest corner is {corner * 1000f:0} mm from a place you gave and stays where it is" : "")}"));

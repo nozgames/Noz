@@ -92,7 +92,7 @@ public sealed partial class Steps
         var faces = new List<int>(Make(made));
         if (words.On("both"))
         {
-            var across = 2f * MeshMiddle.Of(Mesh.Vertices);
+            var across = 2f * (Mesh.Vertices.Count == 0 ? CentreX : MeshMiddle.Of(Mesh.Vertices));
             faces.AddRange(Make([.. made.Select(r => new MeshForm.Row([.. r.Corners.Select(c => Rounded(c with { X = across - c.X }))], [.. r.Weights.Select(Turned)]))]));
         }
         var planes = faces.Select(edit.FacePlane).Distinct().ToArray();

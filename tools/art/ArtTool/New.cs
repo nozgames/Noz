@@ -52,6 +52,7 @@ public static class New
         if (without.Length > 0 && only.Length > 0) throw new ArtException("without= or only=, not both");
         var text = new StringBuilder();
         string made, folder, meta = "";
+        var middle = 0f;                                              // of an empty one: that of the mesh it is made from
         MeshFile? mesh = null;
         List<HashSet<System.Numerics.Vector3>> before = [];           // its open edges as they were
         if (args.Text("from") is { Length: > 0 } from)
@@ -77,6 +78,7 @@ public static class New
                 {
                     if (source.Parent != null) throw new ArtException($"nothing of it would be left but what {Path.GetFileNameWithoutExtension(source.Parent)} has: an empty one on its bones is from={Path.GetFileNameWithoutExtension(source.Parent)}");
                     work.Mesh = Emptied(source);
+                    middle = MeshMiddle.Of(source.Vertices);
                 }
                 else if (gone.Length > 0) { work.Do("delete faces:" + string.Join(',', gone)); work.Finish(); }
                 text.Append(gone.Length == source.FaceCount ? $"empty, with the palette {source.Palette} of {from}{Shading(work.Mesh)}{(source.IsRigged ? ", its bones and clips" : "")}\n" : $"left out {Steps.Of(gone.Length, "faces")} of {source.FaceCount}\n");
@@ -134,6 +136,7 @@ public static class New
             File.WriteAllText(path, made);
             // How it is imported comes along, but not its place on the editor's table.
             if (meta.Length > 0) File.WriteAllText(path + ".meta", string.Join('\n', meta.ReplaceLineEndings("\n").Split('\n').Where(l => !l.StartsWith("position", StringComparison.Ordinal))));
+            studio.Drafts.Of(path).New(made, middle);
             studio.Drafts.Saved(path);
         }
         text.Insert(0, $"{string.Join(", ", paths.Select(game.Short))}: new\n");

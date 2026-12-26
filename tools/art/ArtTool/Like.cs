@@ -90,14 +90,18 @@ public sealed partial class Steps
                 "mean" => MeshPlanes.Mean(Mesh, list.Select(f => all[f])),
                 _ => Tone(words) is (var value, var add) && add ? Math.Clamp(its[plane] + value!.Value, 0f, 1f) : value,
             };
-            MeshPlanes.Assign(edit, list, plane, null, tone);
+            MeshPlanes.Assign(edit, list, plane);
+            // The plane's faces elsewhere (another shoe's sole) keep their colour, and these take none of it.
+            foreach (var f in list)
+                if (tone is { } told) edit.SetFaceColour(f, all[f].Gradient, MeshFile.RoundTone(told));
+                else edit.SetFaceLook(f, all[f]);
         }
-        Mesh = edit.Commit().Mesh;
+        Became(edit.Commit());
         _last = [.. by.Values.SelectMany(l => l).Order()];
         Said.Add($"{Of(by.Count, "planes")} of {name}{(byLines ? " (between its sharp lines, for it has no names)" : "")} on {Of(_last.Length, "faces")}: {Look.Few([.. by.Select(p => $"{p.Key} ({p.Value.Count})")], 30)}"
             + (none.Count > 0 ? $"; {Of(none.Count, "faces")} without their like there: {Check.Listed(none)}" : "")
             + (unnamed > 0 ? $"; {Of(unnamed, "faces")} whose like is in no plane" : "")
-            + (joined.Length > 0 ? $"; {string.Join(", ", joined)} had faces here already, which take its tone too" : ""));
+            + (joined.Length > 0 ? $"; {string.Join(", ", joined)} {(joined.Length > 1 ? "have" : "has")} faces elsewhere here, which keep their colour" : ""));
     }
 
     private static MeshRayTree TreeOf(MeshFile mesh, MeshFace[] all) => new Steps(mesh, null).Tree(all);

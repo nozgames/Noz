@@ -124,9 +124,10 @@ public sealed class EditTests(TestGame game) : IClassFixture<TestGame>
     {
         var mesh = Done(New(), "cut x<0 across=y at=1", "plane x>0.4 to=side both=on");
         Assert.Equal([0.5f, 1f, 1.5f], mesh.Faces.Where(f => f.Plane == "side").Select(f => f.Vertices.Average(v => mesh.Vertices[v].Y)).Order());
-        // What takes faces away finds them there too; what moves them needs twins.
+        // What takes faces away or moves them finds them there too.
         Assert.Equal(4, Done(New(), "cut x<0 across=y at=1", "delete x>0.4 both=on").FaceCount);
-        Assert.ThrowsAny<Exception>(() => Done(New(), "cut x<0 across=y at=1", "extrude x>0.4 by=0.1 both=on"));
+        mesh = Done(New(), "cut x<0 across=y at=1", "extrude x>0.4 by=0.1 both=on");
+        Assert.Equal((-0.6f, 0.6f), (MathF.Round(mesh.Vertices.Min(v => v.X), 4), MathF.Round(mesh.Vertices.Max(v => v.X), 4)));
     }
 
     [Fact]
@@ -314,31 +315,20 @@ public sealed class EditTests(TestGame game) : IClassFixture<TestGame>
     }
 
     [Fact]
-    public void Undo_names_what_it_takes_and_a_failed_call_costs_no_good_one()
+    public void Undo_names_what_it_takes_and_does_not_count_a_failed_call()
     {
         Answer Call(string name, params string[] args) => game.Call("edit", [name, "picture=0", .. args]);
         var name = New();
         Done(name, "colour all gradient=red");
         Done(name, "move all by=0,1,0", "move all by=0,1,0");
-        // The last one failed: nothing goes, and it says so; asked again it goes.
-        Assert.True(Edit(name, "move nothing_like_it by=1,0,0").Failed);
-        var answer = Call(name, "undo=1");
-        Assert.False(answer.Failed, answer.Text);
-        Assert.Contains("failed and left nothing to undo (`move nothing_like_it by=1,0,0`)", answer.Text);
-        Assert.Contains("`move all by=0,1,0`; `move all by=0,1,0`", answer.Text);
-        Assert.Equal(2f, Now(name).Vertices.Min(v => v.Y));
-        // With steps behind it nothing is done at all, for they were meant for another state.
-        Assert.True(Edit(name, "move nothing_like_it by=1,0,0").Failed);
-        Assert.True(Call(name, "undo=1", "do=move all by=0,5,0").Failed);
-        Assert.Equal(2f, Now(name).Vertices.Min(v => v.Y));
         // Steps that fail after an undo leave what it would have taken.
-        answer = Call(name, "undo=1", "do=move nothing_like_it by=1,0,0");
+        var answer = Call(name, "undo=1", "do=move nothing_like_it by=1,0,0");
         Assert.True(answer.Failed);
         Assert.Contains("Nothing is taken back either", answer.Text);
         Assert.Equal(2f, Now(name).Vertices.Min(v => v.Y));
-        Call(name, "undo=1");
+        // The last one failed, and is not what goes.
         answer = Call(name, "undo=1");
-        Assert.Contains("1 call taken back: `move all by=0,1,0`; `move all by=0,1,0`. The last is now `colour all gradient=red`", answer.Text);
+        Assert.Contains("1 call taken back: `move all by=0,1,0`; `move all by=0,1,0` (the last call failed and left nothing to undo: `move nothing_like_it by=1,0,0`). The last is now `colour all gradient=red`", answer.Text);
         Assert.Equal(0f, Now(name).Vertices.Min(v => v.Y));
         // A good call after a failed one is the one that goes.
         Assert.True(Edit(name, "move nothing_like_it by=1,0,0").Failed);
@@ -356,17 +346,21 @@ public sealed class EditTests(TestGame game) : IClassFixture<TestGame>
         game.Write($"assets/{name}.mesh", "version 1\npalette paint\nvertices {\n"
             + string.Concat(new[] { "0.1 0 0", "0.2 0 0", "0.2 0 -0.1", "0.1 0 -0.1", "0.3 0 0", "0.3 0 -0.1", "0.4 0 0", "0.4 0 -0.1", "-0.1 0 0", "-0.2 0 0", "-0.2 0 -0.1", "-0.1 0 -0.1", "-0.4 0 0", "-0.4 0 -0.1" }.Select(v => $"    v {v}\n"))
             + "}\nfaces part=body {\n" + string.Concat(new[] { "0 1 2 3", "1 4 5 2", "4 6 7 5", "10 9 8", "11 10 8", "13 12 9 10" }.Select(f => $"    f {f} gradient=green\n")) + "}\n");
-        Assert.True(Edit(name, "flip faces:0 both=on").Failed);
+        Assert.Contains("2 faces there lie wholly on yours", Edit(name, "flip faces:0 both=on").Text);
+        Edit(name, "flip faces:0 both=on");
         var answer = Edit(name, "colour faces:0-1 gradient=red both=on");
         Assert.False(answer.Failed, answer.Text);
         Assert.Contains("2 faces there lie wholly on yours", answer.Text);
         Assert.Contains("left because they reach past: faces:5", answer.Text);
         Assert.Equal([true, true, false, true, true, false], Now(name).Faces.Select(f => f.Gradient == "red"));
+        // None wholly there: this side alone, and that is said.
         answer = Edit(name, "delete faces:1 both=on");
-        Assert.True(answer.Failed);
-        Assert.Contains("partly there: faces:5", answer.Text);
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Contains("only partly faces:5", answer.Text);
+        Assert.Contains("done on this side alone", answer.Text);
+        Assert.Equal(5, Now(name).FaceCount);
         Done(name, "delete faces:0 both=on");
-        Assert.Equal(3, Now(name).FaceCount);
+        Assert.Equal(2, Now(name).FaceCount);
     }
 
     // Several names for one term, a way between two, and ways in numbers.

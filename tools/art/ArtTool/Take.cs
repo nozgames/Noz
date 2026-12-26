@@ -135,8 +135,8 @@ public sealed partial class Steps
             if (edges.ContainsKey(MeshTopology.Key(edge.A, edge.B))) mesh.SharpEdges.Add(new MeshEdge(Math.Min(number[edge.A], number[edge.B]), Math.Max(number[edge.A], number[edge.B]), 0, 0));
         // What had no other face there either is a border of its own, not one that this cut.
         var hems = Choice.Edges(all).Where(e => e.Value.Count == 1 && number.ContainsKey(e.Key.Item1) && number.ContainsKey(e.Key.Item2)).Select(e => MeshTopology.Key(number[e.Key.Item1], number[e.Key.Item2])).ToHashSet();
-        Mesh = mesh;
-        (_had, _renumbered) = (null, true);
+        Became(mesh);
+        _had = null;
         _last = [.. Mesh.Faces.Select((f, i) => (f, i)).Where(x => made.Contains(x.f)).Select(x => x.i)];
 
         var said = $"{Of(its.Length, "faces")} of {name} taken{(gone > 0 ? $" in the stead of {gone}" : "")}{(ways.Count > 0 ? $", set on {Look.Few([.. ways.Values.Select(w => MeshWhole.LastOf(w.Bone))], 6)}" : ", where they were: they hang on no bone")}";

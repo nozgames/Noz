@@ -30,7 +30,7 @@ public sealed partial class Steps
     private void Bridge(Words words)
     {
         var split = words.What.FindIndex(w => w.Equals("to", StringComparison.OrdinalIgnoreCase));
-        var there = split >= 0 ? string.Join(' ', words.What.Skip(split + 1)) : (words["to"] ?? "").Replace('+', ' ');
+        var there = split >= 0 ? string.Join(' ', words.What.Skip(split + 1)) : Choice.Terms(words["to"] ?? "");
         if (split >= 0) words.What.RemoveRange(split, words.What.Count - split);
         if (words.What.Count == 0 || there.Length == 0) throw new ArtException($"`{words.Text}`: bridge <faces round one open edge> to <faces round the other>, as `bridge part:head to bone:Neck`");
         if (words["gradient"] is { } colour) CheckGradient(words, colour);
@@ -54,9 +54,9 @@ public sealed partial class Steps
             float Off(Rim r) => mirrored.Average(p => r.Vertices.Min(v => Vector3.Distance(Mesh.Vertices[v], p)));
             // The other side needn't be named, as in other steps.
             var twin = all.Where(r => r.Vertices.Intersect(pairs[0].A.Vertices).Count() == 0).MinBy(Off);
-            if (twin == null || Off(twin) > SizeOf(pairs[0].A) * 0.2f) throw new ArtException($"`{words.Text}`: no open edge on the other side is like this one, so not both");
-            var second = all.Where(r => r != twin && !chosen.Exists(c => c.B == r || c.A == r)).MinBy(r => Apart(twin, r)) ?? throw new ArtException($"`{words.Text}`: on the other side there is nothing to bridge to");
-            chosen.Add((twin, second));
+            if (twin == null || Off(twin) > SizeOf(pairs[0].A) * 0.2f) OneSide(words, "no open edge on the other side is like this one");
+            else if (all.Where(r => r != twin && !chosen.Exists(c => c.B == r || c.A == r)).MinBy(r => Apart(twin, r)) is { } second) chosen.Add((twin, second));
+            else OneSide(words, "on the other side there is nothing to bridge to");
         }
         MeshFace[] faces = [.. Mesh.Faces];
         var edit = Begin();
@@ -78,7 +78,7 @@ public sealed partial class Steps
     private void Join(Words words)
     {
         var split = words.What.FindIndex(w => w.Equals("to", StringComparison.OrdinalIgnoreCase));
-        var there = split >= 0 ? string.Join(' ', words.What.Skip(split + 1)) : (words["to"] ?? "").Replace('+', ' ');
+        var there = split >= 0 ? string.Join(' ', words.What.Skip(split + 1)) : Choice.Terms(words["to"] ?? "");
         if (split >= 0) words.What.RemoveRange(split, words.What.Count - split);
         if (words.What.Count == 0 || there.Length == 0) throw new ArtException($"`{words.Text}`: join <faces of the piece that comes> to <faces of what it is joined to>, as `join bone:LeftEar to bone:Head skin*`");
         var moves = OneOf(words, "moves", "first", "to", "both");
@@ -110,10 +110,12 @@ public sealed partial class Steps
             var mirrored = first.Vertices.Select(v => Mesh.Vertices[v] with { X = 2f * middle - Mesh.Vertices[v].X }).ToArray();
             float Off(Rim rim) => mirrored.Average(p => rim.Vertices.Min(v => Vector3.Distance(Mesh.Vertices[v], p)));
             var twin = all.Where(r => r != first && r.Vertices.Intersect(first.Vertices).Count() == 0).OrderBy(Off).FirstOrDefault();
-            if (twin == null || Off(twin) > SizeOf(first) * 0.2f) throw new ArtException($"`{words.Text}`: no open edge on the other side is like this one, so not both");
-            var beside = twin.Faces.Select(f => pieces[f]).ToHashSet();
-            var other = Alike(onto);
-            One(twin, [.. other.Select((t, f) => t && !(whole ? Comes(f, beside) : twin.Faces.Contains(f)))]);
+            if (twin == null || Off(twin) > SizeOf(first) * 0.2f) OneSide(words, "no open edge on the other side is like this one");
+            else
+            {
+                var beside = twin.Faces.Select(f => pieces[f]).ToHashSet();
+                One(twin, [.. Alike(onto).Select((t, f) => t && !(whole ? Comes(f, beside) : twin.Faces.Contains(f)))]);
+            }
         }
         Commit(edit, left, string.Join("; the other side: ", said));
 
@@ -171,7 +173,18 @@ public sealed partial class Steps
         var onto = Meant(words, there);
         var faces = Faces(words, out var vertices);
         var all = Mesh.Faces.ToArray();
-        if (!words.What.Exists(IsPoints))
+        // As a frame of a clip has it: what comes through there goes back, and each corner is laid at rest where that comes from.
+        var moment = words["clip"];
+        var (seen, how) = moment != null ? InPose(words, moment) : (Mesh, null);
+        var normals = Outward(onto, seen);
+        if (how != null)
+        {
+            var many = Of(vertices.Length, "vertices");
+            var over = Used(onto);
+            vertices = [.. vertices.Where(v => !over[v] && Out(v))];
+            if (vertices.Length == 0) throw Idle(words, $"none of these {many} comes through there in {moment}", Numbers(faces));
+        }
+        else if (!words.What.Exists(IsPoints))
         {
             var rims = Rim.Of(Mesh).Where(r => r.Faces.Count(f => faces[f]) * 2 > r.Faces.Length).ToArray();
             if (rims.Length == 0) throw new ArtException($"`{words.Text}`: these faces have no open edge to tuck; name points, as `tuck points near:... behind ..`");
@@ -179,23 +192,50 @@ public sealed partial class Steps
         }
         var its = vertices.ToHashSet();
         // A vertex is laid behind none of the faces it is a corner of.
-        var normals = Outward(onto);
         var far = 0f;
         Vector3 Behind(int v, Vector3 p)
         {
-            var (face, off) = Choice.Nearest(Mesh, all, p, f => onto[f] && !all[f].Vertices.Any(its.Contains));
+            var (face, off) = Choice.Nearest(seen, all, p, f => onto[f] && !all[f].Vertices.Any(its.Contains));
             if (face < 0) throw new ArtException($"`{words.Text}`: `{string.Join(' ', there)}` names no face beside these themselves");
             if (its.Contains(v)) far = MathF.Max(far, off);
             // Behind as the surface is rounded there, so that a row laid under an edge between two faces comes through neither.
-            var (corners, normal) = (all[face].Vertices, Choice.Normal(Mesh, all[face]));
-            var at = Choice.OnFace(Mesh, all[face], p);
-            var way = corners.Aggregate(Vector3.Zero, (sum, c) => sum + normals[c] / MathF.Max(Vector3.Distance(Mesh.Vertices[c], at), 1e-4f));
+            var (corners, normal) = (all[face].Vertices, Choice.Normal(seen, all[face]));
+            var at = Choice.OnFace(seen, all[face], p);
+            var way = corners.Aggregate(Vector3.Zero, (sum, c) => sum + normals[c] / MathF.Max(Vector3.Distance(seen.Vertices[c], at), 1e-4f));
             way = way.LengthSquared() > 1e-12f ? Vector3.Normalize(way) : normal;
             return at - way * (by / MathF.Max(Vector3.Dot(way, normal), 0.5f));
         }
         // What goes along with soft= goes as far as the vertex it is nearest to, not onto the surface itself.
-        var went = vertices.ToDictionary(v => v, v => Behind(v, Mesh.Vertices[v]) - Mesh.Vertices[v]);
-        Place(words, faces, vertices, (v, p) => p + (went.TryGetValue(v, out var way) ? way : went[vertices.MinBy(o => Vector3.DistanceSquared(Mesh.Vertices[o], p))]), FormattableString.Invariant($"laid {by * 1000f:0.#} mm behind {string.Join(' ', there)}, from {far * 1000f:0.#} mm off at most"));
+        var went = vertices.ToDictionary(v => v, v => (how == null ? Behind(v, Mesh.Vertices[v]) : Vector3.Transform(Behind(v, seen.Vertices[v]), how[v])) - Mesh.Vertices[v]);
+        Place(words, faces, vertices, (v, p) => p + (went.TryGetValue(v, out var way) ? way : went[vertices.MinBy(o => Vector3.DistanceSquared(Mesh.Vertices[o], p))]), FormattableString.Invariant($"laid {by * 1000f:0.#} mm behind {string.Join(' ', there)}, from {far * 1000f:0.#} mm off at most{(how != null ? $", as {words["clip"]} has it" : "")}"));
+
+        // Before the surface, and over it, not beside its hem.
+        bool Out(int v)
+        {
+            var p = seen.Vertices[v];
+            var (face, off) = Choice.Nearest(seen, all, p, f => onto[f]);
+            if (face < 0 || off > 0.05f) return false;
+            var ahead = Vector3.Dot(p - Choice.OnFace(seen, all[face], p), Choice.Normal(seen, all[face]));
+            return ahead > -by * 0.5f && (off < 0.001f || ahead > off * 0.5f);
+        }
+    }
+
+    // The mesh as a clip has it at a frame, `run:12`, and for each vertex the way back to rest.
+    private (MeshFile Seen, Matrix4x4[] Back) InPose(Words words, string moment)
+    {
+        var colon = moment.LastIndexOf(':');
+        if (colon <= 0 || !Text.Number(moment[(colon + 1)..], out var frame) || Posed == null) throw new ArtException($"`{words.Text}`: clip={moment} is a clip and its frame, clip=run:12");
+        var skin = Posed(moment[..colon], frame);
+        var (points, back) = (new Vector3[Mesh.Vertices.Count], new Matrix4x4[Mesh.Vertices.Count]);
+        for (var v = 0; v < points.Length; v++)
+        {
+            var (sum, all) = (new Matrix4x4(), 0f);
+            foreach (var w in Mesh.WeightsOf(v) ?? []) if (skin.TryGetValue(w.Bone, out var m)) (sum, all) = (sum + m * w.Weight, all + w.Weight);
+            sum = all > 0f ? sum * (1f / all) : Matrix4x4.Identity;
+            points[v] = Vector3.Transform(Mesh.Vertices[v], sum);
+            if (!Matrix4x4.Invert(sum, out back[v])) back[v] = Matrix4x4.Identity;
+        }
+        return (Mesh.WithVertices(points), back);
     }
 
     private bool[] Meant(Words words, IEnumerable<string> what)
@@ -508,6 +548,28 @@ public sealed partial class Steps
 
     // ---- at one place already ----
 
+    // With all that lie at the mirrored places: of several at one place a twin by number is one alone, and a weld wants them all.
+    private int[] Mirrored(Words words, int[] vertices)
+    {
+        const float Near = 0.001f;
+        var (across, cells) = (2f * MeshMiddle.Of(Mesh.Vertices), new Dictionary<(int, int, int), List<int>>());
+        static (int, int, int) Cell(Vector3 p) => ((int)MathF.Floor(p.X / Near), (int)MathF.Floor(p.Y / Near), (int)MathF.Floor(p.Z / Near));
+        for (var v = 0; v < Mesh.Vertices.Count; v++) (cells.TryGetValue(Cell(Mesh.Vertices[v]), out var list) ? list : cells[Cell(Mesh.Vertices[v])] = []).Add(v);
+        var (all, without) = (vertices.ToHashSet(), new List<int>());
+        foreach (var v in vertices)
+        {
+            var at = Mesh.Vertices[v] with { X = across - Mesh.Vertices[v].X };
+            var (x, y, z) = Cell(at);
+            var found = false;
+            for (var i = 0; i < 27; i++)
+                foreach (var o in cells.GetValueOrDefault((x + i % 3 - 1, y + i / 3 % 3 - 1, z + i / 9 - 1)) ?? [])
+                    if (Vector3.Distance(Mesh.Vertices[o], at) <= Near) { all.Add(o); found = true; }
+            if (!found) without.Add(v);
+        }
+        Alone(words, without, vertices.Length);
+        return [.. all];
+    }
+
     private void Weld(Words words)
     {
         var along = words["along"] is { Length: > 0 } two ? PairsOf(words, two, Mesh.Faces.Select(f => f.Plane).Where(p => p.Length > 0).ToHashSet(StringComparer.Ordinal)).ToArray() : null;
@@ -523,6 +585,7 @@ public sealed partial class Steps
             _took = [.. Numbers([.. Mesh.Faces.Select(f => f.Vertices.Any(vertices.Contains) && along.Any(p => f.Plane == p.A || f.Plane == p.B))])];
             _points = vertices;
         }
+        if (words.On("both")) vertices = Mirrored(words, vertices);
         var selection = new MeshSelection(MeshTopology.Build(Mesh));
         selection.SetModes(MeshSelectModes.Vertex);
         selection.Apply(MeshElementKind.Vertex, vertices, MeshSelectOp.Set);
@@ -540,8 +603,7 @@ public sealed partial class Steps
         var apart = blend == null ? System.Text.RegularExpressions.Regex.Match(result.Message, $@"(\d+) {System.Text.RegularExpressions.Regex.Escape(MeshWeld.Describe(MeshWeldReason.Weights))}") : null;
         var differ = apart is { Success: true } ? $"{Of(int.Parse(apart.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), "places")} not welded, their weights differ, and there it tears in motion: `{words.Text} weights=mean` joins them (weights=first: the lower number's; weights=<a part or gradient>: that one's); " : "";
         if (!result.Changed) throw Idle(words, $"{differ}{result.Message}", null);
-        Mesh = result.Mesh!;
-        _renumbered = _moved = true;
+        Became(result.Mesh!);
         _last = [];
         Said.Add($"{differ}{before - Mesh.Vertices.Count} vertices welded into others{(result.Message.IndexOf("places left", StringComparison.Ordinal) is > 0 and var at_ ? "; " + result.Message[(result.Message.LastIndexOf(';', at_) + 2)..] : "")}");
     }
@@ -566,10 +628,10 @@ public sealed partial class Steps
             [.. Mesh.Faces.Where(f => f.Plane == plane && MeshFile.IsFaceUsable(f, Mesh.Vertices.Count)).SelectMany(f => f.Vertices.Select((v, k) => MeshTopology.Key(v, f.Vertices[(k + 1) % f.Vertices.Length]))).GroupBy(e => e).Where(g => g.Count() == 1).SelectMany(g => new[] { g.Key.Item1, g.Key.Item2 })];
     }
 
-    // Faces by an option's words, + between them.
+    // Faces by an option's words, + between them (Choice.Terms).
     private bool[] Only(Words words, string text)
     {
-        try { return new Choice(Named(), text.StartsWith("patch:", StringComparison.OrdinalIgnoreCase) ? text : text.Replace('+', ' ')).Faces; }
+        try { return new Choice(Named(), Choice.Terms(text)).Faces; }
         catch (ArtException e) { throw new ArtException($"`{words.Text}`: {e.Message}"); }
     }
 }

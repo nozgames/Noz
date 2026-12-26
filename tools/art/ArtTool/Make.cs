@@ -43,7 +43,6 @@ public sealed partial class Steps
         {
             if (word[0] is 'v' or 'V' && int.TryParse(word[1..], out var number))
             {
-                if (_moved) throw new ArtException($"`{words.Text}`: a step before it has changed the numbers; give {word} as x,y,z");
                 corners.Add(edit.IsVertexLive(number) ? number : throw new ArtException($"`{words.Text}`: there is no vertex {number}, only 0 to {Mesh.Vertices.Count - 1}"));
                 continue;
             }
@@ -301,6 +300,17 @@ public sealed partial class Steps
                 if (other != f && !reverse.ContainsKey(other) && Vector3.Dot(Choice.Normal(Mesh, all[f]), Choice.Normal(Mesh, all[other])) < 0f) { reverse[f] = other; gone.Add(other); }
         }
         chosen.RemoveAll(gone.Contains);
+        // Walls and a back of these names from before: the new ones take their place, on the sides these faces are of.
+        var middle = MeshMiddle.Of(Mesh.Vertices);
+        int Side(int f) => Choice.Middle(Mesh, all[f]).X - middle is var x && MathF.Abs(x) < 1e-4f ? 0 : MathF.Sign(x);
+        var before = 0;
+        foreach (var option in new[] { "wall", "back" })
+        {
+            if (words[option] is not { } name) continue;
+            if (name.Length == 0 || chosen.Exists(f => all[f].Plane == name)) throw new ArtException($"`{words.Text}`: {option}={name}: {(name.Length == 0 ? "a name comes after it" : "that is the plane of the faces themselves")}");
+            var where = chosen.Select(Side).ToHashSet();
+            for (var f = 0; f < all.Length; f++) if (all[f].Plane == name && edit.IsFaceLive(f) && where.Contains(Side(f)) && gone.Add(f)) before++;
+        }
 
         // How far a place goes: so far that each face at it moves by the thickness, at a sharp bend no more than twice.
         var normals = new Dictionary<int, Vector3>();
@@ -385,7 +395,7 @@ public sealed partial class Steps
             if (deep is { } most && Array.TrueForAll(corners, c => From(c) >= most)) { gone.Remove(reverse.GetValueOrDefault(f, -1)); continue; }
             var lit = reverse.GetValueOrDefault(f, f);
             float Shade(int c) => MeshFile.RoundTone((lit == f ? front[Array.IndexOf(corners, c)] : all[lit].CornerTone(Math.Max(0, Array.FindIndex(all[lit].Vertices, o => place[o] == place[c])))) is var own && tone is { } said ? add ? own + said : said : own);
-            var before = made.Count;
+            var had = made.Count;
             var cut = cuts.GetValueOrDefault(f);
             foreach (var piece in cut ?? [[.. Enumerable.Range(0, corners.Length)]])
             {
@@ -409,7 +419,7 @@ public sealed partial class Steps
                 if (gradient != null) edit.SetFaceGradient(back, gradient);
                 made.Add(back);
             }
-            if (made.Count == before) continue;
+            if (made.Count == had) continue;
             kept++;
             if (by < 0f) edit.SetFace(f, [.. corners.Select(Twin)], front);
             if (cut == null) continue;
@@ -423,13 +433,18 @@ public sealed partial class Steps
             edit.SetFacePlane(wall, "");
             walls.Add(wall);
         }
-        made.AddRange(MeshBent.SplitAll(edit, walls, MeshMiddle.Of(Mesh.Vertices), out var others, out var far));
+        var backs = made.ToArray();
+        int[] sides = [.. walls, .. MeshBent.SplitAll(edit, walls, middle, out var others, out var far)];
+        made.AddRange(sides);
         foreach (var edge in Mesh.SharpEdges)
             if (twin.TryGetValue(edge.A, out var a) && twin.TryGetValue(edge.B, out var b) && a != b) edit.SetSharp(a, b, true);
         foreach (var (a, b, _, _, _) in rim) { edit.SetSharp(a, b, true); edit.SetSharp(Twin(a), Twin(b), true); }
         foreach (var f in gone) edit.RemoveFace(f);
+        var named = "";
+        foreach (var (option, its) in new[] { ("wall", sides), ("back", backs) })
+            if (words[option] is { } name && its.Length > 0) named += $"; plane {name}: {MeshPlanes.Assign(edit, its.Distinct().Where(edit.IsFaceLive), name)}";
         Commit(edit, made, FormattableString.Invariant($"{Of(chosen.Count, "faces")} {MathF.Abs(by) * 1000f:0.#} mm thick, {rim.Count} walls at the open edges{(deep is { } rimmed ? $", a back behind {kept} of them, {rimmed * 1000f:0.#} mm deep" : "")}")
-            + (gone.Count > 0 ? $", {Of(gone.Count, "faces")} gone that lay there as a reverse" : "") + (rim.Count == 0 ? ": nothing of it ends, so its inside is closed off and nobody sees it" : "")
-            + (on > 0 ? $"; at {on} edges the sheet goes on into faces that were not named: the new layer ends open there" : "") + MeshBent.Say(split + others, MathF.Max(furthest, far)));
+            + (gone.Count > before ? $", {Of(gone.Count - before, "faces")} gone that lay there as a reverse" : "") + (before > 0 ? $", in the place of {Of(before, "faces")} of before" : "") + (rim.Count == 0 ? ": nothing of it ends, so its inside is closed off and nobody sees it" : "")
+            + (on > 0 ? $"; at {on} edges the sheet goes on into faces that were not named: the new layer ends open there" : "") + named + MeshBent.Say(split + others, MathF.Max(furthest, far)));
     }
 }

@@ -63,8 +63,8 @@ public sealed partial class Steps
             var edit = Begin();
             foreach (var v in gone) edit.RemoveVertex(v);
             Said[^1] += $"; corners that are gone: {Look.Few([.. gone.Select(Mesh.NameOf)], 12)}";
-            Mesh = edit.Commit().Mesh;
-            (_had, _moved) = (null, true);
+            Became(edit.Commit());
+            _had = null;
         }
         TellIslands();
         if (Bones.Count == 0) return;
@@ -124,10 +124,14 @@ public sealed partial class Steps
     private void Corners(Words words)
     {
         if (words.What.Count == 0) throw new ArtException($"`{Short(words)}`: name=x,y,z for each corner");
-        var weights = words["on"] is { } on ? Given(words, on) : null;
+        var surface = words["on"]?.Equals("surface", StringComparison.OrdinalIgnoreCase) == true;
+        var weights = !surface && words["on"] is { } on ? Given(words, on) : null;
+        var lift = words.Number("lift") ?? 0f;
+        if (words["lift"] != null && !surface) throw new ArtException($"`{Short(words)}`: lift= goes with on=surface");
         var both = words.On("both");
         var fresh = words.What.Remove("new");
-        var middle = MeshMiddle.Of(Mesh.Vertices);
+        var under = surface ? Beneath(words) : null;
+        var middle = Mesh.Vertices.Count == 0 ? CentreX : MeshMiddle.Of(Mesh.Vertices);
         var edit = Begin();
         MeshFace[] all = [.. Mesh.Faces];
         _skin = null;
@@ -140,6 +144,13 @@ public sealed partial class Steps
             if (!MeshCorners.IsName(name)) { Wrong(name, $"`{name}` is no name: letters, digits, _ and -, a letter first; .L or .R at the end for a side"); continue; }
             if (!given.Add(name)) { Wrong(name, $"corner {name} is given twice"); continue; }
             var numbers = text.Split(',');
+            if (surface && numbers.Length == 2) numbers = [.. numbers, "?"];
+            if (surface && numbers.Length == 3 && numbers[2].Trim() == "?")
+            {
+                if (!Text.Number(numbers[0], out var x) || !Text.Number(numbers[1], out var y)) { Wrong(name, $"corner {name}={text}: with on=surface x and y are numbers"); continue; }
+                if (under!(x, y) is not { } z) { Wrong(name, $"corner {name}={text}: no surface is there as seen from the front"); continue; }
+                numbers[2] = FormattableString.Invariant($"{z + lift * Ahead:R}");
+            }
             var known = MeshCorners.Find(edit, name);
             if (fresh && known >= 0)
             {
@@ -183,7 +194,7 @@ public sealed partial class Steps
             if (both && side.Length > 0) Make(MeshCorners.Other(full), at with { X = 2f * middle - at.X }, Turned(weights ?? edit.Weights(edit.VertexCount - 1)));
             if (weights == null && both && side.Length > 0 && _hung.Contains(full)) _hung.Add(MeshCorners.Other(full));
         }
-        Mesh = edit.Commit().Mesh;
+        Became(edit.Commit());
         _had = null;
         var far = moved.Select(m => (Name: Mesh.NameOf(m.Key), By: Vector3.Distance(m.Value, Mesh.Vertices[m.Key]))).OrderByDescending(m => MathF.Round(m.By, 4)).ThenBy(m => m.Name, StringComparer.Ordinal).ToArray();
         var told = Look.Few([.. far.Select(m => $"{m.Name} {(m.By < 0.01f ? FormattableString.Invariant($"{m.By * 1000f:0.#} mm") : FormattableString.Invariant($"{m.By * 100f:0.#} cm"))}")], 16);
@@ -209,6 +220,34 @@ public sealed partial class Steps
             if (weights != null) edit.SetWeights(v, weights);
         }
         int Twin(int v, string name) => MeshCorners.Find(edit, MeshCorners.Other(name)) is >= 0 and var twin ? twin : Array.IndexOf(Twins(), v);
+    }
+
+    private static float Ahead => Choice.Direction("front", "front").Z < 0f ? -1f : 1f;
+
+    // The foremost surface at x, y. What hangs on the corners this step moves is no ground for them, but where nothing else is.
+    private Func<float, float, float?> Beneath(Words words)
+    {
+        var names = words.What.Where(w => w.Contains('=')).Select(w => MeshCorners.Find(Mesh, w[..w.IndexOf('=')])).Where(v => v >= 0).ToHashSet();
+        foreach (var v in names.ToArray()) if (MeshCorners.Other(Mesh.NameOf(v)) is { Length: > 0 } other && MeshCorners.Find(Mesh, other) is >= 0 and var twin) names.Add(twin);
+        MeshRayTree? Of(Func<MeshFace, bool> which)
+        {
+            var (corners, of, f) = (new List<int>(), new List<int>(), 0);
+            foreach (var face in Mesh.Faces)
+            {
+                if (which(face) && MeshFile.IsFaceUsable(face, Mesh.Vertices.Count))
+                    for (var k = 1; k + 1 < face.Vertices.Length; k++) { corners.AddRange([face.Vertices[0], face.Vertices[k], face.Vertices[k + 1]]); of.Add(f); }
+                f++;
+            }
+            return of.Count > 0 ? new MeshRayTree(Mesh.Vertices, corners, of) : null;
+        }
+        var (ground, all) = (Of(f => !f.Vertices.Any(names.Contains)), names.Count > 0 ? Of(_ => true) : null);
+        const float From = 100f;
+        return (x, y) =>
+        {
+            foreach (var tree in new[] { ground, all })
+                if (tree?.Raycast(new Vector3(x, y, From * Ahead), new Vector3(0f, 0f, -Ahead), 2f * From, out var far, out _) == true) return (From - far) * Ahead;
+            return null;
+        };
     }
 
     // Weighted as told, else as the surface nearest to it is.
@@ -288,8 +327,10 @@ public sealed partial class Steps
     private void Planes(Words words)
     {
         if (words.What.Count == 0) throw new ArtException($"`{Short(words)}`: name=corner,corner,corner:gradient/tone for each plane");
-        var both = words.On("both");
+        var (both, add) = (words.On("both"), words.On("add"));
         var middle = MeshMiddle.Of(Mesh.Vertices);
+        // Beside a plane that is there: of its colour, unless told, and then all of it would have two.
+        var there = add ? Mesh.Faces.Where(f => f.Plane.Length > 0).GroupBy(f => f.Plane, StringComparer.Ordinal).ToDictionary(g => g.Key, g => (g.First().Gradient, Tone: MeshPlanes.Mean(Mesh, g)), StringComparer.Ordinal) : [];
         var written = new List<(string Name, string[] Corners, string Gradient, float Tone)>();
         var (colours, bare) = (new Dictionary<string, (string Gradient, float Tone)>(StringComparer.Ordinal), new List<string>());
         foreach (var word in words.What)
@@ -306,6 +347,11 @@ public sealed partial class Steps
                 text = text[..colon];
                 gradient = colour[0];
                 if (colour.Length > 2 || colour.Length == 2 && (!Text.Number(colour[1], out tone) || tone is < 0f or > 1f)) _wrong.Add($"plane {name}: `{string.Join('/', colour)}` is no colour, it is gradient/tone, the tone from 0 (dark) to 1");
+            }
+            if (!again && there.TryGetValue(name, out var old))
+            {
+                if (gradient.Length == 0) (gradient, tone) = old;
+                else if (gradient != old.Gradient || MathF.Abs(tone - old.Tone) > 0.005f) _wrong.Add(FormattableString.Invariant($"plane {name} is there in {old.Gradient}/{old.Tone:0.##}, not {gradient}/{tone:0.##}: with add=on leave the colour out, or take another name"));
             }
             gradient = gradient.Length > 0 ? gradient : words["gradient"] ?? "";
             if (again && (gradient, tone) != told) { _wrong.Add(FormattableString.Invariant($"plane {name} is given two colours, {told.Gradient}/{told.Tone:0.##} and {gradient}/{tone:0.##}: a plane has one, say it once")); continue; }
@@ -355,18 +401,20 @@ public sealed partial class Steps
         var part = words["part"];
         var parts = Mesh.Groups.SelectMany(g => g.Faces.Select(_ => g.Part ?? "")).ToArray();
         var (gone, like) = (new List<int>(), part != null ? Array.LastIndexOf(parts, part) : -1);
-        foreach (var plane in planes)
+        if (!add) foreach (var plane in planes)
         {
             var side = Side(plane.Corners.Average(v => edit.Position(v).X));
             foreach (var f in Enumerable.Range(0, all.Length).Where(f => edit.IsFaceLive(f) && all[f].Plane == plane.Name && (both || Side(Choice.Middle(Mesh, all[f]).X) == side))) { edit.RemoveFace(f); gone.Add(f); }
         }
+        var sheet = gone.Count > 0 ? Backed(edit, all, parts, gone) : [];
+        foreach (var f in sheet) edit.RemoveFace(f);
         if (like < 0 && part == null) like = gone.Count > 0 ? gone[0] : planes.SelectMany(p => p.Corners).SelectMany(edit.VertexFaces).DefaultIfEmpty(-1).First();
         var made = MeshForm.Add(edit, planes, like, _wrong);
         if (made == null) return;
         foreach (var plane in planes) foreach (var v in plane.Corners) _loose.Remove(edit.Name(v));
         var open = Open(edit, made.Faces);
         var names = planes.Select(p => p.Name).Distinct().Count();
-        var said = $"{Of(planes.Count, "planes")} made{(both || names == planes.Count ? "" : $" of {Of(names, "names")}")}{(gone.Count > 0 ? $" in the place of {Of(gone.Count, "faces")}" : "")}";
+        var said = $"{Of(planes.Count, "planes")} made{(both || names == planes.Count ? "" : $" of {Of(names, "names")}")}{(gone.Count > 0 ? $" in the place of {Of(gone.Count, "faces")}" : "")}{(sheet.Length > 0 ? $", and of the {Of(sheet.Length, "faces")} of their thickness: `thicken` again" : "")}";
         if (made.Bent.Count > 0) said += $"; not flat: {Look.Few([.. made.Bent.OrderByDescending(b => MathF.Round(b.By, 4)).ThenBy(b => edit.Name(b.Corner).EndsWith(MeshCorners.Right, StringComparison.Ordinal)).DistinctBy(b => b.Plane).Select(b => FormattableString.Invariant($"{b.Plane} by {b.By * 1000f:0.#} mm at {MeshForm.Called(edit, b.Corner)}"))], 10)}";
         said += made.Split;
         string[] named = [.. planes.SelectMany(p => p.Corners).Distinct().Select(edit.Name)];
@@ -377,6 +425,21 @@ public sealed partial class Steps
         int Side(float x) => MathF.Abs(x - middle) < 1e-4f ? 0 : MathF.Sign(x - middle);
         string? Named(string corner) => _unknown.ContainsKey(corner) ? corner : _unknown.ContainsKey(corner + MeshCorners.Left) ? corner + MeshCorners.Left
             : MeshCorners.HasSide(corner) && _unknown.TryGetValue(MeshCorners.Other(corner), out var twin) && twin.Both ? corner : MeshCorners.Find(Mesh, corner) is >= 0 and var v ? Mesh.NameOf(v) : null;
+    }
+
+    // The back and the walls `thicken` gave these faces: of no plane, as it leaves them, the back so near behind that no limb is as thin, the walls
+    // from the one to the other and nowhere else. Without walls it is none of its.
+    private int[] Backed(MeshEdit edit, MeshFace[] all, string[] parts, List<int> gone)
+    {
+        const float Thickest = 0.025f;
+        var (fronts, own) = (gone.SelectMany(f => all[f].Vertices).ToHashSet(), gone.Select(f => parts[f]).ToHashSet());
+        var its = gone.ToHashSet();
+        int[] free = [.. Enumerable.Range(0, all.Length).Where(f => edit.IsFaceLive(f) && !its.Contains(f) && all[f].Plane.Length == 0 && own.Contains(parts[f]) && MeshFile.IsFaceUsable(all[f], Mesh.Vertices.Count))];
+        int[] backs = [.. free.Where(f => !all[f].Vertices.Any(fronts.Contains) && Choice.Nearest(Mesh, all, Choice.Middle(Mesh, all[f]), its.Contains) is var (front, off) && front >= 0 && off <= Thickest
+            && Vector3.Dot(Choice.Normal(Mesh, all[f]), Choice.Normal(Mesh, all[front])) < -0.5f)];
+        var behind = backs.SelectMany(f => all[f].Vertices).ToHashSet();
+        int[] walls = [.. free.Where(f => all[f].Vertices.All(v => fronts.Contains(v) || behind.Contains(v)) && all[f].Vertices.Any(fronts.Contains) && all[f].Vertices.Any(behind.Contains))];
+        return walls.Length > 0 ? [.. backs, .. walls] : [];
     }
 
     // The corners with a number left open, each onto the plane that says it best, those with the most known first.

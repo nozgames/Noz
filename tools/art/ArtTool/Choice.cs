@@ -31,6 +31,7 @@
 //
 
 using System.Numerics;
+using System.Text;
 using System.Text.RegularExpressions;
 using NoZ.Editor.Graphics3D;
 
@@ -69,6 +70,22 @@ public sealed class Choice
         for (var i = 1; i < parts.Length; i++)
             if (!parts[i].Contains(':') && !IsPlace(parts[i]) && parts[i - 1].IndexOf(':') is > 0 and var colon) parts[i] = parts[i - 1][..(colon + 1)] + parts[i];
         return parts;
+    }
+
+    // An option's words have no spaces: a + between names of one kind is any of them, plane:a+plane:b; between others it stands for the
+    // space, bone:LeftArm+not:bone:LeftHand+y>1.
+    public static string Terms(string text)
+    {
+        var parts = Regex.Split(text, @"\+(?=[A-Za-z_])");
+        var made = new StringBuilder(parts[0]);
+        for (var i = 1; i < parts.Length; i++)
+        {
+            var kind = Kind(parts[i]);
+            made.Append(kind != null && kind == Kind(parts[i - 1]) ? '+' : ' ').Append(parts[i]);
+        }
+        return made.ToString();
+
+        static string? Kind(string term) => IsPlace(term) ? null : term[..(term.IndexOf(':') + 1)].ToLowerInvariant() is var kind and not ("not:" or "facing:" or "tone:") ? kind : null;
     }
 
     // Corners and rings are an edit's to find: of one kind, `corner:a+corner:b` is `corner:a,b`.

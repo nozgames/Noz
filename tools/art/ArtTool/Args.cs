@@ -152,6 +152,7 @@ public sealed class Answer
     public string Text = "";
     public readonly List<string> Pictures = [];
     public bool Failed;
+    public bool Partly;                                 // edit keep=on: a step failed, those before it are done
     public int Code;                                    // the program's exit code, 0: as Failed says. check: 1 a fault, 2 not looked at
 }
 
