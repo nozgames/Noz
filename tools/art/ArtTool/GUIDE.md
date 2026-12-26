@@ -8,9 +8,9 @@ editor at any time: nothing of theirs is lost.
 
 1. `brief zebra`, or `brief animals` for something new: the rules, the approved neighbours, their sizes and colours. Before anything else.
    What it had to cut off it names with the call that reads on, `brief read=docs/art.md:151..320`.
-2. `edit zebra do=...`: several steps in one call; it answers with what changed, what that broke, and a picture before and after.
+2. `edit zebra do=...`: several steps in one call; it answers with what changed, what that broke or mended (`check=false`: not that), and a picture before and after.
 3. `look zebra lion giraffe`: beside its approved neighbours, at one scale. Then close, from below and in a clip.
-4. `check zebra since=HEAD`: what you broke. Then `save zebra`, several `save zebra_*`.
+4. `check zebra changed=true` after each edit: what it broke, in seconds; its first line says what it did not look at. At the end `check zebra since=HEAD`, whole. Then `save zebra`, several `save zebra_*`.
 5. `import` once, when all of the work is done: only then the game has it.
 
 One call does several: `look zebra,zebra_b shots="front; run:4 left"` a row a version and a picture a shot, `edit` many steps, `edit zebra do=".." try="smooth=4|7|15"` a row a value with nothing written.
@@ -76,18 +76,19 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   `with=other_mesh`, `with=file` (your draft against what is saved). Made anew by a generator (*made anew*): its faces are paired by
   their corners, a millimetre is the same; what is left over is told with bone, colour, tone and place
 - is anything broken: `check zebra`, with pictures `picture=true`, only your own doing `since=HEAD`, all of a kind `check horse_*`;
-  *NOT LOOKED AT* names each clip that can't be read, and why; the rest is checked without it;
-  of its clips it looks at the eight poses that show most, chosen from all of them, and stays with those from edit to edit, new ones beside them (`poses=20`, `clip=run`); which clips it left out it says, `ready` asks all.
-  *what lies under comes through*, with how long and wide the slit is: skin or a shirt that stands out through what is worn over it, a strap or a pocket too, looked for in every other
-  frame of every clip, a thin slit from close by, and at rest (there also of one piece and one colour with it: its light breaks there). Its step stands below it: the lower one gets the weights of what
+  while you work `check zebra changed=true`: what the edits since the last whole check broke and mended, in the three clips that bend it most, joints too. A whole one first, one at the end;
+  *NOT LOOKED AT*: clips that can't be read, and why; the rest is checked;
+  of its clips it looks at the eight poses that show most, chosen from all of them, and stays with those from edit to edit (`poses=20`, `clip=run`); it says which clips it left out, `ready` asks all.
+  *what lies under comes through*, with how long and wide the slit is: skin, a shirt, a strap or a pocket that stands out through what is worn over it, looked for in every other
+  frame of every clip, and at rest (there also of one colour with it: its light breaks there). Its step stands below it: the lower one gets the weights of what
   covers it (`weights <faces> like=<the cloth's>`), at rest it goes further in (`tuck points <faces> behind <the cloth's>`). A hem that comes out from under an arm bulging over it is no fault.
   *an inner layer comes through*: a lining or what lies under a cloth stands out in that pose; move it in or give both the same `weights`.
   A joint that folds into itself in its own colour is not told: `rig` judges it;
-  The first line is the verdict on all below it: *nothing broken* stands only where nothing follows that one sees, else it names what does (*4 planes are not one even tone at rest*).
-  borders that go in stairs, have a tooth or a point off their line: what each means, `guide rows`;
-  With `since=` the planes your change turned off their light, those that are further off than before and the islands that became one across 15 degrees and more come first and are a fault of it, like a hole;
-  what was so and is no worse is counted at the end. Islands that became one are told by what they were, slivers or a ragged ring too: taken away on purpose they are no fault;
-  as a program it exits with 0 for nothing broken, 1 for something broken, 2 when something could not be looked at;
+  The first line is the verdict on all below it: *nothing broken*, or what is (*4 planes are not one even tone at rest*).
+  *the border a/b goes in stairs* (down one column of faces, a face aside, on in the next), *has a tooth*, or *a point of it lies off the line of its neighbours*: the step below
+  it gives the few faces to the other plane that make one column run through, or lays the point straight. A corner, a zigzag, a hem that bends are not told. *A hint*: a border that ends a face beside where it was going;
+  With `since=` the planes your change turned off their light or further off, and islands that became one across 15 degrees and more, come first and are a fault of it (slivers or a ragged ring taken away on purpose are none); what was so before is counted at the end;
+  exit code 0: nothing broken, 1: something is, 2: something could not be looked at;
   parts of one thing cover each other: `check cart with=horse,wheel`, and are seen together with `look cart horse together=true`
 - a head that is a mesh of its own: `check okapi_*` puts each on the body that holds it (or its calm one): where that covers its open neck is no fault,
   and it is held against the heads the approved bodies wear, not against bodies. On another: `on=zebra`. Only at rest: in motion `check okapi` sees it
@@ -95,7 +96,7 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   Both in the same poses, those of today's clips; what a clip's own change does: `compare`, `check zebra:run`. Certain poses alone: `check zebra poses="landing:0; run:4,9"`, `rig` too
 - what a new one still lacks for the game: `check okapi` says it, where the game names what it needs (art.cfg `[needs ...]`)
 - does its rig hold in motion: `rig zebra` (several `rig zebra_*`, in some clips `rig zebra:run_*`): first what is wrong in the weights whatever the pose (corners that hang on a bone of the other side), then,
-  every clip measured and the worst poses looked at: pinched joints, and skin that is stretched, squashed or wrung so that one sees it: streaks, or folds
+  in the worst poses of every clip: pinched joints, and skin stretched, squashed or wrung so that one sees it: streaks, or folds
   where another colour begins (cloth of one colour that stretches smoothly shows nothing: `all=true` tells it), a joint that isn't opposite its twin, the largest first, with the step to try; what the approved ones do as
   well is no fault of the rig: it is named all the same, in full with `all=true`, for then it is the clip's, and `check zebra:run` judges that. Only your own doing `since=HEAD`, only one clip `clip=run`, one bone's weights in colours `view=weights bone=LeftArm`;
   how far an arm and its collar bone reach into chest, blade, top and flank, every 2 cm from the joint, beside the last commit: `rig zebra drag=LeftArm since=HEAD` (or `beside=lion`).

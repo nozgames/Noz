@@ -226,6 +226,7 @@ public static partial class Ready
         report.Take(now);
         if (since) return report;
         now.Save(Worked(studio.Game, subject.Record));
+        if (subject.Kind == Mesh && !now.Rows.Exists(r => IsFailed(r.Row))) Lately.Keep(studio, subject.Model);
         // One that says what is still so is left alone: other words, or other marks because the tool asks more or otherwise, are no news of the mesh. Where the tool
         // itself failed it knows less than the file does.
         IEnumerable<string> AsItStands(ReadyRecord its)

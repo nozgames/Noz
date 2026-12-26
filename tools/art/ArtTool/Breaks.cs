@@ -67,8 +67,8 @@ public sealed class Breaks
     private bool IsTest(string clip) => _test != null && clip == TestPoses.Called;
 
     // only: these of its clips; none: all it plays. poses: these as well. take: where a clip comes from, if not from it. test: its
-    // skeleton's test poses, to be looked at besides. alone: in `poses` and no others.
-    public Breaks(Model model, string[] only, IReadOnlyList<MeshBacks.Sight> sights, IEnumerable<Played>? poses = null, Func<string, Take>? take = null, Take? test = null, bool alone = false)
+    // skeleton's test poses, to be looked at besides. alone: in `poses` and no others. near: only places that have one of these faces.
+    public Breaks(Model model, string[] only, IReadOnlyList<MeshBacks.Sight> sights, IEnumerable<Played>? poses = null, Func<string, Take>? take = null, Take? test = null, bool alone = false, Near? near = null)
     {
         Model = model;
         model.Bake(only.Length > 0 ? only : model.Played);
@@ -87,7 +87,7 @@ public sealed class Breaks
         }
         if (poses != null) asked = [.. asked.Union(poses.Where(p => _takes.ContainsKey(p.Clip)))];
         Looked = asked.Count;
-        See(asked, sights);
+        See(asked, sights, near);
     }
 
     public Take TakeOf(Played pose) => _takes[pose.Clip];
@@ -223,7 +223,7 @@ public sealed class Breaks
 
     private static readonly Vector3[] Eyes = [.. MeshBacks.Views.Where(v => v.Y > -0.1f).Where((_, i) => i % 2 == 0)];
 
-    private void See(List<Played> poses, IReadOnlyList<MeshBacks.Sight> sights)
+    private void See(List<Played> poses, IReadOnlyList<MeshBacks.Sight> sights, Near? near)
     {
         using var spent = Spent.On(Spent.Seen);
         var count = Skin.Count;
@@ -238,15 +238,21 @@ public sealed class Breaks
             var posed = Skin.At(take, pose.Frame, out var at, out var skin);
             var surfaces = Model.Pose(take, pose.Frame / take.Fps);
             var flat = Flat(surfaces);
-            var pictures = from.Select(s => flat.Draw(s.From, Size)).ToArray();
-            var (lines, folds, shown) = (_streaks.New(surfaces[0], at), _streaks.Folds(at), new HashSet<int>?[pictures.Length]);
-            // Counted once: a pose has hundreds of places, each asked of every picture.
-            var fronts = pictures.Select(p => p?.Fronts(surfaces.Sum(s => s.Indices.Length / 3))).ToArray();
+            // Drawn when the first place is asked for: most poses have none.
+            MeshBacks.Picture?[]? pictures = null;
+            int[]?[] fronts = [];
+            var (lines, folds, shown) = (_streaks.New(surfaces[0], at), _streaks.Folds(at), new HashSet<int>?[from.Length]);
             void Add(string what, Func<int, float> much, IEnumerable<int> which, Rings.Thin thin = default)
             {
                 foreach (var place in Together(which))
                 {
-                    var its = new HashSet<int>(place);
+                    if (near != null && !place.Exists(t => near.Has(surfaces[0].Faces![t]))) continue;
+                    if (pictures == null)
+                    {
+                        pictures = [.. from.Select(s => flat.Draw(s.From, Size))];
+                        // Counted once: a pose has hundreds of places, each asked of every picture.
+                        fronts = [.. pictures.Select(p => p?.Fronts(surfaces.Sum(s => s.Indices.Length / 3)))];
+                    }
                     var (area, share, best, most) = (0f, 0f, 0, 0f);
                     for (var e = 0; e < from.Length; e++)
                     {

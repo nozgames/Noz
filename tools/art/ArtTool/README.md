@@ -235,6 +235,9 @@ none of this is named in the answer.
 ## The code
 
 - What is kept of a file (art.cfg, palettes, meshes, clips, levels) goes by what is in it, never by its time alone: `FileMark` (`../MeshConvert/FileMark.cs`).
+- `Lately.cs` is `check changed=true`: the mesh against what its last whole check saw (`.noz/art/checked`, written by `check` and `ready`), by `Broke.cs`, which holds two states of a mesh against each other in the few moments that bend most what is another in it. Whoever adds a look to `check` or `rig` that an edit can break adds it there.
+  `Near.cs` says what lies near a change. After an edit the whole look at holes draws anew only the pixels it changed and corrects the sums of each side (the engine's `MeshBacks.Again.cs`); cloth looks again only at places whose
+  small pictures have another triangle in them (`Under.Seen.cs`). Both give what a look at everything gives, to the letter.
 - What is kept of work: `Kept.cs`, by a key (`KeyOf`, `TakeKey.cs`) that has all that goes into it; whoever adds something to the work adds it to the key. `KeptTests` makes a row of edits and holds
   every answer against one of a program that has kept nothing, `KeptPosesTests` every pose of every clip. What could not be read, or was written while it was read, is never kept.
   What several threads share is made whole before others see it: a table filled at the first asking is filled in a local one, then put in its field. `Spent.cs` counts what a call was made of; it stands behind the call in `log.txt`. `../speed.cmd` times all calls.

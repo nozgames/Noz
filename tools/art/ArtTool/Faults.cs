@@ -258,13 +258,18 @@ public static class Faults
         return [.. now.Where(left.Contains)];
     }
 
+    private sealed class LastSeen { public volatile MeshBacks.Seeing? Saw; }
+
     private static List<Finding> Backs(Model model, List<Surface> surfaces, string clip, float frame, float worth, IReadOnlyList<MeshBacks.Sight> sights, out bool[] shown)
     {
         using var spent = Spent.On(Spent.Holes);
         var count = model.Whole.Mesh.FaceCount;
         var found = new List<Finding>();
         var backs = MeshOf(model, surfaces);
-        var places = backs.Find(LeastArea, 0, sights);
+        // As it was looked at last, whatever state that was: only what differs is drawn again.
+        var last = Kept.Get("backs seen", new KeyOf().Add(model.File).Add(clip).Add(frame).Add(KeptOf.Sights(sights)).Done, () => new LastSeen(), _ => 4 << 20);
+        var places = backs.Find(LeastArea, 0, sights, last.Saw);
+        last.Saw = backs.Saw;
         var sources = model.Whole.Mesh.Faces.ToArray();
         // A look close at each takes longest of all: several at a time.
         _ = backs.Pieces;

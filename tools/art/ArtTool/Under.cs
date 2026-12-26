@@ -80,25 +80,26 @@ public static partial class Under
     private static readonly ConditionalWeakTable<Model, Layers> Known = [];
 
     // At rest, and in these of its clips, of an older mesh as the newer one plays them; its test poses only where it has none. still: at rest alone.
-    public static List<Finding> In(Game game, Model model, IReadOnlyList<MeshBacks.Sight> sights, string[]? only = null, Model? newer = null, bool still = false)
+    public static List<Finding> In(Game game, Model model, IReadOnlyList<MeshBacks.Sight> sights, string[]? only = null, Model? newer = null, bool still = false, Near? near = null)
     {
         if (!model.Rigged) return [];
         var plays = newer ?? model;
         List<(string, Take)> takes = [.. (only is { Length: > 0 } ? only : plays.Readable(out _)).Select(c => plays.Listed(c)).OfType<MeshClipRef>().Select(c => (c.Name, model.Take(plays.Read(c))))];
         if (still) takes.Clear();
         else if (takes.Count == 0 && only is not { Length: > 0 } && TestPoses.Of(game, model) is { } test) takes.Add((TestPoses.Called, test));
-        return Of(model, takes, sights, rest: true);
+        return Of(model, takes, sights, rest: true, near);
     }
 
+    // near: only places that have one of these faces, or lie under one.
     // Of all these takes: a place once, in the frame that shows most of it, with the clips that show it too.
-    public static List<Finding> Of(Model model, IReadOnlyList<(string Name, Take Take)> takes, IReadOnlyList<MeshBacks.Sight> sights, bool rest = false)
+    public static List<Finding> Of(Model model, IReadOnlyList<(string Name, Take Take)> takes, IReadOnlyList<MeshBacks.Sight> sights, bool rest = false, Near? near = null)
     {
         if (!model.Rigged || model.Skeleton.Vertices.Length == 0 || takes.Count == 0 && !rest) return [];
-        var key = $"under {rest} {string.Join(',', takes.Select(t => $"{t.Name}={TakeKey.Of(t.Take)}"))} {KeptOf.Sights(sights)}";
-        return [.. KeptOf.Get(model, key, () => Looked(model, takes, sights, rest)).Select(f => f.Copy())];
+        var key = $"under {rest} {string.Join(',', takes.Select(t => $"{t.Name}={TakeKey.Of(t.Take)}"))} {KeptOf.Sights(sights)} {near?.Key}";
+        return [.. KeptOf.Get(model, key, () => Looked(model, takes, sights, rest, near)).Select(f => f.Copy())];
     }
 
-    private static List<Finding> Looked(Model model, IReadOnlyList<(string Name, Take Take)> takes, IReadOnlyList<MeshBacks.Sight> sights, bool rest)
+    private static List<Finding> Looked(Model model, IReadOnlyList<(string Name, Take Take)> takes, IReadOnlyList<MeshBacks.Sight> sights, bool rest, Near? only)
     {
         using var spent = Spent.On(Spent.Under);
         var its = Known.GetValue(model, Read);
@@ -109,25 +110,34 @@ public static partial class Under
         Vector3[] eyes = sights.Count == 0 ? [.. MeshBacks.Views.Where(v => v.Y > -0.1f)] : [.. sights.Select(s => s.From)];
         var every = Math.Max(1, eyes.Length / Sides);
         (Vector3 From, float Scale)[] from = [.. eyes.Select((e, i) => (e, sights.Count == 0 ? 0f : sights[i].Scale)).Where((_, i) => i % every == 0)];
-        var before = new bool[covered.Length];
         var still = model.Pose();
-        var (flat, lies) = (Breaks.Flat(still), PlacesOf(skin, still[0]));
-        Parallel.ForEach(from, Skin.Quarter, sight =>
+        var lies = PlacesOf(skin, still[0]);
+        // Whichever clips are asked, it is the same.
+        var before = KeptOf.Get(model, $"under at rest {KeptOf.Sights(sights)}", () =>
         {
-            if (flat.Draw(sight.From, Size) is not { } p) return;
-            for (var i = 0; i < p.Face.Length; i++) if (p.Face[i] >= 0 && !p.Back[i] && its.At(lies, p.Face[i], p.Place(i % p.Width, i / p.Width, p.Depth[i])) is >= 0 and var s) before[s] = true;
+            var (seen, flat) = (new bool[covered.Length], Breaks.Flat(still));
+            Parallel.ForEach(from, Skin.Quarter, sight =>
+            {
+                if (flat.Draw(sight.From, Size) is not { } p) return;
+                for (var i = 0; i < p.Face.Length; i++) if (p.Face[i] >= 0 && !p.Back[i] && its.At(lies, p.Face[i], p.Place(i % p.Width, i / p.Width, p.Depth[i])) is >= 0 and var s) seen[s] = true;
+            });
+            // Whether nobody saw it: else it is a slit or nothing.
+            for (var i = 0; i < covered.Length; i++) seen[i] |= covered[i].Bare;
+            return seen;
         });
-        // Whether nobody saw it: else it is a slit or nothing.
-        for (var i = 0; i < covered.Length; i++) before[i] |= covered[i].Bare;
+        bool Asks(int i) => only == null || only.Has(still[0].Faces![covered[i].Triangle]) || only.Has(still[0].Faces![covered[i].By]);
         int[] ask = [.. Enumerable.Range(0, covered.Length).Where(i => !covered[i].Out)];
         var found = new List<Finding>();
+        // What a sight of a place goes with besides the triangles in it.
+        var (corners, looks) = (CornerKeys(skin), new KeyOf().Add(from.Select(f => f.From).ToArray()).Add(from.Select(f => f.Scale).ToArray()).Done);
         if (rest)
         {
             int[] outs = [.. Enumerable.Range(0, covered.Length).Where(i => covered[i].Out)];
             bool[] none = [.. covered.Select(s => s.Bare)];
-            Parallel.ForEach(Together(skin, covered, outs).GroupBy(o => o.Value, o => o.Key), Skin.Quarter, one =>
+            var alone = Contents(its, corners, none);
+            Parallel.ForEach(Together(skin, covered, outs).GroupBy(o => o.Value, o => o.Key).Where(g => g.Any(Asks)), Skin.Quarter, one =>
             {
-                if (See(its, still, lies, one.ToHashSet(), none, from, its.Sheet, Kind.Rest) is { } finding) lock (found) found.Add(finding);
+                if (See(its, still, lies, one.ToHashSet(), none, from, its.Sheet, Kind.Rest, looks, alone) is { } finding) lock (found) found.Add(finding);
             });
         }
 
@@ -160,6 +170,7 @@ public static partial class Under
 
         // ---- those that touch are one place ----
         var place = Together(skin, covered, [.. frames.SelectMany(f => f.Which).Distinct()]);
+        var asked = place.Where(p => Asks(p.Key)).Select(p => p.Value).ToHashSet();
         float Large(IEnumerable<int> spots) => spots.Sum(i => skin.Area(skin.Rest, covered[i].Triangle) / (its.Cut[covered[i].Triangle] * its.Cut[covered[i].Triangle]));
         var best = new Dictionary<int, List<(float Hidden, float All, int Frame)>>();       // of each place
         for (var f = 0; f < frames.Length; f++)
@@ -169,7 +180,10 @@ public static partial class Under
                 of.Add((Large(group.Where(i => !before[i])), Large(group), f));
             }
         var least = 1e-5f * skin.Size * skin.Size;
-        Parallel.ForEach(best.Where(b => b.Value.Exists(v => v.Hidden > least || v.All > Half * Mark * skin.Size * skin.Size)), Skin.Quarter, one =>
+        var (unseen, unworn) = (Contents(its, corners, before), Contents(its, corners, over));
+        UInt128[] poses = [.. frames.Select(f => new KeyOf().Add(looks).Add(TakeKey.Of(takes[f.Take].Take)).Add(f.Frame).Done)];
+        (int Layer, Vector3 At, bool Over)[] bares = [.. ask.Where(i => covered[i].Bare).Select(i => (its.Layer[covered[i].Triangle], On(skin, skin.Rest, covered[i]), over[i]))];
+        Parallel.ForEach(best.Where(b => asked.Contains(b.Key) && b.Value.Exists(v => v.Hidden > least || v.All > Half * Mark * skin.Size * skin.Size)), Skin.Quarter, one =>
         {
             // Of each take the frame that has most of it out; for a slit some more, for where most is out it is often open at the hem.
             var most = one.Value.Where(v => v.Hidden > least).GroupBy(v => frames[v.Frame].Take).Select(g => g.MaxBy(v => v.Hidden)).OrderByDescending(v => v.Hidden).ToArray();
@@ -195,7 +209,7 @@ public static partial class Under
                 var surfaces = model.Pose(takes[t].Take, frame / takes[t].Take.Fps);
                 var those = which.Where(i => place[i] == one.Key && (slit || !before[i])).ToHashSet();
                 if (!slit && WornOver(those)) return null;
-                if (See(its, surfaces, PlacesOf(skin, surfaces[0]), those, slit ? over : before, from, its.Layer, slit ? Kind.Slit : Kind.Hidden) is not { } finding) return null;
+                if (See(its, surfaces, PlacesOf(skin, surfaces[0]), those, slit ? over : before, from, its.Layer, slit ? Kind.Slit : Kind.Hidden, poses[f], slit ? unworn : unseen) is not { } finding) return null;
                 (finding.Clip, finding.Frame) = (takes[t].Name, frame);
                 return finding;
             }
@@ -209,8 +223,9 @@ public static partial class Under
             var layers = those.Select(i => its.Layer[covered[i].Triangle]).ToHashSet();
             Vector3[] at = [.. those.Select(i => On(skin, skin.Rest, covered[i]))];
             var (lie, all) = (0, 0);
-            foreach (var i in ask)
-                if (covered[i].Bare && layers.Contains(its.Layer[covered[i].Triangle]) && On(skin, skin.Rest, covered[i]) is var p && Array.Exists(at, a => Vector3.Distance(a, p) < reach)) { all++; if (over[i]) lie++; }
+            var (low, high) = (at.Aggregate(Vector3.Min) - new Vector3(reach), at.Aggregate(Vector3.Max) + new Vector3(reach));
+            foreach (var (layer, p, worn) in bares)
+                if (!Vector3.LessThanAny(p, low) && !Vector3.GreaterThanAny(p, high) && layers.Contains(layer) && Array.Exists(at, a => Vector3.Distance(a, p) < reach)) { all++; if (worn) lie++; }
             return lie > Third * all;
         }
 
@@ -218,8 +233,8 @@ public static partial class Under
         List<Finding> Sorted() => [.. found.OrderByDescending(f => f.Share).ThenByDescending(f => f.Area).ThenBy(f => f.Faces.Length > 0 ? f.Faces.Min() : -1).ThenBy(f => f.Clip, StringComparer.Ordinal).ThenBy(f => f.Frame)];
     }
 
-    // What one sees of these in a pose, from where it is most. left: these are not of it, and end a slit's claim. layer: what counts as one cloth.
-    private static Finding? See(Layers its, List<Surface> surfaces, Vector3[] at, HashSet<int> those, bool[] left, (Vector3 From, float Scale)[] from, int[] layer, Kind kind)
+    // What one sees of these in a pose, from where it is most. left: these are not of it, and end a slit's claim. layer: what counts as one cloth. pose, contents: by which it is kept (Under.Seen.cs).
+    private static Finding? See(Layers its, List<Surface> surfaces, Vector3[] at, HashSet<int> those, bool[] left, (Vector3 From, float Scale)[] from, int[] layer, Kind kind, UInt128 pose, UInt128[] contents)
     {
         var (skin, covered) = (its.Skin, its.Covered);
         var covering = those.Select(i => layer[covered[i].By]).ToHashSet();
@@ -228,26 +243,35 @@ public static partial class Under
         var reach = those.Max(i => Vector3.Distance(middle, On(skin, at, covered[i]))) + 0.02f * skin.Size;
         var size = Math.Clamp((int)(reach * 2f / (0.0006f * skin.Size)), 60, Size);
         var picture = Breaks.Flat(surfaces);
-        var (seen, share, eye, worth) = (default(Shown), 0f, Vector3.Zero, 0f);
-        var (scratch, pixel, starts) = (new MeshBacks.Scratch(), reach * 2f / size, new bool[skin.Count]);
-        foreach (var i in those) starts[covered[i].Triangle] = true;
-        Vector3[] ways = [.. those.Select(i => covered[i].Triangle).Distinct().Select(t => Normal(skin, at, t))];
-        foreach (var (e, scale) in from)
-        {
-            // From behind all of them none is seen. By a whole pixel: less may be the raster's rounding.
-            if (Array.TrueForAll(ways, w => Vector3.Dot(w, e) < -pixel * pixel)) continue;
-            if (picture.Draw(e, size, middle, reach, scratch) is not { } p) continue;
-            foreach (var shown in Shows(its, p, at, those, starts, left, covering, layer, kind))
-            {
-                var much = scale > 0f ? shown.Area * scale * scale : shown.Area;
-                if (much > worth && Counts(shown, scale > 0f ? MathF.Sqrt(much) * 1080f : 0f)) (seen, share, eye, worth) = (shown, scale > 0f ? much : 0f, e, much);
-            }
-        }
-        if (worth <= 0f) return null;
-        Vector3 Mean(Vector3[] of) => seen.Spots.Aggregate(Vector3.Zero, (s, i) => s + On(skin, of, covered[i])) / seen.Spots.Length;
-        int[] Faces(Func<Spot, int> triangle) => [.. seen.Spots.Select(i => surfaces[0].Faces![triangle(covered[i])]).Where(x => x >= 0).Distinct().Order()];
-        var finding = new Finding { What = What, Area = seen.Area, Share = share, From = eye, At = Mean(skin.Rest), Seen = Mean(at), Long = seen.Long, Wide = seen.Area / seen.Long, Faces = Faces(s => s.Triangle), By = Faces(s => s.By) };
+        int[] order = [.. those];
+        var seen = SightKey(its, picture, pose, contents, order, [.. from.Select(f => f.From)], layer, kind, middle, reach, size) is { } key ? Kept.Get("under seen", key, Anew, _ => 100) : Anew();
+        if (seen.Much <= 0f) return null;
+        int[] spots = [.. seen.Spots.Select(n => order[n])];
+        Vector3 Mean(Vector3[] of) => spots.Aggregate(Vector3.Zero, (s, i) => s + On(skin, of, covered[i])) / spots.Length;
+        int[] Faces(Func<Spot, int> triangle) => [.. spots.Select(i => surfaces[0].Faces![triangle(covered[i])]).Where(x => x >= 0).Distinct().Order()];
+        var finding = new Finding { What = What, Area = seen.Area, Share = from[0].Scale > 0f ? seen.Much : 0f, From = seen.Eye, At = Mean(skin.Rest), Seen = Mean(at), Long = seen.Long, Wide = seen.Area / seen.Long, Faces = Faces(s => s.Triangle), By = Faces(s => s.By) };
         return finding.Faces.Length > 0 ? finding : null;
+
+        Sighting Anew()
+        {
+            using var spent = Spent.On(Spent.Sighted);
+            var (best, eye, worth) = (default(Shown), Vector3.Zero, 0f);
+            var (scratch, pixel, starts) = (new MeshBacks.Scratch(), reach * 2f / size, new bool[skin.Count]);
+            foreach (var i in those) starts[covered[i].Triangle] = true;
+            Vector3[] ways = [.. those.Select(i => covered[i].Triangle).Distinct().Select(t => Normal(skin, at, t))];
+            foreach (var (e, scale) in from)
+            {
+                // From behind all of them none is seen. By a whole pixel: less may be the raster's rounding.
+                if (Array.TrueForAll(ways, w => Vector3.Dot(w, e) < -pixel * pixel)) continue;
+                if (picture.Draw(e, size, middle, reach, scratch) is not { } p) continue;
+                foreach (var shown in Shows(its, p, at, those, starts, left, covering, layer, kind))
+                {
+                    var much = scale > 0f ? shown.Area * scale * scale : shown.Area;
+                    if (much > worth && Counts(shown, scale > 0f ? MathF.Sqrt(much) * 1080f : 0f)) (best, eye, worth) = (shown, e, much);
+                }
+            }
+            return worth <= 0f ? Sighting.None : new(best.Area, worth, best.Long, eye, [.. best.Spots.Select(i => Array.IndexOf(order, i))]);
+        }
 
         // pixels: 0, no camera tells.
         bool Counts(in Shown shown, float pixels)

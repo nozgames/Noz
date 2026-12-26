@@ -59,12 +59,13 @@ public sealed class KeptTests(ITestOutputHelper output)
 
     private static readonly string[][] Calls =
     [
-        ["check", SpeedBody.Name], ["check", SpeedBody.Name, "since=HEAD"], ["check", SpeedBody.Name + ":move01"], ["check", SpeedBody.Name + ":*"], ["rig", SpeedBody.Name, "picture=false"],
+        // First: the whole check after it is what the next edit is held against.
+        ["check", SpeedBody.Name, "changed=true"], ["check", SpeedBody.Name], ["check", SpeedBody.Name, "since=HEAD"], ["check", SpeedBody.Name + ":move01"], ["check", SpeedBody.Name + ":*"], ["rig", SpeedBody.Name, "picture=false"],
         ["rig", SpeedBody.Name, "since=HEAD", "picture=false"], ["poses", SpeedBody.Name], ["ready", SpeedBody.Name], ["check", SpeedBody.Name],
     ];
 
-    // `ready` says how long it took.
-    private static string Timeless(string said) => Regex.Replace(Regex.Replace(said, @"(of them as kept), [\d.]+ s", "$1"), @"(?m)^took: .*\n?", "");
+    // `ready` says how long it took, changed=true when the whole check was.
+    private static string Timeless(string said) => Regex.Replace(Regex.Replace(Regex.Replace(said, @"(of them as kept), [\d.]+ s", "$1"), @"(?m)^took: .*\n?", ""), @"whole check at [-\d: ]+\d", "whole check");
 
     private static List<(string What, string Said)> Session(bool keeps)
     {

@@ -114,6 +114,7 @@ public sealed partial class MeshBacks
         public bool[] Back = [];
         public float[] Depth = [];                          // along Eye, greater is nearer
         internal (int FromX, int FromY, int ToX, int ToY) Part;     // what of it is drawn
+        internal Frame Frame;
 
         // How many pixels show each face's front, by the face's number.
         public int[] Fronts(int faces)
@@ -144,7 +145,8 @@ public sealed partial class MeshBacks
     // at, reach: only what lies that near a place, for a close picture; else the whole mesh. scratch: the picture is drawn
     // into it, its arrays may be longer than it has pixels, and it is gone with the next one.
     // only: nothing but the part of the picture where these faces may be is drawn, and Part says which.
-    private Picture? Look(Vector3 eye, int size, Vector3 at = default, float reach = 0f, Scratch? scratch = null, bool[]? only = null)
+    // part: this part of the picture that frame is of, and nothing else.
+    private Picture? Look(Vector3 eye, int size, Vector3 at = default, float reach = 0f, Scratch? scratch = null, bool[]? only = null, (Frame Of, (int FromX, int FromY, int ToX, int ToY) Its)? part = null)
     {
         var right = Vector3.Normalize(Vector3.Cross(MathF.Abs(eye.Y) > 0.99f ? Vector3.UnitZ : Vector3.UnitY, eye));
         var up = Vector3.Cross(eye, right);
@@ -152,7 +154,7 @@ public sealed partial class MeshBacks
         var (min, max) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
         // Each place on the picture's own axes, once for all the triangles that meet there.
         // For a close picture only those of the triangles that reach into it.
-        var bunches = reach > 0f && only == null ? Bunches() : null;
+        var bunches = reach > 0f && only == null || part != null ? Bunches() : null;
         var flat = bunches != null ? [] : scratch?.Flat is { } held && held.Length >= _positions.Length ? held : new Vector3[_positions.Length];
         if (scratch != null && bunches == null) scratch.Flat = flat;
         if (bunches != null) (min, max) = (_low, _high);
@@ -167,18 +169,19 @@ public sealed partial class MeshBacks
         var longest = (max - min).Length();
         if (!(longest > 0f)) return null;
         if (size == 0) size = Math.Clamp((int)(longest / PixelMost), SizeLeast, SizeMost);
-        var near = longest * 2e-4f;
+        var near = part?.Of.Near ?? longest * 2e-4f;
         if (reach > 0f)
         {
             var (x, y) = (Vector3.Dot(at, right), Vector3.Dot(at, up));
             (minX, minY, maxX, maxY, longest) = (x - reach, y - reach, x + reach, y + reach, reach * 2f);
         }
-        var pixel = longest / size;
-        var picture = new Picture
+        var pixel = part?.Of.Pixel ?? longest / size;
+        var picture = part is { Of: var its0 } ? new Picture { Pixel = pixel, Right = right, Up = up, Eye = eye, Left = its0.Left, Bottom = its0.Bottom, Width = its0.Width, Height = its0.Height } : new Picture
         {
             Pixel = pixel, Right = right, Up = up, Eye = eye, Left = minX - pixel * 2f, Bottom = minY - pixel * 2f,
             Width = (int)((maxX - minX) / pixel) + 5, Height = (int)((maxY - minY) / pixel) + 5,
         };
+        picture.Frame = part?.Of ?? new Frame(picture.Left, picture.Bottom, pixel, near, picture.Width, picture.Height, minX, minY, maxX, maxY);
         var count = picture.Width * picture.Height;
         scratch ??= new Scratch();
         scratch.Hold(count);
@@ -189,9 +192,11 @@ public sealed partial class MeshBacks
             var p = _positions[_corners[corner]];
             return new Vector3((Vector3.Dot(p, right) - picture.Left) / pixel - 0.5f, (Vector3.Dot(p, up) - picture.Bottom) / pixel - 0.5f, Vector3.Dot(p, eye));
         }
-        var (across, along) = (Vector3.Dot(at, right), Vector3.Dot(at, up));
         var steps = Vector256.Create(0f, 1f, 2f, 3f, 4f, 5f, 6f, 7f);
-        var (fromX, fromY, toX, toY) = only == null ? (0, 0, picture.Width - 1, picture.Height - 1) : PartOf(only, flat, picture);
+        var (fromX, fromY, toX, toY) = part?.Its ?? (only == null ? (0, 0, picture.Width - 1, picture.Height - 1) : PartOf(only, flat, picture));
+        // Its middle and half its size as the mesh is measured, with pixels to spare for the rounding.
+        var (across, along) = (picture.Left + (fromX + toX + 1) * 0.5f * pixel, picture.Bottom + (fromY + toY + 1) * 0.5f * pixel);
+        var (halfX, halfY) = ((toX - fromX + 7) * 0.5f * pixel, (toY - fromY + 7) * 0.5f * pixel);
         picture.Part = (fromX, fromY, toX, toY);
         for (var y = fromY; y <= toY && toX >= fromX; y++)
         {
@@ -206,9 +211,8 @@ public sealed partial class MeshBacks
         {
             if (bunches != null && t % Bunch == 0)
             {
-                var (middle, wide) = bunches[t / Bunch];
-                wide += reach + pixel * 6f;
-                if (MathF.Abs(Vector3.Dot(middle, right) - across) > wide || MathF.Abs(Vector3.Dot(middle, up) - along) > wide) { t += Bunch - 1; continue; }
+                var (middle, round) = bunches[t / Bunch];
+                if (MathF.Abs(Vector3.Dot(middle, right) - across) > halfX + round || MathF.Abs(Vector3.Dot(middle, up) - along) > halfY + round) { t += Bunch - 1; continue; }
             }
             var (a, b, c) = bunches != null ? (Flat(t * 3), Flat(t * 3 + 1), Flat(t * 3 + 2)) : (flat[_corners[t * 3]], flat[_corners[t * 3 + 1]], flat[_corners[t * 3 + 2]]);
             var (ax, ay, za, bx, by, zb, cx, cy, zc) = (a.X, a.Y, a.Z, b.X, b.Y, b.Z, c.X, c.Y, c.Z);
@@ -293,6 +297,28 @@ public sealed partial class MeshBacks
         return bunches;
     }
 
+    // The box of all that is drawn.
+    public (Vector3 Low, Vector3 High) Extent { get { Bunches(); return (_low, _high); } }
+
+    public (Vector3 A, Vector3 B, Vector3 C) CornersOf(int triangle) => (_positions[_corners[triangle * 3]], _positions[_corners[triangle * 3 + 1]], _positions[_corners[triangle * 3 + 2]]);
+
+    // Every triangle a close picture (Draw) from one of these sides may show, and some beside them, in their order.
+    public void Reached(IReadOnlyList<Vector3> eyes, int size, Vector3 at, float reach, List<int> into)
+    {
+        var axes = eyes.Select(e => Vector3.Normalize(Vector3.Cross(MathF.Abs(e.Y) > 0.99f ? Vector3.UnitZ : Vector3.UnitY, e)) is var right ? (Right: right, Up: Vector3.Cross(e, right)) : default).ToArray();
+        var (bunches, wide) = (Bunches(), reach + reach * 2f / size * 8f);
+        for (var b = 0; b < bunches.Length; b++)
+        {
+            var (off, round) = (bunches[b].Middle - at, bunches[b].Reach + wide);
+            foreach (var (right, up) in axes)
+            {
+                if (MathF.Abs(Vector3.Dot(off, right)) > round || MathF.Abs(Vector3.Dot(off, up)) > round) continue;
+                for (var t = b * Bunch; t < Math.Min(b * Bunch + Bunch, _faces.Length); t++) into.Add(t);
+                break;
+            }
+        }
+    }
+
     // The pixels some of these faces may take.
     private (int FromX, int FromY, int ToX, int ToY) PartOf(bool[] only, Vector3[] flat, Picture picture)
     {
@@ -323,6 +349,9 @@ public sealed partial class MeshBacks
         return all;
     }
 
+    // After Find: what it saw, for a later state of the mesh.
+    public Seeing? Saw { get; private set; }
+
     // One view for a picture, at any size: the whole mesh, or what lies within reach of a place.
     public Picture? Draw(Vector3 eye, int size) => Look(eye, size);
     // into: for many one after the other. The picture is gone with the next one, and its arrays may be longer than it has pixels.
@@ -333,49 +362,25 @@ public sealed partial class MeshBacks
 
     // least: a place smaller than this in every view (square units), or than PixelsLeast, is left out. threads: how many
     // views at a time, 0 for half the processors. sights: where it is looked at from; none: from any side.
-    public List<MeshBackPlace> Find(float least, int threads = 0, IReadOnlyList<Sight>? sights = null)
+    // before: what an earlier state of the mesh was seen as (Saw): the answer is the same, and only where the two differ is drawn.
+    public List<MeshBackPlace> Find(float least, int threads = 0, IReadOnlyList<Sight>? sights = null, Seeing? before = null)
     {
         // What a face is (hole, turned, sheet) is told by the views all round, wherever the eye may be.
         sights ??= [];
         var eyes = Views.Concat(sights.Select(s => s.From)).ToArray();
-        var views = new Seen[eyes.Length][];
-        var (fronts, backs, shows) = (new long[_faceCount], new long[_faceCount], new bool[_faceCount]);
-        var area = 0.0;                                     // a pixel's: every view has the same
-        Shown = new bool[_faceCount];
-        // A view's picture is dropped once counted: all of a big mesh's together would be gigabytes.
-        Parallel.For(0, eyes.Length, new ParallelOptions { MaxDegreeOfParallelism = threads > 0 ? threads : Math.Max(1, Environment.ProcessorCount / 2) }, () => new Scratch(), (v, state, scratch) =>
+        Saw = See(eyes, threads > 0 ? threads : Math.Max(1, Environment.ProcessorCount / 2), before);
+        var (views, fronts, area) = (new Seen[eyes.Length][], Saw.Fronts, Saw.Area);
+        var (backs, shows) = (new long[_faceCount], new bool[_faceCount]);
+        for (var v = 0; v < eyes.Length; v++)
         {
-            views[v] = [];
-            if (Look(eyes[v], 0, scratch: scratch) is not { } p) return scratch;
-            var sure = Sure(p, scratch.Sure);
-            var front = new int[_faceCount];
-            var back = new Dictionary<int, (int Pixels, long X, long Y, double Depth)>();
-            for (var y = 0; y < p.Height; y++)
-                for (var x = 0; x < p.Width; x++)
-                {
-                    var i = y * p.Width + x;
-                    if (p.Face[i] < 0) continue;
-                    if (!p.Back[i]) { front[p.Face[i]]++; continue; }
-                    if (!sure[i]) continue;
-                    ref var sum = ref CollectionsMarshal.GetValueRefOrAddDefault(back, p.Face[i], out _);
-                    sum = (sum.Pixels + 1, sum.X + x, sum.Y + y, sum.Depth + p.Depth[i]);
-                }
-            views[v] = [.. back.Select(b => new Seen(b.Key, b.Value.Pixels, p.Place((float)((double)b.Value.X / b.Value.Pixels),
-                (float)((double)b.Value.Y / b.Value.Pixels), (float)(b.Value.Depth / b.Value.Pixels))))];
-            lock (views)
+            views[v] = [.. Saw.Backs[v].Select(b => new Seen(b.Face, b.Pixels, Saw.Place(v, b)))];
+            foreach (var seen in views[v])
             {
-                area = (double)p.Pixel * p.Pixel;
-                foreach (var seen in views[v]) shows[seen.Face] = true;
-                if (v >= Views.Length)
-                {
-                    foreach (var f in p.Face.AsSpan(0, p.Width * p.Height)) if (f >= 0) Shown[f] = true;
-                    return scratch;
-                }
-                for (var f = 0; f < _faceCount; f++) fronts[f] += front[f];
-                foreach (var seen in views[v]) backs[seen.Face] += seen.Pixels;
+                shows[seen.Face] = true;
+                if (v < Views.Length) backs[seen.Face] += seen.Pixels;
             }
-            return scratch;
-        }, _ => { });
+        }
+        Shown = [.. Saw.Sighted.Select(n => n > 0)];
 
         // A piece's kind, by all its faces together: a small face is seen too seldom to say. The
         // pieces: faces joined over edges that they run along in opposite ways (one winding).

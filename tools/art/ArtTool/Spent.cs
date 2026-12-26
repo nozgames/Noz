@@ -13,8 +13,8 @@ namespace NoZ.Art;
 
 public sealed class Spent
 {
-    public const string Read = "mesh read", Drawable = "made drawable", Clip = "clip baked", Pose = "pose skinned", Holes = "hole search", Moments = "moments looked over", Flicker = "flicker", Under = "under cloth", Stands = "clip over cloth", Light = "light", LightSeen = "light seen", Skin = "skin measured",
-        Frames = "rig frames", Seen = "rig poses", Holds = "joints", Loose = "loose edges", Older = "older version", Drawn = "drawing", Queued = "waiting to draw", Frame = "a frame", Back = "reading back", Smooth = "making smooth", Packed = "packing", Difference = "difference", Text = "text read";
+    public const string Read = "mesh read", Drawable = "made drawable", Clip = "clip baked", Pose = "pose skinned", Holes = "hole search", Moments = "moments looked over", Flicker = "flicker", Under = "under cloth", Stands = "clip over cloth", Sighted = "place under cloth", Light = "light", LightSeen = "light seen", Skin = "skin measured",
+        Frames = "rig frames", Seen = "rig poses", Holds = "joints", Loose = "loose edges", Older = "older version", Drawn = "drawing", Queued = "waiting to draw", Frame = "a frame", Back = "reading back", Smooth = "making smooth", Packed = "packing", Difference = "difference", Broke = "what it broke", Text = "text read";
 
     private static readonly AsyncLocal<Spent?> Now = new();
     private readonly ConcurrentDictionary<string, (int Times, long Ticks)> _all = new(StringComparer.Ordinal);

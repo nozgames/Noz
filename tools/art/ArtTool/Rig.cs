@@ -409,6 +409,18 @@ public static class Rig
         return fresh.Count > 0 ? text.ToString() : text.Append($"rig: nothing newly past the limits there in {breaks.Clips} clips\n").ToString();
     }
 
+    // What is past the limits near a change in these clips and wasn't in them before, a line each.
+    public static string[] Newly(Studio studio, Model before, Model after, string[] clips, Near was, Near now, Args args)
+    {
+        var cameras = Cameras.Of(studio.Game, args);
+        var breaks = new Breaks(after, clips, Cameras.For(after, cameras), near: now);
+        var found = breaks.Found.Where(f => Shows(breaks, f)).ToList();
+        if (found.Count == 0) return [];
+        var old = new Breaks(before, clips, Cameras.For(before, cameras), found.Select(f => f.In), c => before.Take(after.Read(after.Listed(c)!)), near: was);
+        found.RemoveAll(f => WasThere(old, breaks, f));
+        return [.. Placed(found).Select(f => Line(studio, breaks, breaks.Blame, f.Break, f.Also, []))];
+    }
+
     // The joints that lose their form by an edit's weights, and those that have it again, in lines: what the skin alone shows gets the better by it.
     public static string Caved(Studio studio, Model before, Model after)
     {

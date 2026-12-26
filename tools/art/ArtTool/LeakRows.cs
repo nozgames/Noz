@@ -56,11 +56,14 @@ public sealed partial class LeakRows
     private readonly MeshBacks.Sight[] _sights;
     private readonly bool[] _lit;                       // islands lit as one: only those are held to it
     private readonly string[] _names;                   // each island's
+    private readonly string? _near;
 
-    public LeakRows(Model model, IReadOnlyList<MeshBacks.Sight> sights)
+    // near: only islands that have one of these faces.
+    public LeakRows(Model model, IReadOnlyList<MeshBacks.Sight> sights, Near? near = null)
     {
+        _near = near?.Key;
         (_model, _leaks) = (model, new Leaks(model.Whole.Mesh));
-        _lit = [.. Enumerable.Range(0, _leaks.Count).Select(i => _leaks.Strength[i] >= 0.5f && _leaks.Islands[i].Any(f => !model.Whole.IsHidden(f)))];
+        _lit = [.. Enumerable.Range(0, _leaks.Count).Select(i => _leaks.Strength[i] >= 0.5f && (near == null || _leaks.Islands[i].Any(near.Has)) && _leaks.Islands[i].Any(f => !model.Whole.IsHidden(f)))];
         if (sights.Count == 0)
         {
             var box = Box.Empty;
@@ -191,7 +194,7 @@ public sealed partial class LeakRows
         if (!Any) return found;
         Take[] takes = _model.Rigged ? [.. (clips ?? _model.Readable(out _)).Select(_model.Take)] : [];
         // Whoever asks marks what it is told: each has its own.
-        return [.. KeptOf.Get(_model, $"light {string.Join(',', takes.Select(t => $"{t.Reference.Name}={TakeKey.Of(t)}"))} {KeptOf.Sights(_sights)}", () =>
+        return [.. KeptOf.Get(_model, $"light {string.Join(',', takes.Select(t => $"{t.Reference.Name}={TakeKey.Of(t)}"))} {KeptOf.Sights(_sights)} {_near}", () =>
         {
             using var spent = Spent.On(Spent.Light);
             AtRest(found);
@@ -343,11 +346,13 @@ public sealed partial class LeakRows
         }
 
         // Each at its own worst moment: how large it is there, and what of it.
-        foreach (var pose in found.Where(l => l.Kind is LeakKind.Runs or LeakKind.Folds).GroupBy(l => (l.Clip, l.Frame)).ToArray())
+        Parallel.ForEach(found.Where(l => l.Kind is LeakKind.Runs or LeakKind.Folds).GroupBy(l => (l.Clip, l.Frame)).ToArray(), Skin.Quarter, pose =>
         {
             var take = clips.First(c => c.Reference.Name == pose.Key.Clip);
             var surfaces = _model.Pose(take, pose.Key.Frame / take.Fps);
-            var lit = _leaks.In(surfaces);
+            var its_ = new bool[_leaks.Count];
+            foreach (var leak in pose) its_[leak.Island] = true;
+            var lit = _leaks.In(surfaces, its_);
             Runs(lit, _leaks.Count, out var where);
             var (by, bent) = (where.ToLookup(w => w.Of.Island), lit.Where(t => t.Bent > FoldsMost).Select(t => (Of: t, Degrees: t.Bent)).ToLookup(w => w.Of.Island));
             foreach (var leak in pose)
@@ -365,7 +370,7 @@ public sealed partial class LeakRows
                 leak.Rank *= leak.Pixels * MathF.Min(leak.Degrees / 45f, 1f);
                 leak.At = Middle(leak.Faces);
             }
-        }
+        });
         found.RemoveAll(l => l.Pixels < Least && !l.Zero);
     }
 

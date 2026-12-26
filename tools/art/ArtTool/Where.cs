@@ -74,7 +74,11 @@ public static partial class Where
     private static partial Regex Words();
 
     // LeftForeArm, forearm_l, mixamorig:LeftHandIndex2 as one says them.
-    public static string Said(string bone)
+    // Asked for every corner of a mesh, and there are few bones.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Names = new(StringComparer.Ordinal);
+    public static string Said(string bone) => Names.GetOrAdd(bone, Spoken);
+
+    private static string Spoken(string bone)
     {
         var (side, name, number) = ("", new List<string>(), "");
         foreach (var word in Words().Matches(MeshWhole.LastOf(bone)).Select(m => m.Value.ToLowerInvariant()))
