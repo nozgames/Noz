@@ -66,6 +66,7 @@ public class Skeleton : Asset
         var boneCount = reader.ReadByte();
         BoneCount = boneCount;
         Bones = new Bone[boneCount];
+        BindPoses.Dispose();
         BindPoses = new NativeArray<Matrix3x2>(boneCount, boneCount);
 
         for (var i = 0; i < boneCount; i++)
@@ -110,6 +111,13 @@ public class Skeleton : Asset
         var reader = new BinaryReader(stream);
         skeleton.Load(reader);
         return skeleton;
+    }
+
+    public override void Dispose()
+    {
+        BindPoses.Dispose();
+        BindPoses = default;
+        base.Dispose();
     }
 
     public static Skeleton Create(string name, Bone[] bones)
