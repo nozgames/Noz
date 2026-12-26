@@ -639,7 +639,8 @@ writes it and lists a new one in the mesh, `undo=1` takes a call back.
 - another skeleton's clip sits wrong: `source=true` shows its own skeleton above this mesh and says how far off the bones are. `fit="align=build"`
   leaves back, neck, hands and feet the posture they rest in here, `fit="feet=fk"` lets the legs turn as they do there; `keep=` and `aim=` name single bones
 - a clip that plays once, laid over a loop, makes the whole play once; `loop` after it makes it go round
-- a shorter or faster clip has the same keys; `mirror` changes the markers' names as well; `travel` and `in_place` turn into each other
+- a shorter or faster clip has the same keys; `mirror` changes the markers' names as well; `travel` and `in_place` turn into each other.
+  `in_place` also puts the body back over its spot, a loop by its middle and what plays once by its start, and says by how much
 - keys the user set on the clip in the editor stay and move along with what is under them, also when they set another one before you save;
   the answer says which had to go
 - *newly broken* is what `check` finds in it and not in the one before. *nothing broken* is not *it looks good*: see the sheet, above all the moments called `closing` and `joined`

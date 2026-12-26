@@ -1,7 +1,8 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
-//  A clip that leaves its spot: said in numbers, a fault where it does not say it means to. On the doll of boxes, whose hips and feet rest over the origin.
+//  A clip that leaves its spot: said in numbers, a fault where it does not say it means to, and `in_place`
+//  puts the body back. On the doll of boxes, whose hips and feet rest over the origin.
 //
 
 using NoZ.Art;
@@ -70,5 +71,19 @@ public sealed class ClipSpotTests : IDisposable
             Assert.Contains("the whole body is 80 cm off its spot", Check("off"));
         }
         finally { File.Delete(Path.Combine(_game.Root, "art.cfg")); }
+    }
+
+    [Fact]
+    public void In_place_puts_the_body_over_it_and_says_by_how_much()
+    {
+        string InPlace(string clip) => _game.Call("clip", $"doll:{clip}", "do=in_place", "picture=false").Text;
+        Assert.Contains("put back over its spot, by 104 cm", InPlace("beside"));
+        Assert.InRange(new ClipSpot(Motion("beside")).At(0), 0f, 0.002f);
+        Assert.Contains("put back over its spot, by 80 cm", InPlace("off"));
+        // Out and half the way back: the steady part goes, and what is left is told.
+        var lunge = InPlace("lunge");
+        Assert.Contains("what it went, 0.60 m", lunge);
+        Assert.Contains("between them he still leaves it", lunge);
+        Assert.DoesNotContain("put back", lunge);
     }
 }

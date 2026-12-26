@@ -97,6 +97,7 @@ A clip's steps go in one call, all or none; a draft until `save`, `clip zebra:ch
 | a hand there, a head turned, a gesture | `pose at 0.4s \| hand_r to Head -0.3 0.1 0.15, palm ahead, elbow out \| at 1.2s hold \| at 1.6s off`: palm, fingers and elbow stand in the hand's own part; look at the hand from close and move it by centimetres (`guide poses`) |
 | both hands on what one holds | `pose at 0.5s \| hand_l on staff \| at 2s off` |
 | feet that slide or sink | `plant` |
+| a body that stands off its spot, or goes where the game moves it | `in_place` |
 | a joint that trembles, an arm wrung, a knee aside | `smooth`, `untwist arm_r`, `hinge` |
 | life: nothing arrives at once, nothing stops dead | `follow`, `settle arm_r`, `windup leg_r contact`, `sharpen contact`, `uneven`, two or three of them (`guide lively`) |
 | weight | `weight` |
