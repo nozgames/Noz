@@ -181,7 +181,7 @@ public sealed partial class Steps
         {
             var many = Of(vertices.Length, "vertices");
             var over = Used(onto);
-            vertices = [.. vertices.Where(v => !over[v] && Out(v))];
+            vertices = [.. vertices.Where(v => !over[v] && Out(seen, v, 0.05f) && !(Out(Mesh, v, 0.1f) && !Out(Mesh, v, 0.005f)))];
             if (vertices.Length == 0) throw Idle(words, $"none of these {many} comes through there in {moment}", Numbers(faces));
         }
         else if (!words.What.Exists(IsPoints))
@@ -209,14 +209,15 @@ public sealed partial class Steps
         var went = vertices.ToDictionary(v => v, v => (how == null ? Behind(v, Mesh.Vertices[v]) : Vector3.Transform(Behind(v, seen.Vertices[v]), how[v])) - Mesh.Vertices[v]);
         Place(words, faces, vertices, (v, p) => p + (went.TryGetValue(v, out var way) ? way : went[vertices.MinBy(o => Vector3.DistanceSquared(Mesh.Vertices[o], p))]), FormattableString.Invariant($"laid {by * 1000f:0.#} mm behind {string.Join(' ', there)}, from {far * 1000f:0.#} mm off at most{(how != null ? $", as {words["clip"]} has it" : "")}"));
 
-        // Before the surface, and over it, not beside its hem.
-        bool Out(int v)
+        // Before the surface by so much at most, and over it, not beside its hem. What stands well before it at rest already lies outside,
+        // below the hem, and doesn't come through.
+        bool Out(MeshFile mesh, int v, float most)
         {
-            var p = seen.Vertices[v];
-            var (face, off) = Choice.Nearest(seen, all, p, f => onto[f]);
-            if (face < 0 || off > 0.05f) return false;
-            var ahead = Vector3.Dot(p - Choice.OnFace(seen, all[face], p), Choice.Normal(seen, all[face]));
-            return ahead > -by * 0.5f && (off < 0.001f || ahead > off * 0.5f);
+            var p = mesh.Vertices[v];
+            var (face, off) = Choice.Nearest(mesh, all, p, f => onto[f]);
+            if (face < 0 || off > most) return false;
+            var ahead = Vector3.Dot(p - Choice.OnFace(mesh, all[face], p), Choice.Normal(mesh, all[face]));
+            return ahead > -by * 0.5f && (off < 0.001f || ahead > off * 0.9f);
         }
     }
 
