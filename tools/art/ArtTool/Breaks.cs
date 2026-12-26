@@ -28,6 +28,7 @@ public sealed class Break
     public float Much;                                  // times, degrees, share: as Skin says it
     public float Area;                                  // seen, m2
     public float Share;                                 // of the picture of the game's camera whose height is 1; 0 without one
+    public float Open = 1f;                             // the share of the place that is seen there, half of it if it goes round a limb (Sighted)
     public string Why = "";                             // where it says more than the number: how far the joint is turned
     public int[] Faces = [];                            // of the whole
     public Vector3 At, Rest, From;                      // its middle in the pose and at rest, and where it is seen best from
@@ -35,6 +36,10 @@ public sealed class Break
     public float Lines, Folds;                          // new ones across it, as one sees them (Streaks)
     public bool Test;                                   // in a test pose, which nobody plays
     public bool Seen => Lines >= Streaks.Most || Folds >= Streaks.MostFolds;
+
+    // Under a skirt, in an armpit: only a rim of it shows, and that is small.
+    public bool Covered => Open < OpenLeast && (What == Breaks.Pinched || Pixels < RimMost);
+    private const float OpenLeast = 0.25f, RimMost = 48f;
 
     public float Pixels => MathF.Sqrt(Share) * 1080f;
 }
@@ -251,6 +256,7 @@ public sealed partial class Breaks
                         if (worth <= most) continue;
                         (area, share, best, most) = (seen, sights.Count == 0 ? 0f : worth, e, worth);
                     }
+                    var open = MathF.Min(2f * area / MathF.Max(place.Sum(t => Skin.Area(at, t)), 1e-12f), 1f);
                     // Of a thread one sees little: what spoils the picture is what is gone.
                     if (thin.Ring != null && area > 0f) (area, share) = (thin.Gone, sights.Count == 0 ? 0f : thin.Gone * from[best].Scale * from[best].Scale);
                     if (area < Least * Skin.Height * Skin.Height) continue;
@@ -259,7 +265,7 @@ public sealed partial class Breaks
                     Vector3 Middle(Vector3[] of) => place.Aggregate(Vector3.Zero, (sum, t) => sum + of[Skin.Corners[t * 3]] + of[Skin.Corners[t * 3 + 1]] + of[Skin.Corners[t * 3 + 2]]) / (3f * place.Count);
                     var found = new Break
                     {
-                        What = what, Joint = j, Place = Skin.Names[j], In = pose, Test = IsTest(pose.Clip), Much = much(worst), Area = area, Share = share, From = from[best].From, At = Middle(at), Rest = Middle(Skin.Rest), Clips = [pose.Clip], Why = thin.Ring != null ? _rings.Turned(thin.Joint, skin) : "",
+                        What = what, Joint = j, Place = Skin.Names[j], In = pose, Test = IsTest(pose.Clip), Much = much(worst), Area = area, Share = share, Open = open, From = from[best].From, At = Middle(at), Rest = Middle(Skin.Rest), Clips = [pose.Clip], Why = thin.Ring != null ? _rings.Turned(thin.Joint, skin) : "",
                         Faces = [.. place.Select(t => surfaces[0].Faces![t]).Where(f => f >= 0).Distinct()],
                     };
                     if (found.Faces.Length == 0) continue;

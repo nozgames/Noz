@@ -158,7 +158,13 @@ public sealed partial class LeakRows
         var text = new StringBuilder($"not one even tone: {string.Join(", ", parts.Where(p => p.Length > 0))} (look {_model.Name} leaks=true shows them)\n");
         if (Told.Count(l => l.Soft) is > 0 and var soft) text.Append($"{(soft == Told.Count ? "all" : $"{soft}")} of them no worse than before: the light went over every border there, now it has planes to keep to\n");
         Ahead(shown);
-        foreach (var leak in shown) text.Append("~ ").Append(Describe(leak)).Append('\n');
+        // Cloth has to fold somewhere at an elbow: those that no border mends are one line, and those whose step waits for another's.
+        foreach (var leak in shown) Describe(leak);
+        bool Folds(Leak l, bool waits) => !all && l is { Kind: LeakKind.Folds, Step.Length: 0 } && l.Waits == waits;
+        foreach (var leak in shown.Where(l => !Folds(l, false) && !Folds(l, true))) text.Append("~ ").Append(Describe(leak)).Append('\n');
+        foreach (var waits in new[] { false, true })
+            if (shown.Where(l => Folds(l, waits)).ToArray() is { Length: > 0 } its)
+                text.Append($"~ {Steps.Of(its.Length, "planes")} {(its.Length > 1 ? "fold" : "folds")} at a joint, and turn{(its.Length > 1 ? "" : "s")} as one: {string.Join("; ", its.Select(l => FormattableString.Invariant($"{Name(l.Island)} up to {l.Degrees:0} degrees off its light, {l.Pixels:0} px, in {l.Clip} frame {l.Frame:0}, near:{l.At.X:0.###},{l.At.Y:0.###},{l.At.Z:0.###},{MathF.Max(MathF.Sqrt(l.Area) * 1.2f, 0.05f):0.##}")))}. {(waits ? "The step for it doesn't go with those told before it: do these, then `check` again" : "No border between two of its bones is enough, as with any cloth at an elbow: smaller planes at the fold, or it stays")}{(its.Length > 1 ? " (each: all=true)" : "")}\n");
         if (_together.Values.Any(t => t.Count > 1)) text.Append("these steps are tried together: all of a mesh in one `edit`, as they stand\n");
         if (others.Length > 0 && shown.Contains(runs[0])) text.Append($"   so by their weights too, less seen: {string.Join(", ", others.GroupBy(l => Joint(l.Island)).OrderByDescending(g => g.Count()).Take(4).Select(g => $"{g.Count()} round {g.Key}"))}{(others.Select(l => Joint(l.Island)).Distinct().Count() > 4 ? " and others" : "")} (each: all=true)\n");
         if (Told.Count - others.Length > shown.Count) text.Append($"and {Told.Count - others.Length - shown.Count} more, less seen (all=true)\n");

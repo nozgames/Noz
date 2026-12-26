@@ -103,6 +103,44 @@ public sealed class TrialTests(TestGame game) : IClassFixture<TestGame>
         Fits("! the border lower/upper goes in teeth since: [0-9]+ of its points stand up to [0-9]+ mm out of its line in `", Call("edit", "even", "picture=false", $"do=weights vertices:{string.Join(',', ring[0])} to=LeftArm share=0.85; weights vertices:{string.Join(',', ring[1])} to=LeftForeArm share=0.85"));
     }
 
+    // The same teeth from near and from far, and between two planes of one colour: what nobody sees is a line at the end, and no word of the verdict.
+    [Fact]
+    public void A_border_in_teeth_is_told_by_what_the_camera_shows_of_it()
+    {
+        var (even, torn) = (game.Studio.Model(Sleeve("calmly", 0f), game.Root), game.Studio.Model(Sleeve("sharply", 0.35f), game.Root));
+        string Said(float scale, bool all = false) => Teeth.Said(game.Studio, even, torn, [new(System.Numerics.Vector3.UnitZ, scale), new(System.Numerics.Vector3.UnitX, scale)], "rig sharply since=calmly", all);
+        Fits("^! the border lower/upper goes in teeth since: .*; [0-9]+ px on the game's screen; near:", Said(2f));
+        Fits("^hardly seen, 1 border in teeth since, .*: lower/upper [0-9]+ mm, [0-9]+ px \\(rig sharply since=calmly all=true\\)\n$", Said(0.05f));
+        Fits("^hardly seen: the border lower/upper goes in teeth since: ", Said(0.05f, true));
+        Assert.True(Teeth.Spoil(game.Studio, even, torn, [new(System.Numerics.Vector3.UnitZ, 2f)]) > 0f);
+        Assert.Equal(0f, Teeth.Spoil(game.Studio, even, torn, [new(System.Numerics.Vector3.UnitZ, 0.05f)]));
+        Assert.Equal(0f, Teeth.Spoil(game.Studio, torn, even, [new(System.Numerics.Vector3.UnitZ, 2f)]));
+    }
+
+    // A sleeve that is open at its end, looked into from two sides, and a face that is missing further up.
+    [Fact]
+    public void Looks_into_one_opening_are_one_place_and_a_missing_face_is_its_own()
+    {
+        const int Round = 12, Rows = 10, Gone = 5 * Round;
+        var text = new System.Text.StringBuilder("version 2\npalette paint\nvertices {\n");
+        for (var row = 0; row <= Rows; row++)
+            for (var side = 0; side < Round; side++) text.Append(FormattableString.Invariant($"    v {0.1f * MathF.Cos(side * MathF.Tau / Round):0.#####} {row / (float)Rows} {0.1f * MathF.Sin(side * MathF.Tau / Round):0.#####}\n"));
+        text.Append("}\nfaces part=sleeve {\n");
+        for (var f = 0; f < Rows * Round; f++)
+            if (f != Gone) text.Append($"    f {f} {f + Round} {f / Round * Round + Round + (f + 1) % Round} {f / Round * Round + (f + 1) % Round} gradient=red\n");
+        text.Append($"    f {string.Join(' ', Enumerable.Range(Rows * Round, Round).Reverse())} gradient=red\n}}\n");
+        game.Write("assets/gape.mesh", text.ToString());
+        var model = game.Studio.Model("gape", game.Root);
+        Finding Look(float x, float y, float z, float share, params int[] rim) => new() { What = Faults.Hole, Area = 0.01f, At = new(x, y, z), Rim = rim, Share = share };
+        // The file has the missing one's number no more: those after it are one less.
+        var (front, back, hole) = (Look(0.1f, 0f, 0f, 0.03f, 0, 1), Look(-0.1f, 0f, 0f, 0.02f, 6, 7), Look(0.1f, 0.5f, 0.02f, 0.01f, Gone - Round, Gone));
+        List<Finding> found = [front, back, hole];
+        var more = Openings.One(model, found);
+        Assert.Equal([front, hole], found);
+        Assert.Equal(1, more[front]);
+        Assert.False(more.ContainsKey(hole));
+    }
+
     // Nothing changed, and nobody approved: a sleeve's seam at the shoulder that is clean at rest.
     [Fact]
     public void A_seam_that_goes_in_teeth_with_the_arm_raised_is_a_row_with_its_pose()

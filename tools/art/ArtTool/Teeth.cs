@@ -11,7 +11,7 @@ using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
 
-public sealed record Ragged(string One, string Other, int Teeth, int Were, float Far, float Frame, Vector3 At, int[] Vertices);
+public sealed record Ragged(string One, string Other, int Teeth, int Were, float Far, float Frame, Vector3 At, int[] Vertices, int[] Points);
 
 public static class Teeth
 {
@@ -39,27 +39,97 @@ public static class Teeth
             var (teeth, far, frame, at) = now[i];
             if (teeth < Few) continue;
             var had = Enumerable.Range(0, were.Count).Where(o => were[o].One == its[i].One && were[o].Other == its[i].Other && Vector3.Distance(were[o].Middle, its[i].Middle) < Beside * skin.Height).Select(o => then[o].Teeth).DefaultIfEmpty(0).Max();
-            if (teeth >= Math.Max(had * 2, Few)) found.Add(new Ragged(its[i].One, its[i].Other, teeth, had, far, frame, at, its[i].Vertices));
+            if (teeth >= Math.Max(had * 2, Few)) found.Add(new Ragged(its[i].One, its[i].Other, teeth, had, far, frame, at, its[i].Vertices, its[i].Points));
         }
         return [.. found.OrderByDescending(r => r.Teeth * r.Far)];
     }
 
-    // In lines, for an edit and for `rig since=`. "": none.
-    public static string Said(Studio studio, Model before, Model after)
+    private const float Lies = 0.035f;                  // of the height, 6 cm: the skin round a tooth
+    private const float LeastPixels = 6f, LeastPlain = 12f; // a tooth on the game's screen; between two planes of one colour only their light parts them
+    private const float OneTone = 0.06f;
+    private const int Sought = 3;                       // of those one sees, the largest: for these a step is sought
+
+    // The skin along the border beside its worst tooth, as the game's camera sees it.
+    public static Sighted See(Studio studio, Model model, Ragged r, IReadOnlyList<MeshBacks.Sight> sights)
+    {
+        if (TestPoses.Of(studio.Game, model) is not { } take) return default;
+        var skin = Skin.Of(model.Skeleton);
+        var its = r.Points.Where(p => Vector3.Distance(skin.Rest[p], r.At) < Lies * skin.Height).ToHashSet();
+        return Sighted.Of(model, take, r.Frame, Enumerable.Range(0, skin.Count).Where(t => its.Contains(skin.Corners[t * 3]) || its.Contains(skin.Corners[t * 3 + 1]) || its.Contains(skin.Corners[t * 3 + 2])), sights);
+    }
+
+    // Whether one sees that it is no line.
+    private static bool Shows(Ragged r, Sighted seen, bool plain) => seen.Open >= Sighted.Hidden && (seen.Scale <= 0f || seen.Pixels(r.Far) >= (plain ? LeastPlain : LeastPixels));
+
+    private static bool Plain(Model model, Ragged r)
+    {
+        (string Gradient, float Tone)? Of(string plane) => model.Whole.Mesh.Faces.Where(f => f.Plane == plane).ToArray() is { Length: > 0 } its ? (its.GroupBy(f => f.Gradient).MaxBy(g => g.Count())!.Key, its.Average(f => f.CornerTones is { Length: > 0 } tones ? tones.Average() : f.Tone)) : null;
+        return Of(r.One) is { } one && Of(r.Other) is { } other && one.Gradient == other.Gradient && MathF.Abs(one.Tone - other.Tone) < OneTone;
+    }
+
+    // The same on the other side of the body.
+    private static bool Twins(Ragged one, Ragged other, float height) => one.At.X * other.At.X < 0f && Vector3.Distance(one.At, other.At with { X = -other.At.X }) < 0.015f * height && MathF.Abs(one.Far - other.Far) < 0.3f * MathF.Max(one.Far, other.Far);
+
+    // How much of the picture they spoil, m2: each tooth as wide as it is long, of those that one sees.
+    public static float Spoil(Studio studio, Model before, Model after, IReadOnlyList<MeshBacks.Sight> sights) => New(studio, before, after).Sum(r => Shows(r, See(studio, after, r, sights), Plain(after, r)) ? r.Teeth * r.Far * r.Far : 0f);
+
+    // In lines, for an edit and for `rig since=`. "": none. Those that one sees begin with "! ", the largest first, each with the step that mends it or
+    // together where none does; the others are one line that says how each is named (again: that call; all: they are named).
+    public static string Said(Studio studio, Model before, Model after, IReadOnlyList<MeshBacks.Sight> sights, string again, bool all = false)
     {
         var found = New(studio, before, after);
-        // The step is told where it mends it, tried on a copy, of the worst alone: teeth can be folds of a wide cloth as well, which no shares take away.
-        var told = Together.Of(Math.Min(found.Count, 3), i =>
+        if (found.Count == 0) return "";
+        var seen = Together.Of(found.Count, i => See(studio, after, found[i], sights));
+        var plain = found.Select(r => Plain(after, r)).ToArray();
+        var order = Enumerable.Range(0, found.Count).OrderByDescending(i => (seen[i].Scale > 0f ? seen[i].Pixels(found[i].Far) : found[i].Far) * (plain[i] ? 0.5f : 1f)).ToArray();
+        var height = Skin.Of(after.Skeleton).Height;
+        // Both sides are one, unless each is asked for.
+        List<int> told = [.. order.Where(i => Shows(found[i], seen[i], plain[i]))], hidden = [.. order.Except(told)];
+        var both = new HashSet<int>();
+        if (!all)
+            foreach (var its in new[] { told, hidden })
+                for (var n = 0; n < its.Count; n++)
+                    if (told.Concat(hidden).FirstOrDefault(o => o != its[n] && !both.Contains(o) && Twins(found[its[n]], found[o], height), -1) is >= 0 and var twin) { both.Add(its[n]); if (its.IndexOf(twin) is var at and >= 0 && at < n) n--; told.Remove(twin); hidden.Remove(twin); }
+        var reach = Round * height;
+        // Tried on a copy: teeth can be folds of a wide cloth as well, which no shares take away.
+        string[] ways = ["even=on both=on", "smooth=5 both=on"];
+        var made = Together.Of(Math.Min(told.Count, Sought) * ways.Length, n =>
         {
-            var r = found[i];
-            var call = FormattableString.Invariant($"edit {after.Name} do=\"weights points near:{r.At.X:0.###},{r.At.Y:0.###},{r.At.Z:0.###},0.1 even=on both=on\"");
-            var then = i == 0 && Tried.Made(studio, after, call) is { } made ? New(studio, before, made) : null;
-            var mends = then != null && then.Count < found.Count && !then.Any(t => t.One == r.One && t.Other == r.Other && Vector3.Distance(t.At, r.At) < Beside * Skin.Of(after.Skeleton).Height);
-            return FormattableString.Invariant($"! the border {r.One}/{r.Other} goes in teeth since: {r.Teeth} of its points stand up to {r.Far * 1000f:0} mm out of its line in `{TestPoses.Name(studio.Game, after, r.Frame)}` (clip=poses frame={r.Frame:0}), {(r.Were == 0 ? "none" : r.Were)} before; near:{r.At.X:0.###},{r.At.Y:0.###},{r.At.Z:0.###},0.1. ")
-                + (i > 0 ? "\n" : mends ? $"Its points along one ring hang unlike each other; the same shares for all of a ring were tried and mend it: {call}\n" : "The same shares for all of a ring (`weights .. even=on`) were tried there and don't mend it: look at it in that pose, and undo it if it shows\n");
+            var r = found[told[n / ways.Length]];
+            var call = FormattableString.Invariant($"edit {after.Name} do=\"weights points near:{r.At.X:0.###},{r.At.Y:0.###},{r.At.Z:0.###},0.1 {ways[n % ways.Length]}\"");
+            if (Tried.Made(studio, after, call) is not { } copy) return "";
+            var then = New(studio, before, copy);
+            return then.Count < found.Count && !then.Exists(t => t.One == r.One && t.Other == r.Other && Vector3.Distance(t.At, r.At) < Beside * height)
+                && Tried.Holds(studio, after, copy, r.At, reach, Tried.Past(studio, after, r.At, reach)) ? call : "";
         });
-        return string.Concat(told) + (found.Count > 3 ? $"and {found.Count - 3} more borders in teeth\n" : "");
+        string Step(int n) => n < Sought ? made.Skip(n * ways.Length).Take(ways.Length).FirstOrDefault(m => m.Length > 0) ?? "" : "";
+        string Size(int i) => FormattableString.Invariant($"{found[i].Far * 1000f:0} mm{(seen[i].Scale > 0f ? $", {seen[i].Pixels(found[i].Far):0} px" : "")}{(both.Contains(i) ? " on both sides" : "")}");
+        string At(int i) => FormattableString.Invariant($"near:{found[i].At.X:0.###},{found[i].At.Y:0.###},{found[i].At.Z:0.###},0.1");
+        string Pose(int i) => $"`{TestPoses.Name(studio.Game, after, found[i].Frame)}`";
+        string Whole(int i) => FormattableString.Invariant($"the border {found[i].One}/{found[i].Other} goes in teeth since: {found[i].Teeth} of its points stand up to {found[i].Far * 1000f:0} mm out of its line in {Pose(i)} (clip=poses frame={found[i].Frame:0}), {(found[i].Were == 0 ? "none" : found[i].Were)} before{(seen[i].Scale > 0f ? $"; {seen[i].Pixels(found[i].Far):0} px on the game's screen" : "")}{(both.Contains(i) ? "; the other side too" : "")}; {At(i)}");
+        var text = new System.Text.StringBuilder();
+        var (mended, without) = (new List<string>(), new List<int>());
+        for (var n = 0; n < told.Count; n++)
+            // One step may take along what lies beside it.
+            if (Step(n) is not { Length: > 0 } step) without.Add(told[n]);
+            else
+            {
+                var same = mended.Contains(step);
+                mended.Add(step);
+                text.Append($"! {Whole(told[n])}. {(step.Contains("even=on") ? "Its points along one ring hang unlike each other; the same shares for all of a ring were" : "Its points hang unlike each other; smoothing them was")} tried and mend{(step.Contains("even=on") ? "" : "s")} it{(same ? ", as above" : $": {step}")}\n");
+            }
+        const string None = "no even or smoothed shares mend it (tried)";
+        if (without.Count == 1 || all) foreach (var i in without) text.Append($"! {Whole(i)}. {(told.IndexOf(i) < Sought ? char.ToUpperInvariant(None[0]) + None[1..] : "Not tried what mends it")}: look at it in that pose, and undo it if it shows\n");
+        else if (without.Count > 1)
+            text.Append($"! {(mended.Count > 0 ? $"{without.Count} more borders go" : $"{without.Count} borders go")} in teeth since, and {(without.TrueForAll(i => told.IndexOf(i) < Sought) ? "" : "of the largest ")}{None.Replace(" it ", " them ")}: ")
+                .AppendJoin("; ", without.Take(Named).Select(i => FormattableString.Invariant($"{found[i].One}/{found[i].Other} {Size(i)} in {Pose(i)} (clip=poses frame={found[i].Frame:0}) {At(i)}"))).Append(without.Count > Named ? $"; and {without.Count - Named} more ({again} all=true)" : "").Append(". Look at them in that pose, and undo it if it shows\n");
+        if (hidden.Count > 0 && all) foreach (var i in hidden) text.Append($"hardly seen: {Whole(i)}{(seen[i].Open < Sighted.Hidden ? ", covered in that pose" : plain[i] ? ", between two planes of one colour" : "")}\n");
+        else if (hidden.Count > 0)
+            text.Append($"hardly seen, {Steps.Of(hidden.Count, "borders")} in teeth since, covered in that pose, too small on the game's screen, or between two planes of one colour: {string.Join(", ", hidden.Take(3).Select(i => $"{found[i].One}/{found[i].Other} {Size(i)}"))}{(hidden.Count > 3 ? $" and {hidden.Count - 3} more" : "")} ({again} all=true)\n");
+        return text.ToString();
     }
+
+    private const int Named = 4;                         // of those that no step mends, by name
 
     private static (int, int, int) Key(Vector3 p) => ((int)MathF.Round(p.X * 5e3f), (int)MathF.Round(p.Y * 5e3f), (int)MathF.Round(p.Z * 5e3f));
 

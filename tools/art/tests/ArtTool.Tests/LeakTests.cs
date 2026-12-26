@@ -271,6 +271,23 @@ public sealed class LeakTests : IDisposable
         Assert.DoesNotContain("light.folds", game.Call("ready", "fold").Text);
     }
 
+    // Its corners hang by turns on the one bone and the other: no border goes between them, and it is one line, whole with all=true.
+    [Fact]
+    public void A_plane_that_folds_where_no_border_helps_is_one_line()
+    {
+        game.Write("assets/nod.anim", "version 1\nanim fps=30 end=30\nbone Head {\n    r 0 0 0 0; r 30 0 0 120\n}\n");
+        game.Write("assets/checker.mesh", Roof(0f, left: " plane=wing", right: " plane=wing", rig: Rig, weights: n => n % 2 == 0 ? " { w Head 1 }" : " { w Hips 1 }"));
+        Config(AsOne);
+        try
+        {
+            var said = Check("checker");
+            Assert.Matches("(?m)^~ 1 plane folds at a joint, and turns as one: wing up to [0-9]+ degrees off its light, .* near:.*No border between two of its bones is enough", said);
+            Assert.DoesNotContain("in the moments", said);
+            Assert.Matches("(?m)^~ wing folds, and turns as one: [0-9]+ % of it", Check("checker", "all=true"));
+        }
+        finally { Config(""); }
+    }
+
     // What `ready` keeps goes by the setting where it tells of light in a pose, and by nothing else; off, no file of it names the setting.
     [Fact]
     public void WhatReadyKeepsNoticesTheSetting()

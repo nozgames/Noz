@@ -90,6 +90,7 @@ public static class Lately
         for (var i = 0; i < Math.Min(Told, its.Worse.Count); i++) text.Append($"{i + 1}. {its.Worse[i].TrimStart('!', ' ')}\n");
         if (its.Worse.Count > Told) text.Append($"and {its.Worse.Count - Told} more\n");
         if (its.Uncaused) text.Append($"{Broke.NoCause}: check {again}\n");
+        foreach (var line in its.Unseen) text.Append(line).Append('\n');
         if (its.Mended.Count > 0) text.Append($"mended: {string.Join("; ", its.Mended.Take(Told))}{(its.Mended.Count > Told ? $"; and {its.Mended.Count - Told} more" : "")}\n");
         return its.Worse.Count > 0;
     }

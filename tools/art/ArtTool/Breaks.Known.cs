@@ -39,7 +39,7 @@ public sealed partial class Breaks
             var (what, joint, pose) = (Kinds[Next()], Next(), Pose());
             var its = new Break
             {
-                What = what, Joint = joint, Place = Skin.Names[joint], In = pose, Test = IsTest(pose.Clip), Much = Number(), Area = Number(), Share = Number(), Lines = Number(), Folds = Number(), At = Place(), Rest = Place(), From = Place(),
+                What = what, Joint = joint, Place = Skin.Names[joint], In = pose, Test = IsTest(pose.Clip), Much = Number(), Area = Number(), Share = Number(), Lines = Number(), Folds = Number(), Open = Number(), At = Place(), Rest = Place(), From = Place(),
                 Clips = [.. Enumerable.Range(0, Next()).Select(_ => clips[Next()])], Faces = [.. Enumerable.Range(0, Next()).Select(_ => Next())],
             };
             if (what == Pinched)
@@ -67,7 +67,7 @@ public sealed partial class Breaks
             all.Add(Array.IndexOf(Kinds, its.What));
             all.Add(its.Joint);
             Pose(its.In);
-            foreach (var n in new[] { its.Much, its.Area, its.Share, its.Lines, its.Folds }) Number(n);
+            foreach (var n in new[] { its.Much, its.Area, its.Share, its.Lines, its.Folds, its.Open }) Number(n);
             foreach (var p in new[] { its.At, its.Rest, its.From }) Place(p);
             all.Add(its.Clips.Count);
             foreach (var clip in its.Clips) all.Add(Array.IndexOf(clips, clip));

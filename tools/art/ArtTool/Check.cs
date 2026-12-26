@@ -136,6 +136,8 @@ public static class Check
             var form = studio.Form(name, args.From);
             if (form != null) found.Add(new Finding { What = form, Fault = false });
 
+            // A wide sleeve is one opening, however many clips show it from however many sides.
+            var looks = all ? [] : Openings.One(model, found);
             var faults = found.Count(f => f.Fault);
             // What the game asks of it is not what somebody broke.
             var lacks = args.Has("since") ? [] : Needs.Lacks(studio, model);
@@ -195,6 +197,7 @@ public static class Check
             for (var i = 0; i < Math.Min(told, shown.Count); i++)
             {
                 text.Append($"{i + 1}. {Describe(model, shown[i])}\n");
+                if (looks.TryGetValue(shown[i], out var again)) text.Append($"   and {again} smaller look{(again > 1 ? "s" : "")} into the same opening, from other sides or in other clips: one place (all=true names each). Is it meant to be open?\n");
                 if (shown[i].What == Faults.BentFace) text.Append($"   to try: edit {model.Name} do=\"split {Listed(shown[i].Faces, 400)}\"; the test of the project's mesh files refuses it\n");
                 // A step is told once it was tried: what comes through is seldom there, and tried at once.
                 if (!several && i < Reasons && Causes.May(model, shown[i]))

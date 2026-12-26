@@ -23,6 +23,7 @@ public sealed class Broke
     private const int MostClips = 3, Looks = 8;             // Looks: moments of a clip that are held against each other
 
     public readonly List<string> Worse = [], Mended = [];   // a line each
+    public readonly List<string> Unseen = [];               // worse as well, and hardly to be seen in the game
     public readonly string[] Clips;                         // those it looked at
     public readonly bool Uncaused;                          // among them is one whose cause and step `check` looks for (Causes), and this doesn't
     public readonly int Faces, Gone;                        // that only the later has, and only the earlier
@@ -41,7 +42,8 @@ public sealed class Broke
         // Side by side: each asks another thing. What a take is baked from is ready before.
         var rigged = after.Rigged && before.Rigged && after.Skeleton.Vertices.Length > 0 && before.Skeleton.Vertices.Length > 0;
         var bends = rigged && moments.Length > 0;
-        string[] formed = [], strained = [], teeth = [];
+        string[] formed = [], teeth = [];
+        (string Says, bool Covered)[] strained = [];
         List<Teeth.Raised> raised = [];
         List<(End End, End? Twin)> ends = [], gone = [];
         List<Finding> holes = [], cloth = [], had0 = [], had1 = [];
@@ -52,7 +54,7 @@ public sealed class Broke
         IslandChange? change = null;
         List<Leak> dimmed = [], cleared = [];
         RoughRows? rough = null, smooth = null;
-        Action[] looks =
+        Action[] parts =
         [
             // One after the other: of the second only what the first has not is drawn (MeshBacks.Again).
             () => { if (had) had0 = Faults.Find(before, moments, saw); holes = Faults.Find(after, moments, seen); },
@@ -62,24 +64,25 @@ public sealed class Broke
             () => { if (dark != null) lit = dark.Find(Clips); },
             () => { rough = new RoughRows(after, had ? before : null); smooth = had ? new RoughRows(before, after) : null; },
             () => { if (bends) strained = Rig.Newly(studio, before, after, Clips, old, its, args); },
-            () => { if (rigged) teeth = Teeth.Said(studio, before, after).Split('\n', StringSplitOptions.RemoveEmptyEntries); },
+            () => { if (rigged) teeth = Teeth.Said(studio, before, after, seen, $"rig {studio.Game.Again(after.File, after.Name)} since=file").Split('\n', StringSplitOptions.RemoveEmptyEntries); },
             () => { if (rigged) raised = Teeth.Since(studio, before, after); },
             () => { if (after.Rigged) ends = Ends.Found(studio, after, before); if (rigged) gone = Ends.Found(studio, before, after); },
             () => { if (rigged) formed = Rig.Caved(studio, before, after).Split('\n', StringSplitOptions.RemoveEmptyEntries); },
         ];
-        Together.Of(looks.Length, i => { looks[i](); return true; });
+        Together.Of(parts.Length, i => { parts[i](); return true; });
         // The skin past its limits first, then the form of a joint: a bad edit brings a dozen seams besides, and few lines are read.
-        Worse.AddRange(strained.Select(l => $"newly past its limits: {l}"));
+        foreach (var (says, covered) in strained) (covered ? Unseen : Worse).Add($"{(covered ? "hardly seen, " : "")}newly past its limits: {says}");
         foreach (var line in formed)
             if (line.StartsWith("! ", StringComparison.Ordinal)) Worse.Add(line); else Mended.Add(line);
-        Worse.AddRange(teeth);
+        foreach (var line in teeth) (line.StartsWith("! ", StringComparison.Ordinal) ? Worse : Unseen).Add(line);
         Worse.AddRange(raised.Select(r => $"newly broken: {Teeth.Describe(studio, after, r)}\n   picture: {Teeth.Picture(after, r)}"));
         Worse.AddRange(Ends.Lines(studio, after, [.. ends.Where(e => !e.End.Look)], int.MaxValue, 0).Split("\n", StringSplitOptions.RemoveEmptyEntries).Aggregate(new List<string>(), (rows, line) => { if (line.StartsWith(' ')) rows[^1] += "\n" + line; else rows.Add("newly broken: " + line[(line.IndexOf(' ') + 1)..]); return rows; }));
         Mended.AddRange(gone.Where(e => !e.End.Look).Select(e => $"no {e.End.What} at {e.End.Bone} any more"));
         List<Finding> now = [.. holes, .. cloth], was = [.. had0, .. had1];
-        var fresh = Check.New(before, was, after, now, studio.Game, saw).Where(f => f.Fault).ToArray();
+        var fresh = Check.New(before, was, after, now, studio.Game, saw).Where(f => f.Fault).OrderByDescending(f => f.What == Faults.Hole ? f.Share : float.MaxValue).ToList();
+        var looks = Openings.One(after, fresh);
         Uncaused = fresh.Any(f => f.What is Faults.Hole or Faults.Through);
-        Worse.AddRange(fresh.Select(f => $"newly broken: {Check.Describe(after, f)}"));
+        Worse.AddRange(fresh.Select(f => $"newly broken: {Check.Describe(after, f)}{(looks.TryGetValue(f, out var more) ? $"; and {more} smaller look{(more > 1 ? "s" : "")} into the same opening" : "")}"));
         // Copies: which of two is worse is written into the row.
         if (dark == null) dimmed = dim;
         else
@@ -107,6 +110,7 @@ public sealed class Broke
         var text = new StringBuilder();
         foreach (var line in Worse.Take(Lines)) text.Append(line).Append('\n');
         if (Worse.Count > Lines) text.Append($"and {Worse.Count - Lines} more: check {again} changed=true\n");
+        foreach (var line in Unseen) text.Append(line).Append('\n');
         if (Uncaused) text.Append($"{NoCause}: check {again}\n");
         if (Mended.Count > 0) text.Append($"mended: {string.Join("; ", Mended.Take(Lines))}{(Mended.Count > Lines ? $"; and {Mended.Count - Lines} more" : "")}\n");
         if (Worse.Count == 0) text.Append($"nothing newly broken near it, at rest{(Clips.Length > 0 ? $" and in {string.Join(", ", Clips)}, which bend it most" : "")}; the rest of it was not looked at\n");

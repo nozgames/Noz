@@ -37,7 +37,7 @@ public static partial class Try
     private const int Anew = 3;                         // moments of its own, in which a value shows more than the mesh does now
     private const int Named = 3;                        // of what a value newly breaks
 
-    private readonly record struct Totals(float Past, int Places, List<Finding> Faults, List<Leak> Uneven);
+    private readonly record struct Totals(float Past, float Seen, int Places, List<Finding> Faults, List<Leak> Uneven);
 
     // typed: the steps as the call named them, a file by its name.
     public static Answer Run(Studio studio, string[] which, string[] typed, Args args)
@@ -102,7 +102,7 @@ public static partial class Try
             if (one.New.Count > Named) said.Append($"  and {one.New.Count - Named} more, which `check {name} changed=true` names once it is taken\n");
         }
         // One that breaks nothing before one with the better sum.
-        One Least() => good.MinBy(t => (t.New.Count, t.New.Sum(f => f.Share), t.Is.Past, t.Is.Faults.Count))!;
+        One Least() => good.MinBy(t => (t.New.Count, t.New.Sum(f => f.Share), t.Is.Seen, t.Is.Past, t.Is.Faults.Count))!;
         var least = Least();
         // What comes through a cloth takes the longest to find: asked of the one that is named, and of the next should it bring some.
         for (var i = 0; i < 2 && now.Rigged; i++)
@@ -115,8 +115,8 @@ public static partial class Try
             if (next == least) break;
             least = next;
         }
-        var sum = good.MinBy(t => t.Is.Past)!;
-        said.Append(least.New.Count > 0 && good.Length > 1 ? $"each of them breaks something anew; {least.Name} the least\n" : sum != least && sum.New.Count > 0 && now.Rigged ? $"{sum.Name} has the least past the limits, but breaks what wasn't broken\n" : "");
+        var sum = good.MinBy(t => (t.Is.Seen, t.Is.Past))!;
+        said.Append(least.New.Count > 0 && good.Length > 1 ? $"each of them breaks something anew; {least.Name} the least\n" : sum != least && sum.New.Count > 0 && now.Rigged ? $"{sum.Name} has the least past the limits as one sees it, but breaks what wasn't broken\n" : "");
         said.Append($"to take one, here {least.Name}: edit {name}{(undo.Length > 0 ? $" undo={undo}" : "")} do=\"{string.Join("; ", least.Steps)}\"");
         if (now.Rigged) said.Append(good.Length > 1 ? "\nthe least past the limits is not always the best form: look at the rows" : "");
         if (typed.Length == 1 && typed[0].EndsWith(Edit.StepsFile, StringComparison.OrdinalIgnoreCase)) said.Append($"\nor the value written into {typed[0]}, and the call without try=");
@@ -159,10 +159,10 @@ public static partial class Try
 
     private static Totals Total(Studio studio, Model model, IReadOnlyList<(string Clip, float Frame)> poses, Args args)
     {
-        if (model.Whole.Drawn == 0) return new Totals(0f, 0, [], []);
+        if (model.Whole.Drawn == 0) return new Totals(0f, 0f, 0, [], []);
         var sights = Cameras.For(model, Cameras.Of(studio.Game, args));
-        var (past, places) = Rig.Total(studio, model, args);
-        return new Totals(past, places, [.. Faults.Find(model, poses, sights).Where(f => f.Fault)], LeakRows.Of(model, sights, args, false).Told);
+        var (past, seen, places) = Rig.Total(studio, model, args);
+        return new Totals(past, seen, places, [.. Faults.Find(model, poses, sights).Where(f => f.Fault)], LeakRows.Of(model, sights, args, false).Told);
     }
 
     // Beside the poses all of them are looked at in: where this one shows more than the mesh as it is now, in the test poses too.
@@ -193,7 +193,7 @@ public static partial class Try
     private static string Words(Model model, Totals its, Totals? was)
     {
         static string By(float now, float? then) => then is { } t && MathF.Round(now) - MathF.Round(t) is var by && by != 0f ? FormattableString.Invariant($" ({by:+0;-0})") : "";
-        var rig = model.Rigged ? FormattableString.Invariant($"rig {its.Past:0} cm2{By(its.Past, was?.Past)} past the limits in {its.Places}{By(its.Places, was?.Places)} places; ") : "";
+        var rig = model.Rigged ? FormattableString.Invariant($"rig {its.Past:0} cm2{By(its.Past, was?.Past)} past the limits in {its.Places}{By(its.Places, was?.Places)} places, {its.Seen:0}{By(its.Seen, was?.Seen)} as one sees it; ") : "";
         return FormattableString.Invariant($"{rig}check {its.Faults.Count}{By(its.Faults.Count, was?.Faults.Count)} broken, {its.Uneven.Count}{By(its.Uneven.Count, was?.Uneven.Count)} planes not one tone");
     }
 

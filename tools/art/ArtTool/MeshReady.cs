@@ -113,8 +113,10 @@ public static class MeshReady
         // What is the same within a hand's breadth is one place, told where it is largest.
         // In whichever clips it shows.
         var places = new List<(Finding First, List<Finding> All)>();
+        var openings = found.Exists(f => f is { Fault: true, Rim.Length: > 0 }) ? new Openings(model) : null;
+        bool OneOpening(Finding a, Finding b) => openings?.Of(a) is >= 0 and var its && openings.Of(b) == its;
         foreach (var f in found.Where(f => f.Fault).Except(small).OrderByDescending(f => f.Share).ThenByDescending(f => f.Area))
-            if (f.Faces.Length > 0 && places.FindIndex(p => p.First.What == f.What && p.First.Faces.Length > 0 && Vector3.Distance(p.First.At, f.At) < Together) is >= 0 and var at) places[at].All.Add(f);
+            if (f.Faces.Length > 0 && places.FindIndex(p => p.First.What == f.What && p.First.Faces.Length > 0 && (Vector3.Distance(p.First.At, f.At) < Together || OneOpening(p.First, f))) is >= 0 and var at) places[at].All.Add(f);
             else places.Add((f, [f]));
         List<ReadyRow> rows = [.. places.Select(p => Row(model, p.First, id, p.All, scan, loose ?? []))];
         // Those with no step yet are asked for their cause, the largest: each is tried on copies.

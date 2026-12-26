@@ -133,12 +133,24 @@ public static class Rig
         float Sum(Breaks b) => Placed(b.Found.Where(f => args.Flag("all") || Shows(b, f))).Sum(p => p.Break.Area) * 1e4f;
         var sum = FormattableString.Invariant($"{Sum(breaks):0} cm2 past the limits in all");
         var before = 0;
+        var form = !args.Has("clip") && named == null;
+        var them = form ? Holds.Beside(studio, model, args.List("beside")) : [];
+        var looks = "";
         if (args.Text("since") is { Length: > 0 } since)
         {
             before = Since(studio, model, breaks, found, since, args, out var old);
             Missed(text, old, $" at {since}");
             sum += FormattableString.Invariant($", {Sum(old):0} at {since}");
+            var (cameras, older) = (Cameras.Of(studio.Game, args), Art.Since.Of(studio, model, since, args.From));
+            var (seen, saw) = (Cameras.For(model, cameras), Cameras.For(older, cameras));
+            float[] both = [Looks(studio, breaks, them, form), Looks(studio, old, them, form)];
+            if (form) both = [both[0] + Teeth.Spoil(studio, older, model, seen) * 1e4f, both[1] + Teeth.Spoil(studio, model, older, saw) * 1e4f];
+            looks = FormattableString.Invariant($"; as one sees it {both[0]:0}, {both[1]:0} at {since}");
         }
+        else looks = FormattableString.Invariant($"; as one sees it {Looks(studio, breaks, them, form):0}");
+        // What the body or its clothes cover in that pose is one line at the end.
+        var covered = args.Flag("all") ? [] : Placed(found.Where(f => f.Covered));
+        found.RemoveAll(f => f.Covered && !args.Flag("all"));
 
         // What the approved ones do as well, half of them at least: one may have a fault of its own there.
         var beside = new List<(string Name, Breaks Breaks)>();
@@ -152,6 +164,7 @@ public static class Rig
         // Where only some clips are asked for, theirs too.
         var sums = beside.Select(b => (b.Name, Breaks: args.List("clip") is not { Length: > 0 } some ? b.Breaks : some.Where(c => b.Breaks.Model.Listed(c) != null).ToArray() is { Length: > 0 } its ? Of(studio, b.Breaks.Model, its, args) : null)).Where(b => b.Breaks != null).Select(b => FormattableString.Invariant($"{b.Name} {Sum(b.Breaks!):0}")).ToArray();
         if (sums.Length > 0) sum += $" ({string.Join(", ", sums)})";
+        sum += looks;
         // One's own change is told whoever else has the like, with their numbers beside it.
         bool Does(Breaks other, Break f) => other.Found.Exists(o => Same(o, other, f, breaks) && AsBad(o, f, Alike) && f.Area / Squared(breaks) <= MathF.Max(o.Area / Squared(other) * AsLarge, o.Area / Squared(other) + AndSo));
         var excused = beside.Count == 0 || args.Has("since") ? [] : Placed(found.Where(f => beside.Count(b => Does(b.Breaks, f)) * 2 >= beside.Count));
@@ -164,18 +177,18 @@ public static class Rig
             told.Find(t => f.In == t.Break.In && f.Faces.Count(t.Break.Faces.Contains) * 2 >= f.Faces.Length).Also?.Add(f);
 
         // Whether each joint keeps its thickness: another question, and no answer to the first says anything of it.
-        var (tested, them) = (TestPoses.Of(studio.Game, model) != null, args.Has("clip") || named != null ? [] : Holds.Beside(studio, model, args.List("beside")));
-        var caved = args.Has("clip") || named != null ? [] : Holds.Of(studio.Game, model, them);
+        var tested = TestPoses.Of(studio.Game, model) != null;
+        var caved = !form ? [] : Holds.Of(studio.Game, model, them);
         if (args.Text("since") is { Length: > 0 } then) caved = Holds.New(model, caved, Art.Since.Of(studio, model, then, args.From), Holds.Of(studio.Game, Art.Since.Of(studio, model, then, args.From), them));
         (Holds.Hold Hold, bool Twin)[] pairs = [.. Holds.Paired(model, caved)];
         var blame = breaks.Blame;
         // Steps are tried for each joint, form and place: all side by side.
         var trials = Together.Of<object>(1 + pairs.Length + Math.Min(Told, told.Count), i =>
-            i == 0 ? args.Has("clip") || named != null ? new List<ReadyRow>() : Formed(studio, model, them, args)
+            i == 0 ? !form ? new List<ReadyRow>() : Formed(studio, model, them, args)
             : i <= pairs.Length ? Held(studio, model, pairs[i - 1].Hold, them, pairs[i - 1].Twin) is var its ? $"broken: {its.Says}{(pairs[i - 1].Twin ? "; the other side too" : "")}{Tell(its.Step)}\n" : ""
             : $"{i - pairs.Length}. {Line(studio, breaks, blame, told[i - pairs.Length - 1].Break, told[i - pairs.Length - 1].Also, beside)}\n");
         var formed = (List<ReadyRow>)trials[0];
-        var teeth = args.Text("since") is { Length: > 0 } once && !args.Has("clip") && named == null ? Teeth.Said(studio, Art.Since.Of(studio, model, once, args.From), model) : "";
+        var teeth = args.Text("since") is { Length: > 0 } once && form ? Teeth.Said(studio, Art.Since.Of(studio, model, once, args.From), model, Cameras.For(model, Cameras.Of(studio.Game, args)), $"rig {studio.Game.Again(model.File, model.Name)} since={once}", args.Flag("all")) : "";
         var where = FormattableString.Invariant($"{(breaks.Clips == 0 && breaks.Failed.Count == 0 ? $"it has no clips, so by {(TestPoses.ByLimits(studio.Game, model) ? "its joints' limits" : "the test poses")} alone" : $"{breaks.Frames:n0} frames of {breaks.Clips} clip{(breaks.Clips == 1 ? "" : "s")}{(breaks.Tested ? " and the test poses" : "")} measured")}, {breaks.Looked} poses looked at");
         // The first line is the verdict on all below it. An older one's own are no news.
         var (torn, uneven) = blame.Facts();
@@ -183,10 +196,10 @@ public static class Rig
         var past = args.Text("since") is { Length: > 0 } earlier && Art.Since.Of(studio, model, earlier, args.From) is var was ? new Blame(was.Name, was.Source) : null;
         var (tears, stray) = (past != null && torn.Length <= past.Facts().Torn.Length ? 0 : torn.Length, past != null && strays.Count <= past.Strays().Count ? 0 : strays.Count);
         var places = told.Count == 1 ? "1 place" : $"{told.Count} places";
-        text.Insert(0, $"{model.Name}: " + (caved.Count > 0 ? $"{caved.Count} joint{(caved.Count > 1 ? "s cave" : " caves")} in; " : "") + (teeth.Length > 0 ? "a border goes in teeth where it bends, so it is worse whatever the sum says; " : "") + Headline(formed) + (tears > 0 ? $"tears where {tears} vertices lie on others and have not the same weights; " : "") + (stray > 0 ? $"weights that belong elsewhere in {Steps.Of(stray, "places")}; " : "") + (told.Count == 0 ? "nothing past the limits" : $"past the limits in {places}")
+        text.Insert(0, $"{model.Name}: " + (caved.Count > 0 ? $"{caved.Count} joint{(caved.Count > 1 ? "s cave" : " caves")} in; " : "") + (teeth.Contains("! ", StringComparison.Ordinal) ? "a border goes in teeth where it bends, so it is worse whatever the sum says; " : "") + Headline(formed) + (tears > 0 ? $"tears where {tears} vertices lie on others and have not the same weights; " : "") + (stray > 0 ? $"weights that belong elsewhere in {Steps.Of(stray, "places")}; " : "") + (told.Count == 0 ? "nothing past the limits" : $"past the limits in {places}")
             + (args.Has("since") ? $" that wasn't at {args.Text("since")}{(before > 0 ? $" ({before} there already)" : "")}" : "")
             + (alike > 0 ? $"{(told.Count == 0 ? " but" : ";")} {alike} more that {string.Join(", ", beside.Select(b => b.Name))} have too{(beside.Count > 1 ? " (half of them or more)" : "")}, no fault of the rig" : told.Count > 0 && beside.Count > 0 && !args.Has("since") ? $" and worse there than {string.Join(", ", beside.Select(b => b.Name))}" : "")
-            + $"; {where}{(small > 0 ? $"; {small} places left out that are specks or show no streaks (all=true)" : "")}; {sum}\n");
+            + $"; {where}{(small > 0 ? $"; {small} places left out that are specks or show no streaks (all=true)" : "")}{(covered.Count > 0 ? $"; {covered.Count} covered in the pose where it is past them" : "")}; {sum}\n");
         Missed(text, breaks);
         text.Append(left);
         if (!args.Has("clip") && named == null) text.Append(Plays.Note(studio.Game, model));
@@ -209,6 +222,7 @@ public static class Rig
             if (args.Flag("all")) text.Append('\n').AppendJoin('\n', excused.Select((e, i) => $"{Letter(i)}. {Line(studio, breaks, blame, e.Break, e.Also, beside)}")).Append('\n');
             else text.AppendJoin("; ", excused.Take(3).Select(e => Short(e.Break))).Append(excused.Count > 3 ? $"; and {excused.Count - 3} more (all=true)\n" : "\n");
         }
+        if (covered.Count > 0) text.Append($"hardly seen, covered in {(covered.Count == 1 ? "that pose" : "those poses")}: ").AppendJoin("; ", covered.Take(3).Select(c => Short(c.Break))).Append($"{(covered.Count > 3 ? $"; and {covered.Count - 3} more" : "")} (rig {studio.Game.Again(model.File, model.Name)}{(args.Text("since") is { Length: > 0 } held ? $" since={held}" : "")} all=true)\n");
         if (told.Count > 0 && beside.Count == 0) text.Append("not known: whether the approved ones do the same, none are named for its kind (beside=, or art.cfg [approved]). Bends that every character has are among these: look at the pictures\n");
 
         var answer = new Answer { Text = text.ToString().TrimEnd() };
@@ -243,6 +257,9 @@ public static class Rig
         if (breaks.Failed.Count > 0) rows.Add(new ReadyRow { Id = "rig.clips", Past = 100f, Says = $"{breaks.Failed.Count} of its clips could not be played: {string.Join("; ", breaks.Failed.Take(3))}" });
         var found = breaks.Found.Where(f => Shows(breaks, f)).ToList();
         if (args.Text("since") is { Length: > 0 } since) Since(studio, model, breaks, found, since, args, out _);
+        var covered = Placed(found.Where(f => f.Covered));
+        found.RemoveAll(f => f.Covered);
+        if (covered.Count > 0) rows.Add(new ReadyRow { Id = "rig.covered", State = ReadyState.Passed, Says = $"covered in the pose where it is past the limits, so hardly seen: {string.Join("; ", covered.Take(3).Select(c => Short(c.Break)))}{(covered.Count > 3 ? $"; and {covered.Count - 3} more" : "")} (rig {studio.Game.Again(model.File, model.Name)} all=true)" });
         var blame = breaks.Blame;
         if (!args.Has("since"))
         {
@@ -277,7 +294,7 @@ public static class Rig
                 Held = f.Test ? [] : [.. Ready.ClipFiles(studio, model, f.In.Clip)],
             });
         }
-        if (rows.Count == 0) rows.Add(new ReadyRow { Id = "rig", State = ReadyState.Passed, Says = $"{breaks.Clips} clips{(breaks.Tested ? " and the test poses" : "")}" });
+        if (rows.TrueForAll(r => r.State == ReadyState.Passed)) rows.Insert(0, new ReadyRow { Id = "rig", State = ReadyState.Passed, Says = $"{breaks.Clips} clips{(breaks.Tested ? " and the test poses" : "")}" });
         return rows;
     }
 
@@ -287,13 +304,25 @@ public static class Rig
         return (Any("hose") ? "bends like a hose; " : "") + (Any("drag") ? "a raised arm draws the trunk along; " : "") + (Any("shoulder") ? "a shoulder to look at; " : "");
     }
 
-    // All places at their worst, one number to hold a change against, and how many there are.
-    public static (float Past, int Places) Total(Studio studio, Model model, Args args)
+    // All places at their worst, one number to hold a change against; the same as one sees it; and how many there are.
+    public static (float Past, float Seen, int Places) Total(Studio studio, Model model, Args args)
     {
-        if (!model.Rigged || model.Skeleton.Vertices.Length == 0) return (0f, 0);
+        if (!model.Rigged || model.Skeleton.Vertices.Length == 0) return (0f, 0f, 0);
         var breaks = Of(studio, model, [], args.Only(Cameras.Param.Name));
         var placed = Placed(breaks.Found.Where(f => Shows(breaks, f)));
-        return (placed.Sum(p => p.Break.Area) * 1e4f, placed.Count);
+        return (placed.Sum(p => p.Break.Area) * 1e4f, Looks(studio, breaks, Holds.Beside(studio, model, []), true), placed.Count);
+    }
+
+    // The same as one sees it, cm2: what changes the outline counts whole, a limb that is pinched or caves in, a trunk that is drawn along; what only
+    // draws the shades of the skin out counts a part; what is covered counts nothing. form: its joints in the test poses as well.
+    private const float Shade = 0.25f;
+    private static float Looks(Studio studio, Breaks breaks, Model[] them, bool form)
+    {
+        var (game, model, skin) = (studio.Game, breaks.Model, breaks.Skin);
+        var sum = Placed(breaks.Found.Where(f => Shows(breaks, f) && !f.Covered)).Sum(p => p.Also.Prepend(p.Break).Max(f => f.What == Breaks.Pinched ? f.Area * f.Open : f.Area * Shade));
+        // Of a limb as thick as it is long there.
+        if (form) sum += Holds.Of(game, model, them).Sum(h => h.Gone * 4f * skin.Radius[h.Joint] * skin.Radius[h.Joint]) + Drag.Of(game, model).Sum(d => d.Area);
+        return sum * 1e4f;
     }
 
     // Whether its limbs keep their form: a corner at the hinge, a trunk that stays where the arm alone is raised, a shoulder that goes with the collar bone.
@@ -419,7 +448,7 @@ public static class Rig
     }
 
     // What is past the limits near a change in these clips and wasn't in them before, a line each.
-    public static string[] Newly(Studio studio, Model before, Model after, string[] clips, Near was, Near now, Args args)
+    public static (string Says, bool Covered)[] Newly(Studio studio, Model before, Model after, string[] clips, Near was, Near now, Args args)
     {
         var cameras = Cameras.Of(studio.Game, args);
         var breaks = new Breaks(after, clips, Cameras.For(after, cameras), near: now);
@@ -427,7 +456,7 @@ public static class Rig
         if (found.Count == 0) return [];
         var old = new Breaks(before, clips, Cameras.For(before, cameras), found.Select(f => f.In), c => before.Take(after.Read(after.Listed(c)!)), near: was);
         found.RemoveAll(f => WasThere(old, breaks, f));
-        return [.. Placed(found).Select(f => Line(studio, breaks, breaks.Blame, f.Break, f.Also, []))];
+        return [.. Placed(found).Select(f => (Line(studio, breaks, breaks.Blame, f.Break, f.Also, []), f.Break.Covered))];
     }
 
     // The joints that lose their form by an edit's weights, and those that have it again, in lines: what the skin alone shows gets the better by it.
@@ -504,6 +533,7 @@ public static class Rig
         if (f.Share > 0f) text.Append(FormattableString.Invariant($", {f.Pixels:0} px"));
         text.Append(FormattableString.Invariant($", in {f.In.Clip} frame {f.In.Frame:0.#}")).Append(f.Test ? $" (`{TestPoses.Name(studio.Game, breaks.Model, f.In.Frame)}`, which no clip of its shows so{Gone(breaks, f)})" : f.Clips.Count > 1 ? $" and {f.Clips.Count - 1} more clip{(f.Clips.Count > 2 ? "s" : "")}" : "");
         if (f.Why.Length > 0) text.Append($"; {f.Why}");
+        if (f.Covered) text.Append(FormattableString.Invariant($"; covered in that pose, {f.Open * 100f:0} % of it shows"));
         if (f.Lines >= Streaks.Most) text.Append(FormattableString.Invariant($"; {f.Lines:0} lines across it that rest has not"));
         if (f.Folds >= Streaks.MostFolds) text.Append("; it folds over where another colour begins");
         foreach (var other in also.DistinctBy(a => a.What).Where(a => a.What != f.What)) text.Append($"; also {Much(other.What, other.Much)}");

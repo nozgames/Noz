@@ -101,10 +101,9 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   where another colour begins (cloth of one colour that stretches smoothly shows nothing: `all=true` tells it), a joint that isn't opposite its twin, the largest first, with the step to try; what the approved ones do as
   well is the clip's (in full with `all=true`), and `check zebra:run` judges that. Only your own doing `since=HEAD`, only one clip `clip=run`, one bone's weights in colours `view=weights bone=LeftArm`;
   how far an arm and its collar bone reach into chest, blade, top and flank, every 2 cm from the joint, beside the last commit: `rig zebra drag=LeftArm since=HEAD` (or `beside=lion`).
-  Beside its clips it is bent into test poses, elbows and knees to the end, arms up and across, trunk and head turned: what only they show is said to be so,
-  with how far the clips go that way. So one without clips is judged too
-  The first line ends with all of it in one number, before your change and beside the approved ones: `rig zebra clip=run,jump,throw since=file` after a step for
-  weights, `undo=1` when it has grown. A crack between two layers, a cloth pulled off its limb by much smoothing it doesn't know: look at that frame.
+  Beside its clips it is bent into test poses, elbows and knees to the end, arms up and across, trunk and head turned: what only they show is said so
+  The first line ends with two sums, before your change too: cm2 past the limits, and *as one sees it*, which to go by: a changed outline, a joint that caves in count whole,
+  drawn-out shades a quarter, what is covered nothing (*hardly seen*, a line at the end). `rig zebra since=file` after a step, `undo=1` when it has grown. Cracks between layers it doesn't know
 - does each joint keep its form: the same `rig`, line *caves in*: how much of its thickness a joint keeps in the test poses, against its own rest and, where
   approved ones are named, against theirs. **A low number of places and cm2 is no proof of good weights**: smoothed far too much they stretch the skin nowhere, and the
   shoulder falls in. Smooth a few times at a place, never a whole body often; an `edit` that takes a tenth of a joint's thickness says so
@@ -804,8 +803,8 @@ The name before the dot is the part that asked. How rows are closed: `guide read
 - `borders`, as `check` tells them, to be looked at: *goes in stairs*, down one column of faces, a face aside, on in the next; *has a tooth*; *a point of it lies off the line of its
   neighbours*. The step gives the few faces to the other plane that make one column run through, or lays the point straight. A corner, a zigzag, a hem that bends are not told.
   *A hint*: a border that ends a face beside where it was going
-- a border that *goes in teeth since* an edit, its points standing out by turns where the limb bends: `edit` and `rig since=` say so, and it is worse whatever the number says. All points of one
-  ring want the same shares, `weights .. even=on`; it is told where that mends it
+- a border that *goes in teeth since* an edit, its points standing out by turns where the limb bends: `edit` and `rig since=` say so, the largest on the game's screen first: worse whatever
+  the number says. The step was tried; those that none mends are one line, those hardly seen another (`all=true`: each)
 - `patches`: a few faces of one plane that lie among another of the same colour and face its way, so that the border runs in and out: `plane faces:.. to=` for each. To be looked at: a border may be meant so
 - `borders`, *lies in scraps*: a plane in many single faces among others that look the same way, a zigzag over one form; the step gives it the faces it all but goes round
 - `borders`, *an open slit*: a gap of a few millimetres, long and thin, where two parts meet and what is behind shines through; the step fills it
@@ -820,7 +819,8 @@ The name before the dot is the part that asked. How rows are closed: `guide read
   counts. The limits stand in art.cfg, and `check` and `ready` ask them of every mesh of that section: `[needs] mix = LeftArm.. | * within 0.17 of LeftArm`, `reach = *Shoulder 0.17`. Off without them
 - a place that opens in motion alone tells its cause at rest, where there is one: `rig.loose`, points of two edges that lie on each other and part, with the `weld` for them
 - a cloth or a lining that *folds inside out* in a pose, in `check why=true` too: the share of a bone jumps from one row to the next, *by 0.35 in 55 mm*. The step lets it rise evenly
-- a hole names the open edge behind it (`check` with `why=true`), *what lets one in*, and the step that closes that: not the faces in front
+- a hole names the open edge behind it (`check` with `why=true`), *what lets one in*, and the step that closes that: not the faces in front. All looks into
+  one opening, a wide sleeve's, are one place, with their number; a missing face is its own
 - `raised`: a border round a shoulder that is clean at rest and goes in teeth where the arm is highest or widest, in `check` too, with the clip and the frame. Its points hang unlike each other from one to the
   next: the shares of arm, shoulder and chest have to change evenly along the seam and across it. Sound shoulders have two teeth at most, five or more where the seam bends at rest
 - `twist`: each joint by itself turned about its length and bent both ways, a third further than its clips do it, in `check` too: *pinched to 38 % of its width*, or the share of

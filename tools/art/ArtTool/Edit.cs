@@ -381,7 +381,7 @@ public static class Edit
         // Weights alone are not to be seen at rest.
         var wanted = !args.Has("picture") || args.Flag("picture");
         var posed = difference.Weighted > 0 && after.Rigged && before.Rigged ? Weights.Changed(before, after, args, text) : null;
-        if (!close && difference.Weighted > 0 && after.Rigged && before.Rigged) text.Append(Rig.Caved(studio, before, after)).Append(Teeth.Said(studio, before, after));
+        if (!close && difference.Weighted > 0 && after.Rigged && before.Rigged) text.Append(Rig.Caved(studio, before, after)).Append(Teeth.Said(studio, before, after, Cameras.For(after, cameras), $"rig {studio.Game.Again(after.File, after.Name)} since=file"));
         if (!wanted || difference.Shape || args.Has("view") || args.Has("close")) posed = null;
 
         if (args.Flag("save")) text.Append(SaveOne(studio, draft));

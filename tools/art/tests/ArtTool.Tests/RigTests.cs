@@ -615,6 +615,46 @@ public sealed class RigTests : IClassFixture<TestGame>
         Has("; turned 170 degrees about its length against LeftArm", text);
     }
 
+    // A box that stands round the elbow, with a slit in its front: so much of the limb shows there.
+    internal static string Veiled(string slit)
+    {
+        var w = float.Parse(slit, System.Globalization.CultureInfo.InvariantCulture) / 2f;
+        var mesh = Tubes();
+        var first = Regex.Count(mesh, "(?m)^    v ");
+        var (points, faces) = (new StringBuilder(), new StringBuilder());
+        var n = first;
+        void Wall(params (float X, float Y, float Z)[] corners)
+        {
+            foreach (var (x, y, z) in corners) points.Append(FormattableString.Invariant($"    v {x} {y} {z} {{ w Hips 1 }}\n"));
+            faces.Append($"    f {n} {n + 1} {n + 2} {n + 3} gradient=red\n");
+            n += 4;
+        }
+        const float Left = 0.11f, Right = 0.29f, Low = 0.8f, High = 1.45f, Far = 0.09f;
+        Wall((Left, Low, Far), (0.2f - w, Low, Far), (0.2f - w, High, Far), (Left, High, Far));
+        Wall((0.2f + w, Low, Far), (Right, Low, Far), (Right, High, Far), (0.2f + w, High, Far));
+        Wall((Right, Low, -Far), (Left, Low, -Far), (Left, High, -Far), (Right, High, -Far));
+        Wall((Right, Low, Far), (Right, Low, -Far), (Right, High, -Far), (Right, High, Far));
+        Wall((Left, Low, -Far), (Left, Low, Far), (Left, High, Far), (Left, High, -Far));
+        Wall((Left, High, Far), (Right, High, Far), (Right, High, -Far), (Left, High, -Far));
+        Wall((Left, Low, -Far), (Right, Low, -Far), (Right, Low, Far), (Left, Low, Far));
+        return mesh.Replace("}\nfaces part=figure {\n", points + "}\nfaces part=figure {\n" + faces, StringComparison.Ordinal);
+    }
+
+    // A pinch under a skirt has the largest number and nobody sees it; the sum that is to be gone by doesn't count it.
+    [Fact]
+    public void What_is_covered_in_its_pose_is_a_line_at_the_end_and_not_in_the_sum_one_sees()
+    {
+        _game.Write("assets/veiled.mesh", Veiled("0.02"));
+        static int Seen(string text) => int.Parse(Regex.Match(text, "as one sees it ([0-9]+)").Groups[1].Value);
+        var text = Rig("veiled", "clip=wring");
+        Assert.DoesNotContain("1. LeftForeArm pinched", text);
+        Has("hardly seen, covered in that pose: LeftForeArm pinched to ", text);
+        Has("1 covered in the pose where it is past them", text);
+        Assert.Matches("[1-9][0-9]* cm2 past the limits in all", text);
+        Assert.True(Seen(text) < Seen(Rig("tube", "clip=wring")) / 4, text);
+        Assert.Matches("LeftForeArm pinched to .*; covered in that pose, [0-9]+ % of it shows", Rig("veiled", "clip=wring", "all=true"));
+    }
+
     [Fact]
     public void A_limb_wrung_to_a_thread_is_broken_in_the_clip_and_a_bent_one_is_not()
     {
