@@ -65,6 +65,19 @@ public static partial class ClipFaults
         return world;
     }
 
+    // Its angles as the recordings have them, thirty times a second; null: its joints are no whole person's.
+    public static (float[][] Left, float[][] Right)? Rows(Motion motion)
+    {
+        var (rig, _) = BodyOf(motion.Take.Mesh);
+        return rig.Why.Length > 0 || !rig.Arms || !rig.Legs || rig.Chest < 0 ? null : Rows(motion, rig);
+    }
+
+    private static (float[][] Left, float[][] Right) Rows(Motion motion, BodyRig rig)
+    {
+        var rows = Worlds(motion, (int)(motion.Course.Length * People.Rate + 0.01f) + 1, 1f / People.Rate).Select(w => People.Rows(rig, w)).ToArray();
+        return ([.. rows.Select(r => r.Left)], [.. rows.Select(r => r.Right)]);
+    }
+
     public static Peopled Peopled(Game game, Motion motion) => _peopled.GetValue(motion, m => Against(game, m));
 
     private static Peopled Against(Game game, Motion motion)
@@ -73,8 +86,8 @@ public static partial class ClipFaults
         if (People.Of(game, out var why) is not { } people) return Art.Peopled.None(why);
         var (rig, _) = BodyOf(motion.Take.Mesh);
         if (rig.Why.Length > 0 || !rig.Arms || !rig.Legs || rig.Chest < 0) return Art.Peopled.None(rig.Why);
-        var rows = Worlds(motion, (int)(motion.Course.Length * People.Rate + 0.01f) + 1, 1f / People.Rate).Select(w => People.Rows(rig, w)).ToArray();
-        float[][][] sides = [[.. rows.Select(r => r.Left)], [.. rows.Select(r => r.Right)]];
+        var (left, right) = Rows(motion, rig);
+        float[][][] sides = [left, right];
         var (own, _) = Own(game, motion);
         var gait = Gait(motion) && people.Gaits >= 8;
         var (broken, unusual, arms) = (new List<ClipFault>(), new List<ClipFault>(), new List<ArmOff>());

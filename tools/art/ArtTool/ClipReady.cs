@@ -32,6 +32,7 @@ namespace NoZ.Art;
 public static class ClipReady
 {
     private static readonly string[] Heavy = ["fall", "arc", "about", "over", "landing", "support", "thrust", "hips", "crouch", "statue", "beside"], Feet = ["slide", "sink", "air", "jerk", "spot"];
+    public static bool OfWeight(string kind) => Heavy.Contains(kind);
 
     // A clip on a body, and what is wrong with it, each measured when it is asked for.
     private sealed class Judged(Studio studio, Model model, string clip, Args args)

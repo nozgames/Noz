@@ -209,6 +209,10 @@ arm's roll, the wrist with the forearm, the thigh with knee and trunk, chest and
 
 What is usual is told by the recordings where there are any, by fixed limits where not; what no body can do is broken either way.
 
+**In one number.** The last line of `check zebra:chop`: `score 48 of 100`, the mean of four, each beside the recording he is nearest to: *order* (hips, chest, shoulder, elbow and wrist
+as much sooner than the hand's tip as there; not of a walk or a run), *corners* (jerks a second), *pairs* (joints that go together as nobody's do), *weight*. It tells two versions of one
+clip apart and is no verdict: what is open says `ready`, and what is good the film. Another clip has another recording beside it, so theirs aren't compared.
+
 ## Curves: how a blow goes through the body, joint by joint, and a figure without skin and clothes
 
 `look zebra clip=chop curves=true`: angle and speed of hips, chest, shoulder, elbow, wrist and of the tip of what the hand holds, a row a part, one under the

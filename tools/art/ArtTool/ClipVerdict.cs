@@ -90,6 +90,7 @@ public static partial class ClipFaults
                 pictured.Add((group.Key, clip, verdict));
                 broken |= verdict.Broken;
                 text.Append(skin);
+                if (!several && !args.Has("since") && !motion.Taken) text.Append(Scored(studio, motion));
             }
             if (several)
                 foreach (var own in motions.Zip(verdicts).Where(v => v.Second.Its?.Own.Length > 0).GroupBy(v => v.Second.Its.Own))
@@ -124,6 +125,9 @@ public static partial class ClipFaults
         var (skins, skin) = Skins(studio, motion, args);
         return (new Verdict(studio, motion, args, scan?[motion], unseen).Text(name, told, false, skins) + skin + (unseen.Length > 0 ? $"not known: whether a limb goes through another, {unseen}\n" : "")).TrimEnd();
     }
+
+    // Beside the recording it is nearest to; "" where there is none, or he is no person.
+    private static string Scored(Studio studio, Motion motion) => IsPerson(motion) && ClipScore.Nearest(studio, motion, out _) is { } recorded ? $"{ClipScore.Of(studio.Game, motion, recorded).Says} (to tell two versions of it apart, no verdict)\n" : "";
 
     // What `rig` finds in this clip: it excuses what the approved characters have as well, so it is told here too.
     private static (int Places, string Says) Skins(Studio studio, Motion motion, Args args)

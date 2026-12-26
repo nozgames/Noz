@@ -65,6 +65,21 @@ public sealed class PeopleTests : IClassFixture<TestGame>
         Assert.Matches(@"the nearest recorded one: step_\d+\.glb:\d+", text);
     }
 
+    // A recorded one is its own nearest, and nothing of it is counted off; a leg nobody has costs it.
+    [Fact]
+    public void A_score_is_whole_beside_itself_and_less_for_what_nobody_does()
+    {
+        float Score(string clip)
+        {
+            var text = Check(clip, Folder);
+            var said = System.Text.RegularExpressions.Regex.Match(text, @"score (\d+) of 100: .*pairs (\d+).*; beside \w+\.glb");
+            Assert.True(said.Success, text);
+            return float.Parse(said.Groups[2].Value);
+        }
+        Assert.Equal(100f, Score("step"));
+        Assert.InRange(Score("kick"), 0f, 95f);
+    }
+
     [Fact]
     public void What_people_do_is_clean() => Assert.DoesNotContain("recorded clips", Check("step", Folder), StringComparison.Ordinal);
 

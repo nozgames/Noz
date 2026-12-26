@@ -330,6 +330,51 @@ public sealed class People
         return found;
     }
 
+    // The stretch of a recording that is nearest to these frames in all its joints. From: its frame, Pace: frames of it a frame of these. Mirrored: with left and right changed over.
+    public (string Clip, float From, float Pace, bool Mirrored, float Off)? Alike(float[][] left, float[][] right, bool gait)
+    {
+        var count = left.Length;
+        int[] at = [.. Enumerable.Range(0, Math.Min(count, 16)).Select(i => count <= 16 ? i : i * (count - 1) / 15)];
+        var found = _clips.AsParallel().AsOrdered().Select(clip =>
+        {
+            var best = (clip.Name, From: 0f, Pace: 1f, Mirrored: false, Off: float.MaxValue);
+            if (gait && !clip.Gait) return best;
+            var last = clip.Left.Length - 1;
+            foreach (var pace in new[] { 0.7f, 0.85f, 1f, 1.2f, 1.45f })
+            {
+                // Shorter than these by a third at most: its ends go on.
+                var length = (count - 1) * pace;
+                for (var from = MathF.Min(0f, MathF.Round((last - length) / 2f)); from <= MathF.Max(last - length, 0f) && last > 0.67f * length; from += 2f)
+                    foreach (var mirrored in new[] { false, true })
+                    {
+                        var sum = 0f;
+                        foreach (var i in at)
+                        {
+                            var f = Math.Clamp((int)MathF.Round(from + i * pace), 0, last);
+                            sum += Far(left[i], clip.Of(mirrored ? 1 : 0)[f]) + Far(right[i], clip.Of(mirrored ? 0 : 1)[f]);
+                            if (sum >= best.Off) break;
+                        }
+                        if (sum < best.Off) best = (clip.Name, from, pace, mirrored, sum);
+                    }
+            }
+            return best;
+        }).MinBy(b => b.Off);
+        return found.Off == float.MaxValue ? null : found with { Off = MathF.Sqrt(found.Off / (2f * at.Length * Wide)) };
+
+        static float Far(float[] a, float[] b)
+        {
+            var far = 0f;
+            for (var k = 0; k < Wide; k++)
+            {
+                var by = a[k] - b[k];
+                if (float.IsNaN(by)) by = float.IsNaN(a[k]) && float.IsNaN(b[k]) ? 0f : 15f;
+                else if (Angles[Math.Min(k, ArmOut)].Round) by -= 360f * MathF.Round(by / 360f);
+                far += MathF.Min(by * by, 3600f);
+            }
+            return far;
+        }
+    }
+
     // `52 degrees towards palm up`: the way an angle has to go.
     public static string Towards(int pair, float by)
     {
