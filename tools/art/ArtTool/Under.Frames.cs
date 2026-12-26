@@ -134,7 +134,8 @@ public static partial class Under
         Parallel.For(0, takes.Count, Skin.Quarter, c =>
         {
             var (take, step) = (takes[c].Take, takes[c].Name == TestPoses.Called ? TestPoses.Step : Stride);
-            var stands = NoZ.Art.Kept.Get("under", new KeyOf().Add(TakeKey.Of(take)).Add(step).Done, () => new Stands(), _ => 64L * under.Length);
+            // Each kind by itself: the few of one would let go what the many of the other had.
+            var stands = NoZ.Art.Kept.Get(under.Length > 0 && covered[under[0].Spots[0]].Up ? "sunk" : "under", new KeyOf().Add(TakeKey.Of(take)).Add(step).Done, () => new Stands(), _ => 64L * under.Length);
             var (known, file) = (stands.All, new KeyOf().Add(TakeKey.Of(take)).Add(step).Add(its.File).Done);
             if (stands.Files.TryAdd(file, 0)) foreach (var (key, there) in OnDisk.Read("stands", file)) known.TryAdd(key, there);
             int[] asked = [.. Enumerable.Range(0, under.Length).Where(u => !known.ContainsKey(keys[u]))];
@@ -178,6 +179,7 @@ public static partial class Under
         var count = take.Mesh.JointCount;
         var (local, offsets, world, joints, at) = (new JointPose[count], new JointPose[count], new Matrix4x4[count], new Matrix4x4[count], new Vector3[skin.Rest.Length]);
         var (boxes, behind, found) = (new Blocks.Box[blocks.Count], new List<int>(), new List<int>?[asked.Length]);
+        Span<bool> sunken = stackalloc bool[MostUp];
         for (var f = 0; f < take.Clip.FrameCount; f += step)
         {
             take.Sample(f / take.Clip.SampleRate, local, offsets);
@@ -195,11 +197,19 @@ public static partial class Under
                 (low, high) = up ? (low - new Vector3(Deep * skin.Size), high + new Vector3(Deep * skin.Size)) : (Vector3.Min(low, low + deep), Vector3.Max(high, high + deep));
                 behind.Clear();
                 blocks.Reach(at, boxes, lists[asked[n]], low, high, way, up, behind);
+                if (up && behind.Count > 0)
+                {
+                    Span<bool> sunk = sunken[..spots.Length];
+                    sunk.Clear();
+                    Beneath(its, at, behind, spots, way, sunk);
+                    for (var i = 0; i < sunk.Length; i++) if (sunk[i]) (found[n] ??= []).Add(f * MostSpots + i);
+                    continue;
+                }
                 for (var i = 0; behind.Count > 0 && i < spots.Length; i++)
                 {
                     var from = On(skin, at, covered[spots[i]]);
                     foreach (var o in behind)
-                        if (up ? Beneath(skin, at, o, from, way) : Hit(skin, at, o, from, way) is { } hit && hit.Far > Out * skin.Size && hit.Far < reach) { (found[n] ??= []).Add(f * MostSpots + i); break; }
+                        if (Hit(skin, at, o, from, way) is { } hit && hit.Far > Out * skin.Size && hit.Far < reach) { (found[n] ??= []).Add(f * MostSpots + i); break; }
                 }
             }
         }

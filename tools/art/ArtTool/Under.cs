@@ -108,7 +108,7 @@ public static partial class Under
         return [.. KeptOf.Get(model, key, () =>
         {
             var found = Looked(model, takes, sights, rest, near);
-            using (Spent.On(Spent.Under)) Sunk(model, Known.GetValue(model, Read), takes, [.. SidesOf(sights)], near, found);
+            using (Spent.On(Spent.Sunk)) Sunk(model, Known.GetValue(model, Read), takes, [.. SidesOf(sights)], near, found);
             found = Sorted(found);
             Known.GetValue(model, Read).Seen?.Save();
             return found;
@@ -519,10 +519,17 @@ public static partial class Under
             behind.Add(o);
         }
         if (behind.Count == 0) return;
+        if (up)
+        {
+            Span<bool> sunk = stackalloc bool[MostUp];
+            Beneath(its, at, behind, spots, way, sunk);
+            for (var i = 0; i < spots.Length; i++) if (sunk[i]) which.Add(spots[i]);
+            return;
+        }
         foreach (var i in spots)
         {
             var from = On(skin, at, its.Covered[i]);
-            foreach (var o in behind) if (up ? Beneath(skin, at, o, from, way) : Hit(skin, at, o, from, way) is { } hit && hit.Far > Out * skin.Size && hit.Far < reach) { which.Add(i); break; }
+            foreach (var o in behind) if (Hit(skin, at, o, from, way) is { } hit && hit.Far > Out * skin.Size && hit.Far < reach) { which.Add(i); break; }
         }
     }
 
