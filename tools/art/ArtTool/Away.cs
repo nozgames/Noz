@@ -66,7 +66,9 @@ public static class Away
             var file = Path.Combine(folder, HomeFile);
             // Without the file it is being made, or was left half made.
             var idle = DateTime.UtcNow - (File.Exists(file) ? File.GetLastWriteTimeUtc(file) : Directory.GetLastWriteTimeUtc(folder));
-            var of = File.Exists(file) ? File.ReadAllText(file) : null;
+            string? of;
+            try { of = File.Exists(file) ? File.ReadAllText(file) : null; }
+            catch (IOException) { continue; }           // one that starts now is marking it: in use
             if (idle > Kept || of == null && idle > TimeSpan.FromHours(1) || of != null && (!Directory.Exists(of) || of.Equals(Home, StringComparison.OrdinalIgnoreCase))) Upkeep.Delete(folder);
         }
     }

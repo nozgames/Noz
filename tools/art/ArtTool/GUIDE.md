@@ -131,10 +131,7 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   hips and head for every thirtieth of a second, wide apart is fast, close together slow: a move that starts and ends softly has its dots
   closing up at both ends, one that stops dead has not; and a page for a person that plays both side by side, at full speed and slow, in any browser.
   A long one shows its fastest second and a half, `frame=20,65` another stretch. `clip=moment:flip` films a take of the game
-- does a blow or a throw go through the body: `look zebra clip=chop curves=true`: angle and speed of hips, chest, shoulder, elbow, wrist and tip over the frames, the
-  frame each is fastest at and their order in words. In recorded throws that steps on, hips first, the tip last; three or more *in one frame* is an arm swung like a stick.
-  A white diamond is a corner: a dead stop or a start at once. `side=left` the other arm, `frame=10,40` a stretch, `curves=rows` the numbers
-- skin and clothes in the way: `as=figure` with any of these: a jointed figure of his own bones' lengths, left blue, right orange, dark where he looks, pale palms, what he holds. Two clips in step on a sheet: `look zebra clip=chop,chop2 meet=contact as=figure`
+- does a blow or a throw go through the body, angles and speeds over the frames, `look zebra clip=chop curves=true`; skin and clothes in the way, `as=figure`: `guide curves`
 - which clip is there for a motion: `clips catch high on=zebra`: of this PC's clip library and the game's own the best dozen on one sheet, each
   with its measures. Measures can be asked for: `clips run loop speed>4`, `clips turn>70`, `clips getting up`. The user says which is right:
   show the sheet, and look at one whole before you take it
@@ -205,6 +202,21 @@ arm's roll, the wrist with the forearm, the thigh with knee and trunk, chest and
 - what recordings don't tell: a motion that none of them has. A folder without blows says of a blow only that no person's arm goes there; more clips in it, and it knows more
 
 What is usual is told by the recordings where there are any, by fixed limits where not; what no body can do is broken either way.
+
+## Curves: how a blow goes through the body, joint by joint, and a figure without skin and clothes
+
+`look zebra clip=chop curves=true`: angle and speed of hips, chest, shoulder, elbow, wrist and of the tip of what the hand holds, a row a part, one under the
+other over the clip's frames, with its markers and a bar while a foot stands. The text and the picture's first lines say at which frame each is fastest, in their order.
+
+- In recorded throws that steps on, hips first, the tip last. Three or more *in one frame* is an arm swung like a stick.
+- A white diamond is a corner: a dead stop or a start at once, where a person would ease.
+- The arm is the one that moves more; `side=left` the other. `frame=10,40` a stretch, `curves=rows` the numbers of every frame.
+- Another clip or a recording over it, in a second colour: `look zebra clip=chop with=chop2 meet=contact curves=true`, `with=D:/clips/throw.fbx meet=13,26`: in step
+  at a marker both have or at a frame of each; the text says which joint differs most, at which frame and by how much.
+
+**`as=figure`** in `look`, `compare`, films and under the curves: a jointed figure in place of the skin, stiff, of this skeleton's own lengths: left blue, right
+orange, dark where he looks, pale palms, and what he holds. For the motion alone, on any body. With `curves=true` small figures stand under the curves, each at its frame.
+Two clips in step on a sheet: `look zebra clip=chop,chop2 meet=contact as=figure`.
 
 ## Game: does it stand out, does anybody use it
 
