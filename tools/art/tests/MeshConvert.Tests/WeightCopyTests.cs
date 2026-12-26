@@ -6,6 +6,7 @@
 
 using System.Numerics;
 using MeshConvert.AutoRig;
+using NoZ;
 using Xunit;
 
 namespace MeshConvert.Tests;
@@ -83,6 +84,51 @@ public class WeightCopyTests(BipedFixture biped) : IClassFixture<BipedFixture>
         var diff = WeightDiff.Compare(mesh, target.Short, v => taken[v] ? own[v] : null, v => field.W[v]);
         Assert.Equal(taken.Count(t => t), diff.Compared);
         Assert.True(diff.SameStrongest > 0.85f && diff.Mean < 0.12f, diff.Line("beside another build"));
+    }
+
+    // The search leaves out what is too far away; asked of every triangle in turn, as it was once, it is the same one to the last bit.
+    [Fact]
+    public void Reach_FindsWhatALookAtEveryTriangleFinds()
+    {
+        var target = Other("reach_search", 1.2f, 25);
+        var (rig, bones) = (biped.Rig, CopyBones.Of(target));
+        var fit = WeightCopy.Fit(rig, target.Mesh, bones, sections: false);
+        var search = new ReachSearch(rig, fit, fit.Warped.Max(p => p.Y) - fit.Warped.Min(p => p.Y), new BoneSides(bones.Short, bones.Head, bones.Parent));
+        var random = new Random(7);
+        Vector3 Way() => Vector3.Normalize(new Vector3(random.NextSingle() - 0.5f, random.NextSingle() - 0.5f, random.NextSingle() - 0.5f) + new Vector3(1e-3f));
+        var points = new List<(string What, Vector3 P, Vector3 Facing)>();
+        for (var i = 0; i < 100; i++)
+        {
+            var (a, b, c) = rig.Mesh.Tris[random.Next(rig.Mesh.Tris.Length)];
+            var (one, two, three) = (fit.Warped[a], fit.Warped[b], fit.Warped[c]);
+            var normal = Vector3.Cross(two - one, three - one) is var n && n.LengthSquared() > 1e-20f ? Vector3.Normalize(n) : Vector3.UnitY;
+            points.Add(("on a corner", one, normal));
+            points.Add(("on an edge", (one + two) * 0.5f, normal));
+            points.Add(("over an edge", (one + two) * 0.5f + normal * 0.01f, normal));
+            points.Add(("under a face", (one + two + three) / 3f - normal * 0.02f, normal));
+            points.Add(("beside it", one + Way() * 0.1f, Way()));
+            points.Add(("far off", Way() * 5f, Way()));
+            points.Add(("very far off", Way() * 200f, Way()));
+        }
+        var dense = WeightDiff.Dense(target);
+        var ties = 0;
+        foreach (var (what, p, facing) in points)
+            foreach (var swap in new[] { false, true })
+                foreach (var own in new[] { null, dense[random.Next(dense.Length)] })
+                    foreach (var which in new Func<int, bool>?[] { null, t => search.Main[t] % 3 == 1 })
+                    {
+                        var (best, same) = ((Tri: -1, Counts: float.MaxValue, Far: float.NaN, At: Vector3.Zero), 0);
+                        for (var t = 0; t < search.Count; t++)
+                        {
+                            if (which != null && !which(t)) continue;
+                            var counts = search.Counts(t, p, facing, swap, own, float.MaxValue, out var far, out var at);
+                            if (counts == best.Counts) same++;
+                            if (counts < best.Counts) (best, same) = ((t, counts, far, at), 0);
+                        }
+                        if (same > 0) ties++;
+                        Assert.True(best.Equals(search.Look(p, facing, swap, own, which)), $"{what}: {p}");
+                    }
+        Assert.True(ties > 50, $"only {ties} where two count the same");
     }
 
     [Fact]

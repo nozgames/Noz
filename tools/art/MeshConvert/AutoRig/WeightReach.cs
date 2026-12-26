@@ -39,7 +39,6 @@ public static class WeightReach
     public const float Foreign = 0.03f;         // of the height: the same of one on other bones than the cloth round it
     public const float Under = 1.5f;            // times as far again counts what the vertex would lie under
     private const float Torn = 0.7f;            // two joined corners that share less than this are a border
-    private const int Bunch = 16;
     private const int Rounds = 2, Spread = 6, Soften = 8;
 
     // within: metres, beyond which nothing is taken. of: the reference's faces that answer (as in the file it was read from), all without.
@@ -50,74 +49,11 @@ public static class WeightReach
         // What swings on the other one and isn't here hangs with the bone it swings on.
         for (var r = 0; r < fit.RefToTarget.Length; r++)
             for (var up = r; fit.RefToTarget[r] < 0 && (up = reference.Bones[up].ParentIndex) >= 0;) fit.RefToTarget[r] = fit.RefToTarget[up];
-        var (count, n, tris, warped) = (bones.Count, mesh.P.Length, reference.Mesh.Tris, fit.Warped);
-        var (centre, radius, normal, weights) = (new Vector3[tris.Length], new float[tris.Length], new Vector3[tris.Length], new (int Bone, float W)[tris.Length][]);
-        for (var t = 0; t < tris.Length; t++)
-        {
-            if (of != null && !of(reference.Mesh.FaceSource[reference.Mesh.TriFace[t]])) { weights[t] = []; continue; }
-            var (a, b, c) = tris[t];
-            centre[t] = (warped[a] + warped[b] + warped[c]) / 3f;
-            radius[t] = MathF.Sqrt(MathF.Max((warped[a] - centre[t]).LengthSquared(), MathF.Max((warped[b] - centre[t]).LengthSquared(), (warped[c] - centre[t]).LengthSquared())));
-            var cross = Vector3.Cross(warped[b] - warped[a], warped[c] - warped[a]);
-            normal[t] = cross.LengthSquared() > 1e-20f ? Vector3.Normalize(cross) : Vector3.Zero;
-            var sum = new Dictionary<int, float>();
-            foreach (var corner in new[] { a, b, c })
-                foreach (var (bone, w) in reference.W[corner])
-                    if (fit.RefToTarget[bone] is var to and >= 0) sum[to] = sum.GetValueOrDefault(to) + w / 3f;
-            weights[t] = [.. sum.Select(s => (s.Key, s.Value))];
-        }
-        // Of so many triangles one after the other the ball they are in, a little wide.
-        var bunches = new (Vector3 Middle, float Reach)[(tris.Length + Bunch - 1) / Bunch];
-        for (var b = 0; b < bunches.Length; b++)
-        {
-            var its = Enumerable.Range(b * Bunch, Math.Min(Bunch, tris.Length - b * Bunch)).Where(t => normal[t] != Vector3.Zero).ToArray();
-            if (its.Length == 0) { bunches[b] = (Vector3.Zero, float.NegativeInfinity); continue; }
-            var middle = its.Aggregate(Vector3.Zero, (sum, t) => sum + centre[t]) / its.Length;
-            bunches[b] = (middle, its.Max(t => (centre[t] - middle).Length() + radius[t]) * 1.0001f + 1e-5f);
-        }
-        int[] main = [.. weights.Select(w => w.Length > 0 ? w.MaxBy(x => x.W).Bone : -1)];
+        var (count, n, tris) = (bones.Count, mesh.P.Length, reference.Mesh.Tris);
         // The body's height, not that of the piece.
-        var height = warped.Max(p => p.Y) - warped.Min(p => p.Y);
-        var (turned, foreign, sides) = (Turned * height, Foreign * height, new BoneSides(bones.Short, bones.Head, bones.Parent));
-
-        // How far a triangle counts from there. None: as what is within `below` is wanted only.
-        float Counts(int t, Vector3 p, Vector3 facing, bool swap, float[]? own, float below, out float far, out Vector3 at)
-        {
-            (far, at) = (0f, default);
-            if (normal[t] == Vector3.Zero) return float.MaxValue;
-            var way = Vector3.Dot(normal[t], facing);
-            var more = way >= Facing ? 0f : turned * (Facing - way) / (1f + Facing);
-            if (own != null)
-            {
-                var share = 0f;
-                foreach (var (bone, w) in weights[t]) if ((swap ? sides[bone] : bone) is >= 0 and var k) share += MathF.Min(w, own[k]);
-                more += (1f - MathF.Min(share, 1f)) * foreign;
-            }
-            if ((p - centre[t]).Length() - radius[t] + more >= below) return float.MaxValue;
-            var (a, b, c) = tris[t];
-            var off = p - WeightCopy.Closest(p, warped[a], warped[b], warped[c], out at);
-            far = off.Length();
-            // Only of what faces as it does: a lining lies over a skin that faces it.
-            return far + more + Under * MathF.Max(0f, way >= Facing ? -Vector3.Dot(off, normal[t]) : 0f);
-        }
-
-        (int Tri, float Counts, float Far, Vector3 At) Look(Vector3 p, Vector3 facing, bool swap, float[]? own, Func<int, bool>? which = null)
-        {
-            var best = (Tri: -1, Counts: float.MaxValue, Far: float.NaN, At: Vector3.Zero);
-            void Ask(int b)
-            {
-                for (var t = b * Bunch; t < Math.Min(b * Bunch + Bunch, tris.Length); t++)
-                    if (which == null || which(t))
-                        if (Counts(t, p, facing, swap, own, best.Counts, out var far, out var at) is var counts && counts < best.Counts) best = (t, counts, far, at);
-            }
-            // The nearest bunch says how much is too much; then all in their order, so that of two that count the same the first is told.
-            var (first, least) = (-1, float.MaxValue);
-            for (var b = 0; b < bunches.Length; b++) if ((p - bunches[b].Middle).Length() - bunches[b].Reach is var off && off < least) (first, least) = (b, off);
-            if (first >= 0) Ask(first);
-            if (best.Tri >= 0) best = (-1, MathF.BitIncrement(best.Counts), float.NaN, Vector3.Zero);
-            for (var b = 0; b < bunches.Length; b++) if ((p - bunches[b].Middle).Length() - bunches[b].Reach < best.Counts) Ask(b);
-            return best;
-        }
+        var height = fit.Warped.Max(p => p.Y) - fit.Warped.Min(p => p.Y);
+        var search = new ReachSearch(reference, fit, height, new BoneSides(bones.Short, bones.Head, bones.Parent), of);
+        var (main, sides) = (search.Main, search.Sides);
 
         // False: there is a bone whose pair on the other side cannot be told.
         bool Read(int t, Vector3 at, bool swap, float[] into)
@@ -148,8 +84,8 @@ public static class WeightReach
                 if (!taken[v]) return;
                 var (p, facing, own) = (mesh.P[v], mesh.Normal[v], about?[v]);
                 var (q, mirrored) = (p with { X = 2f * cx - p.X }, facing with { X = -facing.X });
-                var (here, there) = limb == null ? (Look(p, facing, false, own), Look(q, mirrored, true, own))
-                    : (Look(p, facing, false, own, t => main[t] >= 0 && limb(v, main[t])), Look(q, mirrored, true, own, t => main[t] >= 0 && sides[main[t]] is >= 0 and var o && limb(v, o)));
+                var (here, there) = limb == null ? (search.Look(p, facing, false, own), search.Look(q, mirrored, true, own))
+                    : (search.Look(p, facing, false, own, t => main[t] >= 0 && limb(v, main[t])), search.Look(q, mirrored, true, own, t => main[t] >= 0 && sides[main[t]] is >= 0 and var o && limb(v, o)));
                 if (there.Tri < 0) there = here;
                 if (here.Tri < 0 || MathF.Min(here.Far, there.Far) > within) return;
                 var (a, b) = (new float[count], new float[count]);
@@ -164,7 +100,7 @@ public static class WeightReach
                 if (!last) return;
                 // Another part: nothing of what was found, and no bone joined to it.
                 var most = Array.IndexOf(a, a.Max());
-                var rival = Look(p, facing, false, own, t => main[t] is >= 0 and var to && to != most && bones.Parent[to] != most && bones.Parent[most] != to && a[to] < 0.1f);
+                var rival = search.Look(p, facing, false, own, t => main[t] is >= 0 and var to && to != most && bones.Parent[to] != most && bones.Parent[most] != to && a[to] < 0.1f);
                 if (rival.Tri < 0) return;
                 field.Rival[v] = (rival.Counts + 0.002f) / (here.Counts + 0.002f);
                 field.Other[v] = bones.Short[main[rival.Tri]];
