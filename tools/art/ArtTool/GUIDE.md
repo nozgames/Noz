@@ -92,7 +92,7 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   parts of one thing cover each other: `check cart with=horse,wheel`, and are seen together with `look cart horse together=true`
 - a head that is a mesh of its own: `check okapi_*` puts each on the body that holds it (or its calm one): where that covers its open neck is no fault,
   and it is held against the heads the approved bodies wear, not against bodies. On another: `on=zebra`. Only at rest
-- a new body made out of another: `check okapi since=zebra` tells only what the zebra hasn't (two that have nothing in common: each by itself); against a copy of before, wherever it lies, `check zebra since=D:/x/before.mesh`, `rig` the same.
+- a new body made out of another: `check okapi since=zebra` tells only what the zebra hasn't (two that have nothing in common: each by itself); against a copy of before, wherever it lies, `check zebra since=D:/x/before.mesh`, `rig` the same; its clips too, `check okapi:* since=zebra`.
   Both in the same poses, those of today's clips; what a clip's own change does: `compare`, `check zebra:run`. Certain poses alone: `check zebra poses="landing:0; run:4,9"`, `rig` too
 - what a new one still lacks for the game: `check okapi` says it, where the game names what it needs (art.cfg `[needs ...]`)
 - does its rig hold in motion: `rig zebra` (several `rig zebra_*`, in some clips `rig zebra:run_*`): first what is wrong in the weights whatever the pose (corners that hang on a bone of the other side), then,
@@ -468,7 +468,7 @@ Where the weights are nearly right already, `limb=on` lets a corner take only fr
     edit zebra do=shoulder.steps try="2:smooth=4|15 share=.5|1" shots="run:8 front close=near:0.2,1.4,0,0.2; cheer:30 back34 close=near:0.2,1.4,0,0.2"
 
 The first row is the mesh as it is now, then a row a value, all from the same places in the same poses, and under each what `rig` and `check` have in all, with the difference
-to now. With `undo=1` each begins from before the last call: the way to better values for a step already done. Two options are their product, 8 at once at most; the value goes into every step that has the option, `2:smooth=` only into the second. Without `shots=` it shows
+to now. With `undo=1` each begins from before the last call: the way to better values for a step already done. Two options are their product, 8 at once at most; the value goes into every step that has the option, `2:smooth=` only into the second; `y<=1.05|1.12`, `near:..|..` instead of the place a step names. Without `shots=` it shows
 the pose in which the values differ most. The answer has the call that takes one of them. Under a value stands what it *newly* breaks, looked for in the test poses too, and the borders it spoils (*in teeth* or *waves*, a notch in a hem); the call that is named is the one that breaks least, not the one with the best sum. That is often smoothed too far: the rows decide.
 
 **A hinge** (elbow, knee, wrist): a share for each row of edges round it, as many before the joint as after it.

@@ -16,11 +16,15 @@ public static partial class Try
 {
     public const int Most = 8;
 
-    public static readonly Param Param = new("try", ParamKind.Text, "nothing is changed: the steps with each of these values, `smooth=4|7|15`, a row each in one picture under the mesh as it is now, with what `rig` and `check` have in all. Two values at once, `smooth=4|15 share=.5|1`, are their product, 8 at most; `2:smooth=4|7` only in the second step");
+    public static readonly Param Param = new("try", ParamKind.Text, "nothing is changed: the steps with each of these values, `smooth=4|7|15`, a row each in one picture under the mesh as it is now, with what `rig` and `check` have in all. Two values at once, `smooth=4|15 share=.5|1`, are their product, 8 at most; `2:smooth=4|7` only in the second step; `y<=1.05|1.12` or `near:..|..` instead of the place the step names");
     public static readonly Param Shots = new(Ask.Param.Name, ParamKind.Text, "with `try`: what each row shows, as in `look`: `run:4 left close=LeftArm; front34`. Default: where the values differ most");
 
-    [GeneratedRegex(@"^(?:(\d+):)?([a-z_]+)=(\S+)$")]
+    [GeneratedRegex(@"^(?:(\d+):)?([a-z_]+=)(\S+)$")]
     private static partial Regex Value();
+
+    // A place in <what>: how far up, round where, of which bone.
+    [GeneratedRegex(@"^(?:(\d+):)?([xyz](?:<=|>=|<|>)|(?:near|box|bone|plane|part|ring|island):)(\S+)$")]
+    private static partial Regex Where();
 
     // One of them: how it is called, its steps, what came of it.
     private sealed class One
@@ -114,7 +118,7 @@ public static partial class Try
             var one = tries[i];
             if (one.Why.Length > 0) { said.Append($"{i + 1}. {one.Name}: can't be done: {one.Why}\n"); continue; }
             said.Append($"{i + 1}. {one.Name}: {Words(one.Model!, one.Is, today)}{Spoilt(one)}\n{one.Says}");
-            foreach (var fault in one.New.Take(Named)) said.Append($"! newly broken: {Check.Describe(one.Model!, fault)}\n");
+            foreach (var fault in one.New.Take(Named)) said.Append($"! {(Faults.IsGap(fault) ? "newly to look at, a gap of a few pixels" : "newly broken")}: {Check.Describe(one.Model!, fault)}\n");
             foreach (var border in one.Borders.Take(Named)) said.Append($"! spoiled: {border}\n");
             if (one.Borders.Count > Named) said.Append($"  and {one.Borders.Count - Named} more borders\n");
             if (one.New.Count > Named) said.Append($"  and {one.New.Count - Named} more, which `check {name} changed=true` names once it is taken\n");
@@ -159,16 +163,20 @@ public static partial class Try
         List<One> all = [new One { Name = "", Steps = steps }];
         foreach (var word in text.Split([' ', ';', '\n'], StringSplitOptions.RemoveEmptyEntries))
         {
-            if (Value().Match(word) is not { Success: true } its) throw new ArtException($"try: `{word}` is no option with its values, smooth=4|7|15");
+            var its = Value().Match(word);
+            var place = !its.Success;
+            if (place && !(its = Where().Match(word)).Success) throw new ArtException($"try: `{word}` is no option with its values, smooth=4|7|15, and no place in what a step names, y<=1.05|1.12 or near:0.2,1.4,0,0.1|0.2,1.4,0,0.2");
             var (option, values) = (its.Groups[2].Value, its.Groups[3].Value.Split('|', StringSplitOptions.RemoveEmptyEntries));
-            var has = new Regex($@"(?<=\s){option}=(""[^""]*""|\S+)");
+            var has = new Regex($@"(?<=\s){Regex.Escape(option)}(""[^""]*""|\S+)");
             var into = Enumerable.Range(0, steps.Length).Where(i => has.IsMatch(steps[i])).ToArray();
+            // An option can be put to a step, a place only instead of the one it has.
+            if (place && !(its.Groups[1].Success ? into.Contains(int.Parse(its.Groups[1].Value) - 1) : into.Length > 0)) throw new ArtException($"try: {(its.Groups[1].Success ? $"step {its.Groups[1].Value} names" : "no step names")} {(its.Groups[1].Success ? "no " : "")}`{option}..`: write it there with one value, and here the others");
             if (its.Groups[1].Success) into = int.Parse(its.Groups[1].Value) is var n && n >= 1 && n <= steps.Length ? [n - 1] : throw new ArtException($"try: there is no step {its.Groups[1].Value}, there are {steps.Length}");
-            else if (into.Length == 0) into = steps.Length == 1 ? [0] : throw new ArtException($"try: no step has {option}=; name the one it is for by its number, 2:{word}");
+            else if (into.Length == 0) into = steps.Length == 1 ? [0] : throw new ArtException($"try: no step has {option}; name the one it is for by its number, 2:{word}");
             all = [.. all.SelectMany(one => values.Select(value => new One
             {
-                Name = $"{one.Name} {option}={value}".Trim(),
-                Steps = [.. one.Steps.Select((s, i) => !into.Contains(i) ? s : has.IsMatch(s) ? has.Replace(s, _ => $"{option}={value}") : $"{s} {option}={value}")],
+                Name = $"{one.Name} {option}{value}".Trim(),
+                Steps = [.. one.Steps.Select((s, i) => !into.Contains(i) ? s : has.IsMatch(s) ? has.Replace(s, _ => $"{option}{value}") : $"{s} {option}{value}")],
             }))];
             if (all.Count > Most) throw new ArtException($"try: {all.Count} at once are too many to look at, {Most} at most: the ends and the middle first");
         }

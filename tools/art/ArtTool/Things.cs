@@ -15,7 +15,7 @@ public static class Things
     public static readonly Call Call = new("list",
         "Which meshes (or effects) the game has, by folder; of a few of them their size, parts, props and clips, of one also what lies in layers; and what is not finished: drafts not saved, files not imported, files not committed. `colours`: the palette in a picture, each gradient with its name.",
         [
-            new("what", ParamKind.Text, "a name, or a part of one with `*`: okapi_*, *hat*, *.vfx3d (default: every mesh); `colours`, or `colours:*skin*` some of the palette's", Main: true),
+            new("what", ParamKind.Text, "a name, or a part of one with `*`: okapi_*, *hat*, *.vfx3d, several with commas (default: every mesh); `colours`, or `colours:*skin*` some of the palette's", Main: true),
         ], Run);
 
     private const int Whole = 8, InFolder = 60;
@@ -25,7 +25,7 @@ public static class Things
         var game = studio.Game;
         var what = args.Text("what")?.Trim() is { Length: > 0 } asked ? asked : "*";
         if (PaletteSheet.Means(what)) return PaletteSheet.Run(studio, what, args);
-        var names = what == "*" ? [.. game.ByName(MeshFile.Extension).Keys] : what.Contains('*') ? game.Named(what, args.From) : [what];
+        string[] names = what == "*" ? [.. game.ByName(MeshFile.Extension).Keys] : [.. what.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).SelectMany(one => one.Contains('*') ? game.Named(one, args.From) : [one]).Distinct(StringComparer.OrdinalIgnoreCase)];
         var effects = names.Length > 0 && names.All(n => game.IsEffect(n, args.From));
         var text = new StringBuilder();
         if (what != "*" && names.Length <= Whole && !effects)

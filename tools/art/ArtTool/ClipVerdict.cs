@@ -164,8 +164,10 @@ public static partial class ClipFaults
             if (args.Text("since") is { Length: > 0 } since)
             {
                 _since = true;
-                var was = Motion.Of(studio, motion.Model, $"{motion.Take.Reference.Name}@{since}", args);
-                Know([was], 1, through != null, $"at {since}");
+                // Another mesh plays the same clip: what this one does in it that the other doesn't.
+                var other = Art.Since.IsMesh(studio, since);
+                var was = other ? Motion.Of(studio, Art.Since.Of(studio, motion.Model, since, args.From), motion.Take.Reference.Name, args) : Motion.Of(studio, motion.Model, $"{motion.Take.Reference.Name}@{since}", args);
+                Know([was], 1, through != null, $"{(other ? "on" : "at")} {since}");
                 Dull = [.. (Dulls(studio.Game, motion) ?? []).Where(d => d.Told && !d.As(Dulls(studio.Game, was) ?? []))];
                 return;
             }

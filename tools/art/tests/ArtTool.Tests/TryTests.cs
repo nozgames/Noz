@@ -44,6 +44,38 @@ public sealed class TryTests(TestGame game) : IClassFixture<TestGame>
     }
 
     [Fact]
+    public void A_place_the_step_names_can_be_tried_as_well()
+    {
+        var name = New();
+        var said = game.Call("edit", name, "picture=0", "do=weights bone:LeftForeArm x<0.6 smooth=2", "try=1:x<0.6|0.5");
+        Assert.False(said.Failed, said.Text);
+        Assert.Contains("1. x<0.6: rig ", said.Text);
+        Assert.Contains("2. x<0.5: rig ", said.Text);
+        Assert.Contains("write it there with one value", game.Call("edit", name, "picture=0", "do=weights bone:LeftForeArm smooth=2", "try=y<=1|2").Text);
+        Assert.Contains("no place in what a step names", game.Call("edit", name, "picture=0", "do=weights bone:LeftForeArm smooth=2", "try=4|7").Text);
+    }
+
+    [Fact]
+    public void Several_patterns_list_together()
+    {
+        var (one, other) = (New(), New());
+        var said = game.Call("list", $"{one[..^1]}*,{other}").Text;
+        Assert.Contains(one, said);
+        Assert.Contains(other, said);
+        Assert.Contains("is called `nobody_*`", game.Call("list", $"{one},nobody_*").Text);
+    }
+
+    [Fact]
+    public void A_clip_is_held_against_the_same_on_another_mesh()
+    {
+        var (one, other) = (New(), New());
+        var said = game.Call("check", $"{one}:*", $"since={other}").Text;
+        Assert.DoesNotContain("no revision", said);
+        Assert.DoesNotContain("NOT LOOKED AT", said);
+        Assert.Contains($"{one}:bent", said);
+    }
+
+    [Fact]
     public void It_stands_on_the_draft_and_a_value_that_fails_takes_no_other_along()
     {
         var name = New();
