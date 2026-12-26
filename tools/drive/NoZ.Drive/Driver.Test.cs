@@ -113,7 +113,7 @@ public static partial class Driver
         var o = new JsonObject { ["suite"] = suite.Name };
         if (filter != null) o["filter"] = filter;
         Directory.CreateDirectory(Instances.LogsDir);
-        var stamp = $"{root.Hash}-test-{suite.Name}-{DateTime.Now:yyyyMMdd-HHmmss}";
+        var stamp = $"{root.Hash}-test-{suite.Name}-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..6]}";
 
         // Build: the solution for a suite that starts the game (it starts the game from its build), else the test project.
         var buildLog = Path.Combine(Instances.LogsDir, stamp + "-build.log");
