@@ -85,7 +85,7 @@ public static partial class Under
         }
 
         // Those of a list whose boxes reach into this one, and that look the other way than this.
-        public void Reach(Vector3[] at, Box[] boxes, (int Block, int Mask)[] list, Vector3 low, Vector3 high, Vector3 way, List<int> found)
+        public void Reach(Vector3[] at, Box[] boxes, (int Block, int Mask)[] list, Vector3 low, Vector3 high, Vector3 way, bool any, List<int> found)
         {
             foreach (var (b, mask) in list)
             {
@@ -94,7 +94,7 @@ public static partial class Under
                 var off = Vector256.GreaterThan(box.LowX, Vector256.Create(high.X)) | Vector256.GreaterThan(box.LowY, Vector256.Create(high.Y)) | Vector256.GreaterThan(box.LowZ, Vector256.Create(high.Z))
                     | Vector256.LessThan(box.HighX, Vector256.Create(low.X)) | Vector256.LessThan(box.HighY, Vector256.Create(low.Y)) | Vector256.LessThan(box.HighZ, Vector256.Create(low.Z));
                 for (var left = mask & ~(int)off.ExtractMostSignificantBits(); left != 0; left &= left - 1)
-                    if (_of[b * Wide + BitOperations.TrailingZeroCount(left)] is var t && !(Vector3.Dot(Normal(_skin, at, t), way) >= 0f)) found.Add(t);
+                    if (_of[b * Wide + BitOperations.TrailingZeroCount(left)] is var t && (any || !(Vector3.Dot(Normal(_skin, at, t), way) >= 0f))) found.Add(t);
             }
         }
     }
@@ -127,7 +127,7 @@ public static partial class Under
             foreach (var o in near[t]) cloth += Mix(Of(corners, skin, o), 1);
             key = Mix(key, cloth);
             foreach (var i in spots) key = Mix(key, new UInt128(BitConverter.SingleToUInt32Bits(covered[i].U), BitConverter.SingleToUInt32Bits(covered[i].V)));
-            keys[u] = Mix(key, BitConverter.SingleToUInt32Bits(skin.Size));
+            keys[u] = Mix(key, new UInt128(spots.Length > 0 && covered[spots[0]].Up ? 1ul : 0ul, BitConverter.SingleToUInt32Bits(skin.Size)));
         });
 
         var each = new List<(int Take, float Frame, int[] Which)>[takes.Count];
@@ -189,17 +189,17 @@ public static partial class Under
                 var (t, spots) = under[asked[n]];
                 var way = Normal(skin, at, t);
                 if (way.LengthSquared() < 1e-16f) continue;
-                way = -Vector3.Normalize(way);
+                (way, var up) = (-Vector3.Normalize(way), covered[spots[0]].Up);
                 var (a, b, c, reach) = (at[skin.Corners[t * 3]], at[skin.Corners[t * 3 + 1]], at[skin.Corners[t * 3 + 2]], Close * skin.Size);
                 var (low, high, deep) = (Vector3.Min(a, Vector3.Min(b, c)), Vector3.Max(a, Vector3.Max(b, c)), way * reach);
-                (low, high) = (Vector3.Min(low, low + deep), Vector3.Max(high, high + deep));
+                (low, high) = up ? (low - new Vector3(Deep * skin.Size), high + new Vector3(Deep * skin.Size)) : (Vector3.Min(low, low + deep), Vector3.Max(high, high + deep));
                 behind.Clear();
-                blocks.Reach(at, boxes, lists[asked[n]], low, high, way, behind);
+                blocks.Reach(at, boxes, lists[asked[n]], low, high, way, up, behind);
                 for (var i = 0; behind.Count > 0 && i < spots.Length; i++)
                 {
                     var from = On(skin, at, covered[spots[i]]);
                     foreach (var o in behind)
-                        if (Hit(skin, at, o, from, way) is { } hit && hit.Far > Out * skin.Size && hit.Far < reach) { (found[n] ??= []).Add(f * MostSpots + i); break; }
+                        if (up ? Beneath(skin, at, o, from, way) : Hit(skin, at, o, from, way) is { } hit && hit.Far > Out * skin.Size && hit.Far < reach) { (found[n] ??= []).Add(f * MostSpots + i); break; }
                 }
             }
         }

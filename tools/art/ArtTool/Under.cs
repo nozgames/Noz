@@ -45,7 +45,8 @@ public static partial class Under
     private enum Kind { Rest, Hidden, Slit }
 
     // Bare: it is no covered one, but near one, out of the hem. Out: neither, but lies on what it is beside, at rest already, where the layer it is of goes on under that one.
-    private readonly record struct Spot(int Triangle, float U, float V, int By, bool Out = false, bool Bare = false);
+    // Up: of what covers, and asked whether what it covers is over it (Under.Sunk.cs).
+    private readonly record struct Spot(int Triangle, float U, float V, int By, bool Out = false, bool Bare = false, bool Up = false);
 
     private sealed class Layers
     {
@@ -60,6 +61,9 @@ public static partial class Under
         public required UInt128 File;                   // its mesh's, by which what is known of it lies on disk
         public OnDisk.Book? Seen => OnDisk.Book.Of("seen", File);
         public required Dictionary<int, int[]> Of, Parts;       // a layer's triangles, a piece's
+
+        // The same skin with other spots, that are asked for by themselves and not by a place.
+        public Layers With(Spot[] spots, int[] cut, UInt128 file) => new() { Skin = Skin, Colour = Colour, Covered = spots, Layer = Layer, Sheet = Sheet, Buried = Buried, Piece = Piece, Cut = cut, First = First, Index = Index, File = file, Of = Of, Parts = Parts };
 
         // The covered spot at a place on a triangle, or -1.
         public int At(Vector3[] at, int t, Vector3 place)
@@ -104,6 +108,8 @@ public static partial class Under
         return [.. KeptOf.Get(model, key, () =>
         {
             var found = Looked(model, takes, sights, rest, near);
+            using (Spent.On(Spent.Under)) Sunk(model, Known.GetValue(model, Read), takes, [.. SidesOf(sights)], near, found);
+            found = Sorted(found);
             Known.GetValue(model, Read).Seen?.Save();
             return found;
         }).Select(f => f.Copy())];
@@ -117,9 +123,7 @@ public static partial class Under
         var (skin, covered) = (its.Skin, its.Covered);
 
         // ---- which one sees at rest already ----
-        Vector3[] eyes = sights.Count == 0 ? [.. MeshBacks.Views.Where(v => v.Y > -0.1f)] : [.. sights.Select(s => s.From)];
-        var every = Math.Max(1, eyes.Length / Sides);
-        (Vector3 From, float Scale)[] from = [.. eyes.Select((e, i) => (e, sights.Count == 0 ? 0f : sights[i].Scale)).Where((_, i) => i % every == 0)];
+        var from = SidesOf(sights);
         var still = model.Pose();
         var lies = PlacesOf(skin, still[0]);
         // Whichever clips are asked, it is the same.
@@ -155,7 +159,7 @@ public static partial class Under
             });
         }
 
-        if (takes.Count == 0) return Sorted();
+        if (takes.Count == 0) return found;
 
         // ---- which stand out, frame by frame ----
         // What stands over the cloth at rest already is worn over it, a strap on a shoe.
@@ -180,7 +184,7 @@ public static partial class Under
         under = [.. under.Select(u => (u.Triangle, Array.FindAll(u.Spots, i => !over[i]))).Where(u => u.Item2.Length > 0)];
         var each = Standing(its, takes, under, near);
         var frames = each.SelectMany(e => e).ToArray();
-        if (frames.Length == 0) return Sorted();
+        if (frames.Length == 0) return found;
 
         // ---- those that touch are one place ----
         var place = Together(skin, covered, [.. frames.SelectMany(f => f.Which).Distinct()]);
@@ -230,7 +234,7 @@ public static partial class Under
                 return finding;
             }
         });
-        return Sorted();
+        return found;
 
         // A vest's edge that the bare arm bulges over at rest comes out from under it, and is right so: beside it the vest lies over the arm.
         bool WornOver(HashSet<int> those)
@@ -254,10 +258,17 @@ public static partial class Under
             }
             return lie > Third * all;
         }
-
-        // Two sides that are alike always in one order, whichever was looked at first.
-        List<Finding> Sorted() => [.. found.OrderByDescending(f => f.Share).ThenByDescending(f => f.Area).ThenBy(f => f.Faces.Length > 0 ? f.Faces.Min() : -1).ThenBy(f => f.Clip, StringComparer.Ordinal).ThenBy(f => f.Frame)];
     }
+
+    private static (Vector3 From, float Scale)[] SidesOf(IReadOnlyList<MeshBacks.Sight> sights)
+    {
+        Vector3[] eyes = sights.Count == 0 ? [.. MeshBacks.Views.Where(v => v.Y > -0.1f)] : [.. sights.Select(s => s.From)];
+        var every = Math.Max(1, eyes.Length / Sides);
+        return [.. eyes.Select((e, i) => (e, sights.Count == 0 ? 0f : sights[i].Scale)).Where((_, i) => i % every == 0)];
+    }
+
+    // Two sides that are alike always in one order, whichever was looked at first.
+    private static List<Finding> Sorted(List<Finding> found) => [.. found.OrderByDescending(f => f.Share).ThenByDescending(f => f.Area).ThenBy(f => f.Faces.Length > 0 ? f.Faces.Min() : -1).ThenBy(f => f.Clip, StringComparer.Ordinal).ThenBy(f => f.Frame)];
 
     // What one sees of these in a pose, from where it is most. left: these are not of it, and end a slit's claim. layer: what counts as one cloth. pose, contents: by which it is kept (Under.Seen.cs).
     private static Finding? See(Layers its, List<Surface> surfaces, Vector3[] at, HashSet<int> those, bool[] left, (Vector3 From, float Scale)[] from, int[] layer, Kind kind, UInt128 pose, UInt128[] contents)
@@ -496,22 +507,22 @@ public static partial class Under
         var skin = its.Skin;
         var way = Normal(skin, at, t);
         if (way.LengthSquared() < 1e-16f) return;
-        way = -Vector3.Normalize(way);
+        (way, var up) = (-Vector3.Normalize(way), spots.Length > 0 && its.Covered[spots[0]].Up);
         var (a, b, c, reach) = (at[skin.Corners[t * 3]], at[skin.Corners[t * 3 + 1]], at[skin.Corners[t * 3 + 2]], Close * skin.Size);
         // All that the rays from it can meet.
         var (low, high, deep) = (Vector3.Min(a, Vector3.Min(b, c)), Vector3.Max(a, Vector3.Max(b, c)), way * reach);
-        (low, high) = (Vector3.Min(low, low + deep), Vector3.Max(high, high + deep));
+        (low, high) = up ? (low - new Vector3(Deep * skin.Size), high + new Vector3(Deep * skin.Size)) : (Vector3.Min(low, low + deep), Vector3.Max(high, high + deep));
         behind.Clear();
         foreach (var o in cloth)
         {
-            if (Vector3.GreaterThanAny(bounds.Low[o], high) || Vector3.LessThanAny(bounds.High[o], low) || Vector3.Dot(bounds.Way[o], way) >= 0f) continue;
+            if (Vector3.GreaterThanAny(bounds.Low[o], high) || Vector3.LessThanAny(bounds.High[o], low) || !up && Vector3.Dot(bounds.Way[o], way) >= 0f) continue;
             behind.Add(o);
         }
         if (behind.Count == 0) return;
         foreach (var i in spots)
         {
             var from = On(skin, at, its.Covered[i]);
-            foreach (var o in behind) if (Hit(skin, at, o, from, way) is { } hit && hit.Far > Out * skin.Size && hit.Far < reach) { which.Add(i); break; }
+            foreach (var o in behind) if (up ? Beneath(skin, at, o, from, way) : Hit(skin, at, o, from, way) is { } hit && hit.Far > Out * skin.Size && hit.Far < reach) { which.Add(i); break; }
         }
     }
 
