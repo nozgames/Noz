@@ -36,18 +36,46 @@ internal sealed unsafe class HidPad
 
     public bool Gone => _gone;
 
-    // The paths of Sony's HID devices there now.
+    // The paths of all HID devices there now, one after the other (Find, on the pads' thread alone).
+    private static char[] s_list = [];
+
+    // The paths of Sony's HID devices there now. Asked every two seconds: one that was in paths before keeps its
+    // string, so nothing is allocated while nothing changes.
     public static void Find(List<string> paths)
     {
-        paths.Clear();
         var hid = HidInterface;
         uint length;
-        if (CM_Get_Device_Interface_List_SizeW(&length, &hid, null, 0) != 0 || length < 2) return;
-        var buffer = new char[length];
-        fixed (char* list = buffer)
-            if (CM_Get_Device_Interface_ListW(&hid, null, list, length, 0) != 0) return;
-        foreach (var path in new string(buffer).Split('\0', StringSplitOptions.RemoveEmptyEntries))
-            if (path.Contains("054c", StringComparison.OrdinalIgnoreCase)) paths.Add(path);
+        if (CM_Get_Device_Interface_List_SizeW(&length, &hid, null, 0) != 0 || length < 2)
+        {
+            paths.Clear();
+            return;
+        }
+        if (s_list.Length < length) s_list = new char[length + 1024];
+        fixed (char* list = s_list)
+            if (CM_Get_Device_Interface_ListW(&hid, null, list, length, 0) != 0)
+            {
+                paths.Clear();
+                return;
+            }
+        KeepSonys(s_list.AsSpan(0, (int)length), paths);
+    }
+
+    internal static void KeepSonys(ReadOnlySpan<char> list, List<string> paths)
+    {
+        var found = 0;
+        while (list.Length > 0)
+        {
+            var end = list.IndexOf('\0');
+            var path = end < 0 ? list : list[..end];
+            list = end < 0 ? default : list[(end + 1)..];
+            if (!path.Contains("054c", StringComparison.OrdinalIgnoreCase)) continue;
+            var at = found;
+            while (at < paths.Count && !path.SequenceEqual(paths[at])) at++;
+            if (at == paths.Count) paths.Add(path.ToString());
+            (paths[found], paths[at]) = (paths[at], paths[found]);
+            found++;
+        }
+        paths.RemoveRange(found, paths.Count - found);
     }
 
     // null: not one of these, or somebody has it for themselves.
