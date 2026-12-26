@@ -122,6 +122,47 @@ public class Swing3DTests
         Assert.InRange(Barred(0.8f, 0.5f).End.Z, -1e-3f, 1e-3f);                  // nothing hangs there: it isn't touched
     }
 
+    // The same stick, and a leg across it that goes from `from` behind where the stick rests to `to` ahead of it, m and m/s.
+    // How far its end goes in a frame at the most, and where it is at last.
+    private static (float Quickest, float End) Swept(float from, float to, float speed)
+    {
+        int[] parents = [-1, 0, 0];
+        JointPose[] rest = [Rests(new(0f, 1f, 0f)), Rests(new(0f, -0.4f, -from)), Rests(default)];
+        var rig = new SwingRig(parents, rest, Matrix4x4.Identity, [default, default, new Vector3(0f, -0.5f, 0f)], [0f, 0f, 0.5f]);
+        Assert.True(rig.AddBody(new SwingBody { Joint = 1, From = new Vector3(-0.3f, 0f, 0f), To = new Vector3(0.3f, 0f, 0f), Radius = Radius, Pushes = true }));
+        Assert.True(rig.Add(new SwingBone { Joint = 2, Rate = 1.5f, Damp = 0.6f, Follows = 1f, Most = 1.2f, Thick = Thick, Past = 1u }));
+        var (state, pose, end, quickest) = (new SwingState(), new JointPose[3], new Vector3(0f, -0.5f, 0f), 0f);
+        for (var frame = 0; frame < 120; frame++)
+        {
+            rest.CopyTo(pose, 0);
+            pose[1].Translation.Z = MathF.Min(to, rest[1].Translation.Z + speed * frame / 60f);
+            Swing3D.Step(rig, ref state, pose, Vector3.Zero, Quaternion.Identity, 1f / 60f);
+            var now = Vector3.Transform(new Vector3(0f, -0.5f, 0f), pose[2].Rotation);
+            (quickest, end) = (MathF.Max(quickest, Vector3.Distance(end, now)), now);
+        }
+        return (quickest, end.Z);
+
+        static JointPose Rests(Vector3 at) => new() { Translation = at, Rotation = Quaternion.Identity, Scale = Vector3.One };
+    }
+
+    // It touches the stick, and in the next frame its middle is past it: the stick goes ahead of it all the same, and not at once.
+    [Fact]
+    public void AQuickLegPushesItOutWhereTheyMetAndNotInOneFrame()
+    {
+        var (quickest, end) = Swept(0.04f, 0.08f, 30f);
+        Assert.True(end > 0.2f, $"it is on the other side: {end}");
+        Assert.InRange(quickest, 0.05f, 0.15f);                                 // 22 cm without Push
+    }
+
+    // It lets go of what it has gone by, which comes back to its rest and isn't whipped there.
+    [Fact]
+    public void WhatALegHasPassedComesBackToItsRest()
+    {
+        var (quickest, end) = Swept(0.4f, 0.6f, 15f);
+        Assert.InRange(end, -0.01f, 0.01f);
+        Assert.InRange(quickest, 0.05f, 0.25f);                                 // 47 cm without Push
+    }
+
     // Two that swing, on a hand that is thrown about and on the hips: whichever came first, the same.
     [Fact]
     public void WhatIsAJumpDoesntGoByTheOrderOfItsRows()

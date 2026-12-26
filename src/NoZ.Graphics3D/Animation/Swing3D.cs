@@ -16,6 +16,8 @@
 //  its length, down to the tip of what hangs on it: no place of it comes nearer to one than that place's rest is in
 //  that pose, or, with Firm, than it was modelled. A leg that swings into the place where a cloak rests takes a firm
 //  one along; a lock modelled against a neck needs none.
+//  A body pushes it no faster than Push, and out on the side where they met, however deep a quick limb gets, until they
+//  are apart: it never goes to the other side of a leg between two pictures.
 //  One with a Hinge is a jaw or a lid: it turns about that alone, one way from its rest.
 //  What isn't left to chance is drawn: as far as Step's `drawn` says (0 to 1) its rest itself is turned to Drawn, and it
 //  swings about that, with its lag and its overshoot.
@@ -65,7 +67,12 @@ public struct SwingBoneState
     public Vector3 Rests;           // where its end rests, world, at the last step...
     public Vector3 Goes;            // ...and how that moved then, m/s
     public Vector3 Owed;            // of a change of that which it hasn't felt yet
+    public uint Touches;            // a bit for each of the rig's bodies it is in...
+    public SwingSides Sides;        // ...and the way out of that, in the body's own axes: the side they met on, kept until they are apart
 }
+
+[InlineArray(SwingRig.MostBodies)]
+public struct SwingSides { private Vector3 _first; }
 
 [InlineArray(SwingRig.MostBones)]
 public struct SwingBoneStates { private SwingBoneState _first; }
@@ -293,6 +300,7 @@ public static class Swing3D
     private const float Jump = 60f;                 // m/s: faster than this he was put there
     private const float Slack = 0.01f;              // m deeper than at rest a loose one may lie anywhere but with its end
     private const float Near = 0.5f;                // of a bone's length: what lies nearer to its joint levers the rest away
+    private const float Push = 5f;                  // m/s of its tip on top of its own swing: no body pushes it out faster, a quick limb is in it for a moment
     private const float MostSpeed = 20f;            // radians a second a bone turns at the most: it takes some frames to its limit, never one
 
     // pose: the finished one, on the parents, every joint; its swinging bones are turned here. place, turn: where
@@ -337,19 +345,26 @@ public static class Swing3D
         }
         for (var i = 0; i < holds; i++) s.Was[i] = now[i];
         s.Drawn = drawn;
-        Show(rig, s, now, pose);
+        Show(rig, ref s, now, pose);
     }
 
     private static void Rest(SwingRig rig, ref SwingState s, ReadOnlySpan<SwingFrame> holds, float drawn)
     {
         s = default;
         Span<SwingFrame> bones = stackalloc SwingFrame[rig.BoneCount];
+        Span<BodyLine> bodies = stackalloc BodyLine[rig.BodyCount];
+        Lines(rig, holds, bodies);
         for (var i = 0; i < rig.BoneCount; i++)
         {
             ref var b = ref s.Bones[i];
             Hangs(rig, i, holds, bones, drawn, out var joint, out var parent, out var rests);
             b.Rests = joint + rests * rig.Length[i];
-            bones[i] = Turned(rig, i, joint, parent, drawn, rests, rests);
+            // Out of the bodies at once: nobody saw it before.
+            var points = rests;
+            Out(rig, i, bodies, joint, rests, ref points, ref b, keep: true);
+            points = Within(rig, i, parent, points, rests);
+            b.Before = b.Off = points - rests;
+            bones[i] = Turned(rig, i, joint, parent, drawn, rests, points);
         }
     }
 
@@ -421,7 +436,9 @@ public static class Swing3D
 
             // No further than Most, and out of the bodies; what goes on into them ends.
             points = Within(rig, i, parent, points, rests);
-            Out(rig, i, bodies, joint, rests, ref points);
+            var free = points;
+            Out(rig, i, bodies, joint, rests, ref points, ref b, keep: true);
+            points = Pushed(rig, i, free, points);
             var off = points - rests;
             b.Speed = Spring3D.Limit((off - b.Off) / H, MostSpeed);
             (b.Before, b.Off) = (b.Off, off);
@@ -448,15 +465,22 @@ public static class Swing3D
         return rests * to + aside * (sin / far);
     }
 
+    // As far of the way out of the bodies as it goes in a step.
+    private static Vector3 Pushed(SwingRig rig, int i, in Vector3 free, in Vector3 points)
+    {
+        var (way, most) = (points - free, Push * H / rig.Whole[i]);
+        return way.LengthSquared() <= most * most ? points : Vector3.Normalize(free + way * (most / way.Length()));
+    }
+
     // A body's middle line, in the world.
-    private struct BodyLine { public Vector3 From, To; }
+    private struct BodyLine { public Vector3 From, To; public Quaternion Turn; }
 
     private static void Lines(SwingRig rig, ReadOnlySpan<SwingFrame> holds, Span<BodyLine> bodies)
     {
         for (var k = 0; k < bodies.Length; k++)
         {
             ref readonly var hold = ref holds[rig.BodyHold[k]];
-            bodies[k] = new BodyLine { From = hold.At + Vector3.Transform(rig.BodyFrom[k], hold.Turn), To = hold.At + Vector3.Transform(rig.BodyTo[k], hold.Turn) };
+            bodies[k] = new BodyLine { From = hold.At + Vector3.Transform(rig.BodyFrom[k], hold.Turn), To = hold.At + Vector3.Transform(rig.BodyTo[k], hold.Turn), Turn = hold.Turn };
         }
     }
 
@@ -465,8 +489,9 @@ public static class Swing3D
     // pose. A body that Pushes was elsewhere when it was modelled: out of it all the way. A loose one
     // has some slack but at its end, or a bun that lies against a head could hardly swing. A place near the joint levers all
     // below it away and may never come out itself: for its sake the end goes no further from the body than both are thick, or
-    // than it rests from it in this pose.
-    private static void Out(SwingRig rig, int i, ReadOnlySpan<BodyLine> bodies, in Vector3 joint, in Vector3 rests, ref Vector3 points)
+    // than it rests from it in this pose. A place that a quick limb's middle has got past is still pushed out where the two
+    // met (b's Sides; keep: they are found anew, not only read).
+    private static void Out(SwingRig rig, int i, ReadOnlySpan<BodyLine> bodies, in Vector3 joint, in Vector3 rests, ref Vector3 points, ref SwingBoneState b, bool keep)
     {
         ref readonly var row = ref rig.Bones[i];
         var (half, length) = (rig.Whole[i] * 0.5f, rig.Length[i]);
@@ -479,17 +504,31 @@ public static class Swing3D
                 if ((row.Past & 1u << k) == 0) continue;
                 ref readonly var body = ref bodies[k];
                 var most = rig.Bodies[k].Radius + row.Thick;
+                var bit = 1u << k;
                 // Most are nowhere near it.
-                if (Distance(body.From, body.To, joint + points * half, out _) >= most + half) continue;
+                if (Distance(body.From, body.To, joint + points * half, out _) >= most + half)
+                {
+                    if (keep) b.Touches &= ~bit;
+                    continue;
+                }
                 var modelled = rig.Modelled.AsSpan((i * SwingRig.MostBodies + k) * SwingRig.MostSpots, spots.Length);
+                var side = (b.Touches & bit) != 0 ? Vector3.Transform(b.Sides[k], body.Turn) : Vector3.Zero;
                 var (deepest, free, levers) = (0f, Vector3.Zero, false);
+                var (touch, met) = (0f, Vector3.Zero);
                 for (var n = 0; n < spots.Length; n++)
                 {
                     var spot = joint + points * spots[n];
                     var far = Distance(body.From, body.To, spot, out var away);
+                    if (most - far > touch) (touch, met) = (most - far, away);
+                    if (far < most && Vector3.Dot(away, side) is < 0f and var past) (far, away) = (far * past, side);
                     if (most - far <= deepest) continue;
                     var least = rig.Bodies[k].Pushes ? most : MathF.Min(most, row.Firm ? modelled[n] : Distance(body.From, body.To, joint + rests * spots[n], out _) - (spots[n] == length ? 0f : Slack));
                     if (least - far > deepest) (deepest, free, levers) = (least - far, spot + away * (least - far) - joint, spots[n] < length * Near);
+                }
+                if (keep && pass == 0)
+                {
+                    if (touch <= 0f) b.Touches &= ~bit;
+                    else if (Vector3.Dot(met, side) >= 0f) (b.Touches, b.Sides[k]) = (b.Touches | bit, Vector3.Transform(met, Quaternion.Conjugate(body.Turn)));
                 }
                 if (deepest <= 0f) continue;
                 var to = Vector3.Normalize(free);
@@ -517,7 +556,7 @@ public static class Swing3D
         return far;
     }
 
-    private static void Show(SwingRig rig, in SwingState s, ReadOnlySpan<SwingFrame> holds, Span<JointPose> pose)
+    private static void Show(SwingRig rig, ref SwingState s, ReadOnlySpan<SwingFrame> holds, Span<JointPose> pose)
     {
         Span<SwingFrame> bones = stackalloc SwingFrame[rig.BoneCount];
         Span<BodyLine> bodies = stackalloc BodyLine[rig.BodyCount];
@@ -529,7 +568,9 @@ public static class Swing3D
             var off = Vector3.Lerp(s.Bones[i].Before, s.Bones[i].Off, f);
             // The bodies are where this frame has them, further than at the last step.
             var points = Vector3.Normalize(rests + off);
-            Out(rig, i, bodies, joint, rests, ref points);
+            var free = points;
+            Out(rig, i, bodies, joint, rests, ref points, ref s.Bones[i], keep: false);
+            points = Pushed(rig, i, free, points);
             points = Within(rig, i, parent, points, rests);
             bones[i] = Turned(rig, i, joint, parent, s.Drawn, rests, points);
             pose[rig.Bones[i].Joint].Rotation = Quaternion.Normalize(Quaternion.Concatenate(bones[i].Turn, Quaternion.Conjugate(parent)));
