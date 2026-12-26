@@ -31,6 +31,7 @@ engine's code: it is in no solution, and neither the engine nor a game builds it
 
 ## Versions
 
-`sh release.sh <folder>` tests, builds, tries the version in a made-up game, and puts it in that folder. To leave the
+`sh release.sh <folder>` tests, builds, tries the version in a made-up game, and puts it in that folder; `--untested`
+before the folder leaves out the tests, never the try. To leave the
 folder out: `git config design.release <folder>`, once. Without either it is `release/` here. The version says where it
 came from (`from.txt`), and `design.cmd update` in a game takes the next one from there.

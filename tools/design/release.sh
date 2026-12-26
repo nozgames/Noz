@@ -2,8 +2,11 @@
 # A version for the games: tests, then the library and its launcher in a folder, from where `design.cmd update`
 # in a game takes it. Only from what is committed. Put what is new in docs/versions.md and the number in
 # src/Design/Design.csproj first.
-#   sh release.sh [folder]     else the one of `git config design.release`, else release/ (not in git)
+#   sh release.sh [--untested] [folder]     else the one of `git config design.release`, else release/ (not in git)
+# --untested leaves out the tests, which run on main anyway; the try in a made-up game below is never left out.
 cd "$(dirname "$0")" || exit 2
+untested=; [ "$1" != --untested ] || { untested=1; shift; }
+case $1 in -*) echo "no $1"; exit 2;; esac
 to=${1:-$(git config design.release)}; to=${to:-$PWD/release}; to=$(cygpath -m "$to")
 # What is there is replaced: only ever a version.
 [ ! -e "$to" ] || [ -f "$to/version.txt" ] || [ -z "$(ls -A "$to")" ] || { echo "$to is no folder of versions."; exit 1; }
@@ -11,7 +14,7 @@ version=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' src/Design/Design.cspro
 [ -z "$(git status --porcelain -- src docs/versions.md)" ] || { echo "Commit src and docs/versions.md first."; exit 1; }
 grep -q "^## $version" docs/versions.md || { echo "docs/versions.md says nothing of $version."; exit 1; }
 [ "$(sed -n 1p "$to/version.txt" 2>/dev/null)" != "$version" ] || { echo "$version is out already: give src/Design/Design.csproj the next number."; exit 1; }
-sh tests/run.sh --no-restore --drive || exit 1
+[ -n "$untested" ] || sh tests/run.sh --no-restore --drive || exit 1
 rm -rf release.new; dotnet build src/Design/Design.csproj -c Release -o release.new/build -p:CopyLocalLockFileAssemblies=true --no-restore -m:4 --nologo -v q || exit 1
 mkdir -p release.new/engine
 cp release.new/build/*.dll src/launch/design.cmd src/launch/design.ps1 src/launch/Design.props docs/versions.md release.new/engine/ || exit 1
