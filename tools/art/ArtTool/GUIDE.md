@@ -44,6 +44,7 @@ editor at any time: nothing of theirs is lost.
   the `edit` for it. A proposal: a plane with a shadow painted into it comes out too dark
 - how a bone's share falls: `look zebra weights=LeftArm close=LeftArm`: grey none, blue a little, green half, red all, the key in the picture; `weights=LeftArm,LeftShoulder,Spine2` each a colour of its own; at rest, `clip=`, `bend=` or `shots=`
 - does a new part swing well: `look zebra bend=LeftEar:30` (`look zebra zebra@HEAD bend=` beside the one before): at rest, then the bone's end 30 degrees ahead, back, left and right;
+  `bend=LeftArm:45,90,120,160 along=LeftShoulder` one joint farther and farther in one picture, the bone above it turned as the clips turn it when the arm is there (it says where none goes): a fault at 160 is seen before the weights for 90 are made;
   `bend=LeftEar:30:back` one way, `bend=LeftUpLeg:40:ahead,LeftLeg:60:back` a pose, `close=LeftEar` its root
 - the faces it can make, or whatever else takes a prop's place: `look zebra each=face`, `each=face:zebra_*`, `each=hand:sword,axe`: all on one sheet,
   from ahead and from three quarters, and below as small as from afar. Faces are told from each other by brows and mouth there, or not at all

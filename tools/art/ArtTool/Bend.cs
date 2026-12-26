@@ -14,11 +14,11 @@ namespace NoZ.Art;
 
 public static class Bend
 {
-    public static readonly Param Param = new("bend", ParamKind.Text, "a bone turned by so many degrees, LeftEar:30: at rest, then its end ahead, back, to the left and to the right; LeftEar:30:back that way alone (ahead, back, left, right, up, down, turn: about itself); more bones with commas, all in one pose");
+    public static readonly Param Param = new("bend", ParamKind.Text, "a bone turned by so many degrees, LeftEar:30: at rest, then its end ahead, back, to the left and to the right; LeftEar:30:back that way alone (ahead, back, left, right, up, down, turn: about itself); more bones with commas, all in one pose; LeftArm:45,90,120,160 one bone farther and farther, `along=` the one above it with it");
 
     public readonly record struct Turn(string Bone, float Degrees, string Way);
 
-    private static readonly string[] Ways = ["ahead", "back", "left", "right", "up", "down", "turn"];
+    public static readonly string[] Ways = ["ahead", "back", "left", "right", "up", "down", "turn"];
 
     public static Turn[] Of(string text) => [.. text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(one =>
     {
@@ -56,7 +56,7 @@ public static class Bend
                 var world = new Matrix4x4[pose.Length];
                 var skin = new Matrix4x4[pose.Length];
                 mesh.ComputeSkin(pose, world, skin);
-                var axis = Axis(model, mesh, world, skin, bone, turn.Way);
+                var axis = Axis(model, Along(model, mesh, world, skin, bone), turn.Way);
                 if (axis == Vector3.Zero) continue;     // it points that way already
                 var parent = mesh.Parents[bone] is >= 0 and var up ? RotationOf(world[up]) : Quaternion.Identity;
                 var its = Quaternion.Concatenate(RotationOf(world[bone]), Quaternion.CreateFromAxisAngle(axis, turn.Degrees * (MathF.PI / 180f)));
@@ -66,10 +66,10 @@ public static class Bend
         return pose;
     }
 
-    private static Quaternion RotationOf(in Matrix4x4 m) => Matrix4x4.Decompose(m, out _, out var rotation, out _) ? rotation : Quaternion.Identity;
+    public static Quaternion RotationOf(in Matrix4x4 m) => Matrix4x4.Decompose(m, out _, out var rotation, out _) ? rotation : Quaternion.Identity;
 
-    // About which the bone's end goes that way: where its end is, the middle of all that moves with it says.
-    private static Vector3 Axis(Model model, SkinnedMesh mesh, Matrix4x4[] world, Matrix4x4[] skin, int bone, string way)
+    // Where the bone's end is from its joint: the middle of all that moves with it says.
+    public static Vector3 Along(Model model, SkinnedMesh mesh, Matrix4x4[] world, Matrix4x4[] skin, int bone)
     {
         var along = Vector3.Zero;
         var root = world[bone].Translation;
@@ -79,19 +79,27 @@ public static class Bend
             for (var k = 0; k < 4; k++)
                 if (v.Weights[k] > 0f && with[v.GetJoint(k)]) along += (Vector3.Transform(v.Position, skin[v.GetJoint(k)]) - root) * v.Weights[k];
         if (along.LengthSquared() < 1e-10f) throw new ArtException($"bend: nothing of `{model.Name}` moves with `{mesh.JointNames[bone]}`");
-        along = Vector3.Normalize(along);
+        return Vector3.Normalize(along);
+    }
+
+    public static Vector3 Toward(Model model, string way) => Vector3.Transform(way switch { "ahead" => Vector3.UnitZ, "back" => -Vector3.UnitZ, "left" => Vector3.UnitX, "right" => -Vector3.UnitX, "up" => Vector3.UnitY, _ => -Vector3.UnitY }, Matrix4x4.CreateRotationY(model.Yaw * (MathF.PI / 180f)));
+
+    // About which a bone that points along goes that way; none: it points there already.
+    public static Vector3 Axis(Model model, Vector3 along, string way)
+    {
         if (way == "turn") return along;
-        var to = way switch { "ahead" => Vector3.UnitZ, "back" => -Vector3.UnitZ, "left" => Vector3.UnitX, "right" => -Vector3.UnitX, "up" => Vector3.UnitY, _ => -Vector3.UnitY };
-        var axis = Vector3.Cross(along, Vector3.Transform(to, Matrix4x4.CreateRotationY(model.Yaw * (MathF.PI / 180f))));
+        var axis = Vector3.Cross(along, Toward(model, way));
         return axis.Length() < 0.1f ? Vector3.Zero : Vector3.Normalize(axis);
     }
 
-    public static Lane LaneOf(Model model, string text, Args args, bool[]? marked)
+    public static Lane LaneOf(Model model, string text, Args args, bool[]? marked) => LaneOf(model, [.. Poses(text).Select(p => (p.Label, Pose(model, p.Turns)))], args, marked);
+
+    public static Lane LaneOf(Model model, List<(string Label, JointPose[] Pose)> poses, Args args, bool[]? marked)
     {
         var close = args.Text("close") is { Length: > 0 } named ? new Choice(model.Whole, named) : null;
-        return new Lane("", model.Yaw, [.. Poses(text).Select(p =>
+        return new Lane("", model.Yaw, [.. poses.Select(p =>
         {
-            var surfaces = model.Pose(Pose(model, p.Turns), !args.Has("props") || args.Flag("props"));
+            var surfaces = model.Pose(p.Pose, !args.Has("props") || args.Flag("props"));
             var points = close == null ? Stage.PointsOf(surfaces) : Stage.PointsOf(surfaces, close);
             return new Moment(p.Label, close != null && args.Flag("alone") ? Stage.Only(surfaces, close) : surfaces, points);
         })], marked);

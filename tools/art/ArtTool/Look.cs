@@ -37,6 +37,7 @@ public static class Look
             Numbers.What,
             .. SheetLook.Params,
             Bend.Param,
+            Sweep.Param,
             Swap.Param,
             Dress.Param,
             State.Without,
@@ -140,11 +141,14 @@ public static class Look
         bool[]? Marks(Model m) => args.Text("mark") is { Length: > 0 } mark && numbers == null ? new Choice(m.Whole, mark).Faces : null;
         if (args.Flag("film") && args.List("clip").Length == 0) throw new ArtException("`film` needs a `clip`");
         if (args.Has("each")) return several ? throw new ArtException("`each` is for one mesh at a time") : Swap.Run(studio, models[0], args);
+        if (args.Has(Sweep.Param.Name) && !args.Has("bend")) throw new ArtException("`along` goes with `bend`: bend=LeftArm:45,90,120,160 along=LeftShoulder");
         if (args.Text("bend") is { Length: > 0 } bend)
         {
             foreach (var other in new[] { "clip", "neighbour", "frame" }) if (args.Has(other)) throw new ArtException($"`{other}` does not go with `bend`: it is the mesh at rest with a bone turned");
-            var bent = new Stage { Lanes = [.. models.Select((m, i) => Bend.LaneOf(m, bend, args, Marks(m)) with { Name = several ? names[i] : "" })], Apart = several, Views = Stage.ViewsOf(args, "front", "right"), Clay = args.Flag("clay"), Height = Stage.HeightOf(args, 620) };
-            var shown = new Answer { Text = Told() };
+            var swept = new System.Text.StringBuilder();
+            Lane Bent(Model m) => Sweep.Is(bend, args) ? Sweep.LaneOf(m, bend, args, Marks(m), swept) : Bend.LaneOf(m, bend, args, Marks(m));
+            var bent = new Stage { Lanes = [.. models.Select((m, i) => Bent(m) with { Name = several ? names[i] : "" })], Apart = several, Views = Stage.ViewsOf(args, "front", "right"), Clay = args.Flag("clay"), Height = Stage.HeightOf(args, 620) };
+            var shown = new Answer { Text = Told() + swept };
             studio.Sheet(shown, bent.Rows(), models[0].Name + "_bend", args);
             return shown;
         }
