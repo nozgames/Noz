@@ -229,13 +229,23 @@ public sealed class Breaks
         var count = Skin.Count;
         // Many cameras are much alike: enough of them, spread.
         var from = sights.Count == 0 ? [.. Eyes.Select(e => new MeshBacks.Sight(e, 0f))] : sights.Where((_, i) => i % Math.Max(1, sights.Count / 24) == 0).ToArray();
+        int[]? beside = near == null ? null : [.. Model.Pose()[0].Faces!.Take(count).Index().Where(f => near.Has(f.Item)).Select(f => f.Index)];
+        var there = beside?.ToHashSet();
         // In the poses' order, whichever is done first: of two that are alike the same one is always told.
         var each = new List<Break>[poses.Count];
         Parallel.For(0, poses.Count, Skin.Quarter, n =>
         {
             var (pose, breaks) = (poses[n], each[n] = []);
             var take = _takes[pose.Clip];
-            var posed = Skin.At(take, pose.Frame, out var at, out var skin);
+            var posed = Skin.At(take, pose.Frame, out var at, out var skin, beside);
+            var thins = _rings.Told(_rings.In(skin));
+            if (there != null)
+            {
+                // Most poses strain nothing there: the skin elsewhere is not asked for then.
+                bool Strained(int t) => posed.Twisted[t] > Skin.TwistMost || posed.Stretched[t] > Skin.StretchMost || posed.Squashed[t] > SquashMost || posed.Odd[t] > 1f;
+                if (!Array.Exists(beside!, Strained) && !thins.Exists(i => Skin.Around(i.Ring.Places).Any(there.Contains))) return;
+                posed = Skin.At(take, pose.Frame, out at, out skin);
+            }
             var surfaces = Model.Pose(take, pose.Frame / take.Fps);
             var flat = Flat(surfaces);
             var places = new List<(string What, Func<int, float> Much, List<int> Place, Rings.Thin Thin)>();
@@ -244,7 +254,7 @@ public sealed class Breaks
                 foreach (var place in Together(which)) if (near == null || place.Exists(t => near.Has(surfaces[0].Faces![t]))) places.Add((what, much, place, thin));
             }
             var ids = Enumerable.Range(0, count);
-            foreach (var thin in _rings.Told(_rings.In(skin))) Add(Pinched, _ => thin.Left, Skin.Around(thin.Ring.Places), thin);
+            foreach (var thin in thins) Add(Pinched, _ => thin.Left, Skin.Around(thin.Ring.Places), thin);
             Add(Twisted, t => posed.Twisted[t], ids.Where(t => posed.Twisted[t] > Skin.TwistMost));
             Add(Stretched, t => posed.Stretched[t], ids.Where(t => posed.Stretched[t] > Skin.StretchMost));
             Add(Squashed, t => posed.Squashed[t], ids.Where(t => posed.Squashed[t] > SquashMost));

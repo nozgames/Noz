@@ -144,20 +144,29 @@ public sealed partial class MeshBacks
 
     // at, reach: only what lies that near a place, for a close picture; else the whole mesh. scratch: the picture is drawn
     // into it, its arrays may be longer than it has pixels, and it is gone with the next one.
-    // only: nothing but the part of the picture where these faces may be is drawn, and Part says which.
+    // only: nothing but the part of the picture where these faces may be is drawn, with so many pixels round it, and Part says which.
     // part: this part of the picture that frame is of, and nothing else.
-    private Picture? Look(Vector3 eye, int size, Vector3 at = default, float reach = 0f, Scratch? scratch = null, bool[]? only = null, (Frame Of, (int FromX, int FromY, int ToX, int ToY) Its)? part = null)
+    private Picture? Look(Vector3 eye, int size, Vector3 at = default, float reach = 0f, Scratch? scratch = null, bool[]? only = null, int margin = 0, (Frame Of, (int FromX, int FromY, int ToX, int ToY) Its)? part = null)
     {
         var right = Vector3.Normalize(Vector3.Cross(MathF.Abs(eye.Y) > 0.99f ? Vector3.UnitZ : Vector3.UnitY, eye));
         var up = Vector3.Cross(eye, right);
         var (minX, minY, maxX, maxY) = (float.MaxValue, float.MaxValue, float.MinValue, float.MinValue);
         var (min, max) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
         // Each place on the picture's own axes, once for all the triangles that meet there.
-        // For a close picture only those of the triangles that reach into it.
-        var bunches = reach > 0f && only == null || part != null ? Bunches() : null;
+        // For a part, or a close picture, only those of the triangles that reach into it.
+        var bunches = reach > 0f || only != null || part != null ? Bunches() : null;
         var flat = bunches != null ? [] : scratch?.Flat is { } held && held.Length >= _positions.Length ? held : new Vector3[_positions.Length];
         if (scratch != null && bunches == null) scratch.Flat = flat;
-        if (bunches != null) (min, max) = (_low, _high);
+        if (bunches != null)
+        {
+            (min, max) = (_low, _high);
+            if (reach <= 0f && part == null)
+                foreach (var i in _used)
+                {
+                    var (x, y) = (Vector3.Dot(_positions[i], right), Vector3.Dot(_positions[i], up));
+                    (minX, minY, maxX, maxY) = (MathF.Min(minX, x), MathF.Min(minY, y), MathF.Max(maxX, x), MathF.Max(maxY, y));
+                }
+        }
         else foreach (var i in _used)
         {
             var p = _positions[i];
@@ -200,7 +209,7 @@ public sealed partial class MeshBacks
             return new Vector3((Vector3.Dot(p, right) - picture.Left) / pixel - 0.5f, (Vector3.Dot(p, up) - picture.Bottom) / pixel - 0.5f, Vector3.Dot(p, eye));
         }
         var steps = Vector256.Create(0f, 1f, 2f, 3f, 4f, 5f, 6f, 7f);
-        var (fromX, fromY, toX, toY) = part?.Its ?? (only == null ? (0, 0, picture.Width - 1, picture.Height - 1) : PartOf(only, flat, picture));
+        var (fromX, fromY, toX, toY) = part?.Its ?? (only == null ? (0, 0, picture.Width - 1, picture.Height - 1) : PartOf(only, margin, picture));
         // Its middle and half its size as the mesh is measured, with pixels to spare for the rounding.
         var (across, along) = (picture.Left + (fromX + toX + 1) * 0.5f * pixel, picture.Bottom + (fromY + toY + 1) * 0.5f * pixel);
         var (halfX, halfY) = ((toX - fromX + 7) * 0.5f * pixel, (toY - fromY + 7) * 0.5f * pixel);
@@ -327,14 +336,19 @@ public sealed partial class MeshBacks
     }
 
     // The pixels some of these faces may take.
-    private (int FromX, int FromY, int ToX, int ToY) PartOf(bool[] only, Vector3[] flat, Picture picture)
+    private (int FromX, int FromY, int ToX, int ToY) PartOf(bool[] only, int margin, Picture picture)
     {
+        Vector3 Flat(int corner)
+        {
+            var p = _positions[_corners[corner]];
+            return new Vector3((Vector3.Dot(p, picture.Right) - picture.Left) / picture.Pixel - 0.5f, (Vector3.Dot(p, picture.Up) - picture.Bottom) / picture.Pixel - 0.5f, 0f);
+        }
         var (low, high) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
         for (var t = 0; t < _faces.Length; t++)
             if (_faces[t] < only.Length && only[_faces[t]])
-                for (var e = 0; e < 3; e++) (low, high) = (Vector3.Min(low, flat[_corners[t * 3 + e]]), Vector3.Max(high, flat[_corners[t * 3 + e]]));
+                for (var e = 0; e < 3; e++) (low, high) = (Vector3.Min(low, Flat(t * 3 + e)), Vector3.Max(high, Flat(t * 3 + e)));
         if (low.X > high.X) return (0, 0, -1, -1);
-        return (Math.Max(0, (int)MathF.Ceiling(low.X)), Math.Max(0, (int)MathF.Ceiling(low.Y)), Math.Min(picture.Width - 1, (int)MathF.Floor(high.X)), Math.Min(picture.Height - 1, (int)MathF.Floor(high.Y)));
+        return (Math.Max(0, (int)MathF.Ceiling(low.X) - margin), Math.Max(0, (int)MathF.Ceiling(low.Y) - margin), Math.Min(picture.Width - 1, (int)MathF.Floor(high.X) + margin), Math.Min(picture.Height - 1, (int)MathF.Floor(high.Y) + margin));
     }
 
     // From each of these sides, how many pixels show each of these faces' fronts in a picture of the whole, and how wide a pixel is there:
@@ -366,6 +380,9 @@ public sealed partial class MeshBacks
 
     // The whole mesh's picture, of which only the part where these faces may be is drawn (Part); the other pixels hold anything. Gone with the next one.
     public Picture? Draw(Vector3 eye, int size, bool[] only, Scratch into) => Look(eye, size, scratch: into, only: only);
+
+    // A close picture, of which only the part where these faces may be is drawn, with so many pixels round it.
+    public Picture? Draw(Vector3 eye, int size, Vector3 at, float reach, bool[] only, int margin, Scratch into) => Look(eye, size, at, reach, into, only, margin);
 
     // What a view shows of one face's back: pixels, and their middle.
     private readonly record struct Seen(int Face, int Pixels, Vector3 Middle);
