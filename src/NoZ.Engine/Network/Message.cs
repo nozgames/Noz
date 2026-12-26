@@ -324,7 +324,7 @@ public ref struct MessageReader
 
     public void SkipBytes(int count)
     {
-        if (_bit + count * 8 > _bitLength)
+        if ((uint)count > (uint)((_bitLength - _bit) >> 3))
         {
             Overflowed = true;
             _bit = _bitLength;

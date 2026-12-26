@@ -24,7 +24,7 @@ public enum NetDisconnectReason : byte
     NotOpen,                // it takes no new players now
     NotInvited,             // it does, but not this one
     ClosedByHost,           // the host ended it for everyone else; its own game goes on
-    // A new reason goes at the end (the numbers are on the wire) and into SteamTransport.LastReason.
+    // A new reason goes at the end (the numbers are on the wire) and into NetConstants.LastReason.
 }
 
 public enum NetEventType : byte
@@ -397,12 +397,10 @@ public sealed class NetServer
         if (slot < 0) return;
 
         var channel = _channels[slot];
-        // The client's port may change behind a NAT; the qport keeps the slot.
-        if (channel.Remote.Port != from.Port)
-            channel.Remote = from;
-
         if (!channel.Process(packet, nowMs, out var message))
             return;
+        // The client's port may change behind a NAT; the qport keeps the slot. Only a message that was taken moves it.
+        channel.Remote = from;
 
         while (channel.TryReadReliable(_reliable, out var len))
             _events.Push(NetEventType.Reliable, slot, NetDisconnectReason.None, 0, _reliable.AsSpan(0, len));
@@ -909,15 +907,19 @@ public sealed class NetClient
             case NetOob.Reject:
                 if (State is not (NetClientState.Challenging or NetClientState.Connecting) || body.Length < 1) return;
                 if (body.Length >= 5) ServerProtocol = BinaryPrimitives.ReadUInt32LittleEndian(body[1..]);
-                Close((NetDisconnectReason)body[0], pushEvent: true);
+                Close(ReasonFor(body[0]), pushEvent: true);
                 break;
 
             case NetOob.Disconnect:
                 if (State < NetClientState.Connected) return;
-                Close(body.Length > 0 ? (NetDisconnectReason)body[0] : NetDisconnectReason.ServerDisconnect, pushEvent: true);
+                Close(body.Length > 0 ? ReasonFor(body[0]) : NetDisconnectReason.ServerDisconnect, pushEvent: true);
                 break;
         }
     }
+
+    // One this version doesn't know, a newer server's: only that it was the server.
+    private static NetDisconnectReason ReasonFor(byte told) =>
+        told is > 0 and <= (byte)NetConstants.LastReason ? (NetDisconnectReason)told : NetDisconnectReason.ServerDisconnect;
 
     private void SendGetChallenge(int nowMs)
     {

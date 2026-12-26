@@ -26,7 +26,6 @@ public sealed class SteamTransport : INetTransport, IDisposable
 {
     public const int MaxPeers = 16;
     private const int MaxLost = 16;
-    private const NetDisconnectReason LastReason = NetDisconnectReason.ClosedByHost;      // the highest one a peer's end can carry
 
     public enum PeerState : byte
     {
@@ -253,7 +252,7 @@ public sealed class SteamTransport : INetTransport, IDisposable
         {
             var ours = s.EndReason - SteamCodes.EndAppMin;
             if (s.EndReason >= SteamCodes.EndAppMin && s.EndReason <= SteamCodes.EndAppMax
-                && ours > (int)NetDisconnectReason.None && ours <= (int)LastReason)
+                && ours > (int)NetDisconnectReason.None && ours <= (int)NetConstants.LastReason)
                 return (NetDisconnectReason)ours;
             return NetDisconnectReason.PeerClosed;
         }

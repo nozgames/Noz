@@ -38,4 +38,6 @@ public static class NetConstants
     public const int MaxPacketSize = 1200;
     // Receive buffers are a bit larger so oversize junk can be detected and dropped.
     public const int MaxReceiveSize = 1500;
+    // The highest reason the other side can tell; what is above it is a newer version's.
+    public const NetDisconnectReason LastReason = NetDisconnectReason.ClosedByHost;
 }

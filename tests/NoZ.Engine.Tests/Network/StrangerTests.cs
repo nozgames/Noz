@@ -208,6 +208,67 @@ public class StrangerTests
         Assert.Equal(1, h.Count(NetEventType.Message));
     }
 
+    // A packet that isn't taken (an old sequence, a damaged one) doesn't say where the player is.
+    [Fact]
+    public void ThePlayersPort_IsThatOfTheLastMessageTaken()
+    {
+        var h = new Host();
+        var slot = h.Join(0, Address(1, 100), 7);
+        h.Lines[0].In.Enqueue((Address(1, 666), Packet(1, 7, [Game, 1])));
+        h.Lines[0].In.Enqueue((Address(1, 666), Packet(2, 7, [], commands: 1)[..^1]));
+        h.Poll();
+        Assert.Equal(Address(1, 100), h.Server.GetAddress(slot));
+        h.Lines[0].In.Enqueue((Address(1, 101), Packet(2, 7, [Game, 1])));       // behind a NAT it may change
+        h.Poll();
+        Assert.Equal(Address(1, 101), h.Server.GetAddress(slot));
+    }
+
+    [Fact]
+    public void AnAcknowledgementOfWhatWasNeverSent_IsNone()
+    {
+        var h = new Host();
+        var slot = h.Join(0, Address(1, 100), 7);
+        var channel = h.Server.GetChannel(slot);
+        h.Lines[0].In.Enqueue((Address(1, 100), Packet(2, 7, [Game, 1], ack: 1_000_000)));
+        h.Poll();
+        Assert.Equal(0u, channel.OutgoingAcknowledged);
+        var sent = channel.OutgoingSequence - 1;
+        h.Lines[0].In.Enqueue((Address(1, 100), Packet(3, 7, [Game, 1], ack: sent)));
+        h.Poll();
+        Assert.Equal(sent, channel.OutgoingAcknowledged);
+    }
+
+    [Theory]
+    [InlineData(0, NetDisconnectReason.ServerDisconnect)]
+    [InlineData((byte)NetDisconnectReason.NotInvited, NetDisconnectReason.NotInvited)]
+    [InlineData((byte)NetConstants.LastReason + 1, NetDisconnectReason.ServerDisconnect)]
+    [InlineData(255, NetDisconnectReason.ServerDisconnect)]
+    public void AReasonNobodyKnows(byte told, NetDisconnectReason expected)
+    {
+        var line = new Line();
+        var client = new NetClient(NetClientConfig.Default, 1);
+        client.Connect(line, Address(9, 9), default, 0);
+        line.In.Enqueue((Address(9, 9), Loose(5, told)));
+        client.Poll(16);
+        Assert.Equal(NetClientState.Disconnected, client.State);
+        Assert.Equal(expected, client.DisconnectReason);
+    }
+
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(3, true)]
+    [InlineData(-1, true)]
+    [InlineData(int.MaxValue / 8 + 1, true)]
+    [InlineData(int.MaxValue, true)]
+    public void SkippingMoreThanThereIs(int count, bool overflowed)
+    {
+        var r = new MessageReader([1, 2, 3]);
+        r.ReadBits(3);
+        r.SkipBytes(count);
+        Assert.Equal(overflowed, r.Overflowed);
+        Assert.InRange(r.BitPosition, 3, 24);
+    }
+
     // Nothing may be behind an empty or a too large datagram that is not read.
     [Fact, Trait("Binds", "loopback")]
     public void DatagramsOfNoUse_AreCountedAndPassed()

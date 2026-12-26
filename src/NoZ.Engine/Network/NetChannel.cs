@@ -274,7 +274,7 @@ public sealed class NetChannel
         if (LastDropped > 0) DroppedPackets += LastDropped;
         IncomingSequence = sequence;
         LastReceivedMs = nowMs;
-        if (NetMath.SequenceGreater(ack, OutgoingAcknowledged))
+        if (NetMath.SequenceGreater(ack, OutgoingAcknowledged) && NetMath.SequenceGreater(OutgoingSequence, ack))      // none that was never sent
             OutgoingAcknowledged = ack;
 
         // Reliable acknowledgement for our commands.
