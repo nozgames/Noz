@@ -45,8 +45,9 @@ public sealed partial class MeshBacks
 
     public Close LookAt(MeshBackPlace place)
     {
-        if (Look(place.From, 0) is not { } p) return new Close(1f, []);
-        var its = place.Faces.ToHashSet();
+        var (its, only) = (place.Faces.ToHashSet(), new bool[_faceCount]);
+        foreach (var f in its) only[f] = true;
+        if (Look(place.From, 0, only: only, margin: Beside) is not { } p) return new Close(1f, []);
         var mine = Pixels(p, its);
         if (mine.Count == 0) return new Close(1f, []);
 
@@ -62,8 +63,8 @@ public sealed partial class MeshBacks
 
         var (around, seen) = (new Dictionary<int, int>(), new HashSet<int>(mine));
         foreach (var i in mine)
-            for (var y = Math.Max(0, i / p.Width - Beside); y <= Math.Min(p.Height - 1, i / p.Width + Beside); y++)
-                for (var x = Math.Max(0, i % p.Width - Beside); x <= Math.Min(p.Width - 1, i % p.Width + Beside); x++)
+            for (var y = Math.Max(p.Part.FromY, i / p.Width - Beside); y <= Math.Min(p.Part.ToY, i / p.Width + Beside); y++)
+                for (var x = Math.Max(p.Part.FromX, i % p.Width - Beside); x <= Math.Min(p.Part.ToX, i % p.Width + Beside); x++)
                     if (seen.Add(y * p.Width + x) && p.Face[y * p.Width + x] is >= 0 and var face) CollectionsMarshal.GetValueRefOrAddDefault(around, face, out _)++;
         return new Close(rooms[rooms.Count / 2], [.. around.Select(a => (a.Key, a.Value)).OrderByDescending(a => a.Value)]);
     }
@@ -115,7 +116,8 @@ public sealed partial class MeshBacks
     private static List<int> Pixels(Picture p, HashSet<int> faces)
     {
         var found = new List<int>();
-        for (var i = 0; i < p.Face.Length; i++) if (p.Back[i] && faces.Contains(p.Face[i])) found.Add(i);
+        for (var y = p.Part.FromY; y <= p.Part.ToY; y++)
+            for (var i = y * p.Width + p.Part.FromX; i <= y * p.Width + p.Part.ToX; i++) if (p.Back[i] && faces.Contains(p.Face[i])) found.Add(i);
         return found;
     }
 }
