@@ -121,6 +121,9 @@ public struct VfxCurve3D
 {
     public VfxValueMode3D Mode;
     public byte ByStrength;             // of the two, the play's strength picks, not chance
+#pragma warning disable CS0169
+    private ushort _none;               // named, so that it is 0: what no field covers is written as it lay in memory
+#pragma warning restore CS0169
     public float A, B;
     public int CurveA, CurveB;
 
@@ -137,6 +140,9 @@ public struct VfxColor3D
 {
     public VfxColorMode3D Mode;
     public byte ByStrength;             // as in VfxCurve3D
+#pragma warning disable CS0169
+    private ushort _none;               // as in VfxCurve3D
+#pragma warning restore CS0169
     public Vector4 A, B;
     public int GradientA, GradientB;
 

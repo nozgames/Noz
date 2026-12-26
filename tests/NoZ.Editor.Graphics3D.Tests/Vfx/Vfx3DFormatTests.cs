@@ -46,6 +46,19 @@ public class Vfx3DFormatTests
         Vfx3D.Validate(baked.Emitters, baked.Names, baked.Textures, baked.Meshes, baked.Curves, baked.Gradients);
     }
 
+    // These are made one by one and written as they lie in memory: bytes between two fields would be what was there before.
+    [Fact]
+    public unsafe void WhatIsWrittenAsItIsHasNoBytesOfNoField()
+    {
+        Assert.Equal(sizeof(VfxCurve3D), Covered(typeof(VfxCurve3D)));
+        Assert.Equal(sizeof(VfxColor3D), Covered(typeof(VfxColor3D)));
+        Assert.Equal(sizeof(VfxBurst3D), Covered(typeof(VfxBurst3D)));
+        Assert.Equal(sizeof(VfxSubEmitter3D), Covered(typeof(VfxSubEmitter3D)));
+
+        static int Covered(Type type) => type.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)
+            .Sum(f => Marshal.SizeOf(f.FieldType.IsEnum ? Enum.GetUnderlyingType(f.FieldType) : f.FieldType));
+    }
+
     [Fact]
     public void AnEmptyEmitterIsUnitysDefaults()
     {
