@@ -860,14 +860,15 @@ public class LiveCaptureTests(ITestOutputHelper output)
         using var stop = new CancellationTokenSource();
         var thread = new Thread(() => held.Run(target, stop.Token));
         thread.Start();
-        Thread.Sleep(250);
+        // By what has come and not by the clock: a busy PC gives it over later.
+        bool Given(int past) => SpinWait.SpinUntil(() => target.Latest(out var now) != null && now > past, TimeSpan.FromSeconds(20));
+        Assert.True(Given(2), "fewer than three frames given over in 20 s");
         var expectHeld = held.FrameAt(held.Start + 1.2);
         Assert.Equal(expectHeld, held.Held);
         AssertSameFrame(held.Frames[expectHeld], target.Latest(out var serialA)!);
         held.Hold(3);
-        Thread.Sleep(150);
-        AssertSameFrame(held.Frames[3], target.Latest(out var serialB)!);
-        Assert.True(serialB > serialA + 2, $"{serialA} -> {serialB}");
+        Assert.True(Given(serialA + 2), $"the frame held is not given again and again: {serialA} and no more than two after it in 20 s");
+        AssertSameFrame(held.Frames[3], target.Latest(out _)!);
         stop.Cancel();
         thread.Join();
     }
