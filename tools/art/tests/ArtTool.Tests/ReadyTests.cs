@@ -575,7 +575,11 @@ public sealed class ReadyTests : IDisposable
         Assert.Contains("no row is light.bent:9 now", _game.Call("ready", "arches", "mend=light.bent:9").Text);
 
         // Two rows in a call; what is only to be looked at stays, and is mended by its own name alone.
-        Assert.Contains("no open row is of rig; steps are named by light", _game.Call("ready", "arch", "mend=rig").Text);
+        Has("no open row is of rig; steps are named by light", _game.Call("ready", "arches", "mend=rig").Text);
+        // A step that was taken back is not offered again, so it isn't named here either.
+        said = _game.Call("ready", "arch", "mend=rig").Text;
+        Has("no open row is of rig", said);
+        Assert.DoesNotContain("light", said);
         _game.Write("assets/nose.mesh", LeakTests.Roof(2f, middle: true));
         Has("light.middle: ", Ready("nose").Text);
         Assert.True(_game.Call("ready", "nose", "mend=light").Failed);
@@ -596,7 +600,7 @@ public sealed class ReadyTests : IDisposable
             Assert.True(calls < 9, said);
             said = _game.Call("ready", "short", "mend=" + on.Groups[1].Value, "within=0").Text;
         }
-        string[] Light(string mesh) => [.. Ready(mesh).Text.Split('\n').Where(l => l.Contains("light", StringComparison.Ordinal)).Select(l => l.Replace(mesh, "it"))];
+        string[] Light(string mesh) => [.. Ready(mesh).Text.Split('\n').Where(l => l.Contains("light", StringComparison.Ordinal) && !l.StartsWith("took: ", StringComparison.Ordinal)).Select(l => l.Replace(mesh, "it"))];
         Assert.Equal(Light("long"), Light("short"));
         // Nothing is left: said by the part that was asked.
         Has("no open row is of light", _game.Call("ready", "long", "mend=light").Text);
