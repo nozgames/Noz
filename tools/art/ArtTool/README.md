@@ -137,6 +137,7 @@ spot = travels              it goes over the ground in the clip itself, as a dod
                             or how far it may, in cm (35)
 limits = neck.back 120 (a long neck)      how far its joints may go instead of what a body's can, each with the reason in brackets: without
                             one it is refused. The names: `pose check <mesh> --limits 1`
+strained = fault            a joint past what is usual is a fault, for clips made now: `[motion zebra:cheer]`. Unsaid it is advice
 dull = still, stops         what looks lifeless or weightless on purpose: still, stops, together, beat, alike, windup, settle, hit, clock, fall, arc, about, over, landing,
                             support, thrust, hips, crouch, statue, beside
 apart = 12, contact         the game plays what lies before and after these frames or markers apart and blends over: no jump there is a pop

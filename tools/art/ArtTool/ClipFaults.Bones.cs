@@ -9,7 +9,8 @@
 //  skin bears it, ClipFaults.Thin.cs sees. The roll is measured by LimbRoll, which the step `hinge` mends it with.
 //
 //  A mesh or a clip whose joints go further on purpose has its own limit in art.cfg, with the reason:
-//  `[motion giraffe] limits = neck.back 120 (a long neck), neck.link 110 (few joints in it)`.
+//  `[motion giraffe] limits = neck.back 120 (a long neck), neck.link 110 (few joints in it)`. `[motion zebra:*] strained = fault`
+//  takes what is past the usual for broken too: for clips made now, which nobody has accepted as they are.
 //
 //  Another skeleton than a person's goes by what the game says of it (Skeleton.cs): past what art.cfg says a joint can do it is
 //  broken; past its ragdoll's, which is made for falling down, advice. A joint nobody gave a limit is named and not passed over.
@@ -33,6 +34,18 @@ public static partial class ClipFaults
     private static readonly HashSet<string> Fingers = ["middle.back", "end.back"];   // the rest of a hand is too small to call broken
 
     public static Joints Bones(Game game, Motion motion)
+    {
+        var its = Bent(game, motion);
+        var strict = Said(game, motion, "strained")?.Trim().ToLowerInvariant() switch
+        {
+            null or "" or "advice" => false,
+            "fault" => true,
+            var other => throw new ArtException($"art.cfg [motion] strained: `{other}`: fault, or advice as without it"),
+        };
+        return strict && its.Strained.Count > 0 ? its with { Broken = [.. its.Broken, .. its.Strained], Strained = [] } : its;
+    }
+
+    private static Joints Bent(Game game, Motion motion)
     {
         var mesh = motion.Take.Mesh;
         var count = mesh.JointCount;

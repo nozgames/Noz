@@ -148,6 +148,12 @@ public sealed class ClipFaultsTests : IClassFixture<TestGame>
         Has("strained in 1 place; no fault besides", up);
         Has("strained, as advice, no joint of these is broken: the head bent back 70 degrees, usual up to 60", up);
 
+        var strict = With("[motion walker:*nod_up*]\nstrained = fault", () => Check("walker:assets/walker/nod_up.anim"));
+        Has("broken in 1 place", strict);
+        Has("the head bent back 70 degrees, usual up to 60", strict);
+        Assert.DoesNotContain("strained", strict, StringComparison.Ordinal);
+        Has("[motion] strained: `often`", With("[motion]\nstrained = often", () => _game.Call("check", ["walker:nod", "through=false"]).Text));
+
         var own = With("[motion walker:*nod_back*]\nlimits = neck.back 120 (a long neck)", () => Check("walker:assets/walker/nod_back.anim"));
         Has("nothing broken", own);
         Has("limits of its own (art.cfg [motion] limits): neck.back 120 (a long neck)", own);

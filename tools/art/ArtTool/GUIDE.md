@@ -142,7 +142,7 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   whole turn of the head in one joint: which way, how far, the limit, when), a limb wrung to a thread or in another; then what is unlike the approved clips of its
   kind (`beside=lion:run` names others): stoop, stance, arms, chest, stride. Only what is new `since=HEAD`. `picture=true` shows the worst
   where it is seen. A hand that goes in by less than half isn't told: look for it. What it could not know stands there as *not known*: look at that yourself. Of more than 16 at once no limb is looked at
-  for being in another, unless `through=true`. *Strained* is advice: past what is usual, or a limb only rolled about its own length. A creature whose joints go further has
+  for being in another, unless `through=true`. *Strained* is advice: past what is usual, or a limb only rolled about its own length; `[motion zebra:*] strained = fault` keeps `check` and `ready` open on it. A creature whose joints go further has
   its own limit, with the reason: art.cfg `[motion zebra] limits = neck.back 120 (a long neck)`; that a clip looks odd is none. Where the game's
   code shares an arm's turn between its joints, its shares stand in art.cfg `[turns]`, and `look`, `rig`, `check` and `compare` show and judge a clip with
   the turn shared, as the game draws it. An arm that is wrung then is wrung in the game too; what its hands do on something they hold, a take shows

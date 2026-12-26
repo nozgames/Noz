@@ -43,6 +43,7 @@ public static partial class ClipFaults
     //      slide, sink, air    centimetres
     //      dull = still, beat  so far lifeless is meant (ClipFaults.Dull.cs)
     //      limits = neck.back 95 (a long neck)     how far a joint may go here, and why (ClipFaults.Bones.cs)
+    //      strained = fault    a joint past what is usual is a fault here and no advice
     //      apart = 12, contact the game plays what is before and after these frames or markers apart and blends: no jump there is a pop
     //      spot = travels      it goes over the ground in the clip itself and is meant to; or how far it may, in centimetres (ClipSpot)
     //      hit = contact       which frames or markers are blows, beside the markers called hit, strike and blow (Blows)
