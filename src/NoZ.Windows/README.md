@@ -112,7 +112,7 @@ cross-fades (0.5 s) into the next or out when stopped, Master/Sound/Music volume
 clip. `Audio.Muted` mixes as usual and writes silence. The WASAPI stream is opened at 44.1 kHz
 with `AUTOCONVERTPCM` so the system converts to the device's rate; 40 ms buffer; the default
 device is re-checked about once a second (no allocation) and the stream reopened when it
-changes or fails; with no device it retries every 2 s.
+changes or fails; with no device it retries every 2 s, and the voices go on unheard until then (`NoOutput`).
 
 ## Not here
 

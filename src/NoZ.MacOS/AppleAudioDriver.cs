@@ -35,6 +35,8 @@ public sealed unsafe class AppleAudioDriver : IAudioDriver
     private static AppleAudioDriver? s_instance;
 
     private nint _unit;
+    private Thread? _waiting;       // while there is no output unit
+    private volatile bool _quit;
     private readonly SoftwareMixer _mixer = new();
 
     public float MasterVolume { get => _mixer.MasterVolume; set => _mixer.MasterVolume = value; }
@@ -46,14 +48,36 @@ public sealed unsafe class AppleAudioDriver : IAudioDriver
         if (!OperatingSystem.IsMacOS()) throw new PlatformNotSupportedException("The Apple audio driver runs on a Mac only.");
 
         s_instance = this;
+        _quit = false;
 
+        if (Open(out var why))
+        {
+            Log.Info($"Audio: Core Audio default output unit, {SoftwareMixer.SampleRate} Hz stereo float, {CycleFrames}-frame cycles asked, {SoftwareMixer.MaxSources} voices{(Audio.Muted ? ", muted" : "")}");
+            return;
+        }
+        Log.Warning($"Audio: {why}; sounds play into nothing until there is an output");
+        _waiting = new Thread(WaitForOutput) { IsBackground = true, Name = "Audio" };
+        _waiting.Start();
+    }
+
+    // Asks again every two seconds; the voices go on and end meanwhile.
+    private void WaitForOutput()
+    {
+        var none = new NoOutput(_mixer);
+        do none.Wait(2.0, () => _quit);
+        while (!_quit && !Open(out _));
+    }
+
+    private bool Open(out string why)
+    {
+        why = "";
         var description = new ComponentDescription { Type = TypeOutput, SubType = SubTypeDefaultOutput, Manufacturer = Apple };
         var component = AudioComponentFindNext(0, &description);
         if (component == 0 || AudioComponentInstanceNew(component, out _unit) != 0 || _unit == 0)
         {
-            Log.Warning("Audio: the system has no output unit; sounds are not heard");
+            why = "the system has no output unit";
             _unit = 0;
-            return;
+            return false;
         }
 
         var format = new StreamDescription
@@ -78,17 +102,19 @@ public sealed unsafe class AppleAudioDriver : IAudioDriver
         if (failed == 0) failed = AudioOutputUnitStart(_unit);
         if (failed != 0)
         {
-            Log.Warning($"Audio: the output unit could not be started ({failed}); sounds are not heard");
+            why = $"the output unit could not be started ({failed})";
             AudioComponentInstanceDispose(_unit);
             _unit = 0;
-            return;
+            return false;
         }
-
-        Log.Info($"Audio: Core Audio default output unit, {SoftwareMixer.SampleRate} Hz stereo float, {CycleFrames}-frame cycles asked, {SoftwareMixer.MaxSources} voices{(Audio.Muted ? ", muted" : "")}");
+        return true;
     }
 
     public void Shutdown()
     {
+        _quit = true;
+        _waiting?.Join();
+        _waiting = null;
         if (_unit != 0)
         {
             AudioOutputUnitStop(_unit);

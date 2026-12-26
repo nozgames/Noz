@@ -12,13 +12,16 @@
 //  - The stream follows the output: when its device goes away, or another becomes the default
 //    (headphones in or out, a choice in the system's settings), it is closed and opened again
 //    on the default there is now. A machine with no output at all is asked again every two
-//    seconds, and until then the engine plays into nothing.
+//    seconds, and until then the engine plays into nothing: the voices go on and end (NoOutput).
 //  - Audio.Muted mixes as always and writes silence (SoftwareMixer), so a muted run's sounds
 //    still play, end and are counted.
 //  - Nothing on the thread's way through a block allocates.
 //
 
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+
+[assembly: InternalsVisibleTo("NoZ.Engine.Tests")]
 
 namespace NoZ.Platform.Windows;
 
@@ -38,6 +41,8 @@ public sealed unsafe class WasapiAudioDriver : IAudioDriver
     private volatile bool _running;
     private readonly ManualResetEventSlim _opened = new(false);
     private int _reopened;
+    // A test's: as if the system had no output.
+    internal volatile bool FindsNone;
 
     // The driver's thread's own.
     private void* _enumerator, _client, _render;
@@ -112,6 +117,8 @@ public sealed unsafe class WasapiAudioDriver : IAudioDriver
         _event = CreateEventW(null, 0, 0, null);
         var waits = 0;
         var first = true;
+        var none = new NoOutput(_mixer);
+        Func<bool> quit = () => _quit;
         while (!_quit)
         {
             if (_client == null)
@@ -130,7 +137,7 @@ public sealed unsafe class WasapiAudioDriver : IAudioDriver
                 if (!open)
                 {
                     // No output: asked again in a while.
-                    for (var i = 0; i < 20 && !_quit; i++) Thread.Sleep(100);
+                    none.Wait(2.0, quit);
                     continue;
                 }
             }
@@ -220,6 +227,7 @@ public sealed unsafe class WasapiAudioDriver : IAudioDriver
 
     private bool Open()
     {
+        if (FindsNone) return false;
         var device = DefaultDevice();
         if (device == null) return false;
 

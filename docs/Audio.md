@@ -15,6 +15,8 @@ native library, nothing allocated while mixing.
 - Master / Sound / Music volumes; one music track cross-fading over 0.5 s.
 - Every gain and filter setting is ramped linearly across the block it changes in, so a moving
   source, a volume change or a fade never clicks.
+- Without a sound output (headphones pulled out, none at the start) the voices go on and end unheard
+  (`NoOutput`), and the drivers ask for one every 2 s.
 - `Audio.Muted` mixes exactly as usual and writes silence (so the mixer's cost, its counters and
   a capture are the same muted or not).
 

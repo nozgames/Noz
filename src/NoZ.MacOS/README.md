@@ -64,6 +64,7 @@ plain C. So this compiles on Windows and runs on a Mac.
   unit's buffer: 104 voices, per-voice left and right gains, linear interpolation for pitch, the
   music track with its half-second cross-fade, the Master, Sound and Music volumes, and a soft
   clip above 0.8. `Audio.Muted` (`--mute`) mixes silence with everything still running. Nothing in the callback allocates.
+  With no output unit at the start it is asked for again every 2 s, and the voices go on unheard until then (`NoOutput`).
 - **Zero allocations per frame.** Events go into preallocated lists, typed ASCII characters use a
   table of strings made once, and the CoreGraphics mouse functions are function pointers looked up
   at start. A game's `--alloc-check` passes on the Mac.
