@@ -115,12 +115,16 @@ public static partial class Under
         // Whichever clips are asked, it is the same.
         var before = KeptOf.Get(model, $"under at rest {KeptOf.Sights(sights)}", () =>
         {
-            var (seen, flat) = (new bool[covered.Length], Breaks.Flat(still));
-            Parallel.ForEach(from, Skin.Quarter, sight =>
+            var (seen, flat, asked) = (new bool[covered.Length], Breaks.Flat(still), new bool[still.Sum(s => s.Indices.Length / 3)]);
+            foreach (var spot in covered) if (!spot.Bare) asked[spot.Triangle] = true;
+            Parallel.For(0, from.Length, Skin.Quarter, () => new MeshBacks.Scratch(), (n, _, scratch) =>
             {
-                if (flat.Draw(sight.From, Size) is not { } p) return;
-                for (var i = 0; i < p.Face.Length; i++) if (p.Face[i] >= 0 && !p.Back[i] && its.At(lies, p.Face[i], p.Place(i % p.Width, i / p.Width, p.Depth[i])) is >= 0 and var s) seen[s] = true;
-            });
+                if (flat.Draw(from[n].From, Size, asked, scratch) is not { } p) return scratch;
+                for (var y = p.Part.FromY; y <= p.Part.ToY; y++)
+                    for (var i = y * p.Width + p.Part.FromX; i <= y * p.Width + p.Part.ToX; i++)
+                        if (p.Face[i] >= 0 && !p.Back[i] && asked[p.Face[i]] && its.At(lies, p.Face[i], p.Place(i % p.Width, y, p.Depth[i])) is >= 0 and var s) seen[s] = true;
+                return scratch;
+            }, _ => { });
             // Whether nobody saw it: else it is a slit or nothing.
             for (var i = 0; i < covered.Length; i++) seen[i] |= covered[i].Bare;
             return seen;

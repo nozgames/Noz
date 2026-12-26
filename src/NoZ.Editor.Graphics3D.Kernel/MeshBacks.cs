@@ -113,7 +113,7 @@ public sealed partial class MeshBacks
         public int[] Face = [];
         public bool[] Back = [];
         public float[] Depth = [];                          // along Eye, greater is nearer
-        internal (int FromX, int FromY, int ToX, int ToY) Part;     // what of it is drawn
+        public (int FromX, int FromY, int ToX, int ToY) Part;       // what of it is drawn
         internal Frame Frame;
 
         // How many pixels show each face's front, by the face's number.
@@ -356,6 +356,9 @@ public sealed partial class MeshBacks
     public Picture? Draw(Vector3 eye, int size) => Look(eye, size);
     // into: for many one after the other. The picture is gone with the next one, and its arrays may be longer than it has pixels.
     public Picture? Draw(Vector3 eye, int size, Vector3 at, float reach, Scratch? into = null) => Look(eye, size, at, reach, into);
+
+    // The whole mesh's picture, of which only the part where these faces may be is drawn (Part); the other pixels hold anything. Gone with the next one.
+    public Picture? Draw(Vector3 eye, int size, bool[] only, Scratch into) => Look(eye, size, scratch: into, only: only);
 
     // What a view shows of one face's back: pixels, and their middle.
     private readonly record struct Seen(int Face, int Pixels, Vector3 Middle);
