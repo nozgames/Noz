@@ -508,6 +508,7 @@ what the okapi still lacks, and exits with 1 until it has it all:
     triangles = 500..1500
 
 Take the names from the code and from a character that is finished: `check zebra` with the new section has to find nothing lacking.
+An `edit` that breaks one of these rules says so at once.
 
 **A mesh that isn't there yet**: `new okapi from=zebra without=head,mane` is a file at once, beside the other, with its skeleton, clips, weights and colours; the
 answer names the open edges that are left, for the `bridge` or `join` of what you make. `only=head` takes nothing else, `new okapi_calm,okapi_glad from=zebra_calm` makes several. Is the head a mesh of its own that the body holds, make that first,

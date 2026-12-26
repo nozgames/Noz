@@ -66,6 +66,16 @@ public static class Needs
         return lacks;
     }
 
+    // What an edit broke of it: a rule the older one kept, or broke at fewer places. In words, one an entry.
+    public static string[] Newly(Studio studio, Model before, Model after)
+    {
+        // A rule stands before its colon, what lies wrong by it after; a list of names has none.
+        static (string Rule, int Many) Of(string said) => said.IndexOf(": ", StringComparison.Ordinal) is > 0 and var at ? (said[..at], Regex.Match(said[at..], @"(\d+) vertices") is { Success: true } many ? int.Parse(many.Groups[1].Value) : 0) : (said, 0);
+        if (Lacks(studio, after) is not { Count: > 0 } now) return [];
+        var was = Lacks(studio, before).Select(Of).ToArray();
+        return [.. now.Where(l => Of(l) is var its && !Array.Exists(was, w => w.Rule == its.Rule && w.Many >= its.Many))];
+    }
+
     // `LeftArm.. | Spine* within 0.17 of LeftArm`: a corner that hangs on bones of both lies so near that joint, or is named.
     // A game that shows an arm without its body cuts there. `LeftArm..`: it and all under it; `*`: every other bone. Any share counts: what holds a hundredth tears as well.
     private static IEnumerable<string> Mixed(MeshFile mesh, string rule, string section)

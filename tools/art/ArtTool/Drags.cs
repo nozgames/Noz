@@ -3,7 +3,7 @@
 //
 //  What a raised arm draws along: the flank, the belly and the far side of the chest that hang on the upper arm, and swell out or lift
 //  with it. Each arm is turned by itself from rest by 90 degrees, ahead and aside. Near the joint some give is right, and what the collar
-//  bone carries is right too (Shoulder): neither is asked. Told is what a place as large as a palm's half moves at least: a corner or two
+//  bone carries is right too (Shoulder): neither is asked. Nor is a sleeve, however wide: it goes round the arm (Round). Told is what a place as large as a palm's half moves at least: a corner or two
 //  are no flank. A person's: which joints of another skeleton lie in a trunk nobody says.
 //
 
@@ -45,6 +45,7 @@ public sealed record Drag(int Joint, string Way, float Moves, float Area, Vector
                 var t = Vector3.Dot(p - head, down) / Vector3.Distance(elbow, head);
                 return its < 0.5f || t < 1f && Vector3.Distance(p, head + (elbow - head) * MathF.Max(t, 0f)) > 2f * skin.Radius[j];
             }
+            var own = Round(skin, head, elbow);
             Drag? most = null;
             foreach (var (way, to) in new[] { ("ahead", Vector3.UnitZ), (side > 0 ? "left" : "right", Vector3.UnitX * side) })
             {
@@ -56,7 +57,7 @@ public sealed record Drag(int Joint, string Way, float Moves, float Area, Vector
                 {
                     var (a, b, c) = (skin.Corners[t * 3], skin.Corners[t * 3 + 1], skin.Corners[t * 3 + 2]);
                     var (middle, its) = ((skin.Rest[a] + skin.Rest[b] + skin.Rest[c]) / 3f, (share[a] + share[b] + share[c]) / 3f);
-                    if (its > 0.01f && Trunk(middle, its)) moved.Add((its * Vector3.Distance(Vector3.TransformNormal(middle - head, turn), middle - head), skin.Area(skin.Rest, t), middle, t));
+                    if (its > 0.01f && Trunk(middle, its) && !own[t]) moved.Add((its * Vector3.Distance(Vector3.TransformNormal(middle - head, turn), middle - head), skin.Area(skin.Rest, t), middle, t));
                 }
                 moved.Sort((x, y) => y.Far.CompareTo(x.Far));
                 var (much, area) = (0f, 0f);
@@ -71,6 +72,68 @@ public sealed record Drag(int Joint, string Way, float Moves, float Area, Vector
         }
         Known.AddOrUpdate(model, found);
         return found;
+    }
+
+    private const float Slice = 0.004f;                 // of the height, 7 mm on a person: so far apart the arm is cut across
+    private const int Ways = 36, Closed = 32;           // round the bone, and so many of them a line has to go to be round it
+
+    // What lies round the arm and not round the trunk: a sleeve however wide, its lining and its hem. Cut across the upper bone, the line it lies on
+    // goes all round that bone and not round the spine; a flank's goes round the spine, and that of an armpit round both.
+    private static bool[] Round(Skin skin, Vector3 head, Vector3 elbow)
+    {
+        var round = new bool[skin.Count];
+        var (hips, neck) = (Array.IndexOf(skin.Canonical, "hips"), Array.IndexOf(skin.Canonical, "neck"));
+        var (along, length) = (Vector3.Normalize(elbow - head), Vector3.Distance(elbow, head));
+        var (right, up) = (Vector3.Normalize(Vector3.Cross(along, MathF.Abs(along.Z) < 0.9f ? Vector3.UnitZ : Vector3.UnitX)), Vector3.Zero);
+        up = Vector3.Cross(along, right);
+        var far = skin.Rest.Select(p => Vector3.Dot(p - head, along)).ToArray();
+        var (parts, cuts, ends) = (new Dictionary<(int, int), int>(), new List<(int Triangle, Vector2 A, Vector2 B, int Part)>(), new Vector2[3]);
+        for (var at = 0f; at < length; at += Slice * skin.Height)
+        {
+            parts.Clear();
+            cuts.Clear();
+            var above = new List<int>();
+            int Top(int i) { while (above[i] != i) i = above[i] = above[above[i]]; return i; }
+            int Of((int, int) edge) { if (!parts.TryGetValue(edge, out var part)) { parts[edge] = part = above.Count; above.Add(part); } return part; }
+            for (var t = 0; t < skin.Count; t++)
+            {
+                var (count, one) = (0, -1);
+                for (var e = 0; e < 3; e++)
+                {
+                    var (a, b) = (skin.Corners[t * 3 + e], skin.Corners[t * 3 + (e + 1) % 3]);
+                    if (far[a] < at == far[b] < at) continue;
+                    var p = Vector3.Lerp(skin.Rest[a], skin.Rest[b], (at - far[a]) / (far[b] - far[a])) - head;
+                    ends[count++] = new(Vector3.Dot(p, right), Vector3.Dot(p, up));
+                    var part = Of((Math.Min(a, b), Math.Max(a, b)));
+                    if (one < 0) one = part; else above[Top(one)] = Top(part);
+                }
+                if (count == 2) cuts.Add((t, ends[0], ends[1], one));
+            }
+            Vector2? spine = null;
+            if (hips >= 0 && neck >= 0 && skin.Heads[neck] - skin.Heads[hips] is var trunk && Vector3.Dot(trunk, along) is var steep && MathF.Abs(steep) > 0.2f * trunk.Length())
+                spine = skin.Heads[hips] + trunk * ((at - Vector3.Dot(skin.Heads[hips] - head, along)) / steep) - head is var s ? new(Vector3.Dot(s, right), Vector3.Dot(s, up)) : null;
+            foreach (var line in cuts.GroupBy(c => Top(c.Part)))
+                if (Goes(line, Vector2.Zero) && !(spine is { } middle && Goes(line, middle))) foreach (var cut in line) round[cut.Triangle] = true;
+        }
+        // A small one between two cuts goes with those that touch it.
+        var touched = new bool[skin.Rest.Length];
+        for (var t = 0; t < skin.Count; t++) if (round[t]) for (var e = 0; e < 3; e++) touched[skin.Corners[t * 3 + e]] = true;
+        return [.. round.Select((r, t) => r || touched[skin.Corners[t * 3]] && touched[skin.Corners[t * 3 + 1]] && touched[skin.Corners[t * 3 + 2]])];
+
+        static bool Goes(IEnumerable<(int Triangle, Vector2 A, Vector2 B, int Part)> line, Vector2 middle)
+        {
+            Span<bool> ways = stackalloc bool[Ways];
+            foreach (var (_, a, b, _) in line)
+            {
+                var (from, to) = (MathF.Atan2(a.Y - middle.Y, a.X - middle.X), MathF.Atan2(b.Y - middle.Y, b.X - middle.X));
+                var by = MathF.IEEERemainder(to - from, MathF.Tau);
+                var steps = (int)(MathF.Abs(by) / MathF.Tau * Ways * 2f) + 1;
+                for (var i = 0; i <= steps; i++) ways[(int)((from + by * i / steps) / MathF.Tau * Ways + 2 * Ways) % Ways] = true;
+            }
+            var count = 0;
+            foreach (var way in ways) if (way) count++;
+            return count >= Closed;
+        }
     }
 
     // The bones of the limb that some corner of these faces hangs on.

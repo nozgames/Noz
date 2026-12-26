@@ -293,7 +293,7 @@ public static class Faults
         {
             var asked = pose.Where(f => f.From != default && f.Area > 0f && f.What is not ("wound backwards" or Under.What)).ToArray();
             left.AddRange(pose.Except(asked));
-            if (asked.Length == 0 || pose.Key.Clip.Length > 0 && !older.Clips.Contains(pose.Key.Clip, StringComparer.OrdinalIgnoreCase)) { left.AddRange(asked); continue; }
+            if (asked.Length == 0 || pose.Key.Clip.Length > 0 && !older.CanPlay(pose.Key.Clip)) { left.AddRange(asked); continue; }
             var (was, its) = (MeshOf(older, older.Pose(pose.Key.Clip, pose.Key.Frame)), MeshOf(model, model.Pose(pose.Key.Clip, pose.Key.Frame)));
             left.AddRange(asked.Where(f => was.Near(its, f.From, f.Faces, MathF.Max(0.01f, size * 0.01f)) * 1.5f < f.Area));
         }

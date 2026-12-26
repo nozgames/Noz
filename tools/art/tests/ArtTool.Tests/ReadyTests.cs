@@ -627,6 +627,18 @@ public sealed class ReadyTests : IDisposable
         Has("is no rule, as ", _game.Call("check", "arm").Text);
     }
 
+    // At the edit that breaks it, not at the end of the work; and not again at an edit that has nothing to do with it.
+    [Fact]
+    public void An_edit_that_breaks_a_rule_of_the_game_says_so()
+    {
+        _game.Write("assets/ruled.mesh", RigTests.Tubes(clips: ""));
+        _game.Write("art.cfg", "[needs ruled]\nmix = LeftForeArm.. | LeftArm within 0.12 of LeftForeArm\n");
+        Assert.DoesNotContain("a rule of the game", _game.Call("edit", "ruled", "do=weights x>0.1 y>1.35 to=LeftArm", "picture=false").Text);
+        var said = _game.Call("edit", "ruled", "do=weights x>0.1 y>1.35 to=LeftForeArm share=0.3", "picture=false").Text;
+        Has("! a rule of the game (art.cfg [needs]) that it kept before this edit, or broke at fewer places: mix LeftForeArm.. | LeftArm within 0.12 of LeftForeArm: ", said);
+        Assert.DoesNotContain("a rule of the game", _game.Call("edit", "ruled", "do=colour x>0.1 tone=+0.1", "picture=false").Text);
+    }
+
     [Fact]
     public void A_bone_holds_nothing_farther_than_the_game_lets_it_however_little()
     {

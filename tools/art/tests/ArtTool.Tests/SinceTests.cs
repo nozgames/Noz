@@ -50,6 +50,23 @@ public sealed class SinceTests(TestGame game) : IClassFixture<TestGame>
         finally { foreach (var path in new[] { same, sound }) Directory.Delete(Path.GetDirectoryName(path)!, true); }
     }
 
+    // The poses every body is bent into are in no mesh's list of clips: the older one is looked at in them all the same.
+    [Theory]
+    [InlineData("poses")]
+    [InlineData("twists")]
+    public void An_old_hole_in_a_test_pose_is_none_of_ones_own(string clip)
+    {
+        var name = New(Torn);
+        Assert.Contains("a hole", game.Call("check", name, "clip=" + clip).Text);
+        var (same, sound) = (Outside(Torn("")), Outside(Sound("")));
+        try
+        {
+            Assert.DoesNotContain("1. a hole", game.Call("check", name, $"since={same}", "clip=" + clip).Text);
+            Assert.Contains("1. a hole", game.Call("check", name, $"since={sound}", "clip=" + clip).Text);
+        }
+        finally { foreach (var path in new[] { same, sound }) Directory.Delete(Path.GetDirectoryName(path)!, true); }
+    }
+
     [Fact]
     public void Rig_is_held_against_a_file_in_todays_clips()
     {

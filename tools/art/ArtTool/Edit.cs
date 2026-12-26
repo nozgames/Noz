@@ -369,6 +369,8 @@ public static class Edit
         var cameras = Cameras.Of(studio.Game, args);
         var old = !close && before.Whole.Drawn > 0 ? Faults.Find(before, [], Cameras.For(before, cameras)) : [];
         if (after.Whole.Drawn == 0) text.Append("! it has no face left\n");
+        // The game's own rules: else `ready` would say it at the end of the work.
+        if (difference.Any && before.Whole.Drawn > 0 && after.Whole.Drawn > 0) foreach (var broke in Needs.Newly(studio, before, after)) text.Append($"! a rule of the game (art.cfg [needs]) that it kept before this edit, or broke at fewer places: {broke}\n");
         var broken = !close && after.Whole.Drawn > 0 ? Check.New(before, old, after, Faults.Find(after, [], Cameras.For(after, cameras))).Where(f => f.Fault).ToArray() : [];
         for (var i = 0; i < Math.Min(broken.Length, 4); i++) text.Append($"newly broken: {Check.Describe(after, broken[i])}\n");
         if (broken.Length > 4) text.Append($"and {broken.Length - 4} more: check {studio.Game.Again(after.File, after.Name)}\n");

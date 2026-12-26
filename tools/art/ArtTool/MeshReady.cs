@@ -74,7 +74,7 @@ public static class MeshReady
         if (args.Text("since") is { Length: > 0 } since)
         {
             var older = Since.Of(studio, model, since, work.Args.From);
-            found = Check.New(older, older.Whole.Drawn == 0 ? [] : Faults.Find(older, [.. poses.Where(p => p.Clip == TestPoses.Called ? older.Rigged && TestPoses.Of(studio.Game, older) != null : older.Listed(p.Clip) != null)], Cameras.For(older, cameras)).Concat(older.Whole.Drawn == 0 ? [] : Under.In(studio.Game, older, Cameras.For(older, cameras), null, model)).ToList(), model, found);
+            found = Check.New(older, older.Whole.Drawn == 0 ? [] : Faults.Find(older, [.. poses.Where(p => older.CanPlay(p.Clip))], Cameras.For(older, cameras)).Concat(older.Whole.Drawn == 0 ? [] : Under.In(studio.Game, older, Cameras.For(older, cameras), null, model)).ToList(), model, found);
         }
         if (!model.Rigged && Worn.By(studio, model, null, args.From, Near(work)) is { } worn) Faults.Cover(found, model, worn, Cameras.For(worn.Body, cameras));
         var rows = Rows(model, found, "broken", scan, model.Rigged && Skeleton.Of(studio.Game, model).Stiff ? [] : Loose.Of(studio, model, sights), f => Causes.Of(studio, model, f, [.. found.Where(o => o.Fault && o.Clip.Length > 0).Select(o => (o.Clip, o.Frame)).Distinct().Take(8)], sights));

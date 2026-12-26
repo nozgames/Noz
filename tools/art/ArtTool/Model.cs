@@ -137,6 +137,8 @@ public sealed class Model
     public SkinnedMesh Skeleton => _rest ?? throw new ArtException($"`{Name}` has no bones");       // at rest, without its clips
     public IEnumerable<string> Clips => _plays?.Clips ?? Source.Clips.Select(c => c.Name);
     public IEnumerable<string> Played => _plays?.Played ?? Source.Clips.Where(c => Plays.Has(_game, Judged, Source, c)).Select(c => c.Name);     // without those only others play (Plays)
+    // Whether it can be bent as this clip does it: one of its own, or the test poses, which no mesh lists.
+    public bool CanPlay(string clip) => Clips.Contains(clip, StringComparer.OrdinalIgnoreCase) || Rigged && (clip == TestPoses.Called && TestPoses.Of(_game, this) != null || clip == Twists.Called && Twists.Of(_game, this) != null);
     public IEnumerable<string> Props => Source.PropBindings.Select(p => p.Name);
 
     // What its size, faces and colours are told of: itself without what it holds, or the whole when it

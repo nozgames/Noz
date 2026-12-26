@@ -116,7 +116,7 @@ public static class Check
             if (past is { } older)
             {
                 (uneven, changed) = LeakRows.Since(older, model, uneven, Cameras.For(older, cameras), args, several, asked == "whole");
-                var old = older.Whole.Drawn == 0 ? [] : Faults.Find(older, [.. poses.Where(p => older.Clips.Contains(p.Clip, StringComparer.OrdinalIgnoreCase))], Cameras.For(older, cameras));
+                var old = older.Whole.Drawn == 0 ? [] : Faults.Find(older, [.. poses.Where(p => older.CanPlay(p.Clip))], Cameras.For(older, cameras));
                 if (older.Whole.Drawn > 0 && found.Exists(f => f.What == Under.What)) old.AddRange(Under.In(studio.Game, older, Cameras.For(older, cameras), Since.Clips(model, args), model, still: poses.Count == 0));
                 var were = found.Count;
                 found = New(older, old, model, found);

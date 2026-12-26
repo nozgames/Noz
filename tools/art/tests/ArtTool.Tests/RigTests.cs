@@ -191,6 +191,28 @@ public sealed class RigTests : IClassFixture<TestGame>
         Assert.DoesNotContain("draws", Rig("chest"));
     }
 
+    // A sleeve three times as wide as the arm in it goes with the arm, and is no trunk.
+    [Fact]
+    public void A_wide_sleeve_is_no_trunk_that_is_drawn_along()
+    {
+        var mesh = MeshFile.Parse(Tubes(clips: ""), "tube.mesh");
+        var (positions, weights, faces) = (mesh.Vertices.ToList(), mesh.Weights.ToList(), mesh.Faces.ToList());
+        const int rows = 12, sides = 16;
+        var first = positions.Count;
+        for (var row = 0; row <= rows; row++)
+            for (var side = 0; side < sides; side++)
+            {
+                positions.Add(new Vector3(0.2f + 0.085f * MathF.Sin(side * MathF.Tau / sides), 1.4f - row * 0.018f, 0.085f * MathF.Cos(side * MathF.Tau / sides)));
+                weights.Add([new MeshWeight("LeftArm", 1f)]);
+            }
+        for (var row = 0; row < rows; row++)
+            for (var side = 0; side < sides; side++)
+                faces.Add(new MeshFace { Vertices = [first + row * sides + side, first + (row + 1) * sides + side, first + (row + 1) * sides + (side + 1) % sides, first + row * sides + (side + 1) % sides], Gradient = "red" });
+        (mesh.Vertices, mesh.Weights) = (positions, weights);
+        _game.Write("assets/sleeved.mesh", mesh.WithFaces(faces).Write());
+        Assert.DoesNotContain("draws", Rig("sleeved"));
+    }
+
     // Collar bones, and the arms' joints on the trunk's edge, as under a tight suit.
     private static string Collared(string mesh) => mesh
         .Replace("bone LeftArm parent=Spine2 { head 0.2 ", "bone LeftShoulder parent=Spine2 { head 0.03 1.47 0; length 0.1 }\n    bone LeftArm parent=LeftShoulder { head 0.13 ")
