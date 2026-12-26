@@ -39,7 +39,7 @@ public sealed class Break
     public float Pixels => MathF.Sqrt(Share) * 1080f;
 }
 
-public sealed class Breaks
+public sealed partial class Breaks
 {
     public const string Pinched = "pinched", Twisted = "twisted", Stretched = "stretched", Squashed = "squashed", Odd = "out of proportion";
     public static readonly string[] Kinds = [Pinched, Twisted, Stretched, Squashed, Odd];
@@ -60,7 +60,6 @@ public sealed class Breaks
     public bool Tested => _test != null;                // its skeleton's test poses were looked at as well
 
     private readonly Rings _rings;
-    private readonly Streaks _streaks;
     private readonly Dictionary<string, Take> _takes = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly Take? _test;
@@ -73,21 +72,21 @@ public sealed class Breaks
         Model = model;
         model.Bake(only.Length > 0 ? only : model.Played);
         (Skin, _rings) = (Skin.Of(model.Skeleton), Rings.Of(model));
-        _streaks = new Streaks(Skin, model);
         foreach (var clip in only.Length > 0 ? only : [.. model.Played])
             try { _takes[clip] = take?.Invoke(clip) ?? model.Take(clip); }
             catch (ArtException e) { Failed.Add(e.Message); }
         Clips = _takes.Count;
         Frames = _takes.Values.Sum(t => t.Clip.FrameCount);
-        List<Played> asked = alone ? [] : Worst([.. _takes], 3);
-        if (test != null && _takes.TryAdd(TestPoses.Called, test))
-        {
-            _test = test;
-            asked.AddRange(Worst([new(TestPoses.Called, test)], 1));
-        }
+        KeyValuePair<string, Take>[] own = [.. _takes];
+        if (test != null && _takes.TryAdd(TestPoses.Called, test)) _test = test;
+        var key = KeyOf(sights, poses, alone, near);
+        if (key != default && Read(key)) return;
+        List<Played> asked = alone ? [] : Worst(own, 3);
+        if (_test != null) asked.AddRange(Worst([new(TestPoses.Called, _test)], 1));
         if (poses != null) asked = [.. asked.Union(poses.Where(p => _takes.ContainsKey(p.Clip)))];
         Looked = asked.Count;
         See(asked, sights, near);
+        if (key != default) Write(key);
     }
 
     public Take TakeOf(Played pose) => _takes[pose.Clip];
@@ -226,7 +225,7 @@ public sealed class Breaks
     private void See(List<Played> poses, IReadOnlyList<MeshBacks.Sight> sights, Near? near)
     {
         using var spent = Spent.On(Spent.Seen);
-        var count = Skin.Count;
+        var (count, streaks) = (Skin.Count, new Streaks(Skin, Model));
         // Many cameras are much alike: enough of them, spread.
         var from = sights.Count == 0 ? [.. Eyes.Select(e => new MeshBacks.Sight(e, 0f))] : sights.Where((_, i) => i % Math.Max(1, sights.Count / 24) == 0).ToArray();
         int[]? beside = near == null ? null : [.. Model.Pose()[0].Faces!.Take(count).Index().Where(f => near.Has(f.Item)).Select(f => f.Index)];
@@ -265,9 +264,9 @@ public sealed class Breaks
             {
                 // Only these triangles are asked for, and those a line between them and their neighbours is seen by: the rest is not drawn.
                 var asked = new bool[surfaces.Sum(s => s.Indices.Length / 3)];
-                foreach (var (_, _, place, _) in places) _streaks.Mark(place, asked);
+                foreach (var (_, _, place, _) in places) streaks.Mark(place, asked);
                 var seenFrom = flat.Fronts([.. from.Select(s => s.From)], asked, Math.Max(1, Skin.Quarter.MaxDegreeOfParallelism / poses.Count), Size);
-                var (lines, folds, shown) = (_streaks.New(surfaces[0], at), _streaks.Folds(at), new HashSet<int>?[from.Length]);
+                var (lines, folds, shown) = (streaks.New(surfaces[0], at), streaks.Folds(at), new HashSet<int>?[from.Length]);
                 foreach (var (what, much, place, thin) in places)
                 {
                     var (area, share, best, most) = (0f, 0f, 0, 0f);
@@ -295,7 +294,7 @@ public sealed class Breaks
                     if (what != Pinched)
                     {
                         var visible = shown[best] ??= [.. seenFrom[best].Fronts.Index().Where(f => f.Item > 0).Select(f => f.Index)];
-                        (found.Lines, found.Folds) = (_streaks.Across(lines, place, visible, area), _streaks.Across(folds, place, visible, area));
+                        (found.Lines, found.Folds) = (streaks.Across(lines, place, visible, area), streaks.Across(folds, place, visible, area));
                     }
                     breaks.Add(found);
                 }

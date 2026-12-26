@@ -129,7 +129,7 @@ public sealed class KeptTests(ITestOutputHelper output)
             Assert.Equal((anew.Said, 0), Check(true));
             // The same mesh in another worktree. What tells them apart is its sum, no name.
             Assert.Equal((anew.Said, 0), Check(true, other));
-            Assert.All(Directory.GetFiles(folder, "*", SearchOption.AllDirectories), f => Assert.Matches("^(stands|seen|holes|twists)-[0-9a-f]{32}[.]bin$", Path.GetFileName(f)));
+            Assert.All(Directory.GetFiles(folder, "*", SearchOption.AllDirectories), f => Assert.Matches("^(stands|seen|holes|twists|breaks)-[0-9a-f]{32}[.]bin$", Path.GetFileName(f)));
 
             Edit(game, "weights points near:0.2,1.2,0,0.05 to=RightLeg");
             var kept = Check(true);
@@ -141,6 +141,37 @@ public sealed class KeptTests(ITestOutputHelper output)
             Assert.Equal(kept.Said, Check(true).Said);
             OnDisk.Tidy(folder, 0);
             Assert.Empty(Directory.GetFiles(folder, "*", SearchOption.AllDirectories));
+        }
+        finally { OnDisk.Folder = null; }
+    }
+
+    [Fact]
+    public void Where_a_rig_breaks_is_read_from_disk_as_it_was_found()
+    {
+        using var game = Game();
+        var folder = Path.Combine(game.Root, ".noz", "art", "known");
+        (string Said, int Found, int Looked) Look(bool disk)
+        {
+            OnDisk.Folder = disk ? folder : null;
+            Kept.Clear();
+            game.Studio.Forget(0);
+            var spent = Spent.Begin();
+            var its = new Breaks(game.Studio.Model(SpeedBody.Name, game.Root), [], []);
+            var said = string.Join('\n', its.Found.Select(b => FormattableString.Invariant($"{b.What} {b.Joint} {b.Place} {b.In} {b.Much:R} {b.Area:R} {b.Share:R} {b.Why} {string.Join(',', b.Faces)} {b.At} {b.Rest} {b.From} {string.Join(',', b.Clips)} {b.Lines:R} {b.Folds:R} {b.Test}")))
+                + string.Join('\n', its.Furthest) + its.Looked;
+            return (said, its.Found.Count, spent.Times(Spent.Seen));
+        }
+        try
+        {
+            foreach (var edit in new[] { null, "weights points near:0.2,1.2,0,0.05 to=RightLeg" })
+            {
+                if (edit != null) Edit(game, edit);
+                var anew = Look(false);
+                Assert.Equal((anew.Said, anew.Found, 1), anew);
+                if (edit != null) Assert.True(anew.Found > 0);
+                Assert.Equal(anew, Look(true));
+                Assert.Equal((anew.Said, anew.Found, 0), Look(true));
+            }
         }
         finally { OnDisk.Folder = null; }
     }

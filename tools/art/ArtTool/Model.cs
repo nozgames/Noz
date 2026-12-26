@@ -541,6 +541,20 @@ public sealed class Model
         return Skinned(take.Mesh, pose, props);
     }
 
+    // All that is drawn of it, in whatever clip: its skin and what it holds, each on its joints, whose each triangle is, and its colours.
+    public UInt128 Drawn
+    {
+        get
+        {
+            var key = new KeyOf().Add(_rest == null ? default : TakeKey.Of(_rest, Turns));
+            foreach (var s in Pose()) key.Add(s.Vertices).Add(s.Indices).Add(s.Faces ?? []);
+            foreach (var held in _rest == null ? [] : Source.PropBindings.Take(_rest.Props.Length).Select(p => _props[p.File]))
+                if (held._rest != null) key.Add(TakeKey.Of(held._rest, null)); else key.Add(held._still!.Vertices).Add(held._still.Indices);
+            foreach (var f in Whole.Mesh.Faces) key.Add(f.Gradient).Add(f.Tone).Add(f.CornerTones ?? []);
+            return key.Done;
+        }
+    }
+
     // At rest but for what a call turned (Bend.cs).
     public List<Surface> Pose(JointPose[] pose, bool props) => Skinned(Skeleton, pose, props);
 

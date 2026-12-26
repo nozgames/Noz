@@ -24,7 +24,7 @@ public static class TakeKey
         var key = new KeyOf().Add(string.Join('\n', mesh.JointNames)).Add(mesh.Parents).Add(mesh.InverseBindMatrices).Add(mesh.RestPose).Add<System.Numerics.Matrix4x4>([mesh.RootTransform]).Add(turns?.Said ?? "");
         foreach (var clip in mesh.Clips) key.Add(Of(clip));
         // Props move joints of their own by their clips.
-        foreach (var prop in mesh.Props) key.Add(prop.Clip).Add(prop.ClipLoops ? 1 : 0).Add(prop.ClipJoints).Add(prop.KeyedBy);
+        foreach (var prop in mesh.Props) key.Add(prop.Joint).Add<System.Numerics.Matrix4x4>([prop.Local]).Add(prop.JointMap).Add(prop.Clip).Add(prop.ClipLoops ? 1 : 0).Add(prop.ClipJoints).Add(prop.KeyedBy);
         return key;
     }
 
