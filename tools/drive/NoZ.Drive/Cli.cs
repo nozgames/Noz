@@ -305,6 +305,9 @@ public static class Cli
                 throw new ToolException($"Too many arguments for {tool.Name}: '{a}'.");
             }
             var name = tool.Positional[positional];
+            // `size=3` for `--size 3`: taken as the next word's value it would be lost without a sound.
+            if (!name.EndsWith('*') && a.IndexOf('=') is > 0 and var sign && a[..sign] is var meant && props.ContainsKey(meant))
+                throw new ToolException($"{tool.Name} takes '{a}' as --{meant} {a[(sign + 1)..]}.");
             if (name.EndsWith("**", StringComparison.Ordinal))
             {
                 // Another program's command line: every remaining word as it is, its --options too.
@@ -356,7 +359,9 @@ public static class Cli
             try { return JsonNode.Parse(text); }
             catch (JsonException) { throw new ToolException($"Expected JSON {type}, got '{text}'."); }
         }
-        return JsonPath.ParseLoose(text);
+        var value = JsonPath.ParseLoose(text);
+        if (type is "integer" or "number" && value?.GetValueKind() != JsonValueKind.Number) throw new ToolException($"Expected a number, got '{text}'.");
+        return value;
     }
 
     public static string Help(string? toolName)

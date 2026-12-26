@@ -281,6 +281,15 @@ public class CliTests
         Assert.Throws<ToolException>(() => Cli.ParseArgs(Driver.Find("game_stop")!, ["host", "--bogus", "1"]));
 
     [Fact]
+    public void AnOptionWithoutItsDashesIsRefused()
+    {
+        Assert.Contains("--latency 80", Assert.Throws<ToolException>(() => Cli.ParseArgs(Driver.Find("game_start")!, ["latency=80"])).Message);
+        Assert.Throws<ToolException>(() => Cli.ParseArgs(Driver.Find("game_start")!, ["c1", "--latency", "much"]));
+        // Another program's words are its own.
+        Assert.Equal("set name=x", Cli.ParseArgs(Driver.Find("exec")!, ["host", "set", "name=x"])["line"]!.GetValue<string>());
+    }
+
+    [Fact]
     public void EveryToolHasAValidSchemaAndHelp()
     {
         foreach (var t in Driver.All)

@@ -74,6 +74,8 @@ runs that would end with it, and the next one, built anew, gets the call.
 does the same for the program itself. Otherwise the answer says what made it necessary (`because`). `build=on` always builds. They never run
 stale code; what can't be told builds (`UpToDate.cs`). Measured on a game of some thousand files: 0.4 s for the whole call, 17 to 22 s with a build:
 
+- A game's own tool that builds a program first calls `UpToDate.BuildAsync(root, project, ["-c", "Release"], false, log, timeout, ct)`, not `dotnet build`:
+  in a `turn` that has neither build servers nor many cores, and asking every project whether it changed takes most of the turn.
 - During a build a logger (`BuildRecorder.cs`) hears from MSBuild itself which projects, imports, items and properties there were. That makes
   the stamp, `artifacts/temp/drive-build/<target>-<hash>.json`, one for each target and its arguments (the configuration).
 - An input is: every project file and import; what is compiled, embedded, copied to the output, an analyzer or a referenced library; `global.json`, `nuget.config`,
