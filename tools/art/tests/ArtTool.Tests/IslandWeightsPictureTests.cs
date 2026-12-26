@@ -2,7 +2,8 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 //  A plane whose normals turn as one (SkinnedVertex3D.NormalWeights) as the game's own shader draws it: one tone in a bent
-//  pose, and without its set, or with the switch off, the picture it was to the pixel.
+//  pose, and without its set, or with the switch off, the picture it was to the pixel. And its rim, seen almost edge on
+//  (Shapes3D.RimEven).
 //
 
 using System.Numerics;
@@ -36,15 +37,15 @@ public sealed class IslandWeightsPictureTests(TestGame game) : IClassFixture<Tes
     }
 
     // The upper bone turned about the way up: the sheet twists, and faces the camera all over still.
-    private byte[] Picture(SkinnedMesh mesh)
+    private byte[] Picture(SkinnedMesh mesh, float turn = 0.8f, Vector3? from = null)
     {
         var pixels = new Task<byte[]>[1];
         // One light and no level: nothing but the normal makes a tone.
         var light = new Lit3DLighting { LightDirection = new Vector4(Vector3.Normalize(new Vector3(-1f, -0.3f, -0.6f)), 0f), LightColor = new Vector4(0.8f, 0.8f, 0.8f, 0f), Ambient = new Vector4(0.2f, 0.2f, 0.2f, 1f) };
-        var eye = new Vector3(0f, 0f, 3f);
+        var eye = from ?? new Vector3(0f, 0f, 3f);
         var view = Matrix4x4.CreateLookAt(eye, Vector3.Zero, Vector3.UnitY);
         var projection = Graphics3D.Perspective(0.3f, 1f, 0.1f, 50f);
-        Matrix4x4[] skin = [Matrix4x4.Identity, Matrix4x4.CreateRotationY(0.8f)];
+        Matrix4x4[] skin = [Matrix4x4.Identity, Matrix4x4.CreateRotationY(turn)];
         Environment3D.Clear();
         game.Studio.Host.Frame(() =>
         {
@@ -85,6 +86,34 @@ public sealed class IslandWeightsPictureTests(TestGame game) : IClassFixture<Tes
         finally
         {
             Shapes3D.IslandWeights = true;
+            foreach (var made in _made) game.Studio.Host.Retire(made);
+        }
+    }
+
+    // From near and almost edge on each of its pixels sees the camera another way: the rim runs over it, though it has one normal.
+    [PictureFact]
+    public void A_plane_almost_edge_on_has_one_rim()
+    {
+        // The edge in a paler tone of its own needs no sun behind it.
+        Shapes3D.Rim = 2f;
+        try
+        {
+            var (sheet, from) = (Sheet(own: true), new Vector3(2.4f, 0f, 0.28f));
+            int Over(byte[] picture)
+            {
+                var green = Enumerable.Range(0, Size * Size).Select(i => picture[i * 4 + 1]).Where(g => g > 0).ToArray();
+                Assert.True(green.Length > 500, $"{green.Length} pixels of it are in the picture");
+                return green.Max() - green.Min();
+            }
+            var each = Over(Picture(sheet, 0f, from));
+            Shapes3D.RimEven = true;
+            var one = Over(Picture(sheet, 0f, from));
+            Assert.True(each > 20, $"its rim runs nowhere to begin with: {each}");
+            Assert.True(one < 3, $"{each} of 255 apart pixel by pixel, still {one} from one point");
+        }
+        finally
+        {
+            (Shapes3D.Rim, Shapes3D.RimEven) = (0f, false);
             foreach (var made in _made) game.Studio.Host.Retire(made);
         }
     }

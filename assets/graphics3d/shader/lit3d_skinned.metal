@@ -42,6 +42,7 @@ struct Globals
     float4 probe_lamps;         // how much of each lamp channel gets there
     float4 skin;                // x: joint palette row, y: 1 = a normal turns by its own weights where it has them (SkinnedLit3DParams.Skin, after the whole Lit3DParams)
     float4 shine;               // the palette's materials (SkinnedLit3DParams.Shine, after the skin; Shapes3D.Shine): xyz the point the draw's view and lamps are taken from, w its strength (0: none)
+    float4 rim_from;            // xyz the one point the rim takes the way to the camera from, w 1; 0: each pixel its own (Shapes3D.RimEven)
 };
 
 struct VertexInput
@@ -197,7 +198,7 @@ fragment float4 fs_main(VertexOutput input [[stage_in]],
         lit += env_material_light(environment, light_data, env_material(environment, input.uv), base.rgb, n, globals.shine, sun_shadow,
             lamps, globals.light_color.w);
     }
-    lit = env_rim_light(environment, lit, base.rgb, n, input.world_position, globals.light_color.w, shade);
+    lit = env_rim_light(environment, lit, base.rgb, n, input.world_position, globals.light_color.w, shade, globals.rim_from);
     lit = env_gloss(environment, lit, base.rgb, n, input.world_position, gloss, spread, to_sun, sun, occ);
     float3 rgb = lit;
     rgb = env_finish(environment, rgb, input.world_position, 0.0, sun_shafts, sun_shafts_sampler);

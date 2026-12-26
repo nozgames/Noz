@@ -119,6 +119,7 @@ Shapes3D.LevelUpper = 0 0 0 0
 Shapes3D.Lighting = NoZ.Lit3DLighting
 Shapes3D.Painted = -1
 Shapes3D.Rim = 1
+Shapes3D.RimEven = False
 Shapes3D.ShadeReach = 0
 Shapes3D.Shine = 0 0 0 0
 Shapes3D.Watched = -1

@@ -57,20 +57,19 @@ public class Lit3DParamsLayoutTests
     public void SkinnedShaderReadsTheRowAfterTheWholeLitParams()
     {
         var hlsl = Fields(File.ReadAllText(EngineFolder.File("assets/graphics3d/shader/lit3d_skinned.hlsl")));
-        Assert.Equal("skin", hlsl[^2].Name);
-        Assert.Equal("shine", hlsl[^1].Name);
+        Assert.Equal(["skin", "shine", "rim_from"], hlsl[^3..].Select(f => f.Name));
         Assert.Equal(Marshal.SizeOf<Lit3DParams>(), (int)Marshal.OffsetOf<SkinnedLit3DParams>(nameof(SkinnedLit3DParams.Skin)));
         Assert.Equal(Marshal.SizeOf<Lit3DParams>(), (int)Marshal.OffsetOf<TexturedLit3DParams>(nameof(TexturedLit3DParams.Shine)));
     }
 
-    // The C# field's offset in the shader's struct: Lit3DParams first, then lit3d_skinned's Skin and
-    // Shine (SkinnedLit3DParams), lit3d_textured's Shine (TexturedLit3DParams).
+    // The C# field's offset in the shader's struct: Lit3DParams first, then lit3d_skinned's Skin,
+    // Shine and RimFrom (SkinnedLit3DParams), lit3d_textured's Shine and RimFrom (TexturedLit3DParams).
     private static int StructOffset(string snake, string file)
     {
         var pascal = string.Concat(snake.Split('_').Select(p => char.ToUpperInvariant(p[0]) + p[1..]));
-        if (file.Contains("lit3d_skinned") && (pascal is nameof(SkinnedLit3DParams.Skin) or nameof(SkinnedLit3DParams.Shine)))
+        if (file.Contains("lit3d_skinned") && (pascal is nameof(SkinnedLit3DParams.Skin) or nameof(SkinnedLit3DParams.Shine) or nameof(SkinnedLit3DParams.RimFrom)))
             return (int)Marshal.OffsetOf<SkinnedLit3DParams>(pascal);
-        if (file.Contains("lit3d_textured") && pascal == nameof(TexturedLit3DParams.Shine))
+        if (file.Contains("lit3d_textured") && pascal is nameof(TexturedLit3DParams.Shine) or nameof(TexturedLit3DParams.RimFrom))
             return (int)Marshal.OffsetOf<TexturedLit3DParams>(pascal);
         if (typeof(Lit3DParams).GetField(pascal) == null)
             Assert.Fail($"{file}: `{snake}` has no field {pascal} in Lit3DParams");

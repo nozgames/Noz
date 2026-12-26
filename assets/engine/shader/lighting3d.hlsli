@@ -196,15 +196,16 @@ float3 env_shade_base(float3 base, float draw_rim)
 // the surface would have fully sunlit, so a rim on a lit surface barely changes and on the
 // shade side it lifts the edge; never a highlight. lit: the pixel's light so far. draw_rim:
 // the draw's Shapes3D.Rim (light_color.w), 0 for the world: lit unchanged. Above 1 the draw has a pale edge
-// too (1 to 2: how strong), for a body before a dark or busy ground.
+// too (1 to 2: how strong), for a body before a dark or busy ground. from: w above 0, the one point (xyz) the way to the
+// camera is taken from (Shapes3D.RimEven), so that a plane with one normal is one tone in the rim as well; else each pixel's own.
 #define RIM_PALE_NEAR 0.3
 #define RIM_PALE_FAR 0.75
 #define RIM_PALE_REACH 60.0
-float3 env_rim_light(float3 lit, float3 base, float3 n, float3 world_position, float draw_rim, float3 shade)
+float3 env_rim_light(float3 lit, float3 base, float3 n, float3 world_position, float draw_rim, float3 shade, float4 from = float4(0.0, 0.0, 0.0, 0.0))
 {
     if (draw_rim <= 0.0 || env_rim.x <= 0.0)
         return lit;
-    float3 to_camera = env_camera.xyz - world_position;
+    float3 to_camera = env_camera.xyz - (from.w > 0.0 ? from.xyz : world_position);
     float3 v = to_camera * rsqrt(max(dot(to_camera, to_camera), 1e-8));
     float fresnel = 1.0 - saturate(dot(n, v));
     float rim = smoothstep(1.0 - env_rim.y, 1.0, fresnel);

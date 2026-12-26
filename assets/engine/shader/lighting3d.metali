@@ -143,15 +143,16 @@ static float3 env_shade_base(constant Environment& E, float3 base, float draw_ri
 }
 
 // Rim (lighting3d.hlsli env_rim_light): continuous, the pixel moves toward its fully sunlit
-// colour where the surface grazes the view, strongest backlit. A draw_rim above 1: a pale edge too.
+// colour where the surface grazes the view, strongest backlit. A draw_rim above 1: a pale edge too. from: w above 0, the one point
+// the way to the camera is taken from.
 #define RIM_PALE_NEAR 0.3
 #define RIM_PALE_FAR 0.75
 #define RIM_PALE_REACH 60.0
-static float3 env_rim_light(constant Environment& E, float3 lit, float3 base, float3 n, float3 world_position, float draw_rim, float3 shade)
+static float3 env_rim_light(constant Environment& E, float3 lit, float3 base, float3 n, float3 world_position, float draw_rim, float3 shade, float4 from = float4(0.0, 0.0, 0.0, 0.0))
 {
     if (draw_rim <= 0.0 || E.env_rim.x <= 0.0)
         return lit;
-    float3 to_camera = E.env_camera.xyz - world_position;
+    float3 to_camera = E.env_camera.xyz - (from.w > 0.0 ? from.xyz : world_position);
     float3 v = to_camera * rsqrt(max(dot(to_camera, to_camera), 1e-8));
     float fresnel = 1.0 - saturate(dot(n, v));
     float rim = smoothstep(1.0 - E.env_rim.y, 1.0, fresnel);

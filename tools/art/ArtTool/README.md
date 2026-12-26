@@ -38,6 +38,7 @@ shade_reach = 1.2           what it sets Shapes3D.ShadeReach to for them
 own_skin = 0.05             ... and Shadows3D.OwnSkin, metres (default: the engine's)
 gloss = 1                   what the game sets Shapes3D.Gloss to
 rim = 1                     ... and Shapes3D.Rim for its characters
+rim_even = true             ... and Shapes3D.RimEven, off when nothing is said
 fov = 60                    its camera's, from top to bottom, for what is seen from afar: `shots=front 12m`
 front = -z                  where its things look at rest: +z (the default), -z, +x or -x
 
@@ -207,7 +208,7 @@ What a game does to its light by code the tool can't know, it has to say it here
 
 - a light of its characters' own (`Shapes3D.Lighting` round their draws): `own_light`, how strong, white, from the eye's side and from above
   in equal parts, which is `LightDirection = normalize(normalize(middle - eye) - up)`. Is it another one in other places, name the usual.
-- `Shapes3D.Rim`, `Gloss` and `ShadeReach` as it sets them: `rim`, `gloss`, `shade_reach`; `Shadows3D.OwnSkin`: `own_skin`. `Environment3D.ModelNeutral`: `editor.cfg` `[look]`.
+- `Shapes3D.Rim`, `Gloss` and `ShadeReach` as it sets them: `rim`, `gloss`, `shade_reach`; `RimEven`: `rim_even`; `Shadows3D.OwnSkin`: `own_skin`. `Environment3D.ModelNeutral`: `editor.cfg` `[look]`.
 - an environment it changes after loading the level (a time of day): put what it is most of the time into a `.level` of its own and name that.
 
 Effects are seen in the level's environment and glow, without its lamps, shadows and baked light.

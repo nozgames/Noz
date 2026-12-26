@@ -66,6 +66,7 @@ cbuffer globals : register(b0)
     float4 probe_zn;
     float4 probe_lamps;         // how much of each lamp channel gets there
     float4 shine;               // the palette's materials (Shapes3D.Shine, lighting3d.hlsli env_material_light): xyz the point the draw's view and lamps are taken from, w its strength (0: none)
+    float4 rim_from;            // xyz the one point the rim takes the way to the camera from, w 1; 0: each pixel its own (Shapes3D.RimEven)
 };
 
 struct VertexInput
@@ -178,7 +179,7 @@ float4 fs_main(VertexOutput input) : SV_Target
             return float4(env_material_facet(n, input.uv), 1.0);
         lit += env_material_light(env_material(input.uv), base.rgb, n, shine, sun_shadow, lamps, light_color.w);
     }
-    lit = env_rim_light(lit, base.rgb, n, input.world_position, light_color.w, shade);
+    lit = env_rim_light(lit, base.rgb, n, input.world_position, light_color.w, shade, rim_from);
     lit = env_gloss(lit, base.rgb, n, input.world_position, gloss, spread, to_sun, sun, occ);
     if (light_direction.w > 0.0)
         lit *= 1.0 - env_grid(input.world_position, n) * light_direction.w;

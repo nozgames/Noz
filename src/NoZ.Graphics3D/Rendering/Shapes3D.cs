@@ -62,6 +62,7 @@ public struct TexturedLit3DParams
 {
     public Lit3DParams Lit;
     public Vector4 Shine;           // xyz the world point the draw's view and lamps are taken from, w its strength (0: no materials; Materials3D)
+    public Vector4 RimFrom;         // xyz the world point the rim takes the way to the camera from, w 1; 0: each pixel its own (Shapes3D.RimEven)
 }
 
 // A dissolve on the textured and skinned draws submitted after it is set (Shapes3D.Dissolve):
@@ -97,6 +98,7 @@ public struct SkinnedLit3DParams
     public Lit3DParams Lit;
     public Vector4 Skin;            // x: joint palette row; y: 1 = the normals turn by their own weights (Shapes3D.IslandWeights)
     public Vector4 Shine;           // the palette's materials, as TexturedLit3DParams.Shine
+    public Vector4 RimFrom;         // as TexturedLit3DParams.RimFrom
 }
 
 public static unsafe class Shapes3D
@@ -589,6 +591,12 @@ public static unsafe class Shapes3D
         set => _params.LightColor.W = value;
     }
 
+    // On, the rim of a textured or skinned draw is judged from one point, the middle of what is drawn (its bounds, a body's as it is
+    // posed), in place of from each pixel: a plane with one normal (`island_normals`) then is one tone in its rim too, where the light
+    // ran over it in lines when it was seen almost edge on. The world, whose Rim is 0, it doesn't touch. For large things with
+    // a rim it is wrong: their middle says nothing of their ends. Off, as it starts: pixel by pixel.
+    public static bool RimEven { get; set; }
+
     // How far toward the sun a character's draw tests whether it stands in the sun's shadow
     // (Environment3D.ShadeForm; lighting3d.hlsli env_character_shade), on Rim draws submitted
     // after it is set: past the character's own body, about its width plus a little (a boss
@@ -965,6 +973,25 @@ public static unsafe class Shapes3D
     // Where a mesh asks the level's probes for its light.
     private static Vector3 Middle(Mesh mesh, in Matrix4x4 model) => Vector3.Transform((mesh.BoundsMin + mesh.BoundsMax) * 0.5f, model);
 
+    // The middle of the box round a posed body: round each joint's own vertices, carried by it.
+    private static Vector3 Middle(SkinnedMesh mesh, in Matrix4x4 model, ReadOnlySpan<Matrix4x4> skin)
+    {
+        var min = new Vector3(float.MaxValue);
+        var max = new Vector3(float.MinValue);
+        var boxes = mesh.JointBoxes;
+        for (var j = 0; j < boxes.Length; j++)
+        {
+            var (center, extents) = boxes[j];
+            if (extents.X < 0f) continue;
+            ref readonly var m = ref skin[j];
+            var at = Vector3.Transform(center, m);
+            var half = Vector3.Abs(new Vector3(m.M11, m.M12, m.M13)) * extents.X + Vector3.Abs(new Vector3(m.M21, m.M22, m.M23)) * extents.Y + Vector3.Abs(new Vector3(m.M31, m.M32, m.M33)) * extents.Z;
+            min = Vector3.Min(min, at - half);
+            max = Vector3.Max(max, at + half);
+        }
+        return min.X > max.X ? model.Translation : Vector3.Transform((min + max) * 0.5f, model);
+    }
+
     // rgb: what a level's light is multiplied with where it lies higher than w metres; w 0: nowhere. The upper
     // part of a place goes dark or takes a colour while what is below keeps its light. What shines by itself (emission) stays as it is.
     public static Vector4 LevelUpper { get; set; }
@@ -1152,7 +1179,7 @@ public static unsafe class Shapes3D
             BindShadows(dissolve ? _texturedDissolveShadows : _texturedShadows);
             BindShafts(dissolve ? _texturedDissolveShaftsSlot : _texturedShaftsSlot);
             BindSsao(dissolve ? _texturedDissolveSsaoSlot : _texturedSsaoSlot);
-            var p = new TexturedLit3DParams { Lit = _params, Shine = mesh.Shines ? _shine : default };
+            var p = new TexturedLit3DParams { Lit = _params, Shine = mesh.Shines ? _shine : default, RimFrom = RimEven && Rim > 0f ? new Vector4(Middle(mesh, model), 1f) : default };
             p.Lit.Surface.Z = Gloss;
             p.Lit.Surface.W = shift;
             p.Lit.NormalToWorld = Matrix4x4.Transpose(inverse);
@@ -1236,7 +1263,7 @@ public static unsafe class Shapes3D
             BindShadows(dissolve ? _skinnedDissolveShadows : _skinnedShadows);
             BindShafts(dissolve ? _skinnedDissolveShaftsSlot : _skinnedShaftsSlot);
             BindSsao(dissolve ? _skinnedDissolveSsaoSlot : _skinnedSsaoSlot);
-            var p = new SkinnedLit3DParams { Lit = _params, Skin = new Vector4(row, IslandWeights && mesh.HasNormalWeights ? 1f : 0f, 0, 0), Shine = mesh.Shines ? _shine : default };
+            var p = new SkinnedLit3DParams { Lit = _params, Skin = new Vector4(row, IslandWeights && mesh.HasNormalWeights ? 1f : 0f, 0, 0), Shine = mesh.Shines ? _shine : default, RimFrom = RimEven && Rim > 0f ? new Vector4(Middle(mesh, model, skin), 1f) : default };
             p.Lit.Surface.Z = Gloss;
             p.Lit.Surface.W = shift;
             p.Lit.NormalToWorld = Matrix4x4.Transpose(inverse);
