@@ -588,7 +588,7 @@ public sealed class LeakTests : IDisposable
         game.Write("assets/pair.mesh", one.Replace("}\nfaces", points + "}\nfaces", StringComparison.Ordinal).TrimEnd()[..^1] + faces + "}\n");
         var mend = new LeakMend(game.Studio.Model("pair", game.Root).Source);
         var steps = Together("pair", Check("pair", "all=true"));
-        LeakRows.Together.Alone[] alone = [.. steps.Select(s => Enumerable.Range(0, mend.Leaks.Count).Select(i => LeakRows.Together.Alone.Of(mend, s, i)).First(a => a is { Island: >= 0 })!)];
+        LeakRows.Together.Alone[] alone = [.. steps.Select(s => Enumerable.Range(0, mend.Leaks.Count).Select(i => LeakRows.Together.Of(mend, s, i)).First(a => a is { Island: >= 0 })!)];
         Assert.Equal(alone.Length, alone.Select(a => a.Island).Distinct().Count());
         var (done, known) = (new LeakRows.Together(mend), new LeakRows.Together(mend));
         for (var i = 0; i < steps.Length; i++) Assert.Equal(done.Takes(steps[i]), known.Takes(steps[i], known: alone[i]));
