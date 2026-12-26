@@ -155,6 +155,17 @@ each, the distance off the skin
 flash, and `Shatter` (0 whole to 1 gone, the shards flying from `ShatterFrom`). The constants' layout is
 held to both shaders by `Shells3DTests`.
 
+Shapes that stand still (a marking on the ground, a debug grid) are kept instead of added in every frame:
+
+```csharp
+using (Shapes3D.Keep(_marks))                   // a KeptShapes3D: once, and again when they change
+    foreach (var m in marks) Shapes3D.Box(m.Min, m.Max, m.Color);
+Shapes3D.Draw(_marks);                          // each frame, between Shapes3D.Begin and End
+```
+
+They look as they would added there, with the blend mode, the light and the level's baked light of the draw. Boxes, lines, quads
+and rings; one set is one draw with one light of the level's probes, so what lies far apart goes into sets of its own.
+
 `Shapes3D.SoftStrip(points, eye)` is a beam: one ribbon through its points turned to the eye, full in the
 middle and fading at both edges, width and colour per point. A glow with a core is two of them, the core
 after the glow: strips are tested against the depth but write none, so the second draws whole over the

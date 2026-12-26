@@ -53,6 +53,25 @@ public sealed unsafe class Shapes3DMarksTests : IDisposable
         return Count - before;
     }
 
+    // What is added inside Keep leaves the frame's shapes as they were, and takes one blend mode only.
+    [Fact]
+    public void KeptShapes_AreNotTheFrames()
+    {
+        Shapes3D.Quad(Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Color.White);
+        Shapes3D.SoftStrip(Strip, Vector3.UnitZ);       // the last before Keep, and what is kept is no strip
+        var before = Count;
+        using var kept = new KeptShapes3D();
+        using (Shapes3D.Keep(kept))
+        {
+            Assert.False((bool)Field("_strips").GetValue(null)!);
+            Assert.Throws<InvalidOperationException>(() => Shapes3D.Keep(new KeptShapes3D()));
+            Assert.Throws<InvalidOperationException>(() => Shapes3D.SetBlendMode(BlendMode.Additive));
+            Assert.Throws<InvalidOperationException>(() => Shapes3D.SoftStrip(Strip, Vector3.UnitZ));
+        }
+        Assert.Equal(before, Count);
+        Assert.True(kept.IsEmpty);
+    }
+
     private static readonly Shapes3D.StripPoint[] Strip = [new(Vector3.Zero, 1f, Color.White), new(Vector3.UnitX, 1f, Color.White)];
 
     private static void EveryShape()

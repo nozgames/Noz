@@ -10,6 +10,7 @@
 //      Shapes3D.Begin(viewProjection);
 //      Shapes3D.Box(min, max, color); Shapes3D.Line(a, b, color); ...
 //      Shapes3D.End();   // submits, then restores the 2D camera that was set before Begin
+//  What stands still needs no building in every frame: Shapes3D.Keep once, Shapes3D.Draw in each (KeptShapes3D).
 //
 //  The shader (lit3d.hlsl) lives with the core engine shaders in assets/engine/shader so
 //  every project that imports engine assets has it.
@@ -539,6 +540,7 @@ public static unsafe class Shapes3D
         if (_vertices == null)
             return;
 
+        _keeping = null;
         Graphics.DestroyMesh(_mesh);
         _mesh = default;
         NativeMemory.Free(_vertices);
@@ -741,10 +743,15 @@ public static unsafe class Shapes3D
     }
 #endif
 
+    private static bool Adding => Drawing || _keeping != null;
+
     public static void Begin(in Matrix4x4 viewProjection)
     {
         if (_vertices == null)
             throw new InvalidOperationException("Shapes3D.Init has not been called.");
+
+        if (_keeping != null)
+            throw new InvalidOperationException("Shapes3D.Begin inside Shapes3D.Keep.");
 
         if (_frame != Graphics.FrameRevision)
         {
@@ -786,6 +793,69 @@ public static unsafe class Shapes3D
         _savedCamera = null;
     }
 
+    // ---- shapes that stand still ----
+    //
+    //      using (Shapes3D.Keep(shapes)) { Shapes3D.Box(...); Shapes3D.Line(...); }      // when they change, in a frame or not
+    //      Shapes3D.Draw(shapes);                                                        // each frame, between Begin and End
+    //
+    // What is added inside Keep goes into `shapes` in place of what it had, and is not drawn by that. Boxes, lines, quads
+    // and rings only: a mesh, a SoftStrip (it turns to the eye) or another blend mode inside throws. They share one light
+    // of a level's probes, at their middle, as shapes added together do: keep apart what lies far apart. They have the
+    // colours they were added with, also while an Owner is painted. In a frame that has drawn them they are not kept anew:
+    // its draws are of the mesh that this frees.
+
+    private const string KeepTakes = "Shapes3D.Keep takes boxes, lines, quads and rings of one blend mode.";
+    private static KeptShapes3D? _keeping;
+    private static int _keepFirstVertex, _keepFirstIndex;
+
+    public static KeepScope Keep(KeptShapes3D shapes)
+    {
+        if (_vertices == null) throw new InvalidOperationException("Shapes3D.Init has not been called.");
+        if (_keeping != null) throw new InvalidOperationException("Shapes3D.Keep inside another.");
+        if (_active) Flush();
+        else if (_frame != Graphics.FrameRevision) (_vertexCount, _indexCount, _uploadedVertexCount, _uploadedIndexCount) = (0, 0, 0, 0);
+        _strips = false;
+        (_keeping, _keepFirstVertex, _keepFirstIndex) = (shapes, _vertexCount, _indexCount);
+        return default;
+    }
+
+    public readonly struct KeepScope : IDisposable
+    {
+        public void Dispose() => EndKeep();
+    }
+
+    // The shapes leave the frame's buffers again, for a mesh of their own.
+    private static void EndKeep()
+    {
+        if (_keeping is not { } shapes) return;
+        _keeping = null;
+        shapes.Dispose();
+        var (vertices, indices) = (_vertexCount - _keepFirstVertex, _indexCount - _keepFirstIndex);
+        if (indices > 0)
+        {
+            shapes.Middle = MiddleOfShapes(_keepFirstIndex, indices);
+            BoundsOfShapes(_keepFirstIndex, indices, out var min, out var max);
+            (shapes.BoundsMin, shapes.BoundsMax) = (min, max);
+            for (var i = _keepFirstIndex; i < _indexCount; i++) _indices[i] -= (uint)_keepFirstVertex;
+            shapes.Mesh = Graphics.CreateMesh<MeshVertex3D>(vertices, indices, BufferUsage.Static, "KeptShapes3D", MeshIndexFormat.UInt32);
+            Graphics.UpdateMeshVertices(shapes.Mesh, 0, new ReadOnlySpan<MeshVertex3D>(_vertices + _keepFirstVertex, vertices));
+            Graphics.UpdateMeshIndices(shapes.Mesh, 0, new ReadOnlySpan<uint>(_indices + _keepFirstIndex, indices));
+            (shapes.VertexCount, shapes.IndexCount) = (vertices, indices);
+        }
+        (_vertexCount, _indexCount) = (_keepFirstVertex, _keepFirstIndex);
+    }
+
+    // In the blend mode and the light set now. Out of the view only their shadow is drawn.
+    public static void Draw(KeptShapes3D shapes)
+    {
+        if (!Drawing || _shader == null || shapes.IsEmpty) return;
+        Flush();
+        _strips = false;
+        if (InView(shapes.BoundsMin, shapes.BoundsMax, Matrix4x4.Identity))
+            DrawShapes(shapes.Mesh, 0, shapes.IndexCount, shapes.Middle, shapes.BoundsMin, shapes.BoundsMax);
+        RecordCaster(shapes.Mesh, 0, shapes.IndexCount, Matrix4x4.Identity, -1, shapes.BoundsMin, shapes.BoundsMax, 1f);
+    }
+
     // Axis-aligned box.
     public static void Box(in Vector3 min, in Vector3 max, Color color)
     {
@@ -816,6 +886,7 @@ public static unsafe class Shapes3D
     // Additive with emission 1 and color.a as strength draws glows such as a muzzle flash.
     public static void SetBlendMode(BlendMode mode)
     {
+        if (_keeping != null) throw new InvalidOperationException(KeepTakes);
         if (!_active || mode == _blend) return;
         Flush();
         _blend = mode;
@@ -825,7 +896,7 @@ public static unsafe class Shapes3D
     // color unlit; its alpha goes to the blend.
     public static void Quad(in Vector3 center, in Vector3 halfU, in Vector3 halfV, Color color, float emission = 1f)
     {
-        if (!Drawing || !Reserve(4, 6))
+        if (!Adding || !Reserve(4, 6))
             return;
         var n = Vector3.Cross(halfU, halfV);
         AddQuad(center, n.LengthSquared() > 0 ? Vector3.Normalize(n) : Vector3.UnitY, halfU, halfV, color, emission);
@@ -835,7 +906,7 @@ public static unsafe class Shapes3D
     // give a normal at the tip of a strip where the last two corners meet.
     public static void Quad(in Vector3 a, in Vector3 b, in Vector3 c, in Vector3 d, Color color, float emission = 1f)
     {
-        if (!Drawing || !Reserve(4, 6))
+        if (!Adding || !Reserve(4, 6))
             return;
         var n = Vector3.Cross(c - a, d - b);
         AddCorners(a, b, c, d, n.LengthSquared() > 0 ? Vector3.Normalize(n) : Vector3.UnitY, color, emission);
@@ -845,7 +916,7 @@ public static unsafe class Shapes3D
     // overlap between them (an alpha fill blends evenly). emission and alpha as Quad.
     public static void Ring(in Vector3 center, in Vector3 normal, float innerRadius, float outerRadius, Color color, float emission = 1f, int segments = 48)
     {
-        if (!Drawing || outerRadius <= 0f || segments < 3 || !Reserve(segments * 4, segments * 6))
+        if (!Adding || outerRadius <= 0f || segments < 3 || !Reserve(segments * 4, segments * 6))
             return;
         var n = normal.LengthSquared() > 1e-12f ? Vector3.Normalize(normal) : Vector3.UnitY;
         var reference = MathF.Abs(n.Y) < 0.95f ? Vector3.UnitY : Vector3.UnitX;
@@ -895,6 +966,7 @@ public static unsafe class Shapes3D
     // the second would lose to the first wherever rounding put it behind.
     public static void SoftStrip(ReadOnlySpan<StripPoint> points, in Vector3 eye)
     {
+        if (_keeping != null) throw new InvalidOperationException(KeepTakes);
         var across = StripAcross.Length;
         if (!Drawing || points.Length < 2 || !Reserve(points.Length * across, (points.Length - 1) * (across - 1) * 6, strip: true))
             return;
@@ -1296,25 +1368,12 @@ public static unsafe class Shapes3D
         HiddenOutline3D.Add(mesh, firstIndex, indexCount, model, -1, center, radius);
     }
 
-    // ... and shapes about to be flushed, bounded by their vertices (a few boxes of a character).
-    private static void RecordHiddenShapes(int firstIndex, int count)
-    {
-        var min = new Vector3(float.MaxValue);
-        var max = new Vector3(float.MinValue);
-        for (var i = firstIndex; i < firstIndex + count; i++)
-        {
-            var p = _vertices[_indices[i]].Position;
-            min = Vector3.Min(min, p);
-            max = Vector3.Max(max, p);
-        }
-        RecordHidden(_mesh, firstIndex, count, Matrix4x4.Identity, min, max);
-    }
-
     // Submits the boxes, lines and quads added since the last flush as one draw over the shared
     // mesh, in the sort group set now. The other draws and End do it by themselves; a caller does
     // before it changes the sort group, so they stay in the one they were added in.
     public static void Flush()
     {
+        if (_keeping != null) throw new InvalidOperationException(KeepTakes);
         var count = _indexCount - _batchFirstIndex;
         if (count <= 0 || _shader == null)
         {
@@ -1326,9 +1385,22 @@ public static unsafe class Shapes3D
         // Vertices and indices are only appended within a frame, so the flush only names its
         // index range: End sends what was added since its last upload (UploadPending), once.
         // Sending everything so far on every flush copied the buffer once per skinned draw.
+        var middle = BakedLight3D.Active ? MiddleOfShapes(_batchFirstIndex, count) : default;
+        var (min, max) = (Vector3.Zero, Vector3.Zero);
+        if (_blend == BlendMode.None && !_strips && (HiddenOutline3D.Recording || Ssao3D.Recording && Ssao3D.Occluding))
+            BoundsOfShapes(_batchFirstIndex, count, out min, out max);
+        DrawShapes(_mesh, _batchFirstIndex, count, middle, min, max);
+        RecordCaster(_mesh, _batchFirstIndex, count, Matrix4x4.Identity, -1, default, default, 1f);
+
+        _batchFirstIndex = _indexCount;
+    }
+
+    // Shapes of one blend mode, the frame's or kept ones. Their bounds are read only while an outline or occluders are recorded.
+    private static void DrawShapes(in RenderMesh mesh, int first, int count, in Vector3 middle, in Vector3 min, in Vector3 max)
+    {
         using (Graphics.PushState())
         {
-            Graphics.SetShader(_shader);
+            Graphics.SetShader(_shader!);
             Graphics.SetBlendMode(_blend);
             if (_strips) Graphics.SetDepthMode(DepthMode.ReadOnly);
             BindLights(_shaderLightSlot);
@@ -1341,38 +1413,34 @@ public static unsafe class Shapes3D
             p.Model = Matrix4x4.Identity;
             SetGloss(ref p, false);
             if (BakedLight3D.Active)
-                BakedLight3D.Apply(ref p, MiddleOfShapes(_batchFirstIndex, count));
+                BakedLight3D.Apply(ref p, middle);
             Graphics.SetDrawParameters(p);
             Graphics.SetViewProjection(_viewProjection);
-            Graphics.SetMesh(_mesh);
-            Graphics.DrawElements(count, _batchFirstIndex);
+            Graphics.SetMesh(mesh);
+            Graphics.DrawElements(count, first);
         }
-        RecordCaster(_mesh, _batchFirstIndex, count, Matrix4x4.Identity, -1, default, default, 1f);
         if (HiddenOutline3D.Recording && _blend == BlendMode.None && !_strips)
-            RecordHiddenShapes(_batchFirstIndex, count);
+            RecordHidden(mesh, first, count, Matrix4x4.Identity, min, max);
         if (Ssao3D.Recording && _blend == BlendMode.None && !_strips)
-            Ssao3D.Add(_mesh, _batchFirstIndex, count, Matrix4x4.Identity, -1, Ssao3D.Occluding ? BoxOfShapes(_batchFirstIndex, count) : ClipBox.Anywhere);
+            Ssao3D.Add(mesh, first, count, Matrix4x4.Identity, -1, Ssao3D.Occluding ? ClipBox.Of(min, max, _viewProjection) : ClipBox.Anywhere);
         if (Ids3D.Recording && _blend == BlendMode.None && !_strips)
-            Ids3D.Add(_mesh, _batchFirstIndex, count, Matrix4x4.Identity, -1);
+            Ids3D.Add(mesh, first, count, Matrix4x4.Identity, -1);
         if (SunShafts3D.Recording && _blend == BlendMode.None && !_strips)
-            SunShafts3D.Add(_mesh, _batchFirstIndex, count, Matrix4x4.Identity, -1);
+            SunShafts3D.Add(mesh, first, count, Matrix4x4.Identity, -1);
         if (Glow3D.Recording && _blend is (BlendMode.None or BlendMode.Additive))
-            Glow3D.Add(_mesh, _batchFirstIndex, count, Matrix4x4.Identity, adds: _blend == BlendMode.Additive);
-
-        _batchFirstIndex = _indexCount;
+            Glow3D.Add(mesh, first, count, Matrix4x4.Identity, adds: _blend == BlendMode.Additive);
     }
 
-    private static ClipBox BoxOfShapes(int firstIndex, int count)
+    private static void BoundsOfShapes(int firstIndex, int count, out Vector3 min, out Vector3 max)
     {
-        var min = new Vector3(float.MaxValue);
-        var max = new Vector3(float.MinValue);
+        min = new Vector3(float.MaxValue);
+        max = new Vector3(float.MinValue);
         for (var i = firstIndex; i < firstIndex + count; i++)
         {
             var p = _vertices[_indices[i]].Position;
             min = Vector3.Min(min, p);
             max = Vector3.Max(max, p);
         }
-        return ClipBox.Of(min, max, _viewProjection);
     }
 
     // The middle of shapes about to be flushed (the mean of up to 64 of their corners).
@@ -1498,7 +1566,7 @@ public static unsafe class Shapes3D
     // Box from a center and three half-axis vectors. Flat faces: 4 vertices per face.
     private static void AddBox(in Vector3 c, in Vector3 ax, in Vector3 ay, in Vector3 az, Color color, float emission)
     {
-        if (!Drawing || !Reserve(24, 36))
+        if (!Adding || !Reserve(24, 36))
             return;
 
         // Faces outward: +X, -X, +Y, -Y, +Z, -Z, each as (normal axis, u axis, v axis) with
