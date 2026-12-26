@@ -128,7 +128,10 @@ public static class Causes
     private static (string, string) Lies(Studio studio, Model model, Finding found, IReadOnlyList<MeshBacks.Sight> sights)
     {
         var step = Under.Step(model, found);
-        if (Tried.Made(studio, model, step) is not { } made) return Tried.Fails(studio, model, step) == Tried.Undone ? (Taken(step), "") : None;
+        var made = Tried.Made(studio, model, step);
+        // Skin and sleeve can hang on different limbs: then on whichever is nearest.
+        if (made == null && found.Clip.Length > 0 && step.Replace(" like=", " limb=off like=", StringComparison.Ordinal) is var any && Tried.Made(studio, model, any) is { } off) (step, made) = (any, off);
+        if (made == null) return Tried.Fails(studio, model, step) is not { Length: > 0 } fails ? None : fails == Tried.Undone ? (Taken(step), "") : ($"no step: `{Told(step)}` can't be done on a copy: {fails}", "");
         var near = 0.06f * HeightOf(model.Source);
         string[] clips = found.Clip.Length > 0 ? [found.Clip] : [];
         var left = Under.In(studio.Game, made, sights, clips, model, still: clips.Length == 0, Near.Of(model, made).After).Where(f => f.Fault && Vector3.Distance(f.At, found.At) < near).Sum(f => f.Area);

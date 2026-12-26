@@ -73,7 +73,10 @@ public static partial class Tried
 
     // Only an edit of this mesh as it is now, and whole: one to fill in, `<file>`, is nobody's to try.
     private static bool Can(Studio studio, Model model, string call) =>
-        call.StartsWith($"edit {model.Name} do=\"", StringComparison.Ordinal) && !call.Contains('<') && File.Exists(model.File) && ReferenceEquals(studio.Model(model.File, studio.Game.Root), model);
+        call.StartsWith($"edit {model.Name} do=\"", StringComparison.Ordinal) && !call.Contains('<') && File.Exists(model.File) && studio.Model(model.File, studio.Game.Root) is var now && (ReferenceEquals(now, model) || Is(now, model));
+
+    // The same mesh, read anew: right after one of its clips was written none is kept.
+    private static bool Is(Model now, Model model) => now.JudgedFile == model.JudgedFile && now.Rigged == model.Rigged && now.Drawn == model.Drawn;
 
     // "": it can be done, or it is none to try; else why not. For every row that names a step.
     public static string Fails(Studio studio, Model model, string call) =>
