@@ -1,7 +1,8 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
-//  `weights` by where a corner lies: the rows round a joint, and a share by distance. On two limbs straight up beside a trunk, of as many rows and sides as a test asks for.
+//  `weights` by where a corner lies: the rows round a joint, a share by distance, and the other side by its place where it is cut
+//  otherwise. On two limbs straight up beside a trunk, of as many rows and sides as a test asks for.
 //
 
 using System.Numerics;
@@ -158,5 +159,31 @@ public sealed class JointWeightTests(TestGame game) : IClassFixture<TestGame>
         var said = game.Call("edit", Body(), "picture=0", "do=" + step);
         Assert.True(said.Failed);
         Assert.Contains(why, said.Text);
+    }
+
+    [Fact]
+    public void The_other_side_cut_otherwise_is_done_by_its_place()
+    {
+        var name = Body(across: 23, around: 11);
+        var (mesh, said) = Done(name, "weights x>0 to=LeftShoulder at=LeftArm by=8:.5,14:.28,17:0 both=on");
+        Assert.Contains("the other side is cut otherwise there", said);
+        Assert.DoesNotContain("without a twin", said);
+        var its = Enumerable.Range(0, mesh.Vertices.Count).Where(v => mesh.Vertices[v].X < 0f).Select(v => (Far: Vector3.Distance(mesh.Vertices[v], new(-0.2f, Root, 0f)), Share: On(mesh, v, "RightShoulder"), Wrong: On(mesh, v, "LeftShoulder"))).ToArray();
+        Assert.All(its, v => Assert.Equal(0f, v.Wrong));
+        Assert.All(its.Where(v => v.Far < 0.06f), v => Assert.Equal(0.5f, v.Share, 1));
+        Assert.Contains(its, v => v.Share is > 0.05f and < 0.4f);
+        Assert.All(its.Where(v => v.Far > 0.21f), v => Assert.Equal(0f, v.Share));
+    }
+
+    [Fact]
+    public void Where_nothing_lies_opposite_it_is_told()
+    {
+        // The sleeve is on one side only, a centimetre over the skin, whose other side takes from the skin and not from it.
+        var name = Body(sleeve: true);
+        var (_, said) = Done(name, "weights x>0 to=LeftShoulder at=LeftArm by=30:.5,60:0 both=on");
+        Assert.DoesNotContain("cut otherwise", said);
+        var none = game.Call("edit", Body(across: 1, around: 3), "picture=0", "do=weights box:0.24,1.2,-0.1,0.3,1.25,0.1 to=LeftForeArm both=on");
+        Assert.False(none.Failed, none.Text);
+        Assert.Contains("have no twin", none.Text);
     }
 }

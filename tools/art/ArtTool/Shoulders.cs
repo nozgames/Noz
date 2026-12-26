@@ -77,19 +77,11 @@ public sealed record Shoulder(int Joint, int Collar, float Carries, Vector3 At, 
         string Bones(params string[] of) => string.Join(',', of.Select(b => Array.FindIndex(model.Skeleton.JointNames, n => ClipNames.Canonical(n) == b)).Where(j => j >= 0).Select(j => MeshWhole.LastOf(model.Skeleton.JointNames[j])));
         var (arm, collar) = (MeshWhole.LastOf(model.Skeleton.JointNames[s.Joint]), MeshWhole.LastOf(model.Skeleton.JointNames[s.Collar]));
         var says = FormattableString.Invariant($"{collar} carries {s.Carries * 100f:0} % of the skin round {arm}'s joint, so chest, blade and top stand still when it lifts with the arm: a third and more is right, half at 8 cm from the joint and nothing from 18 on");
-        // Shells round the middle of the collar bone, the widest first, each a little more of it; then few rounds of smoothing: many take the
-        // shoulder's thickness. Each side by itself: both=on needs a twin of every corner.
-        var (one, trunk, steps) = (s.Height / 1.832f, "weights bone:" + Bones("spine"), new List<string>());
-        foreach (var side in twin ? new[] { 1f, -1f } : [1f])
-        {
-            var (x, its) = (s.At.X * side, Bones(s.At.X * side > 0f ? "leftshoulder" : "rightshoulder"));
-            var (inward, half) = (MathF.Sign(x), x > 0f ? "x>0.02" : "x<-0.02");
-            string Near(float aside, float up, float back, float reach) => FormattableString.Invariant($"near:{x - inward * aside * one:0.###},{s.At.Y + up * one:0.###},{s.At.Z - back * one:0.###},{reach * one:0.###}");
-            foreach (var (reach, share) in Shells) steps.Add(FormattableString.Invariant($"{trunk} not:bone:{Bones("neck", "leftarm", "rightarm")} {half} {Near(0.033f, 0.026f, 0.005f, reach)} to={its} share={share}"));
-            steps.Add($"{trunk} not:bone:{Bones("neck", "lefthand", "righthand")} {half} {Near(0.065f, 0.036f, 0f, 0.165f)} smooth=7");
-        }
+        // Its share by the distance from the arm's joint, then few rounds of smoothing: many take the shoulder's thickness.
+        var (one, left, trunk) = (s.Height / 1.832f, s.At.X > 0f, "weights bone:" + Bones("spine"));
+        var (half, both) = (left ? "x>0.02" : "x<-0.02", twin ? " both=on" : "");
+        string[] steps = [FormattableString.Invariant($"{trunk} not:bone:{Bones("neck", "leftarm", "rightarm")} {half} to={collar} at={arm} by={8f * one:0.#}:.5,{14f * one:0.#}:.28,{17f * one:0.#}:0{both}"),
+            FormattableString.Invariant($"{trunk} not:bone:{Bones("neck", "lefthand", "righthand")} {half} near:{s.At.X - (left ? 1f : -1f) * 0.065f * one:0.###},{s.At.Y + 0.036f * one:0.###},{s.At.Z:0.###},{0.165f * one:0.###} smooth=7{both}")];
         return (says, $"edit {model.Name} {string.Join(' ', steps.Select(d => $"do=\"{d}\""))}", $"look {model.Name} bend={collar}:30:up,{arm}:90:{(s.At.X > 0f ? "left" : "right")} view=front,back");
     }
-
-    private static readonly (float Reach, float Share)[] Shells = [(0.132f, 0.25f), (0.116f, 0.19f), (0.101f, 0.15f), (0.085f, 0.09f), (0.07f, 0.22f)];
 }

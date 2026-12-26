@@ -1308,9 +1308,9 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         if (words.On("both") && spread == null)
         {
             if (mirror) throw new ArtException($"`{words.Text}`: mirror takes from the other side, so not both");
-            Alone(words, [.. taken.Where(p => twins[at[p][0]] < 0).Select(p => at[p][0])], taken.Length);
             foreach (var p in taken)
                 if (twins[at[p][0]] >= 0 && changed.TryGetValue(p, out var its)) changed.TryAdd(place[twins[at[p][0]]], Turned(its));
+            AcrossByPlace(words, taken, [.. taken.Where(p => twins[at[p][0]] < 0)], twins, place, at, changed);
         }
         Mesh = Mesh.WithWeights(changed.SelectMany(c => at[c.Key].Select(v => (v, c.Value))).ToDictionary(c => c.v, c => c.Value));
         _last = Numbers(faces);
@@ -1433,8 +1433,9 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         return (Bones[a].Parent == Bones[b].Name || Bones[b].Parent == Bones[a].Name) && (Pairs.Side(a) == Pairs.Side(b) || Pairs[a] == BoneSides.Untold || Pairs[b] == BoneSides.Untold);
     }
 
-    private MeshWeight[]? WeightsAt(MeshFace face, Vector3 at)
+    private MeshWeight[]? WeightsAt(MeshFace face, Vector3 at, MeshFile? of = null)
     {
+        var mesh = of ?? Mesh;
         var best = (Far: float.MaxValue, Weights: (MeshWeight[]?)null);
         foreach (var (i, j, k) in MeshImporter.Triangulate(Mesh.Vertices, face.Vertices, Choice.Normal(Mesh, face)))
         {
@@ -1444,8 +1445,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             var normal = Vector3.Cross(b - a, c - a);
             var size = MathF.Max(normal.LengthSquared(), 1e-24f);
             var (u, v) = (Math.Clamp(Vector3.Dot(Vector3.Cross(c - b, on - b), normal) / size, 0f, 1f), Math.Clamp(Vector3.Dot(Vector3.Cross(a - c, on - c), normal) / size, 0f, 1f));
-            var two = MeshFile.LerpWeights(Mesh.WeightsOf(face.Vertices[i]), Mesh.WeightsOf(face.Vertices[j]), u + v > 1e-6f ? v / (u + v) : 0f);
-            best = (far, MeshFile.LerpWeights(two, Mesh.WeightsOf(face.Vertices[k]), Math.Clamp(1f - u - v, 0f, 1f)));
+            var two = MeshFile.LerpWeights(mesh.WeightsOf(face.Vertices[i]), mesh.WeightsOf(face.Vertices[j]), u + v > 1e-6f ? v / (u + v) : 0f);
+            best = (far, MeshFile.LerpWeights(two, mesh.WeightsOf(face.Vertices[k]), Math.Clamp(1f - u - v, 0f, 1f)));
         }
         return best.Weights;
     }
