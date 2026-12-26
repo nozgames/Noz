@@ -1531,6 +1531,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         var near = Blame.Near(Mesh, place, at.Count);
         MeshWeight[] Then(int p) => (changed.TryGetValue(p, out var its) ? its : Mesh.WeightsOf(at[p][0])) ?? [];
         int[] torn = [.. changed.Keys.Where(p => near[p].Any(o => InCommon(Then(p), Then(o)) is var now && now < 0.4f && now < InCommon(Mesh.WeightsOf(at[p][0]) ?? [], Mesh.WeightsOf(at[o][0]) ?? []) - 0.25f)).Select(p => at[p][0])];
+        Tears |= torn.Length > 0;
         if (torn.Length > 0) Doubts.Add($"{torn.Length} now hang otherwise than those beside them, which they went with before, and may tear there: {string.Join("; ", Spots(torn, 3).Select(s => s.Said))}; fade=0.05 lets it run out over what lies beside, or undo=1 and `to=<bone> between=<place>:<place>`, a share that rises evenly");
         return FormattableString.Invariant($"weighted as {like} is there, at most {far * 1000f:0.#} mm away")
             + Limbless(limbs)

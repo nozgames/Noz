@@ -132,9 +132,18 @@ public static class Causes
     private static (string, string) Lies(Studio studio, Model model, Finding found, IReadOnlyList<MeshBacks.Sight> sights)
     {
         var step = Under.Step(model, found);
+        // Alike on the other side, it is mended there as well.
+        var faces = model.Source.Faces.ToArray();
+        if (found.Clip.Length > 0 && step.Length > 0 && BothSides.Are(model.Source, found.Faces.Where(f => f < faces.Length).SelectMany(f => faces[f].Vertices)) && step[..^1] + " both=on\"" is var both && Tried.Made(studio, model, both) != null) step = both;
         var made = Tried.Made(studio, model, step);
         // Skin and sleeve can hang on different limbs: then on whichever is nearest.
         if (made == null && found.Clip.Length > 0 && step.Replace(" like=", " limb=off like=", StringComparison.Ordinal) is var any && Tried.Made(studio, model, any) is { } off) (step, made) = (any, off);
+        // Where it takes neighbours apart, let run out over what lies beside; and no step where that does so too.
+        if (made != null && Tried.Tears(made) && step[..^1] + " fade=0.05\"" is var wider && Tried.Made(studio, model, wider) is { } soft)
+        {
+            if (Tried.Tears(soft)) return ($"no step: `{Told(step)}` takes corners apart that went together, and the skin would tear there", "");
+            (step, made) = (wider, soft);
+        }
         if (made == null) return Tried.Fails(studio, model, step) is not { Length: > 0 } fails ? None : fails == Tried.Undone ? (Taken(step), "") : ($"no step: `{Told(step)}` can't be done on a copy: {fails}", "");
         var near = 0.06f * HeightOf(model.Source);
         string[] clips = found.Clip.Length > 0 ? [found.Clip] : [];

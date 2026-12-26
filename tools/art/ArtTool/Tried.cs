@@ -59,10 +59,15 @@ public static partial class Tried
             work.Finish();
             var made = studio.Copy(model.File, work.Mesh.Write());
             Reworked.Told(model, made);
+            if (work.Tears) Torn.AddOrUpdate(made, Undone);
             return (made, done.Count == steps.Length ? call : $"edit {model.Name} do=\"{string.Join("; ", done)}\"", "");
         }
         catch (Exception e) when (e is ArtException or ArgumentException or InvalidOperationException) { return (null, call, e.Message.Split('\n')[0]); }
     }
+
+    // Copies whose step took neighbours apart: such a step may mend what it was tried for, and the skin tears beside it in another clip.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Model, string> Torn = [];
+    public static bool Tears(Model made) => Torn.TryGetValue(made, out _);
 
     // null: it can't be done, or is none to try.
     public static Model? Made(Studio studio, Model model, string call) => Can(studio, model, call) ? On(studio, model, call).Made : null;

@@ -34,6 +34,7 @@ public sealed partial class Steps
 
     private const float OnMiddle = 0.0005f;
 
+    public bool Tears;                                  // neighbours that went together hang unlike each other now
     public readonly List<string> Doubts = [];           // what was done and is perhaps not what was meant, a line each
     public bool Told { get; private set; }              // what is wrong is said by names, whichever step it is in
 

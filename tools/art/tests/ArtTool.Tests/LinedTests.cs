@@ -5,6 +5,7 @@
 //
 
 using System.Numerics;
+using NoZ.Art;
 using NoZ.Editor.Graphics3D;
 using Xunit;
 
@@ -41,6 +42,27 @@ public sealed class LinedTests(TestGame game) : IClassFixture<TestGame>
         }
         // And bends at the elbow, both of them.
         Assert.Contains(inside, v => mesh.WeightsOf(v)!.Any(w => w.Bone.EndsWith("LeftForeArm", StringComparison.Ordinal) && w.Weight > 0.5f));
+    }
+
+    [Fact]
+    public void A_step_that_takes_neighbours_apart_is_known_by_its_copy()
+    {
+        game.Write("assets/apart.mesh", RigTests.Tubes(clips: ""));
+        var model = game.Studio.Model("apart", game.Root);
+        Assert.True(Tried.Tears(Tried.Made(game.Studio, model, "edit apart do=\"weights bone:LeftArm like=bone:LeftHand limb=off\"")!));
+        Assert.False(Tried.Tears(Tried.Made(game.Studio, model, "edit apart do=\"weights bone:LeftArm smooth=2\"")!));
+    }
+
+    [Fact]
+    public void Whether_the_other_side_is_the_same_is_known_by_places_and_weights()
+    {
+        game.Write("assets/both.mesh", RigTests.Tubes(clips: ""));
+        int[] Of(MeshFile mesh) => [.. Enumerable.Range(0, mesh.Vertices.Count).Where(v => mesh.Vertices[v].X > 0.15f)];
+        var mesh = game.Studio.Model("both", game.Root).Source;
+        Assert.True(BothSides.Are(mesh, Of(mesh)));
+        Assert.False(game.Call("edit", "both", "picture=0", "do=weights points x>0.15 to=Hips").Failed);
+        mesh = game.Studio.Model("both", game.Root).Source;
+        Assert.False(BothSides.Are(mesh, Of(mesh)));
     }
 
     [Fact]

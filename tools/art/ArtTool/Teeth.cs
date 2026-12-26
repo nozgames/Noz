@@ -218,7 +218,9 @@ public static class Teeth
     {
         var reach = Round * Skin.Of(model.Skeleton).Height;
         var was = Tried.Past(studio, model, r.At, reach);
-        var steps = Evened.Select(e => FormattableString.Invariant($"edit {model.Name} do=\"weights points near:{r.At.X:0.###},{r.At.Y:0.###},{r.At.Z:0.###},{e.Reach * reach:0.##} smooth={e.Times}\"")).ToArray();
+        var its = model.Source.Vertices;
+        var both = BothSides.Are(model.Source, Enumerable.Range(0, its.Count).Where(v => Vector3.Distance(its[v], r.At) < Evened[0].Reach * reach)) ? " both=on" : "";
+        var steps = Evened.Select(e => FormattableString.Invariant($"edit {model.Name} do=\"weights points near:{r.At.X:0.###},{r.At.Y:0.###},{r.At.Z:0.###},{e.Reach * reach:0.##} smooth={e.Times}{both}\"")).ToArray();
         var made = Together.Of(steps.Length, i => Tried.Made(studio, model, steps[i]) is { } after && !Faults(studio, after).Exists(f => f.One == r.One && f.Other == r.Other && f.At.X * r.At.X >= 0f) && Tried.Holds(studio, model, after, r.At, reach, was));
         return Array.IndexOf(made, true) is >= 0 and var at ? steps[at] : "";
     }
