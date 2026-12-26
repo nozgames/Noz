@@ -54,6 +54,7 @@ public sealed class LatelyTests(ITestOutputHelper output) : IDisposable
         Assert.Contains("since its whole check at", First(broken));
         Assert.Contains("6 gone)", First(broken));
         Assert.Contains("newly broken: a hole", broken.Text);
+        Assert.Contains("the step for it, was not looked for: check ", broken.Text);
         Assert.Equal(1, broken.Code);
         // In the whole one's words, the same place and faces.
         var whole = Did("check", SpeedBody.Name, "since=HEAD").Text;
@@ -89,6 +90,19 @@ public sealed class LatelyTests(ITestOutputHelper output) : IDisposable
         Edit("weights points near:0.2,1.2,0,0.05 to=RightLeg");
         var said = Quick();
         Assert.Contains("newly past its limits: ", said.Text);
+        Assert.Equal(1, said.Code);
+    }
+
+    // The seam at the shoulder, clean at rest, as `check` tells it: in no clip, for it has none.
+    [Fact]
+    public void A_seam_that_goes_in_teeth_with_the_arm_raised_is_told()
+    {
+        TrialTests.Sleeve(_game, "seam", 0f, 1.37f, "Spine2", "LeftArm");
+        Did("check", "seam");
+        TrialTests.Sleeve(_game, "seam", 0.35f, 1.37f, "Spine2", "LeftArm");
+        var said = Did("check", "seam", "changed=true");
+        Assert.Contains("seams with the arms raised", First(said));
+        Assert.Contains("newly broken: the border lower/upper goes in teeth with the arm raised: ", said.Text);
         Assert.Equal(1, said.Code);
     }
 

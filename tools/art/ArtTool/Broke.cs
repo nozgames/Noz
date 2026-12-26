@@ -14,10 +14,13 @@ namespace NoZ.Art;
 
 public sealed class Broke
 {
+    public const string NoCause = "why a hole or an inner layer shows, and the step for it, was not looked for";
+
     private const int MostClips = 3, Looks = 8;             // Looks: moments of a clip that are held against each other
 
     public readonly List<string> Worse = [], Mended = [];   // a line each
     public readonly string[] Clips;                         // those it looked at
+    public readonly bool Uncaused;                          // among them is one whose cause and step `check` looks for (Causes), and this doesn't
     public readonly int Faces, Gone;                        // that only the later has, and only the earlier
 
     public Broke(Studio studio, Model before, Model after, Args args)
@@ -32,8 +35,10 @@ public sealed class Broke
         if (after.Whole.Drawn == 0) return;
 
         // Side by side: each asks another thing. What a take is baked from is ready before.
-        var bends = after.Rigged && before.Rigged && after.Skeleton.Vertices.Length > 0 && before.Skeleton.Vertices.Length > 0 && moments.Length > 0;
-        string[] formed = [], strained = [];
+        var rigged = after.Rigged && before.Rigged && after.Skeleton.Vertices.Length > 0 && before.Skeleton.Vertices.Length > 0;
+        var bends = rigged && moments.Length > 0;
+        string[] formed = [], strained = [], teeth = [];
+        List<Teeth.Raised> raised = [];
         List<Finding> holes = [], cloth = [], had0 = [], had1 = [];
         List<Leak> dim = [], lit = [];
         var (seen, saw) = (Cameras.For(after, cameras), had ? Cameras.For(before, cameras) : []);
@@ -52,11 +57,20 @@ public sealed class Broke
             () => { if (dark != null) lit = dark.Find(Clips); },
             () => { rough = new RoughRows(after, had ? before : null); smooth = had ? new RoughRows(before, after) : null; },
             () => { if (bends) strained = Rig.Newly(studio, before, after, Clips, old, its, args); },
-            () => { if (bends) formed = Rig.Caved(studio, before, after).Split('\n', StringSplitOptions.RemoveEmptyEntries); },
+            () => { if (rigged) teeth = Teeth.Said(studio, before, after).Split('\n', StringSplitOptions.RemoveEmptyEntries); },
+            () => { if (rigged) raised = Teeth.Since(studio, before, after); },
+            () => { if (rigged) formed = Rig.Caved(studio, before, after).Split('\n', StringSplitOptions.RemoveEmptyEntries); },
         ];
         Together.Of(looks.Length, i => { looks[i](); return true; });
+        // The form of a joint first: a few lines are read.
+        foreach (var line in formed)
+            if (line.StartsWith("! ", StringComparison.Ordinal)) Worse.Add(line); else Mended.Add(line);
+        Worse.AddRange(teeth);
+        Worse.AddRange(raised.Select(r => $"newly broken: {Teeth.Describe(studio, after, r)}\n   picture: {Teeth.Picture(after, r)}"));
         List<Finding> now = [.. holes, .. cloth], was = [.. had0, .. had1];
-        Worse.AddRange(Check.New(before, was, after, now).Where(f => f.Fault).Select(f => $"newly broken: {Check.Describe(after, f)}"));
+        var fresh = Check.New(before, was, after, now).Where(f => f.Fault).ToArray();
+        Uncaused = fresh.Any(f => f.What is Faults.Hole or Faults.Through);
+        Worse.AddRange(fresh.Select(f => $"newly broken: {Check.Describe(after, f)}"));
         // Copies: which of two is worse is written into the row.
         if (dark == null) dimmed = dim;
         else
@@ -73,8 +87,6 @@ public sealed class Broke
             Mended.AddRange(cleared.Where(l => !l.Worse).Select(l => $"{LeakRows.PlaneOf(l)} is lit as one again"));
             Mended.AddRange(smooth!.Told.Select(r => $"clean again: {r.Says}"));
         }
-        foreach (var line in formed)
-            if (line.StartsWith("! ", StringComparison.Ordinal)) Worse.Add($"newly broken: {line[2..]}"); else Mended.Add(line);
         Worse.AddRange(strained.Select(l => $"newly past its limits: {l}"));
 
         static string Short(Finding f) => FormattableString.Invariant($"{f.What}{(f.Area > 0f ? $", {f.Area * 1e4f:0.#} cm2" : "")}{(f.Clip.Length > 0 ? $", in {f.Clip}" : "")}, near:{f.At.X:0.###},{f.At.Y:0.###},{f.At.Z:0.###},{MathF.Max(MathF.Sqrt(f.Area) * 1.5f, 0.05f):0.##}");

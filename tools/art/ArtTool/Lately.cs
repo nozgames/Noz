@@ -83,12 +83,13 @@ public static class Lately
         string reached = its.Faces == 0 ? $"{Steps.Of(its.Gone, "faces")} gone" : its.Gone > its.Faces ? $"{Steps.Of(its.Faces, "faces")} and {its.Gone - its.Faces} gone" : Steps.Of(its.Faces, "faces");
         string[] not = [.. all.Length > its.Clips.Length ? [its.Clips.Length == 0 ? $"its {Steps.Of(all.Length, "clips")}" : $"{all.Length - its.Clips.Length} of its {Steps.Of(all.Length, "clips")}"] : Array.Empty<string>(), "what lies further off", "what was broken at that check already", "whether it is like the approved ones and has what the game needs"];
         text.Append($"{name}: {(its.Worse.Count == 0 ? "nothing newly broken" : $"newly broken in {Steps.Of(its.Worse.Count, "places")}")}{(its.Mended.Count > 0 ? $", {its.Mended.Count} mended" : "")}"
-            + $" by what changed since {then}{(its.Faces + its.Gone > 0 ? $" ({reached})" : "")}; looked at: holes, borders and islands all round, cloth, light and joints near it, at rest{(its.Clips.Length > 0 ? $" and in {string.Join(", ", its.Clips)}, which bend that most" : "")}"
+            + $" by what changed since {then}{(its.Faces + its.Gone > 0 ? $" ({reached})" : "")}; looked at: holes, borders and islands all round, seams with the arms raised, cloth, light and joints near it, at rest{(its.Clips.Length > 0 ? $" and in {string.Join(", ", its.Clips)}, which bend that most" : "")}"
             + $"; NOT LOOKED AT: {string.Join(", ", not)} (whole, once at the end: check {again}{(model.Rigged ? $", rig {again}" : "")}, or ready {again})\n");
         text.Append(beside);
         if (unread.Length > 0) text.Append($"{Steps.Of(unread.Length, "clips")} can't be read: {string.Join("; ", unread.Take(4))}{(unread.Length > 4 ? $"; and {unread.Length - 4} more" : "")}\n");
-        for (var i = 0; i < Math.Min(Told, its.Worse.Count); i++) text.Append($"{i + 1}. {its.Worse[i]}\n");
+        for (var i = 0; i < Math.Min(Told, its.Worse.Count); i++) text.Append($"{i + 1}. {its.Worse[i].TrimStart('!', ' ')}\n");
         if (its.Worse.Count > Told) text.Append($"and {its.Worse.Count - Told} more\n");
+        if (its.Uncaused) text.Append($"{Broke.NoCause}: check {again}\n");
         if (its.Mended.Count > 0) text.Append($"mended: {string.Join("; ", its.Mended.Take(Told))}{(its.Mended.Count > Told ? $"; and {its.Mended.Count - Told} more" : "")}\n");
         return its.Worse.Count > 0;
     }

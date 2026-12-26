@@ -73,7 +73,8 @@ public sealed class TrialTests(TestGame game) : IClassFixture<TestGame>
     // ---- better, and not worse ----
 
     // An arm in two colours that meet at the elbow. Every second point of the ring where they meet hangs on the other bone by more.
-    private string Sleeve(string name, float apart, float ring = 1.2f, string above = "LeftArm", string below = "LeftForeArm")
+    private string Sleeve(string name, float apart, float ring = 1.2f, string above = "LeftArm", string below = "LeftForeArm") => Sleeve(game, name, apart, ring, above, below);
+    internal static string Sleeve(TestGame game, string name, float apart, float ring, string above, string below)
     {
         (string, float)[]? Weigh(System.Numerics.Vector3 p, (string, float)[] sound) => apart > 0f && p.X > 0.1f && MathF.Abs(p.Y - ring) < 0.013f
             ? (int)MathF.Round((MathF.Atan2(p.X - 0.2f, p.Z) + MathF.Tau) / MathF.Tau * 12f) % 2 == 0 ? [(above, 0.5f + apart), (below, 0.5f - apart)] : [(above, 0.5f - apart), (below, 0.5f + apart)] : null;

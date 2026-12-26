@@ -121,8 +121,7 @@ public static class Check
             var held = args.Has("since");
             var round = Approved.Round(studio, model, near, args.From);
             var rough = new RoughRows(model, past);
-            var raised = several || !model.Rigged || args.Text("poses") == "0" || args.Has("clip") ? [] : Teeth.Faults(studio, model);
-            if (raised.Count > 0 && past is { Rigged: true } was && Teeth.Faults(studio, was) is var had) raised.RemoveAll(r => had.Exists(h => h.One == r.One && h.Other == r.Other && h.At.X * r.At.X >= 0f && h.Teeth >= r.Teeth));
+            var raised = several || !model.Rigged || args.Text("poses") == "0" || args.Has("clip") ? [] : past != null ? Teeth.Since(studio, past, model) : Teeth.Faults(studio, model);
             string[] light = [.. new[] { uneven.Verdict(), changed?.Verdict() ?? "", rough.Verdict(), raised.Count > 0 ? $"{Steps.Of(raised.Count, "borders")} go{(raised.Count > 1 ? "" : "es")} in teeth with an arm raised" : "" }.Where(s => s.Length > 0)];
             // One's own change of the light is a fault of it; what is so of the whole mesh is told, and may be meant.
             if (faults > 0 || lacks.Count > 0 || held && light.Length > 0) broken++;

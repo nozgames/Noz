@@ -87,6 +87,14 @@ public static class Teeth
 
     public static List<Raised> Faults(Studio studio, Model model) => [.. OfRaised(studio, model).Where(r => r.Teeth >= (r.Rest <= Straight * Skin.Of(model.Skeleton).Height ? Straights : Bents))];
 
+    // Those an earlier one had not, or with fewer teeth.
+    public static List<Raised> Since(Studio studio, Model before, Model after)
+    {
+        var found = Faults(studio, after);
+        if (found.Count > 0 && before.Rigged && Faults(studio, before) is var had) found.RemoveAll(r => had.Exists(h => h.One == r.One && h.Other == r.Other && h.At.X * r.At.X >= 0f && h.Teeth >= r.Teeth));
+        return found;
+    }
+
     public static string Describe(Studio studio, Model model, Raised r) => FormattableString.Invariant($"the border {r.One}/{r.Other} goes in teeth with the arm raised: {r.Teeth} of its {r.Vertices.Length} points there stand up to {r.Far * 1000f:0} mm out of its line, {(r.Rest <= Straight * Skin.Of(model.Skeleton).Height ? "straight" : "a bend")} at rest, in {(r.Clip == TestPoses.Called ? $"`{TestPoses.Name(studio.Game, model, r.Frame)}` (clip=poses)" : r.Clip)} frame {r.Frame:0}; near:{r.At.X:0.###},{r.At.Y:0.###},{r.At.Z:0.###},0.1. Its points hang unlike each other from one to the next");
 
     public static string Picture(Model model, Raised r) => FormattableString.Invariant($"look {model.Name} clip={r.Clip} frame={r.Frame:0} close=near:{r.At.X:0.###},{r.At.Y:0.###},{r.At.Z:0.###},0.15");
