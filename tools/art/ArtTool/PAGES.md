@@ -16,6 +16,7 @@ you wished for. A step's words: `guide tube`, any step by its name.
 |---|---|
 | a head, a cap, a shoe, a jersey: a form of planes | `corners new on=Head both=on brow=0.05,1.8,0.1 ..` and `planes both=on part=head cheek=brow,jaw,nose:skin/0.6 ..`; more than thirty in a file: `corners head.form`, `planes head.form` (`guide form`) |
 | a sleeve, a leg, a lock, a horn | `tube along=LeftArm,LeftForeArm rows=0.14,0.11,0.09 to=sleeve gradient=cloth both=on` |
+| a strap, a sash flat on the body | `band along=x,y,z:x,y,z.. wide=0.034 over=not:part:pack to=strap gradient=cloth both=on` |
 | a garment off the skin | `cloth bone:Spine off=0.015 edge=0.008 to=vest gradient=cloth`: it ends where the faces it is laid on end, so lay its hem first, `cut bone:Spine across=y at=1.05`, `straight`; a sheet gets a back: `thicken cape by=0.008`, a sleeve's end or a mask only its rim: `rim=0.03` |
 | two pieces one: head and neck, ear and head | `bridge part:head to bone:Neck`, `join part:ear to bone:Head`, `weld all` |
 | a hole closed | `fill near:0.1,0.4,0.2,0.05`; one face: `add v12 v14 0.1,0.4,0.2` |

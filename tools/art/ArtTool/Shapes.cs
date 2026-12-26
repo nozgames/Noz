@@ -51,7 +51,9 @@ public sealed partial class Steps
 
         // Its rows: at the places when there are as many, else spread evenly, else where they say.
         var written = (words["rows"] ?? throw new ArtException($"`{words.Text}`: tube needs rows=, its width x depth in metres at each row: rows=0.1x0.08,0.09,0")).Split(',');
-        if (written.Length < 2) throw new ArtException($"`{words.Text}`: a tube has two rows at least");
+        // One for all: as thick at every place.
+        if (written is [var alike] && !alike.Contains(':')) written = [.. places.Select(_ => alike)];
+        if (written.Length < 2) throw new ArtException($"`{words.Text}`: a tube has two rows at least; one value without a place is for all of them, rows=0.034x0.018");
         var rows = written.Select((text, i) =>
         {
             var colon = text.IndexOf(':');

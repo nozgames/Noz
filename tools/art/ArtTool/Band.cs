@@ -24,7 +24,9 @@ public sealed partial class Steps
 
     private void Band(Words words)
     {
-        if (words.What is not [var where]) throw new ArtException($"`{words.Text}`: band <bone>@<0..1> wide=0.06 to=name gradient=: LeftForeArm@0.85");
+        if (words["along"] != null) { Strap(words); return; }
+        if ((words["over"] ?? words["ends"]) != null) throw new ArtException($"`{words.Text}`: over= and ends= go with along=, a band on the body along a path");
+        if (words.What is not [var where]) throw new ArtException($"`{words.Text}`: band <bone>@<0..1> wide=0.06 to=name gradient=: LeftForeArm@0.85; or along=x,y,z:x,y,z, flat on the body by these places");
         var at = where.IndexOf('@');
         var share = 0.5f;
         if (at >= 0 && (!Text.Number(where[(at + 1)..], out share) || share is < 0f or > 1f)) throw new ArtException($"`{words.Text}`: {where}: after the @ comes how far along the bone, 0 to 1");

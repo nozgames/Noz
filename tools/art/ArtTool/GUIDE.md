@@ -416,7 +416,7 @@ The face goes on with `both=on` as before. On the tilted part itself `colour`, `
 
 ## Garment: a tube, a band, a cloth, a sleeve or a skirt longer or wider
 
-**A tube**: a sleeve, a leg, a lock of hair, a horn, a post. It follows places or bones; `rows=` is its width x depth at each, one number for both, `0` a point
+**A tube**: a sleeve, a leg, a lock of hair, a horn, a post. It follows places or bones; `rows=` is its width x depth at each, one number for both, one alone for every place, `0` a point
 at an end, `0.45:0.1` a row at that share of the way. Give rows only where the form changes, and a row on each side of a joint that bends. Along bones
 it is weighted from one to the next, `on=Head` hangs all of it on one, else it is weighted as the surface nearest to it. Its sides are the planes
 `lock_1`, `lock_2`.. (with `sides=4`, a box, `box_front`, `box_left`..); `plane:lock` means them all, and `tone=` can be one a side, the front first.
@@ -427,6 +427,10 @@ it is weighted from one to the next, `on=Head` hangs all of it on one, else it i
 More rows on one that is there: `rows plane:lock by=2 round=on`.
 
 **A band** round a limb, a wrap or a strap: `band LeftForeArm@0.85 wide=0.06 to=wrap gradient=cloth both=on`, `off=` over the skin and what is worn there, moving as that does.
+**A strap** that lies flat on the body along a path, a backpack's, a sash: `along=` the places it goes by, six or seven for one over the shoulder and under the arm (`look zebra what=x,y,z`). They need
+not lie on the surface: it follows that from one to the next, its outside `off=` over it, weighted as what lies under each corner. `over=not:part:pack` lies on the body only, and so runs into the pack.
+
+    edit zebra do="band along=0.06,1.42,-0.12:0.08,1.5,-0.07:0.09,1.52,0.02:0.09,1.42,0.14:0.09,1.31,0.16:0.11,1.23,0.03:0.06,1.21,-0.09 wide=0.034 off=0.014 over=not:part:pack to=strap gradient=cloth part=pack both=on"
 
 **A cloth** over a body that is there: `off=` metres off those faces, with their weights and so moving as they do, `edge=` its thickness, with a lining inside.
 It is the part `vest`; where the skin has planes it has them too (`vest_chest`), its lining is the plane `vest_lining`. Then `delete` the skin nobody sees any more.
@@ -621,7 +625,7 @@ In an option `+` stands for the space, between names of one kind for "or": `like
 - `add <corner> <corner> <corner>.. [gradient=] [tone=] [part=] [turn=keep]` as told and not as its neighbours face, `[diagonal=1-3|2-4]`
 - `corners [new] [on=Bone|surface] [lift=0.006] name=x,y,z ..`, with `new` a name that is there is refused; or `corners head.form` and `planes head.form`, out of a file; `planes [part=] [gradient=]` for all that name none, `[add=on]` beside the plane's faces, `name=corner,corner,corner:gradient/tone ..`, a corner also a vertex there is, `v12`
 - `tube along=x,y,z:x,y,z|LeftArm,LeftForeArm rows=0.1x0.08,0.09,0 to=name gradient= [sides=6] [tone=] [ends=open|closed|start|end] [on=Bone] [turn=degrees] [part=]`
-- `band <bone>@0..1 wide=0.06 to=name gradient= [off=0.006] [turns=1] [step=0.04] [sides=8] [tone=] [part=]` round a limb, `step` from turn to turn
+- `band <bone>@0..1 wide=0.06 to=name gradient= [off=0.006] [turns=1] [step=0.04] [sides=8] [tone=] [part=]` round a limb, `step` from turn to turn; `band along=x,y,z:x,y,z wide=0.034 [off=0.01] [step=0.03] [over=<faces>] [ends=open]` flat on the body by these places, `step` from row to row
 - `profile <faces> x=0.9:0.14,1.1:0.17 [z=..]` so wide from the middle at each height, on one curve
 - `rows <tube> [by=2] [round=on]` so many rows out of each, on a curve
 - `hem <its outside> longer=10 wider=3 [even=on] [from=0..0.95]` a sleeve, a trouser leg, a skirt in centimetres along the limb and off it: `guide garment`
