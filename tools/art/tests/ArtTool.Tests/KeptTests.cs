@@ -65,7 +65,7 @@ public sealed class KeptTests(ITestOutputHelper output)
     ];
 
     // `ready` says how long it took, changed=true when the whole check was.
-    private static string Timeless(string said) => Regex.Replace(Regex.Replace(Regex.Replace(said, @"(of them as kept), [\d.]+ s", "$1"), @"(?m)^took: .*\n?", ""), @"whole check at [-\d: ]+\d", "whole check");
+    internal static string Timeless(string said) => Regex.Replace(Regex.Replace(Regex.Replace(said, @"(of them as kept), [\d.]+ s", "$1"), @"(?m)^took: .*\n?", ""), @"whole check at [-\d: ]+\d", "whole check");
 
     private static List<(string What, string Said)> Session(bool keeps)
     {
@@ -84,11 +84,11 @@ public sealed class KeptTests(ITestOutputHelper output)
     }
 
     // The first line in which two answers differ.
-    private static string Apart(string kept, string anew)
+    internal static string Apart(string kept, string anew, string one = "kept", string other = "anew")
     {
         var (a, b) = (kept.Split('\n'), anew.Split('\n'));
         var at = Enumerable.Range(0, Math.Max(a.Length, b.Length)).First(i => i >= a.Length || i >= b.Length || a[i] != b[i]);
-        return $"    kept {at + 1}: {a.ElementAtOrDefault(at) ?? "(ends)"}\n    anew {at + 1}: {b.ElementAtOrDefault(at) ?? "(ends)"}";
+        return $"    {one} {at + 1}: {a.ElementAtOrDefault(at) ?? "(ends)"}\n    {other} {at + 1}: {b.ElementAtOrDefault(at) ?? "(ends)"}";
     }
 
     [Fact]

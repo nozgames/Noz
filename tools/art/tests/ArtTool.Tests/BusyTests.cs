@@ -5,6 +5,7 @@
 //  for it, and what is registered on first use is registered by many at once. Each with a time limit: what hung, hung for good.
 //
 
+using System.Text.RegularExpressions;
 using NoZ;
 using NoZ.Art;
 using NoZ.Editor.Graphics3D;
@@ -148,9 +149,64 @@ public sealed class BusyTests(TestGame game) : IClassFixture<TestGame>
         AtOnce(3, afresh: true, ["check", "figure", "out=a.png"], ["rig", "figure", "out=b.png"], ["poses", "figure"], ["brief", "characters"], ["look", "doll", "sheet=figure.png", "out=c.png"], ["look", "figure", "view=front,back", "out=d.png"]);
     }
 
-    // The same calls from as many callers at the same moment, round after round; none hangs and none fails for the others.
-    private void AtOnce(int rounds, bool afresh, params string[][] calls)
+    // In a program just started with nothing kept, one at a time and then all at the same moment, on meshes of their own and on one: the same words and pictures.
+    [PictureFact, Trait("Binds", "loopback")]
+    public void Calls_at_once_answer_what_they_answer_one_at_a_time()
     {
+        AwayTests.WithShaders(game);
+        string[] meshes = ["ada", "bea"];
+        for (var i = 0; i < meshes.Length; i++)
+        {
+            game.Write($"assets/{meshes[i]}.mesh", RigTests.Tubes(high: 0.025f - 0.002f * i, clips: $"    clip bend \"{meshes[i]}/bend.anim\"\n    clip nod \"{meshes[i]}/nod.anim\"\n"));
+            game.Write($"assets/{meshes[i]}/bend.anim", MotionTests.Clip("fps=30 end=30", ("LeftForeArm", $"r 0 0 0 0; r 15 {-60 - 15 * i} 0 0; r 30 0 0 0")));
+            game.Write($"assets/{meshes[i]}/nod.anim", MotionTests.Clip("fps=30 end=20", ("RightForeArm", $"r 0 0 0 0; r 10 {-30 - 10 * i} 0 0; r 20 0 0 0")));
+        }
+        // One of many clips, each of all its joints, baked side by side by each call on it.
+        const int Clips = 16;
+        string[] joints = [.. Regex.Matches(RigTests.Tubes(), @"(?m)^\s*bone (\S+)").Select(m => m.Groups[1].Value)];
+        game.Write("assets/many.mesh", RigTests.Tubes(clips: string.Concat(Enumerable.Range(0, Clips).Select(c => $"    clip c{c} \"many/c{c}.anim\"\n"))));
+        for (var c = 0; c < Clips; c++) game.Write($"assets/many/c{c}.anim", MotionTests.Clip("fps=30 end=4", [.. joints.Select(j => (j, $"r 0 0 0 0; r 2 {-2 - c} 0 0; r 4 0 0 0"))]));
+        string[][] calls =
+        [
+            .. meshes.SelectMany((m, i) => new string[][] { ["check", $"{m}:bend,nod", $"out=check{i}.png"], ["rig", m, $"out=rig{i}.png"], ["look", m, "shots=bend:15 front; nod:10 left", $"out=look{i}.png"] }),
+            ["check", "ada", "out=mesh.png"], ["check", "many:*", "picture=false"], ["rig", "many", "picture=false"], ["ready", "ada:bend"], ["ready", "ada:nod"],
+        ];
+
+        // Without what the calls before it change in it: the hint that is said once, how `ready` stands, how much of it was kept.
+        static string Own(string said) => Regex.Replace(Regex.Replace(KeptTests.Timeless(said).Replace("\r", ""), @"(?m)^(hint|ready): .*\n?", ""), @"\d+ of them as kept", "").TrimEnd();
+        void Anew()
+        {
+            game.Art("stop");
+            var kept = Path.Combine(game.Root, ".noz", "art");
+            if (Directory.Exists(kept)) Upkeep.Delete(kept);
+            foreach (var picture in Directory.GetFiles(game.Root, "*.png")) File.Delete(picture);
+        }
+        // A picture isn't always made: `check` has none of a mesh without a fault.
+        (string Said, string Pictures) Heard(string[] call, string said)
+        {
+            var picture = Path.Combine(game.Root, call.FirstOrDefault(w => w.StartsWith("out="))?["out=".Length..] ?? "none");
+            return (Own(said), !File.Exists(picture) ? "" : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(picture))));
+        }
+        var alone = new List<(string Said, string Pictures)>();
+        Anew();
+        foreach (var call in calls)
+        {
+            alone.Add(Heard(call, game.Art(call).Text));
+        }
+        for (var round = 0; round < 2; round++)
+        {
+            Anew();
+            var said = AtOnce(1, afresh: false, calls);
+            var wrong = calls.Select((c, i) => (Call: string.Join(' ', c), Alone: alone[i], Beside: Heard(c, said[i]))).Where(c => c.Alone != c.Beside)
+                .Select(c => c.Alone.Said == c.Beside.Said ? $"{c.Call}: another picture" : $"{c.Call}:\n{KeptTests.Apart(c.Beside.Said, c.Alone.Said, "beside", "alone")}").ToArray();
+            Assert.True(wrong.Length == 0, $"round {round + 1}\n{string.Join('\n', wrong)}");
+        }
+    }
+
+    // The same calls from as many callers at the same moment, round after round; none hangs and none fails for the others. What the last round said.
+    private string[] AtOnce(int rounds, bool afresh, params string[][] calls)
+    {
+        var said = new string[calls.Length];
         try
         {
             for (var round = 0; round < rounds; round++)
@@ -159,8 +215,10 @@ public sealed class BusyTests(TestGame game) : IClassFixture<TestGame>
                 var asked = calls.Select(c => Task.Factory.StartNew(() => { start.SignalAndWait(); return game.Art(c); }, TaskCreationOptions.LongRunning)).ToArray();
                 Assert.True(Task.WaitAll(asked, Most), $"no answer: {string.Join("; ", calls.Where((_, i) => !asked[i].IsCompleted).Select(c => string.Join(' ', c)))}");
                 Assert.All(asked, a => Assert.True(a.Result.Code < 2 && !a.Result.Text.Contains("log.txt"), a.Result.Text));
+                said = [.. asked.Select(a => a.Result.Text)];
                 if (afresh) game.Art("stop");
             }
+            return said;
         }
         finally
         {
