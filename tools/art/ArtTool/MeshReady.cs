@@ -27,6 +27,9 @@ public static class MeshReady
         if (model.Rigged && TestPoses.Of(game, model) is { } poses && !Skeleton.Of(game, model).Person && !TestPoses.ByLimits(game, model)) yield return Path.GetFullPath(model.Source.ClipPath(poses.Reference));
     }
 
+    // The approved ones it is held against, and who they are: another verdict on them is one on it.
+    private static IEnumerable<string> Beside(ReadyWork work) => Near(work).Select(n => work.Studio.Game.Mesh(n)).Prepend("art.cfg#approved");
+
     // Call by call: the parts that ask it, or why it is asked nothing here.
     public static readonly Dictionary<string, string> Asks = new(StringComparer.Ordinal)
     {
@@ -40,9 +43,9 @@ public static class MeshReady
         new("needs", Ready.Mesh, "what the game needs of it (art.cfg [needs])", w => [.. Body(w), "art.cfg#needs", .. w.Subject.Model.Files.Where(f => f.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase))], Needed, Rule: 2),
         new("broken", Ready.Mesh, "holes, turned and doubled faces, flicker, what lies under a cloth and comes through: at rest, in the moments of its clips that show most, and in test poses", Moved, Broken, Rule: 7),
         new("faces", Ready.Mesh, "the same of the meshes that belong to it (art.cfg [needs] meshes), as it wears them", w => [.. Body(w), "art.cfg#needs", "art.cfg#camera", .. Needs.Meshes(w.Studio.Game, w.Subject.Name).Select(m => w.Studio.Game.Mesh(m))], Faces, Rule: 5),
-        new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows, Rule: 10),
-        new("twist", Ready.Mesh, "each joint turned about its length and bent, a third further than its clips do it: what caves in, pinches or shears", Moved, Twists.Rows),
-        new("ends", Ready.Mesh, "feet, ankles, toes and hands near: splinters, a shin that runs on into the foot, toes stuck on; a strap that ends in the air before what it runs at", Moved, Ends.Rows, Rule: 2),
+        new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", w => [.. Moved(w), .. Beside(w)], Rig.Rows, Rule: 10),
+        new("twist", Ready.Mesh, "each joint turned about its length and bent, a third further than its clips do it: what caves in, pinches or shears", w => [.. Moved(w), .. Beside(w)], Twists.Rows),
+        new("ends", Ready.Mesh, "feet, ankles, toes and hands near: splinters, a shin that runs on into the foot, toes stuck on; a strap that ends in the air before what it runs at", w => [.. Moved(w), .. Beside(w)], Ends.Rows, Rule: 2),
         new("swing", Ready.Mesh, "what swings by the mesh's own numbers, in each of its clips: whether it goes through a limb", Moved, SwingThrough.Rows),
         new("creases", Ready.Mesh, "whether an elbow or a knee folds at its joint, and the crease drawn there where it folds", w => [.. Body(w), "art.cfg#skeleton"], Creased, Rule: 2),
         new("patches", Ready.Mesh, "faces that lie among another plane than the one whose name they have", w => [w.Subject.Model.File], Patched, Rule: 2),
@@ -52,7 +55,7 @@ public static class MeshReady
         new("clips", Ready.Mesh, "whether each clip it plays is ready: `ready zebra:*` judges them", ClipRecords, Played, Rule: 2, Anew: true, Turned: true),
         new("light", Ready.Mesh, "planes that are not one even tone at rest", w => [.. Body(w), "art.cfg#camera"], Uneven, Rule: 5),
         new("smears", Ready.Mesh, "light that runs over a plane in its clips", Moved, Smeared, Rule: 4, Turned: true),
-        new("unlike", Ready.Mesh, "what is unlike the approved ones of its kind", w => [.. Body(w), "art.cfg#approved", .. Near(w).Select(n => w.Studio.Game.Mesh(n))], Unlike),
+        new("unlike", Ready.Mesh, "what is unlike the approved ones of its kind", w => [.. Body(w), .. Beside(w)], Unlike),
         new("look", Ready.Mesh, "what no number tells", w => [.. Body(w), "art.cfg#approved", "art.cfg#dress", "art.cfg#sheet", "art.cfg#needs", "art.cfg#skeleton"], Looks, Turned: true),
         new("quads", Ready.Mesh, "triangles that could be quads, and then how many faces could go: rows that neither its form nor any frame of its clips needs", Moved, Quads, Rule: 3),
     ];

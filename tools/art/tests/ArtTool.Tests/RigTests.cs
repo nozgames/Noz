@@ -872,7 +872,8 @@ public sealed class RigTests : IClassFixture<TestGame>
         Has("more that twin have too, no fault of the rig", text);
         // It may be the clip's: named, in full on demand, and told by `check`.
         Has("the same on twin, so the clip's if it is a fault (`check tube:wring` judges that; `ready` has it to be looked at): LeftForeArm pinched to ", text);
-        // And `ready` says the same of it: to be looked at, not open.
+        // And `ready` says the same of it: to be looked at, not open, also where it was asked before anybody was approved.
+        Assert.DoesNotContain("the same on twin", _game.Call("ready", "tube", "rows=rig").Text);
         _game.Write("art.cfg", "[approved]\ntubes = tube, twin\n");
         try
         {
