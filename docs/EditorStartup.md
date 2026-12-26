@@ -125,6 +125,10 @@ atlas and writes the manifests, then exits:
   killed. The start scripts (`tools/eng`) and the drive tool import first when they see it. What was being written when the
   import was killed stands in the lock file; the next one deletes that and makes it again. An import that ends with failed exports has ended:
   the file goes, and the game starts with what was made.
+- An asset that no source exports any more (deleted, renamed, `export = false`) is deleted at an import's end, and
+  one line says which. Only what an importer wrote: `<output_path>.written` beside the output lists that
+  (`WrittenAssets`), and a file that isn't in it is never touched. What was left over before there was a list
+  goes with `--clean`.
 - A level is also stale when the code that makes one changed (the navigation's bake, the level builder,
   what reads its pieces): `LevelImportCode.Hash`, a hash of those source files taken by the build
   (`NoZ.Editor.Import.csproj` lists the folders), stands in each level's header. Only levels are

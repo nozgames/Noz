@@ -237,6 +237,46 @@ public class ImportStampTests : IDisposable
         Assert.Equal(ProjectImport.Outcome.UpToDate, Import());
     }
 
+    // What the importer wrote goes with its source; what something else put there stays.
+    [Fact]
+    public void ADeletedSourcesAssetIsDeletedAndNoOther()
+    {
+        string At(string name) => Path.Combine(Output, "mesh", name);
+        WriteAsset("barrel.mesh", Box);
+        WriteAsset("box.mesh", Box);
+        Import();
+        File.WriteAllText(At("stranger"), "not the importer's");
+        File.Delete(Asset("barrel.mesh"));
+        WriteAsset("box.mesh.meta", "[editor]\nexport = false\n");
+        var said = new List<string>();
+        var listener = Log.Listener;
+        Log.Listener = (_, message) => said.Add(message);
+        try { Import(); }
+        finally { Log.Listener = listener; }
+        Assert.Single(said, "Deleted 2 asset(s) that no source exports any more: mesh/barrel, mesh/box");
+        Assert.Equal(["crate", "stranger"], Directory.GetFiles(Path.Combine(Output, "mesh")).Select(f => Path.GetFileName(f)).Order().ToArray());
+        Assert.Equal(ProjectImport.Outcome.UpToDate, Import());
+    }
+
+    // Not while a source folder is missing or its type is unknown, and nothing outside the output.
+    [Fact]
+    public void WhatMayStillHaveASourceIsNotDeleted()
+    {
+        var crate = Path.Combine(Output, "mesh", "crate");
+        Import();
+        ProjectImport.Run(_folder, LoadConfig(), null, new ImportOptions { Force = true });
+        Assert.True(File.Exists(crate));
+
+        Directory.Move(Path.Combine(_folder, "assets"), Path.Combine(_folder, "away"));
+        Import();
+        Assert.True(File.Exists(crate));
+        Directory.Move(Path.Combine(_folder, "away"), Path.Combine(_folder, "assets"));
+
+        File.AppendAllText(WrittenAssets.PathFor(Output), "../editor.cfg\nmesh/../../editor.cfg\nmesh\n\n");
+        Import(force: true);
+        Assert.True(File.Exists(crate) && File.Exists(Path.Combine(_folder, "editor.cfg")));
+    }
+
     // A level that other code of the import made (its navigation's bake changed), its source untouched
     // since: the next import makes it again, once, and nothing but the level (LevelImportCode).
     [Fact]

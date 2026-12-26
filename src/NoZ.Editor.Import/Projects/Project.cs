@@ -219,6 +219,8 @@ public static class Project
             }
             using (report.Phase("manifest"))
                 AssetManifest.Generate(config, force: true);
+            using (report.Phase("left over"))
+                DeleteLeftOver();
             using (report.Phase("check"))
                 report.StillStale = CountStaleExports();
 
@@ -235,6 +237,18 @@ public static class Project
             if (own != null) ImportLock = null;
         }
         return report;
+    }
+
+    // What the importer wrote and no document exports any more. Not while a source folder is missing
+    // or empty (a submodule that isn't checked out): its documents are then unknown, not gone.
+    private static void DeleteLeftOver()
+    {
+        foreach (var source in _sourcePaths)
+            if (!Directory.Exists(source) || !Directory.EnumerateFileSystemEntries(source).Any()) return;
+        var exported = _documents.Where(d => d.AssetOwner == d && d.ShouldExport).Select(GetTargetPath);
+        var kinds = _defsByType.Values.Select(TargetFolder).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var deleted = WrittenAssets.DeleteLeftOver(_outputPath, exported, kinds);
+        if (deleted.Count > 0) Log.Info($"Deleted {deleted.Count} asset(s) that no source exports any more: {string.Join(", ", deleted)}");
     }
 
     public static void InitExports()
@@ -938,7 +952,11 @@ public static class Project
 
         AssetManifest.IsModified = true;
 
+        var target = GetTargetPath(doc);
         _documents.Remove(doc);
+        // Two sources of one name in two folders have one target.
+        if (!_documents.Any(d => d.ShouldExport && string.Equals(GetTargetPath(d), target, StringComparison.OrdinalIgnoreCase)))
+            DeleteExportTarget(target);
         DocumentRemoved?.Invoke(doc);
         doc.Dispose();
     }
@@ -1014,11 +1032,13 @@ public static class Project
 
     public static string GetTargetPath(Document doc)
     {
-        var typeName = (Asset.GetDef(doc.Def.Type)?.Name ?? doc.Def.Name).ToLowerInvariant();
+        var typeName = TargetFolder(doc.Def);
         var filename = System.IO.Path.GetFileNameWithoutExtension(doc.Path);
         var safeName = MakeCanonicalName(filename);
         return CombinePath(CombinePath(_outputPath, typeName), safeName);
     }
+
+    private static string TargetFolder(DocumentDef def) => (Asset.GetDef(def.Type)?.Name ?? def.Name).ToLowerInvariant();
 
     private static void DeleteExportTarget(string path)
     {
@@ -1438,6 +1458,9 @@ public static class Project
             if (prepared != null) prepared(targetDir, meta);
             else doc.Export(targetDir, meta);
             writing = null;
+
+            // (An import lists them all at its end.)
+            if (_report == null) WrittenAssets.Add(_outputPath, targetDir);
 
             Log.Info($"Exported {DocumentKind(doc)}/{doc.Name}");
             _report?.Exports.Add((DocumentKind(doc), doc.Name, System.Diagnostics.Stopwatch.GetElapsedTime(exportStarted).TotalMilliseconds));
