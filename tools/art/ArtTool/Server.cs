@@ -54,6 +54,7 @@ public static class Server
             // The last one's words stay: how it ended is asked for when the next one runs already.
             if (File.Exists(Log.Path)) File.Move(Log.Path, Path.Combine(work, "log-before.txt"), overwrite: true);
             var (todo, waiting) = (new BlockingCollection<object>(), new List<Job>());
+            OnDisk.Folder = Path.Combine(work, "known");
             using var studio = new Studio(new Game(root));
             _ = Task.Run(() => Listen(root, studio.Game, first, todo));
             // What the last ones asked for is on its way before it ends.

@@ -57,6 +57,8 @@ public static partial class Under
         public required Dictionary<(int, int), (int Out, int In)> Buried;     // of two sheets, how many spots of the first lie on the other, and how many under it
         public required int[] Piece;                    // of a triangle: what hangs together
         public required int[] Cut, First, Index;        // of a triangle in how many each way it is, 0: not covered; where its spots begin in Index; the covered one there, or -1
+        public required UInt128 File;                   // its mesh's, by which what is known of it lies on disk
+        public OnDisk.Book? Seen => OnDisk.Book.Of("seen", File);
         public required Dictionary<int, int[]> Of, Parts;       // a layer's triangles, a piece's
 
         // The covered spot at a place on a triangle, or -1.
@@ -99,7 +101,12 @@ public static partial class Under
     {
         if (!model.Rigged || model.Skeleton.Vertices.Length == 0 || takes.Count == 0 && !rest) return [];
         var key = $"under {rest} {string.Join(',', takes.Select(t => $"{t.Name}={TakeKey.Of(t.Take)}"))} {KeptOf.Sights(sights)} {near?.Key}";
-        return [.. KeptOf.Get(model, key, () => Looked(model, takes, sights, rest, near)).Select(f => f.Copy())];
+        return [.. KeptOf.Get(model, key, () =>
+        {
+            var found = Looked(model, takes, sights, rest, near);
+            Known.GetValue(model, Read).Seen?.Save();
+            return found;
+        }).Select(f => f.Copy())];
     }
 
     private static List<Finding> Looked(Model model, IReadOnlyList<(string Name, Take Take)> takes, IReadOnlyList<MeshBacks.Sight> sights, bool rest, Near? only)
@@ -255,7 +262,7 @@ public static partial class Under
         int[] order = [.. those];
         var (marks, scratch) = (Array.Empty<int>(), new MeshBacks.Scratch());
         var starts = new bool[skin.Count];
-        var seen = SightKey(its, picture, pose, contents, order, [.. from.Select(f => f.From)], layer, kind, middle, reach, size) is { } key ? Kept.Get("under seen", key, Anew, _ => 100) : Anew();
+        var seen = SightKey(its, picture, pose, contents, order, [.. from.Select(f => f.From)], layer, kind, middle, reach, size) is { } key ? Kept.Get("under seen", key, () => its.Seen is { } book ? Sighting.Of(book.Get(key, () => Anew().Numbers)) : Anew(), _ => 100) : Anew();
         if (seen.Much <= 0f) return null;
         int[] spots = [.. seen.Spots.Select(n => order[n])];
         Vector3 Mean(Vector3[] of) => spots.Aggregate(Vector3.Zero, (s, i) => s + On(skin, of, covered[i])) / spots.Length;
@@ -645,7 +652,7 @@ public static partial class Under
             if (covered[i] is { } spot) { index[i] = all.Count; all.Add(spot); } else index[i] = -1;
         return new Layers
         {
-            Skin = skin, Colour = colour, Covered = [.. all], Layer = layer, Sheet = sheet, Buried = buried, Piece = pieces, Cut = cut, First = start, Index = index, Of = Enumerable.Range(0, skin.Count).GroupBy(t => layer[t]).ToDictionary(g => g.Key, g => g.ToArray()),
+            Skin = skin, Colour = colour, Covered = [.. all], Layer = layer, Sheet = sheet, Buried = buried, File = new KeyOf().Add(model.File).Done, Piece = pieces, Cut = cut, First = start, Index = index, Of = Enumerable.Range(0, skin.Count).GroupBy(t => layer[t]).ToDictionary(g => g.Key, g => g.ToArray()),
             Parts = Enumerable.Range(0, skin.Count).GroupBy(t => pieces[t]).ToDictionary(g => g.Key, g => g.ToArray()),
         };
     }

@@ -103,6 +103,7 @@ public static partial class Under
     private sealed class Stands
     {
         public readonly ConcurrentDictionary<UInt128, int[]> All = new();
+        public readonly ConcurrentDictionary<UInt128, int> Files = new();       // those on disk that are in it, and how many were asked anew since
     }
 
     private const int MostSpots = 1 << 10;              // of a triangle: Cuts squared, twice
@@ -133,13 +134,21 @@ public static partial class Under
         Parallel.For(0, takes.Count, Skin.Quarter, c =>
         {
             var (take, step) = (takes[c].Take, takes[c].Name == TestPoses.Called ? TestPoses.Step : Stride);
-            var known = NoZ.Art.Kept.Get("under", new KeyOf().Add(TakeKey.Of(take)).Add(step).Done, () => new Stands(), _ => 64L * under.Length).All;
+            var stands = NoZ.Art.Kept.Get("under", new KeyOf().Add(TakeKey.Of(take)).Add(step).Done, () => new Stands(), _ => 64L * under.Length);
+            var (known, file) = (stands.All, new KeyOf().Add(TakeKey.Of(take)).Add(step).Add(its.File).Done);
+            if (stands.Files.TryAdd(file, 0)) foreach (var (key, there) in OnDisk.Read("stands", file)) known.TryAdd(key, there);
             int[] asked = [.. Enumerable.Range(0, under.Length).Where(u => !known.ContainsKey(keys[u]))];
             if (asked.Length > 0) Ask(its, take, step, under, asked, lists, near, blocks, known, keys);
+            // Not for the few that an edit changes, and the next one again.
+            if (stands.Files.AddOrUpdate(file, asked.Length, (_, before) => before + asked.Length) * 20 > under.Length)
+            {
+                stands.Files[file] = 0;
+                OnDisk.Write("stands", file, [.. keys.Distinct().Where(known.ContainsKey).Select(k => KeyValuePair.Create(k, known[k]))]);
+            }
             // As if each frame had been asked by itself.
             var frames = new SortedDictionary<int, List<int>>();
             for (var u = 0; u < under.Length; u++)
-                foreach (var one in known.TryGetValue(keys[u], out var stands) ? stands : [])
+                foreach (var one in known.TryGetValue(keys[u], out var there) ? there : [])
                 {
                     if (!frames.TryGetValue(one / MostSpots, out var which)) frames[one / MostSpots] = which = [];
                     which.Add(under[u].Spots[one % MostSpots]);

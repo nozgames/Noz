@@ -103,6 +103,43 @@ public sealed class KeptTests(ITestOutputHelper output)
         Assert.True(anew.Where(a => a.What.EndsWith(": check " + SpeedBody.Name, StringComparison.Ordinal)).Select(a => a.Said).Distinct().Count() >= 5, "the edits change nothing that check says");
     }
 
+    // As in a program that was just started: what the last one left on disk, and nothing of it, for the same mesh and for one with a weight changed.
+    [Fact]
+    public void What_lies_on_disk_says_what_is_worked_out_anew()
+    {
+        using var game = Game();
+        var folder = Path.Combine(game.Root, ".noz", "art", "known");
+        (string Said, int Asked) Check(bool disk)
+        {
+            OnDisk.Folder = disk ? folder : null;
+            Kept.Clear();
+            game.Studio.Forget(0);
+            var spent = Spent.Begin();
+            var said = Timeless(game.Call("check", SpeedBody.Name).Text);
+            output.WriteLine($"{(disk ? "with" : "without")} the disk: {spent}");
+            return (said, spent.Times(Spent.Stands));
+        }
+        try
+        {
+            var anew = Check(false);
+            Assert.True(anew.Asked > 0);
+            Assert.Equal(anew, Check(true));
+            Assert.Equal((anew.Said, 0), Check(true));
+
+            Edit(game, "weights points near:0.2,1.2,0,0.05 to=RightLeg");
+            var kept = Check(true);
+            Assert.True(kept.Asked > 0, "the triangles at the changed weight were not asked anew");
+            Assert.Equal(Check(false).Said, kept.Said);
+
+            // Damaged: it is as if there were none.
+            foreach (var file in Directory.GetFiles(folder, "*.bin", SearchOption.AllDirectories)) File.WriteAllBytes(file, File.ReadAllBytes(file)[..^3]);
+            Assert.Equal(kept.Said, Check(true).Said);
+            OnDisk.Tidy(folder, 0);
+            Assert.Empty(Directory.GetFiles(folder, "*", SearchOption.AllDirectories));
+        }
+        finally { OnDisk.Folder = null; }
+    }
+
     [Fact]
     public void Nothing_is_worked_out_twice_for_the_same_mesh()
     {

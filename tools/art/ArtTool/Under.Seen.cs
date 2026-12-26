@@ -17,6 +17,15 @@ public static partial class Under
     private sealed record Sighting(float Area, float Much, float Long, Vector3 Eye, int[] Spots)
     {
         public static readonly Sighting None = new(0f, 0f, 0f, default, []);
+
+        // As it lies on disk.
+        public int[] Numbers => Much <= 0f ? [] : [.. new[] { Area, Much, Long, Eye.X, Eye.Y, Eye.Z }.Select(BitConverter.SingleToInt32Bits), .. Spots];
+        public static Sighting Of(int[] numbers)
+        {
+            if (numbers.Length == 0) return None;
+            float At(int i) => BitConverter.Int32BitsToSingle(numbers[i]);
+            return new(At(0), At(1), At(2), new Vector3(At(3), At(4), At(5)), numbers[6..]);
+        }
     }
 
     // A triangle by all a picture of it goes with, but which cloth it is of. left: See's.
