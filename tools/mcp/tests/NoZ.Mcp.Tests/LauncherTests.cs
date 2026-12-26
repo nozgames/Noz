@@ -119,6 +119,23 @@ public sealed class LauncherTests : IDisposable
     }
 
     [Fact]
+    public void A_client_that_goes_during_the_start_leaves_nothing_running()
+    {
+        var root = Game();
+        CheckOut(root);
+        File.WriteAllText(Path.Combine(root, "slow.cmd"), "@powershell -NoProfile -Command \"Set-Content began.tmp $PID; Move-Item began.tmp began.txt; Start-Sleep 300\"\r\n");
+        var client = Start(root, @".\slow.cmd mcp");
+        client.Ask("initialize", "{}").Wait();
+        var began = Path.Combine(root, "began.txt");
+        for (var clock = Stopwatch.StartNew(); !File.Exists(began) && clock.Elapsed < TimeSpan.FromSeconds(60);) Thread.Sleep(50);
+        using var build = Process.GetProcessById(int.Parse(File.ReadAllText(began)));
+        client.Dispose();
+        var ended = build.WaitForExit(10000);
+        if (!ended) build.Kill();
+        Assert.True(ended);
+    }
+
+    [Fact]
     public void A_session_starts_all_its_servers_at_once()
     {
         var root = Game();

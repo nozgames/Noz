@@ -56,6 +56,7 @@ static class Mcp
     static string _what = "";                           // what is waited for
     static bool _nobody;                                // .. and nobody is at it
     static bool _up, _closing;
+    static Process _process;                            // the server's, from its start to its end
     static BlockingCollection<string> _server;          // the lines on their way to it
     static long _number;
 
@@ -106,11 +107,25 @@ static class Mcp
         lock (Gate)
         {
             _closing = true;
-            if (_server == null) return;
+            if (_server == null) { End(); return; }     // it is being started, or built: nobody waits for that any more
             _server.CompleteAdding();
         }
         for (var clock = Stopwatch.StartNew(); clock.Elapsed < TimeSpan.FromSeconds(5); Thread.Sleep(50))
             lock (Gate) if (_server == null) return;
+        lock (Gate) End();
+    }
+
+    // A server that has not answered yet, with all it started: its build does not hear that the client has gone. (One that is up
+    // ends itself, and may leave what it was asked to start.)
+    static void End()
+    {
+        var process = _process;
+        if (process == null || _up) return;
+        try
+        {
+            using (var kill = Process.Start(new ProcessStartInfo("taskkill", "/t /f /pid " + process.Id) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true })) kill.WaitForExit(5000);
+        }
+        catch (Exception) { }                           // it has ended by itself
     }
 
     static void Take(string line)
@@ -173,7 +188,7 @@ static class Mcp
         {
             if (_out == null) _out = Console.OpenStandardOutput();
             try { _out.Write(bytes, 0, bytes.Length); _out.Flush(); }
-            catch (IOException) { Environment.Exit(0); }        // nobody reads it any more
+            catch (IOException) { End(); Environment.Exit(0); }     // nobody reads it any more
         }
     }
     static Stream _out;
@@ -319,7 +334,14 @@ static class Mcp
         lock (Said) Said.Clear();
         var start = new ProcessStartInfo("cmd.exe", "/d /s /c \"" + _command + "\"") { WorkingDirectory = _root, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardErrorEncoding = Utf8 };
         start.EnvironmentVariables["NOZ_MCP"] = "1";
-        using (var process = Process.Start(start))
+        Process process;
+        lock (Gate)
+        {
+            if (_closing) return 0;
+            _process = process = Process.Start(start);
+        }
+        using (process)
+        try
         {
             process.ErrorDataReceived += (_, e) => Heard(e.Data);
             process.BeginErrorReadLine();
@@ -354,7 +376,7 @@ static class Mcp
             {
                 if (answered) return;
                 Say("no answer to its first message in " + Longest.TotalMinutes + " minutes");
-                try { Process.Start(new ProcessStartInfo("taskkill", "/t /f /pid " + process.Id) { UseShellExecute = false, CreateNoWindow = true }); } catch (Exception) { }
+                lock (Gate) if (_process == process) End();
             }, null, Longest, Timeout.InfiniteTimeSpan);
             using (limit)
             using (var output = new StreamReader(process.StandardOutput.BaseStream, Utf8))
@@ -364,6 +386,7 @@ static class Mcp
             lines.CompleteAdding();
             return process.ExitCode;
         }
+        finally { lock (Gate) _process = null; }
     }
 
     static void Heard(string line)

@@ -57,4 +57,6 @@ dotnet build tools/mcp/Mcp.slnx
 dotnet test tools/mcp/Mcp.slnx --no-build
 ```
 
+A client that goes while the server is still being built or started ends that, with all it began.
+
 The tests run it as it is, in a made-up game whose engine comes later, before a server that ends when it is told to.
