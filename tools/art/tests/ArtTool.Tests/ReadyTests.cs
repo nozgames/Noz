@@ -225,6 +225,22 @@ public sealed class ReadyTests : IDisposable
         Assert.DoesNotContain($" {row}:", Ready("tube").Text);
     }
 
+    // The list that is shown is made of what was just found, `accept=2` is looked up in what was written of it: rounded.
+    [Fact]
+    public void A_number_means_the_same_row_in_the_list_and_in_its_record()
+    {
+        var record = new ReadyRecord { Subject = "box" };
+        foreach (var part in new[] { "broken", "light", "rig" }) record.Parts[part] = "0";
+        record.Rows.Add(("light", new() { Id = "light.bent", State = ReadyState.Open, Says = "bent", Past = 1.201f }));
+        record.Rows.Add(("broken", new() { Id = "broken.hole", State = ReadyState.Open, Says = "a hole", Past = 1.199f }));
+        record.Rows.Add(("rig", new() { Id = "rig.LeftArm", State = ReadyState.Open, Says = "thin", Past = 3f }));
+        var path = Path.Combine(_game.Root, "ranked.ready");
+        record.Save(path);
+        string[] shown = [.. record.Ranked.Select(r => r.Row.Id)];
+        Assert.Equal(["rig.LeftArm", "broken.hole", "light.bent"], shown);
+        Assert.Equal(shown, ReadyRecord.Load(path).Ranked.Select(r => r.Row.Id));
+    }
+
     [Fact]
     public void A_place_that_breaks_keeps_its_name_when_another_bone_is_the_worst_there()
     {

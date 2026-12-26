@@ -407,7 +407,7 @@ public static partial class Ready
         {
             Record = now;
             Open.Clear(); Look.Clear(); Accepted.Clear(); Seen.Clear();
-            foreach (var (part, row) in now.Rows.Where(r => r.Row.State != ReadyState.Passed).OrderByDescending(r => r.Row.Past).ThenBy(r => r.Row.Id, StringComparer.Ordinal))
+            foreach (var (part, row) in now.Ranked.Where(r => r.Row.State != ReadyState.Passed))
                 if (Holding(now, part, row, out _) is { } said) (said.Seen ? Seen : Accepted).Add((row, said));
                 else (row.State == ReadyState.Open ? Open : Look).Add((part, row));
         }

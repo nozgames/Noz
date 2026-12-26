@@ -130,6 +130,10 @@ public sealed class ReadyRecord
         }
     }
 
+    // As they are told and numbered: by what is written of each, so that `accept=3` and `mend=3` mean the third that was shown.
+    public IEnumerable<(string Part, ReadyRow Row)> Ranked => Rows.OrderByDescending(r => Number(Past(r.Row))).ThenBy(r => r.Row.Id, StringComparer.Ordinal).ThenBy(r => r.Part, StringComparer.Ordinal);
+    private static string Past(ReadyRow row) => FormattableString.Invariant($"{MathF.Min(row.Past, 9999f):0.##}");
+
     private static float Number(string text) => float.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
     private static (float, string) Sized(string text) => Regex.Match(text, @"^([0-9.]+)(.*)$") is { Success: true } m ? (Number(m.Groups[1].Value), m.Groups[2].Value) : (0f, "");
     private static Vector3? Place(string text) => text.Split(',') is { Length: 3 } p ? new Vector3(Number(p[0]), Number(p[1]), Number(p[2])) : null;
@@ -142,7 +146,7 @@ public sealed class ReadyRecord
         {
             text.Append($"row {row.Id} part={part} state={row.State.ToString().ToLowerInvariant()}");
             Put("size", Size(row.Size, row.Unit));
-            if (row.Past > 0f) text.Append(FormattableString.Invariant($" past={MathF.Min(row.Past, 9999f):0.##}"));
+            if (row.Past > 0f) text.Append($" past={Past(row)}");
             Put("at", At(row.At));
             Put("says", Ready.One(row.Says));
             Put("try", row.Try.Replace('"', '`'));
