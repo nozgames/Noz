@@ -62,12 +62,15 @@ public sealed class Rig : IAnimRig
 
     public int FindJoint(string name)
     {
-        if (_jointByName == null)
+        // Clips of one rig are baked side by side: nobody may see it half filled.
+        var known = _jointByName;
+        if (known == null)
         {
-            _jointByName = new Dictionary<string, int>(StringComparer.Ordinal);
-            for (var j = 0; j < BoneNames.Length; j++) _jointByName.TryAdd(BoneNames[j], j);
+            known = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (var j = 0; j < BoneNames.Length; j++) known.TryAdd(BoneNames[j], j);
+            _jointByName = known;
         }
-        return _jointByName.TryGetValue(name, out var joint) ? joint : -1;
+        return known.TryGetValue(name, out var joint) ? joint : -1;
     }
 
     // One source vertex's joints and weights again from the mesh's weights for it, in place (a
