@@ -150,10 +150,10 @@ static class Turn
         Alone(rounds =>
         {
             foreach (var old in Directory.GetFiles(Line, "*.tmp")) if (File.GetLastWriteTimeUtc(old) < DateTime.UtcNow.AddMinutes(-1)) Delete(old);
-            ticket = Math.Max(rounds.Ticket, Entries().Select(e => e.Ticket).DefaultIfEmpty().Max()) + 1;
+            ticket = Math.Max(rounds.Ticket, rounds.All.Select(e => e.Ticket).DefaultIfEmpty().Max()) + 1;
             rounds.Ticket = ticket;
             job["ticket"] = ticket;
-            job["round"] = rounds.Join(small, (string)job["project"]);
+            job["round"] = rounds.Join(small, (string)job["project"], ticket);
             entry = new Entry(job, "waiting");
         });
 
@@ -166,7 +166,9 @@ static class Turn
             var before = 0;
             Alone(rounds =>
             {
-                before = InOrder(Entries(), small).FindIndex(e => e.Ticket == ticket);
+                Wait its;
+                if (rounds.Waits.TryGetValue(ticket.ToString(), out its)) job["round"] = its.Round;
+                before = InOrder(rounds.All, small).FindIndex(e => e.Ticket == ticket);
                 if (before <= 0) rounds.Now[small ? 1 : 0] = (int)job["round"];      // who comes now is behind this one
             });
             if (before <= 0) break;
@@ -184,8 +186,13 @@ static class Turn
 
         job["place"] = names[place];
         job["started"] = Time(DateTime.Now);
-        var running = new Entry(job, "running");
-        entry.Close();
+        Entry running = null;
+        Alone(rounds =>
+        {
+            rounds.Waits.Remove(ticket.ToString());     // its round is used, however it ends
+            running = new Entry(job, "running");
+            entry.Close();
+        });
         Say(string.Format(CultureInfo.InvariantCulture, "place {0} after {1:0} s, for {2} min at most", names[place], (DateTime.Now - asked).TotalSeconds, Number(_max)));
         try { return Job(path, command, small ? _places * _cores : place * _cores, small ? _shortCores : _cores, ticket, parent); }
         finally
@@ -240,21 +247,68 @@ static class Turn
     }
 
     // Every project folder has one job a round, so one with many leaves the others their turns; and as a job's round never
-    // changes and nobody joins one that is over, everybody's turn comes. Who is next stays next, whoever comes. The short place has rounds of its own.
+    // goes up and nobody joins one that is over, everybody's turn comes. Who is next stays next, whoever comes. The short place has rounds of its own.
+    // A job that is ended before it had a place gives its round back: those of its folder behind it, and those that come, are a round sooner.
     sealed class Rounds
     {
         public int Ticket;                      // the last one
         public int[] Now = new int[2];          // the round that is on; [1]: of the short place
         public Dictionary<string, int> Last = new Dictionary<string, int>();       // a folder's last job is in this one
 
-        public int Join(bool small, string project)
+        [ScriptIgnore] public Dictionary<string, Wait> Waits;       // by ticket
+        [ScriptIgnore] public List<Seen> All;                       // everybody in the line now
+
+        public int Join(bool small, string project, int ticket)
         {
             var folder = (small ? "short " : "") + project.ToLowerInvariant();
             int last;
             var round = Math.Max(Now[small ? 1 : 0], Last.TryGetValue(folder, out last) ? last + 1 : 0);
             Last[folder] = round;
+            Waits[ticket.ToString()] = new Wait { Folder = folder, Round = round };
             return round;
         }
+
+        // Whoever has the door sees who is gone.
+        public void GiveBack()
+        {
+            foreach (var gone in Waits.Where(w => !All.Any(e => e.Ticket.ToString() == w.Key)).OrderByDescending(w => w.Value.Round).ToArray())
+            {
+                var its = gone.Value;
+                Waits.Remove(gone.Key);
+                if (its.Round < Now[its.Folder.StartsWith("short ") ? 1 : 0]) continue;        // over: nobody joins it any more
+                foreach (var behind in Waits.Values.Where(w => w.Folder == its.Folder && w.Round > its.Round)) behind.Round--;
+                int last;
+                if (Last.TryGetValue(its.Folder, out last) && last >= its.Round) Last[its.Folder] = last - 1;
+            }
+            Overlay(All, Waits);
+        }
+    }
+
+    // A job that has had no place yet, and its round now: the one in its file is that it came with. They are in a file of their own, for the
+    // turn.cs of an older worktree writes rounds.txt anew with what it knows.
+    sealed class Wait { public string Folder; public int Round; }
+    static string WaitsFile { get { return Path.Combine(Line, "waits.txt"); } }
+
+    static Dictionary<string, Wait> ReadWaits()
+    {
+        try { return Json.Deserialize<Dictionary<string, Wait>>(File.ReadAllText(WaitsFile)) ?? new Dictionary<string, Wait>(); }
+        catch (IOException) { } catch (UnauthorizedAccessException) { } catch (ArgumentException) { } catch (InvalidOperationException) { }
+        return new Dictionary<string, Wait>();
+    }
+
+    static List<Seen> Overlay(List<Seen> all, Dictionary<string, Wait> waits)
+    {
+        Wait its;
+        foreach (var seen in all) if (waits.TryGetValue(seen.Ticket.ToString(), out its)) seen.Job["round"] = its.Round;
+        return all;
+    }
+
+    // Whole for whoever reads it.
+    static void Write(string file, string text)
+    {
+        File.WriteAllText(file + ".tmp", text);
+        Delete(file);
+        File.Move(file + ".tmp", file);
     }
 
     // One turn at a time in here, with what they all know of the rounds.
@@ -271,13 +325,16 @@ static class Turn
                 try { was = File.ReadAllText(file); rounds = Json.Deserialize<Rounds>(was); }
                 catch (IOException) { } catch (ArgumentException) { } catch (InvalidOperationException) { }
                 rounds = rounds ?? new Rounds();
+                rounds.Waits = ReadWaits();
+                rounds.All = Entries();
+                var waited = Json.Serialize(rounds.Waits);
+                rounds.GiveBack();
                 what(rounds);
                 foreach (var over in rounds.Last.Where(l => l.Value < rounds.Now[l.Key.StartsWith("short ") ? 1 : 0]).Select(l => l.Key).ToArray()) rounds.Last.Remove(over);
                 var now = Json.Serialize(rounds);
-                if (now == was) return;
-                File.WriteAllText(file + ".tmp", now);
-                Delete(file);
-                File.Move(file + ".tmp", file);
+                if (now != was) Write(file, now);
+                var waits = Json.Serialize(rounds.Waits);
+                if (waits != waited) Write(WaitsFile, waits);
             }
             finally { door.ReleaseMutex(); }
         }
@@ -368,7 +425,7 @@ static class Turn
 
     static int Status(bool json)
     {
-        var all = Entries();
+        var all = Overlay(Entries(), ReadWaits());
         var places = new List<Dictionary<string, object>>();
         var text = new StringBuilder();
         var names = Places().Concat(new[] { "short" }).ToArray();

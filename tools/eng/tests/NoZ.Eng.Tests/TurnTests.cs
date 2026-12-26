@@ -171,6 +171,33 @@ public sealed class TurnTests : IDisposable
     }
 
     [Fact]
+    public void OneTakenOutOfTheLineCostsItsFolderNothing()
+    {
+        if (!SampleGame.Windows) return;
+        Settings("PLACES=1");
+        foreach (var folder in new[] { "one", "two" }) Directory.CreateDirectory(In(folder + @"\.git"));
+        Job("a", true, folder: "one");
+        Job("b", false, folder: "two");
+        Process[] out_ = [Job("c", false, folder: "one"), Job("d", false, folder: "one")];
+        Job("e", false, folder: "one");
+        Job("f", false, folder: "two");
+        Job("g", false, folder: "two");
+        Assert.Equal(["b", "c", "f", "d", "g", "e"], Status("waiting"));
+        foreach (var process in out_) { process.Kill(); process.WaitForExit(); }
+        // The one behind them moves up, and one that comes stands where it would have without them.
+        Until(() => Status("waiting") is ["b", "e", "f", "g"]);
+        Job("h", false, folder: "one");
+        Assert.Equal(["b", "e", "f", "g", "h"], Status("waiting"));
+        // One that had its place keeps the round it used.
+        Go("a");
+        Until(() => Began("b"));
+        Go("b");
+        Until(() => Began("e"));
+        Job("i", false, folder: "one");
+        Assert.Equal(["f", "g", "h", "i"], Status("waiting"));
+    }
+
+    [Fact]
     public void AKilledOneLeavesNothingAndTheLineGoesOn()
     {
         if (!SampleGame.Windows) return;

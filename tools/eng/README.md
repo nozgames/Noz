@@ -71,7 +71,7 @@ One line for the whole PC, whatever project the work is from. What an agent has 
 3. A turn ends after 20 minutes, with all it started: exit code 124 and a sentence (`--max <minutes>`). Longer work: several turns, one after the other.
 4. What the program leaves running ends with it (servers, a game). What must stay is started outside.
 5. `turn status` says who runs and who waits, the next one first: a folder's second job stands behind every other
-   folder's first, its third behind their second; `--as <name>`, or `TURN_AS` in the environment, says who you are.
+   folder's first, its third behind their second, and one that is ended while it waits costs its folder nothing; `--as <name>`, or `TURN_AS` in the environment, says who you are.
    Killing the turn, its shell or its program is safe at any time: nothing stays, and the line goes on. A turn inside a turn runs straight through.
 
 The arguments arrive as they were typed; only from PowerShell a quote inside a word is written `\"`, as for every `.cmd`. Other exit codes: 127 there
@@ -83,9 +83,9 @@ is no such program, 2 wrong use, 125 it could not run or whoever asked is gone. 
 `INSIDE=` (the variable it sets in a turn).
 
 For a program that shows the line: `turn status --json`, or the files in `%LOCALAPPDATA%\noz\turn\`, one a job, `<ticket>.waiting.json` or
-`.running.json` (both for a moment as its turn begins: the running one counts). Each is whole when it appears, never changes, and the system deletes
+`.running.json` (both for a moment as its turn begins: the running one counts). Each is whole when it appears, never changes (`round` is the one it came with, `status --json` has the one it is in now), and the system deletes
 it when its process ends. So whoever reads one has to share it for deletion (.NET: `FileShare.ReadWrite | FileShare.Delete`; Node does; Python's
-`open` can't: `turn status --json`). After a power cut one may stand there whose process, `pid` and `born`, is gone; the next turn deletes it. `rounds.txt` is the turns' own.
+`open` can't: `turn status --json`). After a power cut one may stand there whose process, `pid` and `born`, is gone; the next turn deletes it. `rounds.txt` and `waits.txt` are the turns' own.
 
 `turn.cmd` compiles `turn.cs` once, with the compiler that is part of Windows, into `%LOCALAPPDATA%\noz\turn\bin`: nothing to build or install.
 
