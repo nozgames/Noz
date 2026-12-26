@@ -2,6 +2,7 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 
+using System.Globalization;
 using System.Numerics;
 
 namespace NoZ;
@@ -505,9 +506,9 @@ public ref struct Tokenizer
 
         var span = GetSpan(_token);
         if (hasDecimal || hasExponent)
-            _token.FloatValue = float.TryParse(span, out float f) ? f : 0f;
+            _token.FloatValue = float.TryParse(span, NumberStyles.Float, CultureInfo.InvariantCulture, out float f) ? f : 0f;
         else
-            _token.IntValue = int.TryParse(span, out int i) ? i : 0;
+            _token.IntValue = int.TryParse(span, NumberStyles.Integer, CultureInfo.InvariantCulture, out int i) ? i : 0;
 
         return true;
     }

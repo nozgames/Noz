@@ -157,16 +157,16 @@ public struct Vector2Double : IEquatable<Vector2Double>
             return Vector2Double.Zero;
 
         if (parts.Length == 1)
-            return new Vector2Double(double.Parse(parts[0]));
+            return new Vector2Double(double.Parse(parts[0], CultureInfo.InvariantCulture));
 
-        return new Vector2Double(double.Parse(parts[0]), double.Parse(parts[1]));
+        return new Vector2Double(double.Parse(parts[0], CultureInfo.InvariantCulture), double.Parse(parts[1], CultureInfo.InvariantCulture));
     }
 
     public override string ToString() {
         if (x == y)
-            return $"{x}";
+            return x.ToString(CultureInfo.InvariantCulture);
 
-        return $"{x},{y}";
+        return string.Create(CultureInfo.InvariantCulture, $"{x},{y}");
     }
 
     public Vector2 ToVector2() => new Vector2((float)x, (float)y);

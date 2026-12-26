@@ -2,13 +2,14 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 
+using System.Globalization;
 using System.Numerics;
 
 namespace NoZ;
 
 // Groups of `key = value` lines: every .cfg and .meta. A line whose first sign is # is a comment and no key; a #
 // further on is part of what it stands in (`ground = #7FA05A`). What is saved again has no comments: a file the
-// editor writes (a .meta) is no place for them.
+// editor writes (a .meta) is no place for them. Numbers are written and read alike on every PC, whatever its language.
 public class PropertySet
 {
     private readonly Dictionary<string, Dictionary<string, string>> _properties = new();
@@ -31,12 +32,12 @@ public class PropertySet
 
     public void SetInt(string group, string key, int value)
     {
-        SetString(group, key, value.ToString());
+        SetString(group, key, value.ToString(CultureInfo.InvariantCulture));
     }
 
     public void SetLong(string group, string key, long value)
     {
-        SetString(group, key, value.ToString());
+        SetString(group, key, value.ToString(CultureInfo.InvariantCulture));
     }
 
     // The numbers' setters keep the text that is there when it already says the value (to the six
@@ -44,7 +45,7 @@ public class PropertySet
     public void SetFloat(string group, string key, float value)
     {
         if (HasKey(group, key) && Same(GetFloat(group, key, float.NaN), value)) return;
-        SetString(group, key, value.ToString("F6"));
+        SetString(group, key, value.ToString("F6", CultureInfo.InvariantCulture));
     }
 
     private static bool Same(float was, float value) => was == value || MathF.Abs(was - value) <= 5e-7f * MathF.Max(1f, MathF.Abs(value));
@@ -57,18 +58,18 @@ public class PropertySet
     public void SetVec2(string group, string key, Vector2 value)
     {
         if (HasKey(group, key) && GetVector2(group, key, new Vector2(float.NaN)) is var was && Same(was.X, value.X) && Same(was.Y, value.Y)) return;
-        SetString(group, key, $"({value.X:F6},{value.Y:F6})");
+        SetString(group, key, string.Create(CultureInfo.InvariantCulture, $"({value.X:F6},{value.Y:F6})"));
     }
 
     public void SetVec3(string group, string key, Vector3 value)
     {
         if (HasKey(group, key) && GetVector3(group, key, new Vector3(float.NaN)) is var was && Same(was.X, value.X) && Same(was.Y, value.Y) && Same(was.Z, value.Z)) return;
-        SetString(group, key, $"({value.X:F6},{value.Y:F6},{value.Z:F6})");
+        SetString(group, key, string.Create(CultureInfo.InvariantCulture, $"({value.X:F6},{value.Y:F6},{value.Z:F6})"));
     }
 
     public void SetColor(string group, string key, Color value)
     {
-        SetString(group, key, $"rgba({value.R * 255:F0},{value.G * 255:F0},{value.B * 255:F0},{value.A:F3})");
+        SetString(group, key, string.Create(CultureInfo.InvariantCulture, $"rgba({value.R * 255:F0},{value.G * 255:F0},{value.B * 255:F0},{value.A:F3})"));
     }
 
     public void AddKey(string group, string key)
@@ -114,7 +115,7 @@ public class PropertySet
         if (string.IsNullOrEmpty(str))
             return defaultValue;
 
-        return long.TryParse(str, out var result) ? result : defaultValue;
+        return long.TryParse(str, NumberStyles.Integer, CultureInfo.InvariantCulture, out var result) ? result : defaultValue;
     }
 
     public float GetFloat(string group, string key, float defaultValue)
