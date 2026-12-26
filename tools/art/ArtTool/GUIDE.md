@@ -76,8 +76,8 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   `with=other_mesh`, `with=file` (your draft against what is saved). Made anew by a generator (*made anew*): its faces are paired by
   their corners, a millimetre is the same; what is left over is told with bone, colour, tone and place
 - is anything broken: `check zebra`, with pictures `picture=true`, only your own doing `since=HEAD`, all of a kind `check horse_*`;
-  *NOT LOOKED AT* names each clip that can't be read, and why: the rest is checked without it, so mend that first;
-  of its clips it looks at the eight poses that show most, chosen from all of them (`poses=20` for more, `clip=run` for one of them alone; every clip by itself is what `ready` does).
+  *NOT LOOKED AT* names each clip that can't be read, and why; the rest is checked without it;
+  of its clips it looks at the eight poses that show most, chosen from all of them (`poses=20` for more, `clip=run` for one alone; `ready` asks each clip).
   *what lies under comes through*, with how long and wide the slit is: skin or a shirt that stands out through what is worn over it, a strap or a pocket too, looked for in every other
   frame of every clip, a thin slit from close by, and at rest (there also of one piece and one colour with it: its light breaks there). Its step stands below it: the lower one gets the weights of what
   covers it (`weights <faces> like=<the cloth's>`), at rest it goes further in (`tuck points <faces> behind <the cloth's>`). A hem that comes out from under an arm bulging over it is no fault.
@@ -121,8 +121,8 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   `since=whole` tells only what that state adds to the whole mesh's faults
 - as the game's camera sees it: that is what `check` goes by, where the game says its cameras; `camera=any` for every side, or
   `camera="pitch 30 distance 18 fov 46"`. px is how large a fault is on the screen
-- take it back: `edit zebra undo=1`, everything not saved `edit zebra undo=all`. It names the steps it took back. A call that failed did nothing
-  and is not counted: `undo=1` after it takes back the last one that did something
+- take it back: `edit zebra undo=1`, everything not saved `edit zebra undo=all`. It names the steps it took back; after a call
+  that failed `undo=1` takes back the last one that did something
 
 ## Motion: is a clip there, is it good, how a motion sheet is read
 
