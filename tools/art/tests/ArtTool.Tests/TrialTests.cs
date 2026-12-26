@@ -112,9 +112,11 @@ public sealed class TrialTests(TestGame game) : IClassFixture<TestGame>
         Fits("^! the border lower/upper goes in teeth since: .*; [0-9]+ px on the game's screen; near:", Said(2f));
         Fits("^hardly seen, 1 border in teeth since, .*: lower/upper [0-9]+ mm, [0-9]+ px \\(rig sharply since=calmly all=true\\)\n$", Said(0.05f));
         Fits("^hardly seen: the border lower/upper goes in teeth since: ", Said(0.05f, true));
-        Assert.True(Teeth.Spoil(game.Studio, even, torn, [new(System.Numerics.Vector3.UnitZ, 2f)]) > 0f);
-        Assert.Equal(0f, Teeth.Spoil(game.Studio, even, torn, [new(System.Numerics.Vector3.UnitZ, 0.05f)]));
-        Assert.Equal(0f, Teeth.Spoil(game.Studio, torn, even, [new(System.Numerics.Vector3.UnitZ, 2f)]));
+        // The worst tooth is at the back of the arm: from the front nobody sees it.
+        Assert.True(Teeth.Spoil(game.Studio, even, torn, [new(System.Numerics.Vector3.UnitX, 2f)]) > 0f);
+        Assert.Equal(0f, Teeth.Spoil(game.Studio, even, torn, [new(System.Numerics.Vector3.UnitX, 0.05f)]));
+        Assert.Equal(0f, Teeth.Spoil(game.Studio, torn, even, [new(System.Numerics.Vector3.UnitX, 2f)]));
+        Assert.Equal(0f, Teeth.Spoil(game.Studio, even, torn, [new(System.Numerics.Vector3.UnitZ, 2f)]));
     }
 
     // A sleeve that is open at its end, looked into from two sides, and a face that is missing further up.
