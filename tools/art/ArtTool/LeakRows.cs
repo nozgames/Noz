@@ -69,9 +69,12 @@ public sealed partial class LeakRows
     public static LeakRows Of(Model model, IReadOnlyList<MeshBacks.Sight> sights, Args args, bool several)
     {
         var rows = new LeakRows(model, sights);
-        rows.Told = rows.Find(Art.Since.Clips(model, args) is { Length: > 0 } clips ? [.. clips.Where(c => model.Clips.Contains(c, StringComparer.OrdinalIgnoreCase))] : several || args.Text("poses") == "0" ? [] : null);
+        rows.Told = rows.Find(Clips(model, args, several));
         return rows;
     }
+
+    private static string[]? Clips(Model model, Args args, bool several) =>
+        Art.Since.Clips(model, args) is { Length: > 0 } clips ? [.. clips.Where(c => model.Clips.Contains(c, StringComparer.OrdinalIgnoreCase))] : several || args.Text("poses") == "0" ? [] : null;
 
     public int Before { get; private set; }             // so many are left out, that were so before and are no worse
     private bool _held;                                 // against an older one
@@ -80,22 +83,34 @@ public sealed partial class LeakRows
     public static (LeakRows Rows, IslandChange? Changed) Since(Model older, Model model, LeakRows rows, IReadOnlyList<MeshBacks.Sight> sights, Args args, bool several, bool state)
     {
         rows._held = true;
-        if (rows.Told.Count > 0)
-        {
-            var now = rows.Told.Count;
-            rows.Told = New(rows.Told, Of(older, sights, args, several).Told);
-            rows.Before = now - rows.Told.Count;
-        }
-        return (rows, state ? null : new IslandChange(older.Whole.Mesh, model.Whole.Mesh));
+        var now = rows.Told.Count;
+        (rows.Told, var changed) = Against(new LeakRows(older, sights), rows, rows.Told, Clips(older, args, several), Clips(model, args, several), state);
+        rows.Before = now - rows.Told.Count;
+        return (rows, changed);
     }
 
-    public static List<Leak> New(List<Leak> now, List<Leak> old)
+    // Of these what the older one hasn't or has less of, and what became of its islands. A plane that was parted is held against
+    // the one it was. were, clips: those looked through of each, null for all it plays.
+    public static (List<Leak> New, IslandChange? Changed) Against(LeakRows old, LeakRows now, List<Leak> found, string[]? were, string[]? clips, bool state = false)
+    {
+        var change = state ? null : new IslandChange(old._model.Whole.Mesh, now._model.Whole.Mesh);
+        if (found.Count == 0 && change is null or { Parted.Count: 0 }) return ([], change);
+        var fresh = New(found, old.Find(were));
+        change?.Judge(old, now, were, clips);
+        fresh.RemoveAll(l => l.Kind == LeakKind.Runs && change?.NoFurther.Contains(l.Island) == true);
+        return (fresh, change);
+    }
+
+    // One that goes further than another: what is told as worse.
+    public static bool Further(float degrees, float area, float than, float over) => degrees >= than + 10f || area >= over * 1.5f;
+
+    private static List<Leak> New(List<Leak> now, List<Leak> old)
     {
         var found = new List<Leak>();
         foreach (var l in now)
         {
             var were = old.Where(o => o.Kind == l.Kind && (o.Key == l.Key || Vector3.Distance(o.At, l.At) < MathF.Sqrt(l.Area) * 0.5f)).ToArray();
-            if (were.Any(o => l.Area < o.Area * 1.5f && l.Degrees < o.Degrees + 10f)) continue;
+            if (were.Any(o => !Further(l.Degrees, l.Area, o.Degrees, o.Area))) continue;
             l.Worse = were.Length > 0;
             found.Add(l);
         }
@@ -251,20 +266,26 @@ public sealed partial class LeakRows
         };
     }
 
+    // The planes an island was told to be: each face's of it, none where no step was or it draws a line of its own; null: it was not told.
+    public (int Face, int Part)[]? Asked(int island)
+    {
+        if (Rest.Find(l => l.Island == island) is not { } told) return null;
+        var mend = new LeakMend(_model, told.Faces[0]);
+        if (!mend.Ours) return [];
+        var (own, its) = (mend.Own(told.Faces)[0], mend.Leaks.Of[mend.Own(told.Faces)[0]]);
+        mend.Step(told.Kind, its);
+        return mend.Made is { } made ? [.. mend.Leaks.Islands[its].Select((f, i) => (f + told.Faces[0] - own, made[i]))] : [];
+    }
+
+    private List<Leak>? _rest;
+    public List<Leak> Rest => _rest ??= Find([]);
+
     // ---- in motion ----
 
     private void InMotion(List<Leak> found, IReadOnlyList<Take> clips)
     {
         if (!_model.Rigged || clips.Count == 0) return;
-        var each = Math.Max(1, Moments / clips.Count);
-        var moments = new List<(Take Clip, float Frame)>();
-        for (var c = 0; c < clips.Count; c++)
-        {
-            var last = clips[c].Last;
-            var n = Math.Clamp((int)(last / 3f) + 1, 1, each);
-            for (var i = 0; i < n; i++) moments.Add((clips[c], MathF.Round(last * (n == 1 ? 0.25f + 0.5f * (c * 0.618f % 1f) : i / (n - 1f)))));
-        }
-        moments = [.. moments.Distinct()];
+        var moments = MomentsOf(clips);
         bool[] asked = [.. _lit];
         foreach (var leak in found) asked[leak.Island] = false;
         var off = Runs(moments, asked);
@@ -281,7 +302,7 @@ public sealed partial class LeakRows
         {
             var take = clips.First(c => c.Reference.Name == pose.Key.Clip);
             var surfaces = _model.Pose(take, pose.Key.Frame / take.Fps);
-            Runs(surfaces, null, out var where);
+            Runs(_leaks.In(surfaces), _leaks.Count, out var where);
             var by = where.ToLookup(w => w.Of.Island);
             foreach (var leak in pose) leak.Faces = [.. by[leak.Island].Select(w => w.Of.Face).Distinct()];
             var seen = See(surfaces, pose.SelectMany(l => l.Faces));
@@ -298,13 +319,48 @@ public sealed partial class LeakRows
         found.RemoveAll(l => l.Pixels < Least);
     }
 
-    // Of each island, how much of it is lit otherwise than most of it: m2, less of what is off by less than a right angle.
-    // of: nothing but these; null: every one.
-    private float[] Runs(List<Surface> surfaces, bool[]? of, out List<(Leaks.Lit Of, float Degrees)> where)
+    private static List<(Take Clip, float Frame)> MomentsOf(IReadOnlyList<Take> clips)
     {
-        var lit = _leaks.In(surfaces, of);
-        var main = _leaks.Main(lit);
-        var off = new float[_leaks.Count];
+        var each = Math.Max(1, Moments / clips.Count);
+        var moments = new List<(Take Clip, float Frame)>();
+        for (var c = 0; c < clips.Count; c++)
+        {
+            var last = clips[c].Last;
+            var n = Math.Clamp((int)(last / 3f) + 1, 1, each);
+            for (var i = 0; i < n; i++) moments.Add((clips[c], MathF.Round(last * (n == 1 ? 0.25f + 0.5f * (c * 0.618f % 1f) : i / (n - 1f)))));
+        }
+        return [.. moments.Distinct()];
+    }
+
+    // The furthest the light runs inside each place, against the light most of that place has, and over how much of it (m2); Degrees 0: it doesn't.
+    public readonly record struct Run(float Degrees, float Area, string Clip, float Frame);
+
+    public Run[] Furthest(HashSet<int>[] places, string[]? clips)
+    {
+        var most = new Run[places.Length];
+        Take[] takes = _model.Rigged ? [.. (clips ?? [.. _model.Played]).Select(_model.Take)] : [];
+        if (takes.Length == 0) return most;
+        var of = new bool[_leaks.Count];
+        foreach (var f in places.SelectMany(p => p)) if (_leaks.Of[f] >= 0) of[_leaks.Of[f]] = true;
+        var moments = MomentsOf(takes);
+        var each = new Run[moments.Count][];
+        Parallel.For(0, moments.Count, Skin.Quarter, m =>
+        {
+            var lit = _leaks.In(_model.Pose(moments[m].Clip, moments[m].Frame / moments[m].Clip.Fps), of);
+            Runs([.. places.SelectMany((its, p) => lit.Where(t => its.Contains(t.Face)).Select(t => t with { Island = p }))], places.Length, out var where);
+            var its = each[m] = new Run[places.Length];
+            for (var p = 0; p < its.Length; p++) its[p] = new(0f, 0f, moments[m].Clip.Reference.Name, moments[m].Frame);
+            foreach (var (t, degrees) in where) its[t.Island] = its[t.Island] with { Degrees = MathF.Max(its[t.Island].Degrees, degrees), Area = its[t.Island].Area + t.Area };
+        });
+        for (var p = 0; p < places.Length; p++) most[p] = each.MaxBy(e => e[p].Degrees)![p] with { Area = each.Max(e => e[p].Area) };
+        return most;
+    }
+
+    // Of each island, how much of it is lit otherwise than most of it: m2, less of what is off by less than a right angle.
+    private static float[] Runs(List<Leaks.Lit> lit, int count, out List<(Leaks.Lit Of, float Degrees)> where)
+    {
+        var main = Leaks.Most(lit, count);
+        var off = new float[count];
         where = [];
         foreach (var t in lit)
         {

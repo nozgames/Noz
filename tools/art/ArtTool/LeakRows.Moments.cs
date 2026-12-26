@@ -27,7 +27,7 @@ public sealed partial class LeakRows
             for (var i = 0; i < its.Length; i++)
                 if (asked[i] && !(keys[i] is { } key && known.TryGetValue(key, out its[i]))) any = left[i] = true;
             if (!any) return;
-            var found = Runs(_model.Pose(clip, frame / clip.Fps), left, out _);
+            var found = Runs(_leaks.In(_model.Pose(clip, frame / clip.Fps), left), keys.Length, out _);
             for (var i = 0; i < its.Length; i++)
             {
                 if (!left[i]) continue;

@@ -47,7 +47,7 @@ public static class MeshReady
         new("skeleton", Ready.Mesh, "whether its skeleton has test poses, and limits for its joints", w => [.. Body(w), "art.cfg#skeleton"], Known, Rule: 2),
         new("clips", Ready.Mesh, "whether each clip it plays is ready: `ready zebra:*` judges them", ClipRecords, Played, Rule: 2, Anew: true, Turned: true),
         new("light", Ready.Mesh, "planes that are not one even tone at rest", w => [.. Body(w), "art.cfg#camera"], Uneven, Rule: 4),
-        new("smears", Ready.Mesh, "light that runs over a plane in its clips", Moved, Smeared, Rule: 2, Turned: true),
+        new("smears", Ready.Mesh, "light that runs over a plane in its clips", Moved, Smeared, Rule: 3, Turned: true),
         new("unlike", Ready.Mesh, "what is unlike the approved ones of its kind", w => [.. Body(w), "art.cfg#approved", .. Near(w).Select(n => w.Studio.Game.Mesh(n))], Unlike),
         new("look", Ready.Mesh, "what no number tells", w => [.. Body(w), "art.cfg#approved", "art.cfg#dress", "art.cfg#sheet", "art.cfg#needs", "art.cfg#skeleton"], Looks, Turned: true),
         new("quads", Ready.Mesh, "triangles that could be quads, and then how many faces could go: rows that neither its form nor any frame of its clips needs", Moved, Quads, Rule: 3),
@@ -197,17 +197,18 @@ public static class MeshReady
     {
         var rows = LightOf(work);
         var runs = Leaks(rows, work, null).Where(l => l.Kind == LeakKind.Runs).ToArray();
-        var fresh = Fresh(work, runs, null).Leaks;
+        var (fresh, parted) = Fresh(work, runs, null);
         runs = [.. runs.OrderByDescending(fresh.Contains)];
-        if (runs.Length == 0) return [new ReadyRow { Id = "smears", State = ReadyState.Passed }];
-        return [new ReadyRow { Id = "smears", State = fresh.Count > 0 ? ReadyState.Open : ReadyState.Look, Fresh = fresh.Count > 0, Past = 1f, Size = runs.Length, Unit = " planes", Says = $"light runs over {runs.Length} plane{(runs.Length > 1 ? "s" : "")} in its clips{(fresh.Count > 0 ? $", {fresh.Count} of them new or worse than in the last commit" : "")}, most in {Look.Few([.. runs.Take(3).Select(l => FormattableString.Invariant($"{l.Clip} frame {l.Frame:0} near:{l.At.X:0.##},{l.At.Y:0.##},{l.At.Z:0.##},0.1 ({l.Degrees:0} degrees over {l.Pixels:0} px)"))])}: does it look like a smear?", Picture = $"look {work.Subject.Model.Name} leaks=true" }];
+        if (runs.Length == 0) return [.. parted, new ReadyRow { Id = "smears", State = ReadyState.Passed }];
+        return [.. parted, new ReadyRow { Id = "smears", State = fresh.Count > 0 ? ReadyState.Open : ReadyState.Look, Fresh = fresh.Count > 0, Past = 1f, Size = runs.Length, Unit = " planes", Says = $"light runs over {runs.Length} plane{(runs.Length > 1 ? "s" : "")} in its clips{(fresh.Count > 0 ? $", {fresh.Count} of them new or worse than in the last commit" : "")}, most in {Look.Few([.. runs.Take(3).Select(l => FormattableString.Invariant($"{l.Clip} frame {l.Frame:0} near:{l.At.X:0.##},{l.At.Y:0.##},{l.At.Z:0.##},0.1 ({l.Degrees:0} degrees over {l.Pixels:0} px)"))])}: does it look like a smear?", Picture = $"look {work.Subject.Model.Name} leaks=true" }];
     }
 
     private static LeakRows LightOf(ReadyWork work) => new(work.Subject.Model, Cameras.For(work.Subject.Model, Cameras.Of(work.Studio.Game, work.Args)));
 
-    // Of these what the last commit hasn't or has less of, and a row for each island that has become one with what lies beside it, where one sees that. Nothing of a
+    // Of these what the last commit hasn't or has less of, and a row for each island that has become one with what lies beside it, where one sees that; of its clips (null) for each
+    // that fell apart: to be looked at where it is no fault, none where it was asked for. Nothing of a
     // mesh that commit doesn't know: there it is all its maker's.
-    private static (HashSet<Leak> Leaks, List<ReadyRow> Joined) Fresh(ReadyWork work, IReadOnlyList<Leak> found, string[]? clips)
+    private static (HashSet<Leak> Leaks, List<ReadyRow> Changed) Fresh(ReadyWork work, IReadOnlyList<Leak> found, string[]? clips)
     {
         var (studio, model) = (work.Studio, work.Subject.Model);
         var than = ReadyMaker.Before(studio.Game.Root);
@@ -215,11 +216,15 @@ public static class MeshReady
         Model older;
         try { older = studio.At(model.File, than); }
         catch (ArtException) { return ([], []); }
-        var fresh = found.Count == 0 ? [] : LeakRows.New([.. found], new LeakRows(older, Cameras.For(older, Cameras.Of(studio.Game, work.Args))).Find(clips)).ToHashSet();
-        if (clips == null) return (fresh, []);
+        var (news, change) = LeakRows.Against(new LeakRows(older, Cameras.For(older, Cameras.Of(studio.Game, work.Args))), LightOf(work), [.. found], clips, clips);
+        var fresh = news.ToHashSet();
+        // What became of a parting its clips tell too.
+        if (clips == null) return (fresh, [.. change!.Parted.Where(p => p.Fault || !p.Asked && p.Angle >= IslandChange.Shown).Take(Leading).Select(p => new ReadyRow
+        {
+            Id = "light.parted", State = p.Fault ? ReadyState.Open : ReadyState.Look, Fresh = p.Fault, Says = change.Says(p) + ". NEW since the last commit", At = change.At(p), Past = p.Angle / IslandChange.Shown, Size = p.Angle, Unit = " degrees", Picture = $"look {model.Name} leaks=true",
+        })]);
         // One that is told as a plane off its light is told once.
-        var change = new IslandChange(older.Whole.Mesh, model.Whole.Mesh);
-        return (fresh, [.. change.Joined.Where(j => j.Angle >= IslandChange.Shown && !fresh.Any(l => l.Island == j.Is)).Take(Leading).Select(j => new ReadyRow
+        return (fresh, [.. change!.Joined.Where(j => j.Angle >= IslandChange.Shown && !fresh.Any(l => l.Island == j.Is)).Take(Leading).Select(j => new ReadyRow
         {
             Id = "light.one", Fresh = true, Says = change.Says(j) + ". NEW since the last commit", At = change.At(j), Past = j.Angle / IslandChange.Shown, Size = j.Angle, Unit = " degrees", Picture = $"look {model.Name} leaks=true",
             Try = IslandChange.Step(j, model.Source.Vertices.Count) is { Length: > 0 } step ? $"edit {model.Name} do=\"{step}\"" : "",
@@ -232,7 +237,7 @@ public static class MeshReady
         var found = rows.Find(clips);
         if (work.Args.Text("since") is not { Length: > 0 } since) return found;
         var older = Since.Of(work.Studio, work.Subject.Model, since, work.Args.From);
-        return LeakRows.New(found, new LeakRows(older, Cameras.For(older, Cameras.Of(work.Studio.Game, work.Args))).Find(clips));
+        return LeakRows.Against(new LeakRows(older, Cameras.For(older, Cameras.Of(work.Studio.Game, work.Args))), rows, found, clips, clips).New;
     }
 
     // ---- what is known of it ----

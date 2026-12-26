@@ -52,7 +52,7 @@ public static class LeakSight
     // The same surfaces, every triangle with corners of its own, painted by what is off there.
     public static List<Surface> Show(Leaks leaks, List<Surface> surfaces)
     {
-        var main = leaks.Main(leaks.In(surfaces));
+        var main = Leaks.Most(leaks.In(surfaces), leaks.Count);
         return [.. surfaces.Select(s =>
         {
             if (s.Faces == null) return s;

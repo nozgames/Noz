@@ -292,7 +292,7 @@ public sealed class LeakTests : IDisposable
         game.Git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "a roof");
         Assert.DoesNotContain("island", Check("roof", "since=HEAD"));
         game.Write("assets/roof.mesh", Roof(0.05f, Ridge + "    sharp 3 4\n"));
-        Assert.Contains("fell apart, no longer lit as one", Check("roof", "since=HEAD"));
+        Assert.Matches("\nparted: .*, now 2 planes, each even", Check("roof", "since=HEAD"));
         game.Write("assets/roof.mesh", Roof(0.05f));
         var said = Check("roof", "since=HEAD");
         Assert.Contains("now one island, lit as one", said);
@@ -341,6 +341,84 @@ public sealed class LeakTests : IDisposable
         Assert.Equal(0, said.Code);
         // Without since= the line names what follows it.
         Assert.StartsWith("old: broken in 1 place; 1 plane is not one even tone at rest, ", Check("old"));
+    }
+
+    // A plane that `check` said is several, parted as it said: no fault, unless one of the parts is worse off than the one was.
+    [Theory]
+    [InlineData("mended", "")]
+    [InlineData("runs as before", "")]
+    [InlineData("doubled", "")]
+    [InlineData("uneven", "is not even at rest")]
+    [InlineData("runs", "the light runs further in chest, ")]
+    [InlineData("slit", "has a hole or slit at its border")]
+    [InlineData("pieces", "it was asked for 2 planes")]
+    [InlineData("lines", "it was asked for along other lines")]
+    public void APartingThatCheckAskedForIsNoFault(string how, string wrong)
+    {
+        game.Write("assets/nod.anim", "version 1\nanim fps=30 end=30\nbone Head {\n    r 0 0 0 0; r 30 0 0 40\n}\n");
+        const string Hips = " { w Hips 1 }", Head = " { w Head 1 }";
+        string Body(string edges, Func<int, string> weights, bool twice = false) => Roof(2f, edges, " plane=chest", " plane=chest", twice: twice, rig: Rig, weights: weights);
+        string Pulled(int n) => n % 3 == 0 ? Head : Hips;
+        game.Write("assets/chest.mesh", Body("", how == "runs as before" ? Pulled : _ => Hips));
+        Commit("a chest");
+        Assert.Contains("is one island where its form is 2 planes", Check("chest"));
+        const string Across = "    sharp 3 4\n    sharp 4 5\n";
+        game.Write("assets/chest.mesh", how switch
+        {
+            "runs" or "runs as before" => Body(Ridge, Pulled),
+            "doubled" => Body("", _ => Hips, twice: true),
+            "slit" => Body("", n => n % 4 >= 2 ? Head : Hips, twice: true),
+            "uneven" => Body(Ridge, _ => Hips).Replace("v 1 -1 1 ", "v 1 3 1 ", StringComparison.Ordinal),
+            "pieces" => Body(Ridge + Across, _ => Hips),
+            "lines" => Body(Across, _ => Hips),
+            _ => Body(Ridge, _ => Hips),
+        });
+        var said = game.Call("check", "chest", "camera=any", "since=HEAD");
+        var ready = game.Call("ready", "chest").Text;
+        if (wrong.Length == 0)
+        {
+            Assert.StartsWith("chest: nothing broken that wasn't before", said.Text);
+            Assert.Contains("\nparted as asked: chest, now 2 planes, each even", said.Text);
+            Assert.Equal(0, said.Code);
+            Assert.DoesNotContain("NEW since", ready);
+            return;
+        }
+        Assert.True(said.Text.Split('\n')[0].Contains("1 island fell apart", StringComparison.Ordinal), said.Text);
+        Assert.Matches("\nfell apart, no longer lit as one: chest, now [24] islands: .*It was to be parted, but .*" + wrong, said.Text);
+        Assert.Equal(1, said.Code);
+        Assert.True(Regex.IsMatch(ready, "NEW since|(WORSE|worse) than in the last commit"), ready);
+        if (how is "pieces" or "slit") Assert.Contains("light.parted: ", ready);
+    }
+
+    // One nobody asked for is told, and to be looked at; a fault only where it leaves the light worse or makes more pieces than there are planes.
+    [Theory]
+    [InlineData("mended", "")]
+    [InlineData("runs", "the light runs further in")]
+    [InlineData("pieces", "its form has 2 planes")]
+    public void APartingNobodyAskedForIsToldAndNoFaultByItself(string how, string wrong)
+    {
+        game.Write("assets/nod.anim", "version 1\nanim fps=30 end=30\nbone Head {\n    r 0 0 0 0; r 30 0 0 40\n}\n");
+        string Body(string edges, bool pulled = false) => Roof(0.5f, edges, rig: Rig, weights: n => pulled && n % 3 == 0 ? " { w Head 1 }" : " { w Hips 1 }");
+        game.Write("assets/chest.mesh", Body(""));
+        Commit("a chest");
+        Assert.DoesNotContain("even tone", Check("chest"));
+        game.Write("assets/chest.mesh", Body(how == "pieces" ? Ridge + "    sharp 3 4\n    sharp 4 5\n" : Ridge, how == "runs"));
+        var said = game.Call("check", "chest", "camera=any", "since=HEAD");
+        var ready = game.Call("ready", "chest").Text;
+        Assert.Contains("light.parted: ", ready);
+        var open = ready.Split("TO LOOK AT")[0];
+        if (wrong.Length == 0)
+        {
+            Assert.StartsWith("chest: nothing broken that wasn't before", said.Text);
+            Assert.Matches("\nparted: .*, now 2 planes, each even", said.Text);
+            Assert.Equal(0, said.Code);
+            Assert.DoesNotContain("light.parted", open);
+            return;
+        }
+        Assert.Contains("1 island fell apart", said.Text.Split('\n')[0]);
+        Assert.Matches("\nfell apart, no longer lit as one: .*" + wrong, said.Text);
+        Assert.Equal(1, said.Code);
+        Assert.Contains("light.parted: ", open);
     }
 
     // Its maker's word closes no plane that is newly off its light, also when it is committed on the maker's branch; the word of somebody who took the branch into their own does.

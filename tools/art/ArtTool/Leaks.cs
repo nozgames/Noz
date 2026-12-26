@@ -85,11 +85,11 @@ public sealed class Leaks
     }
 
     // The light most of each island has: what is lit otherwise has run off from it.
-    public Vector3[] Main(List<Lit> lit)
+    public static Vector3[] Most(List<Lit> lit, int count)
     {
         const int Tried = 48;
-        var main = new Vector3[Count];
-        var each = new List<(Vector3 Way, float Area)>?[Count];
+        var main = new Vector3[count];
+        var each = new List<(Vector3 Way, float Area)>?[count];
         foreach (var t in lit)
         {
             var its = each[t.Island] ??= [];
@@ -97,7 +97,7 @@ public sealed class Leaks
             its.Add((t.LitB, t.Area));
             its.Add((t.LitC, t.Area));
         }
-        for (var island = 0; island < Count; island++)
+        for (var island = 0; island < count; island++)
         {
             if (each[island] is not { } its) continue;
             var all = CollectionsMarshal.AsSpan(its);

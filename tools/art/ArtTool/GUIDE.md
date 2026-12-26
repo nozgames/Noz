@@ -530,13 +530,14 @@ from the rest, a painted mark perhaps.
 to see under paint and shadow. `look zebra leaks=true` leaves both away: a grey an island, **orange** where a face looks elsewhere than it is lit (two
 planes in one, or one bent too far), **magenta** where the light changes inside an island, a **yellow** line where a sharp edge stops half way. Also in
 motion: `shots="poses:15 front34"`, `clip=run`, `each=face`. `check zebra` has the same as rows, the largest on the screen first, each with the step that parts it,
-tried before it is told: copy it, then look again. `check since=HEAD` begins with the planes that are newly off their light and tells every island that became one or fell apart, however flat. A weld, a join or
+tried before it is told: copy it, then look again. `check since=HEAD` begins with the planes newly off their light and tells every island that became one or fell apart.
+A parting is a fault only where it leaves the light worse (`guide rows`). A weld, a join or
 a bridge marks the new edge itself where planes meet that look different ways, and says so.
 
 `look zebra suns=8` is head and body with the sun from eight sides, with its shadows (any number; with `close=`, `view=`, `shots=`): a shadow that is wrong on a face shows only from some.
 A dark patch that `leaks=true` does not show is a shadow something throws, or paint: no edge helps. Magenta only in a clip is the weights: the corners of
 one plane go with different joints. An edge does not help there either; the fade belongs on the line between two planes, or the plane whole to one joint
-(`weights <faces> to=Bone`), and `rig` says whether it still bends well. At a joint a little of it is always there.
+(`weights <faces> to=Bone`), and `rig` says whether it still bends well. At a joint a little is always there.
 
 **One tone in every pose.** With `[mesh] island_weights = mean` in `editor.cfg` a plane's light turns as one, by the mean of its corners' weights: no magenta in any clip,
 in the game and in every picture here. For a project whose bodies are planes with a border at each fold. Before turning it on, look at each body bent: a plane that
@@ -754,6 +755,8 @@ The name before the dot is the part that asked. How rows are closed: `guide read
 - `light`: its steps part a plane along whole rows of quads where there are any, so after `quads all`. None of them begins a border down the middle of the body where both sides
   are alike, a seam down a face: a place that would need one is `light.middle`, to be looked at. Where there are no such rows it is a drawn line, `cut island:.. line=` and the plane
   beside it, and whole faces only where no line does it without slivers
+- `light.parted`: an island that fell apart since the last commit. Open where a part is not even at rest, its light runs further in the clips than it did in that place, its border has a hole or slit, or there are
+  more parts than its form has planes; else to be looked at. One that `check` had told to be several planes, parted along the lines it was told, has no row. `check since=` says the same: `fell apart` is a fault, `parted` none
 - `borders`: stairs, teeth and points off the line, as `check` tells them. To be looked at
 - `patches`: a few faces of one plane that lie among another of the same colour and face its way, so that the border runs in and out: `plane faces:.. to=` for each. To be looked at: a border may be meant so
 - `quads.rows`, once the triangles are quads: how many faces `thin all keep=joints` would take out, and where most. Only advice: rows may be there for what the game does with them

@@ -26,6 +26,7 @@ public sealed partial class LeakMend
     private readonly float _middle;
     private readonly Dictionary<int, int[]> _parts = [];
 
+    public int[]? Made { get; private set; }            // what the last step sought makes of it: a number a face of the island, the same for those that stay one
     public bool Seam { get; private set; }              // of the last step sought: only a border down the middle of the body would part it
 
     public LeakMend(Model model, int face)
@@ -296,7 +297,7 @@ public sealed partial class LeakMend
     // "" where none was found that does it.
     public string Step(LeakKind kind, int island)
     {
-        Seam = false;
+        (Seam, Made) = (false, null);
         if (!Ours) return "";
         var its = _leaks.Islands[island];
         var before = Off(_leaks, _areas, its, out var noWay);
@@ -346,9 +347,9 @@ public sealed partial class LeakMend
                 // One that is on the middle already is taken on; a new one is not begun there.
                 if (!_leaks.Stops.Any(e => _leaks.Of[_leaks.Edges[e][0]] == island && OnMiddle(e, _leaks.Edges[e]))
                     && _leaks.Edges.Any(e => e.Value.Count == 2 && _leaks.Of[e.Value[0]] == island && _leaks.Of[e.Value[1]] == island && made.Of[e.Value[0]] != made.Of[e.Value[1]] && OnMiddle(e.Key, e.Value))) return false;
-                if (kind == LeakKind.Stops) return true;
-                if (planes.Length > 1) return islands.All(i => made.Islands[i].Select(f => _faces[f].Plane).Distinct().Count() == 1);
-                return Off(made, its) <= before * (noWay ? 0.05f : 0.2f);
+                if (kind != LeakKind.Stops && !(planes.Length > 1 ? islands.All(i => made.Islands[i].Select(f => _faces[f].Plane).Distinct().Count() == 1) : Off(made, its) <= before * (noWay ? 0.05f : 0.2f))) return false;
+                Made = [.. its.Select(f => made.Of[f])];
+                return true;
             }
             catch (ArtException) { return false; }
         }
