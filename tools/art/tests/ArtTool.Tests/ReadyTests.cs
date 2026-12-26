@@ -456,7 +456,7 @@ public sealed class ReadyTests : IDisposable
         Has("each vertex hangs on one bone", _game.Call("rig", "turret").Text);
         Assert.DoesNotContain("bones.limits", _game.Call("ready", "mast:nod").Text);
         _game.Write("art.cfg", "[skeleton turret]\nstiff = perhaps\n");
-        Has("neither on nor off", _game.Call("ready", "turret").Text);
+        Has("on or off, not perhaps", _game.Call("ready", "turret").Text);
     }
 
     // Two metres of a box, and a cube of 2 cm beside it that is open on one side.
