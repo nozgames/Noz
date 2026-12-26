@@ -89,6 +89,7 @@ public sealed class Broke
         }
         if (change != null) Worse.AddRange(change.Describe(after.Name, after.Source.Vertices.Count, int.MaxValue, true).Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => $"newly broken: {l}"));
         Worse.AddRange(rough!.Told.Select(r => $"newly broken: {r.Says}\n   to try: edit {after.Name} do=\"{r.Step}\""));
+        light.Ahead(dimmed);
         Worse.AddRange(dimmed.Select(l => $"{(l.Worse ? "worse than before" : "newly broken")}: {light.Describe(l)}"));
         if (had)
         {

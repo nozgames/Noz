@@ -742,7 +742,8 @@ It goes through every clip by itself, where `check zebra` looks at the eight pos
   another rule. Only where it asks something else is it to be made again, and the row says so: *asked otherwise since*. Whoever made it is no good witness: it is written down when maker and witness are the same as far as git knows it
   (the branch the mesh was changed on); two names in one checkout it can't tell apart. Have it looked at by somebody who didn't make it
 - many rows of one kind: `ready zebra mend=light` (or `quads`, one row by its name, `light.bent:3`, several with commas) does the steps they name as one draft, `edit zebra undo=1` takes all of it
-  back. It says what was open before and after and what got worse; a step that doesn't mend its row, leaves stairs in a border that whole columns don't end, or after which the whole body has more planes that aren't even or more unclean borders, is put back and the row named. Look at it: `compare zebra`
+  back. It says what was open before and after and what got worse; a step that doesn't mend its row, leaves stairs in a border that whole columns don't end, or after which the whole body has more planes that aren't even or more unclean borders, is put back and the row named. Look at it: `compare zebra`.
+  Only the parts those rows are of are asked before and after. It answers after some 20 s (`within=60` gives it longer) with what it has mended; its last line is the call that goes on, which tries nothing again that has failed
 - of a job on one place: `ready zebra rows=shoulder,LeftArm`: only the rows with such a word in their name or text, the others counted
 - a plain `ready` changes nothing in the sources; what it worked out stays in the tool's own folder, and the next run is quick. `zebra.ready` beside the mesh (a clip's:
   `run.zebra.ready`) is written by `accept=`, `seen=` and, at the end of a job, `ready zebra keep=on`: a line a thing, commit it with the mesh. Where it is there, a plain run

@@ -664,4 +664,36 @@ public sealed class LeakTests : IDisposable
         Assert.Null(mend.Made);
         Assert.DoesNotContain("to part it", said);
     }
+
+    // Sought side by side they say what each says sought when it is told, the names one after the other.
+    [Fact]
+    public void Steps_sought_at_once_are_those_sought_one_by_one()
+    {
+        foreach (var name in new[] { "at_once", "by_one" }) game.Write($"assets/{name}.mesh", Arch(3).Replace("gradient=green", "gradient=green plane=arch"));
+        string[] Told(string name, bool ahead)
+        {
+            var rows = new LeakRows(game.Studio.Model(name, game.Root), []);
+            var found = rows.Find([]);
+            if (ahead) rows.Ahead(found);
+            return [.. found.Select(l => rows.Describe(l).Replace(name, "it"))];
+        }
+        var told = Told("at_once", true);
+        Assert.Equal(3, told.Length);
+        Assert.Equal(Told("by_one", false), told);
+        var names = told.SelectMany(t => System.Text.RegularExpressions.Regex.Matches(t, " to=([^ ;\"]+)").Select(m => m.Groups[1].Value)).ToArray();
+        Assert.True(names.Length >= 3);
+        Assert.Equal(names.Length, names.Distinct().Count());
+    }
+
+    [Fact]
+    public void A_name_given_already_is_the_next_one_free()
+    {
+        game.Write("assets/names.mesh", Arch());
+        var mend = new LeakMend(game.Studio.Model("names", game.Root).Source);
+        const string Step = "plane faces:1 to=vest_2; plane faces:2 to=vest_3";
+        Assert.Equal(Step, LeakRows.Renamed(mend, Step, ["vest_4"]));
+        Assert.Equal("plane faces:1 to=vest_3; plane faces:2 to=vest_4", LeakRows.Renamed(mend, Step, ["vest_2"]));
+        Assert.Equal("plane faces:1 to=vest_2; plane faces:2 to=vest_4", LeakRows.Renamed(mend, Step, ["vest_3"]));
+        Assert.Null(LeakRows.Renamed(mend, "plane plane:vest x>0 to=vest_l", ["vest_l"]));
+    }
 }

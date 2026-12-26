@@ -157,6 +157,7 @@ public sealed partial class LeakRows
         string[] parts = [rest > 0 ? $"{Steps.Of(rest, "planes")}{(_model.Rigged ? " at rest" : "")}" : "", runs.Length > 0 ? $"{Steps.Of(runs.Length, "planes")} in its clips" : "", folds > 0 ? $"{Steps.Of(folds, "planes")} that fold over a joint" : ""];
         var text = new StringBuilder($"not one even tone: {string.Join(", ", parts.Where(p => p.Length > 0))} (look {_model.Name} leaks=true shows them)\n");
         if (Told.Count(l => l.Soft) is > 0 and var soft) text.Append($"{(soft == Told.Count ? "all" : $"{soft}")} of them no worse than before: the light went over every border there, now it has planes to keep to\n");
+        Ahead(shown);
         foreach (var leak in shown) text.Append("~ ").Append(Describe(leak)).Append('\n');
         if (_together.Values.Any(t => t.Count > 1)) text.Append("these steps are tried together: all of a mesh in one `edit`, as they stand\n");
         if (others.Length > 0 && shown.Contains(runs[0])) text.Append($"   so by their weights too, less seen: {string.Join(", ", others.GroupBy(l => Joint(l.Island)).OrderByDescending(g => g.Count()).Take(4).Select(g => $"{g.Count()} round {g.Key}"))}{(others.Select(l => Joint(l.Island)).Distinct().Count() > 4 ? " and others" : "")} (each: all=true)\n");
@@ -455,8 +456,7 @@ public sealed partial class LeakRows
 
     private string Say(Leak leak)
     {
-        var mend = new LeakMend(_model, leak.Faces[0]);
-        var island = mend.Ours ? mend.Leaks.Of[mend.Own(leak.Faces)[0]] : -1;
+        var (mend, island, two, found) = Of(leak);
         var text = new StringBuilder();
         switch (leak.Kind)
         {
@@ -464,16 +464,21 @@ public sealed partial class LeakRows
             case LeakKind.Folds: text.Append(FormattableString.Invariant($"{Name(leak.Island)} folds, and turns as one: {MathF.Min(leak.Area / leak.Posed!.Values.Sum(v => v.Length()), 1f) * 100f:0} % of it looks up to {leak.Degrees:0} degrees off its light, in {leak.Often * 100f:0} % of the moments")); break;
             case LeakKind.NoWay: text.Append($"{Name(leak.Island)} faces no way as a whole (a ring, a doubled sheet), so it is lit round and not even"); break;
             case LeakKind.Stops: text.Append(FormattableString.Invariant($"a sharp edge stops inside {Name(leak.Island)}: both its sides are one island, the form turns {leak.Degrees:0} degrees there")); break;
-            default: text.Append(Between(mend, island) is { Length: > 0 } two ? two : $"{Name(leak.Island)} is one island"); text.Append(FormattableString.Invariant($", its faces look up to {leak.Degrees:0} degrees off their light")); break;
+            default: text.Append(two.Length > 0 ? two : $"{Name(leak.Island)} is one island"); text.Append(FormattableString.Invariant($", its faces look up to {leak.Degrees:0} degrees off their light")); break;
         }
         text.Append(FormattableString.Invariant($", {leak.Area * 1e4f:0} cm2, {leak.Pixels:0} px{(leak.Clip.Length > 0 ? $", in {leak.Clip} frame {leak.Frame:0}" : "")}; near:{leak.At.X:0.###},{leak.At.Y:0.###},{leak.At.Z:0.###},{MathF.Max(MathF.Sqrt(leak.Area) * 1.2f, 0.05f):0.##}; {Check.Listed(leak.Faces)}"));
         if (leak.Kind == LeakKind.Runs) return text.Append($"\n   by its weights, no edge helps: {Pulled(leak.Island)}").ToString();
         var name = Path.GetFileNameWithoutExtension(mend.File);
         var others = _together.TryGetValue(mend.File, out var its) ? its : _together[mend.File] = new Together(mend);
-        mend.Without(others.Names);
-        // A few walls round nothing: each is a plane, and what parts them are the edges between them.
         var folds = leak.Kind == LeakKind.Folds;
-        (leak.Step, leak.Mesh) = (folds ? mend.Fold(island, leak.Posed!, leak.Area) : leak.Zero && mend.Ours && leak.Faces.Length <= Walls ? Marks(mend, island) : mend.Step(leak.Kind, island), name);
+        if (folds || Renamed(mend, found, others.Names) is not { } step)
+        {
+            // Its names are part of what is sought.
+            mend = mend.For(leak.Faces[0]);
+            mend.Without(others.Names);
+            step = folds ? mend.Fold(island, leak.Posed!, leak.Area) : Seek(leak, mend, island);
+        }
+        (leak.Step, leak.Mesh) = (step, name);
         var held = leak.Step.Length > 0 && !others.Takes(leak.Step, folds ? mend.Own(leak.Posed!) : null, leak.Area);
         if (held) leak.Step = "";
         leak.Waits = held && others.Count > 0;

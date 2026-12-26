@@ -45,6 +45,8 @@ public sealed record ReadySubject(string Name, string Kind, string Record, Model
 
 public sealed record ReadyWork(Studio Studio, ReadySubject Subject, Args Args)
 {
+    public bool All { get; init; }                      // a row for each, however many: what is less seen isn't put together in one
+
     // What `since=` names, as it was; null: it wasn't asked.
     public Model? Than() => Args.Text("since") is { Length: > 0 } since ? Since.Of(Studio, Subject.Model, since, Args.From) : null;
 }
@@ -68,7 +70,8 @@ public static partial class Ready
         "The end of every job on a mesh or a clip: goes through everything there is to ask of it and says what is open, each with the step to try, and what a person has to look at, each with the call for its picture. It is ready when no row is open and none unseen. A row goes by a mend, or by a reason: `ready zebra accept=3 why=\"...\" by=<whose word>`; a look by saying what was seen: `ready zebra seen=4 saw=\"...\" picture=<file> by=<who looked>`. A second run asks only what has changed. Nothing is written into the sources but the file beside the mesh (zebra.ready) that accept=, seen= and keep=on make; a later run brings it up to date when something has changed. `list=true`: as it was at the last run.",
         [
             new("mesh", ParamKind.List, "a mesh by name or file, or clips: `zebra:run`, `zebra:*`, `*:run`", Main: true),
-            new("mend", ParamKind.List, "a kind of open rows (light, quads, rig), or rows by number or name: does the steps they name, as one draft with one undo, says what was open before and after and what got worse. What its step doesn't mend is put back and named; nothing is accepted"),
+            new("mend", ParamKind.List, "a kind of open rows (light, quads, rig), or rows by number or name: does the steps they name, as one draft with one undo, says what was open before and after and what got worse. What its step doesn't mend is put back and named; nothing is accepted. It answers in time and names the call that goes on"),
+            new("within", ParamKind.Number, "with mend: seconds after which it answers with what it has mended by then; 20 where nothing is said"),
             new("accept", ParamKind.Text, "one open row, by its number or name, that stays as it is: with why= and by="),
             new("why", ParamKind.Text, "the reason, in a sentence that is true of this place alone: whoever judges it reads it"),
             new("seen", ParamKind.List, "rows to look at that one picture shows, by number or name, several with commas: with saw=, picture= and by="),

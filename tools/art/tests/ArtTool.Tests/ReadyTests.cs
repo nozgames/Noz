@@ -557,7 +557,7 @@ public sealed class ReadyTests : IDisposable
         _game.Write("assets/arch.mesh", LeakTests.Arch());
         var said = _game.Call("ready", "arch", "mend=light").Text;
         Has("1 step done as one draft (edit arch undo=1", said);
-        Assert.True(System.Text.RegularExpressions.Regex.IsMatch(said, "before: 2 open.*\nafter: "), said);
+        Assert.True(System.Text.RegularExpressions.Regex.IsMatch(said, "of light, each by itself, before: 1 open.*\nafter: "), said);
         Has("light (each plane in one tone)", Ready("arch").Text);
         _game.Call("edit", "arch", "undo=1", "picture=false");
         Has("light.bent", Ready("arch").Text);
@@ -580,6 +580,26 @@ public sealed class ReadyTests : IDisposable
         Has("light.middle: ", Ready("nose").Text);
         Assert.True(_game.Call("ready", "nose", "mend=light").Failed);
         Assert.True(_game.Call("ready", "arch", "mend=light", "keep=on").Failed);
+    }
+
+    // A call that has no time does one lot and names the call that goes on; what comes of all of them is what one call with time makes.
+    [Fact]
+    public void A_mend_that_is_out_of_time_goes_on_by_the_call_it_names()
+    {
+        _game.Write("assets/long.mesh", LeakTests.Arch(3));
+        _game.Write("assets/short.mesh", LeakTests.Arch(3));
+        Has("steps done as one draft", _game.Call("ready", "long", "mend=light", "within=600").Text);
+        var (said, calls) = (_game.Call("ready", "short", "mend=light", "within=0").Text, 1);
+        Has("done as one draft", said);
+        for (; System.Text.RegularExpressions.Regex.Match(said, "Go on: ready \\S*short mend=(\\S+)") is { Success: true } on; calls++)
+        {
+            Assert.True(calls < 9, said);
+            said = _game.Call("ready", "short", "mend=" + on.Groups[1].Value, "within=0").Text;
+        }
+        string[] Light(string mesh) => [.. Ready(mesh).Text.Split('\n').Where(l => l.Contains("light", StringComparison.Ordinal)).Select(l => l.Replace(mesh, "it"))];
+        Assert.Equal(Light("long"), Light("short"));
+        // Nothing is left: said by the part that was asked.
+        Has("no open row is of light", _game.Call("ready", "long", "mend=light").Text);
     }
 
     [Fact]

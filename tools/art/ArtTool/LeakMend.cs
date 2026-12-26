@@ -51,6 +51,16 @@ public sealed partial class LeakMend
         _middle = MeshMiddle.Of(_mesh.Vertices);
     }
 
+    // As it was made, for a face of the same file, with nothing sought yet: what it reads is shared, so several may seek at once.
+    private LeakMend(LeakMend of, int face)
+    {
+        (_mesh, _first, _faces, _leaks, _areas, _middle, Ours) = (of._mesh, of._first, of._faces, of._leaks, of._areas, of._middle, of.Ours);
+        var local = face - _first;
+        File = (uint)local < (uint)_faces.Length && _faces[local].File is { } written ? written : of.File;
+    }
+
+    public LeakMend For(int face) => new(this, face);
+
     public MeshFile Mesh => _mesh;
     public Leaks Leaks => _leaks;
     public int[] Own(IEnumerable<int> faces) => [.. faces.Select(f => f - _first)];

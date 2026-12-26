@@ -213,17 +213,18 @@ public static class MeshReady
     private static IEnumerable<ReadyRow> Uneven(ReadyWork work)
     {
         var (model, rows) = (work.Subject.Model, LightOf(work));
-        // Its step is sought as it is described.
         var found = Leaks(rows, work, []);
+        rows.Ahead(found);
         var (fresh, joined) = Fresh(work, found, []);
         var told = found.OrderByDescending(fresh.Contains).Select(l => (Leak: l, Says: rows.Describe(l).Split('\n')[0] + (fresh.Contains(l) ? l.Worse ? ". WORSE than in the last commit" : ". NEW since the last commit" : ""))).ToArray();
         var seams = told.Where(l => l.Leak.Seam).ToArray();
         // One without a step is told where it is new: it wants a `cut`.
         told = [.. told.Where(l => l.Leak.Step.Length > 0 || fresh.Contains(l.Leak) && !l.Leak.Seam)];
         foreach (var one in joined) yield return one;
-        foreach (var (l, says) in told.Take(told.Length > Leading + 1 ? Leading : told.Length))
+        var few = !work.All && told.Length > Leading + 1;
+        foreach (var (l, says) in few ? told[..Leading] : told)
             yield return new ReadyRow { Fresh = fresh.Contains(l), Id = "light." + l.Kind.ToString().ToLowerInvariant(), Says = says + (l.Step.Length > 0 ? "" : l.Waits ? ". Its step doesn't go with those told before it: do these first" : ". No line along its edges parts it into even planes: it wants a `cut`"), At = l.At, Past = l.Pixels / Faults.Plainly, Size = l.Pixels, Unit = " px", Try = l.Step.Length == 0 ? "" : $"edit {(l.Mesh.Length > 0 ? l.Mesh : model.Name)} do=\"{l.Step}\"", Picture = $"look {model.Name} leaks=true" };
-        if (told.Length > Leading + 1 && told[Leading..].Count(l => fresh.Contains(l.Leak)) is var news)
+        if (few && told[Leading..].Count(l => fresh.Contains(l.Leak)) is var news)
             yield return new ReadyRow { Id = "light.more", State = news > 0 ? ReadyState.Open : ReadyState.Look, Fresh = news > 0, Past = 1f, Size = told.Length - Leading, Unit = " planes", Says = $"{told.Length - Leading} more planes not in one tone, less seen{(news > 0 ? $", {news} of them new or worse than in the last commit" : "")}: does any of it catch the eye?", Picture = $"look {model.Name} leaks=true" };
         foreach (var (l, says) in seams.Take(Leading))
             yield return new ReadyRow { Id = "light.middle", State = fresh.Contains(l) ? ReadyState.Open : ReadyState.Look, Fresh = fresh.Contains(l), Says = says + ". It would need a border down the middle, where both sides are alike: does it look uneven, and may a seam be there?", At = l.At, Past = l.Pixels / Faults.Plainly * 0.5f, Size = l.Pixels, Unit = " px", Picture = $"look {model.Name} leaks=true" };
@@ -241,6 +242,7 @@ public static class MeshReady
         // Planes that turn as one and go over a joint are off their light as those at rest are, each with its step.
         var folds = found.Where(l => l.Kind == LeakKind.Folds).OrderByDescending(fresh.Contains).ToArray();
         // The steps of those at rest are told in rows of another part: the names they give count here too.
+        if (folds.Length > 0) rows.Ahead(found);
         if (folds.Length > 0) foreach (var l in found.Where(l => l.Kind is not (LeakKind.Runs or LeakKind.Folds))) rows.Describe(l);
         foreach (var l in folds.Take(Leading))
         {
