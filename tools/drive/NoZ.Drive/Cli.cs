@@ -124,7 +124,7 @@ public static class BuildNote
             (_toldFor, _toldAt) = (newer, DateTime.UtcNow);
             return $"note: this {Driver.Game.Short} MCP server runs an older build of its tools (run copy {Path.GetFileName(Own)}); the checkout has a newer one ({newer})" +
                    (added.Count > 0 ? $" with tools this session does not list: {string.Join(", ", added)}" : "") +
-                   ". Reconnect the server (/mcp, {Driver.Game.Short}, Reconnect) or start a new session to use it; from a shell drive.cmd always runs the newest.";
+                   $". Reconnect the server (/mcp, {Driver.Game.Short}, Reconnect) or start a new session to use it; from a shell drive.cmd always runs the newest.";
         }
     }
 
