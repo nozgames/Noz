@@ -81,17 +81,17 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   of its clips it looks at the eight poses that show most, chosen from all of them, and stays with those from edit to edit (`poses=20`, `clip=run`); it says which clips it left out, `ready` asks all.
   *what lies under comes through*, with how long and wide the slit is: skin, a shirt, a strap or a pocket that stands out through what is worn over it, looked for in every other
   frame of every clip, and at rest (there also of one colour with it: its light breaks there). Its step stands below it: the lower one gets the weights of what
-  covers it (`weights <faces> like=<the cloth's>`), at rest it goes further in (`tuck points <faces> behind <the cloth's>`). A hem that comes out from under an arm bulging over it is no fault.
+  covers it (`weights <faces> like=<the cloth's>`), at rest it goes further in (`tuck points <faces> behind <the cloth's>`).
   *an inner layer comes through*: a lining or what lies under a cloth stands out in that pose; move it in or give both the same `weights`.
   A joint that folds into itself in its own colour is not told: `rig` judges it;
   The first line is the verdict on all below it: *nothing broken*, or what is (*4 planes are not one even tone at rest*).
   *the border a/b goes in stairs* (down one column of faces, a face aside, on in the next), *has a tooth*, or *a point of it lies off the line of its neighbours*: the step below
-  it gives the few faces to the other plane that make one column run through, or lays the point straight. A corner, a zigzag, a hem that bends are not told. *A hint*: a border that ends a face beside where it was going;
+  it gives the few faces to the other plane that make one column run through, or lays the point straight. *A hint*: a border that ends a face beside where it was going;
   With `since=` the planes your change turned off their light or further off, and islands that became one across 15 degrees and more, come first and are a fault of it (slivers or a ragged ring taken away on purpose are none); what was so before is counted at the end;
   exit code 0: nothing broken, 1: something is, 2: something could not be looked at;
   parts of one thing cover each other: `check cart with=horse,wheel`, and are seen together with `look cart horse together=true`
 - a head that is a mesh of its own: `check okapi_*` puts each on the body that holds it (or its calm one): where that covers its open neck is no fault,
-  and it is held against the heads the approved bodies wear, not against bodies. On another: `on=zebra`. Only at rest: in motion `check okapi` sees it
+  and it is held against the heads the approved bodies wear, not against bodies. On another: `on=zebra`. Only at rest
 - a new body made out of another: `check okapi since=zebra` tells only what the zebra hasn't; two that have nothing in common are told each by itself; against a copy of before, wherever it lies, `check zebra since=D:/x/before.mesh`, `rig` the same.
   Both in the same poses, those of today's clips; what a clip's own change does: `compare`, `check zebra:run`. Certain poses alone: `check zebra poses="landing:0; run:4,9"`, `rig` too
 - what a new one still lacks for the game: `check okapi` says it, where the game names what it needs (art.cfg `[needs ...]`)
