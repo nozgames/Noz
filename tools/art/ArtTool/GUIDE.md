@@ -25,7 +25,7 @@ One call does several: `look zebra,zebra_b shots="front; run:4 left"` a row a ve
 - what does it look like: `look zebra`: four sides and, with bones, the face
 - one place of it: `look zebra close=Head`, `close=jacket`, `close=near:0,1.7,0.1,0.1`
 - where its joints lie, in numbers: `poses zebra`, fingers with `joints=LeftHand*`; without what is in the way: `look zebra without=part:cape,LeftHand`
-- in motion: `poses:15` is a frame of the test poses, which every mesh with bones has. `run`, `jump` stand for clips yours has: `list zebra`
+- in motion: `poses:15` is a frame of the test poses, which every mesh with bones has, `poses:arms_up back34` one by its name; `shots=elbows`, `arms`, `knees`, `trunk` those one looks at after a change there, also among others: `shots="front34; elbows; arms"`. `run`, `jump` stand for clips yours has: `list zebra`
 - what colours there are: `list colours`, or `list colours:*leather*`
 - several places at once, each close by itself: `look zebra shots="front; right; front34 close=Head; left close=near:0.2,0.4,0,0.1"`; moments
   of several clips the same way, `clip=run:4@left,throw:14@left`, or in `shots` with a place: `run:4,9 left close=LeftHand`, a take of the game out of
@@ -264,7 +264,7 @@ A head, or all of a character, from its concept sheet. The sheet leads: every lo
 
 In `close`, `mark` and an edit's steps: a part, a prop, a bone (with all that hangs from it: `bone:Spine` has the arms and the head), a gradient or a plane by its name (`plane:thigh` when the name is another's too; several with commas, `bone:LeftArm,LeftHand`, are any of them, and `plane:brow+bone:Neck` any of several terms), `not:bone:Head,LeftArm` (none of these), `near:x,y,z,radius` (faces with their middle in it, and always the one the place lies on), `patch:x,y,z` (all joined
 in one colour to the face there: what was drawn as one plane), `island:x,y,z` (all that is lit as one with it: no sharp edge between), `tone:0.4`, `box:x,y,z,x,y,z`,
-`x>0.1`, `facing:up` (within 45 degrees; `facing:left,front` what lies between the two, `facing:0.5,1,0` or `facing:40/10` a way in numbers), `faces:12,30-41`, `row:7544..7576` (the strip of quads from the one face to the other, a row or a column of a grid, round a limb the shorter way; `row:x,y,z:x,y,z` by a place on each; `row:7544`, `column:7544` the strip through that face to the border of its plane, a row round the bone it hangs on, a column along it, `row:7544:past` over that border), `side:` and `inside:` of a line drawn in a view (below); several with a space between them have to hold together. Places are the file's: metres,
+`x>0.1`, `facing:up` (within 45 degrees; `facing:left,front` what lies between the two, `facing:0.5,1,0` or `facing:40/10` a way in numbers), `layer:outer` (of a limb or the trunk what nothing lies over; `inner` all the rest, `lining` what looks in, `2` the next that looks out: `list zebra` counts them by bone), `faces:12,30-41`, `row:7544..7576` (the strip of quads from the one face to the other, a row or a column of a grid, round a limb the shorter way; `row:x,y,z:x,y,z` by a place on each; `row:7544`, `column:7544` the strip through that face to the border of its plane, a row round the bone it hangs on, a column along it, `row:7544:past` over that border), `side:` and `inside:` of a line drawn in a view (below); several with a space between them have to hold together. Places are the file's: metres,
 up +Y. Front is +Z and its left +X, unless the game says otherwise (art.cfg `[look] front`): `front`, `left` and the views follow it,
 x, y and z never do. `check` and `compare` name places in these words. In an edit also `last` (what the step before left, of the last call too) and
 `points` (vertices by their own place: `move points y>1.9 by=0,0.02,0`).
@@ -468,7 +468,7 @@ Where the weights are nearly right already, `limb=on` lets a corner take only fr
     edit zebra do=shoulder.steps try="2:smooth=4|15 share=.5|1" shots="run:8 front close=near:0.2,1.4,0,0.2; cheer:30 back34 close=near:0.2,1.4,0,0.2"
 
 The first row is the mesh as it is now, then a row a value, all from the same places in the same poses, and under each what `rig` and `check` have in all, with the difference
-to now. Two options are their product, 8 at once at most; the value goes into every step that has the option, `2:smooth=` only into the second. Without `shots=` it shows
+to now. With `undo=1` each begins from before the last call: the way to better values for a step already done. Two options are their product, 8 at once at most; the value goes into every step that has the option, `2:smooth=` only into the second. Without `shots=` it shows
 the pose in which the values differ most. The answer has the call that takes one of them. The least past the limits is often the one smoothed too far: the rows decide, not the number.
 
 **A hinge** (elbow, knee, wrist): a share for each row of edges round it, as many before the joint as after it.
@@ -491,7 +491,7 @@ hard: `smooth=7` round it after it. For a shoulder that doesn't go with its coll
 
 **All that `weights` takes.** In brackets what may be left out; `both=on` does the other side as well.
 
-- `weights <what>` one of `smooth=3` toward their neighbours so many times (`[only=Spine,Spine1]` or `[not=Head]` what these hold alone; a cloth's inner side goes as its outer one, `[layers=apart]` each by itself), `without=LeftArm,Cap_L` those bones taken out and the rest made whole, `mirror=on` as their twins on the other side (what has none stays), `from=mesh [like=<its faces>] [within=0.05] [limb=on]` (`from=zebra@HEAD`: as it was) as an approved one is weighted there, of these faces only, no farther than so many metres (with `from=`, `like=` or `to=` also `[fade=0.08]`: on over the surface beside them, less and less), `like=<faces of this mesh>`
+- `weights <what>` one of `even=on` all round a limb with the shares most of that ring has (`ring:LeftArm@0.8` a row, a sleeve's planes, `points near:`), so that a border or a hem bends in one line, `smooth=3` toward their neighbours so many times (`[only=Spine,Spine1]` or `[not=Head]` what these hold alone; a cloth's inner side goes as its outer one, `[layers=apart]` each by itself), `without=LeftArm,Cap_L` those bones taken out and the rest made whole, `mirror=on` as their twins on the other side (what has none stays), `from=mesh [like=<its faces>] [within=0.05] [limb=on]` (`from=zebra@HEAD`: as it was) as an approved one is weighted there, of these faces only, no farther than so many metres (with `from=`, `like=` or `to=` also `[fade=0.08]`: on over the surface beside them, less and less), `like=<faces of this mesh>`
   as a lining is as its cloth, each corner only from its own limb (what finds none keeps its weights and is told; `limb=off` the nearest of any), `fade=Spine,Spine1,Spine2 [over=0.05] [centre=on]` metres from each bone onto the next (from the next one's joint on; `centre=on` half and half there, as an elbow or a knee folds), `to=Head`, `to=Head:0.7,LeftEar:0.3`, `[between=x,y,z:x,y,z]` its share rising evenly from none at the one place to whole at the other (a skirt that folds inside out: cloth, lining and what is under them in one step); `[share=0..1]` only so far, of `without=` too;
   `spread=LeftArm,Cap_L reach=0.16` with what hangs from them, evenly over the surface: into what lies round so far from where they go over today, never over a gap (an armpit), layers alike; `[reach=0.16,down:0,front:0.2]` another way another reach,
   `[whole=0.06]` whole again so far back on their own side (or `<faces>`), `[gives=Spine1,Spine2]` only these give; `spread=LeftShoulder:0.6 whole=<faces>` so much there and less from there on.
@@ -602,7 +602,7 @@ clip nobody has made yet may bend it further.
 In brackets what may be left out; `both=on` does the other side as well, on all but `mirror` and `set`; of what is named on both sides one goes as told, the other as its mirror image.
 In an option `+` stands for the space, between names of one kind for "or": `like=plane:a+plane:b`.
 
-- `move <what> by=x,y,z`, `by=0.01` (outward), `to=x,y,z`; `[soft=0.08]` takes what lies so near and hangs together with it along, less with the way; `[in=all|<faces>]` also what lies over or under it
+- `move <what> by=x,y,z`, `by=0.01` (outward), `to=x,y,z`; `[soft=0.08]` takes what lies so near and hangs together with it along, less with the way (with `by=0.01` each its own way out); `[in=all|<faces>]` also what lies over or under it
 - `rotate <what> by=x,y,z` in degrees, `[about=x,y,z]` the place it goes round, else its own middle; `[back=on]` with the same `by=` and `about=` undoes it
 - `scale <what> by=1.1` or `by=x,y,z`, `[about=x,y,z]`, `[soft=0.15] [in=]` as in `move`
 - `extrude <faces> by=0.02` outward or `by=x,y,z`; `[wall=lapel_edge] [top=lapel_top]` name the planes its sides and what is lifted become, borders sharp
@@ -804,8 +804,8 @@ The name before the dot is the part that asked. How rows are closed: `guide read
 - `borders`, as `check` tells them, to be looked at: *goes in stairs*, down one column of faces, a face aside, on in the next; *has a tooth*; *a point of it lies off the line of its
   neighbours*. The step gives the few faces to the other plane that make one column run through, or lays the point straight. A corner, a zigzag, a hem that bends are not told.
   *A hint*: a border that ends a face beside where it was going
-- a border that *goes in teeth since* an edit, its points standing out by turns where the limb bends: `edit` and `rig since=` say so, and it is worse whatever the number says. Give all points of one
-  ring the same shares
+- a border that *goes in teeth since* an edit, its points standing out by turns where the limb bends: `edit` and `rig since=` say so, and it is worse whatever the number says. All points of one
+  ring want the same shares, `weights .. even=on`; it is told where that mends it
 - `patches`: a few faces of one plane that lie among another of the same colour and face its way, so that the border runs in and out: `plane faces:.. to=` for each. To be looked at: a border may be meant so
 - `borders`, *lies in scraps*: a plane in many single faces among others that look the same way, a zigzag over one form; the step gives it the faces it all but goes round
 - `borders`, *an open slit*: a gap of a few millimetres, long and thin, where two parts meet and what is behind shines through; the step fills it

@@ -140,8 +140,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             ["off", "edge", "to", "gradient", "tone", "lining", "part", "both"], (s, w) => s.Cloth(w)),
         ["thicken"] = new("<faces> by=0.01 [rim=0.03] [wall=] [back=]: a sheet gets a back and walls, or only so deep",
             ["by", "rim", "wall", "back", "gradient", "tone", "both"], (s, w) => s.Thicken(w)),
-        ["weights"] = new("<what> smooth= | mirror= | from=mesh | like=faces | to=bone [by=] | fade= | spread= | without= | joint= rows=",
-            ["smooth", "layers", "only", "not", "mirror", "from", "to", "between", "like", "limb", "within", "fade", "over", "centre", "spread", "reach", "whole", "gives", "without", "share", "joint", "rows", "at", "by", "both"], (s, w) => { if (w["joint"] != null) s.WeighJoint(w); else s.Weigh(w); }),
+        ["weights"] = new("<what> smooth= | even=on | mirror= | from=mesh | like=faces | to=bone [by=] | fade= | spread= | without= | joint= rows=",
+            ["smooth", "even", "layers", "only", "not", "mirror", "from", "to", "between", "like", "limb", "within", "fade", "over", "centre", "spread", "reach", "whole", "gives", "without", "share", "joint", "rows", "at", "by", "both"], (s, w) => { if (w["joint"] != null) s.WeighJoint(w); else s.Weigh(w); }),
         ["bone"] = new("name on=Head at=x,y,z to=x,y,z: a bone of its own for what swings",
             ["on", "at", "to", "both"], (s, w) => s.Bone(w)),
         ["swing"] = new("bone <Name*> rate= damp= most= [past=+thigh_l] [firm=on] | body <name> on=Bone to=x,y,z radius=: how it swings",
@@ -296,7 +296,11 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
                 for (var v = 0; v < used.Length; v++) used[v] = used[v] && fits(v);
             }
             vertices = [.. Enumerable.Range(0, used.Length).Where(v => used[v])];
-            if (vertices.Length == 0) throw places.Any(p => !p.StartsWith("vertices:", StringComparison.OrdinalIgnoreCase)) ? new NoneException("no vertex fits") : new ArtException("no vertex fits");
+            if (vertices.Length == 0)
+            {
+                var why = $"no vertex fits: {Choice.Nearby(Mesh, faces, places)}";
+                throw places.Any(p => !p.StartsWith("vertices:", StringComparison.OrdinalIgnoreCase)) ? new NoneException(why) : new ArtException(why);
+            }
             (_took, _points) = (Numbers(faces), points ? vertices : []);
             return faces;
         }
@@ -533,7 +537,12 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         else if (words["by"] is { } given && Text.Number(given, out var out_))
         {
             var normals = Outward(faces);
-            if (words["soft"] != null) throw new ArtException($"`{words.Text}`: soft needs by=x,y,z");
+            if (words["soft"] != null)
+            {
+                // What goes along goes its own way out, all its faces counted.
+                var (all, own) = (Outward([.. Enumerable.Repeat(true, Mesh.FaceCount)]), vertices.ToHashSet());
+                for (var v = 0; v < normals.Length; v++) if (!own.Contains(v)) normals[v] = all[v];
+            }
             to = (v, p) => p + normals[v] * out_;
         }
         else
@@ -1289,7 +1298,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             if (like == null && from == null && to == null) throw new ArtException($"`{words.Text}`: fade= in metres goes with like=, from= or to=; fade=<bone>,<bone> goes from one bone onto the next");
             if (along is <= 0f or > 1f) throw new ArtException($"`{words.Text}`: fade={words["fade"]} is metres over the surface");
         }
-        if ((smooth != null ? 1 : 0) + (from != null ? 1 : 0) + (like != null && from == null ? 1 : 0) + (to != null ? 1 : 0) + (fade != null ? 1 : 0) + (spread != null ? 1 : 0) + (mirror ? 1 : 0) + (words["without"] != null ? 1 : 0) != 1) throw new ArtException($"`{words.Text}`: weights needs one of smooth=3 (times), mirror=on, from=<mesh> (with like=<faces of that one> only as those), like=<faces of this mesh>, fade=<bone>,<bone>,.., spread=<bone> reach=0.15, without=<bone>,<bone> or to=<bone>, to=<bone>:0.7,<bone>:0.3");
+        if ((smooth != null ? 1 : 0) + (from != null ? 1 : 0) + (like != null && from == null ? 1 : 0) + (to != null ? 1 : 0) + (fade != null ? 1 : 0) + (spread != null ? 1 : 0) + (mirror ? 1 : 0) + (words["without"] != null ? 1 : 0) + (words.On("even") ? 1 : 0) != 1) throw new ArtException($"`{words.Text}`: weights needs one of smooth=3 (times), even=on (all round a limb alike), mirror=on, from=<mesh> (with like=<faces of that one> only as those), like=<faces of this mesh>, fade=<bone>,<bone>,.., spread=<bone> reach=0.15, without=<bone>,<bone> or to=<bone>, to=<bone>:0.7,<bone>:0.3");
         if ((words["only"] ?? words["not"]) != null && smooth == null || words["only"] != null && words["not"] != null) throw new ArtException($"`{words.Text}`: only=<bones> or not=<bones>, one of them, goes with smooth=");
         if ((words["over"] ?? words["centre"]) != null && fade == null) throw new ArtException($"`{words.Text}`: over= and centre= go with fade=");
         if ((words["reach"] ?? words["whole"] ?? words["gives"]) != null && spread == null) throw new ArtException($"`{words.Text}`: reach=, whole= and gives= go with spread=");
@@ -1375,6 +1384,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             }
             said = "weighted as their twins on the other side";
         }
+        else if (words.On("even")) said = Evened(words, taken, place, at, share, changed);
         else if (to != null && words["by"] != null) said = ByDistance(words, to, taken, at, changed);
         else if (to != null)
         {

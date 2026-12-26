@@ -75,6 +75,7 @@ public static class Look
         if (names.Any(n => studio.Game.IsEffect(n, args.From)))
             return names.All(n => studio.Game.IsEffect(n, args.From)) ? EffectSheet.Look(studio, names, args) : throw new ArtException("effects and meshes don't go on one sheet; a mesh beside an effect is its `owner`");
         var models = names.Select(n => studio.Model(n, args.From, args)).ToArray();
+        args = PoseShots.Spelt(studio, models, args);
         // A head that is a mesh of its own has no bone of that name: it is all head.
         if (args.Text("close")?.Equals("Head", StringComparison.OrdinalIgnoreCase) == true && models.All(m => !m.Rigged)) args = args.Only([.. Call.Params.Select(p => p.Name).Where(n => n != "close")]);
         var each = models;

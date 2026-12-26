@@ -280,7 +280,7 @@ none of this is named in the answer.
   still for five, or works for thirty, is given up and the program started anew. Whatever waits for somebody else says so (`Doing.For`).
 - `Place.cs` a spot in a level, with all of the light the game has there.
 - `Stage.cs` every sheet is lanes (meshes or versions) at some moments (rest, a clip's frames) from some views. `Picture.cs` takes the
-  pictures, `Sheet.cs` puts them together. `Shots.cs`: pictures asked for one by one, on one sheet. `Choice.cs` names faces by words. `Difference.cs` says what changed: by the vertices, or by the faces where a mesh was made anew. `MotionChange.cs` the same of two motions: places, turns, sizes, the file's header.
+  pictures, `Sheet.cs` puts them together. `Shots.cs`: pictures asked for one by one, on one sheet. `Choice.cs` names faces by words, `Layers.cs` those of a cloth, its lining and what lies under it. `PoseShots.cs`: the test poses in `shots` by name. `Difference.cs` says what changed: by the vertices, or by the faces where a mesh was made anew. `MotionChange.cs` the same of two motions: places, turns, sizes, the file's header.
 - `Numbers.cs` numbers of vertices and faces on a picture and what lies at a spot, `Rims.cs` open edges in their order, `Where.cs` a place in words, `Depths.cs` where
   a place is on a picture and what hides it.
 - `SheetLook.cs` the picture and the answer of `look sheet=`. `SheetPicture.cs` a sheet's figures and their outlines, finer than a pixel; `Flat.cs` the mesh
@@ -311,7 +311,7 @@ none of this is named in the answer.
 - `Creases.cs` whether the crease drawn at an elbow or a knee lies where the skin folds, for `ready`.
 - `Rough.cs` borders that aren't clean, stairs, teeth and points off their line, with the step that was tried for each, for `check` and `ready`.
 - `Scraps.cs` two more of them: a plane that lies in single faces among others, and a gap of a few millimetres where two parts meet.
-- `Teeth.cs` a border that goes in teeth in a bend since an edit of the weights, for `edit` and `rig since=`.
+- `Teeth.cs` a border that goes in teeth in a bend since an edit of the weights, for `edit` and `rig since=`; `Even.cs` the step for it, the same shares all round a limb.
 - `Causes.cs` why a cloth folds inside out and which open edge lets one see in, each with a step that was tried: for `ready`, and `check why=true`. `Brings.cs` what such a step breaks elsewhere: one that does is not printed; nor is one that was undone (`Draft.WasUndone`).
 - `Strangers.cs` `check since=` another mesh that has nothing in common with it.
 - `Folds.cs` an elbow or a knee that folds beside its joint, by its weights, for `ready`'s part `creases`.

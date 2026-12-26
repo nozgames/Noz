@@ -172,13 +172,11 @@ public sealed partial class Steps
 
         public static HemCloth Of(Steps steps, Words words, bool[] named, int side, float middle)
         {
-            var (mesh, bones, pairs) = (steps.Mesh, steps.Bones, steps.Pairs);
+            var (mesh, bones) = (steps.Mesh, steps.Bones);
             var all = mesh.Faces.ToArray();
             var at = new List<List<int>>();
             var place = Blame.Weld(mesh, at);
             var normals = all.Select(f => MeshFile.IsFaceUsable(f, mesh.Vertices.Count) ? Choice.Normal(mesh, f) : Vector3.Zero).ToArray();
-            MeshBone Bone(string name) => bones.Find(b => b.Name == name)!;
-            Vector3 End(MeshBone b) => b.Head + Vector3.Transform(Vector3.UnitY * b.Length, MeshFile.BoneRestRotation(b));
             var short_ = bones.ToDictionary(b => b.Name, b => ClipNames.Canonical(b.Name), StringComparer.Ordinal);
 
             LimbLine line;
@@ -195,18 +193,9 @@ public sealed partial class Steps
             }
             else
             {
-                // From the bone most of it hangs on up to the trunk, a collar bone is of the trunk, and from there out.
-                int Sided(MeshBone b) => pairs.Side(pairs.Find(b.Name));
-                if (Array.Find(sums, s => Sided(Bone(s.Bone)) != 0).Bone is not { } most) throw new ArtException($"`{words.Text}`: these hang most on {MeshWhole.LastOf(sums[0].Bone)}, which is of no limb: name the faces of a sleeve, a trouser leg or a skirt");
-                var root = Bone(most);
-                while (bones.Find(b => b.Name == root.Parent) is { } up && Sided(up) == Sided(root) && !short_[up.Name].EndsWith("shoulder", StringComparison.Ordinal)) root = up;
-                int Deep(MeshBone b, int n = 0) => n > 60 ? 0 : bones.Where(c => c.Parent == b.Name).Select(c => Deep(c, n + 1)).DefaultIfEmpty(0).Max() + 1;
-                var its = new List<MeshBone> { root };
-                while (its.Count < 8 && !Ends(short_[its[^1].Name]) && bones.Where(c => c.Parent == its[^1].Name && Sided(c) == Sided(root)).MaxBy(c => Deep(c)) is { } next && Vector3.Distance(next.Head, its[^1].Head) > 0.02f) its.Add(next);
-                line = new LimbLine([.. its.Select(b => (b.Name, b.Head))], End(its[^1]));
-                chain = [.. its.Select(b => b.Name)];
-                limb.Add(root.Name);
-                for (var more = true; more;) { more = false; foreach (var b in bones) if (b.Parent != null && limb.Contains(b.Parent) && limb.Add(b.Name)) more = true; }
+                HashSet<string> its;
+                (line, chain, its) = steps.LimbRound(words, Numbers(named).SelectMany(f => all[f].Vertices));
+                limb.UnionWith(its);
             }
 
             var lies = at.Select(p => line.Of(mesh.Vertices[p[0]])).ToArray();
@@ -303,7 +292,7 @@ public sealed partial class Steps
             };
         }
 
-        private static bool Ends(string bone) => bone.EndsWith("hand", StringComparison.Ordinal) || bone.EndsWith("foot", StringComparison.Ordinal);
+        public static bool Ends(string bone) => bone.EndsWith("hand", StringComparison.Ordinal) || bone.EndsWith("foot", StringComparison.Ordinal);
 
         // By the way round; a way without any takes after those beside it.
         private static float[]? Farthest(IEnumerable<(float S, float X, float Y)> places, Func<float, float, float> of)

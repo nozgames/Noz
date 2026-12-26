@@ -38,7 +38,7 @@ public static partial class Try
     public static Answer Run(Studio studio, string[] which, string[] typed, Args args)
     {
         if (which.Length != 1 || which[0].Contains('*')) throw new ArtException("`try` is for one mesh at a time");
-        foreach (var other in new[] { "undo", "keep", "from", "save", "also", "view", "close", "edges" }) if (args.Has(other)) throw new ArtException($"`{other}` does not go with `try`, which keeps nothing{(other is "view" or "close" ? ": `shots` says what is shown" : "")}");
+        foreach (var other in new[] { "keep", "from", "save", "also", "view", "close", "edges" }) if (args.Has(other)) throw new ArtException($"`{other}` does not go with `try`, which keeps nothing{(other is "view" or "close" ? ": `shots` says what is shown" : "")}");
         var steps = args.Lines("do");
         if (steps.Length == 0) throw new ArtException("try: the values of which step? do=\"weights ring:Neck@0 smooth=4\" try=\"smooth=4|7|15\"");
         var tries = Of(steps, args.Text(Param.Name)!);
@@ -47,7 +47,15 @@ public static partial class Try
         if (revision != null) throw new ArtException("try is made on the mesh as it is now: leave @ away");
         studio.Game.Use();
         var draft = studio.Drafts.Of(path);
-        var (now, text) = (studio.Model(path, args.From), draft.Unsaved ?? File.ReadAllText(path));
+        var (now, text, named) = (studio.Model(path, args.From), draft.Unsaved ?? File.ReadAllText(path), draft.Named);
+        // With undo= each begins from before the calls it takes back, and the mesh as it is now is still what they are held against.
+        var undo = args.Text("undo") ?? "";
+        var start = now;
+        if (undo.Length > 0)
+        {
+            (text, named) = draft.Before(undo, now.Name);
+            start = studio.Made(path, text);
+        }
         var sights = Cameras.For(now, Cameras.Of(studio.Game, args));
         var poses = now.Whole.Drawn > 0 ? Faults.Poses(now, 8, sights, out _) : [];
         var today = Total(studio, now, poses, args);
@@ -56,8 +64,8 @@ public static partial class Try
             var one = tries[i];
             try
             {
-                var work = Edit.On(studio, path, text, now, args.From);
-                work.Before(draft.Named);
+                var work = Edit.On(studio, path, text, start, args.From);
+                work.Before(named);
                 work.CentreX = draft.Middle;
                 work.Follows = one.Steps.Skip(1).Any(Steps.ByNumber);
                 var idle = 0;
@@ -77,7 +85,7 @@ public static partial class Try
         var name = studio.Game.Again(path, now.Name);
         var good = tries.Where(t => t.Model != null).ToArray();
         if (good.Length == 0) throw new ArtException($"none of them can be done: {tries[0].Name}: {tries[0].Why}");
-        var said = new StringBuilder($"{now.Name}, nothing of it is written. Now: {Words(now, today, null)}\n");
+        var said = new StringBuilder($"{now.Name}, nothing of it is written{(undo.Length > 0 ? $"; each from before the last {(undo == "all" ? "calls, all of them" : undo == "1" ? "call" : undo + " calls")}, which stand" : "")}. Now: {Words(now, today, null)}\n");
         for (var i = 0; i < tries.Length; i++)
         {
             var one = tries[i];
@@ -86,7 +94,7 @@ public static partial class Try
             foreach (var fault in Check.New(now, today.Faults, one.Model, one.Is.Faults).Where(f => f.Fault).Take(2)) said.Append($"! newly broken: {Check.Describe(one.Model, fault)}\n");
         }
         var least = good.MinBy(t => (t.Is.Past, t.Is.Faults.Count))!;
-        said.Append($"to take one, here {least.Name}: edit {name} do=\"{string.Join("; ", least.Steps)}\"");
+        said.Append($"to take one, here {least.Name}: edit {name}{(undo.Length > 0 ? $" undo={undo}" : "")} do=\"{string.Join("; ", least.Steps)}\"");
         if (now.Rigged) said.Append(good.Length > 1 ? "\nthe least past the limits is not always the best form: look at the rows" : "");
         if (typed.Length == 1 && typed[0].EndsWith(Edit.StepsFile, StringComparison.OrdinalIgnoreCase)) said.Append($"\nor the value written into {typed[0]}, and the call without try=");
         var answer = new Answer { Text = said.ToString() };
@@ -94,6 +102,7 @@ public static partial class Try
 
         var shown = args.Only("size", "light", Ask.Param.Name);
         if (!shown.Has(Ask.Param.Name)) shown = shown.With(Ask.Param.Name, Where(now, good) ?? throw new ArtException($"{answer.Text}\nno value changes anything to be seen"));
+        shown = PoseShots.Spelt(studio, [now], shown);
         var asks = Ask.Of(shown);
         var rows = Ask.Rows(asks, [Ask.Row.Of(studio, now, "now", shown), .. good.Select(t => Ask.Row.Of(studio, t.Model!, t.Name, shown))], false, shown, Stage.HeightOf(args, 420), studio.Game.Art.GetFloat("look", "fov", 60f));
         // The rows come as often as the shots need lines: each value's words under its first.

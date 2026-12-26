@@ -48,8 +48,17 @@ public static class Teeth
     public static string Said(Studio studio, Model before, Model after)
     {
         var found = New(studio, before, after);
-        return string.Concat(found.Take(3).Select(r => FormattableString.Invariant($"! the border {r.One}/{r.Other} goes in teeth since: {r.Teeth} of its points stand up to {r.Far * 1000f:0} mm out of its line in `{TestPoses.Name(studio.Game, after, r.Frame)}` (clip=poses frame={r.Frame:0}), {(r.Were == 0 ? "none" : r.Were)} before; near:{r.At.X:0.###},{r.At.Y:0.###},{r.At.Z:0.###},0.1. Its points along one ring hang unlike each other: the same shares for all of a ring, or undo it\n")))
-            + (found.Count > 3 ? $"and {found.Count - 3} more borders in teeth\n" : "");
+        // The step is told where it mends it, tried on a copy, of the worst alone: teeth can be folds of a wide cloth as well, which no shares take away.
+        var told = Together.Of(Math.Min(found.Count, 3), i =>
+        {
+            var r = found[i];
+            var call = FormattableString.Invariant($"edit {after.Name} do=\"weights points near:{r.At.X:0.###},{r.At.Y:0.###},{r.At.Z:0.###},0.1 even=on both=on\"");
+            var then = i == 0 && Tried.Made(studio, after, call) is { } made ? New(studio, before, made) : null;
+            var mends = then != null && then.Count < found.Count && !then.Any(t => t.One == r.One && t.Other == r.Other && Vector3.Distance(t.At, r.At) < Beside * Skin.Of(after.Skeleton).Height);
+            return FormattableString.Invariant($"! the border {r.One}/{r.Other} goes in teeth since: {r.Teeth} of its points stand up to {r.Far * 1000f:0} mm out of its line in `{TestPoses.Name(studio.Game, after, r.Frame)}` (clip=poses frame={r.Frame:0}), {(r.Were == 0 ? "none" : r.Were)} before; near:{r.At.X:0.###},{r.At.Y:0.###},{r.At.Z:0.###},0.1. ")
+                + (i > 0 ? "\n" : mends ? $"Its points along one ring hang unlike each other; the same shares for all of a ring were tried and mend it: {call}\n" : "The same shares for all of a ring (`weights .. even=on`) were tried there and don't mend it: look at it in that pose, and undo it if it shows\n");
+        });
+        return string.Concat(told) + (found.Count > 3 ? $"and {found.Count - 3} more borders in teeth\n" : "");
     }
 
     private static (int, int, int) Key(Vector3 p) => ((int)MathF.Round(p.X * 5e3f), (int)MathF.Round(p.Y * 5e3f), (int)MathF.Round(p.Z * 5e3f));

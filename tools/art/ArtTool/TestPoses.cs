@@ -41,6 +41,9 @@ public static class TestPoses
     public static string Name(Game game, Model model, float frame) =>
         For(game, model).Names.ElementAtOrDefault((int)MathF.Round(frame / Step)) is { Length: > 0 } name ? name : FormattableString.Invariant($"frame {frame:0.#}");
 
+    // All of them in their order, Step frames apart.
+    public static string[] Names(Game game, Model model) => For(game, model).Names;
+
     // Every one of them, each bone's way from rest into it. None: nobody has any for this skeleton.
     public static IReadOnlyList<(string Name, Dictionary<string, Matrix4x4> Bones)> All(Game game, Model model)
     {

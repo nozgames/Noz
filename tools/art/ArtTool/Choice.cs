@@ -20,6 +20,7 @@
 //      facing:left,front           ... of what lies between them; facing:0.5,1,0 of a way in numbers, facing:40/10 of a view's side
 //      corner:brow_in,lid*         the faces round a named corner; in an edit the corners themselves
 //      ring:LeftUpLeg@0.3         the faces at the closed row of edges round a limb there (LimbRow); in an edit the row itself
+//      layer:outer                 of a limb or the trunk what has nothing over it; inner all that has, lining what looks in, 2 the next that looks out (Layers)
 //      row:7544..7576              the strip of quads from one face to the other, a row or a column of a grid (FaceRow); row:x,y,z:x,y,z by a place on each;
 //                                  row:7544, column:7544 the one through a face, round its bone or along it, to its plane's border
 //      faces:12,30-41              by number, as `check` and `compare` name them
@@ -108,6 +109,8 @@ public sealed class Choice
         Array.Fill(Faces, true);
         var terms = text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (terms.Length == 0) throw new ArtException("no faces are named");
+        bool[]? before = null;                          // what there was before the term that left nothing
+        var last = "";
         foreach (var term in terms.Select(Spelt))
         {
             var colon = term.IndexOf(':');
@@ -144,6 +147,7 @@ public sealed class Choice
                 var direction = Way(term, value);
                 fits = f => Vector3.Dot(Normal(mesh, faces[f]), direction) > 0.7071f;
             }
+            else if (kind == "layer") fits = Layers.Of(mesh).Means(term, value);
             else if (kind == "corner")
             {
                 var its = value.Split(',', StringSplitOptions.RemoveEmptyEntries).SelectMany(name =>
@@ -167,11 +171,17 @@ public sealed class Choice
                 var any = value.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(one => Named(term, kind, one)).ToArray();
                 fits = any.Length > 0 ? f => any.Any(of => of(f)) : throw new ArtException($"`{term}`: a name comes after the colon");
             }
-            else throw new ArtException($"`{term}`: a term is a name, part:, prop:, bone:, gradient:, plane:, near:x,y,z[,r] (or its numbers alone), patch:x,y,z, island:x,y,z, box:x,y,z,x,y,z, side:x,y,z:x,y,z@front, inside:, tone:, facing:, corner:, ring:, row:7..12, faces:, x>n, not:<term> or all");
+            else throw new ArtException($"`{term}`: a term is a name, part:, prop:, bone:, gradient:, plane:, near:x,y,z[,r] (or its numbers alone), patch:x,y,z, island:x,y,z, box:x,y,z,x,y,z, side:x,y,z:x,y,z@front, inside:, tone:, facing:, layer:outer, corner:, ring:, row:7..12, faces:, x>n, not:<term> or all");
+            var had = before == null ? (bool[])Faces.Clone() : null;
             for (var f = 0; f < Faces.Length; f++) Faces[f] &= fits(f);
+            if (had != null && !Faces.Contains(true)) (before, last) = (had, term);
         }
         for (var f = 0; whole?.Hidden != null && f < Faces.Length; f++) Faces[f] &= !whole.Hidden[f];
-        if (Count == 0) throw terms.Any(Narrows) ? new NoneException($"no face fits `{text}`") : new ArtException($"no face fits `{text}`");
+        if (Count == 0)
+        {
+            var why = $"no face fits `{text}`{(before != null ? $": {Nearby(mesh, before, [last])}" : "")}";
+            throw terms.Any(Narrows) ? new NoneException(why) : new ArtException(why);
+        }
 
         bool[] Some(string one)
         {
@@ -233,12 +243,37 @@ public sealed class Choice
 
     // Whether a term says where or how faces lie, so that there may be none, and not which: a name or a number that fits nothing is wrong.
     private static bool Narrows(string term) =>
-        Either(Spelt(term)).Any(t => AsPlane(t).Success || new[] { "box:", "side:", "inside:", "facing:", "tone:", "not:" }.Any(k => t.StartsWith(k, StringComparison.OrdinalIgnoreCase)) || t.StartsWith("near:", StringComparison.OrdinalIgnoreCase) && t.Split(',').Length == 4);
+        Either(Spelt(term)).Any(t => AsPlane(t).Success || new[] { "box:", "side:", "inside:", "facing:", "tone:", "layer:", "not:" }.Any(k => t.StartsWith(k, StringComparison.OrdinalIgnoreCase)) || t.StartsWith("near:", StringComparison.OrdinalIgnoreCase) && t.Split(',').Length == 4);
 
     private static Match AsPlane(string term) => Regex.Match(term, "^([xyz])(<=|>=|<|>)(-?[0-9.]+)$");
 
     // A place by its numbers alone, 0,1.7,0.1,0.05, is a near: whose word was forgotten.
     public static string Spelt(string term) => term.Split(',') is { Length: 3 or 4 } parts && parts.All(p => Text.Number(p, out _)) ? "near:" + term : term;
+
+    // Why none of these fits a term: what they are, and what of them is nearest to it.
+    public static string Nearby(MeshFile mesh, bool[] faces, string[] terms)
+    {
+        var (all, term) = (mesh.Faces.ToArray(), string.Join(' ', terms));
+        int[] its = [.. Enumerable.Range(0, all.Length).Where(f => faces[f] && all[f].Vertices.Length > 2)];
+        if (its.Length == 0) return "there is no face";
+        string What(IEnumerable<int> of)
+        {
+            var these = of.ToArray();
+            string List(string kind, IEnumerable<string?> names, int most) => names.Where(n => !string.IsNullOrEmpty(n)).GroupBy(n => n).OrderByDescending(g => g.Count()).Select(g => g.Key!).ToArray() is { Length: > 0 } some ? $"{kind} {Look.Few(some, most)}; " : "";
+            return (List("planes", these.Select(f => all[f].Plane), 8) + List("gradients", these.Select(f => all[f].Gradient), 5) + List("bones", these.SelectMany(f => mesh.WeightsOf(all[f].Vertices[0]) ?? []).Select(w => (string?)MeshWhole.LastOf(w.Bone)), 6)).TrimEnd(' ', ';');
+        }
+        var spot = terms.Select(Spelt).FirstOrDefault(t => t.StartsWith("near:", StringComparison.OrdinalIgnoreCase));
+        if (spot != null && spot[5..].Split(',') is { Length: 3 or 4 } n && Text.Number(n[0], out var x) && Text.Number(n[1], out var y) && Text.Number(n[2], out var z))
+        {
+            var near = Nearest(mesh, all, new Vector3(x, y, z), f => faces[f]);
+            var at = Middle(mesh, all[near.Face]);
+            return FormattableString.Invariant($"the nearest to `{spot}` is face {near.Face}, {near.Distance * 100f:0.#} cm away, its middle at {at.X:0.###},{at.Y:0.###},{at.Z:0.###} ({What([near.Face])})");
+        }
+        if (terms.FirstOrDefault(t => t.StartsWith("tone:", StringComparison.OrdinalIgnoreCase)) is { } toned && Text.Number(toned[5..], out var tone))
+            return $"the tones nearest to `{toned}` here are {string.Join(", ", its.Select(f => MathF.Round(all[f].Tone, 2)).Distinct().OrderBy(t => MathF.Abs(t - tone)).Take(4).Select(t => t.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)))}";
+        var box = its.SelectMany(f => all[f].Vertices).Aggregate(Box.Empty, (b, v) => b.With(mesh.Vertices[v]));
+        return FormattableString.Invariant($"`{term}` leaves none of {its.Length} faces: they lie from {box.Min.X:0.##},{box.Min.Y:0.##},{box.Min.Z:0.##} to {box.Max.X:0.##},{box.Max.Y:0.##},{box.Max.Z:0.##}, {What(its)}");
+    }
 
     // Whether a term says where, and which of these places it means: faces' middles, or vertices.
     public static bool IsPlace(string term) => AsPlane(term).Success || new[] { "near:", "box:", "vertices:", "side:", "inside:" }.Any(k => term.StartsWith(k, StringComparison.OrdinalIgnoreCase));

@@ -211,6 +211,19 @@ public sealed class Draft(string folder, string path)
         };
     }
 
+    // How it would be after `undo`, which nothing is done of: the text, and what the call before had left named.
+    public (string Text, int[] Named) Before(string undo, string name)
+    {
+        var count = 0;
+        if (undo != "all" && !(int.TryParse(undo, out count) && count > 0)) throw new ArtException($"undo: `{undo}` is a number of calls or `all`");
+        if (Unsaved == null && undo == "all") return (File.ReadAllText(Path), []);
+        if (undo == "all") return (File.ReadAllText(Base), []);
+        if (Last < 0 || Last <= First) throw new ArtException($"{name}: nothing to undo");
+        // As TakeBack counts: a refused call is one of them.
+        var n = Math.Max(Last - (HasFailed ? count - 1 : count), First);
+        return (File.ReadAllText(At(n)), File.Exists(NamedOf(n)) ? [.. File.ReadAllText(NamedOf(n)).Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse)] : []);
+    }
+
     // `undo` of a call, a number or `all`, in words: what each call taken back had done.
     public string TakeBack(string undo, string name)
     {

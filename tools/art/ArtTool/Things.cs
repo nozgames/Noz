@@ -13,7 +13,7 @@ namespace NoZ.Art;
 public static class Things
 {
     public static readonly Call Call = new("list",
-        "Which meshes (or effects) the game has, by folder; of a few of them their size, parts, props and clips; and what is not finished: drafts not saved, files not imported, files not committed. `colours`: the palette in a picture, each gradient with its name.",
+        "Which meshes (or effects) the game has, by folder; of a few of them their size, parts, props and clips, of one also what lies in layers; and what is not finished: drafts not saved, files not imported, files not committed. `colours`: the palette in a picture, each gradient with its name.",
         [
             new("what", ParamKind.Text, "a name, or a part of one with `*`: okapi_*, *hat*, *.vfx3d (default: every mesh); `colours`, or `colours:*skin*` some of the palette's", Main: true),
         ], Run);
@@ -29,7 +29,7 @@ public static class Things
         var effects = names.Length > 0 && names.All(n => game.IsEffect(n, args.From));
         var text = new StringBuilder();
         if (what != "*" && names.Length <= Whole && !effects)
-            foreach (var name in names) text.Append(Look.Describe(studio.Model(name, args.From), name, whole: true, clips: int.MaxValue)).Append(" (").Append(game.Short(game.Mesh(name, args.From))).Append(")\n");
+            foreach (var name in names) text.Append(Look.Describe(studio.Model(name, args.From), name, whole: true, clips: int.MaxValue)).Append(" (").Append(game.Short(game.Mesh(name, args.From))).Append(")\n").Append(names.Length == 1 && Layers.Said(studio.Model(name, args.From).Body) is { Length: > 0 } layers ? layers + "\n" : "");
         else
             foreach (var folder in names.GroupBy(n => game.Short(Path.GetDirectoryName(effects ? game.Effect(n, args.From) : game.Mesh(n, args.From))!)).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
                 text.Append($"{folder.Key} ({folder.Count()}): {Look.Few([.. folder.Select(n => Path.GetFileNameWithoutExtension(n)).Order(StringComparer.OrdinalIgnoreCase)], what == "*" ? InFolder : int.MaxValue)}\n");
