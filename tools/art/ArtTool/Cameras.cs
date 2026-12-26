@@ -40,7 +40,7 @@ public static class Cameras
 public static class State
 {
     public static readonly Param Without = new("without", ParamKind.List, "joints or props that are not there, with what hangs on them, by name (`*` at the end): a plate shot off; or parts, planes and any faces as in `close`: part:mitt,plane:brow"),
-        With = new("with", ParamKind.List, "other meshes drawn at the same place (a cart's horse), or only some joints of one: worn:torn_deck+torn_back");
+        With = new("with", ParamKind.List, "other meshes drawn at the same place (a cart's horse), or only some joints of one: worn:torn_deck+torn_back; with `curves` another clip or a recording");
 
     // revision: the others as they were then too; one that was not there yet is left out.
     public static Model Of(Studio studio, Model model, Args args, string? revision = null)

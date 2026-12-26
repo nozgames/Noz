@@ -81,8 +81,54 @@ public sealed class CurveTests : IClassFixture<TestGame>
     {
         var curves = Of("one", mesh: "clawed");
         Assert.Equal(["hips", "chest", "shoulder"], curves.Rows.Select(r => r.Name));
-        Assert.Equal(["elbow", "wrist", "tip"], curves.Missing.Select(m => m.Part));
+        Assert.Equal(["collar", "elbow", "wrist", "tip"], curves.Missing.Select(m => m.Part));
         Assert.Contains("not known: elbow, wrist, tip", _game.Call("look", "clawed", "clip=one", "curves=true").Text);
+    }
+
+    [Fact]
+    public void A_corner_says_what_the_joint_does_on_both_sides()
+    {
+        Assert.Contains("shoulder 10: still, then rising 600 deg/s", Of("dead").Bends(f => $"{f:0}"));
+        Assert.Contains("shoulder 16: rising 600 deg/s, then still", Of("dead").Bends(f => $"{f:0}"));
+    }
+
+    [Fact]
+    public void It_says_how_fast_the_hand_still_is_where_it_hits()
+    {
+        var curves = Of("dead");            // still since 16, the marker at 24
+        Assert.Equal(("hit", 24f), curves.Hit);
+        Assert.Equal(0f, curves.Left("wrist", 24f)!.Value, 2);
+        Assert.InRange(curves.Left("wrist", 14f)!.Value, 0.9f, 1f);
+        Assert.Null(curves.Left("hips", 24f));
+        Assert.StartsWith("at hit 24: wrist 0 %, tip 0 %", curves.Lands(f => $"{f:0}"));
+    }
+
+    [Fact]
+    public void Every_part_has_its_turning_and_its_going_and_the_shoulder_both_its_ways()
+    {
+        var curves = Of("one");
+        Assert.All(curves.Rows, r => Assert.Equal((41, 41), (r.Turning.Length, r.Going.Length)));
+        Assert.Equal(curves["hips"]!.Fastest, curves["hips"]!.Turns.Fast);
+        Assert.Equal(curves["wrist"]!.Fastest, curves["wrist"]!.Goes.Fast);
+        string[] ways = [curves["shoulder"]!.Kind, curves.Extra.Single(e => e.Name == "shoulder").Kind];
+        Assert.Contains(ways, k => k.StartsWith("raised", StringComparison.Ordinal));
+        Assert.Contains(ways, k => k.StartsWith("across", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_films_sheet_stands_at_the_frame_the_curves_call_the_wrists_fastest()
+    {
+        var curves = Of("one");
+        Assert.InRange(ClipCurves.Fastest(curves.Motion, 0f, curves.Motion.Course.Length) * curves.Fps - curves["wrist"]!.Peak, -0.6f, 0.6f);
+    }
+
+    [Fact]
+    public void A_second_clip_has_the_axis_frames_and_its_own_in_brackets()
+    {
+        var text = _game.Call("look", "thrower", "clip=one", "with=all", "meet=20,10", "curves=true").Text;
+        Assert.Contains("met at 20, its own 10", text);
+        Assert.Matches(@"fastest: .*\d+ \(\d+\)", text);
+        Assert.Contains("peaks, turning and going | all:", text);
     }
 
     [Fact]

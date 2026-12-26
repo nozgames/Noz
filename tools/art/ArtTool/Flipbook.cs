@@ -94,19 +94,9 @@ public static class Flipbook
 
     // ---- the sheet ----
 
-    private static float Fastest(Motion motion, float from, float to)
-    {
-        var (hips, hands) = (motion.Hips, new[] { motion.Joint("lefthand"), motion.Joint("righthand") }.Where(j => j >= 0).DefaultIfEmpty(motion.Hips).ToArray());
-        var (at, most) = (from, -1f);
-        for (var t = from; t < to - 1e-4f; t += 1f / Rate)
-            foreach (var hand in hands)
-                if (Vector3.Distance(At(motion, t, hand) - At(motion, t, hips), At(motion, t + 1f / Rate, hand) - At(motion, t + 1f / Rate, hips)) is var far && far > most) (at, most) = (t, far);
-        return at;
-    }
-
     private static void Spacing(Studio studio, Answer answer, Motion[] motions, string[] names, (float From, float To)[] spans, string file, Args args)
     {
-        var fastest = motions.Select((m, i) => Fastest(m, spans[i].From, spans[i].To)).ToArray();
+        var fastest = motions.Select((m, i) => ClipCurves.Fastest(m, spans[i].From, spans[i].To)).ToArray();
         var shown = spans.Select((s, i) => s.To - s.From <= Long ? s : (From: MathF.Max(fastest[i] - Near, s.From), To: MathF.Min(fastest[i] + Near, s.To))).ToArray();
         var lanes = motions.Select((m, i) =>
         {

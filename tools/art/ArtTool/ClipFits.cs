@@ -27,7 +27,7 @@ public static class ClipFits
 {
     private const float Blend = 0.2f;
     private const float Touch = 0.05f;                  // metres; more on one larger than a person
-    private static readonly string[] Blows = ["contact", "impact", "hit", "strike", "blow", "slam"];
+    public static readonly string[] Blows = ["contact", "impact", "hit", "strike", "blow", "slam"];
 
     public static List<Misfit> Of(Studio studio, Motion motion, Args args)
     {
