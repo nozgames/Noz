@@ -59,6 +59,17 @@ public sealed class SampleGame : IDisposable
         return exe;
     });
 
+    // game.cmd from what was typed to what is started, by its own lines: what stands between them, the assets and the restore, is left out.
+    public void OnlyTheLine()
+    {
+        var path = Path.Combine(Tools, "game.cmd");
+        var text = File.ReadAllText(path);
+        const string cut = "call \"%tools%cut-options.cmd\"", start = "pushd \"%here%\"";
+        var (from, to) = (text.IndexOf(cut, StringComparison.Ordinal), text.IndexOf(start, StringComparison.Ordinal));
+        if (from < 0 || to < from) throw new InvalidOperationException($"game.cmd has no `{cut}` before `{start}`");
+        File.WriteAllText(path, text[..(from + cut.Length)] + "\r\nif not %errorlevel%==0 exit /b 1\r\n" + text[to..]);
+    }
+
     public static string Here([CallerFilePath] string file = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "..", ".."));
 
     public string Write(string path, string text)

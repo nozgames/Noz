@@ -9,33 +9,44 @@ public sealed class StartScriptTests
     const string Last = "--no-launch-profile --";       // what game.cmd itself says last
     static string After(string said, string last) => said[(said.IndexOf(last, StringComparison.Ordinal) + last.Length)..].Trim();
 
-    [Theory]
-    [InlineData("--fight a:5,b:3 --with perks=big", "Release", "--fight a:5,b:3 --with perks=big")]
-    [InlineData("-c Debug --at -3.5,1,2;90 --with Stock=3", "Debug", "--at -3.5,1,2;90 --with Stock=3")]
-    [InlineData("--level one --configuration release", "Release", "--level one")]
-    [InlineData("-c Debug -- --name \"Bob & B\" --latency 100", "Debug", "--name \"Bob & B\" --latency 100")]
-    [InlineData("--name \"100% !Bob! ^\"", "Release", "--name \"100% !Bob! ^\"")]
-    [InlineData("", "Release", "")]
-    // Behind the first -- nothing is the launcher's.
-    [InlineData("-c Debug -- --a -c Release -- --b", "Debug", "--a -c Release -- --b")]
-    [InlineData("-- --configuration Debug", "Release", "--configuration Debug")]
-    [InlineData("-c Debug -- -- --a", "Debug", "-- --a")]
-    [InlineData("--x -c Debug -c Release -- -c Debug -c Debug", "Release", "--x -c Debug -c Debug")]
-    [InlineData("-c Debug --", "Debug", "")]
-    [InlineData("--", "Release", "")]
-    [InlineData("--name \"a -- b -- c\" -c Debug -- --a -- --b", "Debug", "--name \"a -- b -- c\" --a -- --b")]
-    [InlineData("--at 1,2;x=3 -- --name \"Bob & B!\"  --x \"\" a=1,b=2 -- \"100% ^\"", "Release", "--at 1,2;x=3 --name \"Bob & B!\"  --x \"\" a=1,b=2 -- \"100% ^\"")]
-    [InlineData("-c Debug --name \"\" --x", "Debug", "--name \"\" --x")]
-    public void TheGameGetsWhatWasTyped(string typed, string configuration, string got)
+    // whole: through all of the start; the others through game.cmd without its assets and its restore, which no line reaches.
+    static readonly (string Typed, string Configuration, string Got, bool Whole)[] Lines =
+    [
+        ("--fight a:5,b:3 --with perks=big", "Release", "--fight a:5,b:3 --with perks=big", false),
+        ("-c Debug --at -3.5,1,2;90 --with Stock=3", "Debug", "--at -3.5,1,2;90 --with Stock=3", false),
+        ("--level one --configuration release", "Release", "--level one", false),
+        ("-c Debug -- --name \"Bob & B\" --latency 100", "Debug", "--name \"Bob & B\" --latency 100", true),
+        ("--name \"100% !Bob! ^\"", "Release", "--name \"100% !Bob! ^\"", false),
+        ("", "Release", "", true),
+        // Behind the first -- nothing is the launcher's.
+        ("-c Debug -- --a -c Release -- --b", "Debug", "--a -c Release -- --b", false),
+        ("-- --configuration Debug", "Release", "--configuration Debug", false),
+        ("-c Debug -- -- --a", "Debug", "-- --a", false),
+        ("--x -c Debug -c Release -- -c Debug -c Debug", "Release", "--x -c Debug -c Debug", false),
+        ("-c Debug --", "Debug", "", false),
+        ("--", "Release", "", false),
+        ("--name \"a -- b -- c\" -c Debug -- --a -- --b", "Debug", "--name \"a -- b -- c\" --a -- --b", false),
+        ("--at 1,2;x=3 -- --name \"Bob & B!\"  --x \"\" a=1,b=2 -- \"100% ^\"", "Release", "--at 1,2;x=3 --name \"Bob & B!\"  --x \"\" a=1,b=2 -- \"100% ^\"", true),
+        ("-c Debug --name \"\" --x", "Debug", "--name \"\" --x", false),
+    ];
+
+    [Fact]
+    public void TheGameGetsWhatWasTyped()
     {
         if (!SampleGame.Windows) return;
-        using var game = new SampleGame();
-        var (code, said, err) = game.Run("game.cmd", typed);
-        Assert.True(code == 7, said + err);
-        Assert.Contains($" -c {configuration} ", said);
-        Assert.Equal(got, After(said, Last));
-        Assert.Equal(["restore", "run"], game.Dotnet().Where(d => d is "restore" or "run"));
-        Assert.Equal("", err);
+        var wrong = new List<string>();
+        using var cut = new SampleGame();
+        cut.OnlyTheLine();
+        foreach (var (typed, configuration, got, whole) in Lines)
+        {
+            using var own = whole ? new SampleGame() : null;
+            var game = own ?? cut;
+            var (code, said, err) = game.Run("game.cmd", typed);
+            string[] asked = [.. game.Dotnet().Where(d => d is "restore" or "run")];
+            if (code != 7 || err != "" || !said.Contains($" -c {configuration} ") || !said.Contains(Last) || After(said, Last) != got || !asked.SequenceEqual(whole ? ["restore", "run"] : ["run"]))
+                wrong.Add($"`{typed}`: exit code {code}, asked for {string.Join(' ', asked)}, said: {said}{err}");
+        }
+        Assert.True(wrong.Count == 0, string.Join('\n', wrong));
     }
 
     // The cut behind -- counts letters: long ones, and lengths about a power of two.
