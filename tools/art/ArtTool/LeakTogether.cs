@@ -3,7 +3,8 @@
 //
 //  The steps LeakRows prints are pasted into one call, so they are tried as that: each on what those told before it have made. One that
 //  gives a plane a name already handed out, cuts faces another has cut or leaves more pieces than it does alone is held back. A border at a
-//  fold mends nothing at rest: it is judged in the pose it is for, and so is every step after it.
+//  fold mends nothing at rest: it is judged in the pose it is for, and so is every step after it. Steps that each part an island of
+//  their own and leave all the others do together what each does alone: those are not done again.
 //
 
 using System.Numerics;
@@ -30,10 +31,50 @@ public sealed partial class LeakRows
         private LeakMend _now = start;
         public readonly HashSet<string> Names = new(StringComparer.Ordinal);
         public int Count => _kept.Count;
+        private readonly List<string> _apart = [];                  // of those kept, all so far, that part an island of their own: not in _work yet
+        private readonly HashSet<int> _parted = [];
 
-        // posed: of a plane that folds, off: how much of it is off its light there.
-        public bool Takes(string step, Dictionary<int, Vector3>? posed = null, float off = 0f)
+        // What a step does by itself: how much is off its light then, how many islands there are, and the one island it parts, -1: it reaches others or moves numbers.
+        public sealed record Alone(float Off, int Count, int Island);
+
+        // null: it can't be done.
+        public static Alone? Of(LeakMend start, string step, int island)
         {
+            if (Done(new Steps(start.Mesh.Copy(), null), step) is not { } made) return null;
+            var (was, now) = (start.Leaks.Of, made.Leaks.Of);
+            var same = was.Length == now.Length && start.Mesh.Vertices.Count == made.Mesh.Vertices.Count;
+            var (to, from) = (new int[start.Leaks.Count], new int[made.Leaks.Count]);
+            Array.Fill(to, -1);
+            Array.Fill(from, -1);
+            for (var f = 0; same && f < was.Length; f++)
+            {
+                if (was[f] < 0 || now[f] < 0) { same = was[f] == now[f]; continue; }
+                if (from[now[f]] < 0) from[now[f]] = was[f];
+                if (was[f] != island && to[was[f]] < 0) to[was[f]] = now[f];
+                same = from[now[f]] == was[f] && (was[f] == island || to[was[f]] == now[f]);
+            }
+            return new(made.OffAll(), made.Leaks.Count, same ? island : -1);
+        }
+
+        // posed: of a plane that folds, off: how much of it is off its light there. known: what it does alone, of one that doesn't fold.
+        public bool Takes(string step, Dictionary<int, Vector3>? posed = null, float off = 0f, Alone? known = null)
+        {
+            if (posed == null && known is { Island: >= 0 } its && _apart.Count == _kept.Count && !_parted.Contains(its.Island))
+            {
+                if (start.OffAll() - its.Off < -Slight) return false;
+                _kept.Add(step);
+                _apart.Add(step);
+                _parted.Add(its.Island);
+                Names.UnionWith(System.Text.RegularExpressions.Regex.Matches(step, " to=([^ ;]+)").Select(m => m.Groups[1].Value));
+                return true;
+            }
+            if (_apart.Count > 0 && _apart.Count == _kept.Count)
+            {
+                foreach (var kept in _apart) Do(_work, kept);
+                _now = new LeakMend(_work.Mesh);
+                _apart.Clear();
+                Names.UnionWith(_now.Mesh.Faces.Select(f => f.Plane));
+            }
             var one = new Steps(start.Mesh.Copy(), null);
             if (Done(one, step) is not { } alone) return false;
             // Its step was measured by its two halves; done it may leave a little more.

@@ -11,7 +11,15 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <!-- In every configuration: an import and a picture's pixels are arithmetic. -->
     <Optimize>true</Optimize>
+    <!-- Its collector: every thread stands while it works, and with one thread of its own that was half of a long `ready`. Six share it. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.HeapCount" Value="6" />
+    <RuntimeHostConfigurationOption Include="System.GC.NoAffinitize" Value="true" />
+  </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="GUIDE.md" LogicalName="GUIDE.md" />

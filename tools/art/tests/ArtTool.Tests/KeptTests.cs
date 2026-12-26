@@ -146,6 +146,30 @@ public sealed class KeptTests(ITestOutputHelper output)
         finally { OnDisk.Folder = null; }
     }
 
+    // Written while others put something in.
+    [Fact]
+    public void A_book_is_written_while_it_is_added_to()
+    {
+        using var game = new TestGame();
+        OnDisk.Folder = Path.Combine(game.Root, "known");
+        try
+        {
+            Kept.Clear();
+            var book = OnDisk.Book.Of("seen", 7)!;
+            Parallel.For(0, 4, part =>
+            {
+                for (var i = 0; i < 20000; i++)
+                {
+                    book.Get((UInt128)(part * 20000 + i), () => [part, i]);
+                    if (i % 200 == part) book.Save();
+                }
+            });
+            book.Save();
+            Assert.Equal([3, 19999], book.Get((UInt128)79999, () => []));
+        }
+        finally { OnDisk.Folder = null; }
+    }
+
     [Fact]
     public void Where_a_rig_breaks_is_read_from_disk_as_it_was_found()
     {

@@ -70,14 +70,20 @@ public static class MeshReady
         var scan = new Faults.Scanning([], []);
         var poses = model.Rigged ? Faults.Every(model, sights, out scan) : [];
         if (model.Rigged && TestPoses.Of(studio.Game, model) != null) poses = [.. poses, .. Faults.Poses(model, Bent, sights, out _, [TestPoses.Called])];
-        List<Finding> found = [.. Faults.Find(model, poses, sights), .. Under.In(studio.Game, model, sights)];
+        var loose = Array.Empty<Loose>();
+        List<Finding> found = [.. NoZ.Art.Together.Of(3, i =>
+        {
+            if (i < 2) return i == 0 ? Faults.Find(model, poses, sights) : Under.In(studio.Game, model, sights);
+            if (!model.Rigged || !Skeleton.Of(studio.Game, model).Stiff) loose = Loose.Of(studio, model, sights);
+            return [];
+        }).SelectMany(f => f)];
         if (args.Text("since") is { Length: > 0 } since)
         {
             var older = Since.Of(studio, model, since, work.Args.From);
             found = Check.New(older, older.Whole.Drawn == 0 ? [] : Faults.Find(older, [.. poses.Where(p => older.CanPlay(p.Clip))], Cameras.For(older, cameras)).Concat(older.Whole.Drawn == 0 ? [] : Under.In(studio.Game, older, Cameras.For(older, cameras), null, model)).ToList(), model, found);
         }
         if (!model.Rigged && Worn.By(studio, model, null, args.From, Near(work)) is { } worn) Faults.Cover(found, model, worn, Cameras.For(worn.Body, cameras));
-        var rows = Rows(model, found, "broken", scan, model.Rigged && Skeleton.Of(studio.Game, model).Stiff ? [] : Loose.Of(studio, model, sights), f => Causes.Of(studio, model, f, [.. found.Where(o => o.Fault && o.Clip.Length > 0).Select(o => (o.Clip, o.Frame)).Distinct().Take(8)], sights));
+        var rows = Rows(model, found, "broken", scan, loose, f => Causes.Of(studio, model, f, [.. found.Where(o => o.Fault && o.Clip.Length > 0).Select(o => (o.Clip, o.Frame)).Distinct().Take(8)], sights));
         return rows.Exists(r => r.State != ReadyState.Passed) ? rows : [new ReadyRow { Id = "broken", State = ReadyState.Passed, Says = $"at rest, and in each of its clips{(model.Rigged ? $", {scan.Moments.Count} moments" : "")}" }, .. rows];
     }
 
@@ -112,8 +118,10 @@ public static class MeshReady
             else places.Add((f, [f]));
         List<ReadyRow> rows = [.. places.Select(p => Row(model, p.First, id, p.All, scan, loose ?? []))];
         // Those with no step yet are asked for their cause, the largest: each is tried on copies.
-        for (int i = 0, asked = 0; because != null && i < rows.Count; i++)
-            if (rows[i].Try.Length == 0 && (places[i].First.What == Under.What || asked++ < Asked) && because(places[i].First) is { Says.Length: > 0 } why) (rows[i].Says, rows[i].Try) = ($"{rows[i].Says}; {why.Says}", why.Step);
+        var asked = 0;
+        int[] none = because == null ? [] : [.. Enumerable.Range(0, rows.Count).Where(i => rows[i].Try.Length == 0 && (places[i].First.What == Under.What || asked++ < Asked))];
+        foreach (var (i, why) in none.Zip(NoZ.Art.Together.Of(none.Length, n => because!(places[none[n]].First))))
+            if (why.Says is { Length: > 0 }) (rows[i].Says, rows[i].Try) = ($"{rows[i].Says}; {why.Says}", why.Step);
         if (small.Length > 0)
             rows.Add(new ReadyRow
             {

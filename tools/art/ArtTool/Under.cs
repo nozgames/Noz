@@ -131,14 +131,14 @@ public static partial class Under
         {
             var (seen, flat, asked) = (new bool[covered.Length], Breaks.Flat(still), new bool[still.Sum(s => s.Indices.Length / 3)]);
             foreach (var spot in covered) if (!spot.Bare) asked[spot.Triangle] = true;
-            Parallel.For(0, from.Length, Skin.Quarter, () => new MeshBacks.Scratch(), (n, _, scratch) =>
+            Parallel.For(0, from.Length, Skin.Quarter, MeshBacks.Scratch.Take, (n, _, scratch) =>
             {
                 if (flat.Draw(from[n].From, Size, asked, scratch) is not { } p) return scratch;
                 for (var y = p.Part.FromY; y <= p.Part.ToY; y++)
                     for (var i = y * p.Width + p.Part.FromX; i <= y * p.Width + p.Part.ToX; i++)
                         if (p.Face[i] >= 0 && !p.Back[i] && asked[p.Face[i]] && its.At(lies, p.Face[i], p.Place(i % p.Width, y, p.Depth[i])) is >= 0 and var s) seen[s] = true;
                 return scratch;
-            }, _ => { });
+            }, scratch => scratch.Done());
             // Whether nobody saw it: else it is a slit or nothing.
             for (var i = 0; i < covered.Length; i++) seen[i] |= covered[i].Bare;
             return seen;
@@ -176,7 +176,7 @@ public static partial class Under
             lock (near) near[one.Key] = cloth;
         });
         // Each cloth's triangle once a frame, however many it covers.
-        int[] cloths = [.. near.Values.SelectMany(n => n).Distinct()];
+        var cloths = Each(near.Values, skin.Count);
         var already = new List<int>();
         var lying = new Bounds(skin, lies, cloths);
         foreach (var (t, spots) in under) Standing(its, lies, lying, t, spots, near[t], [], already);
@@ -281,9 +281,10 @@ public static partial class Under
         var size = Math.Clamp((int)(reach * 2f / (0.0006f * skin.Size)), 60, Size);
         var picture = Breaks.Flat(surfaces);
         int[] order = [.. those];
-        var (marks, scratch) = (Array.Empty<int>(), new MeshBacks.Scratch());
+        var (marks, scratch) = (Array.Empty<int>(), MeshBacks.Scratch.Take());
         var starts = new bool[skin.Count];
         var seen = SightKey(its, picture, pose, contents, order, [.. from.Select(f => f.From)], layer, kind, middle, reach, size) is { } key ? Kept.Get("under seen", key, () => its.Seen is { } book ? Sighting.Of(book.Get(key, () => Anew().Numbers)) : Anew(), _ => 100) : Anew();
+        scratch.Done();
         if (seen.Much <= 0f) return null;
         int[] spots = [.. seen.Spots.Select(n => order[n])];
         Vector3 Mean(Vector3[] of) => spots.Aggregate(Vector3.Zero, (s, i) => s + On(skin, of, covered[i])) / spots.Length;

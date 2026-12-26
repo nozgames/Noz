@@ -255,13 +255,16 @@ public static class Rig
         var caved = Holds.Of(studio.Game, model, them);
         if (args.Text("since") is { Length: > 0 } then) caved = Holds.New(model, caved, Art.Since.Of(studio, model, then, args.From), Holds.Of(studio.Game, Art.Since.Of(studio, model, then, args.From), them));
         (Holds.Hold Hold, bool Twin)[] pairs = [.. Holds.Paired(model, caved)];
-        foreach (var ((hold, twin), (says, step, at)) in pairs.Zip(Together.Of(pairs.Length, i => Held(studio, model, pairs[i].Hold, them, pairs[i].Twin))))
+        var spots = Spots(Placed(found), breaks.Skin.Height).ToArray();
+        // All that is tried on copies side by side.
+        var trials = Together.Of(1 + pairs.Length + spots.Length, i => (object)(i == 0 ? Formed(studio, model, them, args)
+            : i <= pairs.Length ? Held(studio, model, pairs[i - 1].Hold, them, pairs[i - 1].Twin) : Line(studio, breaks, blame, spots[i - 1 - pairs.Length].Break, spots[i - 1 - pairs.Length].Also, [])));
+        foreach (var ((hold, twin), (says, step, at)) in pairs.Zip(trials[1..].Take(pairs.Length).Cast<(string, string, System.Numerics.Vector3)>()))
         {
             rows.Add(new ReadyRow { Id = "rig.thin." + MeshWhole.LastOf(model.Skeleton.JointNames[hold.Joint]), Past = 40f * hold.Gone, Size = (1f - hold.Keeps) * 100f, Unit = " % gone", At = at, Says = says + (twin ? "; the other side too" : ""), Try = step, Picture = $"look {model.Name} clip={TestPoses.Called} frame={hold.Frame}" });
         }
-        rows.AddRange(Formed(studio, model, them, args));
-        var spots = Spots(Placed(found), breaks.Skin.Height).ToArray();
-        foreach (var ((f, also), said) in spots.Zip(Together.Of(spots.Length, i => Line(studio, breaks, blame, spots[i].Break, spots[i].Also, []))))
+        rows.AddRange((List<ReadyRow>)trials[0]);
+        foreach (var ((f, also), said) in spots.Zip(trials[(1 + pairs.Length)..].Cast<string>()))
         {
             var near = !f.Test || breaks.Clips > 0 && breaks.Reach(f) is var reach && reach.Gone > reach.Asked - Close;
             var line = said.Split('\n', 2);

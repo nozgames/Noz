@@ -113,7 +113,7 @@ public static partial class Under
     private static List<(int Take, float Frame, int[] Which)>[] Standing(Layers its, IReadOnlyList<(string Name, Take Take)> takes, (int Triangle, int[] Spots)[] under, Dictionary<int, int[]> near)
     {
         var (skin, covered) = (its.Skin, its.Covered);
-        var blocks = new Blocks(skin, its.Layer, [.. under.SelectMany(u => near[u.Triangle]).Distinct()]);
+        var blocks = new Blocks(skin, its.Layer, Each(under.Select(u => near[u.Triangle]), skin.Count));
         var lists = new (int Block, int Mask)[under.Length][];
         var keys = new UInt128[under.Length];
         var corners = CornerKeys(skin);
@@ -138,18 +138,21 @@ public static partial class Under
             var stands = NoZ.Art.Kept.Get(under.Length > 0 && covered[under[0].Spots[0]].Up ? "sunk" : "under", new KeyOf().Add(TakeKey.Of(take)).Add(step).Done, () => new Stands(), _ => 64L * under.Length);
             var (known, file) = (stands.All, new KeyOf().Add(TakeKey.Of(take)).Add(step).Add(its.File).Done);
             if (stands.Files.TryAdd(file, 0)) foreach (var (key, there) in OnDisk.Read("stands", file)) known.TryAdd(key, there);
-            int[] asked = [.. Enumerable.Range(0, under.Length).Where(u => !known.ContainsKey(keys[u]))];
-            if (asked.Length > 0) Ask(its, take, step, under, asked, lists, near, blocks, known, keys);
+            // Its own list: another mesh asked beside this one may let go of what it has no use for.
+            int[]?[] here = [.. keys.Select(known.GetValueOrDefault)];
+            int[] asked = [.. Enumerable.Range(0, under.Length).Where(u => here[u] == null)];
+            if (asked.Length > 0) Ask(its, take, step, under, asked, lists, near, blocks, here);
+            foreach (var u in asked) known[keys[u]] = here[u]!;
             // Not for the few that an edit changes, and the next one again.
             if (stands.Files.AddOrUpdate(file, asked.Length, (_, before) => before + asked.Length) * 20 > under.Length)
             {
                 stands.Files[file] = 0;
-                OnDisk.Write("stands", file, [.. keys.Distinct().Where(known.ContainsKey).Select(k => KeyValuePair.Create(k, known[k]))]);
+                OnDisk.Write("stands", file, [.. keys.Select((k, u) => KeyValuePair.Create(k, here[u]!)).DistinctBy(k => k.Key)]);
             }
             // As if each frame had been asked by itself.
             var frames = new SortedDictionary<int, List<int>>();
             for (var u = 0; u < under.Length; u++)
-                foreach (var one in known.TryGetValue(keys[u], out var there) ? there : [])
+                foreach (var one in here[u]!)
                 {
                     if (!frames.TryGetValue(one / MostSpots, out var which)) frames[one / MostSpots] = which = [];
                     which.Add(under[u].Spots[one % MostSpots]);
@@ -165,7 +168,7 @@ public static partial class Under
         return each;
     }
 
-    private static void Ask(Layers its, Take take, int step, (int Triangle, int[] Spots)[] under, int[] asked, (int Block, int Mask)[][] lists, Dictionary<int, int[]> near, Blocks blocks, ConcurrentDictionary<UInt128, int[]> known, UInt128[] keys)
+    private static void Ask(Layers its, Take take, int step, (int Triangle, int[] Spots)[] under, int[] asked, (int Block, int Mask)[][] lists, Dictionary<int, int[]> near, Blocks blocks, int[]?[] here)
     {
         using var spent = Spent.On(Spent.Stands);
         var (skin, covered) = (its.Skin, its.Covered);
@@ -213,13 +216,21 @@ public static partial class Under
                 }
             }
         }
-        for (var n = 0; n < asked.Length; n++) known[keys[asked[n]]] = found[n]?.ToArray() ?? Never;
+        for (var n = 0; n < asked.Length; n++) here[asked[n]] = found[n]?.ToArray() ?? Never;
     }
 
     // ---- keys ----
 
+    // All that are in some of these lists, once each: by a mark a triangle, for together the lists are some hundred times as long.
+    private static int[] Each(IEnumerable<int[]> lists, int count)
+    {
+        var (each, listed) = (new List<int>(), new bool[count]);
+        foreach (var list in lists) foreach (var t in list) if (!listed[t]) { listed[t] = true; each.Add(t); }
+        return [.. each];
+    }
+
     // All that places a corner in any pose: where it is at rest and what it hangs on.
-    private static UInt128[] CornerKeys(Skin skin)
+    internal static UInt128[] CornerKeys(Skin skin)
     {
         var keys = new UInt128[skin.Rest.Length];
         for (var p = 0; p < keys.Length; p++)
@@ -232,10 +243,10 @@ public static partial class Under
         return keys;
     }
 
-    private static UInt128 Of(UInt128[] corners, Skin skin, int t) => Mix(Mix(corners[skin.Corners[t * 3]], corners[skin.Corners[t * 3 + 1]]), corners[skin.Corners[t * 3 + 2]]);
+    internal static UInt128 Of(UInt128[] corners, Skin skin, int t) => Mix(Mix(corners[skin.Corners[t * 3]], corners[skin.Corners[t * 3 + 1]]), corners[skin.Corners[t * 3 + 2]]);
 
     // One number of two, in this order.
-    private static UInt128 Mix(UInt128 a, UInt128 b)
+    internal static UInt128 Mix(UInt128 a, UInt128 b)
     {
         var (x, y) = ((ulong)a ^ (ulong)b * 0x9E3779B97F4A7C15, (ulong)(a >> 64) + (ulong)(b >> 64) * 0xC2B2AE3D27D4EB4F + 0x165667B19E3779F9);
         x ^= (ulong)(b >> 64) + 0xD6E8FEB86659FD93;

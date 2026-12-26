@@ -50,5 +50,5 @@ public sealed class Spent
 
     // `clip baked 58x 3.1 s; hole search 9x 1.2 s`, the longest first.
     public override string ToString() =>
-        string.Join("; ", _all.OrderByDescending(a => a.Value.Ticks).Select(a => FormattableString.Invariant($"{a.Key} {a.Value.Times}x {(double)a.Value.Ticks / Stopwatch.Frequency:0.00} s")));
+        string.Join("; ", _all.ToArray().OrderByDescending(a => a.Value.Ticks).Select(a => FormattableString.Invariant($"{a.Key} {a.Value.Times}x {(double)a.Value.Ticks / Stopwatch.Frequency:0.00} s")));
 }

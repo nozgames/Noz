@@ -156,7 +156,7 @@ public static class Server
 
     private static Action? Answered(Studio studio, Job job)
     {
-        var (begun, busy, spent) = (DateTime.UtcNow, Process.GetCurrentProcess().TotalProcessorTime, Spent.Begin());
+        var (begun, busy, stood, spent) = (DateTime.UtcNow, Process.GetCurrentProcess().TotalProcessorTime, (GC.GetTotalPauseDuration(), GC.CollectionCount(0), GC.CollectionCount(2)), Spent.Begin());
         var (call, args, from) = (job.Name, job.Request["args"]!.AsObject(), (string)job.Request["from"]!);
         var said = args.ToJsonString();
         var later = new List<(Call Call, JsonObject Values)>();
@@ -172,7 +172,7 @@ public static class Server
         Log.Info(FormattableString.Invariant($"{call} {said}: {(DateTime.UtcNow - begun).TotalMilliseconds:0} ms{(answer.Failed ? ", " + answer.Text : "")}"));
         // What a table of speed is made of (Spent.cs). The processor's is the program's, with all that ran beside it.
         var now = Process.GetCurrentProcess();
-        Log.Info(FormattableString.Invariant($"spent {job.Number}: {call}; waited {(begun - job.Doing.Asked).TotalSeconds:0.00} s, took {(DateTime.UtcNow - begun).TotalSeconds:0.00} s, processor {(now.TotalProcessorTime - busy).TotalSeconds:0.0} s, memory {now.PrivateMemorySize64 >> 20} MB; {spent}"));
+        Log.Info(FormattableString.Invariant($"spent {job.Number}: {call}; waited {(begun - job.Doing.Asked).TotalSeconds:0.00} s, took {(DateTime.UtcNow - begun).TotalSeconds:0.00} s, processor {(now.TotalProcessorTime - busy).TotalSeconds:0.0} s, all stood for the collector {(GC.GetTotalPauseDuration() - stood.Item1).TotalSeconds:0.0} s ({GC.CollectionCount(0) - stood.Item2}x, {GC.CollectionCount(2) - stood.Item3}x of all), memory {now.PrivateMemorySize64 >> 20} MB; {spent}"));
         answer.Text += Stalled.Others(job.Doing, DateTime.UtcNow);
         job.Done.TrySetResult(Front.Write(answer));
         }

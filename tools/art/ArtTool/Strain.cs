@@ -234,14 +234,16 @@ public sealed class Skin
         static Matrix4x4 Lying(Vector3 x, Vector3 y, Vector3 z) => Matrix4x4.Transpose(Standing(x, y, z));
     }
 
-    // Cheap, for every frame: how much is wrong at each joint, by the surface.
-    public void Sums(Vector3[] at, Posed scratch, float[] sums)
+    // The triangle that one is held against in Sums, -1: it is none that counts there.
+    public int Beside(int t) => Fair(t) && _near[t].Length > 0 ? _near[t][0] : -1;
+
+    // Cheap, for every frame: how much is wrong at each joint, by the surface. which: of these triangles; both: those and the ones beside them.
+    public void Sums(Vector3[] at, Posed scratch, float[] sums, int[] which, int[] both)
     {
         Array.Clear(sums);
-        Turned(at, scratch);
-        for (var t = 0; t < Count; t++)
+        Turned(at, scratch, both);
+        foreach (var t in which)
         {
-            if (!Fair(t) || _near[t].Length == 0) continue;
             var other = _near[t][0];
             var (gap, turn) = (MathF.Abs(scratch.Long[t] - scratch.Long[other]) / OddStretch, 1f - MathF.Abs(Quaternion.Dot(scratch.Turn[t], scratch.Turn[other])));
             var much = MathF.Max(0f, gap - 0.7f) + MathF.Max(0f, turn - 0.06f) * 6f + MathF.Max(0f, scratch.Long[t] - 0.7f) + MathF.Max(0f, -1f - scratch.Short[t]);

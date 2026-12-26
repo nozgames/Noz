@@ -149,7 +149,7 @@ public static class OnDisk
             var fresh = Volatile.Read(ref _fresh);
             if (fresh * 20 <= _asked.Count || Interlocked.CompareExchange(ref _fresh, 0, fresh) != fresh) return;
             if (_all.Count > Math.Max(_asked.Count * 4, 4000)) foreach (var key in _all.Keys) if (!_asked.ContainsKey(key)) _all.TryRemove(key, out _);
-            Write(_kind, _key, [.. _all]);
+            Write(_kind, _key, _all.ToArray());         // its own, which holds up who puts something in: a list made of it does not
         }
     }
 }

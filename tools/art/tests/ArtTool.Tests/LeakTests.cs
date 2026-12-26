@@ -578,6 +578,27 @@ public sealed class LeakTests : IDisposable
         Assert.DoesNotContain("\n~ ", Check("roofs", "all=true"));
     }
 
+    // Of a step that parts an island and touches no other it is known what it does alone: told by that it goes with the others or not, as if each were done on all before it.
+    [Fact]
+    public void What_a_step_does_alone_says_whether_it_goes_with_the_others()
+    {
+        var one = Roof(2f, left: " plane=roof", right: " plane=roof");
+        var points = Regex.Replace(string.Concat(Regex.Matches(one, @"    v [^\n]+\n")), @"v (\S+)", m => FormattableString.Invariant($"v {float.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) + 5f}"));
+        var faces = Regex.Replace(string.Concat(Regex.Matches(one, @"    f [^\n]+\n")), @"(?<= )\d+(?= )", m => $"{int.Parse(m.Value) + 9}");
+        game.Write("assets/pair.mesh", one.Replace("}\nfaces", points + "}\nfaces", StringComparison.Ordinal).TrimEnd()[..^1] + faces + "}\n");
+        var mend = new LeakMend(game.Studio.Model("pair", game.Root).Source);
+        var steps = Together("pair", Check("pair", "all=true"));
+        LeakRows.Together.Alone[] alone = [.. steps.Select(s => Enumerable.Range(0, mend.Leaks.Count).Select(i => LeakRows.Together.Alone.Of(mend, s, i)).First(a => a is { Island: >= 0 })!)];
+        Assert.Equal(alone.Length, alone.Select(a => a.Island).Distinct().Count());
+        var (done, known) = (new LeakRows.Together(mend), new LeakRows.Together(mend));
+        for (var i = 0; i < steps.Length; i++) Assert.Equal(done.Takes(steps[i]), known.Takes(steps[i], known: alone[i]));
+        // One of another kind after them is held against all of them.
+        const string whole = "plane faces:0-99 to=other";
+        Assert.Equal(done.Takes(whole), known.Takes(whole));
+        Assert.Equal(done.Count, known.Count);
+        Assert.Equal(done.Names, known.Names);
+    }
+
     // An uneven plane at rest and one that folds, of one name: the border at the fold mends nothing at rest, and both steps in one call do what
     // each says, with names of their own.
     [Theory]

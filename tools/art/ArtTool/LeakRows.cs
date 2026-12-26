@@ -456,7 +456,7 @@ public sealed partial class LeakRows
 
     private string Say(Leak leak)
     {
-        var (mend, island, two, found) = Of(leak);
+        var (mend, island, two, found, alone) = Of(leak);
         var text = new StringBuilder();
         switch (leak.Kind)
         {
@@ -474,12 +474,12 @@ public sealed partial class LeakRows
         if (folds || Renamed(mend, found, others.Names) is not { } step)
         {
             // Its names are part of what is sought.
-            mend = mend.For(leak.Faces[0]);
+            (mend, alone) = (mend.For(leak.Faces[0]), null);
             mend.Without(others.Names);
             step = folds ? mend.Fold(island, leak.Posed!, leak.Area) : Seek(leak, mend, island);
         }
         (leak.Step, leak.Mesh) = (step, name);
-        var held = leak.Step.Length > 0 && !others.Takes(leak.Step, folds ? mend.Own(leak.Posed!) : null, leak.Area);
+        var held = leak.Step.Length > 0 && !others.Takes(leak.Step, folds ? mend.Own(leak.Posed!) : null, leak.Area, alone);
         if (held) leak.Step = "";
         leak.Waits = held && others.Count > 0;
         leak.Seam = mend.Seam;

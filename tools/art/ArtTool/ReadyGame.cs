@@ -28,7 +28,7 @@ namespace NoZ.Art;
 
 public static partial class Ready
 {
-    private const string Section = "ready";
+    private const string Section = "ready", OfGame = "game.";
     private static readonly TimeSpan Longest = TimeSpan.FromMinutes(10);
 
     private static IEnumerable<ReadyPart> Game(Game game, string kind, string subject, string? owner)
@@ -43,7 +43,7 @@ public static partial class Ready
             foreach (var key in game.Art.GetKeys(section).ToArray())
             {
                 var line = game.Art.GetString(section, key, "");
-                var id = "game." + key.Trim().Replace(' ', '_');
+                var id = OfGame + key.Trim().Replace(' ', '_');
                 var (look, run) = (line.StartsWith("look:", StringComparison.OrdinalIgnoreCase), line.StartsWith("run:", StringComparison.OrdinalIgnoreCase));
                 if (!look && !run) throw new ArtException($"art.cfg [{section}] {key}: `look: what to look at | the call for its picture`, or `run: a command`");
                 // On the mesh whose clip it is; a command that is given the mesh measures each.
@@ -116,7 +116,7 @@ public static partial class Ready
         var changed = record.Files.Where(f => marks.Of(f.Key) != f.Value.Mark).Select(f => Path.GetFileName(f.Key)).ToArray();
         if (changed.Length > 0) return $"changed since: {Look.Few(changed, 4)}";
         if (parts != null && parts.Any(p => p.Turned && record.AskedOf(p.Id) is var its && !its.Any(f => f.Path == ReadyMarks.Turned) && marks.Turns(its.Select(f => f.Path)))) return "changed since: editor.cfg [mesh] island_weights";
-        bool Games(string id) => id.StartsWith("game.", StringComparison.Ordinal);
+        bool Games(string id) => id.StartsWith(OfGame, StringComparison.Ordinal);
         if (parts?.FirstOrDefault(p => !record.Parts.ContainsKey(p.Id) && (step || Games(p.Id))) is { } none) return $"never asked: {none.Id}";
         // A line that a merge lost: files are still named as asked by it.
         if (record.Files.SelectMany(f => f.Value.Parts).FirstOrDefault(p => !record.Parts.ContainsKey(p)) is { } lost) return $"never asked: {lost}";

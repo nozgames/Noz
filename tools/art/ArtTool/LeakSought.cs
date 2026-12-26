@@ -14,7 +14,8 @@ namespace NoZ.Art;
 public sealed partial class LeakRows
 {
     // Mend: what it was sought with, for good: whoever seeks on takes another (LeakMend.For). Two: what leaks into what.
-    private sealed record Sought(LeakMend Mend, int Island, string Two, string Step);
+    // Alone: what the step does by itself.
+    private sealed record Sought(LeakMend Mend, int Island, string Two, string Step, Together.Alone? Alone);
 
     // All of them at once beforehand: telling them one after the other is quick then.
     public void Ahead(IEnumerable<Leak> leaks)
@@ -33,7 +34,8 @@ public sealed partial class LeakRows
         {
             var mend = KeptOf.Get(_model, $"leak mesh {_model.Whole.PropOf(face)?.First ?? -1}", () => new LeakMend(_model, face)).For(face);
             var island = mend.Ours ? mend.Leaks.Of[mend.Own([face])[0]] : -1;
-            return new Sought(mend, island, steps && leak.Kind is not (LeakKind.NoWay or LeakKind.Stops) ? Between(mend, island) : "", steps ? Seek(leak, mend, island) : "");
+            var step = steps ? Seek(leak, mend, island) : "";
+            return new Sought(mend, island, steps && leak.Kind is not (LeakKind.NoWay or LeakKind.Stops) ? Between(mend, island) : "", step, step.Length > 0 ? Together.Of(mend, step, island) : null);
         });
     }
 

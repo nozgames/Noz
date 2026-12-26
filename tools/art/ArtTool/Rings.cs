@@ -143,13 +143,14 @@ public sealed class Rings
         return (MathF.Sqrt(MathF.Max(8f * first, 0f)), MathF.Sqrt(MathF.Max(8f * second, 0f)));
     }
 
-    // The thinnest ring of each joint in a pose. skin: its joints' matrices.
-    public List<Thin> In(Matrix4x4[] skin)
+    // The thinnest ring of each joint in a pose. skin: its joints' matrices. only: of these joints.
+    public List<Thin> In(Matrix4x4[] skin, bool[]? only = null)
     {
         var at = new Vector3[_skin.Rest.Length];
-        foreach (var i in _places) at[i] = _skin.Placed(skin, i);
+        if (only == null) foreach (var i in _places) at[i] = _skin.Placed(skin, i);
+        else foreach (var ring in All) if (only[ring.Joint]) foreach (var (a, b, _) in ring.Points) (at[a], at[b]) = (_skin.Placed(skin, a), _skin.Placed(skin, b));
         var found = new List<Thin>();
-        foreach (var its in All.GroupBy(r => r.Joint))
+        foreach (var its in (only == null ? All : All.Where(r => only[r.Joint])).GroupBy(r => r.Joint))
         {
             // A joint drawn smaller is meant to be.
             var small = MathF.Min(1f, 0.5f * (Size(skin[its.Key]) + Size(skin[_skin.Mesh.Parents[its.Key]])));

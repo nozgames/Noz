@@ -201,6 +201,23 @@ public sealed class KeptPosesTests
         string Again() { Tries(out var said); return said; }
     }
 
+    // A joint an edit doesn't reach keeps what each clip was found to do to it: `rig` says what a new program says.
+    [Fact]
+    public void What_a_clip_strains_is_known_until_an_edit_reaches_the_joint()
+    {
+        using var game = Game(clips: 3);
+        string Rig() => Untimed(game.Call("rig", SpeedBody.Name, "picture=false", "all=true").Text);
+        Rig();
+        foreach (var step in new[] { "weights points near:0.1,0.5,0,0.2 bone:LeftUpLeg,LeftLeg smooth=50", "move points near:0,1.6,0.11,0.06 by=0,0,0.002", "weights points near:0.2,1.2,0,0.05 to=RightLeg", "delete faces:190-191" })
+        {
+            Did(game.Call("edit", SpeedBody.Name, "do=" + step, "picture=false"));
+            var kept = Rig();
+            Kept.Clear();
+            game.Studio.Forget(0);
+            Assert.Equal(kept, Rig());
+        }
+    }
+
     // Written while a call is at it: what that call made goes by the clip's name, and is not what the next one gets with the file back.
     [Fact]
     public void A_clip_changed_and_put_back_within_a_call_leaves_nothing()

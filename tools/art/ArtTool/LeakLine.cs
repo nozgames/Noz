@@ -31,7 +31,9 @@ public sealed partial class LeakMend
     }
 
     // m2 of all that is lit as one and looks off its light.
-    public float OffAll() => Enumerable.Range(0, _leaks.Count).Where(i => _leaks.Strength[i] >= 0.5f).Sum(i => Off(_leaks, _areas, _leaks.Islands[i], out _));
+    public float OffAll() => _offAll ??= Enumerable.Range(0, _leaks.Count).Where(i => _leaks.Strength[i] >= 0.5f).Sum(i => Off(_leaks, _areas, _leaks.Islands[i], out _));
+
+    private float? _offAll;
 
     private sealed record Try(string Step, LeakMend Mend, float Off, Vector3 Rest);
 

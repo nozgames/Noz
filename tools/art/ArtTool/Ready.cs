@@ -190,9 +190,9 @@ public static partial class Ready
             return report;
         }
         var now = new ReadyRecord { Subject = subject.Name };
-        foreach (var part in parts)
+        var clock = Stopwatch.StartNew();
+        var asks = parts.Select(part =>
         {
-            var clock = Stopwatch.StartNew();
             (string Path, string Mark)[] files = [];
             Exception? none = null;
             try
@@ -204,34 +204,36 @@ public static partial class Ready
             catch (Exception e) { none = e; }
             var mark = ReadyMarks.Together(files, part.Rule);
             var kept = since || args.Flag("again") || none != null ? null : new[] { record, beside }.FirstOrDefault(r => r.Parts.GetValueOrDefault(part.Id) == mark && !r.Rows.Exists(o => o.Part == part.Id && (IsFailed(o.Row) || part.Anew && o.Row.State == ReadyState.Open)));
+            return (Part: part, Files: files, Mark: mark, Kept: kept, None: none);
+        }).ToArray();
+        // A mesh's parts side by side, told in their order; the game's own, which may be programs of its, and a clip's one after the other.
+        var beside_ = asks.Where(a => a.Kept == null && a.None == null && subject.Kind == Mesh && !a.Part.Id.StartsWith(OfGame, StringComparison.Ordinal)).Select(a => a.Part).ToArray();
+        var worked = beside_.Zip(Together.Of(beside_.Length, i => Asked(beside_[i]))).ToDictionary(p => p.First, p => p.Second);
+        foreach (var (part, files, mark, kept, failed) in asks)
+        {
+            var (none, seconds) = (failed, 0.0);
             List<ReadyRow> rows;
             if (kept != null) rows = [.. kept.Rows.Where(r => r.Part == part.Id).Select(r => r.Row)];
             else
             {
                 rows = [];
-                try { if (none == null) rows = [.. part.Rows(work)]; }
-                catch (Exception e) { none = e; }
+                if (none == null) (rows, none, seconds) = worked.TryGetValue(part, out var its) ? its : Asked(part);
                 if (none != null)
                 {
                     rows = [new ReadyRow { Id = Unforeseen.Is(none) ? Failed + part.Id : part.Id, Says = (Unforeseen.Is(none) ? $"{part.About}: " : "") + Unforeseen.Tell($"ready {subject.Name}, its part {part.Id}", none), Past = float.MaxValue }];
                 }
-                // No step is told that can't be done.
-                foreach (var row in rows.Where(r => r.Try.Length > 0 && subject.Clip == null))
-                    if (Tried.Fails(studio, subject.Model, row.Try) is { Length: > 0 } fails) (row.Try, row.Says) = ("", $"{row.Says}. No step: {(fails == Tried.Undone ? $"`{row.Try.Split('"')[1]}` {fails}" : $"the one there is was tried on a copy and can't be done: {fails}")}");
-                // Nor one that closes or lays something under and breaks another place by it. Those of `broken` are judged where they are found (Causes).
-                ReadyRow[] closing = part.Id == "broken" ? [] : [.. rows.Where(r => r.Try.Contains(" do=\"fill ", StringComparison.Ordinal) || r.Try.Contains(" do=\"tuck ", StringComparison.Ordinal))];
-                foreach (var (row, brought) in closing.Zip(Together.Of(closing.Length, i => Tried.Brought(studio, subject.Model, closing[i].Try))))
-                    if (brought.Length > 0) (row.Try, row.Says) = ("", $"{row.Says}. No step: `{row.Try.Split('"')[1]}` was tried on a copy, and then there is, newly: {brought}");
                 Number(rows, record);
                 // By the names the record knows files by.
                 var turned = files.Any(f => f.Path == ReadyMarks.Turned);
                 foreach (var row in rows) row.Held = [.. row.Held.Select(marks.Named), .. turned && row.Turned ? [ReadyMarks.Turned] : Array.Empty<string>()];
             }
             now.Parts[part.Id] = mark;
-            foreach (var (path, its) in files) now.File(path, its, part.Id);
+            foreach (var (path, its_) in files) now.File(path, its_, part.Id);
             foreach (var row in rows) now.Rows.Add((part.Id, row));
-            report.Took.Add((part.Id, kept != null ? null : clock.Elapsed.TotalSeconds));
+            report.Took.Add((part.Id, kept != null ? null : seconds));
         }
+        report.Seconds = clock.Elapsed.TotalSeconds;
+        if (report.Took.Exists(t => t.Seconds > 0.1)) Log.Info(FormattableString.Invariant($"ready {subject.Name}, seconds a part: {string.Join(", ", report.Took.Where(t => t.Seconds > 0.1).OrderByDescending(t => t.Seconds).Select(t => FormattableString.Invariant($"{t.Part} {t.Seconds:0.0}")))}"));
         // What is said of a row that is no more goes with it.
         foreach (var said in beside.Said.Where(s => now.Rows.Exists(r => r.Row.Id == s.Id))) now.Said.Add(said);
         report.Take(now);
@@ -249,6 +251,21 @@ public static partial class Ready
         if (args.Flag("keep") || report.Beside && !now.Rows.Exists(r => IsFailed(r.Row)) && (Behind(beside, marks, parts).Length > 0 || !AsItStands(beside).SequenceEqual(AsItStands(now)))) now.Save(subject.Record);
         report.Beside |= args.Flag("keep");
         return report;
+
+        (List<ReadyRow> Rows, Exception? None, double Seconds) Asked(ReadyPart part)
+        {
+            var (own, rows) = (Stopwatch.StartNew(), new List<ReadyRow>());
+            try { rows = [.. part.Rows(work)]; }
+            catch (Exception e) { return ([], e, own.Elapsed.TotalSeconds); }
+            // No step is told that can't be done.
+            foreach (var row in rows.Where(r => r.Try.Length > 0 && subject.Clip == null))
+                if (Tried.Fails(studio, subject.Model, row.Try) is { Length: > 0 } fails) (row.Try, row.Says) = ("", $"{row.Says}. No step: {(fails == Tried.Undone ? $"`{row.Try.Split('"')[1]}` {fails}" : $"the one there is was tried on a copy and can't be done: {fails}")}");
+            // Nor one that closes or lays something under and breaks another place by it. Those of `broken` are judged where they are found (Causes).
+            ReadyRow[] closing = part.Id == "broken" ? [] : [.. rows.Where(r => r.Try.Contains(" do=\"fill ", StringComparison.Ordinal) || r.Try.Contains(" do=\"tuck ", StringComparison.Ordinal))];
+            foreach (var (row, brought) in closing.Zip(Together.Of(closing.Length, i => Tried.Brought(studio, subject.Model, closing[i].Try))))
+                if (brought.Length > 0) (row.Try, row.Says) = ("", $"{row.Says}. No step: `{row.Try.Split('"')[1]}` was tried on a copy, and then there is, newly: {brought}");
+            return (rows, null, own.Elapsed.TotalSeconds);
+        }
     }
 
     // The row of a part in which the tool itself failed: asked again at each run, and nobody's to accept.
@@ -381,7 +398,8 @@ public static partial class Ready
         public bool Listed;                             // read, not run: every row with its call
         public readonly List<(string Part, ReadyRow Row)> Open = [], Look = [];
         public readonly List<(ReadyRow Row, ReadySaid Said)> Accepted = [], Seen = [];
-        public readonly List<(string Part, double? Seconds)> Took = [];
+        public readonly List<(string Part, double? Seconds)> Took = [];     // each by itself: several at a time
+        public double Seconds;                          // all of them
         public bool IsReady => Open.Count == 0 && Look.Count == 0 && Note.Length == 0 && Record.Parts.Count > 0;
         public IEnumerable<(string Part, ReadyRow Row)> Numbered => Open.Concat(Look);
 
@@ -409,7 +427,7 @@ public static partial class Ready
         public string Text(params string[] only)
         {
             var text = new StringBuilder($"{name}: {(IsReady ? "READY" : "NOT READY")}{(Counts() is { Length: > 0 } counts ? ": " + counts : "")}; {Record.Parts.Count} parts");
-            if (Took.Count > 0) text.Append(FormattableString.Invariant($", {Took.Count(t => t.Seconds == null)} of them as kept, {Took.Sum(t => t.Seconds ?? 0):0.0} s"));
+            if (Took.Count > 0) text.Append(FormattableString.Invariant($", {Took.Count(t => t.Seconds == null)} of them as kept, {Seconds:0.0} s"));
             text.Append('\n');
             if (Shared.Length > 0) text.Append(Shared).Append('\n');
             if (Note.Length > 0) text.Append(Note).Append('\n');

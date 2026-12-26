@@ -112,44 +112,16 @@ public sealed partial class Breaks
     {
         using var spent = Spent.On(Spent.Frames);
         var count = Skin.Names.Length;
-        var each = new (float Sum, float Frame)[takes.Length][];
-        var joints = new Vector3[takes.Length][][];
-        var thinnest = new Dictionary<int, (Rings.Thin Thin, float Frame)>[takes.Length];
-        Parallel.For(0, takes.Length, Skin.Quarter, c =>
-        {
-            var take = takes[c].Value;
-            var (scratch, at, sums) = (new Skin.Posed(Skin.Count), new Vector3[Skin.Rest.Length], new float[count]);
-            var (pose, offsets, world, skin) = (new JointPose[count], new JointPose[count], new Matrix4x4[count], new Matrix4x4[count]);
-            var best = each[c] = new (float, float)[count];
-            var frames = Enumerable.Range(0, (take.Clip.FrameCount + Stride - 1) / Stride).Select(f => f * Stride).ToArray();
-            joints[c] = new Vector3[frames.Length][];
-            for (var f = 0; f < frames.Length; f++)
-            {
-                var time = frames[f] / take.Clip.SampleRate;
-                take.Sample(time, pose, offsets);
-                take.Mesh.ComputeSkin(pose, world, skin);
-                joints[c][f] = [.. world.Select(m => m.Translation)];
-                Skin.Place(skin, at);
-                Skin.Sums(at, scratch, sums);
-                for (var j = 0; j < sums.Length; j++) if (sums[j] > best[j].Sum) best[j] = (sums[j], time * take.Fps);
-            }
-            // Every frame of it: a joint is wrung for a moment.
-            var thin = thinnest[c] = [];
-            for (var f = 0; f < take.Clip.FrameCount; f += takes[c].Key == TestPoses.Called ? TestPoses.Step : 1)
-            {
-                take.Sample(f / take.Clip.SampleRate, pose, offsets);
-                take.Mesh.ComputeSkin(pose, world, skin);
-                foreach (var its in _rings.In(skin))
-                    if (its.Left < Rings.LeftLeast && (!thin.TryGetValue(its.Joint, out var was) || its.Gone > was.Thin.Gone)) thin[its.Joint] = (its, f / take.Clip.SampleRate * take.Fps);
-            }
-        });
+        var (each, joints, thinnest) = (new (float Sum, float Frame)[takes.Length][], new Vector3[takes.Length][][], new (int Joint, Wrung Its)[takes.Length][]);
+        var of = new Reckoned(Skin, _rings);
+        Parallel.For(0, takes.Length, Skin.Quarter, c => (each[c], thinnest[c], joints[c]) = Strain(takes[c].Key, takes[c].Value, of));
         Played Of(int c, int f) => new(takes[c].Key, MathF.Round(f * Stride / takes[c].Value.Clip.SampleRate * takes[c].Value.Fps, 2));
 
         var asked = new List<Played>();
         for (var j = 0; j < count; j++)
             foreach (var c in Enumerable.Range(0, takes.Length).Where(c => each[c][j].Sum > 0f).OrderByDescending(c => each[c][j].Sum).Take(few)) asked.Add(new Played(takes[c].Key, MathF.Round(each[c][j].Frame, 2)));
-        foreach (var its in thinnest.SelectMany((t, c) => t.Values.Select(v => (v.Thin, At: new Played(takes[c].Key, MathF.Round(v.Frame, 2))))).GroupBy(t => t.Thin.Joint))
-            asked.AddRange(its.OrderByDescending(t => t.Thin.Gone).Take(few).Select(t => t.At));
+        foreach (var its in thinnest.SelectMany((t, c) => t.Select(v => (v.Joint, v.Its.Gone, At: new Played(takes[c].Key, MathF.Round(v.Its.Frame, 2))))).GroupBy(t => t.Joint))
+            asked.AddRange(its.OrderByDescending(t => t.Gone).Take(few).Select(t => t.At));
         if (takes.Any(t => IsTest(t.Key))) return asked.Count > 0 ? [.. asked.Distinct()] : [new Played(TestPoses.Called, TestPoses.Step)];
         Limbs(joints, Of);
         asked.AddRange(Furthest.Select(p => p.At));
