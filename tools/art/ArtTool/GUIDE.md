@@ -803,6 +803,9 @@ The name before the dot is the part that asked. How rows are closed: `guide read
 - a hole names the open edge behind it (`check` with `why=true`), *what lets one in*, and the step that closes that: not the faces in front
 - `raised`: a border round a shoulder that is clean at rest and goes in teeth where the arm is highest or widest, in `check` too, with the clip and the frame. Its points hang unlike each other from one to the
   next: the shares of arm, shoulder and chest have to change evenly along the seam and across it. Sound shoulders have two teeth at most, five or more where the seam bends at rest
+- `twist`: each joint by itself turned about its length and bent both ways, a third further than its clips do it, in `check` too: *pinched to 38 % of its width*, or the share of
+  the skin round it that is stretched, squashed or wrung too far, told where it is a fifth more than on the worst of the approved bodies bent the same way. The poses
+  are a clip of their own: `look zebra clip=twists`. `twist.look` is all joints near in one picture. `check` tries its steps with `why=true`, `check changed=true` leaves the test out
 - a plane that *faces no way as a whole*: the walls round a small drawn-out triangle, a cap's rim, however small: their ways cancel out and each has two tones. The step marks the edges between them
 - `light.round`: it has no `island_normals` where the approved ones have, so nobody asked whether its planes are even. `check` says so in its first line
 - `tool.<part>`: the tool itself failed there, which says nothing of the mesh. Nobody can accept it and it is asked again at each run; the trace is in `.noz/art/log.txt`, for whoever

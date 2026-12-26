@@ -75,11 +75,11 @@ public static class TestPoses
         return new(key, Written(game, m, Text(m.Skeleton, poses)), [.. poses.Select(p => p.Name)]);
     }
 
-    private static Take Written(Game game, Model m, string text)
+    public static Take Written(Game game, Model m, string text, string called = Called)
     {
         var file = Path.Combine(game.Work, "poses", Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16] + AnimFile.Extension);
         if (!File.Exists(file)) { Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllText(file, text); }
-        return m.Take(new MeshClipRef { Name = Called, Path = file });
+        return m.Take(new MeshClipRef { Name = called, Path = file });
     }
 
     // ---- a person's ----
@@ -188,7 +188,7 @@ public static class TestPoses
     }
 
     // turn: a joint's in a pose, from its rest and in its own frame.
-    private static string Text(SkinnedMesh mesh, int count, IEnumerable<string> names, Func<int, int, Quaternion> turn)
+    public static string Text(SkinnedMesh mesh, int count, IEnumerable<string> names, Func<int, int, Quaternion> turn)
     {
         var text = new StringBuilder(FormattableString.Invariant($"version 1\nanim fps=30 end={(count - 1) * Step}\nmarkers {{\n"));
         foreach (var (name, i) in names.Select((n, i) => (n, i))) text.Append($"    marker {new string([.. name.Select(c => char.IsAsciiLetterOrDigit(c) || c == '.' ? c : '_')]).Replace("__", "_")} {i * Step}\n");

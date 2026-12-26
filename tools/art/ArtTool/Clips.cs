@@ -70,7 +70,7 @@ public static class Clips
         note = "";
         if (Filmed.MeansAny(clip)) return OfMoment(studio, model, clip, args ?? new Args([], from), out note);
         if (!model.Rigged) throw new ArtException($"`{model.Name}` has no bones, so no clip `{clip}`");
-        if (model.Listed(clip) != null || clip == TestPoses.Called && TestPoses.Of(studio.Game, model) != null) return model.Take(clip);
+        if (model.Listed(clip) != null || clip == TestPoses.Called && TestPoses.Of(studio.Game, model) != null || clip == Twists.Called && Twists.Of(studio.Game, model) != null) return model.Take(clip);
         if (IsFile(clip)) return OfFile(studio, model, Full(studio, clip, from), from, fit, out note);
 
         var at = clip.LastIndexOf('@');

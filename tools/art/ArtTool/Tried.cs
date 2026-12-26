@@ -203,12 +203,18 @@ public static partial class Tried
 
     private static int[] Shown(Studio studio, Model model, Vector3 at, float reach) => [.. Worst(studio, model, at, reach).Take(Poses).Select(p => p.Frame)];
 
-    private static int[] Around(Skin skin, Vector3 at, float reach) =>
+    public static int[] Around(Skin skin, Vector3 at, float reach) =>
         [.. Enumerable.Range(0, skin.Count).Where(t => Vector3.Distance((skin.Rest[skin.Corners[t * 3]] + skin.Rest[skin.Corners[t * 3 + 1]] + skin.Rest[skin.Corners[t * 3 + 2]]) / 3f, at) < reach)];
 
     private static float Past(Skin skin, Take take, float frame, int[] there)
     {
         var posed = skin.At(take, frame, out var places, out _, there);
+        return Past(skin, posed, places, there);
+    }
+
+    // The same of a pose somebody has already.
+    public static float Past(Skin skin, Skin.Posed posed, Vector3[] places, int[] there)
+    {
         var sum = 0f;
         foreach (var t in there)
             if (posed.Stretched[t] > Skin.StretchMost || posed.Squashed[t] > Breaks.SquashMost || posed.Twisted[t] > Skin.TwistMost || posed.Odd[t] > 1f) sum += skin.Area(places, t);

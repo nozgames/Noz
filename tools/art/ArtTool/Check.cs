@@ -124,7 +124,10 @@ public static class Check
             var round = Approved.Round(studio, model, near, args.From);
             var rough = new RoughRows(model, past);
             var raised = several || !model.Rigged || args.Text("poses") == "0" || args.Has("clip") ? [] : past != null ? Teeth.Since(studio, past, model) : Teeth.Faults(studio, model);
-            string[] light = [.. new[] { uneven.Verdict(), changed?.Verdict() ?? "", rough.Verdict(), raised.Count > 0 ? $"{Steps.Of(raised.Count, "borders")} go{(raised.Count > 1 ? "" : "es")} in teeth with an arm raised" : "" }.Where(s => s.Length > 0)];
+            // Of one that is looked at by itself, and whole: with some of its clips nobody asked for it.
+            var skipped = several || !model.Rigged || args.Text("poses") == "0" || args.Has("clip");
+            var twists = skipped ? [] : Twists.Found(studio, model, past);
+            string[] light = [.. new[] { uneven.Verdict(), changed?.Verdict() ?? "", rough.Verdict(), raised.Count > 0 ? $"{Steps.Of(raised.Count, "borders")} go{(raised.Count > 1 ? "" : "es")} in teeth with an arm raised" : "", twists.Count > 0 ? $"{Steps.Of(twists.Count, "joints")} fail{(twists.Count > 1 ? "" : "s")} the twist test" : "" }.Where(s => s.Length > 0)];
             // One's own change of the light is a fault of it; what is so of the whole mesh is told, and may be meant.
             if (faults > 0 || lacks.Count > 0 || held && light.Length > 0) broken++;
             var shown = found.Where(f => f.Fault || all).ToList();
@@ -164,6 +167,7 @@ public static class Check
             else text.Append(changed?.Describe(model.Name, ours, most, false));
             text.Append(rough.Describe(most, !several));
             foreach (var r in raised.Take(most)) text.Append(Teeth.Describe(studio, model, r)).Append($"\n   picture: {Teeth.Picture(model, r)}\n");
+            text.Append(Twists.Lines(studio, model, twists, all, args.Flag("why")));
             if (uneven.Before > 0) text.Append($"so before, and no worse: {Steps.Of(uneven.Before, "planes")} not one even tone (`check {model.Name}` names them)\n");
             if (unlike.Count > 0) text.Append($"unlike {Look.Few(near, 6)}: {string.Join("; ", unlike)}\n");
             else if (near.Length == 0 && !several && !args.Has("since")) text.Append("not known: whether it is like the approved ones, none are named for its kind (beside=, or art.cfg [approved])\n");

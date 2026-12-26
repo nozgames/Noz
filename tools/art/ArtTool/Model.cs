@@ -334,6 +334,7 @@ public sealed class Model
         if (_clips.TryGetValue(clip, out var known)) return known.Value;
         if (!Rigged) throw new ArtException($"`{Name}` has no bones, so no clip `{clip}`");
         if (Listed(clip) == null && clip == TestPoses.Called && TestPoses.Of(_game, this) is { } poses) return poses;
+        if (Listed(clip) == null && clip == Twists.Called && Twists.Of(_game, this) is { } twists) return twists;
         var reference = Listed(clip) ?? throw new ArtException($"`{Name}` has no clip `{clip}`; it has {(Source.Clips.Count == 0 ? "none" : string.Join(", ", Clips))}");
         return Kept(clip, Read(reference));
     }

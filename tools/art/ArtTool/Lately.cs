@@ -81,7 +81,7 @@ public static class Lately
         }
         var its = new Broke(studio, before, model, args);
         string reached = its.Faces == 0 ? $"{Steps.Of(its.Gone, "faces")} gone" : its.Gone > its.Faces ? $"{Steps.Of(its.Faces, "faces")} and {its.Gone - its.Faces} gone" : Steps.Of(its.Faces, "faces");
-        string[] not = [.. all.Length > its.Clips.Length ? [its.Clips.Length == 0 ? $"its {Steps.Of(all.Length, "clips")}" : $"{all.Length - its.Clips.Length} of its {Steps.Of(all.Length, "clips")}"] : Array.Empty<string>(), "what lies further off", "what was broken at that check already", "whether it is like the approved ones and has what the game needs"];
+        string[] not = [.. all.Length > its.Clips.Length ? [its.Clips.Length == 0 ? $"its {Steps.Of(all.Length, "clips")}" : $"{all.Length - its.Clips.Length} of its {Steps.Of(all.Length, "clips")}"] : Array.Empty<string>(), "what lies further off", "what was broken at that check already", "whether it is like the approved ones and has what the game needs", .. model.Rigged ? new[] { "the twist test" } : []];
         text.Append($"{name}: {(its.Worse.Count == 0 ? "nothing newly broken" : $"newly broken in {Steps.Of(its.Worse.Count, "places")}")}{(its.Mended.Count > 0 ? $", {its.Mended.Count} mended" : "")}"
             + $" by what changed since {then}{(its.Faces + its.Gone > 0 ? $" ({reached})" : "")}; looked at: holes, borders and islands all round, seams with the arms raised, cloth, light and joints near it, at rest{(its.Clips.Length > 0 ? $" and in {string.Join(", ", its.Clips)}, which bend that most" : "")}"
             + $"; NOT LOOKED AT: {string.Join(", ", not)} (whole, once at the end: check {again}{(model.Rigged ? $", rig {again}" : "")}, or ready {again})\n");
