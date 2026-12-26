@@ -35,6 +35,8 @@ nothing.
   it on and what the player's setting says).
 - **A film of the game's effects, and of how its characters move** (`--moments`): a project of its own, `src/NoZ.Diagnostics.Graphics3D`, as it needs the
   3D engine: [docs/Vfx3D.md "Moments"](../../docs/Vfx3D.md#moments).
+- **A film's sound** (`FilmSound.cs`): the mix as a WAV, in the same steps as the pictures, for `--moments-sound` and for a film of
+  the game's own: [docs/Audio.md "Capture"](../../docs/Audio.md#capture).
 - **Does it stand out** (`StandOut.cs`, on the colours, blurs and masks of `EyePixels.cs`): from pictures of one still moment, with a
   thing and without it, how well it stands off its ground, for everybody's eyes, in lightness alone and to red-green blind eyes, how much
   of its outline is lost, and how much it draws the eye against others. A game says which pixels are the thing's (`StandOut.Painted`

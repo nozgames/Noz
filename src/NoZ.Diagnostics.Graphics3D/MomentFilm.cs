@@ -3,7 +3,7 @@
 //
 //  Films a game's named moments (Moment.cs), one after another, for whoever judges its effects:
 //
-//      --moments <folder> [--moments-of goal,hit_*] [--moments-fast]
+//      --moments <folder> [--moments-of goal,hit_*] [--moments-fast] [--moments-sound]
 //
 //  The game goes in steps of a 60th of a second, however long a frame takes, from the same seed: the same
 //  moments give the same pictures. At a picture's time it stands still, and each view takes it with the effects,
@@ -12,6 +12,8 @@
 //  Between them it is measured the same way and not kept: each step of the first quarter second, then each fourth, up
 //  to the moment's Seconds. --moments-fast measures the pictures alone. facts.json has the numbers (MomentPictures.cs), the particles of each moment, and what each
 //  effect of the game is made of. How the owner moved is written as clips (MomentTake.cs). The game quits by itself, with exit code 1 when it could not film.
+//
+//  --moments-sound takes each moment's sound with it, <moment>.wav, in the same steps (FilmSound.cs).
 //
 //  Tooling, so it allocates.
 //
@@ -29,7 +31,8 @@ public static class MomentFilm
     private static MomentStage _stage = null!;
     private static string _folder = "";
     private static string[] _only = [];
-    private static bool _fast, _drawn, _begun;
+    private static bool _fast, _loud, _drawn, _begun;
+    private static FilmSound? _sound;
     private static long _last;          // when it last went on
     private static int _steps;
 
@@ -43,6 +46,7 @@ public static class MomentFilm
         _folder = Path.GetFullPath(folder);
         _only = (Value(args, "--moments-of") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         _fast = Array.IndexOf(args, "--moments-fast") >= 0;
+        _loud = Array.IndexOf(args, "--moments-sound") >= 0;
         (_stage, _drawn, On) = (stage, true, true);
         _last = Stopwatch.GetTimestamp();
         Application.PreFrame += Frame;
@@ -71,7 +75,8 @@ public static class MomentFilm
                 Application.SetVSync(false);
                 FrameLimiter.FrameCap = 0;
                 Graphics.PaceOccluded = false;
-                _run = new MomentRun(_stage, _folder, _only, _fast, Graphics.CaptureFrameAsync);
+                if (_loud && (_sound = FilmSound.Begin()) == null) throw new InvalidOperationException("--moments-sound: the audio driver has no mixer of the engine's");
+                _run = new MomentRun(_stage, _folder, _only, _fast, Graphics.CaptureFrameAsync, _sound);
             }
             var went = _run.Progress;
             if (!_run.Next(out var step))
@@ -102,6 +107,7 @@ public static class MomentFilm
             Environment.ExitCode = 1;
         }
         Application.PreFrame -= Frame;
+        _sound?.Dispose();
         Application.Quit();
     }
 }

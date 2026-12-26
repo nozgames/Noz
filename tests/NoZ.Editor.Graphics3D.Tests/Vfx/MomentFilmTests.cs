@@ -9,6 +9,7 @@ using System.Numerics;
 using System.Reflection;
 using System.Text.Json.Nodes;
 using NoZ.Diagnostics;
+using NoZ.Platform;
 using Xunit;
 
 namespace NoZ.Editor.Graphics3D.Tests;
@@ -74,9 +75,11 @@ public sealed class MomentFilmTests : IDisposable
         return Task.FromResult(new CapturedFrame(Width, Height, pixels));
     }
 
+    private FilmSound? _sound;
+
     private MomentRun Film(MomentStage stage, bool fast = false, params string[] only)
     {
-        var run = new MomentRun(stage, _folder, only, fast, Capture);
+        var run = new MomentRun(stage, _folder, only, fast, Capture, _sound);
         var steps = 0;
         while (run.Next(out var step))
         {
@@ -250,6 +253,67 @@ public sealed class MomentFilmTests : IDisposable
         Assert.InRange(course.Count, 18, 22);
         Assert.Equal((20 / 900f, 0f), ((float)course[1]![1]!, (float)course[^1]![1]!), (a, b) => MathF.Abs(a.Item1 - b.Item1) + MathF.Abs(a.Item2 - b.Item2) < 1e-5f);
         Assert.Equal("0,0,10,2", string.Join(',', view["pictures"]![0]!["box"]!.AsArray().Select(v => (int)v!)));
+    }
+
+    // One sharp sound in the step before a known picture, once with the times from Play and once from a cue; the device goes on asking.
+    [Fact]
+    public void TheSoundLiesWhereItsPictureIs()
+    {
+        const int Rate = SoftwareMixer.SampleRate;
+        var mixer = new SoftwareMixer();
+        var click = mixer.CreateSound(System.Runtime.InteropServices.MemoryMarshal.AsBytes<short>(Enumerable.Repeat((short)16000, 200).ToArray()), Rate, 1, 16);
+        var device = new float[882];
+        var (now, struck) = (1000, -1);       // past it while the game warms up
+        Moment Struck(string name, Func<bool>? cue) => new(name) { SetUp = () => (now, struck) = (0, -1), Settle = 0f, Play = () => now = 0, Views = Near, Cue = cue, Seconds = 0.9f, Pictures = [0.2f, 0.5f] };
+        var stage = Stage(Struck("play", null), Struck("cue", () => now >= 12));
+        var game = new MomentStage
+        {
+            Ready = stage.Ready, Moments = stage.Moments, Worlds = stage.Worlds, Reset = stage.Reset,
+            Step = seconds =>
+            {
+                mixer.Mix(device);
+                Assert.All(device, v => Assert.Equal(0f, v));
+                // The picture after 30 steps is the first that shows it.
+                if (seconds > 0f && ++now == 30) { struck = now; mixer.Play(click, 1f, 1f, false); }
+            },
+        };
+        using (_sound = new FilmSound(mixer)) Film(game);
+        _sound = null;
+        Assert.Equal(30, struck);
+
+        foreach (var (name, first) in new[] { ("play", 0f), ("cue", -0.2f) })
+        {
+            var sound = Facts()["moments"]![name]!["sound"]!;
+            Assert.Equal((name + ".wav", first), ((string)sound["file"]!, (float)sound["first"]!));
+            var wav = File.ReadAllBytes(Path.Combine(_folder, name + ".wav"));
+            Assert.Equal((2, Rate, wav.Length - 44), (BitConverter.ToInt16(wav, 22), BitConverter.ToInt32(wav, 24), BitConverter.ToInt32(wav, 40)));
+            var frames = (wav.Length - 44) / 4;
+            Assert.Equal(0, frames % (Rate / 60));
+            Assert.Equal(frames / (float)Rate, (float)sound["seconds"]!, 1e-3f);
+            var heard = Enumerable.Range(0, frames).First(i => Math.Abs((int)BitConverter.ToInt16(wav, 44 + i * 4)) > 1000);
+            // Seen after 30 steps, 0.5 s from Play: heard there, to less than a step.
+            var seen = 0.5f + first;
+            Assert.InRange(heard / (float)Rate, seen - first - 0.001f, seen - first + MomentFilm.Step);
+        }
+        // The device's again.
+        mixer.Play(click, 1f, 1f, false);
+        mixer.Mix(device);
+        Assert.Contains(device, v => v != 0f);
+    }
+
+    // Longer than any buffer, in steps that are no whole number of samples.
+    [Fact]
+    public void ALongFilmsSoundIsAsLongAsTheFilm()
+    {
+        Directory.CreateDirectory(_folder);
+        var path = Path.Combine(_folder, "long.wav");
+        using (var sound = new FilmSound(new SoftwareMixer()))
+        {
+            sound.Open(path);
+            for (var i = 0; i < 2500; i++) sound.Step(0.016);
+            Assert.Equal(40, sound.Seconds, 5);
+        }
+        Assert.Equal(44 + 40 * SoftwareMixer.SampleRate * 4, new FileInfo(path).Length);
     }
 
     // What code draws has no particles to count: only the pictures know it.

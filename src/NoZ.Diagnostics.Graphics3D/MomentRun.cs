@@ -42,6 +42,7 @@ internal sealed class MomentRun
         public bool Loops, Cued;
         public long Dropped;
         public MomentTake? Take;
+        public (float First, float Seconds)? Sound;     // when its first sample is, on the pictures' clock
 
         public List<(float At, MomentNumbers Numbers)> Of(string view)
         {
@@ -53,6 +54,7 @@ internal sealed class MomentRun
     private readonly string _folder;
     private readonly bool _fast;
     private readonly Func<Task<CapturedFrame>> _capture;
+    private readonly FilmSound? _sound;
     private readonly Moment[] _moments;
     private readonly IEnumerator<float> _script;
     private readonly long _began = Stopwatch.GetTimestamp();
@@ -64,9 +66,9 @@ internal sealed class MomentRun
     public string Current { get; private set; } = "";
     public int Progress { get; private set; }       // steps taken and pictures asked for
 
-    public MomentRun(MomentStage stage, string folder, string[] only, bool fast, Func<Task<CapturedFrame>> capture)
+    public MomentRun(MomentStage stage, string folder, string[] only, bool fast, Func<Task<CapturedFrame>> capture, FilmSound? sound = null)
     {
-        (_stage, _folder, _fast, _capture) = (stage, folder, fast, capture);
+        (_stage, _folder, _fast, _capture, _sound) = (stage, folder, fast, capture, sound);
         var all = stage.Moments().ToArray();
         foreach (var m in all) Check(m);
         if (all.GroupBy(m => m.Name).FirstOrDefault(g => g.Count() > 1) is { } twice) throw new InvalidDataException($"two moments are called {twice.Key}");
@@ -121,6 +123,8 @@ internal sealed class MomentRun
     private float Go()
     {
         Progress++;
+        // As long as the step, from where the game stands: what it starts in the step is heard with the next picture.
+        _sound?.Step(1.0 / 60);
         return MomentFilm.Step;
     }
 
@@ -148,6 +152,7 @@ internal sealed class MomentRun
         foreach (var world in _stage.Worlds()) world?.ResetStats();
         foreach (var step in Take(m, result, -1f, keep: true)) yield return step;
 
+        _sound?.Open(Path.Combine(_folder, m.Name + ".wav"));
         m.Play?.Invoke();
         var parts = new Parts(m.Parts, _stage.Worlds()[0]);
         var alone = m.Play == null && m.During == null;         // nothing but effects: over when they are
@@ -188,6 +193,7 @@ internal sealed class MomentRun
             if (start < 0 && m.Cue!()) start = n + 1;
             Count(result, start < 0 ? 0f : (n + 1 - start) * MomentFilm.Step);
         }
+        if (_sound != null) result.Sound = (-Math.Max(start, 0) * MomentFilm.Step, (float)_sound.Close());
         take?.Write(_folder, m.Cue == null ? -1 : start, Notes);
         foreach (var world in _stage.Worlds()) result.Dropped += world != null ? world.DroppedParticles + world.DroppedPlays : 0;
     }

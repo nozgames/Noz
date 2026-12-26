@@ -128,6 +128,19 @@ mixer reports its own cost: `SoftwareMixer.LastMixTicks`, `MaxMixTicks`, `TotalM
 (before the mute) into the buffer; `CaptureDone`, `CapturedFrames`, `StopCapture`. The
 spatial audio tests listen to the mix through it.
 
+A film made in steps takes its sound with `FilmSound` (`src/NoZ.Diagnostics`): it holds the mixer (`SoftwareMixer.Hold`), so that
+the device hears silence and every voice stands, and mixes exactly one step for each step of the film into a 16-bit stereo WAV, muted or
+not and however long. `--moments-sound` does it for a game's moments ([Vfx3D.md](Vfx3D.md#the-sound)). A film of the game's own:
+
+```csharp
+_sound = FilmSound.Begin();             // null without the engine's mixer; held until Dispose
+_sound.Open(Path.Combine(dir, "film.wav"));
+_sound.Step(stepMs / 1000.0);           // once a step, before the game takes it (Application.PreFrame)
+```
+
+`Seconds` is then where in the WAV the game as it stands is heard: written beside each picture (or the first, with the time of a replay it
+shows), nothing has to be lined up by hand.
+
 ## The room
 
 `Audio.Room` (0..1, `RoomEcho`): how loud the room answers. The mixer mixes the spatial voices first, sends what they add up to

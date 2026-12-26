@@ -59,6 +59,14 @@ internal static class MomentFacts
         }
         json.WriteEndObject();
         if (r.Moment.Motion) json.WriteBoolean("motion", true);
+        if (r.Sound is var (first, seconds))
+        {
+            json.WriteStartObject("sound");
+            json.WriteString("file", r.Moment.Name + ".wav");
+            json.Number("first", first, 4);
+            json.Number("seconds", seconds, 4);
+            json.WriteEndObject();
+        }
         json.WriteStartArray("takes");
         foreach (var take in r.Take?.Written ?? [])
         {

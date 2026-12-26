@@ -661,7 +661,7 @@ MomentFilm.Init(args, new MomentStage          // at the start, once; nothing wi
   The scopes nest, allocate nothing, and are empty in a shipping build.
 
 `--moments <folder>` films all of them and quits; `--moments-of landing,hit_*` some; `--moments-fast` measures the kept
-pictures alone, for a look while an effect is made. A smaller `--window` is quicker still: the numbers are shares.
+pictures alone, for a look while an effect is made; `--moments-sound` takes [the sound](#the-sound) too. A smaller `--window` is quicker still: the numbers are shares.
 For each picture: `<moment>-<view>-<ms>.png`, `-bare.png` without the effects, `-owner.png` with the owner painted
 magenta (and without effects). `facts.json`, a view of a moment:
 
@@ -679,6 +679,14 @@ A moment also has its particles (`peak`, `peak_at`, `gone`, `dropped`, each effe
 a number worthless: a cue that never came, an owner that isn't in the picture, pools that were full. Judging is
 the game's: the engine has no limits. The art tool (`tools/art`) starts the film itself, lays it out and compares two: `look moment:landing`;
 a view called `own`, or `12m` with its distance in metres, is held to the guide's limits from there.
+
+### The sound
+
+`--moments-sound` takes each moment's sound with its pictures: `<moment>.wav`, 16-bit stereo, from `Play` to the moment's end. The mixer goes
+on by exactly one step a step and stands while a picture is taken, the speakers stay silent, and `--mute` changes nothing. In
+`facts.json` the moment has `sound`: its `file`, `first` (when its first sample is, on the pictures' clock: 0, or less than 0 where a `Cue`
+starts that clock) and its `seconds`. So the picture `at` is heard at `at - first` in the file. What still rings from the moment before
+is the game's to stop, in `Reset`.
 
 ### Takes
 

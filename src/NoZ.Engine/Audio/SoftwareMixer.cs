@@ -367,14 +367,45 @@ public sealed class SoftwareMixer
     private readonly Presence _presence = Presence.Create();
 
     // Fills output (interleaved stereo frames) with the mix. Called by the driver's thread.
-    public unsafe void Mix(Span<float> output)
+    public void Mix(Span<float> output)
+    {
+        lock (_mixLock)
+        {
+            if (_held)
+            {
+                output.Clear();
+                return;
+            }
+            MixNow(output);
+        }
+        if (Audio.Muted)
+            output.Clear();
+    }
+
+    // Held, the driver gets silence and every voice stands, until whoever holds it mixes the next frames himself
+    // (MixHeld, muted or not): a film's sound goes on by its pictures and not by the clock. The lock is otherwise the
+    // driver's alone, so it never waits.
+    private readonly Lock _mixLock = new();
+    private bool _held;
+
+    public void Hold(bool held)
+    {
+        lock (_mixLock) _held = held;
+    }
+
+    public void MixHeld(Span<float> output)
+    {
+        lock (_mixLock) MixNow(output);
+    }
+
+    private unsafe void MixNow(Span<float> output)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         output.Clear();
 
         var frames = output.Length / Channels;
         if (frames == 0) return;
-        // Muted mixes at full volume and writes silence at the end, so a capture still hears it.
+        // Muted mixes at full volume and is silenced at the end (Mix), so a capture still hears it.
         var masterVol = _masterVolume;
         var soundVol = _soundVolume * masterVol;
         var musicVol = _musicVolume * masterVol;
@@ -503,9 +534,6 @@ public sealed class SoftwareMixer
 
             Capture(outputPtr, frames);
         }
-
-        if (Audio.Muted)
-            output.Clear();
 
         var ticks = System.Diagnostics.Stopwatch.GetTimestamp() - started;
         LastMixTicks = ticks;
