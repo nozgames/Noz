@@ -28,7 +28,10 @@ namespace NoZ.Art;
 
 // Kind: one of those. What: a whole sentence. Times in seconds. Weight: how far
 // past its limit. Most: when it is worst. The same fault in two versions of a clip has the same kind and joint.
-public sealed record ClipFault(string Kind, string What, float From, float To, string Joint, float Weight = 1f, float? Most = null, bool Advice = false);
+public sealed record ClipFault(string Kind, string What, float From, float To, string Joint, float Weight = 1f, float? Most = null, bool Advice = false)
+{
+    public string Beside = "";                          // a recorded pose to look at beside it, as `shots=` takes it: ball/pitch.fbx:12
+}
 
 public static partial class ClipFaults
 {

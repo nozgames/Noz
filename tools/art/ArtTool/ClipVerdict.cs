@@ -207,6 +207,7 @@ public static partial class ClipFaults
             if (rings.All.Count == 0) _unknown.Add("whether a limb is wrung thin: he is made of loose pieces, with no skin round a joint");
             else if (rings.Unseen is { Length: > 0 } bare) _unknown.Add($"whether it is wrung thin at {string.Join(", ", bare)}: no ring of skin there");
             if (motion.Stance == null) _unknown.Add("how he holds himself: its bones are no person's");
+            if (_joints.NoPeople.Length > 0) _unknown.Add($"whether it moves as people do: {_joints.NoPeople}");
             if (_joints.Why.Length > 0) _unknown.Add($"whether a joint is folded further than a body's can be: {_joints.Why}");
             else if (_joints.Unknown.Length > 0) _unknown.Add($"how far {Look.Few(_joints.Unknown, 6)} may be bent: no limits are known (art.cfg [skeleton {motion.Model.Name}*] limits)");
             if (Dulls(studio.Game, motion, out var sky) is not { } dulls) _unknown.Add("whether he moves lifelessly: its bones are no person's");
@@ -290,6 +291,12 @@ public static partial class ClipFaults
             foreach (var fault in _found.Where(f => f.Kind != "number").Take(3))
             {
                 var side = fault.What.Contains("left", StringComparison.OrdinalIgnoreCase) ? "left" : "right";
+                if (fault.Beside.Length > 0 && !fault.Beside.Contains(' '))
+                {
+                    var at = FormattableString.Invariant($"{clip}:{(fault.Most ?? fault.From) * _motion.Course.Rate:0.#}");
+                    foreach (var view in new[] { side, "front" }) foreach (var pose in new[] { at, fault.Beside }) shots.Add($"{pose} {view}");
+                    continue;
+                }
                 // What comes in time is seen before and after.
                 var times = fault.Kind is "slide" or "pop" or "jerk" ? new[] { fault.From, fault.To } : fault.Kind == "seam" ? [0f, fault.To] : [fault.Most ?? (fault.From + fault.To) * 0.5f];
                 foreach (var view in times.Length > 1 ? [side] : new[] { "front", side, "back" })

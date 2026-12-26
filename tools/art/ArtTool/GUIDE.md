@@ -145,7 +145,7 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   whole turn of the head in one joint: which way, how far, the limit, when), a limb wrung to a thread or in another; then what is unlike the approved clips of its
   kind (`beside=lion:run` names others): stoop, stance, arms, chest, stride. Only what is new `since=HEAD`. `picture=true` shows the worst
   where it is seen. A hand that goes in by less than half isn't told: look for it. What it could not know stands there as *not known*: look at that yourself. Of more than 16 at once no limb is looked at
-  for being in another, unless `through=true`. *Strained* is advice: past what is usual, or a limb only rolled about its own length; `[motion zebra:*] strained = fault` keeps `check` and `ready` open on it. A creature whose joints go further has
+  for being in another, unless `through=true`. *Strained* is advice: past what is usual, or a limb only rolled about its own length; `[motion zebra:*] strained = fault` keeps `check` and `ready` open on it. Whether a person moves so at all is held against recorded ones: `guide people`. A creature whose joints go further has
   its own limit, with the reason: art.cfg `[motion zebra] limits = neck.back 120 (a long neck)`; that a clip looks odd is none. Where the game's
   code shares an arm's turn between its joints, its shares stand in art.cfg `[turns]`, and `look`, `rig`, `check` and `compare` show and judge a clip with
   the turn shared, as the game draws it. An arm that is wrung then is wrung in the game too; what its hands do on something they hold, a take shows
@@ -180,6 +180,30 @@ Four things nobody measures, so look for them:
 - after a blow: the body goes on with it for a moment, and doesn't stop dead where it hit;
 - a raised arm: from the front the shoulder isn't hidden behind the head;
 - a raised arm: the elbow isn't locked straight.
+
+## People: does he move as recorded people do
+
+Where the game names a folder of recorded clips (art.cfg, or `.noz/art.cfg` for one PC, `[recorded] folder = D:/clips/people`), `check zebra:chop` and
+`ready zebra:chop` hold every pose of a person's clip against them; without a folder it stands there as *not known*. Not joint by joint, for a hundred clips
+go nearly anywhere once, but what belongs together: the collar bone with the raise of the arm, the forearm's turn with the elbow's bend and the upper
+arm's roll, the wrist with the forearm, the thigh with knee and trunk, chest and head. What is told:
+
+    the right wrist bent back 62 with the right forearm turned palm up 100 is 25 degrees from every one of 105 recorded clips (it comes back to them
+    20 degrees towards `the wrist bent toward the palm`), most at 18 (the nearest recorded one: life/dance.fbx:204); tried: the right elbow swung 15 degrees ..
+
+- *broken* (`people.arm`, `people.leg`, `people.trunk` in `ready`): such a pair further from every recording than two in a hundred recordings are from all the others, for more
+  than 0.15 s. *Strained*: another pair, or a walk or run whose arm no recorded walk or run has. That may be a motion nobody recorded: look at it.
+- look first: `ready` has the call, his pose and the nearest recorded one put on him side by side; `check zebra:chop picture=true` too. The number says how far, the picture what is wrong
+- the step it names has been tried on the clip, and after it nothing of that arm is told any more: `clip zebra:chop do="natural arm_r 14..22"`. The elbow swings round
+  the line from shoulder to hand, the hand turns about the forearm, the wrist straightens, as little of each as brings the arm to where people have it. The hand stays where it is. How much
+  the hand turns is said: what it holds turns with it, so look where it points. `natural arm_r gait` holds a walk or a run against recorded ones. `untwist` doesn't
+  help here, it only shares the roll among the bones
+- no step named: turn that joint by what the brackets say, `pose at 0.4s | hand_r by 0 0.05 0.1, elbow out` (`guide poses`), or the collar bone; then `check` again. Three rows of one arm have one cause: the elbow is on the wrong side, or
+  the thing is held the wrong way round
+- meant so, a spell no person casts: art.cfg `[motion zebra:cast] limits = people.arm 60 (he throws it from behind his back)`: degrees from the nearest, with the reason
+- what recordings don't tell: a motion that none of them has. A folder without blows says of a blow only that no person's arm goes there; more clips in it, and it knows more
+
+What is usual is told by the recordings where there are any, by fixed limits where not; what no body can do is broken either way.
 
 ## Game: does it stand out, does anybody use it
 
@@ -653,6 +677,7 @@ writes it and lists a new one in the mesh, `undo=1` takes a call back.
     clip zebra:rise do="join idle over=0.2s"
     clip zebra:throw do="marker release=1.6s contact=40; plant"
     clip zebra:throw do="smooth; untwist arm_r"                            where it trembles most; the wrung wrist's roll on the whole arm
+    clip zebra:chop do="natural arm_r 14..22"                          an arm no person has, back to where recorded ones are (`guide people`)
     clip zebra:* from=lion                                                 every clip of another mesh; zebra:walk,run some of them
     clip zebra:*                                                           which of them loop, and which would and do not say so (do="loop on")
 

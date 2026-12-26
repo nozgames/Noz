@@ -25,7 +25,10 @@ using MeshConvert.Rig;
 namespace NoZ.Art;
 
 // Why: nothing was looked at, and why. Own: the limits art.cfg gives it, as they stand there. Unknown: the joints that move and have no limit.
-public sealed record Joints(List<ClipFault> Broken, List<ClipFault> Strained, string Own, string Why, string[] Unknown);
+public sealed record Joints(List<ClipFault> Broken, List<ClipFault> Strained, string Own, string Why, string[] Unknown)
+{
+    public string NoPeople = "";                        // why it was not held against recorded people
+}
 
 public static partial class ClipFaults
 {
@@ -48,30 +51,23 @@ public static partial class ClipFaults
     private static Joints Bent(Game game, Motion motion)
     {
         var mesh = motion.Take.Mesh;
-        var count = mesh.JointCount;
-        var (skin, rest) = (new Matrix4x4[count], new Matrix4x4[count]);
-        mesh.ComputeSkin(mesh.RestPose, rest, skin);
-        RigBone[] bones = [.. Enumerable.Range(0, count).Select(j => new RigBone { Name = mesh.JointNames[j], ParentIndex = mesh.Parents[j], Model = rest[j] })];
-        var rig = BodyRig.Find(bones);
+        var (rig, _) = BodyOf(mesh);
         // Thighs and shins alone are any animal's.
         if (rig.Why.Length > 0 || !NoZ.Art.Skeleton.Of(game, motion.Model).Person) return Other(game, motion);
 
         const int Between = 2;
-        var world = new Matrix4x4[(motion.Count - 1) * Between + 1][];
-        var (pose, offsets) = (new JointPose[count], new JointPose[count]);
-        for (var i = 0; i < world.Length; i++)
-        {
-            motion.Take.Sample(i * motion.Step / Between, pose, offsets);
-            mesh.ComputeSkin(pose, world[i] = new Matrix4x4[count], skin);
-        }
+        var world = Worlds(motion, (motion.Count - 1) * Between + 1, motion.Step / Between);
         var clip = new HandClip { Name = motion.Name, Fps = Between / motion.Step, World = world };
         var (own, said) = Own(game, motion);
         var rows = PoseScan.Clip(rig, clip, skip: motion.Model.Turns?.Has(mesh) == true ? Shared : NotHere, own: own);
         if (rig.Hands.Hands.Count > 0) rows.AddRange(HandScan.Clip(rig.Hands, clip).Where(r => Fingers.Contains(r.Rule)));
-        var (broken, strained) = (new List<ClipFault>(), new List<ClipFault>());
+        // Where there are recorded people, what is usual is what they do.
+        var people = Peopled(game, motion);
+        var (broken, strained) = (new List<ClipFault>(people.Broken), new List<ClipFault>(people.Unusual));
         foreach (var row in rows)
         {
             var fails = row.Status == "FAIL";
+            if (!fails && people.Of > 0 && People.Covered.Contains(row.Rule)) continue;
             float Time(int i) => i * motion.Step / Between;
             var text = row.Text.Split(" (")[0];
             if (Fingers.Contains(row.Rule)) text = $"{row.Finger} finger's {text}";
@@ -81,7 +77,7 @@ public static partial class ClipFaults
             var what = $"the {(row.Hand.Length > 0 ? row.Hand + " " : "")}{text}, {limit}{(row.Unit == "%" ? " %" : "")}{most}{Mend(row, motion.Course.Call(Time(row.First)), motion.Course.Call(Time(row.Last)))}";
             (fails ? broken : strained).Add(new ClipFault(row.Rule, what, Time(row.First), Time(row.Last), joint, row.Value / MathF.Max(fails ? row.Fail : row.Look, 1f), Time(row.Frame)));
         }
-        return new(broken, [.. strained.OrderByDescending(f => f.Weight)], said, "", []);
+        return new(broken, [.. strained.OrderByDescending(f => f.Weight)], said, "", []) { NoPeople = people.Why };
     }
 
     private const float Slack = 3f, Bends = 5f;     // degrees past a limit that nobody sees; and that a joint has to turn to be asked for one
@@ -123,7 +119,8 @@ public static partial class ClipFaults
         var step = row.Rule switch
         {
             "knee.back" or "knee.side" or "elbow.back" or "elbow.side" => "hinge",
-            "shoulder.inward" or "shoulder.outward" or "hip.inward" or "hip.outward" or "forearm.up" or "forearm.down" or "wrist.wring" => "untwist",
+            // The roll of a bone alone: how an upper arm, a thigh or a palm is turned is read from where the joints are, which `untwist` leaves.
+            "wrist.wring" => "untwist",
             _ => "",
         };
         if (step.Length == 0 || !Regex.IsMatch(ClipWork.About, $@"\b{step}\b")) return "";
@@ -138,7 +135,7 @@ public static partial class ClipFaults
         var rest = Regex.Replace(text, @"([a-z.]+)\s+([\d.]+)\s*\(([^()]*[^()\s][^()]*)\)", its =>
         {
             var rule = its.Groups[1].Value;
-            if (!PoseLimits.All.ContainsKey(rule) || NotHere.Contains(rule)) throw new ArtException($"art.cfg [motion] limits: `{rule}` is no limit; they are {string.Join(", ", PoseLimits.All.Keys.Except(NotHere))}");
+            if (!OwnPeople.Contains(rule) && (!PoseLimits.All.ContainsKey(rule) || NotHere.Contains(rule))) throw new ArtException($"art.cfg [motion] limits: `{rule}` is no limit; they are {string.Join(", ", PoseLimits.All.Keys.Except(NotHere).Concat(OwnPeople))}");
             own[rule] = Text.Number(its.Groups[2].Value, out var most) && most > 0f ? most : throw new ArtException($"art.cfg [motion] limits: `{its.Groups[2].Value}` is no number for {rule}");
             return "";
         });

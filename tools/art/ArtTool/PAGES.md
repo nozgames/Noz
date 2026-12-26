@@ -102,6 +102,7 @@ A clip's steps go in one call, all or none; a draft until `save`, `clip zebra:ch
 | feet that slide or sink | `plant` |
 | a body that stands off its spot, or goes where the game moves it | `in_place` |
 | a joint that trembles, an arm wrung, a knee aside | `smooth`, `untwist arm_r`, `hinge` |
+| an arm no person has | `natural arm_r 14..22` (`guide people`) |
 | life: nothing arrives at once, nothing stops dead | `follow`, `settle arm_r`, `windup leg_r contact`, `sharpen contact`, `uneven`, two or three of them (`guide lively`) |
 | weight | `weight` |
 | moments the game asks for | `marker release=1.6s contact=40` |

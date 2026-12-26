@@ -84,7 +84,7 @@ public static class ClipReady
     private static readonly ConditionalWeakTable<ReadyWork, Asked> _asked = [];
     private static Asked Of(ReadyWork work) => _asked.GetValue(work, w => new Asked(w));
 
-    private static IEnumerable<string> Files(ReadyWork work) => [.. Ready.FilesOf(work), "art.cfg#motion", "art.cfg#turns", "art.cfg#skeleton", "art.cfg#held"];
+    private static IEnumerable<string> Files(ReadyWork work) => [.. Ready.FilesOf(work), "art.cfg#motion", "art.cfg#turns", "art.cfg#skeleton", "art.cfg#held", "art.cfg#recorded"];
     private static IEnumerable<string> Weighed(ReadyWork work) => [.. Files(work), "art.cfg#weight", "art.cfg#mass"];
 
     public static readonly ReadyPart[] Parts =
@@ -467,8 +467,9 @@ public static class ClipReady
         var name = played ?? work.Subject.Clip;
         string At(float time) => motion.Course.Call(time);
         string[] shots = fault.Kind is "slide" or "pop" or "jerk" or "shake" ? [$"{At(fault.From)} {side}", $"{At(fault.To)} {side}"] : fault.Kind == "seam" ? [$"0 {side}", $"{At(fault.To)} {side}"]
+            : fault.Beside.Length > 0 ? [$"{At(fault.Most ?? fault.From)} {side}"]
             : [$"{At(fault.Most ?? (fault.From + fault.To) * 0.5f)} {side}", $"{At(fault.Most ?? (fault.From + fault.To) * 0.5f)} front"];
-        return $"look {work.Subject.Model.Name} shots=\"{string.Join("; ", shots.Select(s => $"{name}:{s}"))}\"";
+        return $"look {work.Subject.Model.Name} shots=\"{string.Join("; ", shots.Select(s => $"{name}:{s}").Concat(fault.Beside.Length > 0 ? [$"{fault.Beside} {side}"] : []))}\"";
     }
 
     private static string Frames(Motion motion, float from, float to) => motion.Course.Call(from) == motion.Course.Call(to) ? $"frame {motion.Course.Call(from)}" : $"frames {motion.Course.Call(from)} to {motion.Course.Call(to)}";

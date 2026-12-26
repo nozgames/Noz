@@ -6,6 +6,7 @@
 //      smooth      keys that tremble: each frame drawn towards the two round it, the ends held
 //      untwist     a limb's roll shared by its joints instead of wringing the skin at one; no bone moves
 //      hinge       thigh and upper arm rolled so that knee and elbow bend the way they are made to; no joint moves
+//      natural     an arm no person has, turned back to where recorded ones are (NaturalArm)
 //      fps         the same motion in more frames or fewer
 //
 
@@ -160,6 +161,26 @@ public sealed partial class ClipWork
         _keys = null;
         Said.Add("hinge, no joint moved: " + string.Join("; ", rolled.Select(l => FormattableString.Invariant($"{l.Name} bent {l.Before:0} degrees aside of its {(l.Name[0] == 'l' ? "knee" : "elbow")} (frame {l.Frame}), {l.After:0} now"))));
         if (rolled.Where(l => l.After > 25f).Select(l => l.Name).ToArray() is { Length: > 0 } left) Said.Add($"{string.Join(" and ", left)}: more roll than the skin {(left.All(l => l[0] == 'l') ? "of a hip" : left.All(l => l[0] == 'a') ? "of a shoulder" : "of hip or shoulder")} takes, so the rest stays: bring the pose itself nearer");
+    }
+
+    // ---- natural ----
+
+    private void Natural(string[] which, string? range, bool gait)
+    {
+        if (Array.Find(which, w => w is not ("arm_l" or "arm_r")) is { } other) throw new ArtException($"natural {other}: arm_l, arm_r, or none of them for both; `gait` holds it against recorded walks and runs as well");
+        if (People.Of(_studio.Game, out var why) is not { } people) throw new ArtException($"natural: {why}");
+        var rig = BodyRig.Find([.. _rig.BoneNames.Select((n, j) => new RigBone { Name = n, ParentIndex = _rig.Parents[j], Model = _rig.RestModel[j] })]);
+        if (rig.Why.Length > 0) throw new ArtException($"natural: `{_model.Name}` has {rig.Why}");
+        var (from, to) = range == null ? (0, End) : Range(range);
+        var ease = MathF.Max(Ease * Fps, 1f);
+        foreach (var arm in which)
+        {
+            var side = arm == "arm_l" ? 0 : 1;
+            if ((side == 0 ? rig.Left : rig.Right).Fingers == null) throw new ArtException($"natural {arm}: `{_model.Name}` has no fingers there, which say how the hand is turned");
+            var change = NaturalArm.Mend(people, rig, _rig.Parents, _played, side, gait, _loop == true, f => Smooth(1f - MathF.Max(from - f, f - to) / ease)).Says(side == 0 ? "left" : "right");
+            Said.Add(change.Length > 0 ? $"natural: {change}" : $"natural {arm}: it is near recorded ones as it is; nothing changed");
+        }
+        _keys = null;
     }
 
     // ---- frames a second ----

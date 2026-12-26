@@ -6,6 +6,8 @@
 //      .noz/art.cfg        this PC's settings, never in git (in a worktree the main one's do as well):
 //          [clips]
 //          folders = D:/clips/one, D:/clips/two
+//          [recorded]
+//          folder = D:/clips/people    what people do, measured (People.cs); the game's own art.cfg may say it as well
 //          [known]
 //          folder = D:/art-known       (OnDisk.cs)
 //
@@ -39,6 +41,17 @@ public sealed class Library(Game game)
     // The folders this PC has clips in.
     public string[] Folders => Said("clips", "folders");
 
+    // Clips of people, recorded, and which grade of them: by the game's art.cfg, else this PC's. "": none.
+    public (string Folder, string Grade) Recorded
+    {
+        get
+        {
+            var grade = game.Art.GetString("recorded", "grade", "good").Trim();
+            return game.Art.GetString("recorded", "folder", "").Trim() is { Length: > 0 } folder ? (System.IO.Path.GetFullPath(System.IO.Path.Combine(game.Root, folder)), grade)
+                : (Said("recorded", "folder") is [var own, ..] ? own : "", grade);
+        }
+    }
+
     // Where what was worked out lies for the next program.
     public string Known => Said("known", "folder") is [var folder, ..] ? folder : OnDisk.Usual;
 
@@ -61,7 +74,7 @@ public sealed class Library(Game game)
     // A clip of these folders by its name there; null: none.
     public string? Find(string name)
     {
-        foreach (var folder in Folders)
+        foreach (var folder in Recorded.Folder is { Length: > 0 } people ? [.. Folders, people] : Folders)
             if (System.IO.Path.GetFullPath(System.IO.Path.Combine(folder, name)) is var path && File.Exists(path)) return path;
         return null;
     }
@@ -72,16 +85,21 @@ public sealed class Library(Game game)
         foreach (var folder in Folders)
         {
             if (!Directory.Exists(folder)) throw new ArtException($"no folder {folder}: .noz/art.cfg [clips] names it");
-            var index = Index(System.IO.Path.Combine(folder, "index.csv"));
-            foreach (var path in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Where(f => Kinds.Contains(System.IO.Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase))
-            {
-                var name = System.IO.Path.GetRelativePath(folder, path).Replace('\\', '/');
-                var said = index.GetValueOrDefault(name) ?? [];
-                var told = said.Where(s => s.Key is not ("file" or "grade") && !Silent.Contains(s.Key)).Select(s => s.Value).Where(v => v.Length > 0).ToArray();
-                clips.Add(new LibraryClip(name, path, [System.IO.Path.GetFileNameWithoutExtension(name), .. told, System.IO.Path.GetDirectoryName(name) ?? ""], told.Length > 0 ? told[^1] : "") { Grade = said.GetValueOrDefault("grade", "") });
-            }
+            clips.AddRange(In(folder));
         }
         return clips;
+    }
+
+    public IEnumerable<LibraryClip> In(string folder)
+    {
+        var index = Index(System.IO.Path.Combine(folder, "index.csv"));
+        foreach (var path in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Where(f => Kinds.Contains(System.IO.Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase))
+        {
+            var name = System.IO.Path.GetRelativePath(folder, path).Replace('\\', '/');
+            var said = index.GetValueOrDefault(name) ?? [];
+            var told = said.Where(s => s.Key is not ("file" or "grade") && !Silent.Contains(s.Key)).Select(s => s.Value).Where(v => v.Length > 0).ToArray();
+            yield return new LibraryClip(name, path, [System.IO.Path.GetFileNameWithoutExtension(name), .. told, System.IO.Path.GetDirectoryName(name) ?? ""], told.Length > 0 ? told[^1] : "") { Grade = said.GetValueOrDefault("grade", "") };
+        }
     }
 
     // The game's own: each mesh's that has some, under the names it lists them by.
