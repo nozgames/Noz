@@ -78,7 +78,7 @@ The arguments arrive as they were typed; only from PowerShell a quote inside a w
 is no such program, 2 wrong use, 125 it could not run or whoever asked is gone. A build in a turn does without the compiler's and MSBuild's servers.
 
 `%LOCALAPPDATA%\noz\turn.env` is the PC's own, every line of it optional: `PLACES=` (2, on fewer than 12 cores 1), `CORES=` a place and
-`SHORTCORES=` for the short one (all together half of the PC, 2 of it for the short one), `MAX=` and `SHORTMAX=` minutes (20, 5), `PRIORITY=`
+`SHORTCORES=` for the short one (all together half of the PC, of it for the short one 4, on fewer than 24 cores 2), `MAX=` and `SHORTMAX=` minutes (20, 5), `PRIORITY=`
 (`BelowNormal`, or `Idle`, `Normal`), and for one line with a script that has the same kind of mutexes `NAME=` (theirs without the 0 and 1) and
 `INSIDE=` (the variable it sets in a turn).
 

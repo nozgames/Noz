@@ -122,7 +122,7 @@ static class Turn
         if (said.TryGetValue("SHORTMAX", out value)) _shortMax = double.Parse(value, CultureInfo.InvariantCulture);
         // Half of the PC stays free: the other half is the short place's and what the places share.
         _places = said.TryGetValue("PLACES", out value) ? Math.Max(1, Math.Min(32, int.Parse(value))) : all >= 12 ? 2 : 1;
-        _shortCores = said.TryGetValue("SHORTCORES", out value) ? Math.Max(1, int.Parse(value)) : all >= 12 ? 2 : 1;
+        _shortCores = said.TryGetValue("SHORTCORES", out value) ? Math.Max(1, int.Parse(value)) : all >= 24 ? 4 : all >= 12 ? 2 : 1;
         _cores = said.TryGetValue("CORES", out value) ? Math.Max(1, int.Parse(value)) : Math.Max(1, (all / 2 - _shortCores) / _places);
     }
 
