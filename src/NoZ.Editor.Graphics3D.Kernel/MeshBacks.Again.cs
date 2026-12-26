@@ -14,8 +14,23 @@ namespace NoZ.Editor.Graphics3D;
 
 public sealed partial class MeshBacks
 {
-    // Where a view's picture lies, and the box of the mesh in it.
-    internal readonly record struct Frame(float Left, float Bottom, float Pixel, float Near, int Width, int Height, float MinX, float MinY, float MaxX, float MaxY);
+    // Where a view's picture lies.
+    internal readonly record struct Frame(float Left, float Bottom, float Pixel, float Near, int Width, int Height);
+
+    // Pictures of the common size lie on a grid that goes in steps: a mesh that grew by a little is drawn on the same pixels, so what
+    // is as it was is seen as it was, and needs no drawing again.
+    private const int StepsToDouble = 8, FrameStep = 16;    // of a mesh's length and so of a pixel's side; of a picture's sides, in pixels
+    private static float Stepped(float longest) => MathF.Pow(2f, MathF.Round(MathF.Log2(longest) * StepsToDouble) / StepsToDouble);
+
+    // longest: Stepped. The rest: the mesh's box in the picture, in units.
+    private static Frame FrameOf(float longest, float minX, float minY, float maxX, float maxY)
+    {
+        var pixel = longest / Math.Clamp((int)(longest / PixelMost), SizeLeast, SizeMost);
+        var step = pixel * FrameStep;
+        var (left, bottom) = ((int)MathF.Floor((minX - pixel * 2f) / step), (int)MathF.Floor((minY - pixel * 2f) / step));
+        var (right, top) = ((int)MathF.Ceiling((maxX + pixel * 3f) / step), (int)MathF.Ceiling((maxY + pixel * 3f) / step));
+        return new Frame(left * step, bottom * step, pixel, longest * 2e-4f, (right - left) * FrameStep, (top - bottom) * FrameStep);
+    }
 
     // A face's back in a view: its pixels, and the sums of their places. Depth: in parts of 2^-32 of a unit.
     internal readonly record struct BackSum(int Face, int Pixels, long X, long Y, long Depth);
@@ -112,7 +127,7 @@ public sealed partial class MeshBacks
         }
     }
 
-    // Whether its picture from there lies where this one does: a corner that moved may have been the outermost, and others are as far out.
+    // Whether its picture from there lies where this one does.
     private bool Lies(Vector3 eye, in Frame f)
     {
         var (right, up) = Axes(eye);
@@ -122,7 +137,8 @@ public sealed partial class MeshBacks
             var (x, y) = (Vector3.Dot(_positions[i], right), Vector3.Dot(_positions[i], up));
             (minX, minY, maxX, maxY) = (MathF.Min(minX, x), MathF.Min(minY, y), MathF.Max(maxX, x), MathF.Max(maxY, y));
         }
-        return (minX, minY, maxX, maxY) == (f.MinX, f.MinY, f.MaxX, f.MaxY);
+        var (low, high) = Extent;
+        return (high - low).Length() is > 0f and var longest && FrameOf(Stepped(longest), minX, minY, maxX, maxY) == f;
     }
 
     // What one view shows, put to these sums. frame: where its picture lies, if that is known; part: only these pixels of it.
@@ -159,7 +175,7 @@ public sealed partial class MeshBacks
         public required int[] Now;                          // of each face of the older its number now, -1: nothing of it is as it was
         public required Vector3[] Gone, Come;               // the corners of the triangles only the one has, and only the other, three each
 
-        // null: too much of it is another one, or its box is.
+        // null: too much of it is another one.
         public static Change? Between(MeshBacks old, MeshBacks now)
         {
             if (old._faces.Length == 0 || now._faces.Length == 0) return null;
@@ -206,10 +222,7 @@ public sealed partial class MeshBacks
             }
             for (var f = 0; f < number.Length; f++) if (torn[f]) number[f] = -1;
             if ((come.Count + gone.Count) * 4 > (old._faces.Length + now._faces.Length) * 3) return null;
-            // A pixel's size goes by the box.
-            old.Bunches();
-            now.Bunches();
-            return (old._low, old._high) == (now._low, now._high) ? new Change { Now = number, Gone = [.. gone], Come = [.. come] } : null;
+            return new Change { Now = number, Gone = [.. gone], Come = [.. come] };
         }
 
         // Of these numbers the longest row that only rises, -1 for the others.

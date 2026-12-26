@@ -71,6 +71,7 @@ public sealed class MeshBacksAgainTests
             ("a face made two", () => { var t = body.Triangles[201]; body.Triangles[201] = (t.A, t.B, t.C, body.Faces); }, 0),
             ("two made one", () => { var t = body.Triangles[201]; body.Triangles[201] = (t.A, t.B, t.C, body.Triangles[200].Face); }, 0),
             ("in another order", () => { var some = body.Triangles.GetRange(60, 20); body.Triangles.RemoveRange(60, 20); body.Triangles.InsertRange(500, some); }, 0),
+            ("an arm a little longer", () => body.Move(p => p.X > 0.85f, new(0.002f, 0, 0)), 20),
             ("an arm longer", () => body.Move(p => p.X > 0.85f, new(0.05f, 0, 0)), -1),
             ("an arm shorter", () => body.Move(p => p.X > 0.85f, new(-0.05f, 0, 0)), -1),
             ("more of it", () => body.Pipe(new(0.35f, 0.9f, -0.1f), new(0.35f, 0.9f, 0.1f), 0.05f, 8, 3), 40),
@@ -99,5 +100,27 @@ public sealed class MeshBacksAgainTests
             found.Add(a.Count);
         }
         Assert.True(found.Count >= 3, "the edits change nothing that is found");
+    }
+
+    // When the outline grows elsewhere, a hole stays as large as it was seen.
+    [Fact]
+    public void AnOutlineThatGrowsALittleLeavesTheRestAsItWasSeen()
+    {
+        var body = new Body();
+        body.Pipe(new(0, 0, 0), new(0, 1.8f, 0), 0.2f, 16, 24);
+        var trunk = body.Faces;
+        body.Pipe(new(0.25f, 1.3f, 0.03f), new(0.9f, 1.25f, 0.1f), 0.06f, 10, 12);
+        // Low in the trunk, where no view through its ends comes to.
+        body.Triangles.RemoveAt(2 * (16 * 12 + 3));
+        (float Area, int Views)[] Seen() => [.. body.Now.Find(1e-4f, 4).Where(p => p.Faces.TrueForAll(f => f < trunk)).Select(p => (p.Area, p.Views))];
+        var was = Seen();
+        Assert.NotEmpty(was);
+        for (var i = 0; i < 5; i++)
+        {
+            body.Move(p => p.X > 0.85f, new(0.0013f, 0, 0));
+            var now = Seen();
+            Assert.Equal(was.Length, now.Length);
+            foreach (var (a, b) in was.Zip(now)) Assert.InRange(b.Area, a.Area * 0.99f, a.Area * 1.01f);
+        }
     }
 }

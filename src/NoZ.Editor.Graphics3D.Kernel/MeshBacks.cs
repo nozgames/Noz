@@ -168,7 +168,13 @@ public sealed partial class MeshBacks
         }
         var longest = (max - min).Length();
         if (!(longest > 0f)) return null;
-        if (size == 0) size = Math.Clamp((int)(longest / PixelMost), SizeLeast, SizeMost);
+        // The common size, that states of a mesh are held against each other in.
+        var common = size == 0 && reach <= 0f && part == null;
+        if (size == 0)
+        {
+            longest = Stepped(longest);
+            size = Math.Clamp((int)(longest / PixelMost), SizeLeast, SizeMost);
+        }
         var near = part?.Of.Near ?? longest * 2e-4f;
         if (reach > 0f)
         {
@@ -181,7 +187,8 @@ public sealed partial class MeshBacks
             Pixel = pixel, Right = right, Up = up, Eye = eye, Left = minX - pixel * 2f, Bottom = minY - pixel * 2f,
             Width = (int)((maxX - minX) / pixel) + 5, Height = (int)((maxY - minY) / pixel) + 5,
         };
-        picture.Frame = part?.Of ?? new Frame(picture.Left, picture.Bottom, pixel, near, picture.Width, picture.Height, minX, minY, maxX, maxY);
+        picture.Frame = part?.Of ?? (common ? FrameOf(longest, minX, minY, maxX, maxY) : new Frame(picture.Left, picture.Bottom, pixel, near, picture.Width, picture.Height));
+        (picture.Left, picture.Bottom, picture.Width, picture.Height) = (picture.Frame.Left, picture.Frame.Bottom, picture.Frame.Width, picture.Frame.Height);
         var count = picture.Width * picture.Height;
         scratch ??= new Scratch();
         scratch.Hold(count);
