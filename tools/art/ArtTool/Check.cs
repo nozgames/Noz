@@ -276,8 +276,17 @@ public static class Check
         looked = 0;
         if (Since.Poses(model, args) is { } named) return named;
         if (args.List("clip") is { Length: > 0 } clips)
-            return [.. clips.SelectMany(c => c.Contains('*') ? model.Played.Where(p => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(c, p)).ToArray() is { Length: > 0 } fit ? fit : throw new ArtException($"`{model.Name}` plays no clip `{c}`") : [Clips.Named(studio, model, c, args)]).SelectMany(c => { var last = model.Take(c).Last; return Enumerable.Range(0, 5).Select(i => (c, MathF.Round(last * i / 4f))); }).Distinct()];
+            return [.. clips.SelectMany(c => c.Contains('*') ? model.Played.Where(p => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(c, p)).ToArray() is { Length: > 0 } fit ? fit : throw new ArtException($"`{model.Name}` plays no clip `{c}`") : [Clips.Named(studio, model, c, args)]).SelectMany(c => InClip(model, c, sights)).Distinct()];
         return Faults.Poses(model, Many(args, several), sights, out looked);
+    }
+
+    // A clip goes on from frame to frame, so five spread over it tell of it. In a row of poses each stands for itself: all are looked over, and those looked
+    // at that show what no other does.
+    private const int OfRow = 24;
+    private static IEnumerable<(string, float)> InClip(Model model, string clip, IReadOnlyList<NoZ.Editor.Graphics3D.MeshBacks.Sight> sights)
+    {
+        var take = model.Take(clip);
+        return take.Stands ? Faults.Poses(model, OfRow, sights, out _, [clip]) : Enumerable.Range(0, 5).Select(i => (clip, MathF.Round(take.Last * i / 4f)));
     }
 
     // Whether it is bent in poses that are in none of its clips.

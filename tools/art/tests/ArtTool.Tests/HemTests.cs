@@ -47,7 +47,7 @@ public sealed class HemTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("both sides alike", answer.Text);
         Assert.DoesNotContain("without a twin", answer.Text);
         var after = Of(name);
-        Assert.Equal((before.VertexCount, before.FaceCount), (after.VertexCount, after.FaceCount));
+        Assert.Equal((before.Vertices.Count, before.FaceCount), (after.Vertices.Count, after.FaceCount));
         foreach (var side in new[] { 1, -1 })
         {
             var (was, now) = (Arm(before, side), Arm(after, side));
@@ -61,7 +61,7 @@ public sealed class HemTests(TestGame game) : IClassFixture<TestGame>
         }
         // What isn't its own stays.
         var shirt = before.Groups.Where(g => g.Part == "shirt").SelectMany(g => g.Faces).SelectMany(f => f.Vertices).ToHashSet();
-        Assert.All(Enumerable.Range(0, before.VertexCount).Where(v => !shirt.Contains(v)), v => Assert.Equal(before.Vertices[v], after.Vertices[v]));
+        Assert.All(Enumerable.Range(0, before.Vertices.Count).Where(v => !shirt.Contains(v)), v => Assert.Equal(before.Vertices[v], after.Vertices[v]));
     }
 
     [Fact]

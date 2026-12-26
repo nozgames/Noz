@@ -77,10 +77,10 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   their corners, a millimetre is the same; what is left over is told with bone, colour, tone and place
 - is anything broken: `check zebra`, with pictures `picture=true`, only your own doing `since=HEAD`, all of a kind `check horse_*`;
   while you work `check zebra changed=true`: what the edits since the last whole check broke and mended, in the three clips that bend it most, joints too. A whole one first, one at the end;
-  *NOT LOOKED AT*: clips that can't be read, and why; the rest is checked;
+  *NOT LOOKED AT*: clips that can't be read, and why;
   of its clips it looks at the eight poses that show most, after an edit still in those of the file, and in what shows more now (`poses=20`, `clip=run`); it names the clips left out, `ready` asks all.
   *what lies under comes through*, with how long and wide the slit is: skin, a shirt, a strap or a pocket that stands out through what is worn over it, looked for in every other
-  frame of every clip, in the test poses and at rest (of one colour too). Its step stands below it: the lower one gets the weights of what
+  frame of every clip, in the test poses and at rest (of one colour too). Its step, tried: the lower one gets the weights of what
   covers it (`weights <faces> like=<the cloth's>`), at rest it goes further in (`tuck points <faces> behind <the cloth's>`).
   *an inner layer comes through*: a lining or what lies under a cloth stands out in that pose; move it in or give both the same `weights`.
   A joint that folds into itself in its own colour is not told: `rig` judges it;
@@ -88,8 +88,8 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   *the border a/b goes in stairs* (down one column of faces, a face aside, on in the next), *has a tooth*, or *a point of it lies off the line of its neighbours*: the step below
   it gives the few faces to the other plane that make one column run through, or lays the point straight.
   With `since=` the planes your change turned off their light or further off, and islands that became one across 15 degrees and more, come first and are a fault of it (slivers or a ragged ring taken away on purpose are none); what was so before is counted at the end;
-  why the largest holes and folds are there, with a step tried on a copy: `why=true` (`ready` says it). *no step: .. but then there is, newly*: it breaks what follows; done and taken back it isn't offered again;
-  exit code 0: nothing broken, 1: something is, 2: something could not be looked at;
+  why the largest are there, with a step tried on a copy: `why=true`. *but then there is, newly*: it breaks that. One undone isn't offered again;
+  exit code 0: nothing broken, 1: something is, 2: not all could be looked at;
   parts of one thing cover each other: `check cart with=horse,wheel`, and are seen together with `look cart horse together=true`
 - a head that is a mesh of its own: `check okapi_*` puts each on the body that holds it (or its calm one): where that covers its open neck is no fault,
   and it is held against the heads the approved bodies wear, not against bodies. On another: `on=zebra`. Only at rest
