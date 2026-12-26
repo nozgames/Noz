@@ -25,6 +25,8 @@ cygpath -w "$to" > release.new/engine/from.txt
 game=$(mktemp -d); mkdir -p "$game/tools/DesignSite"; cp -r sample/design "$game/"; rm -rf "$game/design/items"; cp -r release.new/engine "$game/tools/DesignSite/"
 cp sample/tools/DesignSite/Marbles.cs "$game/tools/DesignSite/"; cp docs/new-game/design.cmd "$game/"
 echo '<Project Sdk="Microsoft.NET.Sdk"><Import Project="engine/Design.props" /><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>' > "$game/tools/DesignSite/DesignSite.csproj"
+# Its own, as a game has one: what somebody left in the temp folder above it is not looked for.
+echo '<Project />' > "$game/Directory.Build.props"
 # With a dotnet that warns on its errors' side, as it does on a busy PC: that is no failure.
 mkdir "$game/warns"; printf '@echo off\r\necho a warning 1>&2\r\n"%s" %%*\r\n' "$(cygpath -w "$(command -v dotnet)")" > "$game/warns/dotnet.cmd"
 PATH="$game/warns:$PATH" "$game/design.cmd" check && "$game/design.cmd" todo "Try it" --page play.push > /dev/null &&
