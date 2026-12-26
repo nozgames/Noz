@@ -190,6 +190,44 @@ public class StrangerTests
         Assert.InRange(line.In.Count, 18_000, 19_900);
     }
 
+    // The client stood still, and the server's word lies behind others' packets. Without one it is silent all the same.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AfterALongFrame_TheServerIsNotSilentWhoseWordsWait(bool word)
+    {
+        var (line, server) = (new Line(), Address(9, 9));
+        var client = new NetClient(NetClientConfig.Default, 1);
+        client.Connect(line, server, default, 0);
+        line.In.Enqueue((server, Loose(2, 1, 2, 3, 4)));
+        line.In.Enqueue((server, Loose(4, 0, 1, 2, 3, 4)));
+        client.Poll(16);
+        Assert.Equal(NetClientState.Connected, client.State);
+        for (var i = 0; i < 2000; i++) line.In.Enqueue((Address(i, 1), [1, 2, 3]));
+        if (word) line.In.Enqueue((server, Packet(1, 0, [4])));
+        for (var i = 0; i < 10; i++) client.Poll(15_000 + i * 16);
+        Assert.Empty(line.In);
+        Assert.Equal(word ? NetClientState.Connected : NetClientState.Disconnected, client.State);
+    }
+
+    // The commands of many full polls: each once, and in order.
+    [Fact]
+    public void CommandsInAFlood_ComeInOrder()
+    {
+        var h = new Host();
+        h.Join(0, Address(1, 100), 7);
+        for (var i = 0u; i < 100; i++)
+            h.Lines[0].In.Enqueue((Address(1, 100), Packet(2 + i, 7, [Game, 1], command: 1 + i * 40, commands: 40)));
+        var next = 0;
+        while (h.Lines[0].In.Count > 0)
+        {
+            h.Server.Poll(h.Now += 16);
+            while (h.Server.TryGetEvent(out var e))
+                if (e.Type == NetEventType.Reliable) Assert.Equal(next++ % 40, h.Server.GetPayload(e)[0]);
+        }
+        Assert.Equal(4000, next);
+    }
+
     // ------------------------------------------------------------------ challenges
 
     // However many ask meanwhile, on any line: who has a challenge comes in with it.
@@ -269,6 +307,12 @@ public class StrangerTests
         h.Poll();
         Assert.Equal(Address(1, 100), h.Server.GetAddress(slot));
         h.Lines[0].In.Enqueue((Address(1, 101), Packet(2, 7, [Game, 1])));       // behind a NAT it may change
+        h.Poll();
+        Assert.Equal(Address(1, 101), h.Server.GetAddress(slot));
+
+        // Sent before the change and here after it: a good message once, too late now.
+        h.Lines[0].In.Enqueue((Address(1, 101), Packet(4, 7, [Game, 1])));
+        h.Lines[0].In.Enqueue((Address(1, 100), Packet(3, 7, [Game, 1])));
         h.Poll();
         Assert.Equal(Address(1, 101), h.Server.GetAddress(slot));
     }

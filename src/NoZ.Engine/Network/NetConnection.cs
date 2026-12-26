@@ -749,6 +749,8 @@ public sealed class NetClient
     private int _waitedMs, _polledMs;       // for the server to take us, and when we last looked
     private int _connectTimeoutMs;
     private int _lastRequestMs;
+    private bool _behind;                   // the last Poll left packets unread, and since when
+    private int _behindSinceMs;
     private NetRandom _random;
 
     public NetClientState State { get; private set; }
@@ -788,6 +790,7 @@ public sealed class NetClient
         GamestateId = -1;
         DisconnectReason = NetDisconnectReason.None;
         ServerProtocol = 0;
+        _behind = false;
         State = NetClientState.Challenging;
         SendGetChallenge(nowMs);
     }
@@ -826,13 +829,20 @@ public sealed class NetClient
         if (State == NetClientState.Disconnected || _transport == null) return;
 
         var left = _config.MaxPacketsPerPoll > 0 ? _config.MaxPacketsPerPoll : 512;
+        var allRead = false;
         for (; left > 0 && _events.HasRoomForPacket(1); left--)
         {
-            if (!_transport.TryReceive(out var from, _receive, out var length)) break;
+            if (!_transport.TryReceive(out var from, _receive, out var length))
+            {
+                allRead = true;
+                break;
+            }
             if (from != _server) continue;
             HandlePacket(_receive.AsSpan(0, length), nowMs);
             if (State == NetClientState.Disconnected) return;
         }
+        if (!allRead && !_behind) _behindSinceMs = nowMs;
+        _behind = !allRead;
 
         // The transport lost the server (Steam: it closed, or the route broke): now, not after
         // TimeoutMs of silence. A refused connection ends as ConnectFailed, not as the wait.
@@ -867,7 +877,8 @@ public sealed class NetClient
             case NetClientState.Connected:
             case NetClientState.Primed:
             case NetClientState.Active:
-                if (nowMs - _channel.LastReceivedMs > _config.TimeoutMs)
+                // As on the server: not silent while what it sent may still lie unread.
+                if (nowMs - _channel.LastReceivedMs > _config.TimeoutMs && (!_behind || nowMs - _behindSinceMs > _config.TimeoutMs))
                 {
                     Close(NetDisconnectReason.Timeout, pushEvent: true);
                     return;
