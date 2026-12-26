@@ -79,6 +79,7 @@ public sealed class Model
     public readonly string File;
     public string Judged => Path.GetFileNameWithoutExtension(JudgedFile);       // the name art.cfg knows it by: its own, or the one a call gives it (Studio.As)
     public string JudgedFile => _as?.File ?? File;
+    public UInt128 Place => new KeyOf().Add(_game.Short(File).ToUpperInvariant()).Add(_rest == null ? "" : string.Join('\n', _rest.JointNames)).Done;       // the same mesh's in every worktree, whatever its state
     public readonly MeshFile Source;                    // resolved: a variant on its parent, a kit composed
     public MeshWhole Whole { get; private set; }        // with all it holds, in its state: what every call names and measures
     public float Yaw => _options.Yaw + Front;           // where its front is, in degrees from +Z: the game's, and the import's turn

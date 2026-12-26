@@ -197,6 +197,9 @@ What only this PC has is in `<game>/.noz/art.cfg`, never in git; a worktree take
 ```
 [clips]
 folders = D:/clips/people, D:/clips/animals     libraries of .fbx and .glb clips, for `clips` and for `clip=run/sprint.fbx`
+
+[known]
+folder = D:/art-known                          where what was worked out lies for the next program, of all projects (default: %LOCALAPPDATA%/noz/art-known)
 ```
 
 An `index.csv` in such a folder gives its clips words to be found by: the first line names the columns, `file` (the place in the folder) and
@@ -249,8 +252,8 @@ none of this is named in the answer.
   small pictures have another triangle in them (`Under.Seen.cs`). Both give what a look at everything gives, to the letter.
 - What is kept of work: `Kept.cs`, by a key (`KeyOf`, `TakeKey.cs`) that has all that goes into it; whoever adds something to the work adds it to the key. `KeptTests` makes a row of edits and holds
   every answer against one of a program that has kept nothing, `KeptPosesTests` every pose of every clip. What could not be read, or was written while it was read, is never kept.
-  `OnDisk.cs` leaves a part of it for the next program that is started, what lies under cloth, which takes longest: under `.noz/art/known`, a folder a build of the tool, 384 MB at most, the
-  oldest going first. The folder may be deleted at any time.
+  `OnDisk.cs` leaves a part of it for the next program that is started, what lies under cloth and what every side showed of holes, which take longest: in one folder for the whole PC
+  (`%LOCALAPPDATA%/noz/art-known`; `[known] folder` in `.noz/art.cfg` names another), in it a folder a build of the tool, 2 GB at most, the oldest going first. Only sums and numbers lie there, no name and no path. The folder may be deleted at any time.
   What several threads share is made whole before others see it: a table filled at the first asking is filled in a local one, then put in its field. `Spent.cs` counts what a call was made of; it stands behind the call in `log.txt`. `../speed.cmd` times all calls.
 - `Game.cs` the project: names to files (`Settle`: those of a draft outside its folders), palettes, light. `Host.cs` the engine without an editor. `Together.cs` many of a kind at once, told in their order. `Unforeseen.cs` what goes wrong in the tool itself, told in its place without taking the rest of an answer along. `Model.cs` a `.mesh` made in memory
   into what the game draws, posed, with all it holds: `Whole` (the engine's `MeshWhole`) numbers the faces of a mesh and of its

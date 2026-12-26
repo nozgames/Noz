@@ -1,10 +1,11 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
-//  What was worked out, for the next program that is started: what Kept.cs keeps by a key of all it depends on, as numbers in files under
-//  .noz/art/known, a folder for each build of the tool, for another build may work it out otherwise. A file is written beside itself and
-//  put in its place whole, and one that is damaged, or being written, is none: nothing here is ever needed. No more than Most; what was
-//  not read for the longest goes first.
+//  What was worked out, for the next program that is started: what Kept.cs keeps by a key of all it depends on, as numbers in files of
+//  one folder for the whole PC, for the next one mostly works in a new worktree. In it a folder for each build of the tool, as another may
+//  work it out otherwise; the same source makes the same build wherever it lies (PathMap in the engine's Directory.Build.props). No name
+//  and no path is in it, only their sums. Several programs read and write at once: a file is written beside itself and put in its place
+//  whole, and one that is damaged is none: nothing here is ever needed. No more than Most; what was not read for the longest goes first.
 //
 
 using System.Collections.Concurrent;
@@ -15,8 +16,11 @@ namespace NoZ.Art;
 
 public static class OnDisk
 {
-    public const long Most = 384L << 20;                // bytes, of all builds together
+    public const long Most = 2L << 30;                  // bytes, of all builds together
     private const int Mark = 0x315A4E4B, Check = 16;    // what a file begins with, and the bytes of its sum that it ends with
+
+    // Beside noz/art, not in it: there Away.Sweep takes for a program's copy whatever it finds.
+    public static string Usual => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "noz", "art-known");
 
     // Set by the program that stays, null: nothing is read or written.
     public static string? Folder { get; set; }
@@ -58,8 +62,8 @@ public static class OnDisk
                 found[i] = new(MemoryMarshal.Read<UInt128>(MemoryMarshal.AsBytes(ints.Slice(at, 4))), ints.Slice(at + 5, ints[at + 4]).ToArray());
                 at += 5 + ints[at + 4];
             }
-            // Which was read last says which goes first.
-            File.SetLastWriteTimeUtc(file, DateTime.UtcNow);
+            // Which was read last says which goes first. Another program may be putting a newer one there.
+            try { File.SetLastWriteTimeUtc(file, DateTime.UtcNow); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             return found;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
@@ -93,7 +97,7 @@ public static class OnDisk
             try { File.Delete(beside); } catch (Exception again) when (again is IOException or UnauthorizedAccessException) { }
             return;
         }
-        if (Interlocked.Add(ref _written, bytes.Length) < Most / 8) return;
+        if (Interlocked.Add(ref _written, bytes.Length) < Most / 16) return;
         Interlocked.Exchange(ref _written, 0);
         Tidy(Folder, Most);
     }

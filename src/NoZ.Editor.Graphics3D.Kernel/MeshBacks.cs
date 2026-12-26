@@ -394,7 +394,7 @@ public sealed partial class MeshBacks
     {
         // What a face is (hole, turned, sheet) is told by the views all round, wherever the eye may be.
         sights ??= [];
-        var eyes = Views.Concat(sights.Select(s => s.From)).ToArray();
+        var eyes = EyesOf(sights);
         Saw = See(eyes, threads > 0 ? threads : Math.Max(1, Environment.ProcessorCount / 2), before);
         var (views, fronts, area) = (new Seen[eyes.Length][], Saw.Fronts, Saw.Area);
         var (backs, shows) = (new long[_faceCount], new bool[_faceCount]);

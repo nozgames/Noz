@@ -96,7 +96,8 @@ public sealed class MeshBacksAgainTests
             Assert.Equal(eyes, anew.Saw!.Whole);
             // What it is for: that it is not drawn whole again.
             if (before != null && whole >= 0) Assert.True(kept.Saw!.Whole <= whole, $"{what}: {kept.Saw.Whole} views drawn whole");
-            before = kept.Saw;
+            // By way of a file, every other time.
+            before = found.Count % 2 == 0 ? kept.Saw : MeshBacks.Seeing.FromNumbers(kept.Saw!.ToNumbers(), sights ? Sights : []);
             found.Add(a.Count);
         }
         Assert.True(found.Count >= 3, "the edits change nothing that is found");

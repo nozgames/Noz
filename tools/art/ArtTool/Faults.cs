@@ -289,9 +289,13 @@ public static class Faults
         var found = new List<Finding>();
         var backs = MeshOf(model, surfaces);
         // As it was looked at last, whatever state that was: only what differs is drawn again.
-        var last = Kept.Get("backs seen", new KeyOf().Add(model.File).Add(clip).Add(frame).Add(KeptOf.Sights(sights)).Done, () => new LastSeen(), _ => 4 << 20);
+        var key = new KeyOf().Add(model.Place).Add(clip).Add(frame).Add(KeptOf.Sights(sights)).Done;
+        var last = Kept.Get("backs seen", key, () => new LastSeen(), _ => 4 << 20);
+        if (last.Saw == null && OnDisk.Read("holes", key) is [var there]) last.Saw = MeshBacks.Seeing.FromNumbers(there.Value, sights);
         var places = backs.Find(LeastArea, 0, sights, last.Saw);
         last.Saw = backs.Saw;
+        // With the mesh it was seen of: another program draws only in what that and its own differ. Not anew for the little that an edit changes.
+        if (OnDisk.Folder != null && backs.Saw!.Whole > sights.Count / 8) OnDisk.Write("holes", key, [new(key, backs.Saw.ToNumbers())]);
         var sources = model.Whole.Mesh.Faces.ToArray();
         // A look close at each takes longest of all: several at a time.
         _ = backs.Pieces;

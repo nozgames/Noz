@@ -11,6 +11,9 @@
   <PropertyGroup Condition="'$(NOZ_BUILD)' != ''">
     <BaseOutputPath>$(MSBuildThisFileDirectory).noz\$(NOZ_BUILD)\build\$(MSBuildProjectName)\bin\</BaseOutputPath>
     <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory).noz\$(NOZ_BUILD)\build\$(MSBuildProjectName)\obj\</BaseIntermediateOutputPath>
+    <!-- The same source makes the same program in every worktree and at every commit: what one has worked out is good for the others (ArtTool/OnDisk.cs). -->
+    <PathMap>$(MSBuildThisFileDirectory)=/noz/</PathMap>
+    <EnableSourceLink>false</EnableSourceLink>
   </PropertyGroup>
 
   <!-- On its own, the engine builds into artifacts/<project>/. -->

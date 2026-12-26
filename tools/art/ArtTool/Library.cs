@@ -6,6 +6,8 @@
 //      .noz/art.cfg        this PC's settings, never in git (in a worktree the main one's do as well):
 //          [clips]
 //          folders = D:/clips/one, D:/clips/two
+//          [known]
+//          folder = D:/art-known       (OnDisk.cs)
 //
 //  A folder's clips (.fbx, .glb) are named by their place in it: run/sprint.fbx, and
 //  every call takes that name for a clip. An index.csv in it (first line the columns, one of them `file`) gives
@@ -35,15 +37,17 @@ public sealed class Library(Game game)
     private static readonly string[] Silent = ["bytes", "sha256", "size", "hash", "id", "url"];
 
     // The folders this PC has clips in.
-    public string[] Folders
+    public string[] Folders => Said("clips", "folders");
+
+    // Where what was worked out lies for the next program.
+    public string Known => Said("known", "folder") is [var folder, ..] ? folder : OnDisk.Usual;
+
+    private string[] Said(string section, string key)
     {
-        get
-        {
-            foreach (var root in Roots())
-                if (PropertySet.LoadFile(System.IO.Path.Combine(root, ".noz", "art.cfg")) is { } settings && settings.GetString("clips", "folders", "") is { Length: > 0 } folders)
-                    return [.. folders.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(f => System.IO.Path.GetFullPath(System.IO.Path.Combine(root, f)))];
-            return [];
-        }
+        foreach (var root in Roots())
+            if (PropertySet.LoadFile(System.IO.Path.Combine(root, ".noz", "art.cfg")) is { } settings && settings.GetString(section, key, "") is { Length: > 0 } folders)
+                return [.. folders.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(f => System.IO.Path.GetFullPath(System.IO.Path.Combine(root, f)))];
+        return [];
     }
 
     // The game's folder, and the one its worktree is of.

@@ -36,7 +36,7 @@ public sealed partial class MeshBacks
     internal readonly record struct BackSum(int Face, int Pixels, long X, long Y, long Depth);
     private const double Deep = 1L << 32;
 
-    public sealed class Seeing
+    public sealed partial class Seeing
     {
         internal MeshBacks Of = null!;
         internal Vector3[] Eyes = null!;

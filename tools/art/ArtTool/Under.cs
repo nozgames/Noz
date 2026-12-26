@@ -652,7 +652,7 @@ public static partial class Under
             if (covered[i] is { } spot) { index[i] = all.Count; all.Add(spot); } else index[i] = -1;
         return new Layers
         {
-            Skin = skin, Colour = colour, Covered = [.. all], Layer = layer, Sheet = sheet, Buried = buried, File = new KeyOf().Add(model.File).Done, Piece = pieces, Cut = cut, First = start, Index = index, Of = Enumerable.Range(0, skin.Count).GroupBy(t => layer[t]).ToDictionary(g => g.Key, g => g.ToArray()),
+            Skin = skin, Colour = colour, Covered = [.. all], Layer = layer, Sheet = sheet, Buried = buried, File = model.Place, Piece = pieces, Cut = cut, First = start, Index = index, Of = Enumerable.Range(0, skin.Count).GroupBy(t => layer[t]).ToDictionary(g => g.Key, g => g.ToArray()),
             Parts = Enumerable.Range(0, skin.Count).GroupBy(t => pieces[t]).ToDictionary(g => g.Key, g => g.ToArray()),
         };
     }
