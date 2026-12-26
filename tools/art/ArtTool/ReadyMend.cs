@@ -159,7 +159,7 @@ public static partial class Ready
     }
 
     // The same fault, before and after: by its name and place, for the numbers behind the names follow the order.
-    private static bool Alike(ReadyRow a, ReadyRow b) => BaseOf(a.Id) == BaseOf(b.Id) && (a.At is { } p && b.At is { } q ? Vector3.Distance(p, q) < Near : a.Id == b.Id);
+    private static bool Alike(ReadyRow a, ReadyRow b) => KindOf(BaseOf(a.Id)) == KindOf(BaseOf(b.Id)) && (a.At is { } p && b.At is { } q ? Vector3.Distance(p, q) < Near : a.Id == b.Id);
 
     private static NoZ.Editor.Graphics3D.MeshFile Parsed(string mesh) => NoZ.Editor.Graphics3D.MeshFile.Parse(mesh, "");
 

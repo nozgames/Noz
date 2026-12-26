@@ -226,6 +226,19 @@ public sealed class ReadyTests : IDisposable
     }
 
     [Fact]
+    public void A_place_that_breaks_keeps_its_name_when_another_bone_is_the_worst_there()
+    {
+        static ReadyRow Row(string id, float y) => new() { Id = id, At = new(0.2f, y, 0f) };
+        var before = new ReadyRecord();
+        before.Said.Add(new("rig.LeftArm", false, "A peg in a hole", "Ada") { At = new(0.2f, 1.2f, 0f) });
+        before.Rows.Add(("rig", Row("rig.LeftHand", 0.9f)));
+        var rows = new List<ReadyRow> { Row("rig.LeftForeArm", 1.21f), Row("rig.LeftForeArm", 0.91f), Row("rig.LeftForeArm", 0.5f), Row("rig.LeftArm", 0.2f), Row("rig.torn", 1.2f) };
+        NoZ.Art.Ready.Number(rows, before);
+        // The third is new; the fourth finds its name taken; what is torn is another kind of fault.
+        Assert.Equal(["rig.LeftArm", "rig.LeftHand", "rig.LeftForeArm", "rig.LeftArm:2", "rig.torn"], rows.Select(r => r.Id));
+    }
+
+    [Fact]
     public void What_is_broken_is_open_and_one_without_clips_is_bent_all_the_same()
     {
         // A box without its lid.

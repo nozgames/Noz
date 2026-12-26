@@ -251,25 +251,30 @@ public static partial class Ready
     private static bool IsFailed(ReadyRow row) => row.Id.StartsWith(Failed, StringComparison.Ordinal);
 
     // Rows of one name keep their numbers from run to run, each by its place.
-    private static void Number(List<ReadyRow> rows, ReadyRecord before)
+    internal static void Number(List<ReadyRow> rows, ReadyRecord before)
     {
-        foreach (var alike in rows.GroupBy(r => r.Id).ToArray())
+        foreach (var alike in rows.GroupBy(r => KindOf(r.Id)).ToArray())
         {
-            var known = before.Rows.Where(r => r.Row.At != null && BaseOf(r.Row.Id) == alike.Key).Select(r => r.Row).ToList();
+            // What somebody said of one first: a place that no run found in between comes back under the name it was accepted by.
+            var known = before.Said.Where(s => s.At != null).Select(s => (s.Id, At: s.At!.Value)).Concat(before.Rows.Where(r => r.Row.At != null).Select(r => (r.Row.Id, At: r.Row.At!.Value))).Where(k => KindOf(BaseOf(k.Id)) == alike.Key).DistinctBy(k => k.Id).ToList();
             var free = new List<ReadyRow>();
             var taken = new HashSet<string>(StringComparer.Ordinal);
             foreach (var row in alike)
-                if (row.At is { } at && known.Where(k => Vector3.Distance(k.At!.Value, at) < Near).MinBy(k => Vector3.Distance(k.At!.Value, at)) is { } old)
+                if (row.At is { } at && known.Where(k => Vector3.Distance(k.At, at) < Near).OrderBy(k => Vector3.Distance(k.At, at)).FirstOrDefault() is { Id: not null } old)
                 {
                     known.Remove(old);
                     taken.Add(row.Id = old.Id);
                 }
                 else free.Add(row);
-            var n = 1;
             foreach (var row in free)
-                do row.Id = n == 1 ? alike.Key : $"{alike.Key}:{n}"; while (!taken.Add(row.Id) && n++ > 0);
+                for (var (n, name) = (1, row.Id); !taken.Add(row.Id = n == 1 ? name : $"{name}:{n}"); n++) { }
         }
     }
+
+    // Rows that may be one and the same from run to run. A place where the skin breaks is named by the bone that is worst there, which may be the
+    // next one after a change elsewhere: those are all of one kind, and know each other by their place.
+    private static readonly string[] Others = ["clips", "torn", "loose", "stray", "stiff"];
+    private static string KindOf(string id) => id.StartsWith("rig.", StringComparison.Ordinal) && id.IndexOf('.', 4) < 0 && !Others.Contains(id[4..]) ? "rig." : id;
 
     private static string BaseOf(string id) => id.LastIndexOf(':') is > 0 and var at && id[(at + 1)..].All(char.IsAsciiDigit) ? id[..at] : id;
 
