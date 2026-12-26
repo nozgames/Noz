@@ -129,7 +129,7 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
 
 - does it move well: `look zebra clip=run neighbour=lion:run`: always from ahead and from the side, beside an approved clip of its kind
 - one frame of it: `look zebra clip=run frame=12 close=LeftHand`, from all four sides unless `view=` says which; two clips: `clip=walk,run`
-- how it is timed: `look zebra clip=run,lion:run film=true`, `compare zebra clip=cheer with=HEAD film=true`: a sheet with a dot on the paths of hands,
+- how it is timed: `look zebra clip=run,lion:run film=true`, `compare zebra clip=cheer with=HEAD film=true`, two blows in step with words over them `look zebra clip=chop,chop2 film=true meet=contact captions="as it was;hips lead"`: a sheet with a dot on the paths of hands,
   hips and head for every thirtieth of a second, wide apart is fast, close together slow: a move that starts and ends softly has its dots
   closing up at both ends, one that stops dead has not; and a page for a person that plays both side by side, at full speed and slow, in any browser.
   A long one shows its fastest second and a half, `frame=20,65` another stretch. `clip=moment:flip` films a take of the game

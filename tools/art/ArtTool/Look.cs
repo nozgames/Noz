@@ -24,7 +24,7 @@ public static class Look
             new("mark", ParamKind.Text, "faces to paint magenta, named as in `close`"),
             new("together", ParamKind.Flag, "several meshes at one place, as the game draws a thing of parts, not side by side"),
             new("props", ParamKind.Flag, "false: without what it holds or wears as a prop"),
-            Flipbook.Param,
+            Flipbook.Param, Flipbook.Captions, Flipbook.Meet,
             Planes.Param,
             Islands.Param,
             Wires.Param,

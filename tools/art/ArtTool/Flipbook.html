@@ -20,7 +20,7 @@ input[type=range] { flex: 1; min-width: 200px }
 <script>
 const film = /*data*/null;
 const $ = id => document.getElementById(id);
-const count = Math.max(...film.clips.map(c => c.frames.length));
+const count = Math.max(...film.clips.map(c => c.waits + c.frames.length));
 let at = 0, playing = true, speed = 0, slow = false, last = 0;      // speed 0: full, then a quarter, in turn
 $('time').max = count - 1;
 const cells = film.cells.map(cell => {
@@ -37,7 +37,11 @@ film.names.forEach((n, i) => { const dot = document.createElement('span'); dot.c
 });
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 // A clip shorter than the longest goes round again when it is a loop, and stands at its end when not.
-const frameOf = clip => clip.loop ? Math.floor(at) % Math.max(clip.frames.length - 1, 1) : Math.min(Math.floor(at), clip.frames.length - 1);
+// One that has less to go to the moment they meet at waits at its start.
+const frameOf = clip => {
+    const f = Math.max(Math.floor(at) - clip.waits, 0);
+    return clip.loop ? f % Math.max(clip.frames.length - 1, 1) : Math.min(f, clip.frames.length - 1);
+};
 function draw() {
     for (const cell of cells) {
         const clip = film.clips[cell.clip], f = frameOf(clip), shift = clip.shifts[f], pen = cell.pen;

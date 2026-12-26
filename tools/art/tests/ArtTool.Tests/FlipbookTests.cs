@@ -96,4 +96,19 @@ public sealed class FlipbookTests : IClassFixture<TestGame>
         Assert.Contains("needs a `clip`", _game.Call("look", "juggler", "film=true").Text);
         Assert.Contains("the first and the last of a stretch", _game.Call("look", "juggler", "clip=wave", "film=true", "frame=3").Text);
     }
+
+    [Fact]
+    public void Clips_meet_at_a_moment_and_have_captions()
+    {
+        _game.Write("assets/juggler/early.anim", MotionTests.Clip("fps=30 end=20", ("RightArm", "r 0 0 0 0; r 5 -150 0 0; r 20 0 0 0")).Replace("bone", "markers {\n    marker top 5\n}\nbone", StringComparison.Ordinal));
+        _game.Write("assets/juggler/late.anim", MotionTests.Clip("fps=30 end=30", ("RightArm", "r 0 0 0 0; r 12 0 0 0; r 17 -150 0 0; r 30 0 0 0")).Replace("bone", "markers {\n    marker top 17\n}\nbone", StringComparison.Ordinal));
+        string[] film = ["juggler", "clip=assets/juggler/early.anim,assets/juggler/late.anim", "film=true", "size=120", "view=front"];
+        var clips = Film(_game.Call("look", [.. film, "meet=top", "captions=as it was;later"])).Data.GetProperty("clips").EnumerateArray().ToArray();
+        Assert.Equal(["as it was", "later"], clips.Select(c => c.GetProperty("name").GetString()));
+        Assert.Equal([12, 0], clips.Select(c => c.GetProperty("waits").GetInt32()));
+        clips = [.. Film(_game.Call("look", [.. film, "meet=8,10"])).Data.GetProperty("clips").EnumerateArray()];
+        Assert.Equal([2, 0], clips.Select(c => c.GetProperty("waits").GetInt32()));
+        Assert.Contains("no marker `hit`; it has top", _game.Call("look", [.. film, "meet=hit"]).Text);
+        Assert.Contains("captions: 1 for 2 clips", _game.Call("look", [.. film, "captions=one"]).Text);
+    }
 }

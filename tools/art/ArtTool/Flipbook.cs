@@ -27,6 +27,9 @@ public static class Flipbook
 {
     public static readonly Param Param = new("film", ParamKind.Flag, "with `clip`: a film to play in a browser, up to four clips side by side at full and at quarter speed with the paths of hands, hips and head, and a sheet with a dot on these paths for every thirtieth of a second (wide apart is fast); `frame=20,65`: of these frames alone");
 
+    public static readonly Param Captions = new("captions", ParamKind.List, "with `film`: what stands over each clip in place of its name, in their order: captions=\"as it was;hips lead\"");
+    public static readonly Param Meet = new("meet", ParamKind.Text, "with `film`: the moment all clips reach together, a marker that each has (meet=contact) or a frame of each (meet=14,18); the earlier ones wait on their first picture. Without it they begin together");
+
     private const float Rate = 30f;
     private const int Most = 480, Kept = 20;                        // pictures of a film; films in the folder
     private const float Long = 1.5f, Near = 0.7f;                   // seconds: of a longer one the sheet shows so much on either side of the fastest moment
@@ -57,8 +60,24 @@ public static class Flipbook
         if (args.Has("close")) throw new ArtException("a film shows the whole of him, not `close`");
         var spans = motions.Select(m => Asked(m, args)).ToArray();
         names = [.. names.Select(n => Path.IsPathRooted(n) ? Path.GetFileName(n) : n)];
+        if (args.Lines(Captions.Name) is { Length: > 0 } said) names = said.Length == names.Length ? said : throw new ArtException($"captions: {said.Length} for {names.Length} clips: {string.Join("; ", names)}");
         Spacing(studio, answer, motions, names, spans, file, args);
         answer.Text += "\n" + Play(studio, motions, names, spans, file, args);
+    }
+
+    // When each of them is to be where the others are too, from the start of its stretch; null: they begin together.
+    private static float[]? Met(Motion[] motions, string[] names, (float From, float To)[] spans, Args args)
+    {
+        var words = args.List(Meet.Name);
+        if (words.Length == 0) return null;
+        if (words.Length > 1 && words.Length != motions.Length) throw new ArtException($"meet: one marker for all, or a moment of each of the {motions.Length} clips");
+        return [.. motions.Select((m, i) =>
+        {
+            var word = words[words.Length == 1 ? 0 : i];
+            var time = Text.Number(word, out var frame) ? frame / m.Course.Rate
+                : m.Course.Marks.Where(k => k.Name.Equals(word, StringComparison.OrdinalIgnoreCase)).Select(k => (float?)k.Time).FirstOrDefault() ?? throw new ArtException($"meet: {names[i]} has no marker `{word}`{(m.Course.Marks.Count > 0 ? $"; it has {string.Join(", ", m.Course.Marks.Select(k => k.Name))}" : "")}: a frame of each says it too, meet=14,18");
+            return time >= spans[i].From && time <= spans[i].To ? time - spans[i].From : throw new ArtException($"meet: {word} is not in what is shown of {names[i]}");
+        })];
     }
 
     // ---- the sheet ----
@@ -141,6 +160,7 @@ public static class Flipbook
 
     private static string Play(Studio studio, Motion[] motions, string[] names, (float From, float To)[] spans, string file, Args args)
     {
+        var met = Met(motions, names, spans, args);
         var views = Stage.ViewsOf(args, motions.Length > 2 ? ["front34"] : ["front34", "right"]);
         var every = 1f / Rate;
         while (spans.Sum(s => (int)((s.To - s.From) / every) + 1) * views.Length > Most) every *= 2f;
@@ -182,6 +202,7 @@ public static class Flipbook
             clips = motions.Select((m, i) => new
             {
                 name = names[i].Length > 0 ? names[i] : m.Name, loop = m.Course.Loop && spans[i] == (0f, m.Course.Length),
+                waits = met == null ? 0 : (int)MathF.Round((met.Max() - met[i]) / every),
                 frames = times[i].Select(m.Course.Call),
                 shifts = times[i].Select(t => Numbers(m.Followed(t))),
                 paths = Joints(m).Select(j => j < 0 ? [] : times[i].Select(t => Numbers(At(m, t, j))).ToArray()),
