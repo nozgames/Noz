@@ -24,11 +24,11 @@ public static class Together
     }
 
     // What is asked one after the other further on and stays when it was worked out (Kept, KeptOf): all of it at once beforehand.
-    // What fails is told where it is asked.
-    public static void Ahead(params Action[] parts) => Of(parts.Length, i =>
+    // What fails is told where it is asked, if it fails there too: so the log has it, one that comes only now and then is seen by nothing else.
+    public static void Ahead(string of, params Action[] parts) => Of(parts.Length, i =>
     {
         try { parts[i](); }
-        catch (Exception) { }
+        catch (Exception e) { Log.Warning($"{of}, part {i + 1} of {parts.Length} ahead: {e}"); }
         return true;
     });
 }

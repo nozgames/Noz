@@ -94,7 +94,7 @@ public static class Check
             var past = asked is not { Length: > 0 } ? null : asked == "whole" ? studio.Model(name, args.From, args) : State.Of(studio, Since.Of(studio, model, asked, args.From), args, other != null ? null : asked);
             // Its parts don't wait for each other. One left out here is only slower: each is asked for again where it is told. The longest first: who asks stays at it.
             if (!several)
-                Together.Ahead(
+                Together.Ahead($"check {model.Name}",
                     () => Under.In(studio.Game, model, sights, Since.Clips(model, args), still: args.Text("poses") == "0"),
                     () => Faults.Find(model, Posed(out _), sights),
                     () => LeakRows.Of(model, Cameras.For(model, cameras), args, several),

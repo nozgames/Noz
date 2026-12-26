@@ -22,7 +22,7 @@ public sealed partial class LeakRows
         Action[] each = [.. leaks.Where(l => l.Kind is not (LeakKind.Runs or LeakKind.Folds)).Select(l => (Action)(() => Of(l)))];
         if (each.Length < 2) return;
         each[0]();                                      // what they share is there then, and none waits for another
-        Art.Together.Ahead(each[1..]);
+        Art.Together.Ahead($"steps for the light of {_model.Name}", each[1..]);
     }
 
     private Sought Of(Leak leak)
