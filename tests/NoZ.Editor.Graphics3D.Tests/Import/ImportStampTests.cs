@@ -390,6 +390,20 @@ public class ImportStampTests : IDisposable
         Assert.Equal(ProjectImport.Outcome.UpToDate, Import());
     }
 
+    // Exported again shorter, an asset is as a fresh one: nothing of the longer is left behind it.
+    [Fact]
+    public void AShorterExportKeepsNothingOfTheLongerOne()
+    {
+        var data = Path.Combine(Output, "bin", "table");
+        File.WriteAllBytes(Asset("table.bin"), new byte[100]);
+        Import();
+        var longer = new FileInfo(data).Length;
+        Thread.Sleep(20);
+        File.WriteAllBytes(Asset("table.bin"), new byte[10]);
+        Import();
+        Assert.Equal(longer - 90, new FileInfo(data).Length);
+    }
+
     // The load imports nothing: the export imports the mesh it writes once, and the mesh that
     // isn't exported is never imported.
     [Fact]

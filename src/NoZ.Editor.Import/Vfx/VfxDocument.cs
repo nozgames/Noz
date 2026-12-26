@@ -953,7 +953,7 @@ public class VfxDocument : Document
         // BuildVfx resolves sprites, so just reuse the built asset's emitter defs
         var emitterDefs = _vfx?.EmitterDefs ?? [];
 
-        using var writer = new BinaryWriter(File.OpenWrite(outputPath));
+        using var writer = new BinaryWriter(File.Create(outputPath));
         writer.WriteAssetHeader(AssetType.Vfx, Vfx.Version);
 
         var bounds = CalculateBounds(emitterDefs);

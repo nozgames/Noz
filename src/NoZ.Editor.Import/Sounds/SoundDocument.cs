@@ -282,7 +282,7 @@ public class SoundDocument : Document, IWaveformSource
 
         var pcmData = ConvertToPcm(processed, BitsPerSample);
 
-        using var writer = new BinaryWriter(File.OpenWrite(outputPath));
+        using var writer = new BinaryWriter(File.Create(outputPath));
         writer.WriteAssetHeader(AssetType.Sound, Sound.Version);
         writer.Write(SampleRate);
         writer.Write(ChannelCount);
@@ -304,7 +304,7 @@ public class SoundDocument : Document, IWaveformSource
         var sampleRate = GetCompositeSampleRate();
         var pcmData = ConvertToPcm(mixed, 16);
 
-        using var writer = new BinaryWriter(File.OpenWrite(outputPath));
+        using var writer = new BinaryWriter(File.Create(outputPath));
         writer.WriteAssetHeader(AssetType.Sound, Sound.Version);
         writer.Write(sampleRate);
         writer.Write(1); // mono

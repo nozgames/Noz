@@ -686,7 +686,7 @@ public class SkeletonDocument : Document
 
     public override void Export(string outputPath, PropertySet meta)
     {
-        using var writer = new BinaryWriter(File.OpenWrite(outputPath));
+        using var writer = new BinaryWriter(File.Create(outputPath));
 
         writer.WriteAssetHeader(AssetType.Skeleton, 3, 0);
         writer.Write((byte)BoneCount);

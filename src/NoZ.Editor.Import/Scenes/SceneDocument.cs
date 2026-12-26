@@ -107,8 +107,7 @@ public partial class SceneDocument : Document
         // Two-pass: first assign indices in DFS order, then fill child ranges
         Flatten(Root, flat, firstChild, childCount, rootIndices, isRoot: true);
 
-        using var stream = File.OpenWrite(outputPath);
-        stream.SetLength(0);
+        using var stream = File.Create(outputPath);
         using var writer = new BinaryWriter(stream);
         writer.WriteAssetHeader(AssetType.Scene, Scene.Version);
 

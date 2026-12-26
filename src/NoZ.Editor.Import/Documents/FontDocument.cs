@@ -327,7 +327,7 @@ public class FontDocument : Document
     {
         var fontSizeInv = 1.0f / FontSize;
 
-        using var writer = new BinaryWriter(File.OpenWrite(outputPath));
+        using var writer = new BinaryWriter(File.Create(outputPath));
 
         writer.WriteAssetHeader(AssetType.Font, Font.Version);
         writer.Write((uint)FontSize);
