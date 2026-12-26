@@ -61,6 +61,7 @@ inspector's value model `Vfx3DFields`, the document), `src/NoZ.Editor.Graphics3D
 | a trail that never covers what it follows, for who looks along it | `renderer { yields #true; yieldLeast 0; yieldAge 0 0 }`, of meshes also `yieldCorners #true` |
 | larger for one play (for the one it happened to, say) | `VfxSystem3D.Play(effect, transform, tint, sizeScale)`; with the scale in the transform too, the whole effect |
 | soft for a soft hit and hard for a hard one, from one file | `Play(..., strength: s)` or `Burst(held, transform, tint, s)`, 0 to 1, and in the file for each value what it is at 0 and at 1: `hollow byStrength 0.9 .. 0.6`, `count byStrength 4 .. 12` ([Values](#values)) |
+| a field that goes one after the other, from the outside in | `startAlong distance; particleDelay curve { key 0 0.4; key 1 0 }`: 0 is the middle of the shape, 1 its edge. From end to end `startAlong x`, one by one `startAlong order` |
 | in a colour given when it plays | `tint` of `Play` or `Burst`; an emitter with `renderer { tinted #false }` keeps its own |
 | on a body that moves | `VfxSystem3D.SetTransform(handle, ...)` every frame; `simulationSpace local` for what goes along with it |
 | in a wall's plane | `VfxSystem3D.PlayFacing(effect, point, normal)`, and the emitter `rotation 90 0 0` with `renderer { renderAlignment local }`: +Y is the normal, the shape lies across it |
@@ -148,6 +149,14 @@ emitter "name" {
   (unsaid 1; what is beyond is held to that). The file says for each value what a play of none and of all of it has, so one number of the game's can open a ring wider,
   add shards and pale the colour, and what a strength means is changed in the file. A particle keeps the strength it was born with,
   its sub-emitters take it over, and each `Burst` of a held effect has its own. An effect of a mesh's `effects` and one laid in a level play at 1.
+- **`particleDelay`** (ours) is a wait of each particle's own before it is born, in seconds of its emitter's time: the burst gives it
+  its place, and from then on nothing of it is there, until it begins its whole life, with its trail and its birth
+  sub-emitters. **`startAlong`** (ours) says what the curves and gradients of `particleDelay` and of all start values
+  run along instead of the cycle: `distance` from the shape's middle (its `position`), 1 at its farthest point; `x`, `y` or `z`, an
+  axis of the shape as it lies before its `rotation`, 0 at its lower end (a hemisphere's and a cone volume's y begins at its base); `order`
+  in the burst, 0 the first and 1 the last, with `arcMode burstSpread` round the arc. So a field also shrinks, slows or changes colour toward its
+  edge. Particles of a rate have no order: theirs is the moment of the cycle. A waiting particle counts toward `maxParticles`, in
+  the world simulation it stays where the burst was, and `Stop` takes it away unborn.
 - Untextured particles draw a soft round dot (Unity's Default-Particle); untextured trails are
   soft across their width.
 - Our additions: `renderer { lit #true }` (lit by the level's sun, ambient and point lights;
@@ -199,7 +208,7 @@ Smooth), `tangent=auto` is Unity's Auto, and `inTangent=` / `outTangent=` set on
 (Broken): a slope (value per unit time), `linear` (straight to the next key) or `constant` (a
 step). Slopes stay with a key when its value changes (Unity's rule). The editor's presets fill
 the graph's range (0..1, or wider when the keys go past it), slopes scaled with it. Before the first key and after the last the value holds. Time runs over the particle's life for over-lifetime settings, over
-the emitter's cycle for start values and emission rates (Unity's rules); by speed it runs over
+the emitter's cycle for start values (or what `startAlong` says) and emission rates (Unity's rules); by speed it runs over
 the module's `speedRange`.
 
 Settings of kind **color** (Unity's MinMaxGradient) take any of:
@@ -244,7 +253,9 @@ Written directly inside `emitter "name" { }`.
 | `maxParticles` | Max Particles | whole 0 .. 100000 | `1000` | alive at once per emitter run; births beyond are dropped |
 | `position` | Position | x y z | `0 0 0` | where the emitter sits in the effect (Unity: its transform) |
 | `rotation` | Rotation | x y z (degrees) | `0 0 0` | degrees x y z (Unity's order: z, x, y); shapes point along its +Y |
-| `startLifetime` | Start Lifetime | curve | `5` | seconds a particle lives; curves run over the emitter's cycle |
+| `startAlong` | Start Along | `cycle` or `order` or `distance` or `x` or `y` or `z` | `cycle` | what the curves and gradients of the start values and of particleDelay run along, 0 to 1: the emitter's cycle; a particle's order in its burst; its distance from the shape's middle, 1 the farthest; an axis of the shape from end to end (NoZ's) |
+| `particleDelay` | Particle Delay | curve ≥ 0 | `0` | seconds each particle waits, where it will be, before it is born (NoZ's) |
+| `startLifetime` | Start Lifetime | curve | `5` | seconds a particle lives; curves run over the emitter's cycle (or `startAlong`) |
 | `startSpeed` | Start Speed | curve | `5` | m/s along the shape's direction |
 | `startSize3D` | 3D Start Size | #true, #false | `#false` | separate startSize (x), startSizeY, startSizeZ |
 | `startSize` | Start Size | curve | `1` | meters (x with startSize3D) |
@@ -538,7 +549,7 @@ VfxSystem3D.Draw(VfxView3D.From(view, projection));               // after opaqu
 VfxSystem3D.Shutdown();                                           // before graphics shutdown
 ```
 
-- `Stop` lets what is alive play out, except the *held* particles: those of a looping emitter
+- `Stop` takes the particles that still wait to be born (`particleDelay`) and lets what is alive play out, except the *held* particles: those of a looping emitter
   that only bursts (no `rateOverTime` or `rateOverDistance`) and that live the whole loop or
   longer (`startLifetime` at least `duration`). Such a particle is a glow kept on while the effect
   plays (`wolf_eye_glow`'s halo and core, `break_tell`, `stunned`), so it ends with the stop;
@@ -600,7 +611,8 @@ VfxSystem3D.Shutdown();                                           // before grap
 - `SetHiddenEmitters(handle, mask)` / `GetHiddenEmitters(handle)`: emitters of one play left out
   of `Draw` (bit i: the effect's emitter i). They simulate as ever (particles live, collide and
   start their sub-emitters on time, which keep their own bits); only their particles and trails
-  aren't drawn. `Play` starts with none hidden; `CountDrawnParticles(handle)` counts what would
+  aren't drawn. Particles that wait to be born are in no count of a play's (`CountParticles`, `CountDrawnParticles`, `CopyParticles`), only in the
+  pool's (`ParticleCount`). `Play` starts with none hidden; `CountDrawnParticles(handle)` counts what would
   be drawn. The editor's eye uses it; the game never sets it (one AND per emitter run a frame).
 
 ## Moments

@@ -225,15 +225,15 @@ public sealed partial class VfxWorld3D
             return;
         }
 
-        // Particles grouped by run (counting sort over slots).
+        // Particles grouped by run (counting sort over slots), without those that wait to be born.
         Array.Clear(_runStart, 0, _runHigh + 1);
         for (var i = 0; i < _particleHigh; i++)
-            if (_particles[i].Run >= 0) _runStart[_particles[i].Run + 1]++;
+            if (_particles[i].Run >= 0 && _particles[i].Age >= 0f) _runStart[_particles[i].Run + 1]++;
         for (var r = 0; r < _runHigh; r++) _runStart[r + 1] += _runStart[r];
         for (var i = 0; i < _particleHigh; i++)
         {
             var run = _particles[i].Run;
-            if (run < 0) continue;
+            if (run < 0 || _particles[i].Age < 0f) continue;
             _order[_runStart[run]++] = i;
         }
         for (var r = _runHigh; r > 0; r--) _runStart[r] = _runStart[r - 1];
@@ -364,7 +364,7 @@ public sealed partial class VfxWorld3D
         for (var i = 0; i < runs; i++)
         {
             ref var run = ref _runs[_runOrder[i].Run];
-            if (run.Particles == 0) continue;
+            if (run.Particles == run.Waiting) continue;
             ref readonly var e = ref _instances[run.Instance].Effect!.Emitters[run.Emitter];
             if (e.SoftParticles.Y > 0f && e.RenderMode != VfxRenderMode3D.None) return true;
         }

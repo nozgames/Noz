@@ -52,7 +52,7 @@ public sealed partial class VfxWorld3D : IDisposable
         public Vector3 Rotation;                    // radians; Z is a billboard's roll
         public Vector3 StartSize;
         public Vector4 StartColor;
-        public float Age, Lifetime, NoiseSize;
+        public float Age, Lifetime, NoiseSize;      // Age below 0: waits to be born (particleDelay), so long yet
         public float Strength;                      // its play's or burst's, 0..1
         public uint Seed, Id, Birth;
         public int Run;                             // -1: free
@@ -83,6 +83,7 @@ public sealed partial class VfxWorld3D : IDisposable
         public BurstClock BurstNext;
         public BurstCount BurstDone;
         public int Particles, Trails;
+        public int Waiting;                         // of its particles, those not born yet
         public float Strength;                      // what `byStrength` picks by: the play's, the last burst's, its parent particle's
         public bool Emitting, Moved;
         public bool Started;                        // has emitted (its first frame's time-0 bursts are born at age 0)
@@ -326,7 +327,7 @@ public sealed partial class VfxWorld3D : IDisposable
     // which end now: a particle of a looping emitter that only bursts (no rate over time or
     // distance) and lives the whole loop or longer is a glow kept on while the effect plays, one
     // burst a loop. It has nothing to play out; left alone it would hang where the effect stopped
-    // for its whole lifetime. The handle ends once the last particle and trail are gone.
+    // for its whole lifetime. What still waits to be born (particleDelay) never is. The handle ends once the last particle and trail are gone.
     public void Stop(VfxHandle3D handle)
     {
         if (!Valid(handle)) return;
@@ -338,7 +339,7 @@ public sealed partial class VfxWorld3D : IDisposable
         {
             ref var p = ref _particles[i];
             if (p.Run < 0 || _runs[p.Run].Instance != handle.Index) continue;
-            if (Held(effect.Emitters[_runs[p.Run].Emitter], p.Lifetime)) KillParticle(i, died: false);
+            if (p.Age < 0f || Held(effect.Emitters[_runs[p.Run].Emitter], p.Lifetime)) KillParticle(i, died: false);
         }
     }
 
@@ -394,7 +395,7 @@ public sealed partial class VfxWorld3D : IDisposable
         for (var i = 0; i < _particleHigh && n < into.Length; i++)
         {
             ref var p = ref _particles[i];
-            if (p.Run < 0) continue;
+            if (p.Run < 0 || p.Age < 0f) continue;
             ref var run = ref _runs[p.Run];
             var world = Space(run) == VfxSpace3D.World;
             into[n++] = new VfxParticleState3D(
@@ -405,12 +406,13 @@ public sealed partial class VfxWorld3D : IDisposable
         return n;
     }
 
+    // Its particles alive; those that wait to be born (particleDelay) are none yet, in all counts of a play.
     public int CountParticles(VfxHandle3D handle)
     {
         if (!Valid(handle)) return 0;
         var n = 0;
         for (var r = 0; r < _runHigh; r++)
-            if (_runs[r].Instance == handle.Index) n += _runs[r].Particles;
+            if (_runs[r].Instance == handle.Index) n += _runs[r].Particles - _runs[r].Waiting;
         return n;
     }
 
@@ -420,7 +422,7 @@ public sealed partial class VfxWorld3D : IDisposable
         if (!Valid(handle)) return 0;
         var n = 0;
         for (var r = 0; r < _runHigh; r++)
-            if (_runs[r].Instance == handle.Index && _runs[r].Emitter == emitter) n += _runs[r].Particles;
+            if (_runs[r].Instance == handle.Index && _runs[r].Emitter == emitter) n += _runs[r].Particles - _runs[r].Waiting;
         return n;
     }
 
@@ -430,7 +432,7 @@ public sealed partial class VfxWorld3D : IDisposable
         if (!Valid(handle)) return 0;
         var n = 0;
         for (var r = 0; r < _runHigh; r++)
-            if (_runs[r].Instance == handle.Index && !Hidden(_runs[r]) && _instances[handle.Index].Effect!.Emitters[_runs[r].Emitter].RenderMode != VfxRenderMode3D.None) n += _runs[r].Particles;
+            if (_runs[r].Instance == handle.Index && !Hidden(_runs[r]) && _instances[handle.Index].Effect!.Emitters[_runs[r].Emitter].RenderMode != VfxRenderMode3D.None) n += _runs[r].Particles - _runs[r].Waiting;
         return n;
     }
 
@@ -444,12 +446,12 @@ public sealed partial class VfxWorld3D : IDisposable
             if (!instance.Active || instance.Effect == null) continue;
             var drawn = 0;
             for (var r = 0; r < _runHigh; r++)
-                if (_runs[r].Instance == i && !Hidden(_runs[r]) && instance.Effect.Emitters[_runs[r].Emitter].RenderMode != VfxRenderMode3D.None) drawn += _runs[r].Particles;
+                if (_runs[r].Instance == i && !Hidden(_runs[r]) && instance.Effect.Emitters[_runs[r].Emitter].RenderMode != VfxRenderMode3D.None) drawn += _runs[r].Particles - _runs[r].Waiting;
             var area = 0f;
             for (var p = 0; p < _particleHigh; p++)
             {
                 ref var particle = ref _particles[p];
-                if (particle.Run < 0 || _runs[particle.Run].Instance != i || Hidden(_runs[particle.Run]) || instance.Effect.Emitters[_runs[particle.Run].Emitter].RenderMode == VfxRenderMode3D.None) continue;
+                if (particle.Run < 0 || particle.Age < 0f || _runs[particle.Run].Instance != i || Hidden(_runs[particle.Run]) || instance.Effect.Emitters[_runs[particle.Run].Emitter].RenderMode == VfxRenderMode3D.None) continue;
                 var size = ParticleSize(ref particle, ref _runs[particle.Run], instance.Effect);
                 var hollow = Hollow(ref particle, instance.Effect.Emitters[_runs[particle.Run].Emitter], instance.Effect);
                 area += size.X * size.Y * (1f - hollow * hollow);
@@ -528,7 +530,9 @@ public sealed partial class VfxWorld3D : IDisposable
         {
             ref var p = ref _particles[i];
             if (p.Run < 0 || !Included(_runs[p.Run].Instance)) continue;
+            var waited = p.Age < 0f;
             if (!StepParticle(ref p, dt)) KillParticle(i, true);
+            else if (waited) { if (p.Age >= 0f) Awake(i, ref p); }
             else if (p.Trail >= 0) RecordTrail(ref p);
         }
 

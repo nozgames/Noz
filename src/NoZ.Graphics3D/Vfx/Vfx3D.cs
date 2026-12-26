@@ -46,6 +46,9 @@ public enum VfxBlend3D : byte { Alpha, Additive, Premultiply }
 // particle's one colour with a hard edge at any size (ours). An octagon and a chip, a rough
 // five-sided bit, are cut a little differently for each particle; Round is even, with `Sides` sides.
 public enum VfxSilhouette3D : byte { Soft, Diamond, Octagon, Chip, Cross, Round }
+// What the curves of a particle's start values, its delay among them, run along (ours): the emitter's cycle, its order in its
+// burst, its distance from the shape's middle, or the shape's own axes.
+public enum VfxStartAlong3D : byte { Cycle, Order, Distance, X, Y, Z }
 public enum VfxSortMode3D : byte { None, Distance, OldestInFront, YoungestInFront }
 public enum VfxAlignment3D : byte { View, World, Local, Facing, Velocity }
 public enum VfxSheetAnimation3D : byte { WholeSheet, SingleRow }
@@ -104,6 +107,7 @@ public enum VfxCurveId3D
     CollisionDampen, CollisionBounce, CollisionLifetimeLoss,
     Hollow,
     ArcStart,
+    ParticleDelay,
     Count
 }
 
@@ -194,6 +198,7 @@ public struct VfxEmitter3D
     public Quaternion Rotation;
     public byte StartSize3D, StartRotation3D;
     public float FlipRotation;
+    public VfxStartAlong3D StartAlong;  // what the start values' curves run along
 
     // Shape.
     public VfxShapeType3D ShapeType;
@@ -289,7 +294,7 @@ public struct VfxEmitter3D
 public sealed class Vfx3D : Asset
 {
     public static readonly AssetType Type = AssetType.FromString("VFX3");
-    public const ushort Version = 10;
+    public const ushort Version = 11;
     public const int MaxEmitters = 32;
     public const int MaxBursts = 8;
     public const int MaxSubEmitters = 4;
@@ -454,7 +459,7 @@ public sealed class Vfx3D : Asset
             Finite(e.Duration); Finite(e.SimulationSpeed); Finite(e.Position); Finite(e.Rotation);
             if (e.Duration < 0.001f || e.SimulationSpeed < 0 || e.MaxParticles is < 0 or > MaxParticlesPerEmitter)
                 Fail(i, "duration, simulation speed or max particles out of range");
-            if (!Enum.IsDefined(e.SimulationSpace) || !Enum.IsDefined(e.ScalingMode) || !Enum.IsDefined(e.ShapeType) || !Enum.IsDefined(e.ArcMode) || !Enum.IsDefined(e.RenderMode) || !Enum.IsDefined(e.Blend) || !Enum.IsDefined(e.Silhouette) ||
+            if (!Enum.IsDefined(e.SimulationSpace) || !Enum.IsDefined(e.ScalingMode) || !Enum.IsDefined(e.ShapeType) || !Enum.IsDefined(e.ArcMode) || !Enum.IsDefined(e.StartAlong) || !Enum.IsDefined(e.RenderMode) || !Enum.IsDefined(e.Blend) || !Enum.IsDefined(e.Silhouette) ||
                 !Enum.IsDefined(e.TrailBlend) || !Enum.IsDefined(e.SortMode) || !Enum.IsDefined(e.Alignment) || !Enum.IsDefined(e.SheetAnimation) ||
                 !Enum.IsDefined(e.SheetTimeMode) || !Enum.IsDefined(e.TrailMode) || !Enum.IsDefined(e.TrailTextureMode) || !Enum.IsDefined(e.InheritMode) ||
                 !Enum.IsDefined(e.VelocitySpace) || !Enum.IsDefined(e.LimitSpace) || !Enum.IsDefined(e.ForceSpace) ||

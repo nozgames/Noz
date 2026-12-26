@@ -284,6 +284,45 @@ public static class VfxMath3D
             position += InsideSphere(ref state) * e.RandomizePosition;
     }
 
+    // Where a particle is born along what its emitter's start values run along (startAlong), 0..1: cycle and order as they
+    // are given, else by its place in the shape as it lies unturned: from its middle (0) to its farthest point (1), or from
+    // one end of an axis to the other.
+    public static float Along(in VfxEmitter3D e, Vector3 position, float cycle, float order)
+    {
+        if (e.StartAlong == VfxStartAlong3D.Cycle) return cycle;
+        if (e.StartAlong == VfxStartAlong3D.Order) return order;
+        if (!e.Has(VfxModules3D.Shape)) return 0f;
+        var p = Vector3.Transform(position - e.ShapePosition, Quaternion.Conjugate(e.ShapeRotation));
+        var (angle, box, up) = (Math.Clamp(e.Angle, 0f, 90f) * (MathF.PI / 180f), false, false);
+        Vector3 half;
+        switch (e.ShapeType)
+        {
+            case VfxShapeType3D.Sphere: half = new Vector3(e.Radius); break;
+            case VfxShapeType3D.Hemisphere: (half, up) = (new Vector3(e.Radius), true); break;
+            case VfxShapeType3D.Cone:
+            case VfxShapeType3D.Circle: half = new Vector3(e.Radius, 0f, e.Radius); break;
+            case VfxShapeType3D.ConeVolume:
+                var wide = e.Radius + e.Length * MathF.Sin(angle);
+                (half, up) = (new Vector3(wide, e.Length, wide), true);
+                break;
+            case VfxShapeType3D.Edge: half = new Vector3(e.Radius, 0f, 0f); break;
+            case VfxShapeType3D.Rectangle: (half, box) = (new Vector3(0.5f, 0f, 0.5f), true); break;
+            case VfxShapeType3D.Donut: half = new Vector3(e.Radius + e.DonutRadius, e.DonutRadius, e.Radius + e.DonutRadius); break;
+            default: (half, box) = (new Vector3(0.5f), true); break;
+        }
+        half *= Vector3.Abs(e.ShapeScale);
+        if (e.StartAlong == VfxStartAlong3D.Distance)
+        {
+            var far = box ? half.Length()
+                : e.ShapeType == VfxShapeType3D.ConeVolume ? MathF.Sqrt(MathF.Pow(MathF.Max(half.X, half.Z), 2f) + MathF.Pow(half.Y * MathF.Cos(angle), 2f))
+                : MathF.Max(half.X, MathF.Max(half.Y, half.Z));
+            return far > 1e-6f ? MathF.Min(p.Length() / far, 1f) : 0f;
+        }
+        var (at, most) = e.StartAlong switch { VfxStartAlong3D.X => (p.X, half.X), VfxStartAlong3D.Y => (p.Y, half.Y), _ => (p.Z, half.Z) };
+        if (most <= 1e-6f) return 0f;
+        return Math.Clamp(up && e.StartAlong == VfxStartAlong3D.Y ? at / most : (at / most + 1f) * 0.5f, 0f, 1f);
+    }
+
     // Radius Thickness: 0 emits from the surface, 1 from the whole volume (area for dim 2).
     private static float ShellRadius(float radius, float thickness, int dimensions, ref uint state)
     {

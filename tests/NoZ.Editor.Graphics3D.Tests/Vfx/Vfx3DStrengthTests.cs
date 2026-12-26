@@ -2,7 +2,7 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 //  What a file says of its own particles beyond Unity's words: values that go by the strength of the play
-//  (byStrength).
+//  (byStrength), and a wait before each is born, by its place or its order (startAlong, particleDelay).
 //
 
 using System.Numerics;
@@ -175,10 +175,137 @@ public class Vfx3DStrengthTests
         Assert.Equal([1f, 3f], left);
     }
 
-    [Fact]
-    public void StrengthAllocatesNothing()
+    // ---- a time of its own ----
+
+    private static string Field(string start, string shape = "shapeType circle; radius 4", string more = "", int count = 200) => $$"""
+        version 1
+        emitter "field" {
+            looping #false; duration 0.1; startLifetime 0.5; startSpeed 0; startSize 0.3; {{start}}
+            emission { rateOverTime 0; burst { time 0; count {{count}} } }
+            shape { {{shape}} }
+            {{more}}
+        }
+        """;
+
+    // From the outside in: whoever is there has waited as long as its place says, and lives its whole life from then on.
+    [Theory]
+    [InlineData("shapeType circle; radius 4")]
+    [InlineData("shapeType circle; radius 4; position 1 0 2; rotation 0 0 90")]
+    [InlineData("shapeType sphere; radius 4")]
+    public void AFieldGoesFromTheOutsideIn(string shape)
     {
-        using var effect = Vfx3DRuntimeTests.Effect(Ring);
+        using var effect = Vfx3DRuntimeTests.Effect(Field("startAlong distance; particleDelay curve { key 0 0.4; key 1 0 }", shape));
+        using var world = new VfxWorld3D(seed: 5);
+        var handle = world.Play(effect, Vector3.Zero);
+        var middle = shape.Contains("position") ? new Vector3(1f, 0f, 2f) : Vector3.Zero;
+        var most = 0;
+        for (var i = 1; i <= 60; i++)
+        {
+            world.Update(Frame);
+            var time = (i - 1) * Frame;         // a burst of time 0 is born as the first frame ends
+            var there = Particles(world);
+            most = Math.Max(most, there.Length);
+            Assert.Equal(there.Length, world.CountParticles(handle));
+            Assert.Equal(there.Length, world.CountDrawnParticles(handle));
+            foreach (var p in there)
+            {
+                var delay = 0.4f * (1f - Vector3.Distance(p.Position, middle) / 4f);
+                Assert.InRange(time - delay, -0.005f, 0.505f);
+                Assert.Equal(time - delay, p.Age, 0.005f);
+                Assert.Equal(0.5f, p.Lifetime);
+            }
+            if (i == 7) Assert.All(there, p => Assert.True(Vector3.Distance(p.Position, middle) > 2.9f));
+        }
+        Assert.True(most > 150, $"{most} at once");
+        Assert.False(world.IsPlaying(handle));          // over at 0.9 s, and nothing left behind
+        Assert.Equal((0, 0L), (world.ParticleCount, world.DroppedParticles));
+    }
+
+    [Theory]
+    [InlineData("x", "shapeType box; scale 4 1 2")]
+    [InlineData("y", "shapeType box; scale 1 4 1")]
+    [InlineData("z", "shapeType rectangle; scale 1 1 4")]
+    public void AlongAnAxisItGoesFromEndToEnd(string axis, string shape)
+    {
+        using var effect = Vfx3DRuntimeTests.Effect(Field($"startAlong {axis}; startLifetime curve {{ key 0 1; key 1 3 }}", shape).Replace("startLifetime 0.5; ", ""));
+        using var world = new VfxWorld3D(seed: 5);
+        world.Play(effect, Vector3.Zero);
+        world.Update(Frame);
+        var there = Particles(world);
+        Assert.Equal(200, there.Length);
+        foreach (var p in there)
+        {
+            var at = axis == "x" ? p.Position.X : axis == "y" ? p.Position.Y : p.Position.Z;
+            Assert.Equal(1f + 2f * (at / 4f + 0.5f), p.Lifetime, 0.02f);
+        }
+        Assert.True(there.Max(p => p.Lifetime) - there.Min(p => p.Lifetime) > 1.8f);
+    }
+
+    [Fact]
+    public void ByOrderTheyComeOneAfterTheOther()
+    {
+        using var effect = Vfx3DRuntimeTests.Effect(Field("startAlong order; particleDelay curve { key 0 0; key 1 0.4 }", "shapeType circle; radius 1; radiusThickness 0; arcMode burstSpread", count: 5));
+        using var world = new VfxWorld3D();
+        world.Play(effect, Vector3.Zero);
+        var seen = new List<int>();
+        for (var i = 1; i <= 28; i++)
+        {
+            world.Update(Frame);
+            seen.Add(Particles(world).Length);
+        }
+        // One every tenth of a second, the first at once and round the circle in order.
+        Assert.Equal((1, 1, 2, 3, 4, 5), (seen[0], seen[5], seen[7], seen[13], seen[19], seen[25]));
+        var oldest = Particles(world).OrderByDescending(p => p.Age).Select(p => (int)MathF.Round(MathF.Atan2(p.Position.Z, p.Position.X) / MathF.Tau * 5f + 5f) % 5);
+        Assert.Equal([0, 1, 2, 3, 4], oldest);
+    }
+
+    // What begins with a particle begins when it is there: its trail, and the emitter it starts at its birth.
+    [Fact]
+    public void ATrailAndASubEmitterBeginWhenItIsBorn()
+    {
+        using var effect = Vfx3DRuntimeTests.Effect("""
+            version 1
+            emitter "a" {
+                looping #false; duration 0.1; startLifetime 1; startSpeed 2; particleDelay 0.2
+                emission { rateOverTime 0; burst { time 0; count 1 } } shape { enabled #false }
+                trails { minimumVertexDistance 0.01 }
+                subEmitters { birth "b" { } }
+            }
+            emitter "b" {
+                looping #false; duration 0.05; startLifetime 1; startSpeed 0
+                emission { rateOverTime 0; burst { time 0; count 1 } } shape { enabled #false }
+            }
+            """);
+        using var world = new VfxWorld3D();
+        var handle = world.Play(effect, Vector3.Zero);
+        for (var i = 0; i < 11; i++) world.Update(Frame);
+        Assert.Equal((0, 0, true), (Particles(world).Length, world.TrailCount, world.IsPlaying(handle)));
+        for (var i = 0; i < 5; i++) world.Update(Frame);
+        Assert.Equal((2, 1), (Particles(world).Length, world.TrailCount));
+        var first = Particles(world).Single(p => p.Emitter == 0);
+        Assert.Equal(2f * first.Age, first.Position.Y, 0.001f);         // it stood still so long
+        Assert.InRange(first.Age, 0.045f, 0.07f);
+    }
+
+    [Fact]
+    public void StopTakesWhatIsNotBornYet()
+    {
+        using var effect = Vfx3DRuntimeTests.Effect(Field("startAlong distance; particleDelay curve { key 0 0.4; key 1 0 }"));
+        using var world = new VfxWorld3D(seed: 5);
+        var handle = world.Play(effect, Vector3.Zero);
+        for (var i = 0; i < 6; i++) world.Update(Frame);
+        var there = Particles(world).Length;
+        Assert.InRange(there, 20, 150);
+        world.Stop(handle);
+        Assert.Equal((there, there), (world.ParticleCount, world.CountParticles(handle)));
+        for (var i = 0; i < 31; i++) world.Update(Frame);
+        Assert.Equal((0, false), (world.ParticleCount, world.IsPlaying(handle)));
+    }
+
+    [Fact]
+    public void WaitingAndStrengthAllocateNothing()
+    {
+        using var effect = Vfx3DRuntimeTests.Effect(Field("startAlong distance; particleDelay curve { key 0 0.4; key 1 0 }; simulationSpace world", more: "trails { } renderer { silhouette octagon; hollow byStrength 0.9 .. 0.5 }", count: 20));
         using var world = new VfxWorld3D(4096, 64, 8, 256);
         var held = world.Hold(effect);
         void Frames(int count)

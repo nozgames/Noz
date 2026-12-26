@@ -126,7 +126,10 @@ public static class Vfx3DVocabulary
         t.Add(Eu(E, "rotation", "Rotation", "0 0 0", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.Rotation = VfxMath3D.Euler(v.Vector), "degrees x y z (Unity's order: z, x, y); shapes point along its +Y"));
 
         // The particle's start values.
-        t.Add(C(E, "startLifetime", "Start Lifetime", VfxCurveId3D.StartLifetime, "5", 0f, "seconds a particle lives; curves run over the emitter's cycle"));
+        t.Add(En(E, "startAlong", "Start Along", "cycle", ["cycle", "order", "distance", "x", "y", "z"], (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.StartAlong = (VfxStartAlong3D)v.Index,
+            "what the curves and gradients of the start values and of particleDelay run along, 0 to 1: the emitter's cycle; a particle's order in its burst; its distance from the shape's middle, 1 the farthest; an axis of the shape from end to end (NoZ's)"));
+        t.Add(C(E, "particleDelay", "Particle Delay", VfxCurveId3D.ParticleDelay, "0", 0f, "seconds each particle waits, where it will be, before it is born (NoZ's)"));
+        t.Add(C(E, "startLifetime", "Start Lifetime", VfxCurveId3D.StartLifetime, "5", 0f, "seconds a particle lives; curves run over the emitter's cycle (or `startAlong`)"));
         t.Add(C(E, "startSpeed", "Start Speed", VfxCurveId3D.StartSpeed, "5", help: "m/s along the shape's direction"));
         t.Add(B(E, "startSize3D", "3D Start Size", "#false", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.StartSize3D = (byte)(v.Bool ? 1 : 0), "separate startSize (x), startSizeY, startSizeZ"));
         t.Add(C(E, "startSize", "Start Size", VfxCurveId3D.StartSizeX, "1", 0f, "meters (x with startSize3D)"));

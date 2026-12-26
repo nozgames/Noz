@@ -210,6 +210,8 @@ public class Vfx3DFormatTests
     {
         const string text = """
             emitter "a" {
+                startAlong distance
+                particleDelay curve { key 0 0.4; key 1 0 }
                 startSize byStrength 1 .. 3
                 startSpeed byStrength { curve { key 0 1; key 1 1 } curve { key 0 3; key 1 5 } }
                 startColor byStrength "#FF0000" .. 0 1 0
@@ -228,6 +230,7 @@ public class Vfx3DFormatTests
         Assert.Equal(new Vector4(0f, 1f, 0f, 1f), VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.StartColor], baked.Gradients, 0f, 0.3f, 1f));
         Assert.Equal(new Vector4(1f, 1f, 1f, 1f), VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.ColorOverLifetime], baked.Gradients, 0f, 0.3f, 0f));
         Assert.Equal((4, 8, 12), (e.Bursts[0].Count(0.9f, 0f), e.Bursts[0].Count(0.9f, 0.5f), e.Bursts[0].Count(0.1f, 1f)));
+        Assert.Equal(VfxStartAlong3D.Distance, e.StartAlong);
 
         // Written as it was read, and chance stays chance.
         var written = source.ToText();
@@ -240,6 +243,7 @@ public class Vfx3DFormatTests
         Assert.Contains("byStrength", Single("emitter \"a\" { startColor byStrength \"#FF0000\" }").Message);
         Assert.Contains("two curves", Single("emitter \"a\" { startSize byStrength { curve { key 0 1 } } }").Message);
         Assert.Contains("byStrength", Single("emitter \"a\" { emission { burst { count byStrength 3 } } }").Message);
+        Assert.Contains("can't be below 0", Single("emitter \"a\" { particleDelay -1 .. 2 }").Message);
     }
 
     [Fact]

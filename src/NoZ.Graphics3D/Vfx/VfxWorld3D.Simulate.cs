@@ -20,7 +20,7 @@ public sealed partial class VfxWorld3D
         SaltSize = 17, SaltAngular = 18, SaltNoise = 19, SaltColorLife = 20, SaltFrame = 21, SaltStartFrame = 22, SaltRow = 23,
         SaltTrail = 24, SaltTrailLife = 25, SaltSub = 26, SaltInherit = 27, SaltSpeedMod = 28, SaltRadial = 29, SaltSpeedSize = 30,
         SaltColorSpeed = 31, SaltTrailWidth = 32,
-        SaltChip = 36, SaltHollow = 37, SaltArcStart = 38;       // 33 to 35: the collision's (VfxWorld3D.Collision.cs)
+        SaltChip = 36, SaltHollow = 37, SaltArcStart = 38, SaltDelay = 39;       // 33 to 35: the collision's (VfxWorld3D.Collision.cs)
 
     private void Emit(int runIndex, float dt)
     {
@@ -108,25 +108,27 @@ public sealed partial class VfxWorld3D
         }
     }
 
-    // A burst's particles, each told its place among them where the shape spreads them.
+    // A burst's particles, each told its order, and its place among them where the shape spreads them.
     private void SpawnBurst(int runIndex, int count, float age)
     {
         ref var run = ref _runs[runIndex];
         var effect = _instances[run.Instance].Effect!;
         ref readonly var e = ref effect.Emitters[run.Emitter];
         var place = default(VfxMath3D.BurstPlace);
+        var born = Math.Min(count, e.MaxParticles - run.Particles);      // those beyond are dropped: they leave no gap
         if (e.ArcMode == VfxArcMode3D.BurstSpread)
         {
-            place.Count = Math.Min(count, e.MaxParticles - run.Particles);      // those beyond are dropped: they leave no gap
+            place.Count = born;
             place.Start = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.ArcStart], effect.Curves, Math.Clamp(run.Time / e.Duration, 0f, 1f),
                 VfxMath3D.Random(run.Random, SaltArcStart), run.Strength) * (MathF.PI / 180f);
         }
-        for (; place.Index < count; place.Index++) Spawn(runIndex, age, 1f, place);
+        for (; place.Index < count; place.Index++) Spawn(runIndex, age, 1f, place, born > 1 ? MathF.Min(place.Index / (born - 1f), 1f) : 0f);
     }
 
     // along: where in this frame's emitter movement the birth happens (0: last frame's origin,
-    // 1: now), so fast emitters lay their particles along their path.
-    private int Spawn(int runIndex, float age, float along, in VfxMath3D.BurstPlace place = default)
+    // 1: now), so fast emitters lay their particles along their path. order: 0 the first of its burst, 1 the last; below 0:
+    // of no burst, its order is the moment of the cycle.
+    private int Spawn(int runIndex, float age, float along, in VfxMath3D.BurstPlace place = default, float order = -1f)
     {
         ref var run = ref _runs[runIndex];
         var effect = _instances[run.Instance].Effect!;
@@ -140,8 +142,17 @@ public sealed partial class VfxWorld3D
         var seed = VfxMath3D.Next(ref _random);
         var tn = Math.Clamp(run.Time / e.Duration, 0f, 1f);
         var curves = effect.Curves;
+        // Where it is born first, if the start values go by that.
+        var (position, direction) = (Vector3.Zero, Vector3.UnitY);
+        var placed = e.StartAlong != VfxStartAlong3D.Cycle;
+        if (placed)
+        {
+            VfxMath3D.Shape(e, place, ref _random, out position, out direction);
+            tn = VfxMath3D.Along(e, position, tn, order < 0f ? tn : order);
+        }
+        var delay = MathF.Max(VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.ParticleDelay], curves, tn, VfxMath3D.Random(seed, SaltDelay), run.Strength), 0f);
         var lifetime = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.StartLifetime], curves, tn, VfxMath3D.Random(seed, SaltLifetime), run.Strength) * run.InheritLifetime;
-        if (lifetime <= 1e-4f || age >= lifetime) return -1;
+        if (lifetime <= 1e-4f || age - delay >= lifetime) return -1;
 
         // A freed slot may lie above the high-water mark (it shrinks past dead slots): raise it.
         var slot = _freeParticleCount > 0 ? _freeParticles[--_freeParticleCount] : _particleHigh++;
@@ -157,7 +168,7 @@ public sealed partial class VfxWorld3D
         p.NoiseSize = 1f;
         p.Strength = run.Strength;
 
-        VfxMath3D.Shape(e, place, ref _random, out var position, out var direction);
+        if (!placed) VfxMath3D.Shape(e, place, ref _random, out position, out direction);
         var speed = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.StartSpeed], curves, tn, VfxMath3D.Random(seed, SaltSpeed), run.Strength);
         var sizeX = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.StartSizeX], curves, tn, VfxMath3D.Random(seed, SaltSizeX), run.Strength);
         p.StartSize = e.StartSize3D != 0
@@ -201,6 +212,12 @@ public sealed partial class VfxWorld3D
 
         run.Particles++;
         ParticleCount++;
+        var waits = delay > 0f;
+        if (waits)
+        {
+            p.Age = -delay;
+            run.Waiting++;
+        }
 
         if ((e.Ground.X > 0f || e.Ground.Y > 0f) && !StandOnGround(ref p, ref run, e.Ground))
         {
@@ -208,21 +225,46 @@ public sealed partial class VfxWorld3D
             return -1;
         }
 
-        if (e.Has(VfxModules3D.Trails) && e.TrailMode == VfxTrailMode3D.Particles && VfxMath3D.Random(seed, SaltTrail) < e.TrailRatio)
-            StartTrail(slot, ref p, ref run, e, curves);
+        if (!waits) TrailBehind(slot, ref p, ref run, e, curves);
 
         if (age > 0f && !StepParticle(ref p, age))
         {
             KillParticle(slot, false);
             return -1;
         }
+        if (waits)
+        {
+            if (p.Age >= 0f) Awake(slot, ref p);
+            return slot;
+        }
         if (p.Trail >= 0) RecordTrail(ref p);
+        StartBirthRuns(slot, ref p, ref run, e);
+        return slot;
+    }
 
+    // Its delay is over (StepParticle): what begins with a particle's birth.
+    private void Awake(int slot, ref Particle p)
+    {
+        ref var run = ref _runs[p.Run];
+        var effect = _instances[run.Instance].Effect!;
+        ref readonly var e = ref effect.Emitters[run.Emitter];
+        TrailBehind(slot, ref p, ref run, e, effect.Curves);
+        if (p.Trail >= 0) RecordTrail(ref p);
+        StartBirthRuns(slot, ref p, ref run, e);
+    }
+
+    private void TrailBehind(int slot, ref Particle p, ref Run run, in VfxEmitter3D e, float[] curves)
+    {
+        if (e.Has(VfxModules3D.Trails) && e.TrailMode == VfxTrailMode3D.Particles && VfxMath3D.Random(p.Seed, SaltTrail) < e.TrailRatio)
+            StartTrail(slot, ref p, ref run, e, curves);
+    }
+
+    private void StartBirthRuns(int slot, ref Particle p, ref Run run, in VfxEmitter3D e)
+    {
         if (e.Has(VfxModules3D.SubEmitters) && run.Depth < MaxSubDepth)
             for (var s = 0; s < e.SubEmitterCount; s++)
                 if (e.SubEmitters[s].Type == VfxSubEmitterType3D.Birth)
                     StartSubRun(slot, ref p, e.SubEmitters[s], s);
-        return slot;
     }
 
     private bool StepParticle(ref Particle p, float dt)
@@ -231,7 +273,14 @@ public sealed partial class VfxWorld3D
         var effect = _instances[run.Instance].Effect!;
         ref readonly var e = ref effect.Emitters[run.Emitter];
         dt *= e.SimulationSpeed;
+        var waited = p.Age < 0f;
         p.Age += dt;
+        if (waited)
+        {
+            if (p.Age < 0f) return true;        // where it will be born, and nothing of it yet
+            run.Waiting--;
+            dt = p.Age;
+        }
         if (p.Age >= p.Lifetime) return false;
         if (dt <= 0f) return true;
 
@@ -413,6 +462,7 @@ public sealed partial class VfxWorld3D
                 trail.Particle = -1;
             }
         }
+        if (p.Age < 0f) run.Waiting--;
         p.Run = -1;
         p.Trail = -1;
         run.Particles--;
