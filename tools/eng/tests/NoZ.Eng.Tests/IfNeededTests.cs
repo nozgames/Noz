@@ -14,20 +14,27 @@ public sealed class IfNeededTests
 
     static readonly string[] Build = ["build", "msbuild"], All = ["restore", "build", "msbuild"], Nothing = [];
 
-    [Theory]
-    [InlineData("nothing", 0)]
-    [InlineData("src/lib/deep/Lib.cs", 1)]
-    [InlineData("src/lib/deep/New.cs", 1)]      // (its folder says it)
-    [InlineData("Directory.Build.targets", 1)]
-    [InlineData("artifacts/assets/a.txt", 1)]
-    [InlineData("data/table.txt", 1)]
-    [InlineData("src/lib/obj/left.txt", 0)]
-    [InlineData("src/other/Other.cs", 0)]
-    [InlineData("src/lib/Lib.csproj", 2)]
-    [InlineData("Directory.Packages.props", 2)]
-    [InlineData("nuget.config", 2)]
-    [InlineData("artifacts/src/Lib/obj/project.assets.json", 2)]
-    public void OnlyWhatChangedIsMade(string changed, int what)
+    // 0: nothing is made, 1: a build, 2: a restore too.
+    static readonly (string Changed, int What)[] Changes =
+    [
+        ("nothing", 0),
+        ("src/lib/deep/Lib.cs", 1),
+        ("src/lib/deep/New.cs", 1),         // (its folder says it)
+        ("src/lib/obj/left.txt", 0),
+        ("Directory.Build.targets", 1),
+        ("artifacts/assets/a.txt", 1),
+        ("data/table.txt", 1),
+        ("src/other/Other.cs", 0),
+        ("src/lib/Lib.csproj", 2),
+        ("Directory.Packages.props", 2),
+        ("nuget.config", 2),
+        ("artifacts/src/Lib/obj/project.assets.json", 2),
+        ("nothing", 0),
+    ];
+
+    // One after the other in one working copy: what a build has made good is asked for no second time by the next.
+    [Fact]
+    public void OnlyWhatChangedIsMade()
     {
         if (!SampleGame.Windows) return;
         using var game = new SampleGame();
@@ -37,14 +44,20 @@ public sealed class IfNeededTests
         var first = Run();
         Assert.True(first.Code == 0, first.Out + first.Err);
         Assert.Equal(All, game.Dotnet());
-        Assert.Equal((0, "", ""), Run());
-        Assert.Equal(Nothing, game.Dotnet());
 
-        if (changed != "nothing") Touch(game, changed);
-        var (code, said, err) = Run();
-        Assert.True(code == 0, said + err);
-        Assert.Equal(what switch { 0 => Nothing, 1 => Build, _ => All }, game.Dotnet());
-        if (what > 0) Assert.Contains(Path.GetFileName(changed) is "project.assets.json" ? "Lib.csproj was restored by another build" : Path.GetFileName(changed).Replace("New.cs", "deep"), said);
+        var wrong = new List<string>();
+        foreach (var (changed, what) in Changes)
+        {
+            if (changed != "nothing") Touch(game, changed);
+            var (code, said, err) = Run();
+            var (made, name) = (game.Dotnet(), Path.GetFileName(changed));
+            var why = name == "project.assets.json" ? "Lib.csproj was restored by another build" : name.Replace("New.cs", "deep");
+            if (code != 0 || err != "" || !made.SequenceEqual(what switch { 0 => Nothing, 1 => Build, _ => All }) || (what == 0 ? said != "" : !said.Contains(why)))
+                wrong.Add($"{changed}: exit code {code}, made [{string.Join(' ', made)}], said: {said}{err}");
+            // Its date was ahead of the clock: the next one is judged without it.
+            if (changed != "nothing") File.SetLastWriteTimeUtc(Path.Combine(game.Root, changed), DateTime.UtcNow.AddMinutes(-1));
+        }
+        Assert.True(wrong.Count == 0, string.Join('\n', wrong));
     }
 
     [Fact]
