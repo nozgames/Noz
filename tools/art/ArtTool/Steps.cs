@@ -135,8 +135,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             ["off", "edge", "to", "gradient", "tone", "lining", "part", "both"], (s, w) => s.Cloth(w)),
         ["thicken"] = new("<faces> by=0.01 [rim=0.03] [wall=] [back=]: a sheet gets a back and walls, or only so deep",
             ["by", "rim", "wall", "back", "gradient", "tone", "both"], (s, w) => s.Thicken(w)),
-        ["weights"] = new("<what> smooth= | mirror= | from=mesh | like=faces | to=bone | fade= | spread= | without= | joint= rows=",
-            ["smooth", "only", "not", "mirror", "from", "to", "like", "limb", "within", "fade", "over", "centre", "spread", "reach", "whole", "gives", "without", "share", "joint", "rows", "both"], (s, w) => { if (w["joint"] != null) s.WeighJoint(w); else s.Weigh(w); }),
+        ["weights"] = new("<what> smooth= | mirror= | from=mesh | like=faces | to=bone [by=] | fade= | spread= | without= | joint= rows=",
+            ["smooth", "only", "not", "mirror", "from", "to", "like", "limb", "within", "fade", "over", "centre", "spread", "reach", "whole", "gives", "without", "share", "joint", "rows", "at", "by", "both"], (s, w) => { if (w["joint"] != null) s.WeighJoint(w); else s.Weigh(w); }),
         ["bone"] = new("name on=Head at=x,y,z to=x,y,z: a bone of its own for what swings",
             ["on", "at", "to", "both"], (s, w) => s.Bone(w)),
         ["set"] = new("island_normals=1 smooth_angle=30 shading=own",
@@ -1213,6 +1213,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         if ((words["over"] ?? words["centre"]) != null && fade == null) throw new ArtException($"`{words.Text}`: over= and centre= go with fade=");
         if ((words["reach"] ?? words["whole"] ?? words["gives"]) != null && spread == null) throw new ArtException($"`{words.Text}`: reach=, whole= and gives= go with spread=");
         if (words["rows"] != null) throw new ArtException($"`{words.Text}`: rows= goes with joint=<bone>");
+        if ((words["at"] ?? words["by"]) != null && (to == null || words["by"] == null)) throw new ArtException($"`{words.Text}`: a share by distance is to=<bone> at=<joint> by=8:.5,14:.28,17:0, all three");
+        if (words["by"] != null && along != null) throw new ArtException($"`{words.Text}`: by= says itself where it ends, so no fade=");
         if (words["limb"] != null && from == null && like == null) throw new ArtException($"`{words.Text}`: limb= goes with like= or from=");
         if (words["within"] != null && from == null) throw new ArtException($"`{words.Text}`: within= goes with from=");
         if (smooth is < 1f or > 50f) throw new ArtException($"`{words.Text}`: smooth is 1 to 50 times");
@@ -1286,6 +1288,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             }
             said = "weighted as their twins on the other side";
         }
+        else if (to != null && words["by"] != null) said = ByDistance(words, to, taken, at, changed);
         else if (to != null)
         {
             var set = Given(words, to);

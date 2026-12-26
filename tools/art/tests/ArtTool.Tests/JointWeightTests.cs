@@ -1,7 +1,7 @@
 //
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
-//  `weights` by where a corner lies: the rows round a joint. On two limbs straight up beside a trunk, of as many rows and sides as a test asks for.
+//  `weights` by where a corner lies: the rows round a joint, and a share by distance. On two limbs straight up beside a trunk, of as many rows and sides as a test asks for.
 //
 
 using System.Numerics;
@@ -127,4 +127,36 @@ public sealed class JointWeightTests(TestGame game) : IClassFixture<TestGame>
     }
 
     private MeshFile Read(string name) => MeshFile.Parse(File.ReadAllText(Path.Combine(game.Root, "assets", name + ".mesh")), name);
+
+    [Fact]
+    public void A_share_by_distance_is_exactly_that_and_nothing_past_the_last()
+    {
+        var name = Body();
+        Done(name, "weights all to=LeftShoulder share=0.3");
+        const string Step = "weights x>0 to=LeftShoulder at=LeftArm by=8:.5,14:.28,17:0";
+        var (mesh, said) = Done(name, Step);
+        Assert.Contains("held some and hold nothing of it now", said);
+        var far = Enumerable.Range(0, mesh.Vertices.Count).Where(v => mesh.Vertices[v].X > 0f).Select(v => (Far: Vector3.Distance(mesh.Vertices[v], new(0.2f, Root, 0f)), Share: On(mesh, v, "LeftShoulder"), Sum: mesh.WeightsOf(v)!.Sum(w => w.Weight))).OrderBy(v => v.Far).ToArray();
+        Assert.All(far, v => Assert.Equal(1f, v.Sum, 3));
+        Assert.All(far.Where(v => v.Far <= 0.08f), v => Assert.Equal(0.5f, v.Share, 3));
+        Assert.All(far.Where(v => v.Far >= 0.17f), v => Assert.Equal(0f, v.Share));
+        Assert.Contains(far, v => v.Share is > 0.28f and < 0.5f);
+        Assert.All(far.Zip(far.Skip(1)), p => Assert.True(p.Second.Share <= p.First.Share + 0.001f));
+        // Set, not added; and the other side was not named.
+        var again = Done(name, Step).Mesh;
+        Assert.All(Enumerable.Range(0, mesh.Vertices.Count), v => Assert.Equal(On(mesh, v, "LeftShoulder"), On(again, v, "LeftShoulder"), 3));
+        Assert.All(Row(mesh, Joint, -1f), v => Assert.Equal(0.3f, On(mesh, v, "LeftShoulder"), 3));
+    }
+
+    [Theory]
+    [InlineData("weights x>0 to=LeftShoulder by=8:.5", "needs at=")]
+    [InlineData("weights x>0 to=LeftShoulder at=LeftArm by=8:.5,4:0", "goes outward")]
+    [InlineData("weights x>0 to=LeftShoulder at=LeftArm", "all three")]
+    [InlineData("weights x>0 to=LeftShoulder at=RightArm by=2:.5", "the nearest is")]
+    public void A_share_by_distance_that_can_not_be_is_told(string step, string why)
+    {
+        var said = game.Call("edit", Body(), "picture=0", "do=" + step);
+        Assert.True(said.Failed);
+        Assert.Contains(why, said.Text);
+    }
 }

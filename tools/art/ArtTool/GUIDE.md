@@ -453,6 +453,15 @@ where an arm ends under its glove the rows go on in the glove. Too few rows ther
 Where a cloth has no rows: `fade=LeftArm,LeftForeArm over=0.1 centre=on`, half and half at the joint. Without `centre=on` a
 fade *begins* there, for what swings from a root, a lock or a tail: an elbow made so bends too low.
 
+**A shoulder, a hip**: a share by the distance from a joint, in centimetres, eased between and exactly nothing past the last.
+
+    edit zebra do="weights bone:Spine not:bone:Neck,LeftArm,RightArm x>0.02 to=LeftShoulder at=LeftArm by=8:.5,14:.28,17:0"
+
+It is set, not added: the same step again changes nothing, and what held some of that bone farther off holds none. The way is through the air: name only what is meant, for an arm that
+hangs beside the trunk is near it too. `spread=` is the other one: it goes over the surface and never over a gap, so an armpit stays shut out by itself, but how it falls off is its own.
+Certain shares at certain distances, or an end that nothing of the bone passes: `by=`; a bone that is to reach evenly into what lies round it: `spread=`. Alone it ends
+hard: `smooth=7` round it after it. For a shoulder that doesn't go with its collar bone `rig` prints both steps with this body's numbers.
+
 **All that `weights` takes.** In brackets what may be left out; `both=on` does the other side as well.
 
 - `weights <what>` one of `smooth=3` toward their neighbours so many times (`[only=Spine,Spine1]` or `[not=Head]` what these hold alone), `without=LeftArm,Cap_L` those bones taken out and the rest made whole, `mirror=on` as their twins on the other side (what has none stays), `from=mesh [like=<its faces>] [within=0.05] [limb=on]` as an approved one is weighted there, of these faces only, no farther than so many metres (with `from=`, `like=` or `to=` also `[fade=0.08]`: on over the surface beside them, less and less), `like=<faces of this mesh>`
@@ -460,7 +469,7 @@ fade *begins* there, for what swings from a root, a lock or a tail: an elbow mad
   `spread=LeftArm,Cap_L reach=0.16` with what hangs from them, evenly over the surface: into what lies round so far from where they go over today, never over a gap (an armpit), layers alike; `[reach=0.16,down:0,front:0.2]` another way another reach,
   `[whole=0.06]` whole again so far back on their own side (or `<faces>`), `[gives=Spine1,Spine2]` only these give; `spread=LeftShoulder:0.6 whole=<faces>` so much there and less from there on.
   A bone's pair is known by its name (`LeftEar`, `hand_l`, `Cap_L`, `HemL`); of one without a pair the answer says which bone took its weight on the other side. `! 75 corners now hang on a bone of the other side`: weight them again
-  `joint=LeftForeArm rows=.07,.25,.5,.75,.93` a share a row: above
+  `to=LeftShoulder at=<joint or x,y,z> by=8:.5,14:.28,17:0` by distance, cm; `joint=LeftForeArm rows=.07,.25,.5,.75,.93` a share a row: both above
 
 ## New: a character from nothing to the game, what the game asks of it
 
