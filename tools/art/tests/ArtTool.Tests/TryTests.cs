@@ -69,6 +69,19 @@ public sealed class TryTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("do=\"weights bone:LeftForeArm smooth=9; weights bone:LeftArm smooth=9\"", game.Call("edit", [name, "picture=0", .. two, "try=smooth=9"]).Text);
     }
 
+    // A rim of a strap that is torn off by a bone it doesn't belong to: in the test poses alone, for the mesh plays no clip.
+    [Fact]
+    public void What_a_value_newly_breaks_is_told_and_the_one_that_breaks_least_is_named()
+    {
+        game.Write("assets/strapped.mesh", RigTests.Strap((_, _) => "Hips"));
+        var said = game.Call("edit", "strapped", "picture=0", "do=weights vertices:139 to=Hips", "try=to=LeftHand|Spine").Text;
+        var rows = said.Split('\n');
+        var first = Array.FindIndex(rows, r => r.StartsWith("1. to=LeftHand", StringComparison.Ordinal));
+        Assert.StartsWith("! newly broken: ", rows[first + 1]);
+        Assert.Contains("in poses frame ", rows[first + 1]);
+        Assert.Contains("to take one, here to=Spine", said);
+    }
+
     [Theory]
     [InlineData("try=smooth=1|2|3|4|5|6|7|8|9", "8 at most")]
     [InlineData("try=smooth", "no option with its values")]

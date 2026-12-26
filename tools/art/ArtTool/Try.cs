@@ -8,6 +8,7 @@
 
 using System.Text;
 using System.Text.RegularExpressions;
+using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
 
@@ -30,7 +31,11 @@ public static partial class Try
         public string Why = "";                         // it couldn't be done
         public Totals Is;
         public string Says = "";
+        public List<Finding> New = [];                  // broken in it and not in the mesh as it is now, the largest first
     }
+
+    private const int Anew = 3;                         // moments of its own, in which a value shows more than the mesh does now
+    private const int Named = 3;                        // of what a value newly breaks
 
     private readonly record struct Totals(float Past, int Places, List<Finding> Faults, List<Leak> Uneven);
 
@@ -75,6 +80,8 @@ public static partial class Try
                 work.Finish();
                 var made = studio.Made(path, work.Mesh.Write());
                 one.Is = Total(studio, made, poses, args);
+                one.New = Broken(studio, now, today, made, one.Is, sights, args);
+                one.Is.Faults.AddRange([.. one.New.Where(n => !one.Is.Faults.Exists(f => f.What == n.What && f.Faces.Intersect(n.Faces).Any()))]);
                 one.Says = now.Rigged && made.Rigged && new Difference(now, made).Weighted > 0 ? Rig.Caved(studio, now, made) : "";
                 one.Model = made;
             }
@@ -91,9 +98,25 @@ public static partial class Try
             var one = tries[i];
             if (one.Model == null) { said.Append($"{i + 1}. {one.Name}: can't be done: {one.Why}\n"); continue; }
             said.Append($"{i + 1}. {one.Name}: {Words(one.Model, one.Is, today)}\n{one.Says}");
-            foreach (var fault in Check.New(now, today.Faults, one.Model, one.Is.Faults).Where(f => f.Fault).Take(2)) said.Append($"! newly broken: {Check.Describe(one.Model, fault)}\n");
+            foreach (var fault in one.New.Take(Named)) said.Append($"! newly broken: {Check.Describe(one.Model, fault)}\n");
+            if (one.New.Count > Named) said.Append($"  and {one.New.Count - Named} more, which `check {name} changed=true` names once it is taken\n");
         }
-        var least = good.MinBy(t => (t.Is.Past, t.Is.Faults.Count))!;
+        // One that breaks nothing before one with the better sum.
+        One Least() => good.MinBy(t => (t.New.Count, t.New.Sum(f => f.Share), t.Is.Past, t.Is.Faults.Count))!;
+        var least = Least();
+        // What comes through a cloth takes the longest to find: asked of the one that is named, and of the next should it bring some.
+        for (var i = 0; i < 2 && now.Rigged; i++)
+        {
+            var (old, near) = Near.Of(now, least.Model!);
+            if (Brings.Cloth(studio, now, least.Model!, [.. Broke.Moments(now, least.Model!, old, near).Select(m => m.Clip).Distinct()], old, near) is not { } through) break;
+            least.New.Add(through);
+            said.Append($"! newly broken in {least.Name}: {Check.Describe(least.Model!, through)}\n");
+            var next = Least();
+            if (next == least) break;
+            least = next;
+        }
+        var sum = good.MinBy(t => t.Is.Past)!;
+        said.Append(least.New.Count > 0 && good.Length > 1 ? $"each of them breaks something anew; {least.Name} the least\n" : sum != least && sum.New.Count > 0 && now.Rigged ? $"{sum.Name} has the least past the limits, but breaks what wasn't broken\n" : "");
         said.Append($"to take one, here {least.Name}: edit {name}{(undo.Length > 0 ? $" undo={undo}" : "")} do=\"{string.Join("; ", least.Steps)}\"");
         if (now.Rigged) said.Append(good.Length > 1 ? "\nthe least past the limits is not always the best form: look at the rows" : "");
         if (typed.Length == 1 && typed[0].EndsWith(Edit.StepsFile, StringComparison.OrdinalIgnoreCase)) said.Append($"\nor the value written into {typed[0]}, and the call without try=");
@@ -140,6 +163,31 @@ public static partial class Try
         var sights = Cameras.For(model, Cameras.Of(studio.Game, args));
         var (past, places) = Rig.Total(studio, model, args);
         return new Totals(past, places, [.. Faults.Find(model, poses, sights).Where(f => f.Fault)], LeakRows.Of(model, sights, args, false).Told);
+    }
+
+    // Beside the poses all of them are looked at in: where this one shows more than the mesh as it is now, in the test poses too.
+    private static List<Finding> Broken(Studio studio, Model now, Totals today, Model made, Totals its, IReadOnlyList<MeshBacks.Sight> sights, Args args)
+    {
+        if (made.Whole.Drawn == 0 || now.Whole.Drawn == 0) return [];
+        var seen = Cameras.For(made, Cameras.Of(studio.Game, args));
+        var (was, has) = (new List<Finding>(today.Faults), new List<Finding>(its.Faults));
+        foreach (var (clip, frame) in Faults.Anew(studio, made, now, Anew, seen, sights))
+        {
+            var found = Faults.In(made, clip, frame, seen).FindAll(f => f.Fault);
+            // What is told of it already needs no look at the mesh as it is now.
+            if (found.TrueForAll(f => was.Exists(w => w.What == f.What && w.Area * 3f > f.Area && w.Faces.Intersect(f.Faces).Any()))) continue;
+            was.AddRange(Faults.In(now, clip, frame, sights));
+            has.AddRange(found);
+        }
+        // One place is one fault, in however many poses.
+        var places = new List<Finding>();
+        foreach (var fault in Check.New(now, was, made, has).Where(f => f.Fault).OrderByDescending(f => f.Share).ThenByDescending(f => f.Area))
+        {
+            var same = places.Find(f => f.What == fault.What && f.Faces.Intersect(fault.Faces).Any());
+            if (same == null) places.Add(fault);
+            else if (fault.Clip.Length > 0 && same.Clip != fault.Clip && !same.Note.Contains(fault.Clip, StringComparison.Ordinal)) same.Note += (same.Note.Length == 0 ? "also in " : ", ") + fault.Clip;
+        }
+        return places;
     }
 
     private static string Words(Model model, Totals its, Totals? was)

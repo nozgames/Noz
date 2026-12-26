@@ -431,19 +431,14 @@ public sealed class RigTests : IClassFixture<TestGame>
         else Assert.DoesNotContain(Under.What, said);
     }
 
-    // A strap over a closed chest, whose rim folds straight down into it: at one place, and the chest shows in a notch open to the side, that no ray from the
-    // chest's own spots finds; all along, and the strap is only narrower.
-    [Theory]
-    [InlineData(true, -0.05f)]
-    [InlineData(true, -0.08f)]
-    [InlineData(false, -0.05f)]
-    public void A_strap_whose_rim_goes_into_the_body_at_one_place_is_found(bool one, float deep)
+    // A closed chest of 125 vertices and over it a strap of 3 by 9: which bone each of the strap's hangs on.
+    internal static string Strap(Func<int, int, string> bone, string clips = "")
     {
         const int Wide = 11;
         const float Step = 0.03f;
         var text = new StringBuilder("version 1\npalette paint\nbones {\n");
         foreach (var (name, parent, head) in MotionTests.Bones) text.Append(FormattableString.Invariant($"    bone {name}{(parent == null ? "" : " parent=" + parent)} {{ head {head.X} {head.Y} {head.Z}; length 0.1 }}\n"));
-        text.Append("}\nclips {\n    clip dip \"tube/dip.anim\"\n}\nvertices {\n");
+        text.Append("}\nclips {\n" + clips + "}\nvertices {\n");
         var (faces, count) = (new StringBuilder("}\nfaces part=figure {\n"), 0);
         void Sheet(string paint, float x, float y, float z, int wide, int high, Func<int, int, string> bone)
         {
@@ -462,13 +457,24 @@ public sealed class RigTests : IClassFixture<TestGame>
             faces.Append($"    f {Round(side, Wide - 1)} {back + side} {back + (side + 1) % 4} gradient=green plane=side{side}\n");
         }
         faces.Append($"    f {back + 3} {back + 2} {back + 1} {back} gradient=green plane=back\n");
-        Sheet("gradient=red plane=strap", -0.03f, 1.08f, 0.106f, 3, 9, (i, j) => i == 2 && (!one || j == 4) ? "LeftHand" : "Hips");
+        Sheet("gradient=red plane=strap", -0.03f, 1.08f, 0.106f, 3, 9, bone);
         // So high as a person is.
         text.Append("    v -0.1 0 0 { w Hips 1 }\n    v 0 0 0 { w Hips 1 }\n    v 0 1.8 0 { w Hips 1 }\n    v -0.1 1.8 0 { w Hips 1 }\n");
         faces.Append($"    f {count} {count + 1} {count + 2} {count + 3} gradient=red\n");
+        return text.Append(faces).Append("}\n").ToString();
+    }
+
+    // A strap over a closed chest, whose rim folds straight down into it: at one place, and the chest shows in a notch open to the side, that no ray from the
+    // chest's own spots finds; all along, and the strap is only narrower.
+    [Theory]
+    [InlineData(true, -0.05f)]
+    [InlineData(true, -0.08f)]
+    [InlineData(false, -0.05f)]
+    public void A_strap_whose_rim_goes_into_the_body_at_one_place_is_found(bool one, float deep)
+    {
         var down = FormattableString.Invariant($"-0.03 0 {deep}");
         _game.Write("assets/tube/dip.anim", MotionTests.Clip("fps=30 end=40", ("LeftHand", $"t 0 0 0 0; t 10 0 0 0; t 11 {down}; t 29 {down}; t 30 0 0 0; t 40 0 0 0")));
-        _game.Write("assets/strap.mesh", text.Append(faces).Append("}\n").ToString());
+        _game.Write("assets/strap.mesh", Strap((i, j) => i == 2 && (!one || j == 4) ? "LeftHand" : "Hips", "    clip dip \"tube/dip.anim\"\n"));
         var said = _game.Call("check", "strap", "clip=dip", "picture=false").Text;
         if (!one) { Assert.DoesNotContain(Under.What, said); return; }
         var row = said.Split('\n').First(l => l.Contains(Under.What, StringComparison.Ordinal));

@@ -170,6 +170,37 @@ public static class Faults
 
     private const float MuchMore = 1.1f;
 
+    // The moments in which an edited mesh shows most of the backs that it didn't show there before: of its clips, and of the test poses, which a slit at a joint
+    // opens in first. The most telling first, each for faces that those before it don't show.
+    public static List<(string Clip, float Frame)> Anew(Studio studio, Model model, Model before, int count, IReadOnlyList<MeshBacks.Sight> sights, IReadOnlyList<MeshBacks.Sight> its)
+    {
+        if (!model.Rigged || !before.Rigged) return [];
+        string[] clips = [.. model.Readable(out _).Where(c => before.Listed(c) != null)];
+        var test = TestPoses.Of(studio.Game, model) != null && TestPoses.Of(studio.Game, before) != null;
+        // Of a clip a moment or a few, of the test poses each one.
+        Scanning Looked(Model of, IReadOnlyList<MeshBacks.Sight> from) => KeptOf.Get(of, $"anew {string.Join('|', clips)}||{KeptOf.Sights(from)}", () =>
+        {
+            Scan(of, 1, from, clips, Scanned, out var played);
+            if (!test) return played;
+            Scan(of, 1, from, [TestPoses.Called], int.MaxValue, out var posed);
+            return new([.. played.Moments, .. posed.Moments], [.. played.Seen, .. posed.Seen]);
+        });
+        var (now, was) = (Looked(model, sights), Looked(before, its));
+        var had = was.Moments.Select((m, i) => (m, i)).ToDictionary(m => m.m, m => was.Seen[m.i]);
+        // Where the faces are others, each moment as a whole.
+        var more = now.Moments.Select((m, i) => !had.TryGetValue(m, out var then) ? [] : then.Length == now.Seen[i].Length ? [.. now.Seen[i].Zip(then, (a, b) => MathF.Max(a - b, 0f)).SkipLast(1)] : new[] { MathF.Max(now.Seen[i].SkipLast(1).Sum() - then.SkipLast(1).Sum(), 0f) }).ToArray();
+        var chosen = new List<(string Clip, float Frame)>();
+        while (chosen.Count < count && more.Length > 0)
+        {
+            var best = Enumerable.Range(0, more.Length).MaxBy(i => more[i].Sum());
+            if (more[best].Sum() < LeastArea) break;
+            chosen.Add(now.Moments[best]);
+            var shown = more[best].ToArray();
+            foreach (var one in more) for (var f = 0; f < Math.Min(one.Length, shown.Length); f++) one[f] = MathF.Max(one[f] - shown[f], 0f);
+        }
+        return chosen;
+    }
+
     private static (List<(string Clip, float Frame)> Poses, Dictionary<(string, float), float> Shows) Chosen(Model model, int count, IReadOnlyList<MeshBacks.Sight> sights, string[]? only)
     {
         string[] clips = only ?? model.Readable(out _);          // whoever asks tells of the others

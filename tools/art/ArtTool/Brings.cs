@@ -24,21 +24,33 @@ public static class Brings
         string[] clips = [.. poses.Select(p => p.Clip).Distinct()];
         var rigged = after.Rigged && before.Rigged;
         if (rigged && Teeth.Since(studio, before, after) is { Count: > 0 } teeth) return $"the border {teeth[0].One}/{teeth[0].Other} in teeth with the arm raised";
-        // Side by side; whether it came through before is asked only where something does. Weights alone change nothing at rest.
+        // Side by side. Weights alone change nothing at rest.
         var stands = rigged && Same(before.Source, after.Source);
-        List<Finding> cloth = [];
+        Finding? cloth = null;
         var (had, holes) = (new List<Finding>[poses.Count + 1], new List<Finding>[poses.Count + 1]);
         Together.Of(poses.Count + 2, i =>
         {
-            if (i == 0) cloth = Under.In(studio.Game, after, seen, clips, after, still: !rigged || clips.Length == 0, its);
+            if (i == 0) cloth = Cloth(studio, before, after, clips, old, its);
             else if (i <= poses.Count) (had[i], holes[i]) = (Faults.In(before, poses[i - 1].Clip, poses[i - 1].Frame, saw), Faults.In(after, poses[i - 1].Clip, poses[i - 1].Frame, seen));
             else (had[0], holes[0]) = stands ? ([], []) : (Faults.Find(before, [], saw), Faults.Find(after, [], seen));
             return true;
         });
         if (Fresh([.. had.SelectMany(h => h)], [.. holes.SelectMany(h => h)]) is { } hole) return Short(hole);
-        return cloth.Exists(f => f.Fault) && Fresh(Under.In(studio.Game, before, saw, clips, after, still: !rigged || clips.Length == 0, old), cloth) is { } through ? Short(through) : "";
+        return cloth != null ? Short(cloth) : "";
 
-        Finding? Fresh(List<Finding> was, List<Finding> now) => Check.New(before, was, after, now).Find(f => f.Fault && (f.Share <= 0f || f.Pixels >= Faults.Plainly || f.What == Under.What));
+        Finding? Fresh(List<Finding> was, List<Finding> now) => Check.New(before, was, after, now).Find(Counts);
+    }
+
+    public static bool Counts(Finding f) => f.Fault && (f.Share <= 0f || f.Pixels >= Faults.Plainly || f.What == Under.What);
+
+    // What comes through a cloth in these clips that didn't before.
+    public static Finding? Cloth(Studio studio, Model before, Model after, string[] clips, Near old, Near its)
+    {
+        var cameras = Cameras.Of(studio.Game, new([], studio.Game.Root));
+        var still = !after.Rigged || !before.Rigged || clips.Length == 0;
+        var now = Under.In(studio.Game, after, Cameras.For(after, cameras), clips, after, still, its);
+        // Whether it came through before is asked only where something does.
+        return now.Exists(f => f.Fault) ? Check.New(before, Under.In(studio.Game, before, Cameras.For(before, cameras), clips, after, still, old), after, now).Find(Counts) : null;
     }
 
     private static bool Same(MeshFile one, MeshFile other) => one.FaceCount == other.FaceCount && one.Vertices.SequenceEqual(other.Vertices) && one.Faces.Zip(other.Faces).All(f => f.First.Vertices.AsSpan().SequenceEqual(f.Second.Vertices));

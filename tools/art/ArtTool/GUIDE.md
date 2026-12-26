@@ -469,7 +469,7 @@ Where the weights are nearly right already, `limb=on` lets a corner take only fr
 
 The first row is the mesh as it is now, then a row a value, all from the same places in the same poses, and under each what `rig` and `check` have in all, with the difference
 to now. With `undo=1` each begins from before the last call: the way to better values for a step already done. Two options are their product, 8 at once at most; the value goes into every step that has the option, `2:smooth=` only into the second. Without `shots=` it shows
-the pose in which the values differ most. The answer has the call that takes one of them. The least past the limits is often the one smoothed too far: the rows decide, not the number.
+the pose in which the values differ most. The answer has the call that takes one of them. Under a value stands what it *newly* breaks, looked for in the test poses too; the call that is named is the one that breaks least, not the one with the best sum. That is often smoothed too far: the rows decide.
 
 **A hinge** (elbow, knee, wrist): a share for each row of edges round it, as many before the joint as after it.
 
