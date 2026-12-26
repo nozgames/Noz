@@ -123,8 +123,9 @@ public sealed class RoughTests(TestGame game) : IClassFixture<TestGame>
     {
         game.Write("assets/hem_was.mesh", RigTests.Tubes(clips: ""));
         var mesh = MeshFile.Parse(RigTests.Tubes(clips: ""), "hem.mesh");
-        var low = mesh.Vertices.Where(v => v.X > 0.12f && v.Y > 0.6f).Min(v => v.Y);
-        mesh.Vertices = [.. mesh.Vertices.Select(v => v.X > 0.12f && MathF.Abs(v.Y - low) < 1e-3f && v.Z > 0.04f ? v with { Y = v.Y + 0.022f } : v)];
+        // The arms hang beside the legs, which reach out to 0.14.
+        var low = mesh.Vertices.Where(v => v.X > 0.145f && v.Y > 0.6f).Min(v => v.Y);
+        mesh.Vertices = [.. mesh.Vertices.Select(v => v.X > 0.145f && MathF.Abs(v.Y - low) < 1e-3f && v.Z > 0.04f ? v with { Y = v.Y + 0.022f } : v)];
         game.Write("assets/hem_is.mesh", mesh.Write());
         var one = Assert.Single(RoughBorders.New(Mesh("hem_is"), Mesh("hem_was")), r => r.Kind == RoughKind.Notch);
         Assert.True(one.At.X > 0f);

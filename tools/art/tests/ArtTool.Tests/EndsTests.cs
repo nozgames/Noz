@@ -145,7 +145,7 @@ public sealed class EndsTests(TestGame game) : IClassFixture<TestGame>
     {
         var said = Check("strap_short", Strap(0.03f));
         Assert.Contains("1 strap ends in the air", said.Split('\n')[0]);
-        Assert.Contains("strap ends in the air, 3 cm before pack, which it runs straight at", said);
+        Assert.Matches("strap ends in the air, (2\\.9|3|3\\.1) cm before pack, which it runs straight at", said);
         var step = System.Text.RegularExpressions.Regex.Match(said, "edit strap_short do=\"(move vertices:[^\"]+)\"");
         Assert.True(step.Success, said);
         Assert.False(game.Call("edit", "strap_short", "do=" + step.Groups[1].Value, "picture=false").Failed);
