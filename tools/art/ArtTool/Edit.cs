@@ -28,6 +28,7 @@ public static class Edit
             new("undo", ParamKind.Text, "before the steps, take back this many edit calls (1), or `all`: it names their steps. A call that failed left nothing and is not counted"),
             new("keep", ParamKind.Flag, "where a step fails, keep what those before it did, and name it and those after it, not done; of several meshes the others are done. Without it all or none"),
             new("full", ParamKind.Flag, "lists of faces whole, however long, to be pasted into a step"),
+            Try.Param, Try.Shots,
             new("save", ParamKind.Flag, "write it to its file at once"),
             new("picture", ParamKind.Flag, "false: words only"),
             Then.Param,
@@ -50,7 +51,7 @@ public static class Edit
         "Imports the game's changed sources, once, when all the work is done: until then the game doesn't have it. Says what was imported and every warning and error about it.",
         [], Import);
 
-    private const string StepsFile = ".steps";
+    internal const string StepsFile = ".steps";
     private const string NotSaved = "not saved, for not all of it is done\n";
 
     private static Answer Run(Studio studio, Args args)
@@ -58,6 +59,8 @@ public static class Edit
         var typed = args.Lines("do");
         if (typed.Any(s => s.EndsWith(StepsFile, StringComparison.OrdinalIgnoreCase) && !s.Contains(' '))) args = args.With("do", typed.SelectMany(s => s.EndsWith(StepsFile, StringComparison.OrdinalIgnoreCase) && !s.Contains(' ') ? LinesOf(Read(studio, null, s, args.From), s) : [s]));
         var which = args.Text("mesh")!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (args.Has(Try.Param.Name)) return Try.Run(studio, which, typed, args);
+        if (args.Has(Try.Shots.Name)) throw new ArtException("`shots` goes with `try`; a picture of what is edited: `look`");
         var answer = Changed(studio, args, which);
         // What was read from a file is the short way already.
         var first = which[0].Contains('*') ? Fitting(studio, which[0], args.From)[0] : which[0];
@@ -229,30 +232,11 @@ public static class Edit
         foreach (var clash in clashes) text.Append($"both you and somebody else changed {clash}: yours is kept\n");
         studio.Game.Use();
         var before = studio.Made(path, draft.Now);
-        MeshFile own;
-        var begin = again ? draft.Begin : draft.Now;
-        try { own = MeshFile.Parse(begin, path); }
-        catch (Exception e) when (e is KdlException or InvalidDataException) { throw new ArtException(e.Message); }
-        if (own.FaceCount == 0 && own.Parent != null)
-            throw new ArtException($"{name} has no surface of its own, it is that of {Path.GetFileNameWithoutExtension(own.Parent)}{(own.IsKit ? " and its items " + string.Join(", ", own.ItemPaths.Select(Path.GetFileNameWithoutExtension)) : "")}: edit there");
-
-        var work = new Steps(own, studio.Game.Palette(before.Source.Palette), before.Source.Bones, other => Reference(studio, other, args.From), other => studio.Model(other, args.From).Source, file => Read(studio, path, file, args.From));
+        var work = On(studio, path, again ? draft.Begin : draft.Now, before, args.From);
         if (!again) work.Before(draft.Named);
         else text.Append($"begun again from what it was {draft.BeginsAt}: all that was done since is away but for these steps\n");
         work.CentreX = draft.Middle;
         work.Follows = steps.Skip(1).Any(Steps.ByNumber);
-        work.Painted = (MeshFile mesh, string sheet, bool[] faces, out string said) => SheetTones.Painted(studio, studio.Made(path, mesh.Write()), SheetLook.FileOf(studio, sheet, args.From), faces, out said);
-        work.Posed = (clip, frame) =>
-        {
-            var take = Clips.Find(studio, before, clip, args.From, out _);
-            if (frame < 0f || frame > take.Last) throw new ArtException(FormattableString.Invariant($"{clip} goes from frame 0 to {take.Last:0.#}"));
-            var (pose, world, skin) = (new JointPose[take.Mesh.JointCount], new Matrix4x4[take.Mesh.JointCount], new Matrix4x4[take.Mesh.JointCount]);
-            take.Sample(frame / take.Fps, pose, new JointPose[pose.Length]);
-            take.Mesh.ComputeSkin(pose, world, skin);
-            return take.Mesh.JointNames.Index().ToDictionary(j => j.Item, j => skin[j.Index], StringComparer.Ordinal);
-        };
-        work.Uses = (bone, going) => BoneUse.Of(studio.Game, path, before.Source, bone, going);
-        work.Moved = () => Moves.Of(studio.Game, before);
         way?.Add(draft.Now);
         var idle = 0;
         for (var i = 0; i < steps.Length; i++)
@@ -293,6 +277,31 @@ public static class Edit
         if (work.Last.Count > 0) text.Append($"last is {Check.Listed(work.Last)}\n");
         if (quiet) return new Answer { Text = text.ToString().TrimEnd() };
         return Told(studio, args, text, before, made, draft, shown, steps.Length == 1 ? work.Thinned : null);
+    }
+
+    // The steps' place of work: this text of the mesh, which `before` is made of.
+    internal static Steps On(Studio studio, string path, string text, Model before, string from)
+    {
+        MeshFile own;
+        try { own = MeshFile.Parse(text, path); }
+        catch (Exception e) when (e is KdlException or InvalidDataException) { throw new ArtException(e.Message); }
+        if (own.FaceCount == 0 && own.Parent != null)
+            throw new ArtException($"{Path.GetFileNameWithoutExtension(path)} has no surface of its own, it is that of {Path.GetFileNameWithoutExtension(own.Parent)}{(own.IsKit ? " and its items " + string.Join(", ", own.ItemPaths.Select(Path.GetFileNameWithoutExtension)) : "")}: edit there");
+        return new Steps(own, studio.Game.Palette(before.Source.Palette), before.Source.Bones, other => Reference(studio, other, from), other => studio.Model(other, from).Source, file => Read(studio, path, file, from))
+        {
+            Painted = (MeshFile mesh, string sheet, bool[] faces, out string said) => SheetTones.Painted(studio, studio.Made(path, mesh.Write()), SheetLook.FileOf(studio, sheet, from), faces, out said),
+            Posed = (clip, frame) =>
+            {
+                var take = Clips.Find(studio, before, clip, from, out _);
+                if (frame < 0f || frame > take.Last) throw new ArtException(FormattableString.Invariant($"{clip} goes from frame 0 to {take.Last:0.#}"));
+                var (pose, world, skin) = (new JointPose[take.Mesh.JointCount], new Matrix4x4[take.Mesh.JointCount], new Matrix4x4[take.Mesh.JointCount]);
+                take.Sample(frame / take.Fps, pose, new JointPose[pose.Length]);
+                take.Mesh.ComputeSkin(pose, world, skin);
+                return take.Mesh.JointNames.Index().ToDictionary(j => j.Item, j => skin[j.Index], StringComparer.Ordinal);
+            },
+            Uses = (bone, going) => BoneUse.Of(studio.Game, path, before.Source, bone, going),
+            Moved = () => Moves.Of(studio.Game, before),
+        };
     }
 
     // From where the call was made, from the game's folder, or beside the mesh.

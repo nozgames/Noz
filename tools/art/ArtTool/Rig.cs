@@ -273,6 +273,15 @@ public static class Rig
         return (Any("hose") ? "bends like a hose; " : "") + (Any("drag") ? "a raised arm draws the trunk along; " : "") + (Any("shoulder") ? "a shoulder to look at; " : "");
     }
 
+    // All places at their worst, one number to hold a change against, and how many there are.
+    public static (float Past, int Places) Total(Studio studio, Model model, Args args)
+    {
+        if (!model.Rigged || model.Skeleton.Vertices.Length == 0) return (0f, 0);
+        var breaks = Of(studio, model, [], args.Only(Cameras.Param.Name));
+        var placed = Placed(breaks.Found.Where(f => Shows(breaks, f)));
+        return (placed.Sum(p => p.Break.Area) * 1e4f, placed.Count);
+    }
+
     // Whether its limbs keep their form: a corner at the hinge, a trunk that stays where the arm alone is raised, a shoulder that goes with the collar bone.
     private static List<ReadyRow> Formed(Studio studio, Model model, Model[] them, Args args)
     {

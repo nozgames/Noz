@@ -40,7 +40,7 @@ public sealed class EditTests(TestGame game) : IClassFixture<TestGame>
     [Fact]
     public void Every_step_is_one_line_in_the_call_and_the_guide_has_all_its_words()
     {
-        var lines = Guide.Parts.Single(p => p.Name == "steps").Text.Replace("\n  ", " ").Split('\n').Where(l => l.StartsWith("- ", StringComparison.Ordinal)).ToArray();
+        var lines = string.Concat(Guide.Parts.Where(p => p.Name is "steps" or "weights").Select(p => p.Text)).Replace("\n  ", " ").Split('\n').Where(l => l.StartsWith("- ", StringComparison.Ordinal)).ToArray();
         foreach (var (name, about, options) in Steps.All)
         {
             Assert.True(about.Length <= 110 && !about.Contains('\n'), $"{name}: a line of 110 letters at most, the rest belongs into the guide");

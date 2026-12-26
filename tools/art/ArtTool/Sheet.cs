@@ -17,6 +17,7 @@ public sealed class Cell(string label, Shot shot, bool above = false)
     public readonly bool Above = above;                 // its name over the picture, not in it
     public readonly string Label = label;
     public readonly Shot Shot = shot;
+    public string Note = "";                            // under the picture, as long as the row has room: a row's own words
 }
 
 public static class Sheet
@@ -100,6 +101,7 @@ public static class Sheet
                 var at = new Point(x, y + (cell.Above ? Band : 0));
                 sheet.Mutate(s => s.DrawImage(cell.Shot.Image!, at, 1f));
                 Label(sheet, x, y, cell.Shot.Width, cell.Label);
+                if (cell.Note.Length > 0) Label(sheet, x, y + High(row) - Band, width - x, cell.Note);
                 x += cell.Shot.Width + Gap;
             }
             y += High(row) + Gap;
@@ -107,7 +109,7 @@ public static class Sheet
         return sheet;
     }
 
-    private static int High(IReadOnlyList<Cell> row) => row.Max(c => c.Shot.Height + (c.Above ? Band : 0));
+    private static int High(IReadOnlyList<Cell> row) => row.Max(c => c.Shot.Height + (c.Above ? Band : 0)) + (row.Any(c => c.Note.Length > 0) ? Band : 0);
 
     public static void Label(Image<Rgba32> sheet, int x, int y, int width, string text)
     {

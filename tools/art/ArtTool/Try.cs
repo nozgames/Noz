@@ -1,0 +1,163 @@
+//
+//  NoZ - Copyright(c) 2026 NoZ Games, LLC
+//
+//  edit zebra do="weights ring:Neck@0 smooth=4" try="smooth=4|7|15": the same steps with each of these values, none of
+//  them kept. A row a value under the mesh as it is now, from the same places in the same poses, and under each what `rig` and
+//  `check` have in all, against now: a value is chosen by looking, not by one edit, one undo and two pictures for each.
+//
+
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace NoZ.Art;
+
+public static partial class Try
+{
+    public const int Most = 8;
+
+    public static readonly Param Param = new("try", ParamKind.Text, "nothing is changed: the steps with each of these values, `smooth=4|7|15`, a row each in one picture under the mesh as it is now, with what `rig` and `check` have in all. Two values at once, `smooth=4|15 share=.5|1`, are their product, 8 at most; `2:smooth=4|7` only in the second step");
+    public static readonly Param Shots = new(Ask.Param.Name, ParamKind.Text, "with `try`: what each row shows, as in `look`: `run:4 left close=LeftArm; front34`. Default: where the values differ most");
+
+    [GeneratedRegex(@"^(?:(\d+):)?([a-z_]+)=(\S+)$")]
+    private static partial Regex Value();
+
+    // One of them: how it is called, its steps, what came of it.
+    private sealed class One
+    {
+        public required string Name;
+        public required string[] Steps;
+        public Model? Model;
+        public string Why = "";                         // it couldn't be done
+        public Totals Is;
+        public string Says = "";
+    }
+
+    private readonly record struct Totals(float Past, int Places, List<Finding> Faults, List<Leak> Uneven);
+
+    // typed: the steps as the call named them, a file by its name.
+    public static Answer Run(Studio studio, string[] which, string[] typed, Args args)
+    {
+        if (which.Length != 1 || which[0].Contains('*')) throw new ArtException("`try` is for one mesh at a time");
+        foreach (var other in new[] { "undo", "keep", "from", "save", "also", "view", "close", "edges" }) if (args.Has(other)) throw new ArtException($"`{other}` does not go with `try`, which keeps nothing{(other is "view" or "close" ? ": `shots` says what is shown" : "")}");
+        var steps = args.Lines("do");
+        if (steps.Length == 0) throw new ArtException("try: the values of which step? do=\"weights ring:Neck@0 smooth=4\" try=\"smooth=4|7|15\"");
+        var tries = Of(steps, args.Text(Param.Name)!);
+
+        var (path, revision) = studio.Split(which[0], args.From);
+        if (revision != null) throw new ArtException("try is made on the mesh as it is now: leave @ away");
+        studio.Game.Use();
+        var draft = studio.Drafts.Of(path);
+        var (now, text) = (studio.Model(path, args.From), draft.Unsaved ?? File.ReadAllText(path));
+        var sights = Cameras.For(now, Cameras.Of(studio.Game, args));
+        var poses = now.Whole.Drawn > 0 ? Faults.Poses(now, 8, sights, out _) : [];
+        var today = Total(studio, now, poses, args);
+        Together.Of(tries.Length, i =>
+        {
+            var one = tries[i];
+            try
+            {
+                var work = Edit.On(studio, path, text, now, args.From);
+                work.Before(draft.Named);
+                work.CentreX = draft.Middle;
+                work.Follows = one.Steps.Skip(1).Any(Steps.ByNumber);
+                var idle = 0;
+                foreach (var step in one.Steps)
+                    try { work.Do(step); }
+                    catch (IdleException e) { work.Pass(e); if (++idle == one.Steps.Length) throw; }
+                work.Finish();
+                var made = studio.Made(path, work.Mesh.Write());
+                one.Is = Total(studio, made, poses, args);
+                one.Says = now.Rigged && made.Rigged && new Difference(now, made).Weighted > 0 ? Rig.Caved(studio, now, made) : "";
+                one.Model = made;
+            }
+            catch (Exception e) when (e is ArtException or ArgumentException or InvalidOperationException) { one.Why = e.Message; }
+            return true;
+        });
+
+        var name = studio.Game.Again(path, now.Name);
+        var good = tries.Where(t => t.Model != null).ToArray();
+        if (good.Length == 0) throw new ArtException($"none of them can be done: {tries[0].Name}: {tries[0].Why}");
+        var said = new StringBuilder($"{now.Name}, nothing of it is written. Now: {Words(now, today, null)}\n");
+        for (var i = 0; i < tries.Length; i++)
+        {
+            var one = tries[i];
+            if (one.Model == null) { said.Append($"{i + 1}. {one.Name}: can't be done: {one.Why}\n"); continue; }
+            said.Append($"{i + 1}. {one.Name}: {Words(one.Model, one.Is, today)}\n{one.Says}");
+            foreach (var fault in Check.New(now, today.Faults, one.Model, one.Is.Faults).Where(f => f.Fault).Take(2)) said.Append($"! newly broken: {Check.Describe(one.Model, fault)}\n");
+        }
+        var least = good.MinBy(t => (t.Is.Past, t.Is.Faults.Count))!;
+        said.Append($"to take one, here {least.Name}: edit {name} do=\"{string.Join("; ", least.Steps)}\"");
+        if (now.Rigged) said.Append(good.Length > 1 ? "\nthe least past the limits is not always the best form: look at the rows" : "");
+        if (typed.Length == 1 && typed[0].EndsWith(Edit.StepsFile, StringComparison.OrdinalIgnoreCase)) said.Append($"\nor the value written into {typed[0]}, and the call without try=");
+        var answer = new Answer { Text = said.ToString() };
+        if (args.Has("picture") && !args.Flag("picture")) return answer;
+
+        var shown = args.Only("size", "light", Ask.Param.Name);
+        if (!shown.Has(Ask.Param.Name)) shown = shown.With(Ask.Param.Name, Where(now, good) ?? throw new ArtException($"{answer.Text}\nno value changes anything to be seen"));
+        var asks = Ask.Of(shown);
+        var rows = Ask.Rows(asks, [Ask.Row.Of(studio, now, "now", shown), .. good.Select(t => Ask.Row.Of(studio, t.Model!, t.Name, shown))], false, shown, Stage.HeightOf(args, 420), studio.Game.Art.GetFloat("look", "fov", 60f));
+        // The rows come as often as the shots need lines: each value's words under its first.
+        var notes = good.Select(t => Words(t.Model!, t.Is, today)).Prepend(Words(now, today, null)).ToArray();
+        for (var i = 0; i < Math.Min(notes.Length, rows.Count); i++) rows[i][0].Note = notes[i];
+        studio.Sheet(answer, rows, $"{now.Name}_try", args);
+        return answer;
+    }
+
+    // Each value put into the steps that have it; where none does, into the one there is.
+    private static One[] Of(string[] steps, string text)
+    {
+        List<One> all = [new One { Name = "", Steps = steps }];
+        foreach (var word in text.Split([' ', ';', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (Value().Match(word) is not { Success: true } its) throw new ArtException($"try: `{word}` is no option with its values, smooth=4|7|15");
+            var (option, values) = (its.Groups[2].Value, its.Groups[3].Value.Split('|', StringSplitOptions.RemoveEmptyEntries));
+            var has = new Regex($@"(?<=\s){option}=(""[^""]*""|\S+)");
+            var into = Enumerable.Range(0, steps.Length).Where(i => has.IsMatch(steps[i])).ToArray();
+            if (its.Groups[1].Success) into = int.Parse(its.Groups[1].Value) is var n && n >= 1 && n <= steps.Length ? [n - 1] : throw new ArtException($"try: there is no step {its.Groups[1].Value}, there are {steps.Length}");
+            else if (into.Length == 0) into = steps.Length == 1 ? [0] : throw new ArtException($"try: no step has {option}=; name the one it is for by its number, 2:{word}");
+            all = [.. all.SelectMany(one => values.Select(value => new One
+            {
+                Name = $"{one.Name} {option}={value}".Trim(),
+                Steps = [.. one.Steps.Select((s, i) => !into.Contains(i) ? s : has.IsMatch(s) ? has.Replace(s, _ => $"{option}={value}") : $"{s} {option}={value}")],
+            }))];
+            if (all.Count > Most) throw new ArtException($"try: {all.Count} at once are too many to look at, {Most} at most: the ends and the middle first");
+        }
+        return all.Count > 1 || all[0].Name.Length > 0 ? [.. all] : throw new ArtException("try: which values? smooth=4|7|15");
+    }
+
+    private static Totals Total(Studio studio, Model model, IReadOnlyList<(string Clip, float Frame)> poses, Args args)
+    {
+        if (model.Whole.Drawn == 0) return new Totals(0f, 0, [], []);
+        var sights = Cameras.For(model, Cameras.Of(studio.Game, args));
+        var (past, places) = Rig.Total(studio, model, args);
+        return new Totals(past, places, [.. Faults.Find(model, poses, sights).Where(f => f.Fault)], LeakRows.Of(model, sights, args, false).Told);
+    }
+
+    private static string Words(Model model, Totals its, Totals? was)
+    {
+        static string By(float now, float? then) => then is { } t && MathF.Round(now) - MathF.Round(t) is var by && by != 0f ? FormattableString.Invariant($" ({by:+0;-0})") : "";
+        var rig = model.Rigged ? FormattableString.Invariant($"rig {its.Past:0} cm2{By(its.Past, was?.Past)} past the limits in {its.Places}{By(its.Places, was?.Places)} places; ") : "";
+        return FormattableString.Invariant($"{rig}check {its.Faults.Count}{By(its.Faults.Count, was?.Faults.Count)} broken, {its.Uneven.Count}{By(its.Uneven.Count, was?.Uneven.Count)} planes not one tone");
+    }
+
+    // Weights in the pose that shows most of what the values do, a form at rest; null: none does anything.
+    private static string? Where(Model now, One[] tries)
+    {
+        foreach (var one in tries)
+        {
+            var difference = new Difference(now, one.Model!);
+            if (!difference.Any) continue;
+            if (!difference.Shape && difference.Weighted > 0 && now.Rigged && Weights.Most(now, one.Model!) is { } most)
+                return FormattableString.Invariant($"{most.Clip}:{most.Frame:0.##} front34 close=near:{most.At.X:0.###},{most.At.Y:0.###},{most.At.Z:0.###},{most.Reach:0.###}; {most.Clip}:{most.Frame:0.##} back34 close=near:{most.At.X:0.###},{most.At.Y:0.###},{most.At.Z:0.###},{most.Reach:0.###}; {most.Clip}:{most.Frame:0.##} front34");
+            // By its place: the same number is another face where the steps cut.
+            var mesh = one.Model!.Whole.Mesh;
+            System.Numerics.Vector3[] at = [.. mesh.Faces.Where((_, f) => difference.Changed[f]).Select(f => Choice.Middle(mesh, f))];
+            if (at.Length == 0) return "front34; back34";
+            if (at.Where(p => p.X > 0f).ToArray() is { Length: > 0 } left) at = left;
+            var middle = at.Aggregate(System.Numerics.Vector3.Zero, (sum, p) => sum + p) / at.Length;
+            var close = FormattableString.Invariant($"close=near:{middle.X:0.###},{middle.Y:0.###},{middle.Z:0.###},{MathF.Max(at.Max(p => System.Numerics.Vector3.Distance(p, middle)) * 1.1f, 0.03f):0.###}");
+            return $"front34 {close}; back34 {close}; front34";
+        }
+        return null;
+    }
+}

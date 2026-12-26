@@ -433,6 +433,25 @@ the places that might as well be another part's, or lie more than 6 cm off: look
 What is not named as a guess can be wrong too, where the two cloths are cut otherwise (a long hem over a thigh): `rig zebra` at the end. `within=0.05` takes nothing from farther than that.
 Where the weights are nearly right already, `limb=on` lets a corner take only from its own limb: a cuff not from the trunk beside it. Not for a cloth that hangs on whatever lay beside it: it would stay there.
 
+## Weights: the step `weights`, several values of a step at once
+
+**Which value?** Not one edit, a picture and `undo=1` for each: `try=` does the steps with every value and keeps none.
+
+    edit zebra do="weights points near:0.2,1.4,0,0.14 smooth=4 both=on" try="smooth=4|15|40"
+    edit zebra do=shoulder.steps try="2:smooth=4|15 share=.5|1" shots="run:8 front close=near:0.2,1.4,0,0.2; cheer:30 back34 close=near:0.2,1.4,0,0.2"
+
+The first row is the mesh as it is now, then a row a value, all from the same places in the same poses, and under each what `rig` and `check` have in all, with the difference
+to now. Two options are their product, 8 at once at most; the value goes into every step that has the option, `2:smooth=` only into the second. Without `shots=` it shows
+the pose in which the values differ most. The answer has the call that takes one of them. The least past the limits is often the one smoothed too far: the rows decide, not the number.
+
+**All that `weights` takes.** In brackets what may be left out; `both=on` does the other side as well.
+
+- `weights <what>` one of `smooth=3` toward their neighbours so many times (`[only=Spine,Spine1]` or `[not=Head]` what these hold alone), `without=LeftArm,Cap_L` those bones taken out and the rest made whole, `mirror=on` as their twins on the other side (what has none stays), `from=mesh [like=<its faces>] [within=0.05] [limb=on]` as an approved one is weighted there, of these faces only, no farther than so many metres (with `from=`, `like=` or `to=` also `[fade=0.08]`: on over the surface beside them, less and less), `like=<faces of this mesh>`
+  as a lining is as its cloth, each corner only from its own limb (what finds none keeps its weights and is told; `limb=off` the nearest of any), `fade=Spine,Spine1,Spine2 [over=0.05] [centre=on]` metres from each bone onto the next (from the next one's joint on; `centre=on` half and half there, as an elbow or a knee folds), `to=Head`, `to=Head:0.7,LeftEar:0.3`; `[share=0..1]` only so far;
+  `spread=LeftArm,Cap_L reach=0.16` with what hangs from them, evenly over the surface: into what lies round so far from where they go over today, never over a gap (an armpit), layers alike; `[reach=0.16,down:0,front:0.2]` another way another reach,
+  `[whole=0.06]` whole again so far back on their own side (or `<faces>`), `[gives=Spine1,Spine2]` only these give; `spread=LeftShoulder:0.6 whole=<faces>` so much there and less from there on.
+  A bone's pair is known by its name (`LeftEar`, `hand_l`, `Cap_L`, `HemL`); of one without a pair the answer says which bone took its weight on the other side. `! 75 corners now hang on a bone of the other side`: weight them again
+
 ## New: a character from nothing to the game, what the game asks of it
 
 The calls in their order are on `guide character`.
@@ -563,11 +582,7 @@ In an option `+` stands for the space, between names of one kind for "or": `like
 - `cloth <faces> off=0.015 to=name [edge=0.008] [gradient=] [tone=] [lining=dark/0.2] [part=]`
 - `split <faces>` the bent ones among them, over the line across that lies furthest out
 - `thicken <faces> by=0.01` (a face bent by more than 1 mm is split, alike in both layers, and told) a back so far behind it, `[rim=0.03]` only so deep from the open edge, `by=-0.01` grows forward; `[gradient=] [tone=]` the back's; `[wall=] [back=]` their planes, borders sharp, those of before replaced
-- `weights <what>` one of `smooth=3` toward their neighbours so many times (`[only=Spine,Spine1]` or `[not=Head]` what these hold alone), `without=LeftArm,Cap_L` those bones taken out and the rest made whole, `mirror=on` as their twins on the other side (what has none stays), `from=mesh [like=<its faces>] [within=0.05] [limb=on]` as an approved one is weighted there, of these faces only, no farther than so many metres (with `from=`, `like=` or `to=` also `[fade=0.08]`: on over the surface beside them, less and less), `like=<faces of this mesh>`
-  as a lining is as its cloth, each corner only from its own limb (what finds none keeps its weights and is told; `limb=off` the nearest of any), `fade=Spine,Spine1,Spine2 [over=0.05] [centre=on]` metres from each bone onto the next, all in one step (from the next one's joint on; `centre=on` half and half there, as an elbow or a knee folds), `to=Head`, `to=Head:0.7,LeftEar:0.3`; `[share=0..1]` only so far;
-  `spread=LeftArm,Cap_L reach=0.16` with what hangs from them, evenly over the surface: into what lies round so far from where they go over today, never over a gap (an armpit), layers alike; `[reach=0.16,down:0,front:0.2]` another way another reach,
-  `[whole=0.06]` whole again so far back on their own side (or `<faces>`), `[gives=Spine1,Spine2]` only these give; `spread=LeftShoulder:0.6 whole=<faces>` so much there and less from there on.
-  A bone's pair is known by its name (`LeftEar`, `hand_l`, `Cap_L`, `HemL`); of one without a pair the answer says which bone took its weight on the other side. `! 75 corners now hang on a bone of the other side`: weight them again
+- `weights`: all of it in `guide weights`
 - `bone name on=Head at=x,y,z to=x,y,z`; the same name again moves it
 - `set [island_normals=1] [smooth_angle=30] [shading=own]`
 

@@ -71,7 +71,7 @@ A step's words: `guide plane`, any step by its name.
 | the same on six faces | `edit zebra_calm also=zebra_*`; on meshes that are not made out of each other `edit zebra,lion` |
 
 4. After each call read what it says it took and what is *newly broken*. `edit zebra undo=1` when it is worse; to try without writing: `look zebra set=island_normals=1`.
-5. After every change of weights `rig zebra clip=run,jump since=file`, better or worse in one number; worse: `undo=1` and another reach or `smooth=`. Of a joint with layers
+5. After every change of weights `rig zebra clip=run,jump since=file`, better or worse in one number; worse: `undo=1` and another reach or `smooth=`; several at once: `try=` (`guide weights`). Of a joint with layers
    on it name one, `weights points part:coat near:0.2,1.4,0,0.14 smooth=20`, then `weights lining like=coat`. No number tells of a crack between two layers or of a
    cloth that left its limb: `look zebra clip=poses frame=15 close=LeftArm`, a place of it `shots="poses:15 back close=near:0.2,1.4,0,0.1"`. At the end `rig zebra since=HEAD`.
 6. `check zebra since=HEAD`, `compare zebra`: nothing is other than what you meant. `compare zebra clip=run` for weights. Then `check zebra:*` once more.
