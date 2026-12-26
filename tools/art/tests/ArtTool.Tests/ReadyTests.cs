@@ -622,6 +622,25 @@ public sealed class ReadyTests : IDisposable
         Has("no open row is of light", _game.Call("ready", "long", "mend=light").Text);
     }
 
+    // The first call for a mesh, of a kind it has no row of: the part that is called so says it, and a name of no part is sought in one after the other.
+    [Fact]
+    public void A_mend_of_a_kind_that_is_not_there_answers_in_time()
+    {
+        _game.Write("assets/fresh.mesh", LeakTests.Arch());
+        Has("no open row is of rig. The other parts weren't asked: ready fresh", _game.Call("ready", "fresh", "mend=rig").Text);
+        var (said, calls) = (_game.Call("ready", "fresh", "mend=nosuch", "within=0").Text, 1);
+        Has("asked yet, for a call answers after 0 s. Go on: ready fresh mend=nosuch", said);
+        for (; said.Contains("Go on: ", StringComparison.Ordinal); calls++)
+        {
+            Assert.True(calls < 40, said);
+            said = _game.Call("ready", "fresh", "mend=nosuch", "within=0").Text;
+        }
+        Has("no open row is of nosuch: every part was asked", said);
+        // One that is in a part of another name is found on the way.
+        _game.Write("assets/other.mesh", LeakTests.Arch());
+        Has("1 step done as one draft", _game.Call("ready", "other", "mend=light.bent").Text);
+    }
+
     [Fact]
     public void An_elbow_drawn_into_the_shade_lies_where_the_skin_folds()
     {

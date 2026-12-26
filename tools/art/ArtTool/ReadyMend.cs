@@ -24,6 +24,10 @@ public static partial class Ready
     // What a call of these kinds left open and why, by the mesh's file, and its text then: as long as it is that, the next call doesn't try it again.
     private static readonly ConcurrentDictionary<string, (string Text, string[] Kinds, (ReadyRow Row, string Why)[] Left)> _left = new(StringComparer.OrdinalIgnoreCase);
 
+    // The parts that had no row of the kind a call named, by the mesh's file and its text then.
+    private static readonly ConcurrentDictionary<string, (string Text, string[] Parts)> _without = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly string[] Long = ["twist", "faces", "light", "rig", "broken"];
+
     private static Answer Mend(Studio studio, ReadySubject subject, Args args)
     {
         var clock = Stopwatch.StartNew();
@@ -44,21 +48,38 @@ public static partial class Ready
         // Only the parts those rows are of are asked: by their names, else by all there is.
         var parts = all.Where(p => kinds.Exists(k => k == p.Id || k.StartsWith(p.Id + ".", StringComparison.Ordinal) || last.Rows.Exists(r => r.Part == p.Id && Is(r.Part, r.Row, k)))
             || named.Exists(o => shown.Value.Numbered.Any(r => r.Part == p.Id && r.Row == o))).ToArray();
-        var before = Ask(subject);
+        var (before, cost_) = (Ask(subject), 0.0);
         var draft = studio.Drafts.Of(path);
         if (Meant(before).Count == 0)
         {
             // The last run knows whose rows are called so, or the last call of this left none: then those parts have answered it, and all the others needn't be asked.
             var mended = _left.TryGetValue(path, out var then) && draft.Last >= 0 && draft.Now == then.Text;
             var known = last.Parts.Count > 0 && named.Count == 0 && kinds.TrueForAll(k => Array.Exists(all, p => p.Id == k) || mended && then.Kinds.Contains(k) || last.Rows.Exists(r => Is(r.Part, r.Row, k)));
-            var whole = known ? shown.Value : Of(studio, subject, asked);
-            if ((known ? [] : Meant(whole)) is not { Count: > 0 } its)
+            var none = $"{subject.Name}: no open row is of {string.Join(", ", args.List("mend"))}";
+            if (known)
             {
-                var there = whole.Numbered.Where(r => Step(r.Row, out _, out _)).Select(r => r.Part).Where(p => !known || !Array.Exists(parts, a => a.Id == p)).Distinct().ToArray();
-                throw new ArtException($"{subject.Name}: no open row is of {string.Join(", ", args.List("mend"))}{(there.Length > 0 ? $"; steps are named by {string.Join(", ", there)}" : ", and no other names a step")}");
+                var there = shown.Value.Numbered.Where(r => Step(r.Row, out _, out _)).Select(r => r.Part).Where(p => !Array.Exists(parts, a => a.Id == p)).Distinct().ToArray();
+                throw new ArtException($"{none}{(there.Length > 0 ? $"; steps are named by {string.Join(", ", there)}" : ", and no other names a step")}");
             }
-            parts = [.. all.Where(p => its.Exists(f => f.Part == p.Id))];
-            before = Ask(subject);
+            // No run yet. A part that is called so has answered.
+            if (named.Count == 0 && kinds.TrueForAll(k => Array.Exists(all, p => k == p.Id))) throw new ArtException($"{none}. The other parts weren't asked: ready {subject.Name}");
+            // Else one after the other until one has such a row, those that take long last: what there is no time for is the next call's.
+            var text_ = draft.Unsaved ?? File.ReadAllText(path);
+            string[] empty = [.. (_without.TryGetValue(path, out var ago_) && ago_.Text == text_ ? ago_.Parts : []).Union(parts.Select(p => p.Id))];
+            var left_ = all.Where(p => !empty.Contains(p.Id)).OrderBy(p => Array.IndexOf(Long, p.Id)).ToArray();
+            var some = parts.Length > 0;                // a call asks one at least, so that the next has fewer left
+            for (var n = 0; Meant(before).Count == 0; n++)
+            {
+                _without[path] = (text_, empty);
+                if (n == left_.Length) throw new ArtException($"{none}: every part was asked");
+                if ((some || n > 0) && clock.Elapsed.TotalSeconds + cost_ + Ending > within)
+                    return new Answer { Text = $"{none} in {string.Join(", ", empty)}; {string.Join(", ", left_[n..].Select(p => p.Id))} {(left_.Length - n > 1 ? "aren't" : "isn't")} asked yet{FormattableString.Invariant($", for a call answers after {within:0.#} s")}. Go on: ready {subject.Name} mend={string.Join(',', args.List("mend"))}", Code = 1 };
+                parts = [left_[n]];
+                var one = Stopwatch.StartNew();
+                before = Ask(subject);
+                cost_ = one.Elapsed.TotalSeconds;
+                if (Meant(before).Count == 0) empty = [.. empty, left_[n].Id];
+            }
         }
         var cost = clock.Elapsed.TotalSeconds;          // of asking them, and below of doing one lot of steps
         var slow = 0.0;
