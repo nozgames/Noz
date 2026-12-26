@@ -33,7 +33,7 @@ public static class CurveSheet
 
     public static Answer Run(Studio studio, Args args, Model model, string name)
     {
-        foreach (var other in new[] { "film", "close", "bend", "sheet", "numbers", "neighbour", "shots", "clay", "light", "view" }) if (args.Has(other) && !(other == "view" && Jointed.Asked(args))) throw new ArtException($"`{other}` does not go with `curves`, which has no picture of him; `as=figure` puts small figures under them");
+        foreach (var other in new[] { "film", "close", "bend", "sheet", "numbers", "neighbour", "shots", "clay", "light", "view" }) if (args.Has(other) && !(other == "view" && (Jointed.Asked(args) || Silhouette.Asked(args)))) throw new ArtException($"`{other}` does not go with `curves`, which has no picture of him; `as=figure` puts small figures under them");
         string[] clips = [.. args.List("clip"), .. args.List("with")];
         if (args.List("clip").Length == 0) throw new ArtException("`curves` needs a `clip`");
         if (clips.Length > 2) throw new ArtException($"{clips.Length} clips over each other are too many to read: two at most, `clip=` and `with=`");
@@ -69,7 +69,7 @@ public static class CurveSheet
         if (rows) foreach (var one in laid) text.Append(Table(one, args.Flag("full"), from, to));
         answer.Text = text.ToString().TrimEnd();
         using var curves = Draw(laid, from, to);
-        using var image = Jointed.Asked(args) ? Stood(studio, args, laid, from, to, curves) : curves.Clone();
+        using var image = Jointed.Asked(args) || Silhouette.Asked(args) ? Stood(studio, args, laid, from, to, curves) : curves.Clone();
         answer.Pictures.Add(studio.Save(image, $"{model.Name}_{string.Join("_", called.Select(c => Path.GetFileNameWithoutExtension(string.Concat(c.Split(':', '@', '~')))))}_curves", args));
         return answer;
     }

@@ -185,6 +185,11 @@ public sealed class Photographer(Host host, Game game)
     // One that has its picture already, a film's, stays as it is.
     public void Take(IReadOnlyList<Shot> shots, string? level = null)
     {
+        foreach (var shot in shots.Where(s => s.Image == null && Silhouette.Is(s)))
+        {
+            var (view, projection, _) = Through(shot);
+            shot.Image = Silhouette.Draw(shot.Surfaces, view * projection, shot.Width, shot.Height);
+        }
         shots = [.. shots.Where(s => s.Image == null)];
         if (shots.Count == 0) return;
         try { TakeAll(shots, level); }

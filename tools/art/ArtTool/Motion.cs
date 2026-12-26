@@ -134,7 +134,7 @@ public sealed class Motion : ISource
     public static Motion Of(Studio studio, Model model, string clip, Args args, string? name = null)
     {
         if (model.Held.Length == 0 && model.Rigged && !args.Has(Held.Param.Name) && model.Unaltered) model = Held.In(studio, model, Held.Of(studio.Game, model, clip, null), studio.Game.Root);
-        if (Jointed.Asked(args)) model = model.InFigure();
+        model = Jointed.In(args, model);
         var take = Clips.Find(studio, model, clip, args.From, out var note, args);
         return new Motion(studio.Game, model, take, name ?? clip)
         {
@@ -460,8 +460,8 @@ public sealed class Motion : ISource
         var points = Close == null ? Stage.PointsOf(surfaces) : Stage.PointsOf(surfaces, Close);
         if (Close != null && Alone) surfaces = Stage.Only(surfaces, Close);
         var shift = Followed(time);
-        if (Close == null) surfaces.Add(Floor(shift, Belt * time));
-        return new Moment(label, surfaces, points) { Shift = shift, Paths = Close == null && _traced.Contains(time) ? Paths() : [] };
+        if (Close == null && !Model.Outlined) surfaces.Add(Floor(shift, Belt * time));
+        return new Moment(label, surfaces, points) { Shift = shift, Paths = Close == null && !Model.Outlined && _traced.Contains(time) ? Paths() : [] };
     }
 
     Moment ISource.At(float time, string label) => Picture(time, label);

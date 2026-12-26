@@ -23,13 +23,19 @@ namespace NoZ.Art;
 public sealed class Jointed
 {
     public const string Word = "figure";
-    public static readonly Param Param = new("as", ParamKind.Text, "figure: a jointed figure in place of the skin, one stiff solid a bone with this skeleton's lengths, left blue, right orange, a visor where he looks, pale palms, what the hands hold: to judge a motion without skin and clothes in the way");
+    public static readonly Param Param = new("as", ParamKind.Text, "figure: a jointed figure in place of the skin, one stiff solid a bone with this skeleton's lengths, left blue, right orange, a visor where he looks, pale palms, what the hands hold: to judge a motion without skin and clothes in the way. outline: he alone, black on light, no floor: whether a pose reads, frames side by side (`frame=3,12,15`). Both: figure,outline");
 
     private static readonly Vector4 Left = new(0.22f, 0.45f, 0.95f, 1f), Right = new(1f, 0.48f, 0.12f, 1f), Middle = new(0.62f, 0.63f, 0.66f, 1f), Pale = new(0.97f, 0.95f, 0.88f, 1f), Dark = new(0.06f, 0.06f, 0.08f, 1f);
     private static readonly string[] Bodily = ["tail", "wing", "ear", "horn", "trunk", "snout", "jaw", "fin", "toe", "claw", "beak", "tentacle", "antenna"];
 
     private static readonly ConditionalWeakTable<SkinnedMesh, Jointed> Known = [];
-    public static bool Asked(Args args) => args.Text(Param.Name)?.Equals(Word, StringComparison.OrdinalIgnoreCase) == true;
+    public static bool Asked(Args args) => Says(args, Word);
+    public static bool Says(Args args, string word) => args.Text(Param.Name)?.Split([',', ' ', '+'], StringSplitOptions.RemoveEmptyEntries) is { } words && Array.Exists(words, w => w.Equals(word, StringComparison.OrdinalIgnoreCase));
+    public static Model In(Args args, Model model)
+    {
+        if (Asked(args)) model = model.InFigure();
+        return Silhouette.Asked(args) ? model.InOutline() : model;
+    }
 
     private readonly List<MeshVertex3D> _vertices = [];             // at rest
     private readonly List<int> _joints = [];                        // whose each is

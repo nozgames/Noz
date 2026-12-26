@@ -22,6 +22,7 @@ public sealed record Surface(string Name, MeshVertex3D[] Vertices, uint[] Indice
     public Numbers? Numbers;                            // drawn with its vertices' and faces' numbers
     public int[]? Corners;                              // each drawn vertex's number in the model's whole; null: not known
     public Leaks? Leaks;                                // drawn by how even its planes are lit (LeakSight.cs)
+    public bool Outline;                                // drawn black on light, nothing else of it (Silhouette.cs)
     public Shares? Shares;                              // drawn by how much hangs on a bone (Shares.cs)
     public Model? Model;                                // whose faces and corners these are; null: nobody's that was asked for
 
@@ -316,6 +317,15 @@ public sealed class Model
         return model;
     }
 
+    // Its outline alone (Silhouette.cs).
+    public bool Outlined { get; private set; }
+    public Model InOutline()
+    {
+        var model = (Model)MemberwiseClone();
+        (model.Outlined, model._like) = (true, null);
+        return model;
+    }
+
     // The same in the colours of another team (Dress.cs), with all it holds.
     public Model Dressed(Func<string, string>? to)
     {
@@ -325,6 +335,13 @@ public sealed class Model
     }
 
     private List<Surface> Shown(List<Surface> surfaces)
+    {
+        // A figure has no faces of the mesh to hide, paint or number.
+        if (!Figured) surfaces = InLook(surfaces);
+        return Outlined ? surfaces.ConvertAll(s => s with { Outline = true }) : surfaces;
+    }
+
+    private List<Surface> InLook(List<Surface> surfaces)
     {
         surfaces = InState(surfaces);
         if (_dress != null) surfaces = Dress.In(surfaces, _dress, n => _game.Palette(n));
@@ -595,7 +612,7 @@ public sealed class Model
         // A weapon that is skin of his own.
         if (Figured && Jointed.Armed(mesh) is { Length: > 0 } armed)
             surfaces.Add(new(Name, Skin(mesh.Vertices, skin), [.. armed.SelectMany(t => mesh.Indices.AsSpan(t * 3, 3).ToArray())], mesh.Texture ?? "", [.. armed.Select(t => _faces[t])]));
-        if (!props) return Figured ? surfaces : Shown(surfaces);
+        if (!props) return Shown(surfaces);
         var first = Source.Vertices.Count;              // of the prop's vertices in the whole
         for (var i = 0; i < mesh.Props.Length; i++)
         {
@@ -613,7 +630,7 @@ public sealed class Model
             }
             else surfaces.Add(new Surface(prop.Name, Moved(held._still!.Vertices, mesh.PropMatrix(i, world)), held._still.Indices, held._still.Texture, faces) { Corners = corners });
         }
-        return Figured ? surfaces : Shown(surfaces);
+        return Shown(surfaces);
     }
 
     public static MeshVertex3D[] Moved(MeshVertex3D[] source, in Matrix4x4 m)

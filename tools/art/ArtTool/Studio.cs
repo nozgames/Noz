@@ -101,7 +101,7 @@ public sealed class Studio(Game game) : IDisposable
     public Model Model(string which, string from, Args? args = null)
     {
         var model = Plain(which, from, args);
-        if (args != null && Jointed.Asked(args)) return (args.Has(Held.Param.Name) ? Held.In(this, model, Held.Of(Game, model, "", args), from) : model).InFigure();
+        if (args != null && (Jointed.Asked(args) || Silhouette.Asked(args))) return Jointed.In(args, args.Has(Held.Param.Name) ? Held.In(this, model, Held.Of(Game, model, "", args), from) : model);
         if (args?.Text(As.Name) is { Length: > 0 } other) model = model.As(Plain(other, from, null));
         return args?.Has(Held.Param.Name) == true ? Held.In(this, model, Held.Of(Game, model, "", args), from) : model;
     }
@@ -341,7 +341,7 @@ public sealed class Studio(Game game) : IDisposable
         var tint = args.List("weights").Length > 0;
         var light = tint ? "plain, no paint and no shadow: the colours are shares of a bone" : LeakSight.Words;
         if (!args.Flag("leaks") && !tint) Drawn(() => light = Host.Places.Of(args.Text("light")) is var (place, why) && place != null ? Host.Places.Words(place) : why);
-        answer.Text = answer.Text.TrimEnd() + "\nlight: " + light;
+        if (!Silhouette.Asked(args)) answer.Text = answer.Text.TrimEnd() + "\nlight: " + light;
     }
 
     // Takes every cell's picture and puts them on one sheet, in the call's `out` or the tool's own folder.

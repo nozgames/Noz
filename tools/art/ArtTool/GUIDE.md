@@ -220,6 +220,9 @@ other over the clip's frames, with its markers and a bar while a foot stands. Th
 orange, dark where he looks, pale palms, and what he holds. For the motion alone, on any body. With `curves=true` small figures stand under the curves, each at its frame.
 Two clips in step on a sheet: `look zebra clip=chop,chop2 meet=contact as=figure`.
 
+**`as=outline`** in the same places: he alone, black on light, no floor: does the pose read by its outline. Frames of your choice side by side:
+`look zebra clip=chop frame=5,12,15,20 as=outline view=right`; the figure's outline: `as=figure,outline`.
+
 ## Game: does it stand out, does anybody use it
 
 - does it stand out where it is, in the running game: `stands with=a.png bare=empty.png painted=a-runner.png against=a-crates.png`. The game takes
