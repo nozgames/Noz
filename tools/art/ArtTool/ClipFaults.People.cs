@@ -6,7 +6,8 @@
 //  what is strained, for it may be a motion that is not among them. Where there are recordings they take the place of
 //  the fixed limits of what is usual (People.Covered); what no body can do stays broken without them.
 //
-//  How far from people a clip may be on purpose stands with its other limits: `limits = people.arm 60 (a spell no person casts)`.
+//  How far from people a clip may be on purpose stands with its other limits: `limits = people.arm 60 (a spell no person casts)`; for a joint alone and for all
+//  clips of a body, `[motion ogre] limits = people.hip off (he crouches deeper than a person)`.
 //
 
 using System.Numerics;
@@ -20,16 +21,21 @@ namespace NoZ.Art;
 // Why: nothing was looked at, and why. Of: how many recordings it was held against.
 public sealed record Peopled(List<ClipFault> Broken, List<ClipFault> Unusual, string Why, int Of)
 {
+    public List<ArmOff> Arms = [];                      // how the hand is on the forearm where an arm is told
+
     public static Peopled None(string why) => new([], [], why, 0);
 }
 
+// Bend, Aside: the wrist toward the palm and the thumb; Turn: the palm up. Off: degrees from people. From, To: seconds.
+public readonly record struct ArmOff(int Side, bool Sure, float Bend, float Aside, float Turn, float Off, float From, float To);
+
 public static partial class ClipFaults
 {
-    private static readonly string[] OwnPeople = [.. People.Limbs.Select(l => "people." + l)];
+    private static readonly string[] OwnPeople = [.. People.Limbs.Concat(People.Pairs.Select(p => p.Place)).Distinct().Select(l => "people." + l)];
     private static readonly ConditionalWeakTable<Motion, Peopled> _peopled = [];
 
     // The skeleton of a clip's mesh, and its bones at rest.
-    private static (BodyRig Rig, RigBone[] Bones) BodyOf(SkinnedMesh mesh)
+    public static (BodyRig Rig, RigBone[] Bones) BodyOf(SkinnedMesh mesh)
     {
         var (skin, rest) = (new Matrix4x4[mesh.JointCount], new Matrix4x4[mesh.JointCount]);
         mesh.ComputeSkin(mesh.RestPose, rest, skin);
@@ -50,6 +56,15 @@ public static partial class ClipFaults
         return world;
     }
 
+    public static Matrix4x4[] WorldAt(Motion motion, float time)
+    {
+        var mesh = motion.Take.Mesh;
+        var (pose, offsets, world) = (new JointPose[mesh.JointCount], new JointPose[mesh.JointCount], new Matrix4x4[mesh.JointCount]);
+        motion.Take.Sample(Math.Clamp(time, 0f, motion.Course.Length), pose, offsets);
+        mesh.ComputeSkin(pose, world, new Matrix4x4[mesh.JointCount]);
+        return world;
+    }
+
     public static Peopled Peopled(Game game, Motion motion) => _peopled.GetValue(motion, m => Against(game, m));
 
     private static Peopled Against(Game game, Motion motion)
@@ -62,7 +77,7 @@ public static partial class ClipFaults
         float[][][] sides = [[.. rows.Select(r => r.Left)], [.. rows.Select(r => r.Right)]];
         var (own, _) = Own(game, motion);
         var gait = Gait(motion) && people.Gaits >= 8;
-        var (broken, unusual) = (new List<ClipFault>(), new List<ClipFault>());
+        var (broken, unusual, arms) = (new List<ClipFault>(), new List<ClipFault>(), new List<ArmOff>());
         foreach (var limb in People.Limbs)
             for (var side = limb == "trunk" ? 1 : 0; side < 2; side++)
             {
@@ -75,7 +90,7 @@ public static partial class ClipFaults
                     foreach (var among in gait && People.Pairs[pair].Gait && !Carries(motion, name) ? new[] { false, true } : [false])
                     {
                         var (looks, fails) = people.Limits(pair, among);
-                        if (own.TryGetValue("people." + limb, out var its)) (looks, fails) = (MathF.Max(looks, its), MathF.Max(fails, its));
+                        if (own.TryGetValue("people." + People.Pairs[pair].Place, out var its) || own.TryGetValue("people." + limb, out its)) (looks, fails) = (MathF.Max(looks, its), MathF.Max(fails, its));
                         else if (among) looks = fails;
                         var off = people.Off(pair, sides[side], among);
                         var held = People.Held(off, looks);
@@ -86,9 +101,12 @@ public static partial class ClipFaults
                 var sure = found.Exists(f => f.Sure);
                 var told = FarTold(motion, people, [.. found.OrderByDescending(f => f.Sure).ThenByDescending(f => f.Much)], sides[side], limb, name, side, sure);
                 var step = limb == "arm" ? Naturally(motion, people, rig, found, side, gait, told) : "";
+                // Where the hand on the forearm is part of it.
+                if (limb == "arm" && found.FindAll(f => People.Pairs[f.Pair].Place is "wrist" or "forearm" && f.Sure == sure) is { Count: > 0 } hand && hand.MaxBy(f => f.Much) is var most && sides[side][most.Worst] is var row)
+                    arms.Add(new(side, sure, row[People.WristBend], row[People.WristSide], row[People.Turn], most.Far, most.From / People.Rate, MathF.Min(most.To / People.Rate, motion.Course.Length)));
                 (sure ? broken : unusual).Add(told with { What = told.What + step });
             }
-        return new(broken, [.. unusual.OrderByDescending(f => f.Weight)], "", people.Count);
+        return new(broken, [.. unusual.OrderByDescending(f => f.Weight)], "", people.Count) { Arms = arms };
     }
 
     // Among: beside the recorded gaits only. Off: for as long as it takes to be seen; Far: at its worst.
@@ -122,7 +140,9 @@ public static partial class ClipFaults
         var whole = told.To - told.From > 0.6f * motion.Course.Length;
         var (from, to) = whole ? (0f, motion.Course.Length) : (MathF.Max(told.From - 0.03f, 0f), MathF.Min(told.To + 0.03f, motion.Course.Length));
         var frames = (JointPose[][])motion.Poses.Clone();
-        var parents = motion.Take.Mesh.Parents;
+        var (mesh, parents) = (motion.Take.Mesh, motion.Take.Mesh.Parents);
+        // Its poses are the joints' alone, without what the mesh is turned by as a whole.
+        rig = BodyRig.Find([.. NaturalArm.Worlds(parents, mesh.RestPose).Select((m, j) => new RigBone { Name = mesh.JointNames[j], ParentIndex = parents[j], Model = m })]);
         var among = found.Exists(f => f.Among);
         var change = NaturalArm.Mend(people, rig, parents, frames, side, among, motion.Course.Loop, f => 1f - MathF.Max(from - f * motion.Step, f * motion.Step - to) / Ease is var w ? Math.Clamp(w, 0f, 1f) : 0f);
         Matrix4x4[][] Of(JointPose[][] poses) => [.. poses.Select(p => NaturalArm.Worlds(parents, p))];

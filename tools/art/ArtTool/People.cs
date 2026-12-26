@@ -50,7 +50,7 @@ public sealed class People
         ("neck", "forward", false, false, "the head bent forward {0}", "the head bent back {0}"), ("neck", "turn", true, false, "the head turned {0} to this side", "the head turned {0} to the other side"),
         ("arm", "out", false, false, "", ""), ("arm", "up", false, false, "", ""), ("arm", "ahead", false, false, "", ""),
     ];
-    private const int CollarUp = 0, CollarAhead = 1, Raise = 2, Roll = 3, Elbow = 4, Aside = 5, Turn = 6, WristBend = 7, WristSide = 8, Thigh = 9, ThighOut = 10, ThighRoll = 11, Knee = 12, KneeWay = 13, FootWay = 14, Ankle = 15,
+    public const int CollarUp = 0, CollarAhead = 1, Raise = 2, Roll = 3, Elbow = 4, Aside = 5, Turn = 6, WristBend = 7, WristSide = 8, Thigh = 9, ThighOut = 10, ThighRoll = 11, Knee = 12, KneeWay = 13, FootWay = 14, Ankle = 15,
         Bow = 16, Lean = 17, Twist = 18, Nod = 19, Look = 20, ArmOut = 21;
     private const int Wide = 24;
     public const int Upper = ArmOut;                         // the upper arm's way, that says all by itself

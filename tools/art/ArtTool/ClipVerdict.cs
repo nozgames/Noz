@@ -67,6 +67,15 @@ public static partial class ClipFaults
                 try { return (Its: new Verdict(studio, motions[i].Motion, args, scan?[motions[i].Motion], unseen), Failed: (Exception?)null); }
                 catch (Exception e) when (several) { return (null!, e); }
             });
+            // What the grip does to several clips is told once, and is none of theirs.
+            var grips = new List<Grip>();
+            foreach (var (m, (its, _)) in motions.Zip(verdicts))
+                if (its?.Arm == true) grips.AddRange(its.Leave(m.Clip, Grips.Of(studio, m.Motion, [.. motions.Select(o => o.Motion)])));
+            foreach (var grip in grips.DistinctBy(g => (g.Side, g.Thing)))
+            {
+                text.Append($"{group.Key}: {grip.Says}{(grip.Step.Length > 0 ? $" (`clip {group.Key}:* do=\"{grip.Step}\"`)" : "")}\n");
+                broken = true;
+            }
             for (var i = 0; i < motions.Count; i++)
             {
                 var ((clip, motion), (verdict, failed)) = (motions[i], verdicts[i]);
@@ -82,6 +91,9 @@ public static partial class ClipFaults
                 broken |= verdict.Broken;
                 text.Append(skin);
             }
+            if (several)
+                foreach (var own in motions.Zip(verdicts).Where(v => v.Second.Its?.Own.Length > 0).GroupBy(v => v.Second.Its.Own))
+                    text.Append($"limits of its own of {group.Key} (art.cfg [motion] limits), in {Look.Few([.. own.Select(v => v.First.Clip)], 6)}: {own.Key}\n");
             if (several && motions.Count > 0) text.Append($"not looked at of {group.Key}: where the skin breaks for other reasons than a limb wrung thin (one clip alone, or `rig {group.Key} all=true`)\n");
             if (unseen.Length > 0 && motions.Count > 0) text.Append($"not known{(several ? $" of {group.Key}" : "")}: whether a limb goes through another, {unseen}\n");
         }
@@ -146,11 +158,21 @@ public static partial class ClipFaults
         private readonly List<Dull> _theirs = [], _meant = [];   // ... which approved ones do as well; which art.cfg says is meant
         private readonly Joints _joints;                    // ... past what is usual, no fault; its own limits
         public int Strained => _joints.Strained.Count;
+        public string Own => _joints.Own;
         private readonly List<ClipFault> _crossed;          // the other hand through what one holds, for a moment; a hand deep in a leg
         public bool Crossed => _crossed.Count > 0;
         private readonly string _lively = "";               // the measures of dullness that told nothing
         public string Why => Held + (FeetSeen ? "" : "; the feet not judged") + (_known.Count > 0 ? $"; held back, known as it is: {Steps.Of(_known.Count, "faults")} (`check` one alone names them)" : "");
         private string Held => _since ? "that wasn't before" : _approved ? "and approved" : _names.Length > 0 ? "and like the approved ones of its kind" : "but not known whether it is like the approved ones: none of its kind to hold it against";
+        private bool _gripped;                              // an arm of it is off by the grip alone
+        public bool Arm => _found.Exists(f => f.Kind == "people.arm");
+        public IEnumerable<Grip> Leave(string clip, Grip[] grips)
+        {
+            Grip[] its = [.. grips.Where(g => _found.RemoveAll(f => g.Has(clip, f)) > 0)];
+            _gripped |= its.Length > 0;
+            return its;
+        }
+
         public bool Broken => _found.Count > 0;
         public bool Good => _found.Count == 0 && _unlike.Count == 0;
 
@@ -252,6 +274,7 @@ public static partial class ClipFaults
             // The first line is the verdict on all below it: "nothing broken" stands before nothing that one sees.
             string[] first = [.. new[]
             {
+                !several && _gripped ? "what it holds lies wrong in the fist" : "",
                 _unlike.Count > 0 ? $"unlike its kind in {Steps.Of(_unlike.Count, "things")}" : "", !several && skins > 0 ? $"its skin to look at in {Steps.Of(skins, "places")}" : "", !several && _crossed.Count > 0 ? _crossed.Exists(f => f.Kind != "deep") ? "a hand through what the other holds" : "a hand deep in him" : "",
                 !several && Dull.Count > 0 ? $"dull in {Steps.Of(Dull.Count, "things")}" : "", !several && !_since && _joints.Strained.Count > 0 ? $"strained in {Steps.Of(_joints.Strained.Count, "places")}" : "",
             }.Where(s => s.Length > 0)];

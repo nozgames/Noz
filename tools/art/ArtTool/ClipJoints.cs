@@ -169,8 +169,7 @@ public sealed partial class ClipWork
     {
         if (Array.Find(which, w => w is not ("arm_l" or "arm_r")) is { } other) throw new ArtException($"natural {other}: arm_l, arm_r, or none of them for both; `gait` holds it against recorded walks and runs as well");
         if (People.Of(_studio.Game, out var why) is not { } people) throw new ArtException($"natural: {why}");
-        var rig = BodyRig.Find([.. _rig.BoneNames.Select((n, j) => new RigBone { Name = n, ParentIndex = _rig.Parents[j], Model = _rig.RestModel[j] })]);
-        if (rig.Why.Length > 0) throw new ArtException($"natural: `{_model.Name}` has {rig.Why}");
+        var rig = Body("natural");
         var (from, to) = range == null ? (0, End) : Range(range);
         var ease = MathF.Max(Ease * Fps, 1f);
         foreach (var arm in which)
@@ -181,6 +180,29 @@ public sealed partial class ClipWork
             Said.Add(change.Length > 0 ? $"natural: {change}" : $"natural {arm}: it is near recorded ones as it is; nothing changed");
         }
         _keys = null;
+    }
+
+    private BodyRig Body(string step)
+    {
+        var rig = BodyRig.Find([.. _rig.BoneNames.Select((n, j) => new RigBone { Name = n, ParentIndex = _rig.Parents[j], Model = _rig.RestModel[j] })]);
+        return rig.Why.Length == 0 ? rig : throw new ArtException($"{step}: `{_model.Name}` has {rig.Why}");
+    }
+
+    // The thing was turned in the fist (Grips): the hand is turned the other way about the palm in each frame, the arm goes after it.
+    private void Regrip(string arm, Vector3 turn, Vector3 at)
+    {
+        if (arm is not ("arm_l" or "arm_r")) throw new ArtException($"regrip {arm}: arm_l or arm_r");
+        if (People.Of(_studio.Game, out var why) is not { } people) throw new ArtException($"regrip: {why}");
+        var rig = Body("regrip");
+        var (side, limb) = arm == "arm_l" ? (0, rig.Left) : (1, rig.Right);
+        if (limb.Fingers == null) throw new ArtException($"regrip {arm}: `{_model.Name}` has no fingers there, which say how the hand is turned");
+        // In metres it is said, in the file's own measure it is done.
+        var by = AnimMath.EulerXyz(turn);
+        at /= MathF.Max(_mesh.RootTransform.GetDeterminant() is > 0f and var size ? MathF.Cbrt(size) : 1f, 1e-6f);
+        for (var f = 0; f <= End; f++) _played[f] = NaturalArm.Put(limb, _rig.Parents, _played[f], world => Grips.Held(limb, world, by, at, 0f));
+        var change = NaturalArm.Mend(people, rig, _rig.Parents, _played, side, false, _loop == true, _ => 1f, elbowOnly: true);
+        _keys = null;
+        Said.Add(FormattableString.Invariant($"regrip {arm}: the hand turned about what it holds, which is where it was when it lies in the fist as `check` says; the elbow swung {MathF.Abs(change.Swing):0} degrees at most"));
     }
 
     // ---- frames a second ----

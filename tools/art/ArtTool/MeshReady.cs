@@ -52,6 +52,7 @@ public static class MeshReady
         new("borders", Ready.Mesh, "borders that go in stairs, have a tooth or a point off their line; planes in scraps, slits", Body, w => [new RoughRows(w.Subject.Model, w.Than()).Row()], Rule: 2),
         new("raised", Ready.Mesh, "borders round a shoulder that go in teeth with the arm raised", Moved, Teeth.Rows),
         new("skeleton", Ready.Mesh, "whether its skeleton has test poses, and limits for its joints", w => [.. Body(w), "art.cfg#skeleton"], Known, Rule: 2),
+        new("grip", Ready.Mesh, "whether what it holds lies in the fist as an arm can carry it, over all its clips", w => [.. Moved(w), "art.cfg#recorded", "art.cfg#held", "art.cfg#motion"], Gripped),
         new("clips", Ready.Mesh, "whether each clip it plays is ready: `ready zebra:*` judges them", ClipRecords, Played, Rule: 2, Anew: true, Turned: true),
         new("light", Ready.Mesh, "planes that are not one even tone at rest", w => [.. Body(w), "art.cfg#camera"], Uneven, Rule: 5),
         new("smears", Ready.Mesh, "light that runs over a plane in its clips", Moved, Smeared, Rule: 4, Turned: true),
@@ -329,6 +330,20 @@ public static class MeshReady
         var skinned = TestPoses.Skinned(model.Skeleton);
         string[] none = [.. model.Skeleton.JointNames.Where((n, j) => skinned[j] && model.Skeleton.Parents[j] >= 0 && !n.Contains('/') && its.LimitOf(j) == null)];
         if (none.Length > 0) yield return new ReadyRow { Id = "skeleton.limits", State = ReadyState.Look, Past = 1f, Says = $"not judged how far its joints go: no limits for {Look.Few(none, 6)} (art.cfg [skeleton ...] limits, or its ragdoll){stiff}", Picture = $"look {model.Name} clip={TestPoses.Called}" };
+    }
+
+    private static IEnumerable<ReadyRow> Gripped(ReadyWork work)
+    {
+        var (studio, model) = (work.Studio, work.Subject.Model);
+        if (!model.Rigged || model.Played.FirstOrDefault() is not { } clip || People.Of(studio.Game, out _) == null) yield break;
+        // What the game puts in his hand hangs on a mesh of its own.
+        foreach (var grip in model.Played.Select(c => Held.Of(studio.Game, model, c, null)).Distinct().Select(held => model.Played.First(c => Held.Of(studio.Game, model, c, null) == held))
+            .SelectMany(c => Grips.Of(studio, Motion.Of(studio, model, c, work.Args.Only("mesh")))).DistinctBy(g => (g.Side, g.Thing)))
+            yield return new ReadyRow
+            {
+                Id = $"grip.{(grip.Thing.Length > 0 ? grip.Thing : grip.Hand)}", Says = grip.Says, Past = 5f, Size = grip.Clips.Length, Unit = " clips", Try = grip.Step.Length > 0 ? $"clip {model.Name}:* do=\"{grip.Step}\"" : "",
+                Picture = $"look {model.Name} shots=\"{string.Join("; ", grip.Clips.Take(3).Select(c => $"{c}:0 {grip.Hand} close={(grip.Side == 0 ? "LeftHand" : "RightHand")}"))}\"",
+            };
     }
 
     private static IEnumerable<string> ClipRecords(ReadyWork work) =>

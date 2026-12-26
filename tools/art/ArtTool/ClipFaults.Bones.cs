@@ -132,10 +132,12 @@ public static partial class ClipFaults
     {
         var own = new Dictionary<string, float>();
         if (Said(game, motion, "limits") is not { Length: > 0 } text) return (own, "");
-        var rest = Regex.Replace(text, @"([a-z.]+)\s+([\d.]+)\s*\(([^()]*[^()\s][^()]*)\)", its =>
+        var rest = Regex.Replace(text, @"([a-z.]+)\s+([\d.]+|off)\s*\(([^()]*[^()\s][^()]*)\)", its =>
         {
             var rule = its.Groups[1].Value;
             if (!OwnPeople.Contains(rule) && (!PoseLimits.All.ContainsKey(rule) || NotHere.Contains(rule))) throw new ArtException($"art.cfg [motion] limits: `{rule}` is no limit; they are {string.Join(", ", PoseLimits.All.Keys.Except(NotHere).Concat(OwnPeople))}");
+            // Of recorded people a body may leave out what is not made as theirs.
+            if (its.Groups[2].Value == "off") { own[rule] = OwnPeople.Contains(rule) ? float.MaxValue : throw new ArtException($"art.cfg [motion] limits: `{rule} off`: only {OwnPeople[0]} and its like can be left out; how far does it go?"); return ""; }
             own[rule] = Text.Number(its.Groups[2].Value, out var most) && most > 0f ? most : throw new ArtException($"art.cfg [motion] limits: `{its.Groups[2].Value}` is no number for {rule}");
             return "";
         });

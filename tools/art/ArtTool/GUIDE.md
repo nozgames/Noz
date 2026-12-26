@@ -199,6 +199,12 @@ arm's roll, the wrist with the forearm, the thigh with knee and trunk, chest and
 - no step named: turn that joint by what the brackets say, `pose at 0.4s | hand_r by 0 0.05 0.1, elbow out` (`guide poses`), or the collar bone; then `check` again. Three rows of one arm have one cause: the elbow is on the wrong side, or
   the thing is held the wrong way round
 - meant so, a spell no person casts: art.cfg `[motion zebra:cast] limits = people.arm 60 (he throws it from behind his back)`: degrees from the nearest, with the reason
+- a body that is no person's there (it crouches deeper): `[motion ogre] limits = people.hip off (it squats on its heels), people.knee 40 (..)`, for all its clips; people.collar, shoulder, elbow, forearm,
+  wrist, hip, knee, ankle, spine, neck. The answer names what was left out
+- *the same in 9 clips: the grip, not the clip* (`grip` in `ready zebra`): the thing lies wrong in the fist, and every clip bends the wrist to have it point right. Told once, with the turn of the thing in the
+  hand that brings the arm back, tried on all those clips. Lay it so in the mesh (`prop`, or `held=`), then `clip zebra:* do="regrip arm_r turn=.. at=.."`: the hand goes round the thing, which stays in every frame where it was.
+  Every clip that holds it, not only those named. `check zebra:*` once more
+- a grip before there is any clip: `look zebra held="axe on RightHand" grip=true` has the arm carry, raise, strike and let go with it, each with its picture, how far it is from people there, and which turn in the fist is best for all
 - what recordings don't tell: a motion that none of them has. A folder without blows says of a blow only that no person's arm goes there; more clips in it, and it knows more
 
 What is usual is told by the recordings where there are any, by fixed limits where not; what no body can do is broken either way.

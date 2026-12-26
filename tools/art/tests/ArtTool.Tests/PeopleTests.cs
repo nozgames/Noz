@@ -85,6 +85,35 @@ public sealed class PeopleTests : IClassFixture<TestGame>
         Assert.DoesNotContain("recorded clips", Check("kick", Folder + "[motion walker:kick]\nlimits = people.leg 90 (a doll's leg)"), StringComparison.Ordinal);
 
     [Fact]
+    public void A_joint_can_be_left_out_for_a_body_and_the_answer_says_so()
+    {
+        var text = Check("kick", Folder + "[motion walker]\nlimits = people.hip off (a doll kicks as it likes), people.knee off (so does its shin)");
+        Assert.DoesNotContain("recorded clips", text, StringComparison.Ordinal);
+        Assert.Contains("people.hip off (a doll kicks as it likes)", text);
+        Assert.Contains("only people.arm and its like can be left out", Check("kick", Folder + "[motion walker]\nlimits = knee.back off (it goes round)"));
+    }
+
+    // A thing turned in the fist, and the hand turned with it: it is where it was, and so is the shoulder.
+    [Fact]
+    public void A_thing_turned_in_the_fist_stays_where_it_was()
+    {
+        var hand = new Hand { Bone = 2, Along = Vector3.UnitX, Radial = Vector3.UnitY, Volar = Vector3.UnitZ };
+        var limb = new Limb { Side = "right", Upper = 0, Fore = 1, Hand = 2, Fingers = hand };
+        var thing = new HeldThing("pole", 1, Vector3.UnitY, new(0.05f, 0f, 0.02f), Quaternion.CreateFromAxisAngle(Vector3.UnitX, 0.4f), new(0.05f, 0.1f, 0.02f));
+        Matrix4x4[] world = [Matrix4x4.Identity, Matrix4x4.CreateTranslation(0.3f, -0.1f, 0f), Matrix4x4.CreateRotationZ(0.3f) * Matrix4x4.CreateTranslation(0.45f, 0.1f, 0f)];
+        foreach (var grip in Regrip.All(thing, hand).Where(g => MathF.Abs(g.Lean) <= 15f && !g.Flip))
+        {
+            var (at, turn) = thing.Turned(grip.Turn);
+            var its = Grips.Held(limb, world, grip.Turn, thing.Palm, 0f);
+            var was = Matrix4x4.CreateFromQuaternion(thing.Turn) * Matrix4x4.CreateTranslation(thing.At) * world[2];
+            var now = Matrix4x4.CreateFromQuaternion(NoZ.Editor.Graphics3D.AnimMath.EulerXyz(turn)) * Matrix4x4.CreateTranslation(at) * its[2];
+            foreach (var p in new[] { Vector3.Zero, Vector3.UnitY, Vector3.UnitZ })
+                Assert.True(Vector3.Distance(Vector3.Transform(p, was), Vector3.Transform(p, now)) < 1e-3f, grip.Says);
+            Assert.Equal(Vector3.Zero, its[0].Translation);
+        }
+    }
+
+    [Fact]
     public void An_elbow_swung_leaves_hand_and_bones_as_they_are()
     {
         var limb = new Limb { Side = "right", Upper = 0, Fore = 1, Hand = 2, Fingers = new Hand { Bone = 2, Along = Vector3.UnitX } };

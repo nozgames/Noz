@@ -33,11 +33,11 @@ public static class NaturalArm
     }
 
     // frames: each joint against its parent; those with a weight are changed (a copy of the frame). gait: beside recorded walks and runs too.
-    public static Change Mend(People people, BodyRig rig, ReadOnlySpan<int> parents, JointPose[][] frames, int side, bool gait, bool loop, Func<int, float> weight)
+    public static Change Mend(People people, BodyRig rig, ReadOnlySpan<int> parents, JointPose[][] frames, int side, bool gait, bool loop, Func<int, float> weight, bool elbowOnly = false)
     {
         var (limb, up) = (side == 0 ? rig.Left : rig.Right, parents.ToArray());
         int[] asked = [.. Enumerable.Range(0, People.Pairs.Length).Where(p => People.Pairs[p].Limb == "arm" && People.Pairs[p].Place != "collar")];
-        var values = (from s in Swings from t in Turns from b in Bends select (Swing: s, Turn: t, Bend: b)).ToArray();
+        var values = (from s in Swings from t in elbowOnly ? [0f] : Turns from b in elbowOnly ? [1f] : Bends select (Swing: s, Turn: t, Bend: b)).ToArray();
         var own = values.Select(v => MathF.Pow(v.Swing / 45f, 2f) + 1.5f * MathF.Pow(v.Turn / 45f, 2f) + (1f - v.Bend)).ToArray();
         // What each of them costs in each frame that is looked at.
         int[] at = [.. Enumerable.Range(0, frames.Length).Where(f => weight(f) > 0f)];
@@ -97,13 +97,19 @@ public static class NaturalArm
             var by = weight(f);
             var (swing, turn, bend) = (its.X * by, its.Y * by, 1f + (its.Z - 1f) * by);
             most = new(MathF.Abs(swing) > MathF.Abs(most.Swing) ? swing : most.Swing, MathF.Abs(turn) > MathF.Abs(most.Turn) ? turn : most.Turn, MathF.Min(most.Bend, bend));
-            var world = Turned(limb, Worlds(up, frames[f]), up, swing, turn, bend);
-            var pose = frames[f] = (JointPose[])frames[f].Clone();
-            foreach (var j in new[] { limb.Upper, limb.Fore, limb.Hand })
-                pose[j].Rotation = Quaternion.Normalize(Quaternion.Conjugate(BodyRig.Turn(world[up[j]])) * BodyRig.Turn(world[j]));
-            // What hangs between them on another bone, as a roll bone, goes as it did.
+            frames[f] = Put(limb, up, frames[f], world => Turned(limb, world, up, swing, turn, bend));
         }
         return most;
+    }
+
+    // A pose with the arm's three joints turned as `into` has them in the world. What hangs between them on another bone, as a roll bone, goes as it did.
+    public static JointPose[] Put(Limb limb, int[] parents, JointPose[] pose, Func<Matrix4x4[], Matrix4x4[]> into)
+    {
+        var world = into(Worlds(parents, pose));
+        pose = (JointPose[])pose.Clone();
+        foreach (var j in new[] { limb.Upper, limb.Fore, limb.Hand })
+            pose[j].Rotation = Quaternion.Normalize(Quaternion.Conjugate(BodyRig.Turn(world[parents[j]])) * BodyRig.Turn(world[j]));
+        return pose;
     }
 
     public static Matrix4x4[] Worlds(int[] parents, JointPose[] pose)

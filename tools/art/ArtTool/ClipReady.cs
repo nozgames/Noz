@@ -107,7 +107,11 @@ public static class ClipReady
     private static IEnumerable<ReadyRow> Bones(ReadyWork work)
     {
         var asked = Of(work);
-        foreach (var row in Told(work, asked.Now.Motion, New(asked, j => j.Faults).Where(f => f.Kind != "seam" && !Feet.Contains(f.Kind)))) yield return row;
+        var faults = New(asked, j => j.Faults).Where(f => f.Kind != "seam" && !Feet.Contains(f.Kind)).ToList();
+        // What several clips have by their grip is the mesh's row.
+        if (faults.Exists(f => f.Kind == "people.arm"))
+            foreach (var grip in Grips.Of(work.Studio, asked.Now.Motion)) faults.RemoveAll(f => grip.Has(work.Subject.Clip!, f));
+        foreach (var row in Told(work, asked.Now.Motion, faults)) yield return row;
         string[] unknown = [.. asked.Than.Aggregate(asked.Now.Bones.Unknown.AsEnumerable(), (left, t) => left.Except(t.Bones.Unknown))];
         var section = $"art.cfg [skeleton {work.Subject.Model.Name}*]";
         if (unknown.Length > 0) yield return new ReadyRow { Id = "bones.limits", State = ReadyState.Look, Says = $"not judged: no limits for {string.Join(", ", unknown.Take(6))}{More(unknown.Length - 6)}. Look at each where it is folded most; once for all clips: {section} limits = {unknown[0]} -10..60", Past = 1f, Size = unknown.Length, Unit = " joints", Picture = $"look {work.Subject.Model.Name} clip={work.Subject.Clip} view=right" };

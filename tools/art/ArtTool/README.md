@@ -136,7 +136,7 @@ air = 3                     how far over the ground it may stand
 spot = travels              it goes over the ground in the clip itself, as a dodge the game doesn't move does: no fault that the body leaves its spot;
                             or how far it may, in cm (35)
 limits = neck.back 120 (a long neck)      how far its joints may go instead of what a body's can, each with the reason in brackets: without
-                            one it is refused. The names: `pose check <mesh> --limits 1`; and people.arm, people.leg, people.trunk, how far from the nearest recorded pose
+                            one it is refused. The names: `pose check <mesh> --limits 1`; and people.arm, leg, trunk, or a joint, people.hip: how far from the nearest recorded pose, or `off`, not asked of this body
 strained = fault            a joint past what is usual is a fault, for clips made now: `[motion zebra:cheer]`. Unsaid it is advice
 dull = still, stops         what looks lifeless or weightless on purpose: still, stops, together, beat, alike, windup, settle, hit, clock, fall, arc, about, over, landing,
                             support, thrust, hips, crouch, statue, beside, order
@@ -268,7 +268,8 @@ none of this is named in the answer.
   `Clips.cs` which clip a name means, and one of another skeleton put onto this one (MeshConvert's `ClipRule.cs`).
 - `ClipCall.cs` the call `clip`: its drafts, its answer, a new clip listed in its mesh. `ClipWork.cs` the clip as every joint's pose at every frame, and the
   steps that change it, by the engine's own mirror, layers and blends; `ClipFeet.cs` puts its feet where they belong, `ClipJoints.cs` smooths and untwists joints and rolls a thigh with its knee.
-  `People.cs` what recorded people do, measured once from the folder of `[recorded]`; `ClipFaults.People.cs` a clip held against it, `NaturalArm.cs` the step that turns an arm back to them.
+  `People.cs` what recorded people do, measured once from the folder of `[recorded]`; `ClipFaults.People.cs` a clip held against it, `NaturalArm.cs` the step that turns an arm back to them,
+  `Grips.cs` what several clips have alike by how a thing lies in the fist, with the turn that mends it, `GripSheet.cs` a grip judged in poses before there is a clip, `ClipFaults.Order.cs` whether a blow goes through the body.
   `ClipLively.cs` mends what is dull (`follow`, `settle`, `windup`..). `ClipPoses.cs` lays poses said in words as keys on the user's own layer and keeps what it laid
   beside them (`posed` in the `.anim`), so that it knows its own from the user's; `PoseText.cs` reads the words, `PoseBody.cs` puts a body into them. The user's edits stay keys: what is written under them is whatever base gives
   the pose wanted. A draft keeps its steps, and they are done again when the file was written meanwhile.
