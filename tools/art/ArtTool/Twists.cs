@@ -26,6 +26,7 @@ public static class Twists
     private const float Turned = 20f, Moves = 5f;       // degrees: every joint is turned so far about its length; one its clips bend less isn't bent
     private const float TurnMost = 150f;
     private const float Reach = 2.5f, ReachMost = 0.1f; // of the limb's radius, and of the height: what lies round a joint
+    private const float Trunk = 0.12f;                  // of the height: what the picture shows round a joint of the trunk
     private const float More = 0.2f, Much = 1.5f, Alone = 0.35f, Thinner = 0.1f;     // shares of the skin: so much more than theirs; where nobody is asked
 
     // One way of one joint, both sides at once. Axis: 0 about its length, 1 the way it bends, 2 across that.
@@ -302,9 +303,12 @@ public static class Twists
     private static string Sheet(Game game, Model model)
     {
         var ways = For(game, model).Ways;
-        var names = Joints(model).Select(j => MeshWhole.LastOf(model.Skeleton.JointNames[j])).ToArray();
+        var skin = Skin.Of(model.Skeleton);
+        // One of the trunk's is most of the body by its name, with all that is worn there: the skin round the joint.
+        string Near(string joint) => Joints(model).Where(j => Plain(model.Skeleton.JointNames[j]) == joint).OrderByDescending(j => BoneSides.Side(model.Skeleton.JointNames[j])).First() is var j && BoneSides.Side(model.Skeleton.JointNames[j]) != 0 ? MeshWhole.LastOf(model.Skeleton.JointNames[j])
+            : FormattableString.Invariant($"near:{skin.Heads[j].X:0.###},{skin.Heads[j].Y:0.###},{skin.Heads[j].Z:0.###},{Trunk * skin.Height:0.##}");
         var shots = Enumerable.Range(0, ways.Length).Where(i => ways[i].Axis == 0 && ways[i].Degrees > 0f)
-            .Select(i => FormattableString.Invariant($"{Called}:{(i + 1) * TestPoses.Step} front34 close={names.Where(n => Plain(n) == ways[i].Joint).OrderByDescending(BoneSides.Side).First()}"));
+            .Select(i => FormattableString.Invariant($"{Called}:{(i + 1) * TestPoses.Step} front34 close={Near(ways[i].Joint)}"));
         return $"look {model.Name} shots=\"{string.Join("; ", shots)}\"";
     }
 
