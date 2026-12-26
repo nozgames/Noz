@@ -316,6 +316,7 @@ public static class Edit
                 take.Mesh.ComputeSkin(pose, world, skin);
                 return take.Mesh.JointNames.Index().ToDictionary(j => j.Item, j => skin[j.Index], StringComparer.Ordinal);
             },
+            Bent = () => TestPoses.All(studio.Game, before),
             Swings = before.Source.Parent != null ? before.Source.Swing : null,
             Uses = (bone, going) => BoneUse.Of(studio.Game, path, before.Source, bone, going),
             Moved = () => Moves.Of(studio.Game, before),

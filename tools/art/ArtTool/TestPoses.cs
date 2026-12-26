@@ -41,6 +41,21 @@ public static class TestPoses
     public static string Name(Game game, Model model, float frame) =>
         For(game, model).Names.ElementAtOrDefault((int)MathF.Round(frame / Step)) is { Length: > 0 } name ? name : FormattableString.Invariant($"frame {frame:0.#}");
 
+    // Every one of them, each bone's way from rest into it. None: nobody has any for this skeleton.
+    public static IReadOnlyList<(string Name, Dictionary<string, Matrix4x4> Bones)> All(Game game, Model model)
+    {
+        if (Of(game, model) is not { } take) return [];
+        return Together.Of((int)MathF.Round(take.Last / Step) + 1, i =>
+        {
+            var (pose, world, skin) = (new JointPose[take.Mesh.JointCount], new Matrix4x4[take.Mesh.JointCount], new Matrix4x4[take.Mesh.JointCount]);
+            take.Sample(i * Step / take.Fps, pose, new JointPose[pose.Length]);
+            take.Mesh.ComputeSkin(pose, world, skin);
+            var bones = new Dictionary<string, Matrix4x4>(StringComparer.Ordinal);
+            for (var j = 0; j < skin.Length; j++) bones.TryAdd(take.Mesh.JointNames[j], skin[j]);
+            return (Name(game, model, i * Step), bones);
+        });
+    }
+
     private static Kept For(Game game, Model model)
     {
         if (!model.Rigged) return new("", null, []);

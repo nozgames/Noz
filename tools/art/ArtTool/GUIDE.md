@@ -347,7 +347,7 @@ open at the neck, the mesh is the whole head with its neck, down into the collar
 Two skulls in one place shine through each other. Set the eyes, nose and neck where those of the approved heads are (`look okapi_calm zebra_calm` from the side): a drawing's
 depth is not the skeleton's.
 
-## Form: faces, corners and planes, a body's proportions, a tube, a cloth, what sits askew
+## Form: faces, corners and planes, a body's proportions, what sits askew
 
 **Making faces.** `add` with the corners in order round the face, from `look ... numbers=true`: it faces as its neighbours do, whichever way round
 you wrote it, and `both=on` makes the other side's. Four corners not in one plane are cut by a diagonal, and the answer says which: near
@@ -414,6 +414,8 @@ places of the upright one.
 
 The face goes on with `both=on` as before. On the tilted part itself `colour`, `plane` and the like do both its sides without it.
 
+## Garment: a tube, a band, a cloth, a sleeve or a skirt longer or wider
+
 **A tube**: a sleeve, a leg, a lock of hair, a horn, a post. It follows places or bones; `rows=` is its width x depth at each, one number for both, `0` a point
 at an end, `0.45:0.1` a row at that share of the way. Give rows only where the form changes, and a row on each side of a joint that bends. Along bones
 it is weighted from one to the next, `on=Head` hangs all of it on one, else it is weighted as the surface nearest to it. Its sides are the planes
@@ -430,6 +432,13 @@ More rows on one that is there: `rows plane:lock by=2 round=on`.
 It is the part `vest`; where the skin has planes it has them too (`vest_chest`), its lining is the plane `vest_lining`. Then `delete` the skin nobody sees any more.
 
     edit zebra do="cloth bone:Spine not:bone:Neck,LeftArm,RightArm off=0.015 edge=0.008 to=vest gradient=cloth tone=0.55 lining=cloth/0.2"
+
+**A sleeve, a trouser leg, a skirt longer or shorter, wider or narrower**: `hem` with the planes of its outside. Hem, lining and shares go along, `longer=` and `wider=` are
+centimetres along the limb and off it (`-3`: shorter, narrower), one alone will do. Above it runs out, from `from=` on (0 where it closes round the limb, 1 the hem), and it stays off what it lies over.
+Over a joint the way it bends is tried in the test poses and the best is taken; the answer names the poses in which more comes through than before. `even=on`: a hem that wavers in one line round the limb.
+
+    edit zebra do="hem plane:sleeve_* longer=10 wider=2 both=on"
+    edit zebra do="hem plane:skirt_* longer=-5 even=on"
 
 ## Deform: a new cloth's weights, from an approved body
 
@@ -615,6 +624,7 @@ In an option `+` stands for the space, between names of one kind for "or": `like
 - `band <bone>@0..1 wide=0.06 to=name gradient= [off=0.006] [turns=1] [step=0.04] [sides=8] [tone=] [part=]` round a limb, `step` from turn to turn
 - `profile <faces> x=0.9:0.14,1.1:0.17 [z=..]` so wide from the middle at each height, on one curve
 - `rows <tube> [by=2] [round=on]` so many rows out of each, on a curve
+- `hem <its outside> longer=10 wider=3 [even=on] [from=0..0.95]` a sleeve, a trouser leg, a skirt in centimetres along the limb and off it: `guide garment`
 - `cloth <faces> off=0.015 to=name [edge=0.008] [gradient=] [tone=] [lining=dark/0.2] [part=]`
 - `split <faces>` the bent ones among them, over the line across that lies furthest out
 - `thicken <faces> by=0.01` (a face bent by more than 1 mm is split, alike in both layers, and told) a back so far behind it, `[rim=0.03]` only so deep from the open edge, `by=-0.01` grows forward; `[gradient=] [tone=]` the back's; `[wall=] [back=]` their planes, borders sharp, those of before replaced

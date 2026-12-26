@@ -134,6 +134,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             ["x", "z", "both"], (s, w) => s.Profile(w)),
         ["rows"] = new("<tube> [by=2] [round=on]: so many rows of quads out of each, on a curve through those there",
             ["by", "round", "both"], (s, w) => s.Rows(w)),
+        ["hem"] = new("<a sleeve's outside> longer=10 wider=3 (cm) [even=on]: a sleeve, a leg, a skirt with hem, lining and shares",
+            ["longer", "wider", "from", "even", "both"], (s, w) => s.Hem(w)),
         ["cloth"] = new("<faces> off=0.015 to=name [edge=0.008] [gradient=]: a garment off the skin",
             ["off", "edge", "to", "gradient", "tone", "lining", "part", "both"], (s, w) => s.Cloth(w)),
         ["thicken"] = new("<faces> by=0.01 [rim=0.03] [wall=] [back=]: a sheet gets a back and walls, or only so deep",
