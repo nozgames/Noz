@@ -31,6 +31,7 @@ public static class Edit
             Try.Param, Try.Shots,
             new("save", ParamKind.Flag, "write it to its file at once"),
             new("picture", ParamKind.Flag, "false: words only"),
+            Broke.Param,
             Then.Param,
             Wires.Param,
             new("view", ParamKind.List, "of the picture, as in look"),
@@ -361,10 +362,13 @@ public static class Edit
         foreach (var line in difference.Lines) text.Append($"- {line}\n");
         if (!difference.Any) text.Append("- nothing is different\n");
         if (difference.Changed.Any(c => c) && !Faults.Seen(after, difference.Changed)) text.Append("! what changed is inside, out of sight: were these the faces you meant?\n");
+        // By itself only what is broken at rest is told: the rest takes some seconds.
+        var close = args.Flag(Broke.Param.Name) && difference.Any && after.Whole.Drawn > 0;
+        if (close) text.Append(new Broke(studio, before, after, args).Told(studio.Game.Again(after.File, after.Name)));
         var cameras = Cameras.Of(studio.Game, args);
-        var old = before.Whole.Drawn > 0 ? Faults.Find(before, [], Cameras.For(before, cameras)) : [];
+        var old = !close && before.Whole.Drawn > 0 ? Faults.Find(before, [], Cameras.For(before, cameras)) : [];
         if (after.Whole.Drawn == 0) text.Append("! it has no face left\n");
-        var broken = after.Whole.Drawn > 0 ? Check.New(before, old, after, Faults.Find(after, [], Cameras.For(after, cameras))).Where(f => f.Fault).ToArray() : [];
+        var broken = !close && after.Whole.Drawn > 0 ? Check.New(before, old, after, Faults.Find(after, [], Cameras.For(after, cameras))).Where(f => f.Fault).ToArray() : [];
         for (var i = 0; i < Math.Min(broken.Length, 4); i++) text.Append($"newly broken: {Check.Describe(after, broken[i])}\n");
         if (broken.Length > 4) text.Append($"and {broken.Length - 4} more: check {studio.Game.Again(after.File, after.Name)}\n");
 
@@ -373,7 +377,7 @@ public static class Edit
         // Weights alone are not to be seen at rest.
         var wanted = !args.Has("picture") || args.Flag("picture");
         var posed = difference.Weighted > 0 && after.Rigged && before.Rigged ? Weights.Changed(before, after, args, text) : null;
-        if (difference.Weighted > 0 && after.Rigged && before.Rigged) text.Append(Rig.Caved(studio, before, after)).Append(Teeth.Said(studio, before, after));
+        if (!close && difference.Weighted > 0 && after.Rigged && before.Rigged) text.Append(Rig.Caved(studio, before, after)).Append(Teeth.Said(studio, before, after));
         if (!wanted || difference.Shape || args.Has("view") || args.Has("close")) posed = null;
 
         if (args.Flag("save")) text.Append(SaveOne(studio, draft));

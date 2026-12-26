@@ -8,7 +8,7 @@ editor at any time: nothing of theirs is lost.
 
 1. `brief zebra`, or `brief animals` for something new: the rules, the approved neighbours, their sizes and colours. Before anything else.
    What it had to cut off it names with the call that reads on, `brief read=docs/art.md:151..320`.
-2. `edit zebra do=...`: several steps in one call; it answers with what changed, what that broke or mended (`check=false`: not that), and a picture before and after.
+2. `edit zebra do=...`: several steps in one call; it answers with what changed, what that broke (`check=true`: also in the clips that bend it most, and what it mended), and a picture before and after.
 3. `look zebra lion giraffe`: beside its approved neighbours, at one scale. Then close, from below and in a clip.
 4. `check zebra changed=true` after each edit: what it broke, in seconds; its first line says what it did not look at. At the end `check zebra since=HEAD`, whole. Then `save zebra`, several `save zebra_*`: one without a draft is passed over.
 5. `import` once, when all of the work is done: only then the game has it.

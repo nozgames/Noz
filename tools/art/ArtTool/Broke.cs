@@ -8,12 +8,16 @@
 //
 
 using System.Numerics;
+using System.Text;
 using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
 
 public sealed class Broke
 {
+    // Of an edit.
+    public static readonly Param Param = new("check", ParamKind.Flag, "true: what it broke or mended also in the clips that bend it most, as check changed=true: seconds more");
+    private const int Lines = 4;
     public const string NoCause = "why a hole or an inner layer shows, and the step for it, was not looked for";
 
     private const int MostClips = 3, Looks = 8;             // Looks: moments of a clip that are held against each other
@@ -90,6 +94,18 @@ public sealed class Broke
         Worse.AddRange(strained.Select(l => $"newly past its limits: {l}"));
 
         static string Short(Finding f) => FormattableString.Invariant($"{f.What}{(f.Area > 0f ? $", {f.Area * 1e4f:0.#} cm2" : "")}{(f.Clip.Length > 0 ? $", in {f.Clip}" : "")}, near:{f.At.X:0.###},{f.At.Y:0.###},{f.At.Z:0.###},{MathF.Max(MathF.Sqrt(f.Area) * 1.5f, 0.05f):0.##}");
+    }
+
+    // A few lines for the answer of an edit. again: how a call names the mesh.
+    public string Told(string again)
+    {
+        var text = new StringBuilder();
+        foreach (var line in Worse.Take(Lines)) text.Append(line).Append('\n');
+        if (Worse.Count > Lines) text.Append($"and {Worse.Count - Lines} more: check {again} changed=true\n");
+        if (Uncaused) text.Append($"{NoCause}: check {again}\n");
+        if (Mended.Count > 0) text.Append($"mended: {string.Join("; ", Mended.Take(Lines))}{(Mended.Count > Lines ? $"; and {Mended.Count - Lines} more" : "")}\n");
+        if (Worse.Count == 0) text.Append($"nothing newly broken near it, at rest{(Clips.Length > 0 ? $" and in {string.Join(", ", Clips)}, which bend it most" : "")}; the rest of it was not looked at\n");
+        return text.ToString();
     }
 
     // One moment of each of a few clips both play: those that turn the bones most which what is another one hangs on.

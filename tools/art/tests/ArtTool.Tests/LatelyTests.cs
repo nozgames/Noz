@@ -68,6 +68,23 @@ public sealed class LatelyTests(ITestOutputHelper output) : IDisposable
     }
 
     [Fact]
+    public void An_edit_says_what_it_broke_and_mended_in_the_words_of_check()
+    {
+        Did("check", SpeedBody.Name);
+        string Said(params string[] more) => Did(["edit", SpeedBody.Name, .. more, "picture=false", "check=true"]).Text;
+        var broke = Said("do=delete faces:190-195");
+        var hole = broke.Split('\n').First(l => l.StartsWith("newly broken: a hole", StringComparison.Ordinal));
+        Assert.Contains(hole, Quick().Text);
+        Assert.Contains("mended: a hole", Said("undo=1"));
+        Assert.Contains("nothing newly broken near it, at rest and in ", Said("do=move faces:28-55 by=0.002"));
+        // Not asked for, it says what is broken at rest and nothing of the rest.
+        var quick = Did("edit", SpeedBody.Name, "do=delete faces:190-195", "picture=false").Text;
+        Assert.Contains("newly broken: a hole", quick);
+        Assert.DoesNotContain("mended:", quick);
+        Assert.DoesNotContain("near it, at rest", quick);
+    }
+
+    [Fact]
     public void What_was_broken_at_the_whole_check_is_told_as_mended_and_a_new_program_knows_that_check()
     {
         Edit("delete faces:190-195");
