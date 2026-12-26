@@ -392,4 +392,27 @@ public sealed class PoseTests : IDisposable
         Near(Of(Take("past"), 24, "RightHand"), Of(Take("past"), 15, "RightHand"));
         Assert.Contains("hit through", Fails("pose at 0.3s bang | hand_r to chest 0 0 0.4"));
     }
+
+    [Fact]
+    public void A_foot_named_at_the_same_place_again_is_there_again()
+    {
+        // The hips are a few centimetres elsewhere at the end, and the foot isn't.
+        Clip("doll:step", "pose at 0 | foot_l to ground 0.12 0 0.2 | at 0.5s | foot_l to ground 0.12 0.1 0.35 | at 0.7s hold | at 1s | foot_l to ground 0.12 0 0.2 | hips by 0.03 -0.03 0.05 | at 1.3s hold", "from=rest");
+        var take = Take("step");
+        Near(Of(take, 30, "LeftFoot"), Of(take, 0, "LeftFoot"), 0.004f);
+        for (var f = 31; f <= 39; f++) Near(Of(take, f, "LeftFoot"), Of(take, 0, "LeftFoot"), 0.01f);
+        // A step of a length is a step.
+        Clip("doll:gone", "pose at 0 | foot_l to ground 0.12 0 0.2 | at 1s | foot_l to ground 0.12 0 0.2 | hips by 0 -0.03 0.4 | at 1.3s hold", "from=rest");
+        Assert.InRange(Of(Take("gone"), 30, "LeftFoot").Z - Of(Take("gone"), 0, "LeftFoot").Z, 0.35f, 0.45f);
+    }
+
+    [Fact]
+    public void Plant_ends_a_foot_where_it_began()
+    {
+        const string Step = "pose follow 0 | at 0 | foot_l to ground 0.12 0 0.1 | at 0.3s hold | at 0.5s | foot_l to ground 0.12 0.12 0.15 | at 0.7s | foot_l to ground 0.12 0 0.12 | at 1.1s hold";
+        Clip("doll:back", Step, "from=rest");
+        Assert.InRange(Of(Take("back"), 33, "LeftFoot").Z - Of(Take("back"), 0, "LeftFoot").Z, 0.015f, 0.025f);
+        Clip("doll:back", "plant");
+        Near(Of(Take("back"), 33, "LeftFoot"), Of(Take("back"), 0, "LeftFoot"), 0.004f);
+    }
 }

@@ -634,7 +634,7 @@ writes it and lists a new one in the mesh, `undo=1` takes a call back.
 - `loop` looks for the end that is most like the start and spreads what is left over the last part. *closed: ... was 40 cm off* is too much to
   hide: take the `cut` it names, or another start. `in_place` first when it travels
 - `layer` over a loop takes as many rounds of both as fit. A hard line at the waist: grade it, `from=Spine:0.3,Spine1:0.6,Spine2`
-- `plant`: a foot that stands stays there, one in the ground comes out of it, the leg bends for it. After `join`, `layer from=Hips` or a closed loop
+- `plant`: a foot that stands stays there, one in the ground comes out of it, the leg bends for it; what plays once ends with a foot where it began, if it was within 3 % of his height. After `join`, `layer from=Hips` or a closed loop
   when *slides* is among what was newly broken. In a `join` a foot that stands elsewhere afterwards steps there by itself
 - another skeleton's clip sits wrong: `source=true` shows its own skeleton above this mesh and says how far off the bones are. `fit="align=build"`
   leaves back, neck, hands and feet the posture they rest in here, `fit="feet=fk"` lets the legs turn as they do there; `keep=` and `aim=` name single bones
@@ -661,7 +661,8 @@ writes it and lists a new one in the mesh, `undo=1` takes a call back.
 - three numbers are metres to his left, up, ahead: his right hand is at a minus. `to Head`, `to chest`, to any joint, socket, the other hand: from that joint's middle
   to the wrist, so a palm at the brow is `Head -0.15 0.05 0.15` and not at its height, and further out where he wears a hood or a helmet (`-0.24 0.08 0.2`);
   `by`: from where the clip has it, turned with the chest if that is posed, and with from=rest that is where the mesh was modelled, arms mostly out: take `to` there;
-  `on Hips out`: the palm on the body's surface that way. `feet to ground`: flat on it where they are; `to ground 0.2 0 0.1`: the ankle from under the hips, 0 up is standing
+  `on Hips out`: the palm on the body's surface that way. `feet to ground`: flat on it where they are; `to ground 0.2 0 0.1`: the ankle from under the hips, 0 up is standing;
+  the same words at a later moment are the same spot, though the hips have shifted a little meanwhile: a foot named so at the start and at the end ends where it began
 - on what is held: `hand_l on staff` finds a place beside the other hand. `on staff 0.2 up`: 0.2 m along it from the hand that holds it, towards its end that is up; `palm up`
   or `palm down` then says from which side: up is from below. How the thing itself lies is up to the hand that holds it, it runs across the palm out at the thumb: `palm down,
   fingers ahead` has it across in front of him, `palm left, fingers ahead` (the right hand) upright. A few degrees off: `fingers ahead 25 right`. Then lay the other

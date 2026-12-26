@@ -68,6 +68,8 @@ public sealed partial class PoseBody
     private readonly Matrix4x4 _his;                    // left, up, ahead of him -> the file's space, metres
     private readonly float _metre;                      // one, in the file's units
     public readonly List<string> Notes = [];
+    private const float SameSpot = 0.17f;               // of the leg
+    private readonly List<(Limb Limb, bool Flat, Vector3 Offset, Vector3 At)> _stood = [];     // where feet have been put on the ground
 
     public PoseBody(Model model, SkinnedMesh mesh, AnimRig rig)
     {
@@ -409,6 +411,8 @@ public sealed partial class PoseBody
     // The palm's middle on a surface that faces `way`.
     private static Vector3 Wrist(Vector3 surface, Vector3 way, Vector3 fingers, float hand) => surface + way * (hand * 0.22f) - fingers * (hand * 0.7f);
 
+    public static bool SamePlace(PosePlace? a, PosePlace? b) => ReferenceEquals(a, b) || a is { Anchor: "ground", Local: { } one } && b is { Anchor: "ground", Local: { } other } && one == other;
+
     private void Find(JointPose[] pose, JointPose[] at, Limb limb, PosePlace place, PoseGoal goal)
     {
         if (place.Kind == "by" || place.Local != null) return;
@@ -419,8 +423,11 @@ public sealed partial class PoseBody
             var hips = at[Math.Max(Hips, 0)].Translation;
             // A foot stands on it: up is over how its ankle is when it does.
             // No numbers: flat on it where the clip has it.
-            if (goal.Flat) { place.Local = new Vector3(at[limb.End].Translation.X, floor, at[limb.End].Translation.Z); return; }
-            place.Local = new Vector3(hips.X, limb.Leg ? floor : 0f, hips.Z) + HisMetres(place.Offset);
+            place.Local = goal.Flat ? new Vector3(at[limb.End].Translation.X, floor, at[limb.End].Translation.Z) : new Vector3(hips.X, limb.Leg ? floor : 0f, hips.Z) + HisMetres(place.Offset);
+            if (!limb.Leg) return;
+            // The same words again and the hips nearly where they were: the same spot, not one a finger beside it.
+            if (_stood.Find(s => s.Limb == limb && s.Flat == goal.Flat && s.Offset == place.Offset && Vector3.Distance(s.At, place.Local.Value) < SameSpot * Vector3.Distance(_at[limb.Root], _at[limb.End])) is { Limb: not null } there) place.Local = there.At;
+            else _stood.Add((limb, goal.Flat, place.Offset, place.Local.Value));
             return;
         }
         var (joint, local, prop) = Holder(place.Anchor, place.Line);

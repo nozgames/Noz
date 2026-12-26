@@ -291,7 +291,7 @@ public sealed partial class ClipWork
             var its = stretches.Select(s => (s.From, s.To, Leaves: s.Key.Leaves(body, limb), Goal: Both(On(s.Goals), On(s.Next), s.Goals, s.Next))).Where(s => s.Goal != null && (!s.Leaves || body.Carried(limb, s.Goal))).Select(s => (s.From, s.To, Goal: s.Goal!)).ToArray();
             PoseGoal? On(Dictionary<string, PoseGoal> goals) => body.Placed(goals).FirstOrDefault(p => p.Limb == limb).Goal;
             // The same place at both ends; or a foot that only stands while the hips come in or go out: it stands on the way as well.
-            PoseGoal? Both(PoseGoal? a, PoseGoal? b, Dictionary<string, PoseGoal> from, Dictionary<string, PoseGoal> to) => a != null && b != null ? ReferenceEquals(a.Place, b.Place) ? a : null
+            PoseGoal? Both(PoseGoal? a, PoseGoal? b, Dictionary<string, PoseGoal> from, Dictionary<string, PoseGoal> to) => a != null && b != null ? PoseBody.SamePlace(a.Place, b.Place) ? a : null
                 : ReferenceEquals(a ?? b, PoseBody.Stands) && !(a == null ? from : to).ContainsKey(limb.Name) ? a ?? b : null;
             while (true)
             {

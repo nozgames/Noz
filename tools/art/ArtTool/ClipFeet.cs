@@ -4,7 +4,8 @@
 //  The feet of a clip being worked on, put where they belong by bending the leg (PoseLayers3D.SolveTwoBone);
 //  the foot keeps the way it is turned.
 //
-//      plant       a foot that stands stays there, and none is under the ground
+//      plant       a foot that stands stays there, and none is under the ground; one that comes back nearly to where
+//                  it began, in what plays once, comes back to just there
 //      a join      a foot that stands before and after it, elsewhere, steps over instead of sliding
 //
 
@@ -16,6 +17,7 @@ namespace NoZ.Art;
 
 public sealed partial class ClipWork
 {
+    private const float Home = 0.03f;                   // of the height: a foot that ends so near to where it began is meant to end there
     private const float Ease = 0.1f;                    // seconds a foot takes to where it is put, and back
 
     private (int Up, int Knee, int Foot)? Leg(Motion.Foot foot)
@@ -66,6 +68,11 @@ public sealed partial class ClipWork
             var stands = foot.Stands.Select(s => (From: (int)MathF.Round(s.From / motion.Step), To: (int)MathF.Round(s.To / motion.Step), s.Drift)).ToList();
             // A loop's last stand goes on in its first.
             var round = _loop == true && stands.Count > 1 && stands[0].From == 0 && stands[^1].To == motion.Count - 1;
+            // Back where it began, but for a little: it ends just there.
+            var home = _loop != true && motion.Belt == Vector3.Zero && stands.Count > 1 && stands[0].From == 0 && stands[^1].To >= motion.Count - 2;
+            Vector3 Spot(int i) => foot.Middle[stands[i].From] + (stands[i].Drift.Aggregate(Vector3.Min) + stands[i].Drift.Aggregate(Vector3.Max)) * 0.5f;
+            var back = home ? Motion.Flat(Spot(0) - Spot(stands.Count - 1)) : Vector3.Zero;
+            if (back.Length() > Home * motion.Height) back = Vector3.Zero;
             for (var i = 0; i < stands.Count; i++)
             {
                 if (round && i == stands.Count - 1) break;
@@ -75,7 +82,7 @@ public sealed partial class ClipWork
                 // To the middle of where it has been: the leg has least to reach.
                 var places = drift.Select(d => d + led).Concat(before.Drift ?? []).ToArray();
                 var middle = (places.Aggregate(Vector3.Min) + places.Aggregate(Vector3.Max)) * 0.5f;
-                for (var f = from; f <= to; f++) moves[f] = middle - drift[f - from] - led;
+                for (var f = from; f <= to; f++) moves[f] = middle - drift[f - from] - led + (i == stands.Count - 1 ? back : Vector3.Zero);
                 if (before.Drift != null) for (var f = before.From; f <= before.To; f++) moves[f] = middle - before.Drift[f - before.From];
                 var ramp = Math.Max((int)MathF.Round(Ease / motion.Step), 1);
                 Fade(to, 1, i + 1 < stands.Count ? stands[i + 1].From : motion.Count);
