@@ -57,6 +57,46 @@ public sealed class MeshBacksPartTests
         return all;
     }
 
+    // Eight pixels are drawn at a time: each has to be, to the last bit, what it is by itself.
+    [Fact]
+    public void EveryPixelIsWhatItIsByItself()
+    {
+        var body = Body(2.2f);
+        var mesh = Of(body);
+        var backs = 0;
+        foreach (var eye in Eyes)
+        {
+            var p = Draw(mesh, eye, body.Count);
+            Vector3 Flat(Vector3 at) => new((Vector3.Dot(at, p.Right) - p.Left) / p.Pixel - 0.5f, (Vector3.Dot(at, p.Up) - p.Bottom) / p.Pixel - 0.5f, Vector3.Dot(at, eye));
+            var flat = body.Select(t => (A: Flat(t.A), B: Flat(t.B), C: Flat(t.C))).ToArray();
+            var alone = new List<(int Face, bool Back, float Depth)>();
+            for (var y = p.Part.FromY; y <= p.Part.ToY; y++)
+                for (var x = p.Part.FromX; x <= p.Part.ToX; x++)
+                {
+                    var (front, back, ahead, behind) = (float.MinValue, float.MinValue, -1, -1);
+                    for (var t = 0; t < flat.Length; t++)
+                    {
+                        var (a, b, c) = flat[t];
+                        var area = (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
+                        if (MathF.Abs(area) < 1e-6f || x < MathF.Min(a.X, MathF.Min(b.X, c.X)) || x > MathF.Max(a.X, MathF.Max(b.X, c.X)) || y < MathF.Min(a.Y, MathF.Min(b.Y, c.Y)) || y > MathF.Max(a.Y, MathF.Max(b.Y, c.Y))) continue;
+                        var scale = 1f / area;
+                        var wa = ((b.X - x) * (c.Y - y) - (c.X - x) * (b.Y - y)) * scale;
+                        var wb = ((c.X - x) * (a.Y - y) - (a.X - x) * (c.Y - y)) * scale;
+                        var wc = 1f - wa - wb;
+                        if (wa < -1e-5f || wb < -1e-5f || wc < -1e-5f) continue;
+                        var z = wa * a.Z + wb * b.Z + wc * c.Z;
+                        if (area > 0f && z > front) (front, ahead) = (z, t);
+                        if (area < 0f && z > back) (back, behind) = (z, t);
+                    }
+                    var turned = behind >= 0 && back > front + p.Near;
+                    if (turned) backs++;
+                    alone.Add(turned ? (behind, true, back) : ahead < 0 ? (-1, false, 0f) : (ahead, false, front));
+                }
+            Assert.Equal(alone, Pixels(p));
+        }
+        Assert.True(backs > 100, $"only {backs} pixels show a back");
+    }
+
     [Fact]
     public void ThePictureIsOfTheTrianglesReachedAlone()
     {

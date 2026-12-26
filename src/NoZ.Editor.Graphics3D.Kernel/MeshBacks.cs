@@ -210,7 +210,7 @@ public sealed partial class MeshBacks
             var p = _positions[_corners[corner]];
             return new Vector3((Vector3.Dot(p, right) - picture.Left) / pixel - 0.5f, (Vector3.Dot(p, up) - picture.Bottom) / pixel - 0.5f, Vector3.Dot(p, eye));
         }
-        var steps = Vector256.Create(0f, 1f, 2f, 3f, 4f, 5f, 6f, 7f);
+        var (steps, least) = (Vector256.Create(0f, 1f, 2f, 3f, 4f, 5f, 6f, 7f), Vector256.Create(-1e-5f));
         var (fromX, fromY, toX, toY) = part?.Its ?? (only == null ? (0, 0, picture.Width - 1, picture.Height - 1) : PartOf(only, margin, picture));
         // Its middle and half its size as the mesh is measured, with pixels to spare for the rounding.
         var (across, along) = (picture.Left + (fromX + toX + 1) * 0.5f * pixel, picture.Bottom + (fromY + toY + 1) * 0.5f * pixel);
@@ -248,18 +248,18 @@ public sealed partial class MeshBacks
             }
             var scale = 1f / area;
             var its = _faces[t];
+            var (axs, bxs, cxs, last) = (Vector256.Create(ax), Vector256.Create(bx), Vector256.Create(cx), Vector256.Create((float)x1));
             for (var y = y0; y <= y1; y++)
             {
                 var (dya, dyb, dyc, x) = (ay - y, by - y, cy - y, x0);
-                // Eight at a time as long as there are so many: the same sums, so the same picture.
-                for (; Vector256.IsHardwareAccelerated && x + 7 <= x1; x += 8)
+                // Eight at a time: the same sums, so the same picture. Past the row's end they are left as they are; most triangles are not eight wide.
+                for (; Vector256.IsHardwareAccelerated && x <= x1 && y * picture.Width + x + 8 <= depth.Length; x += 8)
                 {
                     var xs = Vector256.Create((float)x) + steps;
-                    var was = ((Vector256.Create(bx) - xs) * dyc - (Vector256.Create(cx) - xs) * dyb) * scale;
-                    var wbs = ((Vector256.Create(cx) - xs) * dya - (Vector256.Create(ax) - xs) * dyc) * scale;
+                    var was = ((bxs - xs) * dyc - (cxs - xs) * dyb) * scale;
+                    var wbs = ((cxs - xs) * dya - (axs - xs) * dyc) * scale;
                     var wcs = Vector256<float>.One - was - wbs;
-                    var least = Vector256.Create(-1e-5f);
-                    var inside = Vector256.GreaterThanOrEqual(was, least) & Vector256.GreaterThanOrEqual(wbs, least) & Vector256.GreaterThanOrEqual(wcs, least);
+                    var inside = Vector256.GreaterThanOrEqual(was, least) & Vector256.GreaterThanOrEqual(wbs, least) & Vector256.GreaterThanOrEqual(wcs, least) & Vector256.LessThanOrEqual(xs, last);
                     if (inside == Vector256<float>.Zero) continue;
                     var i = y * picture.Width + x;
                     var zs = was * za + wbs * zb + wcs * zc;
@@ -286,12 +286,23 @@ public sealed partial class MeshBacks
         if (reached != null) return picture;
         // Two layers on one another (a cloth's inside and outside) are its front.
         (picture.Face, picture.Back, picture.Depth) = (frontFace, scratch.Back, front);
-        var (under, above) = (float.MinValue, float.MaxValue);
+        var (under, above, unders) = (float.MinValue, float.MaxValue, Vector256.Create(float.MinValue));
         for (var y = fromY; y <= toY && toX >= fromX; y++)
         {
             Array.Clear(scratch.Back, y * picture.Width + fromX, toX - fromX + 1);
             for (var i = y * picture.Width + fromX; i <= y * picture.Width + toX; i++)
             {
+                // Eight at a time where no back is seen, which is nearly everywhere.
+                if (Vector256.IsHardwareAccelerated && i + 7 <= y * picture.Width + toX)
+                {
+                    var (there, of, before) = (Vector256.GreaterThanOrEqual(Vector256.Create<int>(backFace.AsSpan(i, 8)), Vector256<int>.Zero).AsSingle(), Vector256.Create<float>(back.AsSpan(i, 8)), Vector256.Create<float>(front.AsSpan(i, 8)));
+                    if ((there & Vector256.GreaterThan(of, before + Vector256.Create(near))) == Vector256<float>.Zero)
+                    {
+                        unders = Vector256.Max(unders, Vector256.ConditionalSelect(there, of - before, unders));
+                        i += 7;
+                        continue;
+                    }
+                }
                 if (backFace[i] < 0) continue;
                 var over = back[i] - front[i];
                 if (back[i] <= front[i] + near)
@@ -303,6 +314,7 @@ public sealed partial class MeshBacks
                 (picture.Face[i], picture.Back[i], picture.Depth[i]) = (backFace[i], true, back[i]);
             }
         }
+        for (var k = 0; k < 8; k++) under = MathF.Max(under, unders[k]);
         (picture.Near, picture.Least, picture.Most) = (near, under + spare, above - spare);
         return picture;
     }
