@@ -82,6 +82,9 @@ public static class TestPoses
         return m.Take(new MeshClipRef { Name = called, Path = file });
     }
 
+    // One of those, and no clip: nothing of it moves from one to the next.
+    public static bool Is(Game game, MeshClipRef clip) => Path.GetDirectoryName(clip.Path) == Path.Combine(game.Work, "poses");
+
     // ---- a person's ----
 
     private static List<(string Name, Matrix4x4[] World)> Person(SkinnedMesh mesh)

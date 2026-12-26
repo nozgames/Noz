@@ -56,8 +56,22 @@ public sealed record Take(SkinnedMesh Mesh, AnimFile File, MeshClipRef Reference
 
     public void Turn(JointPose[] pose) => Turns?.Apply(Mesh, pose);
 
+    // Its swinging bones, as they hang in each frame; null: it has none, says nothing of them, or this is no motion.
+    public Swung? Swung => Mesh.Swing == null || Stands ? null : LazyInitializer.EnsureInitialized(ref _swung, ref _hung, ref _lock, () => Art.Swung.Of(this));
+    public bool Stands { get; init; }                   // a row of poses, each for itself (TestPoses)
+    private Swung? _swung;
+    private bool _hung;
+    private object? _lock;
+
     // Every joint's local pose, its props' own clips too, the arms as the game turns them.
     public void Sample(float time, JointPose[] pose, JointPose[] offsets)
+    {
+        Unswung(time, pose, offsets);
+        Swung?.Into(pose, time);
+    }
+
+    // ... with what swings at rest.
+    public void Unswung(float time, JointPose[] pose, JointPose[] offsets)
     {
         Array.Copy(Mesh.RestPose, pose, pose.Length);
         var index = Mesh.Clips.Length - 1;
@@ -402,7 +416,7 @@ public sealed class Model
         {
             var (clip, anim) = Sampled(reference);
             foreach (var file in Source.ClipFiles(reference)) _stood?.See(file);
-            return new Take(clip != null ? _rest!.Playing(clip) : Bake([reference], null, anim.Travels ? anim.Fps : 0f), anim, reference, anim.Travels ? null : Turns);     // a take is each frame as it was drawn
+            return new Take(clip != null ? _rest!.Playing(clip) : Bake([reference], null, anim.Travels ? anim.Fps : 0f), anim, reference, anim.Travels ? null : Turns) { Stands = TestPoses.Is(_game, reference) };     // a take is each frame as it was drawn
         }
         catch (Exception e) when (e is KdlException or IOException or InvalidDataException or UnauthorizedAccessException) { throw new ArtException($"clip `{reference.Name}`: {e.Message}"); }
     }

@@ -20,7 +20,7 @@ you wished for. A step's words: `guide tube`, any step by its name.
 | two pieces one: head and neck, ear and head | `bridge part:head to bone:Neck`, `join part:ear to bone:Head`, `weld all` |
 | a hole closed | `fill near:0.1,0.4,0.2,0.05`; one face: `add v12 v14 0.1,0.4,0.2` |
 | a limb thicker, longer | `scale ring:LeftUpLeg@0.2,0.5 by=1.1 soft=0.15 both=on`, `move ring:LeftLeg@1 by=0,0,0.01 soft=0.1` |
-| something that swings | `bone Lock.L on=Head at=0.08,1.84,-0.1 to=0.09,1.6,-0.17 both=on`, then `weights plane:lock x>0 fade=Head,Lock.L over=0.1 both=on` |
+| something that swings | `bone Lock.L on=Head at=0.08,1.84,-0.1 to=0.09,1.6,-0.17 both=on`, then `weights plane:lock x>0 fade=Head,Lock.L over=0.1 both=on`, then how: `swing bone Lock.L rate=1.6 damp=0.4 most=60 both=on`, and what it stays out of: `swing body chest on=Spine1 to=0,0.2,0 radius=0.14`, `swing bone Lock.L past=+chest both=on` |
 | the other side | `both=on` on the step itself, or `mirror x>0 replace=on` |
 | the six moods | the calm one first, `new okapi_glad,okapi_sad from=okapi_calm`; what all have: `edit okapi_calm also=okapi_*` |
 
@@ -31,7 +31,7 @@ you wished for. A step's words: `guide tube`, any step by its name.
    `cut`. Then `rig okapi`, before any detail, and after every change of weights: it names the place and the step. A shoulder or a hip as a whole:
    `weights points near:0.2,1.4,0,0.14 smooth=40 both=on`, not sixty points by hand. Better or worse in one number, beside the approved ones:
    `rig okapi clip=run,jump since=file`. When it falls to nothing, look whether the cloth still goes with the limb.
-7. `look okapi bend=Lock:30` for each bone that swings.
+7. `look okapi bend=Lock:30` for each bone that swings; `check okapi why=true` says where it goes through a limb in the clips.
 8. `check okapi` and each face; `check okapi:*`, every clip it plays.
 9. Quads, when form and weights are done: `edit okapi do="quads all"`, each face too. It is what whoever edits by hand selects rows in. Where fewer rows are wanted, in an island with far more than
    its form needs: `edit okapi do="thin plane:vest_back"`, island by island, or the whole body by `thin all keep=joints`. `look okapi edges=true` shows both, and `check` and `rig` once more.

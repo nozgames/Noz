@@ -199,6 +199,7 @@ public sealed class Difference
         if (before.ParentPath is not { } one || after.ParentPath is not { } other || !MeshFile.SamePath(one, other)) Value("parent", before.Parent ?? "none", after.Parent ?? "none");
         Names("bone", before.Bones.Select(b => b.Name), after.Bones.Select(b => b.Name));
         if (after.Bones.Where(b => before.Bones.Find(o => o.Name == b.Name) is { } o && (Vector3.Distance(o.Head, b.Head) > Still || MathF.Abs(o.Length - b.Length) > Still || o.Rotation != b.Rotation || o.Parent != b.Parent)).Select(b => MeshWhole.LastOf(b.Name)).ToArray() is { Length: > 0 } laid) Lines.Add($"bones lie otherwise: {Look.Few(laid, 12)}");
+        Swings(before.Swing, after.Swing);
         Names("clip", before.Clips.Select(c => c.Name), after.Clips.Select(c => c.Name));
         Names("prop", before.Props.Select(p => p.Name), after.Props.Select(p => p.Name));
         Names("socket", before.Sockets.Select(s => s.Name), after.Sockets.Select(s => s.Name));
@@ -454,6 +455,17 @@ public sealed class Difference
         var (made, lost) = (now.Where(n => !old.Contains(n)).ToArray(), old.Where(n => !now.Contains(n)).ToArray());
         if (made.Length > 0) Lines.Add($"new {what}{(made.Length > 1 ? "s" : "")} {Look.Few(made)}");
         if (lost.Length > 0) Lines.Add($"no {what}{(lost.Length > 1 ? "s" : "")} {Look.Few(lost)} any more");
+    }
+
+    // Row by row, each as the file says it.
+    private void Swings(MeshSwing? before, MeshSwing? after)
+    {
+        if (ReferenceEquals(before, after)) return;
+        Dictionary<string, string> Of(MeshSwing? swing) => MeshFile.SwingText(swing).Split('\n', StringSplitOptions.TrimEntries).Where(l => l.StartsWith("body ", StringComparison.Ordinal) || l.StartsWith("bone ", StringComparison.Ordinal)).ToDictionary(l => string.Join(' ', l.Split(' ').Take(2)));
+        var (old, now) = (Of(before), Of(after));
+        Names("swing row", old.Keys, now.Keys);
+        foreach (var (row, says) in now)
+            if (old.TryGetValue(row, out var was) && was != says) Lines.Add($"swing {was} -> {says}");
     }
 
     private static void Count(Dictionary<string, (int New, int Gone, int Moved)> parts, string part, (int New, int Gone, int Moved) more)

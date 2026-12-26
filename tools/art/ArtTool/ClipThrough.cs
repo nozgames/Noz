@@ -56,6 +56,9 @@ public static class ClipThrough
             foreach (var motion in motions.Where(m => m.Taken))
                 found[motion].AddRange(Under.Of(model, [(motion.Take.Reference.Name, motion.Take)], sights ?? []).Select(f => new ClipFault("through",
                     FormattableString.Invariant($"{Check.Describe(model, f).Replace($", in {f.Clip} frame {f.Frame:0}", "")}"), f.Frame / motion.Take.Fps, f.Frame / motion.Take.Fps, $"under {f.Faces[0]}", 1f + f.Area / 1e-3f)));
+            foreach (var motion in motions.Where(m => m.Taken && SwingThrough.Swings(m.Model)))
+                found[motion].AddRange(SwingThrough.Of(motion.Model, [(motion.Take.Reference.Name, motion.Take)]).Select(h => new ClipFault("through",
+                    SwingThrough.Says(motion.Model, h).Replace($" in {h.Clip},", ","), h.From / motion.Take.Fps, h.To / motion.Take.Fps, $"swing {h.Row} {h.Limb}", h.Past, h.Worst / motion.Take.Fps)));
             for (var i = 0; i < clips.Count; i++) found[motions[i]].AddRange(Hands(scene, clips[i], motions[i].Take.Reference.Name));
             return found;
         }

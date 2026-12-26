@@ -279,6 +279,7 @@ An edit takes also what is hidden inside: read what each step says it took, and 
     edit zebra do="cut all across=x at=0" do="mirror x>0 replace=on"          the right side from the left
     edit zebra do="weights points near:0.2,1.4,0,0.06 smooth=3"               toward their neighbours; or mirror=on, from=lion
     edit zebra do="bone Lock.L on=Head at=0.08,1.84,-0.1 to=0.09,1.6,-0.17 both=on" do="weights plane:lock x>0 fade=Head,Lock.L over=0.1 both=on"     a lock that swings
+    edit zebra do="swing body thigh_l on=LeftUpLeg to=0,-0.38,0 radius=0.085 both=on" do="swing bone Swing_Cloak* rate=1.6 damp=0.4 most=70 past=thigh_l,thigh_r firm=on"     how it swings, and what it stays out of
     edit zebra do="weights lining like=coat"                                  as the coat is weighted there; to=Head, to=Head:0.7,LeftEar:0.3
     edit zebra do="join bone:LeftEar to bone:Head skin* both=on"              a piece that only sticks in or on another, made one with it
     edit zebra do="fill near:0.1,0.4,0.2,0.05"                                closes the hole these faces border, in their colour
@@ -592,7 +593,7 @@ In an option `+` stands for the space, between names of one kind for "or": `like
 - `scale <what> by=1.1` or `by=x,y,z`, `[about=x,y,z]`, `[soft=0.15] [in=]` as in `move`
 - `extrude <faces> by=0.02` outward or `by=x,y,z`; `[wall=lapel_edge] [top=lapel_top]` name the planes its sides and what is lifted become, borders sharp
 - `colour <faces> [gradient=name] [tone=0..1]`; `tone=+0.1` lighter, `tone=mean` each plane its own mean, `tone=match` with `gradient=` as bright as it was; `[except=eyes,bone:Jaw]`; `sheet=concept.png` each plane as that sheet has it
-- `delete <faces>`; `delete loose` the loose vertices, those in no face; or `delete bone Swing_A,Swing_B*`: bones of its own, also those an approved mesh left you; one on which something hangs, or that a prop, a clip, the ragdoll or a setting names, stays and the answer says why. `flip <faces>`, `shade <faces> smooth=on|off|angle`, `sharp <faces>` (their rim), `soften <faces>`, both also `edges=3-4-5,8-9` (these edges, by their vertices' numbers), `part <faces> to=name`
+- `delete <faces>`; `delete loose` the loose vertices, those in no face; or `delete bone Swing_A,Swing_B*`: bones of its own, also those an approved mesh left you; one on which something hangs, or that a prop, a clip, the ragdoll or a setting names, stays and the answer says why; or `delete swing Swing_A*,thigh_l`: rows and bodies of its `swing`. `flip <faces>`, `shade <faces> smooth=on|off|angle`, `sharp <faces>` (their rim), `soften <faces>`, both also `edges=3-4-5,8-9` (these edges, by their vertices' numbers), `part <faces> to=name`
 - `cut <faces> across=x at=0.1`, or `line=x,y,z:x,y,z:x,y,z [view=front|40/10]`; `[through=on]` also what is turned away, `[snap=0.004]` a corner so near is taken for on it (drawn: 4 mm on a body; across: only when told); drawn, such a corner inside a plane goes onto the line, one on a border stays (`straight`)
 - `straight <faces> corners=x,y,z:v12:brow [view=]` their border, from place, vertex or named corner to the next (so `line=` too); `straight border=vest_chest/coat_front corners=..` the one between these two planes alone (`[moves=coat_front]` only that one's points, where the two have their own). Without `view=` seen from the front, at the side from the side; a place off the border means its point nearest as seen
 - `fill <faces> [to=name] [gradient=] [tone=0.6|+0.1]`, else as what lies round it; an unseen hole whose edge would draw a line stays open and is told, `[buried=on]` closes it too
@@ -618,6 +619,7 @@ In an option `+` stands for the space, between names of one kind for "or": `like
 - `thicken <faces> by=0.01` (a face bent by more than 1 mm is split, alike in both layers, and told) a back so far behind it, `[rim=0.03]` only so deep from the open edge, `by=-0.01` grows forward; `[gradient=] [tone=]` the back's; `[wall=] [back=]` their planes, borders sharp, those of before replaced
 - `weights`: all of it in `guide weights`
 - `bone name on=Head at=x,y,z to=x,y,z`; the same name again moves it
+- `swing bone <Name or Name*> rate=1.6 damp=0.4 most=70` how a bone swings: to and fro a second, 0 for ever to 1 back without passing its rest, degrees at the most; `[weight=0.7]` hangs down when the body tips, `[follows=1]` of the body's movement, `[thick=0.03]` its own radius, `[past=thigh_l,arm_l|+thigh_l|-arm_l|none]` the bodies it stays out of, `[firm=on]` also where a pose takes its rest into one, `[hinge=1,0,0]` a jaw, `[drawn=x,y,z]`. What isn't named stays; the first row that fits a bone is the bone's. `swing body thigh_l on=LeftUpLeg [from=x,y,z] to=x,y,z radius=0.085 [pushes=on]`: a capsule from the bone's head, along the mesh's axes at rest; `[both=on]`
 - `set [island_normals=1] [smooth_angle=30] [shading=own]`
 
 ## Clips: finding, making and changing one
@@ -811,6 +813,10 @@ The name before the dot is the part that asked. How rows are closed: `guide read
 - `ends`: feet, ankles, toes and hands, in `check` too. *A splinter*: a plane like a needle from the joint out over the foot. *No corner at its joint*: planes of the shin run on into
   the foot, so nothing shows where the ankle is; the step makes what lies below the joint planes of their own. *Toes .. pieces of their own*: stuck into the foot with a slit round each:
   no fault by itself, to be looked at, and it names the approved ones that have them so; no step. `ends.look`: a foot and a hand near, at rest and where the clips bend them furthest
+- `swing`: what hangs on bones that swing, held against the body's own limbs, in `check` too, in every clip and with `check zebra clip=<take>` in a take of the game: *what hangs on Swing_Cloak\* goes
+  through the left thigh in run, frames 23 to 34, 4 cm deep*, from 2 cm on, a picture from the side it lies on, and with `why=true` the step that was tried on a copy: a body on that limb, the row that stays
+  out of it, firm, thicker, more way to go. The bones swing by the mesh's own numbers, its `swing` (docs/MeshFormat.md, "Swing"), at 60 frames a second as in the game. Bones named so without numbers are seen
+  as if they stood still, and it says so: write the game's into the mesh, `swing bone ..`, and let the game take them from there (`SwingRig.Authored`)
 - a plane that *faces no way as a whole*: the walls round a small drawn-out triangle, a cap's rim, however small: their ways cancel out and each has two tones. The step marks the edges between them
 - `light.round`: it has no `island_normals` where the approved ones have, so nobody asked whether its planes are even. `check` says so in its first line
 - `tool.<part>`: the tool itself failed there, which says nothing of the mesh. Nobody can accept it and it is asked again at each run; the trace is in `.noz/art/log.txt`, for whoever

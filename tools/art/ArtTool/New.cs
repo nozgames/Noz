@@ -90,7 +90,7 @@ public static class New
             var away = new List<string>();
             foreach (var bone in swings)
             {
-                var bare = new Steps(work.Mesh, game.Palette(model.Source.Palette), model.Source.Bones) { Uses = (b, going) => BoneUse.Of(game, path, source, b, going) };
+                var bare = new Steps(work.Mesh, game.Palette(model.Source.Palette), model.Source.Bones) { Swings = model.Source.Parent != null ? model.Source.Swing : null, Uses = (b, going) => BoneUse.Of(game, path, source, b, going) };
                 try { bare.Do("delete bone " + bone); bare.Finish(); }
                 catch (ArtException) { continue; }
                 work.Mesh = bare.Mesh;

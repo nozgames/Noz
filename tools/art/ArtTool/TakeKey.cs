@@ -14,7 +14,7 @@ public static class TakeKey
     private static readonly ConditionalWeakTable<AnimationClip3D, object> Clips = [];
     private static readonly ConditionalWeakTable<Take, object> Takes = [];
 
-    public static UInt128 Of(Take take) => (UInt128)Takes.GetValue(take, t => Bones(t.Mesh, t.Turns).Add(t.Fps).Done);
+    public static UInt128 Of(Take take) => (UInt128)Takes.GetValue(take, t => (t.Swung is { } swung ? Bones(t.Mesh, t.Turns).Add(swung.Turns) : Bones(t.Mesh, t.Turns)).Add(t.Fps).Done);
 
     // All that a mesh is before a clip is put on it: its skin too.
     public static UInt128 Of(SkinnedMesh mesh, Turns? turns) => Bones(mesh, turns).Add(mesh.Vertices).Add(mesh.Indices).Done;

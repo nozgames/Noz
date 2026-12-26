@@ -306,6 +306,7 @@ none of this is named in the answer.
   `Weights.cs` weights as colours, and an edit of them before and after in a pose. `Try.cs` the steps of an edit with several values, side by side, none of them kept (`edit try=`).
 - `Skeleton.cs` what is known of a skeleton: feet, hips, head, how far its joints go; `TestPoses.cs` the poses it is bent into besides its clips; `Twists.cs` the twist test, each joint turned and bent a third further than its clips do it, for `check` and `ready`; `Moves.cs` every frame of all of them at once, for `thin`; `Fades.cs` where a limb bends; `Spare.cs` which faces nobody would miss, for `ready` and `look density=idle`; `Poses.cs` the call `poses`.
 - `Ends.cs` what is wrong at the ends of the limbs, near: splinters, a shin that runs on into the foot, toes stuck on, for `check` and `ready`.
+- `Swung.cs` how the swinging bones hang through a clip, by the engine's `Swing3D` and the mesh's own `swing`; `SwingThrough.cs` whether that goes through a limb, for `check` and `ready`; `SwingStep.cs` the step that changes those numbers.
 - `Creases.cs` whether the crease drawn at an elbow or a knee lies where the skin folds, for `ready`.
 - `Rough.cs` borders that aren't clean, stairs, teeth and points off their line, with the step that was tried for each, for `check` and `ready`.
 - `Scraps.cs` two more of them: a plane that lies in single faces among others, and a gap of a few millimetres where two parts meet.

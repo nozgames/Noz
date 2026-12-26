@@ -105,6 +105,8 @@ public sealed partial class Steps
             Named("camera", Mesh.Cameras.Where(c => c.Bone == bone).Select(c => c.Name));
             Named("effect", Mesh.Effects.Where(e => e.Bone == bone).Select(e => e.Name));
             if (Mesh.OwnRagdoll?.FindBody(bone) != null) on.Add("its ragdoll has a body on it");
+            if (Mesh.OwnSwing?.Bodies.Find(b => b.Bone == bone) is { } body) on.Add($"the swing's body {body.Name} is on it");
+            if (Mesh.OwnSwing?.Bones.Find(b => b.Fits(bone) && !Bones.Exists(o => !names.Contains(o.Name) && b.Fits(o.Name))) is { } row) on.Add($"the swing's row `{row.Bone}` would fit none");
             if (Uses != null) on.AddRange(Uses(bone, names));
             if (on.Count > 0) held.Add($"{MeshWhole.LastOf(bone)}: {string.Join("; ", on)}");
         }
