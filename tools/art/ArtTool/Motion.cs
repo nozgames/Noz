@@ -38,6 +38,7 @@ public sealed class Motion : ISource
         public List<Stand> Stands = [];
         public float[] Low = [];                        // [frame] its lowest place over the ground
         public Vector3[] Middle = [];                   // [frame] of its sole
+        public Vector3 Rest;                            // and that at rest
         public float Worst => Stands.Count == 0 ? 0f : Stands.Max(s => s.Slide);
     }
 
@@ -110,6 +111,12 @@ public sealed class Motion : ISource
             if (its.Named.Length > 0 && game.Art.GetString(its.Named, "feet", "").Length > 0) told = [.. its.Feet.Select(f => names[f.Joint])];
         }
         Feet = FeetOf(mesh, told);
+        foreach (var foot in Feet)
+            foreach (var k in foot.Sole)
+            {
+                ref readonly var v = ref mesh.Vertices[k];
+                foot.Rest += SkinnedMesh.SkinPosition(v.Position, v.Joint0, v.Joint1, v.Joint2, v.Joint3, v.Weights, still) / foot.Sole.Length;
+            }
         Ground = Feet.Length == 0 ? box.Min.Y : Feet.Min(f => f.Sole.Min(v => mesh.Vertices[v].Position.Y));
 
         var most = 0f;

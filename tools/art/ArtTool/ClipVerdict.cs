@@ -274,6 +274,7 @@ public static partial class ClipFaults
             }
             if (!several && _theirs.Count > 0) text.Append($"dull as approved ones of its kind are: {string.Join("; ", _theirs.Select(d => $"{d.What}, {d.People}"))}\n");
             if (!several && _meant.Count > 0) text.Append($"meant so (art.cfg [motion] dull): {string.Join("; ", _meant.Select(d => d.What))}\n");
+            if (!several && !_motion.Taken) text.Append($"{new ClipSpot(_motion).Says}\n");
             if (!several && _lively.Length > 0) text.Append($"not dull by: {_lively}\n");
             if (!several) foreach (var what in _unknown) text.Append(what.StartsWith("NOT", StringComparison.Ordinal) ? $"{what}\n" : $"not known: {what}\n");
             return text.ToString();

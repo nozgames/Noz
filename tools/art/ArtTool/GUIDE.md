@@ -139,7 +139,8 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
 - would that clip suit it: `look zebra clip=lion:run`, `clip=run/sprint.fbx` (the library's, as `clips` names it), `clip=drafts/run.anim`, `clip=D:/clips/run.fbx`: put onto it, nothing is written
 - make it, or change one: `clip zebra:cheer from=life/jump.fbx do="cut 0.4s..2.1s; loop"`: `guide clips`
 - is a clip broken: `check zebra:run`, all it plays (art.cfg `[plays]`) `check zebra:*`, a file `check zebra:drafts/run.anim`, takes `check zebra:moment:hit_*@films/a`, all of them in one call: feet that slide, sink or hang over
-  the ground, a loop that doesn't close, joints that jump or are folded further than any body folds them (a knee the wrong way, a hand back on its forearm, a
+  the ground, a body off the spot the game puts it on (hips and the middle between the feet, at the start, the farthest and the end; meant to go:
+  art.cfg `[motion zebra:dodge] spot = travels`), a loop that doesn't close, joints that jump or are folded further than any body folds them (a knee the wrong way, a hand back on its forearm, a
   whole turn of the head in one joint: which way, how far, the limit, when), a limb wrung to a thread or in another; then what is unlike the approved clips of its
   kind (`beside=lion:run` names others): stoop, stance, arms, chest, stride. Only what is new `since=HEAD`. `picture=true` shows the worst
   where it is seen. A hand that goes in by less than half isn't told: look for it. What it could not know stands there as *not known*: look at that yourself. Of more than 16 at once no limb is looked at

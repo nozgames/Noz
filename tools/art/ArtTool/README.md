@@ -133,6 +133,8 @@ head = 14                   arm, forearm, hand, thigh, shin, foot (one side), or
 slide = 3                   how far a standing foot may slide, cm
 sink = 2.5                  how far it may go into the ground
 air = 3                     how far over the ground it may stand
+spot = travels              it goes over the ground in the clip itself, as a dodge the game doesn't move does: no fault that the body leaves its spot;
+                            or how far it may, in cm (35)
 limits = neck.back 120 (a long neck)      how far its joints may go instead of what a body's can, each with the reason in brackets: without
                             one it is refused. The names: `pose check <mesh> --limits 1`
 dull = still, stops         what looks lifeless or weightless on purpose: still, stops, together, beat, alike, windup, settle, clock, fall, arc, about, over, landing,

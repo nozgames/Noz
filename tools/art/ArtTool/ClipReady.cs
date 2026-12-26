@@ -5,7 +5,7 @@
 //
 //      bones       every joint in every frame and between two: how far a body's goes, jumps, trembling, limbs wrung thin
 //      through     limbs through him, his clothes, what he holds
-//      ground      feet that slide, sink, stand on air
+//      ground      feet that slide, sink, stand on air, the whole body off its spot
 //      weight      would he fall over, does he fall as things fall, is there a push before a leap and a give after it, do the hips go
 //                  along with a thrown arm, is he as heavy as he is: advice
 //      life        still, all at once, both arms alike, no wind-up, dead stops: advice
@@ -31,7 +31,7 @@ namespace NoZ.Art;
 
 public static class ClipReady
 {
-    private static readonly string[] Heavy = ["fall", "arc", "about", "over", "landing", "support", "thrust", "hips", "crouch", "statue", "beside"], Feet = ["slide", "sink", "air", "jerk"];
+    private static readonly string[] Heavy = ["fall", "arc", "about", "over", "landing", "support", "thrust", "hips", "crouch", "statue", "beside"], Feet = ["slide", "sink", "air", "jerk", "spot"];
 
     // A clip on a body, and what is wrong with it, each measured when it is asked for.
     private sealed class Judged(Studio studio, Model model, string clip, Args args)
@@ -91,7 +91,7 @@ public static class ClipReady
     [
         new("bones", Ready.Clip, "every joint in every frame and between two: how far it can go, jumps, trembling, limbs wrung thin", Files, Bones),
         new("through", Ready.Clip, "limbs through him, his clothes and what he holds", Files, Through, Rule: 3),
-        new("ground", Ready.Clip, "feet that slide, sink or stand on air", Files, Ground),
+        new("ground", Ready.Clip, "feet that slide, sink or stand on air, a body off its spot", Files, Ground),
         new("weight", Ready.Clip, "whether he weighs anything: balance, falls, a push before a leap and a give after it, hips under a thrown arm (advice)", Weighed, Weight),
         new("life", Ready.Clip, "still, all at once, both arms alike, no wind-up, dead stops (advice)", Files, Life, Once: true),
         new("fit", Ready.Clip, "the loop's seam, markers, and what art.cfg [motion] says of it: length, speed, from, to, touch", w => [.. Files(w), .. Neighbours(w)], Fit),

@@ -12,6 +12,7 @@
 //      thin        a limb wrung to a thread where a joint is turned too far against the one before it
 //      jerk        a take that goes over the ground now fast, now slow, from frame to frame
 //      knee.back.. a joint folded further than any body folds it (ClipFaults.Bones.cs)
+//      spot        the whole body off the place the game puts it on, in a clip that does not say it goes (ClipSpot)
 //      through     a limb inside another or in what he wears, where one sees it (ClipThrough)
 //
 //  Everything else is a matter of the game: how he holds himself, whether all of him moves and how heavy he
@@ -43,6 +44,7 @@ public static partial class ClipFaults
     //      dull = still, beat  so far lifeless is meant (ClipFaults.Dull.cs)
     //      limits = neck.back 95 (a long neck)     how far a joint may go here, and why (ClipFaults.Bones.cs)
     //      apart = 12, contact the game plays what is before and after these frames or markers apart and blends: no jump there is a pop
+    //      spot = travels      it goes over the ground in the clip itself and is meant to; or how far it may, in centimetres (ClipSpot)
     //      feet = game         the game puts the feet on the ground, or moves him, by its own code: a clip alone does not show it
     public static string? Said(Game game, Motion motion, string key) => Said(game, motion, key, out _);
 
@@ -86,6 +88,7 @@ public static partial class ClipFaults
                 return [new ClipFault("number", $"{Joint(motion, lost)} is nowhere: not a number", f * motion.Step, f * motion.Step, Joint(motion, lost), 100f)];
         if (!FeetAreTheGames(game, motion)) Feet(game, motion, found);
         if (motion.Seam is { } seam) found.Add(new ClipFault("seam", $"the loop does not close: {seam}", motion.Course.Length, motion.Course.Length, "", MathF.Max(motion.Jump!.Value.Far / (Jump * motion.Height), 1f)));
+        if (new ClipSpot(motion).Fault(game) is { } off) found.Add(off);
         Jerks(motion, found);
         var frames = Frames(motion);
         Pops(motion, frames, Apart(game, motion), found);
