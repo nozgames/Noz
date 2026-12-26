@@ -80,7 +80,7 @@ public sealed class SnapshotClient<TNet, THead, TEntity>
         THead none = default;
         TNet.ReadHead(ref r, delta != 0 ? _snapshots[old].Head : none, out snapshot.Head);
         snapshot.Count = SnapshotFormat<TNet, THead, TEntity>.ReadEntities(ref r, delta != 0 ? Entities(old) : default, Baselines, _reading);
-        if (r.Overflowed || snapshot.Count < 0 || snapshot.ServerTime < 0 || !TNet.IsSane(snapshot.Head))
+        if (r.Overflowed || snapshot.Count < 0 || snapshot.ServerTime is < 0 or > ServerClock.MaxTime || !TNet.IsSane(snapshot.Head))
         {
             Refused++;
             return false;

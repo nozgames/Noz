@@ -259,4 +259,43 @@ public class SnapshotTests
         clock.Advance(8000, 90_000, isNew: true);       // another level's time
         Assert.Equal(90_000, clock.Time);
     }
+
+    // Whatever times a server sends, the clock goes on with the next good one.
+    [Fact]
+    public void TheServersTime_AtTheEnds()
+    {
+        var clock = new ServerClock();
+        clock.Advance(100, int.MaxValue, isNew: true);
+        clock.Advance(101, 0, isNew: true);             // off by as much as there is
+        clock.Advance(102, 1, isNew: true);
+        Assert.InRange(clock.Time, 0, 2);
+
+        // Late in a long run, with a client's clock that has come round: a step of half the way stays one.
+        foreach (var start in new[] { 0, int.MaxValue - 50, -1_000_000_000 })
+        {
+            clock = new ServerClock();
+            clock.Advance(start, 2_000_000_000, isNew: true);
+            var last = clock.Time;
+            for (var i = 1; i < 20; i++)
+            {
+                clock.Advance(unchecked(start + i * 16), 2_000_000_200 + i * 16, isNew: true);
+                Assert.InRange(clock.Time, last, 2_000_000_600);
+                last = clock.Time;
+            }
+            Assert.InRange(clock.Time, 2_000_000_400, 2_000_000_600);
+        }
+    }
+
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, true)]
+    [InlineData(ServerClock.MaxTime, true)]
+    [InlineData(ServerClock.MaxTime + 1, false)]
+    [InlineData(int.MaxValue, false)]
+    public void ASnapshotOfNoTime_IsRefused(int time, bool taken)
+    {
+        _server.Begin(0, 1, time, 0, default);
+        Assert.Equal(taken, _client.Read(_server.End(), 1));
+        Assert.Equal(taken ? 0 : 1, _client.Refused);
+    }
 }

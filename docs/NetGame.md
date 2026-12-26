@@ -56,6 +56,7 @@ set it to what one client can see, not to what the level has. `MaxSnapshotBytes`
 more than a packet goes in pieces, and one lost piece loses the snapshot, so stay under about 1,200 bytes in a usual frame.
 `CmdBackup` 2048 is a second of commands and more at any frame rate. `CmdsAheadMs` and `CmdsBehindMs` are how far a client
 may be from the server's clock before its commands are moved.
+The server's time is 0 to `ServerClock.MaxTime`, 24 days: a snapshot of any other is refused. It begins with the server, not with the PC.
 
 ## What the example leaves out
 

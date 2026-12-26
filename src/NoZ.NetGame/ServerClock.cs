@@ -13,6 +13,9 @@ public struct ServerClock
     private const int FastMs = 100;         // ...than this: half the way at once
     private const int LateMs = 5;           // this close to the newest snapshot there may soon be none to draw towards
 
+    // No snapshot is of a later time, 24 days: SnapshotClient refuses it, and the clock never comes round.
+    public const int MaxTime = int.MaxValue - 3_600_000;
+
     private bool _set, _late;
     private int _last;
 
@@ -33,10 +36,11 @@ public struct ServerClock
         if (clockMs + Delta >= newestTime - LateMs) _late = true;
     }
 
+    // The client's clock may be anywhere, also below 0 or come round: the differences are right all the same.
     private void Adjust(int clockMs, int newestTime, bool stepped)
     {
         var delta = newestTime - clockMs;
-        var off = Math.Abs(delta - Delta);
+        var off = Math.Abs((long)(delta - Delta));
         if (!_set || off > ResetMs)
         {
             _set = true;
@@ -47,7 +51,7 @@ public struct ServerClock
         {
         }
         else if (off > FastMs)
-            Delta = (Delta + delta) >> 1;
+            Delta += (delta - Delta) >> 1;
         else if (_late)
         {
             _late = false;
