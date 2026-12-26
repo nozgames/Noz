@@ -45,6 +45,7 @@ public static partial class ClipFaults
     //      limits = neck.back 95 (a long neck)     how far a joint may go here, and why (ClipFaults.Bones.cs)
     //      apart = 12, contact the game plays what is before and after these frames or markers apart and blends: no jump there is a pop
     //      spot = travels      it goes over the ground in the clip itself and is meant to; or how far it may, in centimetres (ClipSpot)
+    //      hit = contact       which frames or markers are blows, beside the markers called hit, strike and blow (Blows)
     //      feet = game         the game puts the feet on the ground, or moves him, by its own code: a clip alone does not show it
     public static string? Said(Game game, Motion motion, string key) => Said(game, motion, key, out _);
 
@@ -197,16 +198,27 @@ public static partial class ClipFaults
     // The frames of its file at which the game leaves one pose for the next by itself.
     private static HashSet<int> Apart(Game game, Motion motion)
     {
-        if (Said(game, motion, "apart") is not { } said) return [];
-        var frames = new HashSet<int>();
-        foreach (var one in said.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        return [.. Named(game, motion, "apart").Select(m => (int)MathF.Round(m.Frame))];
+    }
+
+    // The frames of its file that a line of art.cfg names, each a number or a marker.
+    private static IEnumerable<(string Name, float Frame)> Named(Game game, Motion motion, string key)
+    {
+        foreach (var one in (Said(game, motion, key) ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
             // `[motion zebra:*]` may name a marker that only some of them have.
-            if (Text.Number(one, out var frame)) frames.Add((int)MathF.Round(frame));
-            else foreach (var marker in motion.Take.File.Markers.Where(m => m.Name.Equals(one, StringComparison.OrdinalIgnoreCase))) frames.Add((int)MathF.Round(marker.Frame));
+            if (Text.Number(one, out var frame)) yield return ("", frame);
+            else foreach (var marker in motion.Take.File.Markers.Where(m => m.Name.Equals(one, StringComparison.OrdinalIgnoreCase))) yield return (marker.Name, marker.Frame);
         }
-        return frames;
     }
+
+    // Where he hits something. A marker `contact` alone may as well be a catch or a step, where a hand has to be still: art.cfg says that it is a blow.
+    private static readonly string[] Hits = ["hit", "strike", "blow"];
+
+    public static bool IsHit(string marker) => Hits.Contains(marker.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9').ToLowerInvariant());
+
+    public static (string Name, float Frame)[] Blows(Game game, Motion motion) =>
+        [.. motion.Take.File.Markers.Where(m => IsHit(m.Name)).Select(m => (m.Name, m.Frame)).Concat(Named(game, motion, "hit")).DistinctBy(m => MathF.Round(m.Frame))];
 
     // Against what carries it: a hand on an arm that jumps is the arm's.
     private static void Pops(Motion motion, (JointPose[][] Poses, float Step) frames, HashSet<int> apart, List<ClipFault> found)

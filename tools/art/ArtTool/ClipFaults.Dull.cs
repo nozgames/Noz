@@ -111,6 +111,8 @@ public static partial class ClipFaults
         Vector3 At(int i, int k) => motion.At[frames[i]][joints[k]];
 
         bool Quite(int i) => body.All(k => speeds[k][i] < Quiet) && Vector3.Distance(At(i, 0), At(i + 1, 0)) < QuietHips * motion.Height * step;
+        // `follow` takes the force out of a blow: he stops before it lands.
+        var follow = Blows(game, motion).Length > 0 ? "" : "follow";
         var still = Runs(steps, Quite).Select(r => (r.From, To: r.To + 1)).OrderByDescending(r => r.To - r.From).FirstOrDefault();
         var held = Enumerable.Range(0, steps).Count(Quite) / (float)steps;
         found.Add(new Dull("still", FormattableString.Invariant($"the whole body keeps quite still, here for {(still.To - still.From) * step:0.0} s, in {held * 100f:0} % of its frames"), "recorded ones breathe and sway: 0 to 5 %", held, 0.08f, false, Time(still.From), Time(still.To), $"breathe {Call(still.From)}..{Call(still.To)}"));
@@ -131,7 +133,7 @@ public static partial class ClipFaults
                 var resting = Enumerable.Range(0, steps).Select(i => moving.Count(k => speeds[k][i] < Quiet)).ToArray();
                 var run = Runs(steps, i => resting[i] * 2 >= moving.Length).OrderByDescending(r => r.To - r.From).FirstOrDefault();
                 found.Add(new Dull("stops", FormattableString.Invariant($"its joints go from pose to pose and rest in between, {rests.Average() * 100f:0} % of the time, {Called(moving[Array.IndexOf(rests, rests.Max())])} {rests.Max() * 100f:0} %"), "recorded ones 0 to 16 %",
-                    rests.Average(), 0.25f, false, Time(run.From), Time(run.To + 1), "follow"));
+                    rests.Average(), 0.25f, false, Time(run.From), Time(run.To + 1), follow));
             }
 
             var (stops, lengths) = (new List<int>[moving.Length], new List<float>());
@@ -148,7 +150,7 @@ public static partial class ClipFaults
                 var share = Enumerable.Range(0, moving.Length).Sum(m => stops[m].Sum(i => Enumerable.Range(0, moving.Length).Count(o => o != m && stops[o].Exists(j => Math.Abs(i - j) <= 1)) / (moving.Length - 1f))) / all;
                 var (most, which) = Enumerable.Range(0, steps).Select(i => (Frame: i, Which: Enumerable.Range(0, moving.Length).Where(m => stops[m].Exists(j => Math.Abs(i - j) <= 1)).ToArray())).MaxBy(s => s.Which.Length);
                 found.Add(new Dull("together", FormattableString.Invariant($"its joints come to rest in the same frame, {share * 100f:0} % of those that move; here {which.Length}: {Look.Few([.. which.Select(m => Called(moving[m]))], 4)}"), "recorded ones 10 to 45 %",
-                    share, 0.5f, false, Time(most), Time(most), "follow"));
+                    share, 0.5f, false, Time(most), Time(most), follow));
             }
             if (lengths.Count >= 4)
             {

@@ -20,7 +20,7 @@ public sealed class DullTests : IClassFixture<TestGame>
     {
         _game = game;
         if (File.Exists(Path.Combine(game.Root, "assets/mime.mesh"))) return;
-        string[] names = ["bow_typed", "bow_alive", "robot", "statue", "spin_even", "spin_eased", "swat", "twins"];
+        string[] names = ["bow_typed", "bow_alive", "robot", "statue", "spin_even", "spin_eased", "swat", "twins", "robot_hit"];
         game.Write("assets/mime.mesh", MotionTests.Figure(string.Concat(names.Select(n => $"    clip {n} \"mime/{n}.anim\"\n"))));
         // An elbow only bends one way.
         void Clip(string name, params (string, Func<float, float>)[] bones) => game.Write($"assets/mime/{name}.anim", MotionTests.Clip($"fps=30 end={End}", [.. bones.Select(b => (b.Item1, Keys(b.Item1.EndsWith("ForeArm") ? f => b.Item2(f) - 40f : b.Item2)))]));
@@ -41,6 +41,9 @@ public sealed class DullTests : IClassFixture<TestGame>
         game.Write("assets/mime/spin_eased.anim", MotionTests.Clip($"fps=30 end={End}", ("Hips", Turn(f => 360f * (f / End) * (f / End) * (3f - 2f * f / End)))));
         // The right arm rests, strikes in 5 frames and stops dead.
         Clip("swat", ("Head", f => 10f * MathF.Sin(f * 0.1f)), ("RightArm", f => -130f * Math.Clamp((f - 30f) / 5f, 0f, 1f)));
+        // With a word on where it lands.
+        void Marked(string name, string of, string marker) => game.Write($"assets/mime/{name}.anim", File.ReadAllText(Path.Combine(game.Root, $"assets/mime/{of}.anim")) is var text && text.IndexOf("bone ", StringComparison.Ordinal) is var at ? text[..at] + $"markers {{\n    marker {marker}\n}}\n" + text[at..] : "");
+        Marked("robot_hit", "robot", "strike 45");
         // Raised to the front together, never still.
         Clip("twins", ("LeftArm", f => -60f + 50f * MathF.Sin(f * 0.12f)), ("RightArm", f => -60f + 50f * MathF.Sin(f * 0.12f)));
         game.Git("add", ".");
@@ -97,6 +100,14 @@ public sealed class DullTests : IClassFixture<TestGame>
         Has("stops dead where it ends: 0 % of it back after", text);
         Assert.InRange(One("swat", "windup").From, 0.95f, 1.05f);
         Assert.InRange(One("swat", "settle").To, 1.1f, 1.2f);
+    }
+
+    [Fact]
+    public void Follow_is_no_step_for_a_clip_that_hits()
+    {
+        Assert.Equal("follow", One("robot", "together").Mend);
+        Assert.Equal("", One("robot_hit", "together").Mend);
+        Assert.Equal("", One("robot_hit", "stops").Mend);
     }
 
     [Fact]

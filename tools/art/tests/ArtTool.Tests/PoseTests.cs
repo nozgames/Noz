@@ -381,6 +381,9 @@ public sealed class PoseTests : IDisposable
         Clip("doll:whole", "pose at 0.3s | chest turn right 35 | hips turn right 10 | hand_r to chest -0.25 0.05 -0.1 | at 0.5s hit | chest turn left 30 | hips turn left 10 | hand_r to chest -0.05 0 0.45 | at 0.8s hold", "from=rest", "save=1");
         var whole = Steps(Take("whole"), "RightHand", 9, 15);
         Assert.True(whole[^1] >= 0.9f * whole.Max(), string.Join(' ', whole.Select(w => $"{w * 100f:0.0}")));
+        // What `check` has to know of it stands in a marker.
+        Assert.Contains("`marker hit=15`", Clip("doll:named", Blow("hit"), "from=rest"));
+        Assert.DoesNotContain("knows a blow by its marker", Clip("doll:named", "marker hit=15; " + Blow("hit")));
         Assert.Contains("takes the force out of it", Clip("doll:late", Blow("hit") + "; follow", "from=rest"));
         // His feet stand while he goes on past it.
         Clip("doll:past2", "pose at 0.3s | chest turn right 35 | hips turn right 15 | hand_r to chest -0.25 0.05 -0.1 | at 0.5s hit through | chest turn left 30 | hips turn left 15 | hand_r to chest -0.05 0 0.45 | at 0.8s hold", "from=rest", "save=1");

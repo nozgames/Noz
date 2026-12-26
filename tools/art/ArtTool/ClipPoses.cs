@@ -200,7 +200,13 @@ public sealed partial class ClipWork
             Play(under, joints);
         }
 
-        for (var i = 1; i < keys.Count; i++) if (keys[i].Hits) { Hit(i); _struck = true; }
+        for (var i = 1; i < keys.Count; i++)
+        {
+            if (!keys[i].Hits) continue;
+            Hit(i);
+            _struck = true;
+            if (!_markers.Exists(m => ClipFaults.IsHit(m.Name) && MathF.Abs(m.Frame - keys[i].Frame) < 1f)) Said.Add(FormattableString.Invariant($"`check` knows a blow by its marker: `marker hit={keys[i].Frame}`, or `hit = {keys[i].Moment}` in art.cfg [motion]"));
+        }
 
         // A key where a way ends is one it slows down into. What hits goes faster all the way there, a key a frame, and so does
         // what carries it; when it springs off, he stays.
