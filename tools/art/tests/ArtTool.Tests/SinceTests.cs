@@ -4,6 +4,7 @@
 //  since= of `check` and `rig` against a mesh file that lies anywhere, both in the same poses, and poses by their names.
 //
 
+using NoZ.Art;
 using Xunit;
 
 namespace ArtTool.Tests;
@@ -65,6 +66,41 @@ public sealed class SinceTests(TestGame game) : IClassFixture<TestGame>
             Assert.Contains("1. a hole", game.Call("check", name, $"since={sound}", "clip=" + clip).Text);
         }
         finally { foreach (var path in new[] { same, sound }) Directory.Delete(Path.GetDirectoryName(path)!, true); }
+    }
+
+    // The older mesh is asked in the very frame in which a fault is told, wherever its own places are told.
+    [Fact]
+    public void What_the_older_one_shows_in_the_same_frame_is_not_new()
+    {
+        game.Write("assets/since/dip.anim", MotionTests.Clip("fps=30 end=40", ("LeftHand", "t 0 0 0 0; t 10 0 0 0; t 11 -0.03 0 -0.05; t 29 -0.03 0 -0.05; t 30 0 0 0; t 40 0 0 0")));
+        const string Clips = "    clip dip \"since/dip.anim\"\n";
+        game.Write("assets/since_notch.mesh", RigTests.Strap((i, j) => i == 2 && j == 4 ? "LeftHand" : "Hips", Clips));
+        game.Write("assets/since_even.mesh", RigTests.Strap((i, _) => i == 2 ? "LeftHand" : "Hips", Clips));
+        var (notch, even) = (game.Studio.Model("since_notch", game.Root), game.Studio.Model("since_even", game.Root));
+        var found = Under.In(game.Studio.Game, notch, [], ["dip"]).First(f => f.Clip == "dip");
+        Assert.True(Under.Stood(game.Studio.Game, notch, notch, found, []));
+        Assert.False(Under.Stood(game.Studio.Game, even, notch, found, []));
+    }
+
+    // So many boxes beside each other, each without its lid.
+    internal static string Open(int count)
+    {
+        var (vertices, faces) = ("", "");
+        for (var n = 0; n < count; n++)
+        {
+            foreach (var z in new[] { 0.5f, -0.5f })
+                foreach (var (x, y) in new[] { (0f, 0f), (1f, 0f), (1f, 2f), (0f, 2f) }) vertices += FormattableString.Invariant($"    v {x + n * 2f} {y} {z}\n");
+            foreach (var side in TestGame.Sides.Where((_, i) => i != 3)) faces += $"    f {string.Join(' ', side.Select(c => c + n * 8))} gradient=green\n";
+        }
+        return "version 1\npalette paint\nvertices {\n" + vertices + "}\nfaces part=body {\n" + faces + "}\n";
+    }
+
+    [Fact]
+    public void Of_several_the_rest_is_counted_with_the_call_that_names_it()
+    {
+        game.Write("assets/open_five.mesh", Open(5));
+        game.Write("assets/open_one.mesh", Open(1));
+        Assert.Matches(@"and 2 more, smaller \(check (mesh=)?open_five all=true\)", game.Call("check", "open_five", "open_one", "picture=0").Text);
     }
 
     [Fact]

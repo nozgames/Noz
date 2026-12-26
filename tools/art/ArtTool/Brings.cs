@@ -50,7 +50,7 @@ public static class Brings
         var still = !after.Rigged || !before.Rigged || clips.Length == 0;
         var now = Under.In(studio.Game, after, Cameras.For(after, cameras), clips, after, still, its);
         // Whether it came through before is asked only where something does.
-        return now.Exists(f => f.Fault) ? Check.New(before, Under.In(studio.Game, before, Cameras.For(before, cameras), clips, after, still, old), after, now).Find(Counts) : null;
+        return now.Exists(f => f.Fault) ? Check.New(before, Under.In(studio.Game, before, Cameras.For(before, cameras), clips, after, still, old), after, now, studio.Game, Cameras.For(before, cameras)).Find(Counts) : null;
     }
 
     private static bool Same(MeshFile one, MeshFile other) => one.FaceCount == other.FaceCount && one.Vertices.SequenceEqual(other.Vertices) && one.Faces.Zip(other.Faces).All(f => f.First.Vertices.AsSpan().SequenceEqual(f.Second.Vertices));

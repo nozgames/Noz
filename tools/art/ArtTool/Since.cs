@@ -19,7 +19,7 @@ public static partial class Since
     private static partial Regex AtFrame();
 
     // One is made for each pair, so that what was found of it is known at the next call.
-    private static readonly ConditionalWeakTable<Model, ConditionalWeakTable<Model, Model>> Playing = [];
+    private static readonly ConditionalWeakTable<Model, ConditionalWeakTable<Model, Model>> Playing = [], Swinging = [];
 
     // Whether it is a mesh, and no revision of this one.
     public static bool IsMesh(Studio studio, string since) => since.EndsWith(MeshFile.Extension, StringComparison.OrdinalIgnoreCase) || studio.Game.Source(since, MeshFile.Extension) != null;
@@ -31,8 +31,31 @@ public static partial class Since
         else
             try { older = studio.At(model.File, since); }
             catch (ArtException e) when (e.Message.StartsWith("git has no ", StringComparison.Ordinal)) { throw new ArtException($"{model.Name} was not there at {since}: since=<the mesh it began as> tells what that one hasn't"); }
-        return !older.Rigged || !model.Rigged || ReferenceEquals(older, model) ? older : Playing.GetOrCreateValue(older).GetValue(model, older.Playing);
+        if (!older.Rigged || !model.Rigged || ReferenceEquals(older, model)) return older;
+        return Playing.GetOrCreateValue(older).GetValue(model, m => Hung(studio, older, m).Playing(m));
     }
+
+    // A mesh that doesn't say how its cloth swings, as one that does says it: seen with its cloth at rest and the other's swinging, whatever the cloth does
+    // is a fault of the one alone. The same when it says it itself, or when its bones are others.
+    public static Model Hung(Studio studio, Model model, Model other)
+    {
+        if (model.Source.Swing is { IsEmpty: false } || other.Source.Swing is not { IsEmpty: false } swing || !model.Rigged) return model;
+        try
+        {
+            return Swinging.GetOrCreateValue(model).GetValue(other, _ =>
+            {
+                var hung = studio.Copy(model.File, model.Source.WithSwing(swing).Write());
+                hung.Lent = true;
+                return hung;
+            });
+        }
+        catch (ArtException) { return model; }
+    }
+
+    // What to say of it, "" for nothing: which of the two has the other's.
+    public static string Lent(Model model, Model older) =>
+        model.Lent ? "its `swing` block is missing, so the cloth of both swings by that of the older one (`swing bone ..` writes one)\n"
+        : older.Lent ? "the older one has no `swing` block: the cloth of both swings by this mesh's\n" : "";
 
     // The poses a call names; null: it names none, or only how many.
     public static List<(string Clip, float Frame)>? Poses(Model model, Args args)

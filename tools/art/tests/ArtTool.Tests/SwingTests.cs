@@ -116,6 +116,19 @@ public sealed class SwingTests : IClassFixture<TestGame>
         Assert.True(now.Sum(h => h.Depth) < was.Sum(h => h.Depth) * 0.61f);
     }
 
+    // A cloth that swings held against one that hangs still would be broken anew in all it does.
+    [Theory]
+    [InlineData("cloak", "dumb", "the older one has no `swing` block")]
+    [InlineData("dumb", "cloak", "its `swing` block is missing")]
+    public void WhereOneOfTwoHasNoNumbersBothSwingByTheOthers(string mesh, string since, string line)
+    {
+        var said = _game.Call("check", mesh, "since=" + since).Text;
+        Assert.Contains(line, said);
+        Assert.Contains("1 limb that what swings goes through", said);
+        Assert.DoesNotContain("goes through the left thigh", said);
+        Assert.DoesNotContain("`swing` block", _game.Call("check", mesh, "since=" + mesh).Text);
+    }
+
     [Fact]
     public void OneThatDoesntSayHowItSwingsIsToldSo()
     {

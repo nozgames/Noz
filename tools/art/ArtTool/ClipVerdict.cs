@@ -258,7 +258,7 @@ public static partial class ClipFaults
             if (_motion.Note.Length > 0) text.Append($" ({_motion.Note})");
             text.Append('\n');
             foreach (var (fault, i) in _found.Take(told).Select((f, i) => (f, i))) text.Append($"{i + 1}. {fault.What}, {When(fault)}\n");
-            if (_found.Count > told) text.Append($"and {_found.Count - told} more\n");
+            if (_found.Count > told) text.Append($"and {_found.Count - told} more: check {name} all=true\n");
             if (_unlike.Count > 0) text.Append($"unlike {Look.Few(_names, 6)}: {string.Join("; ", _unlike.Take(several ? 3 : 8))}{(_unlike.Count > (several ? 3 : 8) ? $"; and {_unlike.Count - (several ? 3 : 8)} more" : "")}\n");
             else if (_names.Length > 0 && !_approved) text.Append($"like {Look.Few(_names, 6)}\n");
             if (!_since && _known.Count > 0 && !several) text.Append($"no fault here, {_knownFrom}: {string.Join("; ", _known.Take(6).Select(k => $"{k.What}, {When(k)}"))}{(_known.Count > 6 ? $" and {_known.Count - 6} more" : "")}\n");

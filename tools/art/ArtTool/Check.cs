@@ -74,7 +74,12 @@ public static class Check
             if (several && n % Ahead == 0) Prepare(studio, names.AsSpan(n, Math.Min(Ahead, names.Length - n)).ToArray(), args, cameras);
             // One that can't be looked at takes no other along.
             var (at, seen, was) = (text.Length, pictured.Count, broken);
-            try { One(names[n]); }
+            // Of several the call that names the rest is one for that mesh alone.
+            try
+            {
+                One(names[n]);
+                if (several) text.Replace("(all=true)", $"(check {names[n]} all=true)", at, text.Length - at);
+            }
             catch (Exception e) when (several)
             {
                 text.Length = at;
@@ -93,6 +98,7 @@ public static class Check
             // Of a state the whole, of one that git doesn't have yet the mesh it began as.
             var other = asked is { Length: > 0 } than ? (than == "whole" ? "the whole mesh" : Since.IsMesh(studio, than) ? Path.GetFileNameWithoutExtension(than) : null) : null;
             var past = asked is not { Length: > 0 } ? null : asked == "whole" ? studio.Model(name, args.From, args) : State.Of(studio, Since.Of(studio, model, asked, args.From), args, other != null ? null : asked);
+            if (past != null && asked != "whole" && Since.Hung(studio, model, past) is { Lent: true } hung) (model, past) = (State.Of(studio, hung, args), State.Of(studio, Since.Of(studio, hung, asked!, args.From), args, other != null ? null : asked));
             // Its parts don't wait for each other. One left out here is only slower: each is asked for again where it is told. The longest first: who asks stays at it.
             if (!several)
                 Together.Ahead($"check {model.Name}",
@@ -120,7 +126,7 @@ public static class Check
                 var old = older.Whole.Drawn == 0 ? [] : Faults.Find(older, [.. poses.Where(p => older.CanPlay(p.Clip))], Cameras.For(older, cameras));
                 if (older.Whole.Drawn > 0 && found.Exists(f => f.What == Under.What)) old.AddRange(Under.In(studio.Game, older, Cameras.For(older, cameras), Since.Clips(model, args), model, still: poses.Count == 0));
                 var were = found.Count;
-                found = New(older, old, model, found);
+                found = New(older, old, model, found, studio.Game, Cameras.For(older, cameras));
                 before = were - found.Count;
             }
             var near = Approved.For(studio, model.JudgedFile, args.List("beside"));
@@ -157,7 +163,7 @@ public static class Check
             var whole = $"check {studio.Game.Again(model.File, model.Name)}";
             // over: they were looked over, and where no pose came of it none shows more than it does at rest.
             var omitted = poses.Count == 0 ? 0 : model.Played.Except(poses.Select(p => p.Clip), StringComparer.OrdinalIgnoreCase).Count();
-            string[] not = [.. new[] { model.Rigged && poses.Count == 0 && over == 0 && model.Clips.Any() ? "its clips" : several && over > 0 && omitted > 0 ? $"{Steps.Of(omitted, "clips")} of its {model.Played.Count()}" : "", model.Rigged && !bent ? "the twist test and its borders with an arm raised" : "" }.Where(s => s.Length > 0)];
+            string[] not = [.. new[] { model.Rigged && poses.Count == 0 && over == 0 && model.Clips.Any() ? "its clips" : several && over > 0 && omitted > 0 ? $"{Steps.Of(omitted, "clips")} of its {model.Played.Count()}" : "", model.Rigged && !bent ? "the twist test and its borders with an arm raised" : "", several && model.Rigged && model.Skeleton.Swing != null ? "whether what swings goes through a limb" : "" }.Where(s => s.Length > 0)];
             string[] back = [.. found.Where(f => !f.Fault && !all && f.What != form).GroupBy(f => f.Note.Length > 0 ? $"{f.What}, {f.Note}" : f.What).Select(g => (g.Count() > 1 ? $"{g.Count()} x " : "") + g.Key), .. several && rough.Hints.Count > 0 ? new[] { Steps.Of(rough.Hints.Count, "hints") + " at its borders" } : []];
             var kept = back.Length == 0 ? "" : $"held back, no fault by itself: {string.Join("; ", back)} ({whole} all=true)";
             var there = 0;                              // so many were so before
@@ -181,6 +187,7 @@ public static class Check
             text.Append('\n');
             if (not.Length > 0) text.Append($"NOT LOOKED AT: {string.Join(", ", not)} ({whole})\n");
             if (stood.Length > 0) text.Append($"{stood}\n");
+            if (past != null) text.Append(Since.Lent(model, past));
             if (unread.Length > 0) text.Append($"NOT LOOKED AT: {string.Join("; ", unread.Take(4))}{(unread.Length > 4 ? $"; and {unread.Length - 4} more" : "")}\n");
             if (lacks.Count > 0) text.Append($"the game needs of it what it has not (art.cfg [needs]): {string.Join("; ", lacks)}\n");
             var (most, ours) = (all ? int.MaxValue : several ? ToldOfMany : Told, model.Source.Vertices.Count);
@@ -308,12 +315,15 @@ public static class Check
 
     private static List<Finding> Sorted(List<Finding> found) => [.. found.OrderByDescending(f => f.Fault).ThenByDescending(f => f.Share)];
 
-    public static List<Finding> New(Model before, IReadOnlyList<Finding> old, Model after, IReadOnlyList<Finding> now)
+    // game, sights: what is new under a cloth is looked for in the older mesh in the same frame, too.
+    public static List<Finding> New(Model before, IReadOnlyList<Finding> old, Model after, IReadOnlyList<Finding> now, Game? game = null, IReadOnlyList<NoZ.Editor.Graphics3D.MeshBacks.Sight>? sights = null)
     {
         var box = Box.Empty;
         foreach (var p in Stage.PointsOf(after.Pose())) box = box.With(p);
         var size = box.Size.Length();
-        return Faults.SeenAnew(before, after, Faults.New(Pieces(before, old), Pieces(after, now), size), size);
+        var found = Faults.SeenAnew(before, after, Faults.New(Pieces(before, old), Pieces(after, now), size), size);
+        if (game != null) found.RemoveAll(f => f.Fault && f.What == Under.What && Under.Stood(game, before, after, f, sights ?? []));
+        return found;
 
         static (Finding, string, Vector3[])[] Pieces(Model model, IReadOnlyList<Finding> found)
         {

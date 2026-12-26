@@ -87,35 +87,44 @@ public static partial class Under
 
     // At rest, and in these of its clips, of an older mesh as the newer one plays them; without any named in all of them and in its test poses, for no clip
     // may bend a wrist as far as the next one will. still: at rest alone.
-    public static List<Finding> In(Game game, Model model, IReadOnlyList<MeshBacks.Sight> sights, string[]? only = null, Model? newer = null, bool still = false, Near? near = null)
+    public static List<Finding> In(Game game, Model model, IReadOnlyList<MeshBacks.Sight> sights, string[]? only = null, Model? newer = null, bool still = false, Near? near = null, float? frame = null)
     {
         if (!model.Rigged) return [];
         var plays = newer ?? model;
         List<(string, Take)> takes = [.. (only is { Length: > 0 } ? only : plays.Readable(out _)).Select(c => plays.Listed(c)).OfType<MeshClipRef>().Select(c => (c.Name, model.Take(plays.Read(c))))];
         if (still) takes.Clear();
         else if ((only is not { Length: > 0 } || only.Contains(TestPoses.Called, StringComparer.OrdinalIgnoreCase)) && !takes.Exists(t => t.Item1 == TestPoses.Called) && TestPoses.Of(game, model) is { } test) takes.Add((TestPoses.Called, test));
-        var found = Of(model, takes, sights, rest: true, near);
+        var found = Of(model, takes, sights, rest: true, near, frame);
         foreach (var f in found) if (f.Clip == TestPoses.Called) f.Note = $"in the test pose `{TestPoses.Name(game, model, f.Frame)}`";
         return found;
     }
 
-    // near: only places that have one of these faces, or lie under one.
+    // Whether an older mesh shows in that very frame what is new against it: each has its places told in the frames that show most of its own, and where an edit
+    // makes that another one an old place would be new.
+    public static bool Stood(Game game, Model older, Model newer, Finding found, IReadOnlyList<MeshBacks.Sight> sights)
+    {
+        if (!older.Rigged || found.Clip.Length == 0 || !older.CanPlay(found.Clip)) return false;
+        var far = MathF.Max(Slides * Known.GetValue(older, Read).Skin.Size, found.Long * 0.5f);
+        return In(game, older, sights, [found.Clip], newer, near: Near.Round(older, found.At, far), frame: found.Frame).Exists(o => o.Clip == found.Clip && Vector3.Distance(o.At, found.At) < far && o.Area * 1.5f >= found.Area);
+    }
+
+    // near: only places that have one of these faces, or lie under one. frame: only what is there in this one.
     // Of all these takes: a place once, in the frame that shows most of it, with the clips that show it too.
-    public static List<Finding> Of(Model model, IReadOnlyList<(string Name, Take Take)> takes, IReadOnlyList<MeshBacks.Sight> sights, bool rest = false, Near? near = null)
+    public static List<Finding> Of(Model model, IReadOnlyList<(string Name, Take Take)> takes, IReadOnlyList<MeshBacks.Sight> sights, bool rest = false, Near? near = null, float? frame = null)
     {
         if (!model.Rigged || model.Skeleton.Vertices.Length == 0 || takes.Count == 0 && !rest) return [];
-        var key = $"under {rest} {string.Join(',', takes.Select(t => $"{t.Name}={TakeKey.Of(t.Take)}"))} {KeptOf.Sights(sights)} {near?.Key}";
+        var key = $"under {rest} {string.Join(',', takes.Select(t => $"{t.Name}={TakeKey.Of(t.Take)}"))} {KeptOf.Sights(sights)} {near?.Key} {frame}";
         return [.. KeptOf.Get(model, key, () =>
         {
-            var found = Looked(model, takes, sights, rest, near);
-            using (Spent.On(Spent.Sunk)) Sunk(model, Known.GetValue(model, Read), takes, [.. SidesOf(sights)], near, found);
+            var found = Looked(model, takes, sights, rest, near, frame);
+            using (Spent.On(Spent.Sunk)) Sunk(model, Known.GetValue(model, Read), takes, [.. SidesOf(sights)], near, frame, found);
             found = Sorted(found);
             Known.GetValue(model, Read).Seen?.Save();
             return found;
         }).Select(f => f.Copy())];
     }
 
-    private static List<Finding> Looked(Model model, IReadOnlyList<(string Name, Take Take)> takes, IReadOnlyList<MeshBacks.Sight> sights, bool rest, Near? only)
+    private static List<Finding> Looked(Model model, IReadOnlyList<(string Name, Take Take)> takes, IReadOnlyList<MeshBacks.Sight> sights, bool rest, Near? only, float? alone)
     {
         using var spent = Spent.On(Spent.Under);
         var its = Known.GetValue(model, Read);
@@ -152,10 +161,10 @@ public static partial class Under
         {
             int[] outs = [.. Enumerable.Range(0, covered.Length).Where(i => covered[i].Out)];
             bool[] none = [.. covered.Select(s => s.Bare)];
-            var alone = Contents(its, corners, none);
+            var contents = Contents(its, corners, none);
             Parallel.ForEach(Together(skin, covered, outs).GroupBy(o => o.Value, o => o.Key).Where(g => g.Any(Asks)), Skin.Quarter, one =>
             {
-                if (See(its, still, lies, one.ToHashSet(), none, from, its.Sheet, Kind.Rest, looks, alone) is { } finding) lock (found) found.Add(finding);
+                if (See(its, still, lies, one.ToHashSet(), none, from, its.Sheet, Kind.Rest, looks, contents) is { } finding) lock (found) found.Add(finding);
             });
         }
 
@@ -183,7 +192,7 @@ public static partial class Under
         foreach (var i in already) over[i] = true;
         under = [.. under.Select(u => (u.Triangle, Array.FindAll(u.Spots, i => !over[i]))).Where(u => u.Item2.Length > 0)];
         var each = Standing(its, takes, under, near);
-        var frames = each.SelectMany(e => e).ToArray();
+        var frames = each.SelectMany(e => e).Where(f => alone == null || f.Frame == alone).ToArray();
         if (frames.Length == 0) return found;
 
         // ---- those that touch are one place ----

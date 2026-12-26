@@ -246,6 +246,8 @@ public sealed class Model
         }
     }
 
+    public bool Lent;                                   // its `swing` is another mesh's (Since.Hung)
+
     // The same in another version's clips, as they are for that one.
     public Model Playing(Model newer)
     {

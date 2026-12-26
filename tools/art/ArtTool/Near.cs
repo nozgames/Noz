@@ -62,6 +62,19 @@ public sealed class Near
         return (new Near(before, cells, gone, cell), new Near(after, cells, come, cell));
     }
 
+    // What lies so far round a place, at rest.
+    public static Near Round(Model model, Vector3 at, float reach)
+    {
+        var box = Box.Empty;
+        foreach (var p in Stage.PointsOf(model.Pose())) box = box.With(p);
+        var (cell, cells) = (MathF.Max(Reach * box.Size.Y, 1e-3f), new HashSet<(int, int, int)>());
+        var (low, high) = ((at - new Vector3(reach)) / cell, (at + new Vector3(reach)) / cell);
+        for (var x = (int)MathF.Floor(low.X); x <= (int)MathF.Floor(high.X); x++)
+            for (var y = (int)MathF.Floor(low.Y); y <= (int)MathF.Floor(high.Y); y++)
+                for (var z = (int)MathF.Floor(low.Z); z <= (int)MathF.Floor(high.Z); z++) cells.Add((x, y, z));
+        return new Near(model, cells, [.. model.Pose().Select(_ => Array.Empty<int>())], cell);
+    }
+
     private readonly record struct Corner(Vector3 Position, Vector3 Normal, Vector2 At, Vector4 Colour, Vector4 Weights, int Joints, uint NormalJoints, uint NormalWeights);
 
     // The skin that the first surface is, if it is that as it stands.

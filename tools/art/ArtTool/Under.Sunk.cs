@@ -49,7 +49,7 @@ public static partial class Under
         return its.With([.. spots], cut, Mix(its.File, 77));
     }
 
-    private static void Sunk(Model model, Layers its, IReadOnlyList<(string Name, Take Take)> takes, (Vector3 From, float Scale)[] from, Near? only, List<Finding> found)
+    private static void Sunk(Model model, Layers its, IReadOnlyList<(string Name, Take Take)> takes, (Vector3 From, float Scale)[] from, Near? only, float? alone, List<Finding> found)
     {
         if (takes.Count == 0) return;
         var up = Over.GetValue(model, _ => Covering(its));
@@ -73,7 +73,7 @@ public static partial class Under
         foreach (var (t, own) in all) Standing(up, lies, lying, t, own, near[t], [], gone);
         var under = gone.ToHashSet();
         all = [.. all.Select(u => (u.Triangle, Array.FindAll(u.Spots, i => !under.Contains(i)))).Where(u => u.Item2.Length > 0)];
-        var frames = Standing(up, takes, all, near).SelectMany(e => e).ToArray();
+        var frames = Standing(up, takes, all, near).SelectMany(e => e).Where(f => alone == null || f.Frame == alone).ToArray();
         if (frames.Length == 0) return;
 
         var place = Together(skin, spots, [.. frames.SelectMany(f => f.Which).Distinct()]);

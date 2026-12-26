@@ -77,7 +77,7 @@ public sealed class Broke
         Worse.AddRange(Ends.Lines(studio, after, [.. ends.Where(e => !e.End.Look)], int.MaxValue, 0).Split("\n", StringSplitOptions.RemoveEmptyEntries).Aggregate(new List<string>(), (rows, line) => { if (line.StartsWith(' ')) rows[^1] += "\n" + line; else rows.Add("newly broken: " + line[(line.IndexOf(' ') + 1)..]); return rows; }));
         Mended.AddRange(gone.Where(e => !e.End.Look).Select(e => $"no {e.End.What} at {e.End.Bone} any more"));
         List<Finding> now = [.. holes, .. cloth], was = [.. had0, .. had1];
-        var fresh = Check.New(before, was, after, now).Where(f => f.Fault).ToArray();
+        var fresh = Check.New(before, was, after, now, studio.Game, saw).Where(f => f.Fault).ToArray();
         Uncaused = fresh.Any(f => f.What is Faults.Hole or Faults.Through);
         Worse.AddRange(fresh.Select(f => $"newly broken: {Check.Describe(after, f)}"));
         // Copies: which of two is worse is written into the row.
