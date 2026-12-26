@@ -24,7 +24,7 @@ public static class Look
             new("mark", ParamKind.Text, "faces to paint magenta, named as in `close`"),
             new("together", ParamKind.Flag, "several meshes at one place, as the game draws a thing of parts, not side by side"),
             new("props", ParamKind.Flag, "false: without what it holds or wears as a prop"),
-            Flipbook.Param, Flipbook.Captions, Flipbook.Meet,
+            Flipbook.Param, Flipbook.Captions, Flipbook.Meet, CurveSheet.Param, CurveSheet.Side,
             Planes.Param,
             Islands.Param,
             Wires.Param,
@@ -75,6 +75,8 @@ public static class Look
         if (names.Any(n => studio.Game.IsEffect(n, args.From)))
             return names.All(n => studio.Game.IsEffect(n, args.From)) ? EffectSheet.Look(studio, names, args) : throw new ArtException("effects and meshes don't go on one sheet; a mesh beside an effect is its `owner`");
         var models = names.Select(n => studio.Model(n, args.From, args)).ToArray();
+        if (args.Has(CurveSheet.Param.Name)) return models.Length == 1 ? CurveSheet.Run(studio, args, models[0], names[0]) : throw new ArtException("`curves` is for one mesh at a time; another's clip goes over it, `with=lion:run`");
+        if (args.Has(CurveSheet.Side.Name)) throw new ArtException("`side` belongs to `curves`");
         args = PoseShots.Spelt(studio, models, args);
         // A head that is a mesh of its own has no bone of that name: it is all head.
         if (args.Text("close")?.Equals("Head", StringComparison.OrdinalIgnoreCase) == true && models.All(m => !m.Rigged)) args = args.Only([.. Call.Params.Select(p => p.Name).Where(n => n != "close")]);

@@ -131,6 +131,9 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   hips and head for every thirtieth of a second, wide apart is fast, close together slow: a move that starts and ends softly has its dots
   closing up at both ends, one that stops dead has not; and a page for a person that plays both side by side, at full speed and slow, in any browser.
   A long one shows its fastest second and a half, `frame=20,65` another stretch. `clip=moment:flip` films a take of the game
+- does a blow or a throw go through the body: `look zebra clip=chop curves=true`: angle and speed of hips, chest, shoulder, elbow, wrist and tip over the frames, the
+  frame each is fastest at and their order in words. In recorded throws that steps on, hips first, the tip last; three or more *in one frame* is an arm swung like a stick.
+  A white diamond is a corner: a dead stop or a start at once. `side=left` the other arm, `frame=10,40` a stretch, `curves=rows` the numbers
 - which clip is there for a motion: `clips catch high on=zebra`: of this PC's clip library and the game's own the best dozen on one sheet, each
   with its measures. Measures can be asked for: `clips run loop speed>4`, `clips turn>70`, `clips getting up`. The user says which is right:
   show the sheet, and look at one whole before you take it
@@ -173,7 +176,7 @@ game: blends, turning and speed are not in it, but in a take of it (`zebra:momen
 
 Four things nobody measures, so look for them:
 
-- a blow or a throw: the hips turn before the hand gets there, not with it or after it;
+- a blow or a throw: the hips turn before the hand gets there, not with it or after it (`curves=true` has the frames);
 - after a blow: the body goes on with it for a moment, and doesn't stop dead where it hit;
 - a raised arm: from the front the shoulder isn't hidden behind the head;
 - a raised arm: the elbow isn't locked straight.

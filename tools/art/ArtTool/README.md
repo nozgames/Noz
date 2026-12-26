@@ -295,6 +295,7 @@ none of this is named in the answer.
   `LeakRows.cs` says it (`check`), each with the step of `LeakMend.cs` that parts it, all sought side by side and kept (`LeakSought.cs`; `LeakLine.cs`: as a drawn line, where there are no rows of quads; none that would show as steps or a hairline), and `LeakTogether.cs` holds back what doesn't go with the steps before it; `IslandChange.cs` which islands became one or fell apart (`check since=`), `IslandParting.cs` whether one that fell apart is the worse for it,
   `IslandKeep.cs` the same after a step that puts faces together; `EdgeLines.cs` edges by their vertices' numbers.
 - `Flipbook.cs` `film=true` of look and compare: the page that plays clips (`Flipbook.html`) and the sheet with the spacing on their paths.
+- `ClipCurves.cs` how a motion goes through the body, hips, chest, shoulder, elbow, wrist and the tip of what the hand holds: angle, speed, the frame each is fastest at in the same blow, their order, corners. The one place where that is worked out; `CurveSheet.cs` is its picture and words, `curves=` of `look`.
 - `Plays.cs` which mesh plays which clip (`[plays]` above).
 - `ClipWords.cs` a clip written out as poses in words (`words=`).
 - `ClipWeight.cs` the step `weight`; `BodyMiddle.cs` where the body's middle is, what each part weighs and where that sits (`[weight]`, `[mass]` above).

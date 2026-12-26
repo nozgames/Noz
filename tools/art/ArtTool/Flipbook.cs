@@ -66,7 +66,7 @@ public static class Flipbook
     }
 
     // When each of them is to be where the others are too, from the start of its stretch; null: they begin together.
-    private static float[]? Met(Motion[] motions, string[] names, (float From, float To)[] spans, Args args)
+    public static float[]? Met(Motion[] motions, string[] names, (float From, float To)[] spans, Args args)
     {
         var words = args.List(Meet.Name);
         if (words.Length == 0) return null;
