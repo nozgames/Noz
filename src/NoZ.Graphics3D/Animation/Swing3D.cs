@@ -11,7 +11,9 @@
 //  Each bone is a weight on the end of a stick that hangs on its parent. What it feels is only how the place
 //  where it would rest speeds up, slows down and turns: at an even speed, however fast, it rests. A damped
 //  spring draws it back to rest; its weight pulls it down as far as the body is tipped from upright, so that
-//  upright it is where it was modelled. It turns by no more than Most, and stays out of the bodies in Past.
+//  upright it is where it was modelled. It turns by no more than Most, and stays out of the bodies in Past: it
+//  comes no nearer to one than its rest is in that pose, or, with Firm, than it was modelled. A leg that swings
+//  into the place where a cloak rests takes a firm one along; a lock modelled against a neck needs none.
 //  One with a Hinge is a jaw or a lid: it turns about that alone, one way from its rest.
 //  What isn't left to chance is drawn: as far as Step's `drawn` says (0 to 1) its rest itself is turned to Drawn, and it
 //  swings about that, with its lag and its overshoot.
@@ -40,6 +42,7 @@ public struct SwingBone
     public float Most;              // radians off its rest
     public float Thick;             // m, its own radius for the bodies
     public uint Past;               // a bit for each of the rig's bodies it doesn't go through
+    public bool Firm;               // it is kept off them also where a pose takes its rest into one
     public Vector3 Drawn;           // radians its rest is turned when it is drawn: X up in front, Y in before the body, Z up and in over it; Y and Z to its own side
     public Vector3 Hinge;           // in the model's axes at rest: it turns about this only, from its rest up to Most; 0: any way
 }
@@ -112,6 +115,7 @@ public sealed class SwingRig
     internal readonly int[] BodyHold = new int[MostBodies];
     internal readonly Vector3[] Along = new Vector3[MostBones];    // from its joint to its end, 1 long, in its parent's axes at rest
     internal readonly float[] Length = new float[MostBones];       // m
+    private readonly Vector3[] _modelled = new Vector3[MostBones]; // its end as it was modelled, in the model
     internal readonly Vector3[] Hung = new Vector3[MostBones];     // its joint in its parent's axes
     private readonly Quaternion[] _boneUp = new Quaternion[MostBones];     // its parent's rest, in the model
     internal readonly Vector3[] Hinge = new Vector3[MostBones];    // in its parent's axes; 0: none
@@ -169,6 +173,7 @@ public sealed class SwingRig
         (BoneRest[n], Hung[n]) = (_rest[bone.Joint].Rotation, _rest[bone.Joint].Translation);
         if (bone.Hinge != Vector3.Zero) Hinge[n] = Vector3.Transform(Vector3.Normalize(bone.Hinge), Quaternion.Conjugate(_restWorld[parent].Turn));
         (Along[n], Length[n]) = (Vector3.Transform(Vector3.Normalize(tip), BoneRest[n]), tip.Length());
+        _modelled[n] = _restWorld[bone.Joint].At + Vector3.Transform(tip, _restWorld[bone.Joint].Turn);
         return true;
     }
 
@@ -182,6 +187,14 @@ public sealed class SwingRig
         var back = Quaternion.Conjugate(_restWorld[body.Joint].Turn);
         (BodyFrom[n], BodyTo[n]) = (Vector3.Transform(body.From, back), Vector3.Transform(body.To, back));
         return true;
+    }
+
+    // How far a bone's end was modelled from a body's middle line.
+    internal float Modelled(int bone, int body)
+    {
+        ref readonly var b = ref Bodies[body];
+        var at = _restWorld[b.Joint].At;
+        return Swing3D.Distance(at + b.From, at + b.To, _modelled[bone], out _);
     }
 
     // The same rig with other numbers.
@@ -364,7 +377,7 @@ public static class Swing3D
             for (var pass = 0; pass < 2 && row.Past != 0; pass++)
                 for (var k = 0; k < rig.BodyCount; k++)
                     if ((row.Past & 1u << k) != 0)
-                        Out(rig, k, holds, joint, length, row.Thick, rests, ref points);
+                        Out(rig, i, k, holds, joint, rests, ref points);
             var off = points - rests;
             b.Speed = Spring3D.Limit((off - b.Off) / H, MostSpeed);
             (b.Before, b.Off) = (b.Off, off);
@@ -391,22 +404,24 @@ public static class Swing3D
         return rests * to + aside * (sin / far);
     }
 
-    // At rest it may touch a body it is modelled against: only what is deeper than that is too deep. One that Pushes
-    // was elsewhere when it was modelled: out of it all the way.
-    private static void Out(SwingRig rig, int k, ReadOnlySpan<SwingFrame> holds, in Vector3 joint, float length, float thick, in Vector3 rests, ref Vector3 points)
+    // At rest it may touch a body it is modelled against: only what is deeper than that is too deep. Firm: than it was
+    // modelled, whatever the pose. A body that Pushes was elsewhere when it was modelled: out of it all the way.
+    private static void Out(SwingRig rig, int i, int k, ReadOnlySpan<SwingFrame> holds, in Vector3 joint, in Vector3 rests, ref Vector3 points)
     {
+        ref readonly var row = ref rig.Bones[i];
+        var length = rig.Length[i];
         ref readonly var hold = ref holds[rig.BodyHold[k]];
         var from = hold.At + Vector3.Transform(rig.BodyFrom[k], hold.Turn);
         var to = hold.At + Vector3.Transform(rig.BodyTo[k], hold.Turn);
-        var least = rig.Bodies[k].Radius + thick;
-        if (!rig.Bodies[k].Pushes) least = MathF.Min(least, Distance(from, to, joint + rests * length, out _));
+        var least = rig.Bodies[k].Radius + row.Thick;
+        if (!rig.Bodies[k].Pushes) least = MathF.Min(least, row.Firm ? rig.Modelled(i, k) : Distance(from, to, joint + rests * length, out _));
         var end = joint + points * length;
         var far = Distance(from, to, end, out var away);
         if (far >= least) return;
         points = Vector3.Normalize(end + away * (least - far) - joint);
     }
 
-    private static float Distance(in Vector3 from, in Vector3 to, in Vector3 at, out Vector3 away)
+    internal static float Distance(in Vector3 from, in Vector3 to, in Vector3 at, out Vector3 away)
     {
         var line = to - from;
         var t = line.LengthSquared() is > 1e-8f and var l ? Math.Clamp(Vector3.Dot(at - from, line) / l, 0f, 1f) : 0f;
