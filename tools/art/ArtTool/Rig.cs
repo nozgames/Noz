@@ -30,7 +30,8 @@ public static class Rig
         [
             new("mesh", ParamKind.List, "the rigged mesh, by name or file; name@revision as git has it; several, `zebra_*`: one list, words only; `zebra:run_*`: in those clips", Main: true, Needed: true),
             new("clip", ParamKind.List, "only in these of its clips (default: all it plays, art.cfg [plays]), named as in `look`: also a file, or takes of the running game, moment:chase, moment:hit_*@films/a; `*` for any part of a name"),
-            new("since", ParamKind.Text, "only what a git revision (HEAD) didn't have yet, or `file`: what your draft broke; both in today's clips"),
+            new("since", ParamKind.Text, "only what a git revision (HEAD) didn't have yet, or `file`: what your draft broke, or another mesh, by name or a file anywhere (D:/x/before.mesh); both in the same poses of today's clips"),
+            new("poses", ParamKind.Text, "only in these poses, not in the worst of its clips: `landing:0; run:4,9`"),
             new("beside", ParamKind.List, "the approved ones to hold it against, by name or kind (default: its kind's in art.cfg [approved])"),
             Cameras.Param,
             new("view", ParamKind.Text, "`weights`: how much each place hangs on one bone, blue nothing, red all of it"),
@@ -112,16 +113,17 @@ public static class Rig
         if (args.Has("bone") || args.Has("frame")) throw new ArtException("bone= and frame= are for view=weights; clip= takes whole clips");
         if (StiffParts.Of(studio.Game, model) is { } parts) return parts.Answer(model);
         var left = new StringBuilder();
-        if (args.List("clip") is { Length: > 0 } named && named.Any(c => c.Contains('*'))) args = args.With("clip", string.Join(',', named.SelectMany(c => Clips.Fitting(studio, model, c, args, left)).Distinct()));
+        if (args.List("clip") is { Length: > 0 } asked && asked.Any(c => c.Contains('*'))) args = args.With("clip", string.Join(',', asked.SelectMany(c => Clips.Fitting(studio, model, c, args, left)).Distinct()));
         foreach (var clip in args.List("clip")) Clips.Find(studio, model, clip, args.From, out _, args);        // says which there are
 
-        var breaks = Of(studio, model, args.List("clip"), args);
+        var named = Art.Since.Poses(model, args);
+        var breaks = Of(studio, model, Art.Since.Clips(model, args), args, named);
         var text = new StringBuilder();
         if (breaks.Looked == 0 || breaks.Clips == 0 && breaks.Failed.Count > 0)
         {
             text.Append($"{model.Name}: NOT LOOKED AT: {(breaks.Failed.Count > 0 ? "none of its clips could be played" : model.Clips.Any() ? "it plays none of its clips" : "it has no clips and its skeleton neither test poses nor limits, so nobody knows how it bends (parent=, clips in its file, or `poses`)")}\n");
             Missed(text, breaks);
-            if (!args.Has("clip")) text.Append(Plays.Note(studio.Game, model));
+            if (!args.Has("clip") && named == null) text.Append(Plays.Note(studio.Game, model));
             return new Answer { Text = text.ToString().TrimEnd(), Failed = true };
         }
 
@@ -162,17 +164,17 @@ public static class Rig
             told.Find(t => f.In == t.Break.In && f.Faces.Count(t.Break.Faces.Contains) * 2 >= f.Faces.Length).Also?.Add(f);
 
         // Whether each joint keeps its thickness: another question, and no answer to the first says anything of it.
-        var (tested, them) = (TestPoses.Of(studio.Game, model) != null, args.Has("clip") ? [] : Holds.Beside(studio, model, args.List("beside")));
-        var caved = args.Has("clip") ? [] : Holds.Of(studio.Game, model, them);
-        if (args.Text("since") is { Length: > 0 } then) caved = Holds.New(model, caved, studio.At(model.File, then), Holds.Of(studio.Game, studio.At(model.File, then), them));
+        var (tested, them) = (TestPoses.Of(studio.Game, model) != null, args.Has("clip") || named != null ? [] : Holds.Beside(studio, model, args.List("beside")));
+        var caved = args.Has("clip") || named != null ? [] : Holds.Of(studio.Game, model, them);
+        if (args.Text("since") is { Length: > 0 } then) caved = Holds.New(model, caved, Art.Since.Of(studio, model, then, args.From), Holds.Of(studio.Game, Art.Since.Of(studio, model, then, args.From), them));
         (Holds.Hold Hold, bool Twin)[] pairs = [.. Holds.Paired(model, caved)];
-        var formed = args.Has("clip") ? [] : Formed(studio, model, them, args);
+        var formed = args.Has("clip") || named != null ? [] : Formed(studio, model, them, args);
         var where = FormattableString.Invariant($"{(breaks.Clips == 0 && breaks.Failed.Count == 0 ? $"it has no clips, so by {(TestPoses.ByLimits(studio.Game, model) ? "its joints' limits" : "the test poses")} alone" : $"{breaks.Frames:n0} frames of {breaks.Clips} clip{(breaks.Clips == 1 ? "" : "s")}{(breaks.Tested ? " and the test poses" : "")} measured")}, {breaks.Looked} poses looked at");
         // The first line is the verdict on all below it. An older one's own are no news.
         var blame = breaks.Blame;
         var (torn, uneven) = blame.Facts();
         var strays = blame.Strays();
-        var past = args.Text("since") is { Length: > 0 } earlier && studio.At(model.File, earlier) is var was ? new Blame(was.Name, was.Source) : null;
+        var past = args.Text("since") is { Length: > 0 } earlier && Art.Since.Of(studio, model, earlier, args.From) is var was ? new Blame(was.Name, was.Source) : null;
         var (tears, stray) = (past != null && torn.Length <= past.Facts().Torn.Length ? 0 : torn.Length, past != null && strays.Count <= past.Strays().Count ? 0 : strays.Count);
         var places = told.Count == 1 ? "1 place" : $"{told.Count} places";
         text.Insert(0, $"{model.Name}: " + (caved.Count > 0 ? $"{caved.Count} joint{(caved.Count > 1 ? "s cave" : " caves")} in; " : "") + Headline(formed) + (tears > 0 ? $"tears where {tears} vertices lie on others and have not the same weights; " : "") + (stray > 0 ? $"weights that belong elsewhere in {Steps.Of(stray, "places")}; " : "") + (told.Count == 0 ? "nothing past the limits" : $"past the limits in {places}")
@@ -181,7 +183,7 @@ public static class Rig
             + $"; {where}{(small > 0 ? $"; {small} places left out that are specks or show no streaks (all=true)" : "")}; {sum}\n");
         Missed(text, breaks);
         text.Append(left);
-        if (!args.Has("clip")) text.Append(Plays.Note(studio.Game, model));
+        if (!args.Has("clip") && named == null) text.Append(Plays.Note(studio.Game, model));
         if (torn.Length > 0) text.Append($"broken: {blame.Vertices(torn)} lie on others and have not the same weights: the surface tears there\n");
         foreach (var (why, step) in strays.Take(4)) text.Append($"broken: {why}. To try: {step}\n");
         if (uneven.Length > 0) text.Append($"the weights of {blame.Vertices(uneven)} are not 1 in sum; the importer evens them out\n");
@@ -189,7 +191,7 @@ public static class Rig
         else foreach (var (bone, twin, off) in aside.Take(4)) text.Append(FormattableString.Invariant($"to look at: {bone} lies {off * 100f:0.#} cm from the place opposite {twin}: one of the two is not where the limb bends\n"));
         foreach (var (hold, twin) in pairs) if (Holds.Describe(studio.Game, model, hold, them, twin) is var its) text.Append($"broken: {its.Says}{(twin ? "; the other side too" : "")}. To try: {its.Step}\n");
         foreach (var f in formed) text.Append($"{(f.State == ReadyState.Look ? "to look at" : "broken")}: {f.Says}. To try: {f.Try}\n   picture: {f.Picture}\n");
-        if (!args.Has("clip") && !args.Has("since") && caved.Count == 0)
+        if (!args.Has("clip") && named == null && !args.Has("since") && caved.Count == 0)
             text.Append(tested ? "each joint keeps its thickness in the test poses. That is measured by itself: few and small places above are no proof of it\n" : "not known: whether each joint keeps its thickness: its skeleton has no test poses (`poses`). Few and small places are no proof of it\n");
         for (var i = 0; i < Math.Min(Told, told.Count); i++) text.Append($"{i + 1}. {Line(studio, breaks, blame, told[i].Break, told[i].Also, beside)}\n");
         if (told.Count > Told) text.Append($"and {told.Count - Told} more, smaller\n");
@@ -210,11 +212,12 @@ public static class Rig
     // Takes away what was there already, and says how many.
     private static int Since(Studio studio, Model model, Breaks breaks, List<Break> found, string since, Args args, out Breaks old)
     {
-        var older = studio.At(model.File, since);
+        var older = Art.Since.Of(studio, model, since, args.From);
         if (!older.Rigged) throw new ArtException($"{model.Name} had no bones at {since}, so there is nothing to hold it against: leave since= away");
         // In the same poses, so that nothing is new only because nobody looked; both in today's clips: what a clip's change does is for `compare`.
-        var clips = args.List("clip") is { Length: > 0 } only ? only : [.. model.Played];
-        var then = old = new Breaks(older, clips, Cameras.For(older, Cameras.Of(studio.Game, args)), found.Select(f => f.In), c => model.Listed(c) is { } listed ? older.Take(model.Read(listed)) : Clips.Find(studio, older, c, args.From, out _, args), breaks.Tested ? TestPoses.Of(studio.Game, older) : null);
+        var clips = Art.Since.Clips(model, args) is { Length: > 0 } only ? only : [.. model.Played];
+        var named = Art.Since.Poses(model, args)?.Select(p => new Played(p.Clip, p.Frame));
+        var then = old = new Breaks(older, clips, Cameras.For(older, Cameras.Of(studio.Game, args)), named ?? found.Select(f => f.In), c => model.Listed(c) is { } listed ? older.Take(model.Read(listed)) : Clips.Find(studio, older, c, args.From, out _, args), breaks.Tested ? TestPoses.Of(studio.Game, older) : null, named != null);
         return found.RemoveAll(f => WasThere(then, breaks, f));
     }
 
@@ -243,7 +246,7 @@ public static class Rig
         }
         var them = Holds.Beside(studio, model, []);
         var caved = Holds.Of(studio.Game, model, them);
-        if (args.Text("since") is { Length: > 0 } then) caved = Holds.New(model, caved, studio.At(model.File, then), Holds.Of(studio.Game, studio.At(model.File, then), them));
+        if (args.Text("since") is { Length: > 0 } then) caved = Holds.New(model, caved, Art.Since.Of(studio, model, then, args.From), Holds.Of(studio.Game, Art.Since.Of(studio, model, then, args.From), them));
         foreach (var (hold, twin) in Holds.Paired(model, caved))
         {
             var (says, step, at) = Holds.Describe(studio.Game, model, hold, them, twin);
@@ -287,7 +290,7 @@ public static class Rig
     {
         var game = studio.Game;
         var (corners, drags, shoulders) = (Corner.Of(game, model, them), Drag.Of(game, model), Shoulder.Of(game, model));
-        if (args.Text("since") is { Length: > 0 } since && studio.At(model.File, since) is var old)
+        if (args.Text("since") is { Length: > 0 } since && Art.Since.Of(studio, model, since, args.From) is var old)
             (corners, drags, shoulders) = (Corner.New(model, corners, old, Corner.Of(game, old, them)), Drag.New(model, drags, old, Drag.Of(game, old)), Shoulder.New(model, shoulders, old, Shoulder.Of(game, old)));
         return Formed(game, model, corners, drags, shoulders);
     }
@@ -397,12 +400,12 @@ public static class Rig
         return string.Concat(caved.Take(3).Select(c => $"! {Holds.Describe(studio.Game, after, c.Hold, [], c.Twin).Says}{(c.Twin ? "; the other side too" : "")}\n")) + (caved.Length > 3 ? $"and {caved.Length - 3} more joints: rig {after.Name}\n" : "");
     }
 
-    private static Breaks Of(Studio studio, Model model, string[] clips, Args args)
+    private static Breaks Of(Studio studio, Model model, string[] clips, Args args, List<(string Clip, float Frame)>? poses = null)
     {
         var known = Known.GetOrCreateValue(model);
         var test = clips.Length == 0 ? TestPoses.Of(studio.Game, model) : null;
-        var key = string.Join("|", args.List(Cameras.Param.Name)) + "||" + (clips.Length > 0 ? "" : string.Join("|", model.Played)) + "||" + string.Join("|", clips.Select(c => model.Listed(c) != null ? c : Clips.Find(studio, model, c, args.From, out _, args).Reference.Path is var path ? $"{path} {MeshConvert.FileMark.Of(path)}" : "")) + "||" + (test == null ? "" : test.Reference.Path + MeshConvert.FileMark.Of(test.Reference.Path)) + "||" + string.Join("|", studio.Game.Art.GetKeys("camera").Select(k => studio.Game.Art.GetString("camera", k, "")));
-        lock (known) return known.TryGetValue(key, out var its) ? its : known[key] = new Breaks(model, clips, Cameras.For(model, Cameras.Of(studio.Game, args)), null, c => Clips.Find(studio, model, c, args.From, out _, args), test);
+        var key = string.Join("|", poses ?? []) + "||" + string.Join("|", args.List(Cameras.Param.Name)) + "||" + (clips.Length > 0 ? "" : string.Join("|", model.Played)) + "||" + string.Join("|", clips.Select(c => model.Listed(c) != null ? c : Clips.Find(studio, model, c, args.From, out _, args).Reference.Path is var path ? $"{path} {MeshConvert.FileMark.Of(path)}" : "")) + "||" + (test == null ? "" : test.Reference.Path + MeshConvert.FileMark.Of(test.Reference.Path)) + "||" + string.Join("|", studio.Game.Art.GetKeys("camera").Select(k => studio.Game.Art.GetString("camera", k, "")));
+        lock (known) return known.TryGetValue(key, out var its) ? its : known[key] = new Breaks(model, clips, Cameras.For(model, Cameras.Of(studio.Game, args)), poses?.Select(p => new Played(p.Clip, p.Frame)), c => Clips.Find(studio, model, c, args.From, out _, args), test, poses != null);
     }
 
     private static void Missed(StringBuilder text, Breaks breaks, string when = "")

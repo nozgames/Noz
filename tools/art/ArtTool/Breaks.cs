@@ -67,8 +67,8 @@ public sealed class Breaks
     private bool IsTest(string clip) => _test != null && clip == TestPoses.Called;
 
     // only: these of its clips; none: all it plays. poses: these as well. take: where a clip comes from, if not from it. test: its
-    // skeleton's test poses, to be looked at besides.
-    public Breaks(Model model, string[] only, IReadOnlyList<MeshBacks.Sight> sights, IEnumerable<Played>? poses = null, Func<string, Take>? take = null, Take? test = null)
+    // skeleton's test poses, to be looked at besides. alone: in `poses` and no others.
+    public Breaks(Model model, string[] only, IReadOnlyList<MeshBacks.Sight> sights, IEnumerable<Played>? poses = null, Func<string, Take>? take = null, Take? test = null, bool alone = false)
     {
         Model = model;
         model.Bake(only.Length > 0 ? only : model.Played);
@@ -79,7 +79,7 @@ public sealed class Breaks
             catch (ArtException e) { Failed.Add(e.Message); }
         Clips = _takes.Count;
         Frames = _takes.Values.Sum(t => t.Clip.FrameCount);
-        var asked = Worst([.. _takes], 3);
+        List<Played> asked = alone ? [] : Worst([.. _takes], 3);
         if (test != null && _takes.TryAdd(TestPoses.Called, test))
         {
             _test = test;

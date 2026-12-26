@@ -43,7 +43,7 @@ public static class MeshReady
         new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows, Rule: 7),
         new("creases", Ready.Mesh, "whether an elbow or a knee folds at its joint, and the crease drawn there where it folds", w => [.. Body(w), "art.cfg#skeleton"], Creased, Rule: 2),
         new("patches", Ready.Mesh, "faces that lie among another plane than the one whose name they have", w => [w.Subject.Model.File], Patched),
-        new("borders", Ready.Mesh, "borders that go in stairs, have a tooth or a point off their line", Body, w => [new RoughRows(w.Subject.Model, w.Args.Text("since") is { Length: > 0 } since ? Check.Then(w.Studio, w.Subject.Model, since) : null).Row()]),
+        new("borders", Ready.Mesh, "borders that go in stairs, have a tooth or a point off their line", Body, w => [new RoughRows(w.Subject.Model, w.Args.Text("since") is { Length: > 0 } since ? Since.Of(w.Studio, w.Subject.Model, since, w.Args.From) : null).Row()]),
         new("skeleton", Ready.Mesh, "whether its skeleton has test poses, and limits for its joints", w => [.. Body(w), "art.cfg#skeleton"], Known, Rule: 2),
         new("clips", Ready.Mesh, "whether each clip it plays is ready: `ready zebra:*` judges them", ClipRecords, Played, Rule: 2, Anew: true, Turned: true),
         new("light", Ready.Mesh, "planes that are not one even tone at rest", w => [.. Body(w), "art.cfg#camera"], Uneven, Rule: 4),
@@ -69,7 +69,7 @@ public static class MeshReady
         List<Finding> found = [.. Faults.Find(model, poses, sights), .. Under.In(studio.Game, model, sights)];
         if (args.Text("since") is { Length: > 0 } since)
         {
-            var older = Check.Then(studio, model, since);
+            var older = Since.Of(studio, model, since, work.Args.From);
             found = Check.New(older, older.Whole.Drawn == 0 ? [] : Faults.Find(older, [.. poses.Where(p => p.Clip == TestPoses.Called ? older.Rigged && TestPoses.Of(studio.Game, older) != null : older.Listed(p.Clip) != null)], Cameras.For(older, cameras)).Concat(older.Whole.Drawn == 0 ? [] : Under.In(studio.Game, older, Cameras.For(older, cameras), null, model)).ToList(), model, found);
         }
         if (!model.Rigged && Worn.By(studio, model, null, args.From, Near(work)) is { } worn) Faults.Cover(found, model, worn, Cameras.For(worn.Body, cameras));
@@ -231,7 +231,7 @@ public static class MeshReady
     {
         var found = rows.Find(clips);
         if (work.Args.Text("since") is not { Length: > 0 } since) return found;
-        var older = Check.Then(work.Studio, work.Subject.Model, since);
+        var older = Since.Of(work.Studio, work.Subject.Model, since, work.Args.From);
         return LeakRows.New(found, new LeakRows(older, Cameras.For(older, Cameras.Of(work.Studio.Game, work.Args))).Find(clips));
     }
 

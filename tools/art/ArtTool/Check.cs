@@ -22,10 +22,10 @@ public static class Check
             State.Without, State.With, Worn.Param, Studio.Parent, Studio.As,
             Cameras.Param,
             new("beside", ParamKind.List, "the approved ones to hold it against, by name or kind (default: its kind's in art.cfg [approved])"),
-            new("since", ParamKind.Text, "only what a git revision (HEAD) didn't have yet: the faults of your own change. Another mesh, since=zebra: only what that one hasn't, for one that began as it. `whole`: only what this state (without=, with=) has and the whole mesh hasn't"),
+            new("since", ParamKind.Text, "only what a git revision (HEAD) didn't have yet, or `file` (as saved): the faults of your own change, in the same poses. Another mesh, since=zebra or a file anywhere, since=D:/x/before.mesh: only what that one hasn't, for one that began as it. `whole`: only what this state (without=, with=) has and the whole mesh hasn't"),
             new("clip", ParamKind.List, "look at it in these clips, five moments each"),
             new("through", ParamKind.Flag, "clips: look for limbs inside others also in more than sixteen at once, or not at all (false); about a second a clip"),
-            new("poses", ParamKind.Number, "how many moments of its clips to look at, those that show most (default 8, of several meshes 0)"),
+            new("poses", ParamKind.Text, "how many moments of its clips to look at, those that show most (default 8, of several meshes 0), or which: `landing:0; run:4,9`"),
             new("picture", ParamKind.Flag, "a sheet of the first six: whole, close with the faces in magenta, close as it is"),
             new("full", ParamKind.Flag, "lists of faces whole, however long, to be pasted into a step"),
             new("all", ParamKind.Flag, "every one, also what is no fault by itself (single layers, seen from below only)"),
@@ -86,20 +86,20 @@ public static class Check
             var poses = PosesOf(studio, model, args, several, sights, out over);
             if (over > 0) left.Append(Plays.Note(studio.Game, model));
             var found = Faults.Find(model, poses, sights);
-            found = Sorted([.. found, .. Under.In(studio.Game, model, sights, args.List("clip"), still: poses.Count == 0)]);
+            found = Sorted([.. found, .. Under.In(studio.Game, model, sights, Since.Clips(model, args), still: poses.Count == 0)]);
             // Of a state the whole, of one that git doesn't have yet the mesh it began as.
-            var other = args.Text("since") is { Length: > 0 } than ? (than == "whole" ? "the whole mesh" : studio.Game.Source(than, MeshFile.Extension) != null ? than : null) : null;
+            var other = args.Text("since") is { Length: > 0 } than ? (than == "whole" ? "the whole mesh" : Since.IsMesh(studio, than) ? Path.GetFileNameWithoutExtension(than) : null) : null;
             var before = 0;
             var uneven = LeakRows.Of(model, Cameras.For(model, cameras), args, several);
             IslandChange? changed = null;
             Model? past = null;
             if (args.Text("since") is { Length: > 0 } since)
             {
-                var older = since == "whole" ? studio.Model(name, args.From, args) : other != null ? State.Of(studio, studio.Model(other, args.From), args) : State.Of(studio, Then(studio, model, since), args, since);
+                var older = since == "whole" ? studio.Model(name, args.From, args) : State.Of(studio, Since.Of(studio, model, since, args.From), args, other != null ? null : since);
                 past = older;
                 (uneven, changed) = LeakRows.Since(older, model, uneven, Cameras.For(older, cameras), args, several, since == "whole");
                 var old = older.Whole.Drawn == 0 ? [] : Faults.Find(older, [.. poses.Where(p => older.Clips.Contains(p.Clip, StringComparer.OrdinalIgnoreCase))], Cameras.For(older, cameras));
-                if (older.Whole.Drawn > 0 && found.Exists(f => f.What == Under.What)) old.AddRange(Under.In(studio.Game, older, Cameras.For(older, cameras), args.List("clip"), model, still: poses.Count == 0));
+                if (older.Whole.Drawn > 0 && found.Exists(f => f.What == Under.What)) old.AddRange(Under.In(studio.Game, older, Cameras.For(older, cameras), Since.Clips(model, args), model, still: poses.Count == 0));
                 var were = found.Count;
                 found = New(older, old, model, found);
                 before = were - found.Count;
@@ -184,15 +184,10 @@ public static class Check
         return true;
     });
 
-    public static Model Then(Studio studio, Model model, string since)
-    {
-        try { return studio.At(model.File, since); }
-        catch (ArtException e) when (e.Message.StartsWith("git has no ", StringComparison.Ordinal)) { throw new ArtException($"{model.Name} was not there at {since}: since=<the mesh it began as> tells what that one hasn't"); }
-    }
-
     private static List<(string Clip, float Frame)> PosesOf(Studio studio, Model model, Args args, bool several, IReadOnlyList<NoZ.Editor.Graphics3D.MeshBacks.Sight> sights, out int looked)
     {
         looked = 0;
+        if (Since.Poses(model, args) is { } named) return named;
         if (args.List("clip") is { Length: > 0 } clips)
             return [.. clips.SelectMany(c => c.Contains('*') ? model.Played.Where(p => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(c, p)).ToArray() is { Length: > 0 } fit ? fit : throw new ArtException($"`{model.Name}` plays no clip `{c}`") : [Clips.Named(studio, model, c, args)]).SelectMany(c => { var last = model.Take(c).Last; return Enumerable.Range(0, 5).Select(i => (c, MathF.Round(last * i / 4f))); }).Distinct()];
         return Faults.Poses(model, Math.Clamp((int)(args.Number("poses") ?? (several ? 0 : 8)), 0, 60), sights, out looked);

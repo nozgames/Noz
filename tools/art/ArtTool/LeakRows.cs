@@ -69,7 +69,7 @@ public sealed partial class LeakRows
     public static LeakRows Of(Model model, IReadOnlyList<MeshBacks.Sight> sights, Args args, bool several)
     {
         var rows = new LeakRows(model, sights);
-        rows.Told = rows.Find(args.List("clip") is { Length: > 0 } clips ? [.. clips.Where(c => model.Clips.Contains(c, StringComparer.OrdinalIgnoreCase))] : several || args.Number("poses") == 0f ? [] : null);
+        rows.Told = rows.Find(Art.Since.Clips(model, args) is { Length: > 0 } clips ? [.. clips.Where(c => model.Clips.Contains(c, StringComparer.OrdinalIgnoreCase))] : several || args.Text("poses") == "0" ? [] : null);
         return rows;
     }
 

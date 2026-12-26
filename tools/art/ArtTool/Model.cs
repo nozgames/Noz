@@ -106,6 +106,7 @@ public sealed class Model
     private bool _edges;
     private Leaks? _leaks;
     private Shares? _shares;
+    private Model? _plays;                              // whose clips it is put into in place of its own (Since)
     private Planes? _planes;
     private Func<string, string>? _dress;
     private Numbers? _numbers;
@@ -118,8 +119,8 @@ public sealed class Model
 
     public bool Rigged => _rest != null;
     public SkinnedMesh Skeleton => _rest ?? throw new ArtException($"`{Name}` has no bones");       // at rest, without its clips
-    public IEnumerable<string> Clips => Source.Clips.Select(c => c.Name);
-    public IEnumerable<string> Played => Source.Clips.Where(c => Plays.Has(_game, Judged, Source, c)).Select(c => c.Name);     // without those only others play (Plays)
+    public IEnumerable<string> Clips => _plays?.Clips ?? Source.Clips.Select(c => c.Name);
+    public IEnumerable<string> Played => _plays?.Played ?? Source.Clips.Where(c => Plays.Has(_game, Judged, Source, c)).Select(c => c.Name);     // without those only others play (Plays)
     public IEnumerable<string> Props => Source.PropBindings.Select(p => p.Name);
 
     // What its size, faces and colours are told of: itself without what it holds, or the whole when it
@@ -202,6 +203,14 @@ public sealed class Model
             (model._as, model._like) = (other, null);
             return _like = model;
         }
+    }
+
+    // The same in another version's clips, as they are for that one.
+    public Model Playing(Model newer)
+    {
+        var model = (Model)MemberwiseClone();
+        (model._plays, model._like) = (newer, null);
+        return model;
     }
 
     // The same, its planes shown (Planes.cs).
@@ -304,6 +313,7 @@ public sealed class Model
 
     public Take Take(string clip)
     {
+        if (_plays?.Listed(clip) is { } theirs) return Take(_plays.Read(theirs));
         if (_clips.TryGetValue(clip, out var known)) return known.Value;
         if (!Rigged) throw new ArtException($"`{Name}` has no bones, so no clip `{clip}`");
         if (Listed(clip) == null && clip == TestPoses.Called && TestPoses.Of(_game, this) is { } poses) return poses;

@@ -88,7 +88,8 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   parts of one thing cover each other: `check cart with=horse,wheel`, and are seen together with `look cart horse together=true`
 - a head that is a mesh of its own: `check okapi_*` puts each on the body that holds it (or its calm one): where that covers its open neck is no fault,
   and it is held against the heads the approved bodies wear, not against bodies. On another: `on=zebra`. Only at rest: in motion `check okapi` sees it
-- a new body made out of another: `check okapi since=zebra` tells only what the zebra hasn't
+- a new body made out of another: `check okapi since=zebra` tells only what the zebra hasn't; against a copy of before, wherever it lies, `check zebra since=D:/x/before.mesh`, `rig` the same.
+  Both in the same poses, those of today's clips; what a clip's own change does: `compare`, `check zebra:run`. Certain poses alone: `check zebra poses="landing:0; run:4,9"`, `rig` too
 - what a new one still lacks for the game: `check okapi` says it, where the game names what it needs (art.cfg `[needs ...]`)
 - does its rig hold in motion: `rig zebra` (several `rig zebra_*`, in some clips `rig zebra:run_*`): first what is wrong in the weights whatever the pose (corners that hang on a bone of the other side), then,
   every clip measured and the worst poses looked at: pinched joints, and skin that is stretched, squashed or wrung so that one sees it: streaks, or folds

@@ -27,7 +27,7 @@ public static class Reach
     {
         var bone = args.Text("drag")!;
         var others = args.List("beside").Select(n => studio.Model(n, args.From)).ToList();
-        if (args.Text("since") is { Length: > 0 } since) others.Insert(0, Check.Then(studio, model, since));
+        if (args.Text("since") is { Length: > 0 } since) others.Insert(0, Since.Of(studio, model, since, args.From));
         var (now, than) = (Table(model, bone), others.Select(o => Table(o, bone)).ToArray());
         var text = new StringBuilder(FormattableString.Invariant($"{model.Name}: what {bone} and its collar bone hold of the trunk, by cm from the joint; each: % on the arm / % on the collar bone / cm it moves with that {Lifted:0} degrees up and the arm {Raised:0} more"));
         if (others.Count > 0) text.Append($"; under it {string.Join(", then ", others.Select((o, i) => i == 0 && args.Has("since") ? $"as of {args.Text("since")}" : o.Name))}");
