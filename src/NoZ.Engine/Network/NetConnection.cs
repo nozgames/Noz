@@ -67,7 +67,15 @@ internal sealed class NetEventQueue
     private int _read;
     private int _arenaUsed;
 
-    public int Dropped { get; private set; }
+    public int Dropped { get; private set; }        // stays 0: nothing is read that has no room (HasRoomForPacket)
+
+    // The most that one packet leads to: its reliable commands and what comes with them, all of it out of one message.
+    private const int EventsPerPacket = NetChannel.MaxReliableCommands + 3;
+
+    // Asked before each packet is read: with it nothing that was read is ever dropped, and what isn't read waits in the
+    // transport for the next Poll. others: events that may still come without a packet.
+    public bool HasRoomForPacket(int others) =>
+        _count + EventsPerPacket + others <= _events.Length && _arenaUsed + NetChannel.MaxMessageSize <= _arena.Length;
 
     public NetEventQueue(int maxEvents, int arenaSize)
     {
@@ -156,6 +164,7 @@ public struct NetServerConfig
     public int KeepaliveMs;
     public int MaxUserInfo;
     public int MaxGamestate;
+    public int MaxPacketsPerPoll;       // read from each transport; the rest waits for the next Poll. 0: 256 and 64 a client
 
     public static NetServerConfig Default => new()
     {
@@ -213,6 +222,10 @@ public sealed class NetServer
     private readonly byte[] _gamestate;
     private int _gamestateLength;
     private NetRandom _random;
+    private readonly int _maxPackets;
+    private int _polls;
+    private readonly bool[] _behind = new bool[MaxTransports];          // the last Poll left packets unread
+    private readonly int[] _behindSinceMs = new int[MaxTransports];
 
     // The game's word on a new connection, whatever transport it came over: None lets it in, anything
     // else is told to it. replaces: a slot it takes over (the same player's old connection, not timed out
@@ -229,6 +242,7 @@ public sealed class NetServer
     public NetServer(in NetServerConfig config, uint seed = 0)
     {
         _config = config;
+        _maxPackets = config.MaxPacketsPerPoll > 0 ? config.MaxPacketsPerPoll : 256 + 64 * config.MaxClients;
         _slots = new Slot[config.MaxClients];
         _channels = new NetChannel[config.MaxClients];
         for (var i = 0; i < _channels.Length; i++)
@@ -316,16 +330,18 @@ public sealed class NetServer
     {
         _events.Clear();
 
-        for (var t = 0; t < TransportCount; t++)
+        // Another transport first each time: one with too much to read leaves the others their share.
+        _polls++;
+        for (var n = 0; n < TransportCount; n++)
         {
+            var t = (int)((uint)(_polls + n) % (uint)TransportCount);
             var transport = _transports[t]!;
             // Peers the transport lost first (Steam: closed, or broken on the way): their slots
             // free now, not after TimeoutMs of silence, and before a new connection from the same
             // peer is read.
             while (transport.TryGetLost(out var lost, out var reason))
                 FreeLost(t, lost, reason);
-            while (transport.TryReceive(out var from, _receive, out var length))
-                HandlePacket(t, from, _receive.AsSpan(0, length), nowMs);
+            ReadPackets(t, transport, nowMs);
         }
 
         for (var i = 0; i < _slots.Length; i++)
@@ -334,7 +350,9 @@ public sealed class NetServer
             if (s.State == NetSlotState.Free) continue;
             var channel = _channels[i];
 
-            if (nowMs - channel.LastReceivedMs > _config.TimeoutMs)
+            // Silent only if there was the time to read what came: after a long frame of ours it may still lie there.
+            if (nowMs - channel.LastReceivedMs > _config.TimeoutMs &&
+                (!_behind[s.Transport] || nowMs - _behindSinceMs[s.Transport] > _config.TimeoutMs))
             {
                 Free(i, NetDisconnectReason.Timeout, closePeer: true);
                 continue;
@@ -345,6 +363,23 @@ public sealed class NetServer
             else if (s.State == NetSlotState.Active && nowMs - channel.LastSentMs >= _config.KeepaliveMs)
                 SendKeepalive(channel, nowMs);
         }
+    }
+
+    private void ReadPackets(int t, INetTransport transport, int nowMs)
+    {
+        // Without a packet every slot can still end once, by its silence or by Drop before the next Poll.
+        for (var left = _maxPackets; left > 0 && _events.HasRoomForPacket(_slots.Length); left--)
+        {
+            if (!transport.TryReceive(out var from, _receive, out var length))
+            {
+                _behind[t] = false;
+                return;
+            }
+            HandlePacket(t, from, _receive.AsSpan(0, length), nowMs);
+        }
+        if (_behind[t]) return;
+        _behind[t] = true;
+        _behindSinceMs[t] = nowMs;
     }
 
     private void HandlePacket(int transport, in NetAddress from, ReadOnlySpan<byte> packet, int nowMs)
@@ -616,6 +651,7 @@ public struct NetClientConfig
     public int SteamConnectTimeoutMs;   // to a Steam address: Steam's first connection finds its relay route first
     public int RetryMs;
     public int KeepaliveMs;
+    public int MaxPacketsPerPoll;       // the rest waits for the next Poll. 0: 512
 
     public static NetClientConfig Default => new()
     {
@@ -737,8 +773,10 @@ public sealed class NetClient
         _events.Clear();
         if (State == NetClientState.Disconnected || _transport == null) return;
 
-        while (_transport.TryReceive(out var from, _receive, out var length))
+        var left = _config.MaxPacketsPerPoll > 0 ? _config.MaxPacketsPerPoll : 512;
+        for (; left > 0 && _events.HasRoomForPacket(1); left--)
         {
+            if (!_transport.TryReceive(out var from, _receive, out var length)) break;
             if (from != _server) continue;
             HandlePacket(_receive.AsSpan(0, length), nowMs);
             if (State == NetClientState.Disconnected) return;

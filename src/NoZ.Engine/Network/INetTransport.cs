@@ -12,7 +12,8 @@ public interface INetTransport
     // Returns false if the packet could not be queued (too large, queue full, socket error).
     bool Send(in NetAddress to, ReadOnlySpan<byte> data);
 
-    // Copies the next waiting packet into buffer. Packets larger than buffer are dropped.
+    // Copies the next waiting packet into buffer. One that can't be given (larger than buffer, from nobody known) is
+    // dropped and comes back as true with length 0: whoever reads until there is no more counts it too.
     bool TryReceive(out NetAddress from, Span<byte> buffer, out int length);
 
     // A transport with connections of its own (Steam) knows when a peer is gone, and why, before

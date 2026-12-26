@@ -258,6 +258,18 @@ public sealed class NetChannel
 
         if (message.Length < MessageHeaderSize) return false;
 
+        // All of its commands lie inside it, or nothing of it is taken: not its sequence, not the commands before the bad one.
+        var count = message[4];
+        var pos = MessageHeaderSize;
+        for (var i = 0; i < count; i++)
+        {
+            if (pos + CommandHeaderSize > message.Length) return false;
+            var len = BinaryPrimitives.ReadUInt16LittleEndian(message[(pos + 4)..]);
+            pos += CommandHeaderSize + len;
+            if (len > MaxReliableSize || pos > message.Length) return false;
+        }
+        payload = message[pos..];
+
         LastDropped = (int)(sequence - IncomingSequence - 1);
         if (LastDropped > 0) DroppedPackets += LastDropped;
         IncomingSequence = sequence;
@@ -271,15 +283,11 @@ public sealed class NetChannel
             _outReliableAcked = reliableAck;
 
         // Incoming reliable commands, delivered once and in order.
-        var count = message[4];
-        var pos = MessageHeaderSize;
+        pos = MessageHeaderSize;
         for (var i = 0; i < count; i++)
         {
-            if (pos + CommandHeaderSize > message.Length) return false;
             var seq = BinaryPrimitives.ReadUInt32LittleEndian(message[pos..]);
             var len = BinaryPrimitives.ReadUInt16LittleEndian(message[(pos + 4)..]);
-            if (len > MaxReliableSize || pos + CommandHeaderSize + len > message.Length) return false;
-
             if (seq == _inReliableSequence + 1 && UnreadReliableCount < MaxReliableCommands)
             {
                 var slot = (int)(seq % MaxReliableCommands);
@@ -289,8 +297,6 @@ public sealed class NetChannel
             }
             pos += CommandHeaderSize + len;
         }
-
-        payload = message[pos..];
         return true;
     }
 

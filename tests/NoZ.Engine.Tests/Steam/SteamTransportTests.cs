@@ -91,8 +91,10 @@ public class SteamTransportTests
         net.Dispatch();
         net.Dispatch();
         host.DeliverOversize(host.ConnOf(FakeSteam.IdB), 4000);
-        Assert.False(listen.TryReceive(out _, new byte[NetConstants.MaxReceiveSize], out _));
+        Assert.True(listen.TryReceive(out _, new byte[NetConstants.MaxReceiveSize], out var length));
+        Assert.Equal(0, length);
         Assert.Equal(1, listen.ReceivedTooLarge);
+        Assert.False(listen.TryReceive(out _, new byte[NetConstants.MaxReceiveSize], out _));
     }
 
     [Fact]

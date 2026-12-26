@@ -20,6 +20,7 @@ public sealed class UdpTransport : INetTransport, IDisposable
     private readonly bool _dualMode;
     private readonly SocketAddress _sendAddress;
     private readonly SocketAddress _receiveAddress;
+    private readonly byte[] _receive = new byte[ushort.MaxValue];        // the largest there is: an oversize one is no exception, which costs
     private NetAddress _local;
 
     public int SendErrors { get; private set; }
@@ -144,34 +145,32 @@ public sealed class UdpTransport : INetTransport, IDisposable
 
     public bool TryReceive(out NetAddress from, Span<byte> buffer, out int length)
     {
-        while (_socket.Available > 0)
-        {
-            int received;
-            try
-            {
-                received = _socket.ReceiveFrom(buffer, SocketFlags.None, _receiveAddress);
-            }
-            catch (SocketException e) when (e.SocketErrorCode == SocketError.WouldBlock)
-            {
-                break;
-            }
-            catch (SocketException)
-            {
-                // Oversize datagrams (MessageSize) and stray resets: drop and keep going.
-                ReceiveErrors++;
-                continue;
-            }
-
-            if (Read(_receiveAddress, out from))
-            {
-                length = received;
-                return true;
-            }
-        }
-
         from = default;
         length = 0;
-        return false;
+        // Not Available: it is 0 on some systems while an empty datagram is the next one, and nothing behind it is read.
+        if (!_socket.Poll(0, SelectMode.SelectRead)) return false;
+        try
+        {
+            var received = _socket.ReceiveFrom(_receive, SocketFlags.None, _receiveAddress);
+            if (received > buffer.Length)
+            {
+                ReceiveErrors++;
+                return true;
+            }
+            if (!Read(_receiveAddress, out from)) return true;
+            _receive.AsSpan(0, received).CopyTo(buffer);
+            length = received;
+            return true;
+        }
+        catch (SocketException e) when (e.SocketErrorCode == SocketError.WouldBlock)
+        {
+            return false;
+        }
+        catch (SocketException)
+        {
+            ReceiveErrors++;        // a stray reset
+            return true;
+        }
     }
 
     public void Dispose() => _socket.Dispose();

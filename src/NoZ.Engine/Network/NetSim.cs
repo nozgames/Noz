@@ -105,7 +105,7 @@ public sealed class NetSim : INetTransport
 
         while (_inner.TryReceive(out var src, _scratch, out var len))
         {
-            if (len > NetConstants.MaxPacketSize) continue;
+            if (len is 0 or > NetConstants.MaxPacketSize) continue;
             Simulate(_in, _inData, src, _scratch.AsSpan(0, len));
         }
 

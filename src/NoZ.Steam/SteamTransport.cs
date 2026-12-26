@@ -154,23 +154,21 @@ public sealed class SteamTransport : INetTransport, IDisposable
 
     public bool TryReceive(out NetAddress from, Span<byte> buffer, out int length)
     {
-        while (!_disposed)
-        {
-            var got = _api.Receive(_poll, out var conn, buffer, out length);
-            if (got == 0) break;
-            if (got < 0)
-            {
-                ReceivedTooLarge++;
-                continue;
-            }
-            var i = FindConn(conn);
-            if (i < 0) continue;        // closed since it arrived
-            from = NetAddress.Steam(_peers[i].SteamId);
-            return true;
-        }
         from = default;
         length = 0;
-        return false;
+        if (_disposed) return false;
+        var got = _api.Receive(_poll, out var conn, buffer, out var received);
+        if (got == 0) return false;
+        if (got < 0)
+        {
+            ReceivedTooLarge++;
+            return true;
+        }
+        var i = FindConn(conn);
+        if (i < 0) return true;         // closed since it arrived
+        from = NetAddress.Steam(_peers[i].SteamId);
+        length = received;
+        return true;
     }
 
     public bool TryGetLost(out NetAddress peer, out NetDisconnectReason reason)
