@@ -232,12 +232,13 @@ public sealed partial class MeshFile
     // the other's: what a save of those edits rewrites as blocks (the rig is the parent's, never
     // written).
     public bool SameButVariantBlocks(MeshFile other) =>
-        Parent != null && Parent == other.Parent && (Items != null || other.Items != null
+        Parent != null && Parent == other.Parent && ReferenceEquals(OwnSwing, other.OwnSwing) && (Items != null || other.Items != null
             ? ReferenceEquals(Items, other.Items) && Palette == other.Palette && NewLine == other.NewLine
             : Palette == other.Palette && NewLine == other.NewLine && ReferenceEquals(Vertices, other.Vertices) &&
               ReferenceEquals(Groups, other.Groups) && ReferenceEquals(SharpEdges, other.SharpEdges) && ReferenceEquals(Weights, other.Weights));
 
     private bool SameButRagdollAndProps(MeshFile other) =>
+        !ReferenceEquals(OwnSwing, other.OwnSwing) ? false :
         Items != null || other.Items != null ? ReferenceEquals(Items, other.Items) && Palette == other.Palette && NewLine == other.NewLine :
         Palette == other.Palette && NewLine == other.NewLine && ReferenceEquals(Vertices, other.Vertices) &&
         ReferenceEquals(Groups, other.Groups) && ReferenceEquals(SharpEdges, other.SharpEdges) &&

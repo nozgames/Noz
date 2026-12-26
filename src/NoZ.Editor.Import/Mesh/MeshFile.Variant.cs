@@ -130,6 +130,8 @@ public sealed partial class MeshFile
         Bones = [];
         RagdollOverrides = Ragdoll;
         Ragdoll = null;
+        SwingOverrides = Swing;
+        Swing = null;
         OwnClips = Clips;
         Clips = [];
     }
@@ -272,6 +274,7 @@ public sealed partial class MeshFile
             }
             : null;
         resolved.Ragdoll = Merge(resolved.InheritedRagdoll, mesh.RagdollOverrides);
+        resolved.Swing = MergeSwing(parent, mesh.SwingOverrides);
         resolved.Diagnostics = [.. mesh.Diagnostics];
         if (composed != null)
         {
@@ -510,6 +513,7 @@ public sealed partial class MeshFile
         own.PropFiles = [];
         own.PropsResolved = false;
         own.Ragdoll = null;
+        own.Swing = null;
         own.ParentMesh = null;
         own.InheritedRagdoll = null;
         // A kit owns no surface: the composed one goes, with what composing it said.

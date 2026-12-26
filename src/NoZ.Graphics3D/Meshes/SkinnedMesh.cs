@@ -40,6 +40,7 @@
 //        (int, 1; another is refused), then per vertex four joints and four weights, a byte each, the largest
 //        first, the weights 255 together or all 0 (none of its own). A mesh without them has the bytes it always
 //        had, so the asset's version says nothing of them
+//        "SWNG" (uint FourCC), what swings and its numbers (SwingData.cs), only when the mesh says so; the last
 //
 //  A normal is turned by its vertex's weights, or by a second set where the vertex has one (NormalWeights), the same
 //  for a whole plane: its corners, one normal at rest, have one in every pose. The import makes it where the project
@@ -182,6 +183,8 @@ public sealed partial class SkinnedMesh : Asset
     public string Texture { get; private set; } = "";
     // The ragdoll authored for this skeleton, or null (RagdollData).
     public RagdollData? Ragdoll { get; private set; }
+    // What swings on it, as its .mesh says (SwingRig.Authored), or null.
+    public SwingData? Swing { get; private set; }
     // It takes the palette's materials (Materials3D) where a draw asks for them (Shapes3D.Shine):
     // the import's `[mesh] shine = true` of its .meta. The one rule the game's draws and the
     // editor's mesh view both read.
@@ -326,6 +329,7 @@ public sealed partial class SkinnedMesh : Asset
         }
         var stream = reader.BaseStream;
         RagdollData? ragdoll = null;
+        SwingData? swing = null;
         SkinnedMeshSocket[] sockets = [];
         SkinnedMeshProp[] props = [];
         SkinnedMeshCamera[] cameras = [];
@@ -337,6 +341,11 @@ public sealed partial class SkinnedMesh : Asset
             if (RagdollData.IsTag(tag))
             {
                 ragdoll = RagdollData.Read(reader, parents, inverseBind);
+                continue;
+            }
+            if (tag == SwingData.Tag)
+            {
+                swing = SwingData.Read(reader, jointCount);
                 continue;
             }
             if (tag == SocketsTag)
@@ -415,6 +424,7 @@ public sealed partial class SkinnedMesh : Asset
         Indices = indices;
         Clips = clips;
         Ragdoll = ragdoll;
+        Swing = swing;
         Sockets = sockets;
         Props = props;
         Cameras = cameras;
@@ -601,7 +611,8 @@ public sealed partial class SkinnedMesh : Asset
         IReadOnlyList<SkinnedMeshCamera>? cameras = null,
         IReadOnlyList<MeshEffect>? effects = null,
         bool shines = false,
-        bool islandWeights = false)     // MeshFlags.IslandWeights
+        bool islandWeights = false,     // MeshFlags.IslandWeights
+        SwingData? swing = null)
     {
         var jointCount = parents.Count;
         if (jointCount is < 1 or > MaxJoints)
@@ -720,6 +731,8 @@ public sealed partial class SkinnedMesh : Asset
                 writer.Write(v.NormalWeights);
             }
         }
+        if (swing != null)
+            SwingData.Write(writer, swing, jointCount);
     }
 
     private static Asset LoadAsset(Stream stream, string name)

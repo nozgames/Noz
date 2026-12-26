@@ -95,6 +95,8 @@ public sealed class MeshImportOptions
             ? new Vector3(-(min.X + max.X) * 0.5f, -min.Y, -(min.Z + max.Z) * 0.5f) * scale
             : Vector3.Zero;
 
+        if (scale != 1f && mesh.Swing != null)
+            Log.Warning("Mesh import: a mesh with a `swing` is modelled at its size; `height` leaves its bodies and what they hold where they were.");
         var transform = rotation * Matrix4x4.CreateScale(scale) * Matrix4x4.CreateTranslation(offset);
         var scaled = mesh.With(mesh.RootTransform * transform, min * scale + offset, max * scale + offset);
         if (scale == 1f || mesh.Clips.All(c => c.RootSpeed == 0))

@@ -323,7 +323,7 @@ public sealed class Model
         using var stream = new MemoryStream();
         SkinnedMesh.Write(stream, imported.Vertices, imported.Indices, imported.JointNames, imported.Parents,
             imported.InverseBindMatrices, imported.RestPose, imported.RootTransform, imported.Clips,
-            imported.BoundsMin, imported.BoundsMax, _options.Texture ? imported.SharedTexture : null, imported.Ragdoll, imported.Sockets, imported.Props, imported.Cameras, imported.Effects, _options.Shine);
+            imported.BoundsMin, imported.BoundsMax, _options.Texture ? imported.SharedTexture : null, imported.Ragdoll, imported.Sockets, imported.Props, imported.Cameras, imported.Effects, _options.Shine, swing: imported.Swing);
         stream.Position = 0;
         return SkinnedMesh.Read(stream, Name);
     }

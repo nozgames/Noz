@@ -929,6 +929,13 @@ VfxSystem3D.Draw(VfxView3D.From(view, projection));       // after opaque geomet
 VfxSystem3D.Shutdown();                                   // before graphics shutdown
 ```
 
+### What swings
+
+`Swing3D` turns bones that no clip moves, hair, a tail, a hem, by physics after the rest of the pose is done
+(`Animation/Swing3D.cs`). Its numbers may stand in the `.mesh` (`swing`, [MeshFormat.md](../../docs/MeshFormat.md) "Swing"):
+`SwingRig.Authored(mesh)` is the rig they make, null for a mesh that has none; a game may still build one row by row
+(`SwingRig.Of`, `Add`, `AddBody`). In the asset: the optional `SWNG` chunk (`SwingData.cs`, `SkinnedMesh.Swing`).
+
 ### Effects a mesh carries
 
 A `.mesh` names the effects it carries (`effects { effect wisp "x.vfx3d" socket=effect }`,

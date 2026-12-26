@@ -30,7 +30,7 @@
 //  Clips: each `.anim` (AnimFile) baked at `sampleRate`: FrameCount = round(duration * rate)
 //  + 1; each frame starts from the rest pose, a keyed bone's pose = rest *
 //  (key rotation, offset, scale). Markers in seconds (frame / fps), root speed as given.
-//  Ragdoll: RigImporter.Ragdoll.cs.
+//  Ragdoll: RigImporter.Ragdoll.cs. What swings: RigImporter.Swing.cs.
 //
 
 using System.Numerics;
@@ -641,6 +641,7 @@ public static partial class RigImporter
             RootTransform = Matrix4x4.Identity,
             Clips = [.. clips],
             Ragdoll = BuildRagdoll(mesh, rig, diagnostics),
+            Swing = BuildSwing(mesh, rig),
             Sockets = sockets,
             Props = props,
             Cameras = cameras,
@@ -649,6 +650,13 @@ public static partial class RigImporter
             BoundsMax = Vector3.Zero,
             SharedTexture = imported.Texture.Length > 0 ? imported.Texture : null,
         };
+        // One that carries nothing has no end to swing.
+        if (result.Swing is { } swing)
+        {
+            var swings = new SwingRig(rig.Parents, rig.RestPose, Matrix4x4.Identity, SwingRig.TipsOf(vertices, rig.InverseBind));
+            swing.Into(swings, out _, out var bone);
+            if (bone >= 0 && mesh.OwnSwing is var said) diagnostics.Add(new MeshDiagnostic(mesh.File, said?.Line ?? 0, said?.Column ?? 0, $"swing: nothing hangs on {rig.BoneNames[swing.Bones[bone].Joint]}, so it doesn't swing"));
+        }
         var (min, max) = MeshBounds.Of(result.SkinRestPositions());
         return result.With(Matrix4x4.Identity, min, max);
     }

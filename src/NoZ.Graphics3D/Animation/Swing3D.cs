@@ -6,6 +6,7 @@
 //  turns them last of all, when the rest of the pose is done.
 //
 //      rig = SwingRig.Of(mesh);  rig.Add(bone), rig.AddBody(body);     once, for a mesh
+//      rig = SwingRig.Authored(mesh);                                  or all of that as the .mesh says it (SwingData)
 //      Swing3D.Step(rig, ref state, pose, place, turn, dt, drawn);     every frame, for each body
 //
 //  Each bone is a weight on the end of a stick that hangs on its parent. What it feels is only how the place
@@ -134,21 +135,33 @@ public sealed class SwingRig
             _restWorld[j] = new SwingFrame { At = world[j].Translation, Turn = PoseLayers3D.RotationOf(world[j]) };
     }
 
-    public static SwingRig Of(SkinnedMesh mesh)
+    public static SwingRig Of(SkinnedMesh mesh) => new(mesh.Parents, mesh.RestPose, mesh.RootTransform, TipsOf(mesh.Vertices, mesh.InverseBindMatrices));
+
+    // With the bones and bodies its .mesh names (`swing`), each body's bit its place in SkinnedMesh.Swing; null: it names none. Set
+    // changes a row's numbers, as on any.
+    public static SwingRig? Authored(SkinnedMesh mesh)
     {
-        var tips = new Vector3[mesh.JointCount];
-        var weight = new float[mesh.JointCount];
-        foreach (ref readonly var v in mesh.Vertices.AsSpan())
+        if (mesh.Swing is not { } swing) return null;
+        var rig = Of(mesh);
+        swing.Into(rig, out _, out _);
+        return rig;
+    }
+
+    public static Vector3[] TipsOf(ReadOnlySpan<SkinnedVertex3D> vertices, Matrix4x4[] inverseBind)
+    {
+        var tips = new Vector3[inverseBind.Length];
+        var weight = new float[inverseBind.Length];
+        foreach (ref readonly var v in vertices)
             for (var i = 0; i < 4; i++)
             {
                 var (j, w) = (v.GetJoint(i), i switch { 0 => v.Weights.X, 1 => v.Weights.Y, 2 => v.Weights.Z, _ => v.Weights.W });
                 if (w <= 0f) continue;
-                tips[j] += Vector3.Transform(v.Position, mesh.InverseBindMatrices[j]) * w;
+                tips[j] += Vector3.Transform(v.Position, inverseBind[j]) * w;
                 weight[j] += w;
             }
         for (var j = 0; j < tips.Length; j++)
             if (weight[j] > 0f) tips[j] /= weight[j];
-        return new SwingRig(mesh.Parents, mesh.RestPose, mesh.RootTransform, tips);
+        return tips;
     }
 
     // Parents before children. False: no room, or nothing hangs on it.

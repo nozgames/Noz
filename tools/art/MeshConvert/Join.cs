@@ -43,7 +43,7 @@ public static class Join
             {
                 if (node.Name == KdlDocument.VersionNode) continue;
                 if (node.Name is "parent" or "items") throw new ArgumentException($"join: {path} is a variant or kit (`{node.Name}`): join takes static meshes only.");
-                if (node.Name is "bones" or "clips" or "props" or "ragdoll") throw new ArgumentException($"join: {path} is rigged (`{node.Name}`): join takes static meshes only.");
+                if (node.Name is "bones" or "clips" or "props" or "ragdoll" or "swing") throw new ArgumentException($"join: {path} is rigged (`{node.Name}`): join takes static meshes only.");
                 if (!Carried.Contains(node.Name)) throw new ArgumentException($"join: {path} has a `{node.Name}` node join does not carry: nothing written.");
             }
             if (doc.Node("vertices")?.Children?.Any(v => v.Children is { Count: > 0 }) == true)

@@ -126,9 +126,9 @@ public readonly record struct MeshEdge(int A, int B, int Line, int Column)
 
 public sealed partial class MeshFile
 {
-    // 2: faces may belong to named planes. 3: vertices may have names. Written only by a mesh that has one
-    // (WrittenVersion), so every other file stays as it was, and an older editor refuses a file whose names it would lose.
-    public const int FormatVersion = 3;
+    // 2: faces may belong to named planes. 3: vertices may have names. 4: what swings has its numbers (`swing`). Written only by a
+    // mesh that has one (WrittenVersion), so every other file stays as it was, and an older editor refuses a file it would lose some of.
+    public const int FormatVersion = 4;
     public const string Extension = ".mesh";
     public const float DefaultTone = 0.5f;
     // Blender's Smooth by Angle default: an edge between two smooth faces whose normals are more
@@ -387,6 +387,10 @@ public sealed partial class MeshFile
                 case "ragdoll":
                     mesh.ReadRagdoll(node);
                     break;
+                case "swing":
+                    // A variant's are its own rows, before its parent's (MeshFile.Swing.cs).
+                    mesh.ReadSwing(node);
+                    break;
                 case "lights":
                     mesh.ReadLights(node);
                     break;
@@ -395,7 +399,7 @@ public sealed partial class MeshFile
                     mesh.ReadEffects(node);
                     break;
                 default:
-                    mesh.Warn(node, $"unknown node `{node.Name}` is ignored (expected parent, palette, smooth_angle, shading, bones, clips, props, cameras, effects, ragdoll, items, vertices, faces, edges, sockets or lights)");
+                    mesh.Warn(node, $"unknown node `{node.Name}` is ignored (expected parent, palette, smooth_angle, shading, bones, clips, props, cameras, effects, ragdoll, swing, items, vertices, faces, edges, sockets or lights)");
                     break;
             }
         }
@@ -602,7 +606,7 @@ public sealed partial class MeshFile
     // ---- writing ----
 
     // A kit's faces are its parent's and items': nothing of them is written.
-    private int WrittenVersion => Items != null ? 1 : VertexNames.Exists(n => n.Length > 0) ? 3 : Faces.Any(f => f.Plane.Length > 0) ? 2 : 1;
+    private int WrittenVersion => OwnSwing is { IsEmpty: false } ? 4 : Items != null ? 1 : VertexNames.Exists(n => n.Length > 0) ? 3 : Faces.Any(f => f.Plane.Length > 0) ? 2 : 1;
 
     public string Write()
     {
@@ -631,6 +635,7 @@ public sealed partial class MeshFile
         }
         else WriteBones(document, OwnBones);
         WriteRagdoll(document);
+        WriteSwing(document);
         if (Items != null)
         {
             WriteItems(document);

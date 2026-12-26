@@ -129,6 +129,7 @@ public sealed partial class SkinnedMeshDocument : MeshDocument
     {
         var rig = RigImporter.BuildRig(mesh, diagnostics);
         RigImporter.BuildRagdoll(mesh, rig, diagnostics);
+        RigImporter.BuildSwing(mesh, rig);
         RigImporter.BuildSockets(mesh, rig);
         RigImporter.BuildCameras(mesh, rig);
         RigImporter.BuildProps(mesh, rig, diagnostics);
@@ -173,9 +174,10 @@ public sealed partial class SkinnedMeshDocument : MeshDocument
         using (var stream = File.Create(outputPath))
             SkinnedMesh.Write(stream, imported.Vertices, imported.Indices, imported.JointNames, imported.Parents,
                 imported.InverseBindMatrices, imported.RestPose, imported.RootTransform, clips,
-                imported.BoundsMin, imported.BoundsMax, options.Texture ? imported.SharedTexture : null, imported.Ragdoll, imported.Sockets, imported.Props, imported.Cameras, imported.Effects, options.Shine, IslandWeights.For(Source));
+                imported.BoundsMin, imported.BoundsMax, options.Texture ? imported.SharedTexture : null, imported.Ragdoll, imported.Sockets, imported.Props, imported.Cameras, imported.Effects, options.Shine, IslandWeights.For(Source), imported.Swing);
         Log.Info($"{Name}: {imported.Vertices.Length} vertices, {imported.JointNames.Length} joints, " +
             (imported.Ragdoll != null ? $"ragdoll {imported.Ragdoll.BodyCount} bodies, " : "") +
+            (imported.Swing != null ? $"{imported.Swing.Bones.Length} bones swing, " : "") +
             (imported.Sockets.Length > 0 ? $"{imported.Sockets.Length} sockets, " : "") +
             (imported.Cameras.Length > 0 ? $"cameras {string.Join(", ", imported.Cameras.Select(c => c.Name))}, " : "") +
             (imported.Props.Length > 0 ? $"props {string.Join(", ", imported.Props.Select(p => p.Name))}, " : "") +
@@ -262,6 +264,7 @@ public sealed partial class SkinnedMeshDocument : MeshDocument
         variant.Props = [];
         variant.Ragdoll = null;
         variant.RagdollOverrides = null;
+        variant.Swing = variant.SwingOverrides = null;
         variant.File = path;
         // The import settings (yaw, height, export, collection, ...) but not where it sits; the
         // .meta first, so the new file is never seen without it.

@@ -17,7 +17,7 @@ public sealed partial class SkinnedMesh
         return new SkinnedMesh(Name)
         {
             Vertices = Vertices, Indices = Indices, JointNames = JointNames, Parents = Parents, InverseBindMatrices = InverseBindMatrices, RestPose = RestPose,
-            RootTransform = RootTransform, Texture = Texture, Ragdoll = Ragdoll, Shines = Shines, BoundsMin = BoundsMin, BoundsMax = BoundsMax,
+            RootTransform = RootTransform, Texture = Texture, Ragdoll = Ragdoll, Swing = Swing, Shines = Shines, BoundsMin = BoundsMin, BoundsMax = BoundsMax,
             SkinJointCount = SkinJointCount, JointBoxes = JointBoxes, WholeWeights = WholeWeights, HasNormalWeights = HasNormalWeights,
             Sockets = Sockets, Props = Props, Cameras = Cameras, Effects = Effects, Clips = clips,
         };

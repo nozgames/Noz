@@ -45,6 +45,8 @@ public sealed class ImportedSkinnedMesh
     public string? SharedTexture { get; init; }
     // The ragdoll (a native .mesh's `ragdoll`), or null.
     public RagdollData? Ragdoll { get; init; }
+    // What swings on it (a native .mesh's `swing`), or null.
+    public SwingData? Swing { get; init; }
     // The sockets (a native .mesh's, on its bones).
     public SkinnedMeshSocket[] Sockets { get; init; } = [];
     // The props it holds (a native .mesh's `props`).
@@ -80,6 +82,7 @@ public sealed class ImportedSkinnedMesh
         BoundsMax = BoundsMax,
         SharedTexture = SharedTexture,
         Ragdoll = Ragdoll,
+        Swing = Swing,
         Sockets = Sockets,
         Props = Props,
         Cameras = Cameras,
@@ -100,6 +103,7 @@ public sealed class ImportedSkinnedMesh
         BoundsMax = BoundsMax,
         SharedTexture = SharedTexture,
         Ragdoll = Ragdoll,
+        Swing = Swing,
         Sockets = Sockets,
         Props = Props,
         Effects = Effects,
@@ -119,6 +123,7 @@ public sealed class ImportedSkinnedMesh
         BoundsMax = boundsMax,
         SharedTexture = SharedTexture,
         Ragdoll = Ragdoll,
+        Swing = Swing,
         Sockets = Sockets,
         Props = Props,
         Cameras = Cameras,

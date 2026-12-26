@@ -44,7 +44,7 @@ sockets {
 
 | Node | Meaning |
 |------|---------|
-| `version 1` | The format version, first; `version 2` in a file with planes (`plane=` on a face, 2026-12-24), and only there; `version 3` in one with named corners (`name=` on a vertex, 2026-12-24). A file whose version is newer than the reader's is refused (`file(1,1): this file is version 4; this reader knows up to version 3`); an older one is read as it was written. |
+| `version 1` | The format version, first; `version 2` in a file with planes (`plane=` on a face, 2026-12-24), and only there; `version 3` in one with named corners (`name=` on a vertex, 2026-12-24); `version 4` in one with a `swing` (2026-12-25). A file whose version is newer than the reader's is refused (`file(1,1): this file is version 5; this reader knows up to version 4`); an older one is read as it was written. |
 | `parent "<path>"` | Only in a variant: the mesh it shares its rig with (below, "Variants"). |
 | `items [cover=#false] [margin=<metres>] { item "<path>" ... }` | Only in a variant, in place of a surface: the `.mesh` items it wears over its parent's surface, put together at import (below, "Kits"). |
 | `palette <name>` | The palette texture asset the faces' gradients belong to (a `.palette` source in the project, found by name). |
@@ -60,6 +60,7 @@ sockets {
 | `props { prop <name> "<path>" bone=<bone>\|socket=<socket> [clip=<clip>] [{ position x y z; rotation x y z; scale s }] }` | Only in a rigged mesh, a variant or a kit: other `.mesh` files it holds (a gun in the hands, a magazine in the gun, a keg on a back), each on one of its bones or sockets (a variant's: its parent's), optionally offset from it, uniformly scaled and running one of its own clips while held: below, "Props". |
 | `lights { light <name> { position x y z; color r g b; radius m; intensity x; flicker f } }` | Point lights a level gets where it places the mesh (a cresset's fire): below, "Lights". |
 | `effects { effect <name> "<path>.vfx3d" [socket=<socket>\|bone=<bone>] [auto=#false] [{ position x y z; rotation x y z; scale s }] }` | `.vfx3d` particle effects the mesh carries, playing wherever it is drawn (a staff's wisp, a keg's fuse, a cresset's fire), or, `auto=#false`, named for something else to start (a muzzle flash): below, "Effects". |
+| `swing { body ...; bone ... }` | Only in a rigged mesh, a variant or a kit: what swings on it by itself, by which numbers, and what it stays out of: below, "Swing". |
 
 Every number is a plain decimal; the editor writes the shortest text that reads back to the same
 value (positions in practice to 0.1 mm, tones to 0.001). Comments (`//`, `/* */`, `/-` to skip a
@@ -72,7 +73,7 @@ canonical form, and every `.mesh` in a project is kept in it (a game's `MeshFile
 fails on one that isn't, and names all that is wrong with every file at once: `MeshFileCheck`, which the art tool's `check` and `ready` ask too). It is what the editor's save and every MeshConvert command write. Its rules:
 
 - the nodes in one order: `parent`, `palette`, `smooth_angle`, `shading`, `island_normals`, a rig's `bones`, `clips`, `props`, `cameras` (and a
-  rigged mesh's `effects`), `ragdoll`, then `vertices`, the `faces` groups as they come, `edges`,
+  rigged mesh's `effects`), `ragdoll`, `swing`, then `vertices`, the `faces` groups as they come, `edges`,
   `sockets`, `lights`, a static mesh's `effects`; a list with nothing in it is not written;
 - numbers in plain decimal, the shortest text that reads back to the same float: `4`, not `4.0`;
   `-0.00008`, not `-8e-05`; a weight `0.99`, not `0.9900`; `0`, never `-0`;
@@ -1166,6 +1167,60 @@ does the same from a script (src/NoZ.Editor.Graphics3D README, "Mesh ragdoll").
 
 A prop with no ragdoll of its own drops with one derived at load (`RagdollRig.ForProp`: one capsule along its longest extent, radii the widest in each end's fifth, 1.2 kg/m within 0.2–20 kg). The Ragdoll mode (7) is offered on a rigged prop: Shift+A on its bone fits that one body; Auto-generate is for humanoids (on a staff it would put a "hips" body on the last bone).
 
+## Swing
+
+What swings on a rigged mesh by itself (hair, a tail, a coat's hem, a loose jaw) hangs on bones of its own that no clip moves; the
+engine turns them last (`Swing3D`, `src/NoZ.Graphics3D/Animation/Swing3D.cs`). Its numbers may stand in the mesh, once for all who
+read it: a game takes them from the asset, and the art tool's `check`, `ready`, `look` and films swing by the same ones.
+
+```kdl
+swing {
+    body thigh_l LeftUpLeg radius=0.085 { from 0 -0.05 0; to 0 -0.38 0 }
+    body thigh_r RightUpLeg radius=0.085 { from 0 -0.05 0; to 0 -0.38 0 }
+    body arm_l LeftArm radius=0.05 pushes=#true { to 0.24 0 0 }
+    bone Swing_Tail_1 rate=1.2 damp=0.4 weight=0.7 follows=0.28 most=40 thick=0.03 past="thigh_l thigh_r" firm=#true
+    bone Swing_Tail* rate=1.6 damp=0.4 weight=0.7 follows=0.28 most=70 thick=0.03 past="thigh_l thigh_r" firm=#true
+    bone Jaw rate=4 damp=0.7 most=20 { hinge 1 0 0 }
+}
+```
+
+| Node | Meaning |
+|------|---------|
+| `body <name> <bone> radius=<m> [pushes=#true] [{ from x y z; to x y z }]` | A capsule on a bone that what swings stays out of: from and to in metres from the bone's head, **along the mesh's axes at rest** (not the bone's own). `from` left out is the head, `to` left out makes a ball. `pushes`: a limb that comes to where a bone rests, an arm beside the head: the bone gives way to it wholly. At most 16. |
+| `bone <name> rate=<r> damp=<d> most=<degrees> ...` | How a bone swings, by its name, or by how names begin and a `*` at the end. **The first row that fits a bone is the bone's**, so one for a single bone stands above the one for all. At most 12 bones swing. |
+| `rate`, `damp`, `most` | Swings to and fro a second; 0 swings on for ever, 1 comes back without passing its rest; the degrees it turns off its rest at the most. Required. |
+| `weight` (0), `follows` (1), `thick` (0) | How much of it hangs down when the body tips, 0 to 1; how much of the body's movement it feels, 1 all; its own radius for the bodies, in metres. |
+| `past="<body> <body>"` | The bodies it stays out of. |
+| `firm=#true` | It is kept as far from them as it was modelled also where a pose takes its rest into one: a cloak that a leg takes along. |
+| `hinge x y z` | It turns about this axis only (the mesh's, at rest), one way from its rest: a jaw, a lid. |
+| `drawn x y z` | Degrees its rest turns when the game draws it (`Step`'s `drawn`): X up in front, Y in before the body, Z up and in over it, Y and Z to its own side. In the game's axes. |
+
+What is the default isn't written. A mesh with a `swing` is `version 4`, so that an editor from before it refuses the file: it would
+pass the block over and lose it at the next save. Every other mesh keeps its version and its bytes.
+
+**A variant or a kit** has its parent's. Its own rows come before them, one with the same name in place of the parent's, and so do its
+bodies: one with a parent's body's name is that body with other numbers, for every row that names it.
+
+**Errors** (`file(line,col)`), none of them passed over, since a misspelt body is a cloth that goes through a leg: at the row when the
+file is read, a word it doesn't know, a missing or impossible number, a name twice; at import a body on a bone the mesh doesn't
+have, a row that fits no bone or only such as a row above it has already, a name in `past` that is no body, a bone that hangs on
+nothing, too many. A warning: a swinging bone on which nothing hangs.
+
+The asset: `RigImporter.BuildSwing` writes it as the SkinnedMesh's optional `SWNG` chunk, the last one, so a game from before it reads
+everything else. `SkinnedMesh.Swing` (`SwingData`) has it, null without one. The mesh is modelled at its size: the import option
+`height` does not scale it (a warning).
+
+**In a game:**
+
+```csharp
+var rig = SwingRig.Authored(mesh);          // once a mesh; null: it says nothing
+Swing3D.Step(rig, ref state, pose, place, turn, dt, still, drawn);      // a frame, for each body
+```
+
+`rig.Set(i, row)` still changes a bone's numbers while playing, and when it is still or drawn stays the game's. A game that has its
+numbers in a table of its own goes on as before, and moves a mesh over by writing its rows into the `.mesh` and taking `Authored`
+where it isn't null; until then the art tool can't know them.
+
 ## Variants
 
 A `.mesh` may name a parent mesh and share everything with it but its own surface: a figure
@@ -1210,6 +1265,7 @@ faces {
 - **Ragdoll overrides**: a body in the variant's `ragdoll` block replaces the parent's body on
   that bone entirely (every value: radius, length, offset, mass, joint). Bodies the block doesn't
   list are the parent's. A variant can't add or remove bodies.
+- **What swings**: its own `swing` rows and bodies before its parent's ("Swing").
 - **One level**: the parent is a rigged mesh that is not a variant itself. Only rigged meshes
   have variants (a static mesh has nothing to share but its surface).
 

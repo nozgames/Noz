@@ -127,7 +127,7 @@ public sealed partial class RigFile
         if (bones >= 0) edits.Add((_spans[bones].Start, _spans[bones].End, text));
         else
         {
-            var before = _spans.FindIndex(s => s.Name is "clips" or "props" or "cameras" or "ragdoll" or "vertices" or "faces" or "edges" or "sockets");
+            var before = _spans.FindIndex(s => s.Name is "clips" or "props" or "cameras" or "ragdoll" or "swing" or "vertices" or "faces" or "edges" or "sockets");
             var at = before >= 0 ? _spans[before].Start : Text.Length;
             edits.Add((at, at, text));
         }

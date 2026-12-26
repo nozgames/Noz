@@ -233,6 +233,7 @@ public sealed partial class MeshFile
             if (Weights.Count > 0) Warn(0, 0, "vertices have weights but the mesh has no bones; they are ignored");
             if (Clips.Count > 0) Warn(0, 0, "the mesh lists clips but has no bones; they are ignored");
             if (Ragdoll != null) Warn(Ragdoll.Line, Ragdoll.Column, "the mesh has a ragdoll but no bones; it is ignored");
+            if (Swing != null) Warn(Swing.Line, Swing.Column, "the mesh has a swing but no bones; it is ignored");
             return;
         }
         var names = new HashSet<string>(StringComparer.Ordinal);

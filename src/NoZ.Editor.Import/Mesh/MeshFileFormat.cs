@@ -22,7 +22,7 @@
 //  `smooth` equal to its group's as written (none, #true and #false are three meanings:
 //  MeshFile.FaceShading; a group's `smooth` is never a default), `noshot=#false`,
 //  `noshadow=#false`, `role=render`, `kind=solid` and `emission=0`; an `edges`, `sockets`, `lights`, `cameras` or
-//  `effects` block with nothing in it is no block. The version is not compared: it follows from what is in the file.
+//  `effects` or `swing` block with nothing in it is no block; nor a swing row's `weight=0`, `follows=1`, `thick=0`, `past=""` and `#false`. The version is not compared: it follows from what is in the file.
 //
 
 using System.Globalization;
@@ -92,7 +92,7 @@ public static class MeshFileFormat
 
     // A list block with nothing in it is no block (`edges {}`: no sharp edge).
     private static bool IsEmptyBlock(KdlNode node) =>
-        node.Name is "edges" or "sockets" or "lights" or "cameras" or "effects" && node.Children is not { Count: > 0 } && node.Args.Count == 0 && node.Props.Count == 0;
+        node.Name is "edges" or "sockets" or "lights" or "cameras" or "effects" or "swing" && node.Children is not { Count: > 0 } && node.Args.Count == 0 && node.Props.Count == 0;
 
     private static void Add(List<string> lines, KdlNode node, string path, KdlNode? parent)
     {
@@ -134,6 +134,15 @@ public static class MeshFileFormat
                 "role" => value.IsString && value.Text == "render",
                 "kind" => value.IsString && value.Text == "solid",
                 "emission" => value.TryGetFloat(out var emission) && emission == 0f,
+                _ => false,
+            };
+        if (parent?.Name == "swing")
+            return name switch
+            {
+                "weight" or "thick" => value.TryGetFloat(out var none) && none == 0f,
+                "follows" => value.TryGetFloat(out var follows) && follows == 1f,
+                "past" => value.IsString && value.Text.Length == 0,
+                "firm" or "pushes" => value.Kind == KdlValueKind.Bool && !value.Bool,
                 _ => false,
             };
         return false;
