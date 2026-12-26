@@ -36,6 +36,8 @@ public sealed class TestGame : IDisposable
         Write("assets/paint.palette", "version 2\nsize 1024\ngradient_size 256 8\nfilter linear\n\ngradient 0 red\n  stop 0 #400000\n  stop 1 #ff2020\n\ngradient 1 green\n  stop 0 #004000\n  stop 1 #20ff20\n");
         Write("assets/box.mesh", Box());
         Git("init", "-q");
+        // What the tool keeps for itself is in no game's git: it has the time in it, and a branch taken a minute later would find it changed.
+        File.AppendAllText(Path.Combine(Root, ".git", "info", "exclude"), "/.noz/art/\n");
         Git("add", ".");
         Git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "a box");
         Studio = new Studio(new Game(Root));
