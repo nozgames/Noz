@@ -66,7 +66,7 @@ A step's words: `guide plane`, any step by its name.
 | holes, faces turned round | what `check` names: `weld all` first, then `fill near:0.1,0.4,0.2,0.05`, `flip faces:12` |
 | a sheet seen from both sides | `thicken cape by=0.008` |
 | a part that looks stuck on | `join part:ear to bone:Head both=on`; vertices at one place: `weld all`; an edge that is to lie under another piece: `tuck part:neck behind part:collar` |
-| a joint pinched or wrung | the step `rig` names; the whole joint: `weights points near:0.2,1.4,0,0.14 smooth=40 both=on`; as an approved one: `weights bone:LeftArm from=lion`; a lining as its cloth: `weights lining like=coat`; more rows: `cut bone:LeftForeArm across=x at=0.5` |
+| a joint pinched or wrung | the step `rig` names; a hinge by its rows: `weights joint=LeftForeArm rows=.07,.25,.5,.75,.93 both=on`; the whole joint: `weights points near:0.2,1.4,0,0.14 smooth=40 both=on`; as an approved one: `weights bone:LeftArm from=lion`; a lining as its cloth: `weights lining like=coat`; more rows: `cut bone:LeftForeArm across=x at=0.5` |
 | a corner moved, softly | `move corner:brow by=0,0.004,0 both=on`, `move points near:0.2,1.5,0,0.05 by=0.01,0,0 soft=0.08` |
 | the same on six faces | `edit zebra_calm also=zebra_*`; on meshes that are not made out of each other `edit zebra,lion` |
 

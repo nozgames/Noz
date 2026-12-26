@@ -62,9 +62,15 @@ public sealed record LimbRow(string Name, int[] Vertices, Vector3 Middle, Vector
         }
         else if (share is < 0f or > 1f) throw new ArtException($"`{term}`: 0 is where {name} begins, 1 where it ends");
         var place = bone.Head + axis * (bone.Length * share);
+        return Cut(mesh, bone, place, axis) is { Count: > 0 } found ? found : throw new ArtException(FormattableString.Invariant($"`{term}`: no closed row of edges goes round {name} at {share:0.##} of its length ({place.X:0.##},{place.Y:0.##},{place.Z:0.##}): is the skin open there, or another bone's? Try another place, @0 to @1"));
+    }
 
+    // Every closed row of this bone's skin where a plane square to the axis cuts it there, one a layer; none: an empty list.
+    public static List<LimbRow> Cut(MeshFile mesh, MeshBone bone, Vector3 place, Vector3 axis)
+    {
+        var name = MeshWhole.LastOf(bone.Name);
         // The skin of this bone and of those it hangs together with, not the other leg's.
-        var near = mesh.Bones.Where(b => b == bone || b.Name == bone.Parent || b.Parent == bone.Name).Select(b => b.Name).ToHashSet();
+        var near = mesh.Bones.Where(b => b.Name == bone.Name || b.Name == bone.Parent || b.Parent == bone.Name).Select(b => b.Name).ToHashSet();
         var its = new bool[mesh.Vertices.Count];
         for (var v = 0; v < its.Length; v++) its[v] = v < mesh.Weights.Count && mesh.Weights[v] is { Length: > 0 } weights && near.Contains(weights.MaxBy(w => w.Weight).Bone);
         var held = new float[its.Length];
@@ -105,7 +111,7 @@ public sealed record LimbRow(string Name, int[] Vertices, Vector3 Middle, Vector
                 found.Add(new LimbRow(name, [.. row, .. Enumerable.Range(0, its.Length).Where(v => its[v] && places.Contains(mesh.Vertices[v]) && !taken.Contains(v))], box.Middle, axis, held) { Bone = bone.Name, Count = row.Length, Off = row.Max(v => MathF.Abs(Height(v))) });
             }
         }
-        return found.Count > 0 ? found : throw new ArtException(FormattableString.Invariant($"`{term}`: no closed row of edges goes round {name} at {share:0.##} of its length ({place.X:0.##},{place.Y:0.##},{place.Z:0.##}): is the skin open there, or another bone's? Try another place, @0 to @1"));
+        return found;
     }
 
     // The shortest way along edges once round the middle, the dearer the farther it is from the plane there.

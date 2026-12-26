@@ -433,7 +433,7 @@ the places that might as well be another part's, or lie more than 6 cm off: look
 What is not named as a guess can be wrong too, where the two cloths are cut otherwise (a long hem over a thigh): `rig zebra` at the end. `within=0.05` takes nothing from farther than that.
 Where the weights are nearly right already, `limb=on` lets a corner take only from its own limb: a cuff not from the trunk beside it. Not for a cloth that hangs on whatever lay beside it: it would stay there.
 
-## Weights: the step `weights`, several values of a step at once
+## Weights: the step `weights`, one joint, several values of a step at once
 
 **Which value?** Not one edit, a picture and `undo=1` for each: `try=` does the steps with every value and keeps none.
 
@@ -444,6 +444,15 @@ The first row is the mesh as it is now, then a row a value, all from the same pl
 to now. Two options are their product, 8 at once at most; the value goes into every step that has the option, `2:smooth=` only into the second. Without `shots=` it shows
 the pose in which the values differ most. The answer has the call that takes one of them. The least past the limits is often the one smoothed too far: the rows decide, not the number.
 
+**A hinge** (elbow, knee, wrist): a share for each row of edges round it, as many before the joint as after it.
+
+    edit zebra do="weights joint=LeftForeArm rows=.07,.25,.5,.75,.93 both=on"          a wrist: rows=.05,.3,.7,.96
+
+It finds the rows by itself, on each side its own, and says how far from the joint they lie; what lies between two or over them (a sleeve) takes the share of its place, and
+where an arm ends under its glove the rows go on in the glove. Too few rows there: it says which there are, and `cut` makes one.
+Where a cloth has no rows: `fade=LeftArm,LeftForeArm over=0.1 centre=on`, half and half at the joint. Without `centre=on` a
+fade *begins* there, for what swings from a root, a lock or a tail: an elbow made so bends too low.
+
 **All that `weights` takes.** In brackets what may be left out; `both=on` does the other side as well.
 
 - `weights <what>` one of `smooth=3` toward their neighbours so many times (`[only=Spine,Spine1]` or `[not=Head]` what these hold alone), `without=LeftArm,Cap_L` those bones taken out and the rest made whole, `mirror=on` as their twins on the other side (what has none stays), `from=mesh [like=<its faces>] [within=0.05] [limb=on]` as an approved one is weighted there, of these faces only, no farther than so many metres (with `from=`, `like=` or `to=` also `[fade=0.08]`: on over the surface beside them, less and less), `like=<faces of this mesh>`
@@ -451,6 +460,7 @@ the pose in which the values differ most. The answer has the call that takes one
   `spread=LeftArm,Cap_L reach=0.16` with what hangs from them, evenly over the surface: into what lies round so far from where they go over today, never over a gap (an armpit), layers alike; `[reach=0.16,down:0,front:0.2]` another way another reach,
   `[whole=0.06]` whole again so far back on their own side (or `<faces>`), `[gives=Spine1,Spine2]` only these give; `spread=LeftShoulder:0.6 whole=<faces>` so much there and less from there on.
   A bone's pair is known by its name (`LeftEar`, `hand_l`, `Cap_L`, `HemL`); of one without a pair the answer says which bone took its weight on the other side. `! 75 corners now hang on a bone of the other side`: weight them again
+  `joint=LeftForeArm rows=.07,.25,.5,.75,.93` a share a row: above
 
 ## New: a character from nothing to the game, what the game asks of it
 

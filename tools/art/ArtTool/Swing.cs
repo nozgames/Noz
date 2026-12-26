@@ -118,7 +118,7 @@ public sealed partial class Steps
         Said.Add($"{(names.Length > 1 ? "bones" : "bone")} {string.Join(", ", names.Select(MeshWhole.LastOf))} gone; nothing hung on {(names.Length > 1 ? "them" : "it")}");
     }
 
-    // Each place by how far it lies along the next bone: at its beginning still wholly on the one before.
+    // Each place by how far it lies along the next bone: at its beginning still wholly on the one before, or half with centre=on.
     private string Faded(Words words, string fade, int[] taken, List<List<int>> at, float share, Dictionary<int, MeshWeight[]?> changed)
     {
         var line = fade.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(one => Given(words, one)[0].Bone).Select(name => Bones.Find(b => b.Name == name)!).ToArray();
