@@ -26,6 +26,7 @@ public static partial class Tried
     private const float Speck = 6e-4f, Open = 1.8e-3f;  // and at least that, of the height squared: 20 and 60 cm2 on a person
     private const int Poses = 8;                        // those that show most of the place as it is: the others are not looked at again
     private const float Mends = 0.6f;                   // of a place past the limits so much may stay
+    private const int AtOnce = 3;                       // candidates for one place
     private const int Shares = 4;                       // approved ones whose weights are tried, those that hold the place best
     private static readonly (float Wider, float Further, bool Centred)[] Fades = [(1.4f, 1f, false), (2f, 1f, false), (3f, 1.35f, false), (2f, 1f, true), (2f, 1.35f, true), (3f, 1.35f, true), (3f, 1.75f, true)];
     private const float Like = 0.035f;                  // of the height: further off lies another cut of cloth, which hangs otherwise and tears
@@ -128,19 +129,34 @@ public static partial class Tried
     {
         var (was, scale, them, whys) = (new Lazy<float>(() => past(model)), SkinOf(model).Height, new Lazy<Model[]>(() => Art.Holds.Beside(studio, model, [])), new List<string>());
         var dearer = new List<(string Call, float Past, Model Made)>();
-        foreach (var one in calls)
+        foreach (var (one, can, made, call, why, its) in Ahead())
         {
-            if (!Can(studio, model, one)) return new(one, "");
+            if (!can) return new(one, "");
             var most = lessens ? was.Value * Mends : MathF.Max(was.Value * Much, was.Value + Open * scale * scale);
-            var (made, call, why) = On(studio, model, one);
             if (made == null) { No(call, $"can't be done: {why}"); continue; }
-            var its = past(made);
             if (its > most) No(call, FormattableString.Invariant($"{(lessens ? "leaves" : "opens it:")} {was.Value * 1e4f:0} -> {its * 1e4f:0} cm2 past the limits"));
             else if (!lessens && its > was.Value * Slack) dearer.Add((call, its, made));
             else if (Stands(call, made)) return Told(call, its);
         }
         foreach (var (call, its, made) in dearer.OrderBy(d => d.Past)) if (Stands(call, made)) return Told(call, its);
         return whys.Count == 0 ? new("", "") : new("", "Tried on a copy, and none told for that: " + string.Join("; ", whys.Distinct().Take(3)));
+
+        // The first by itself, for it often stands; then a few at a time, of which some may have been made for nothing. They are judged in their order.
+        IEnumerable<(string One, bool Can, Model? Made, string Call, string Why, float Past)> Ahead()
+        {
+            var most = 1;
+            foreach (var first in new[] { calls.Take(1), calls.Skip(1) })
+            {
+                foreach (var some in first.Chunk(most))
+                    foreach (var its in Together.Of(some.Length, i =>
+                    {
+                        if (!Can(studio, model, some[i])) return (some[i], false, (Model?)null, "", "", 0f);
+                        var (made, call, why) = On(studio, model, some[i]);
+                        return (some[i], true, made, call, why, made == null ? 0f : past(made));
+                    })) yield return its;
+                most = AtOnce;
+            }
+        }
 
         void No(string call, string why) => whys.Add($"`{Short(call)}` {why}");
         bool Stands(string call, Model made)

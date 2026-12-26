@@ -168,11 +168,16 @@ public static class Rig
         var caved = args.Has("clip") || named != null ? [] : Holds.Of(studio.Game, model, them);
         if (args.Text("since") is { Length: > 0 } then) caved = Holds.New(model, caved, Art.Since.Of(studio, model, then, args.From), Holds.Of(studio.Game, Art.Since.Of(studio, model, then, args.From), them));
         (Holds.Hold Hold, bool Twin)[] pairs = [.. Holds.Paired(model, caved)];
-        var formed = args.Has("clip") || named != null ? [] : Formed(studio, model, them, args);
+        var blame = breaks.Blame;
+        // Steps are tried for each joint, form and place: all side by side.
+        var trials = Together.Of<object>(1 + pairs.Length + Math.Min(Told, told.Count), i =>
+            i == 0 ? args.Has("clip") || named != null ? new List<ReadyRow>() : Formed(studio, model, them, args)
+            : i <= pairs.Length ? Held(studio, model, pairs[i - 1].Hold, them, pairs[i - 1].Twin) is var its ? $"broken: {its.Says}{(pairs[i - 1].Twin ? "; the other side too" : "")}{Tell(its.Step)}\n" : ""
+            : $"{i - pairs.Length}. {Line(studio, breaks, blame, told[i - pairs.Length - 1].Break, told[i - pairs.Length - 1].Also, beside)}\n");
+        var formed = (List<ReadyRow>)trials[0];
         var teeth = args.Text("since") is { Length: > 0 } once && !args.Has("clip") && named == null ? Teeth.Said(studio, Art.Since.Of(studio, model, once, args.From), model) : "";
         var where = FormattableString.Invariant($"{(breaks.Clips == 0 && breaks.Failed.Count == 0 ? $"it has no clips, so by {(TestPoses.ByLimits(studio.Game, model) ? "its joints' limits" : "the test poses")} alone" : $"{breaks.Frames:n0} frames of {breaks.Clips} clip{(breaks.Clips == 1 ? "" : "s")}{(breaks.Tested ? " and the test poses" : "")} measured")}, {breaks.Looked} poses looked at");
         // The first line is the verdict on all below it. An older one's own are no news.
-        var blame = breaks.Blame;
         var (torn, uneven) = blame.Facts();
         var strays = blame.Strays();
         var past = args.Text("since") is { Length: > 0 } earlier && Art.Since.Of(studio, model, earlier, args.From) is var was ? new Blame(was.Name, was.Source) : null;
@@ -190,12 +195,12 @@ public static class Rig
         if (uneven.Length > 0) text.Append($"the weights of {blame.Vertices(uneven)} are not 1 in sum; the importer evens them out\n");
         if (blame.Aside() is not { } aside) text.Append("not known: whether a joint lies where the limb bends: left and right are not alike at rest\n");
         else foreach (var (bone, twin, off) in aside.Take(4)) text.Append(FormattableString.Invariant($"to look at: {bone} lies {off * 100f:0.#} cm from the place opposite {twin}: one of the two is not where the limb bends\n"));
-        foreach (var (hold, twin) in pairs) if (Held(studio, model, hold, them, twin) is var its) text.Append($"broken: {its.Says}{(twin ? "; the other side too" : "")}{Tell(its.Step)}\n");
+        foreach (var said in trials[1..(1 + pairs.Length)]) text.Append(said);
         text.Append(teeth);
         foreach (var f in formed) text.Append($"{(f.State == ReadyState.Look ? "to look at" : "broken")}: {f.Says}{Tell(f.Try)}\n   picture: {f.Picture}\n");
         if (!args.Has("clip") && named == null && !args.Has("since") && caved.Count == 0)
             text.Append(tested ? "each joint keeps its thickness in the test poses. That is measured by itself: few and small places above are no proof of it\n" : "not known: whether each joint keeps its thickness: its skeleton has no test poses (`poses`). Few and small places are no proof of it\n");
-        for (var i = 0; i < Math.Min(Told, told.Count); i++) text.Append($"{i + 1}. {Line(studio, breaks, blame, told[i].Break, told[i].Also, beside)}\n");
+        foreach (var line in trials[(1 + pairs.Length)..]) text.Append(line);
         if (told.Count > Told) text.Append($"and {told.Count - Told} more, smaller\n");
         if (excused.Count > 0)
         {
@@ -249,16 +254,17 @@ public static class Rig
         var them = Holds.Beside(studio, model, []);
         var caved = Holds.Of(studio.Game, model, them);
         if (args.Text("since") is { Length: > 0 } then) caved = Holds.New(model, caved, Art.Since.Of(studio, model, then, args.From), Holds.Of(studio.Game, Art.Since.Of(studio, model, then, args.From), them));
-        foreach (var (hold, twin) in Holds.Paired(model, caved))
+        (Holds.Hold Hold, bool Twin)[] pairs = [.. Holds.Paired(model, caved)];
+        foreach (var ((hold, twin), (says, step, at)) in pairs.Zip(Together.Of(pairs.Length, i => Held(studio, model, pairs[i].Hold, them, pairs[i].Twin))))
         {
-            var (says, step, at) = Held(studio, model, hold, them, twin);
             rows.Add(new ReadyRow { Id = "rig.thin." + MeshWhole.LastOf(model.Skeleton.JointNames[hold.Joint]), Past = 40f * hold.Gone, Size = (1f - hold.Keeps) * 100f, Unit = " % gone", At = at, Says = says + (twin ? "; the other side too" : ""), Try = step, Picture = $"look {model.Name} clip={TestPoses.Called} frame={hold.Frame}" });
         }
         rows.AddRange(Formed(studio, model, them, args));
-        foreach (var (f, also) in Spots(Placed(found), breaks.Skin.Height))
+        var spots = Spots(Placed(found), breaks.Skin.Height).ToArray();
+        foreach (var ((f, also), said) in spots.Zip(Together.Of(spots.Length, i => Line(studio, breaks, blame, spots[i].Break, spots[i].Also, []))))
         {
             var near = !f.Test || breaks.Clips > 0 && breaks.Reach(f) is var reach && reach.Gone > reach.Asked - Close;
-            var line = Line(studio, breaks, blame, f, also, []).Split('\n', 2);
+            var line = said.Split('\n', 2);
             var to = line[1].IndexOf(ToTry, StringComparison.Ordinal);
             var large = f.Share > 0f ? f.Pixels : MathF.Sqrt(f.Area / Squared(breaks) / Least) * LeastPixels;
             rows.Add(new ReadyRow
@@ -295,11 +301,11 @@ public static class Rig
         if (args.Text("since") is { Length: > 0 } since && Art.Since.Of(studio, model, since, args.From) is var old)
             (corners, drags, shoulders) = (Corner.New(model, corners, old, Corner.Of(game, old, them)), Drag.New(model, drags, old, Drag.Of(game, old)), Shoulder.New(model, shoulders, old, Shoulder.Of(game, old)));
         var rows = Formed(game, model, corners, drags, shoulders);
-        foreach (var row in rows)
+        Parallel.ForEach(rows, Skin.Quarter, row =>
         {
             var its = Tried.Joint(studio, model, row.Try, m => Formed(game, m, Corner.Of(game, m, them), Drag.Of(game, m), Shoulder.Of(game, m)).Exists(r => r.Id == row.Id), row.At!.Value, row.Says.EndsWith(Twin, StringComparison.Ordinal));
             (row.Try, row.Says) = (its.Step, With(row.Says, its.Says));
-        }
+        });
         return rows;
     }
 

@@ -55,9 +55,16 @@ public sealed class Game
     private string _configMark = "";
 
     // One look at the settings for a whole call, which asks for them thousands of times and never writes them.
-    private sealed class OneCall { public PropertySet? Art; }
+    private sealed class OneCall
+    {
+        public PropertySet? Art;
+        public readonly System.Runtime.CompilerServices.ConditionalWeakTable<Model, Lazy<Model[]>> Beside = [];
+    }
     private static readonly AsyncLocal<OneCall?> _call = new();
     public static void Begin() => _call.Value = new OneCall();
+
+    // The approved ones beside a mesh, looked up once a call: a step that is tried asks for them again and again. An edit in the call makes another Model.
+    public static Model[] Beside(Model model, Func<Model[]> look) => _call.Value is { } call ? call.Beside.GetValue(model, _ => new(look)).Value : look();
 
     // art.cfg as it is now, or was when this call first asked; empty without one: the program stays while it is being written.
     public PropertySet Art => _call.Value is { } call ? call.Art ??= Read() : Read();
