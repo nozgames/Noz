@@ -42,7 +42,7 @@ public sealed class HemTests(TestGame game) : IClassFixture<TestGame>
     {
         var name = Sleeved();
         var before = Of(name);
-        var answer = game.Call("edit", name, "picture=0", "do=hem plane:sleeve* longer=8 wider=2 both=on");
+        var answer = game.Call("edit", name, "picture=0", "do=hem part:shirt longer=8 wider=2 both=on");
         Assert.False(answer.Failed, answer.Text);
         Assert.Contains("both sides alike", answer.Text);
         Assert.DoesNotContain("without a twin", answer.Text);
@@ -68,7 +68,7 @@ public sealed class HemTests(TestGame game) : IClassFixture<TestGame>
     public void Over_the_elbow_its_hem_hangs_on_the_forearm_all_round_alike()
     {
         var name = Sleeved();
-        Assert.False(game.Call("edit", name, "picture=0", "do=hem plane:sleeve* longer=12 both=on").Failed);
+        Assert.False(game.Call("edit", name, "picture=0", "do=hem part:shirt longer=12 both=on").Failed);
         var mesh = Of(name);
         var arm = Arm(mesh, 1);
         var shares = arm.Where(v => v.Along > arm[0].Along - 0.002f).Select(v => mesh.WeightsOf(v.V)!.Where(w => w.Bone == "LeftForeArm").Sum(w => w.Weight)).ToArray();
@@ -81,7 +81,7 @@ public sealed class HemTests(TestGame game) : IClassFixture<TestGame>
     {
         var name = Sleeved();
         var before = Arm(Of(name), 1);
-        Assert.False(game.Call("edit", name, "picture=0", "do=hem plane:sleeve* longer=-5 both=on").Failed);
+        Assert.False(game.Call("edit", name, "picture=0", "do=hem part:shirt longer=-5 both=on").Failed);
         Assert.InRange(before[0].Along - Arm(Of(name), 1)[0].Along, 0.045f, 0.055f);
     }
 
@@ -89,8 +89,10 @@ public sealed class HemTests(TestGame game) : IClassFixture<TestGame>
     public void What_it_cannot_do_it_says()
     {
         var name = Sleeved();
-        Assert.Contains("longer= or wider=", game.Call("edit", name, "picture=0", "do=hem plane:sleeve*").Text);
-        Assert.Contains("at most can go", game.Call("edit", name, "picture=0", "do=hem plane:sleeve* longer=-60 both=on").Text);
+        Assert.Contains("longer= or wider=", game.Call("edit", name, "picture=0", "do=hem part:shirt").Text);
+        Assert.Contains("at most can go", game.Call("edit", name, "picture=0", "do=hem part:shirt longer=-60 both=on").Text);
+        // The outside has no plane where the skin has none: its lining alone is told what to name.
+        Assert.Contains("part:shirt layer:outer", game.Call("edit", name, "picture=0", "do=hem plane:sleeve_lining longer=3 both=on").Text);
         // Skin painted as a sleeve ends nowhere.
         Assert.Contains("goes on in the same skin", game.Call("edit", name, "picture=0", "do=hem bone:LeftArm not:part:shirt not:bone:LeftForeArm longer=3").Text);
     }

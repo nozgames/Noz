@@ -203,7 +203,13 @@ public sealed partial class Steps
             float Outward(int f) => Vector3.Dot(normals[f], line.Out(middles[f].S, middles[f].X, middles[f].Y));
             var out_ = Enumerable.Range(0, all.Length).Select(Outward).ToArray();
             var outer = named.Select((n, f) => n && out_[f] > 0.25f).ToArray();
-            if (!outer.Contains(true)) throw new ArtException($"`{words.Text}`: none of these faces away from the limb: name the outside, what is under it is found");
+            if (!outer.Contains(true))
+            {
+                // A lining alone: the cloth it is of is its part's.
+                var of = mesh.Groups.SelectMany(g => g.Faces.Select(_ => g.Part ?? "")).ToArray();
+                var part = Numbers(named).Select(f => of[f]).FirstOrDefault(n => n.Length > 0 && Enumerable.Range(0, all.Length).Any(f => of[f] == n && out_[f] > 0.25f));
+                throw new ArtException($"`{words.Text}`: none of these faces away from the limb: name the outside, what is under it is found{(part == null ? "" : $"; these are inside the part `{part}`: `part:{part}` or `part:{part} layer:outer`")}");
+            }
             var tree = steps.Tree(all, outer);
             bool Covered(int f)
             {
@@ -272,7 +278,8 @@ public sealed partial class Steps
                 faces = shell;
                 (tree, starts) = (steps.Tree(all, outer), Farthest(Edged(outer), MathF.Min)!);
             }
-            var inside = Enumerable.Range(0, all.Length).Any(f => faces[f] && !outer[f]);
+            // A lining or a turn at its hem; the closed top of an arm is neither.
+            var inside = Enumerable.Range(0, all.Length).Any(f => faces[f] && !outer[f] && (out_[f] < -0.25f || Vector3.Dot(normals[f], line[middles[f].S].Way) > 0.4f));
             if (skin && !inside) throw new ArtException($"`{words.Text}`: this has no end of its own, what is beyond goes on in the same skin: its border alone is moved, `border <plane>/<plane> to={(chain.Length > 0 ? MeshWhole.LastOf(chain[Math.Min(1, chain.Length - 1)]) : "LeftUpLeg")}@0.5`");
 
             var (mine, outside, held) = (new bool[at.Count], new bool[at.Count], new bool[at.Count]);

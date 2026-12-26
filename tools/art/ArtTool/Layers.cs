@@ -46,6 +46,14 @@ public sealed class Layers
         return said.Length == 0 ? "" : $"layers, in faces by the bone they hang on: {string.Join("; ", said.Take(12).Select(s => s.Says))}{(said.Length > 12 ? $" and {said.Length - 12} bones more" : "")}. In a step: `island:x,y,z` or `box:..` with `layer:lining`, `layer:outer`, `layer:2`";
     }
 
+    // Where a last bone ends: the way it points, or straight on where that is back up its own limb.
+    public static Vector3 Tip(MeshBone bone, MeshBone? above)
+    {
+        var on = Vector3.Transform(Vector3.UnitY, MeshFile.BoneRestRotation(bone));
+        if (above != null && Vector3.Distance(bone.Head, above.Head) > 1e-4f && Vector3.Normalize(bone.Head - above.Head) is var way && Vector3.Dot(on, way) < -0.5f) on = way;
+        return bone.Head + on * bone.Length;
+    }
+
     private static string? Most(MeshFile mesh, MeshFace face) => face.Vertices.SelectMany(v => mesh.WeightsOf(v) ?? []).GroupBy(w => w.Bone).MaxBy(g => g.Sum(w => w.Weight))?.Key;
 
     private Layers(MeshFile mesh)
@@ -54,7 +62,9 @@ public sealed class Layers
         _of = new int[all.Length];
         if (mesh.Bones.Count == 0 || all.Length == 0) return;
         var bones = mesh.Bones.ToDictionary(b => b.Name, StringComparer.Ordinal);
-        var ends = bones.Values.ToDictionary(b => b.Name, b => b.Head + Vector3.Transform(Vector3.UnitY * b.Length, MeshFile.BoneRestRotation(b)), StringComparer.Ordinal);
+        // To the next joint, whichever way the bone itself points.
+        var next = mesh.Bones.Where(b => b.Parent != null).ToLookup(b => b.Parent!, StringComparer.Ordinal);
+        var ends = bones.Values.ToDictionary(b => b.Name, b => next[b.Name].Count() == 1 ? next[b.Name].First().Head : Tip(b, b.Parent != null ? bones.GetValueOrDefault(b.Parent) : null), StringComparer.Ordinal);
         var most = all.Select(f => Most(mesh, f) is { } name && bones.ContainsKey(name) ? name : null).ToArray();
         var (middles, normals) = (all.Select(f => Choice.Middle(mesh, f)).ToArray(), all.Select(f => MeshFile.IsFaceUsable(f, mesh.Vertices.Count) ? Choice.Normal(mesh, f) : Vector3.Zero).ToArray());
         var (corners, of) = (new List<int>(), new List<int>());
@@ -85,14 +95,14 @@ public sealed class Layers
         var edges = Choice.Edges(all);
         for (var pass = 0; pass < 2; pass++)
         {
-            var next = (int[])_of.Clone();
+            var now = (int[])_of.Clone();
             for (var f = 0; f < all.Length; f++)
             {
                 if (normals[f] == Vector3.Zero) continue;
                 var beside = Enumerable.Range(0, all[f].Vertices.Length).SelectMany(k => edges[MeshTopology.Key(all[f].Vertices[k], all[f].Vertices[(k + 1) % all[f].Vertices.Length])]).Where(o => o != f && Vector3.Dot(normals[o], normals[f]) > 0.3f).Select(o => _of[o]).ToArray();
-                if (beside.Length >= 2 && beside.GroupBy(o => o).MaxBy(g => g.Count()) is { } many && many.Key != _of[f] && many.Count() * 3 > beside.Length * 2) next[f] = many.Key;
+                if (beside.Length >= 2 && beside.GroupBy(o => o).MaxBy(g => g.Count()) is { } many && many.Key != _of[f] && many.Count() * 3 > beside.Length * 2) now[f] = many.Key;
             }
-            Array.Copy(next, _of, next.Length);
+            Array.Copy(now, _of, now.Length);
         }
     }
 }

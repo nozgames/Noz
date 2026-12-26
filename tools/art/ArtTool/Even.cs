@@ -89,7 +89,6 @@ public sealed partial class Steps
         while (its.Count < 8 && !HemCloth.Ends(ClipNames.Canonical(its[^1].Name)) && bones.Where(c => c.Parent == its[^1].Name && Sided(c) == Sided(root)).MaxBy(c => Deep(c)) is { } next && Vector3.Distance(next.Head, its[^1].Head) > 0.02f) its.Add(next);
         var limb = new HashSet<string>(StringComparer.Ordinal) { root.Name };
         for (var more = true; more;) { more = false; foreach (var b in bones) if (b.Parent != null && limb.Contains(b.Parent) && limb.Add(b.Name)) more = true; }
-        var end = its[^1].Head + Vector3.Transform(Vector3.UnitY * its[^1].Length, MeshFile.BoneRestRotation(its[^1]));
-        return (new LimbLine([.. its.Select(b => (b.Name, b.Head))], end), [.. its.Select(b => b.Name)], limb);
+        return (new LimbLine([.. its.Select(b => (b.Name, b.Head))], Layers.Tip(its[^1], its.Count > 1 ? its[^2] : null)), [.. its.Select(b => b.Name)], limb);
     }
 }
