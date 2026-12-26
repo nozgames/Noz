@@ -190,6 +190,20 @@ public sealed class EffectCheckTests : IClassFixture<TestGame>
         Assert.DoesNotContain("still covers", Check("pop_puff"));
     }
 
+    // Cubes born before the eye: a picture full of them is named with the word that holds them.
+    [PictureFact]
+    public void Meshes_that_fill_the_picture_are_named()
+    {
+        string Cubes(string more) => Pop(0.5f, 0.6f, "renderMode mesh; mesh \"box\"" + more);
+        _game.Write("assets/cubes.vfx3d", Cubes(""));
+        Assert.Contains("with meshes of any size on it: pop; `maxMeshSize 0.2`", Check("cubes", "seen=own", "at=0,1.2,1"));
+        _game.Write("assets/cubes_held.vfx3d", Cubes("; maxMeshSize 0.2"));
+        var held = Check("cubes_held", "seen=own", "at=0,1.2,1");
+        Assert.DoesNotContain("of any size", held);
+        Assert.Contains("own view: largest", held);
+        Assert.DoesNotContain("of any size", Check("cubes", "seen=10", "at=0,1.2,1"));
+    }
+
     [PictureFact]
     public void What_cannot_be_known_is_named_and_nothing_seen_is_broken()
     {

@@ -206,6 +206,7 @@ picture at that moment, in milliseconds; the first row is close when it is small
   come from the user's word. *NOT SEEN*: `art.cfg` lacks its place, give `at=` or `travel=`.
 - `check` also names rays left to chance: how wide an empty angle so few leave as a rule, against an even burst (`arcMode burstSpread`)
 - `check` also names a trail that makes room (`yields`) but still covers what it follows: `yieldLeast`, `yieldAge`, `yieldCorners`
+- `check` also names meshes of any size in an effect that fills a quarter of a picture or more: `maxMeshSize`
 - `compare` says clearly weaker or stronger from a third less or half as much again. Too weak is as wrong as too much.
 
 `art.cfg` knows where each plays and from where it is seen. An effect that its owner names in its own `effects` plays there, turned and as

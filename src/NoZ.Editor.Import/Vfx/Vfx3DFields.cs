@@ -281,7 +281,7 @@ public static class Vfx3DFields
                 return term.Word switch
                 {
                     "velocityScale" or "lengthScale" => mode == "stretchedBillboard",
-                    "mesh" => mode == "mesh",
+                    "mesh" or "maxMeshSize" => mode == "mesh",
                     "silhouette" => mode is not ("mesh" or "none"),
                     "hollow" => mode is not ("mesh" or "none") && Word(Vfx3DVocabulary.Renderer, "silhouette", "soft") != "soft",
                     "sides" => mode is not ("mesh" or "none") && Word(Vfx3DVocabulary.Renderer, "silhouette", "soft") == "round",

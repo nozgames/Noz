@@ -214,6 +214,8 @@ public class Vfx3DFieldsTests
         foreach (var word in new[] { "yieldLeast", "yieldAge", "yieldCorners" }) Assert.Equal(word != "yieldCorners", Vfx3DFields.IsShown(Emitter("renderer { yields #true }"), Term(Vfx3DVocabulary.Renderer, word)));
         Assert.True(Vfx3DFields.IsShown(Emitter("renderer { renderMode mesh; yields #true }"), Term(Vfx3DVocabulary.Renderer, "yieldCorners")));
 
+        Assert.False(Vfx3DFields.IsShown(Emitter(""), Term(Vfx3DVocabulary.Renderer, "maxMeshSize")));
+        Assert.True(Vfx3DFields.IsShown(Emitter("renderer { renderMode mesh }"), Term(Vfx3DVocabulary.Renderer, "maxMeshSize")));
 
         // How a burst lies on the arc: only where a shape has one, its jitter and start once it is spread.
         Assert.True(Vfx3DFields.IsShown(cone, Term(Vfx3DVocabulary.Shape, "arcMode")));

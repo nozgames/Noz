@@ -257,6 +257,7 @@ public struct VfxEmitter3D
     public float VelocityScale, LengthScale;
     public VfxSortMode3D SortMode;
     public float SortingFudge, MinParticleSize, MaxParticleSize;
+    public float MaxMeshSize;           // a mesh's largest size on the screen, corner to corner, share of its height (0: any)
     public VfxAlignment3D Alignment;
     public Vector3 Pivot;
     public VfxBlend3D Blend;
@@ -294,7 +295,7 @@ public struct VfxEmitter3D
 public sealed class Vfx3D : Asset
 {
     public static readonly AssetType Type = AssetType.FromString("VFX3");
-    public const ushort Version = 11;
+    public const ushort Version = 12;
     public const int MaxEmitters = 32;
     public const int MaxBursts = 8;
     public const int MaxSubEmitters = 4;
@@ -471,7 +472,7 @@ public sealed class Vfx3D : Asset
             Finite(e.Dampen); Finite(e.ColorSpeedRange); Finite(e.SizeSpeedRange); Finite(e.SheetSpeedRange);
             Finite(e.NoiseFrequency); Finite(e.NoiseOctaveMultiplier); Finite(e.NoiseOctaveScale);
             Finite(e.SheetFps); Finite(e.SheetCycles); Finite(e.TrailRatio); Finite(e.TrailMinVertexDistance);
-            Finite(e.VelocityScale); Finite(e.LengthScale); Finite(e.SortingFudge); Finite(e.MinParticleSize); Finite(e.MaxParticleSize);
+            Finite(e.VelocityScale); Finite(e.LengthScale); Finite(e.SortingFudge); Finite(e.MinParticleSize); Finite(e.MaxParticleSize); Finite(e.MaxMeshSize);
             Finite(e.Pivot); Finite(e.CameraFade); Finite(e.SoftParticles); Finite(e.YieldLeast); Finite(e.YieldAge);
             Finite(e.MinKillSpeed); Finite(e.MaxKillSpeed); Finite(e.CollisionRadiusScale);
             if (e.Sides is < MinSides or > MaxSides) Fail(i, "sides out of range");

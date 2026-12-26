@@ -2,7 +2,8 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 //  What a file says of its own particles beyond Unity's words: values that go by the strength of the play
-//  (byStrength), and a wait before each is born, by its place or its order (startAlong, particleDelay).
+//  (byStrength), a wait before each is born, by its place or its order (startAlong, particleDelay), and
+//  how large a mesh may be on the screen (maxMeshSize).
 //
 
 using System.Numerics;
@@ -320,5 +321,56 @@ public class Vfx3DStrengthTests
         var before = GC.GetAllocatedBytesForCurrentThread();
         Frames(300);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    // ---- a mesh's largest size ----
+
+    // Nothing but its bounds: one made in full wants a graphics card.
+    private static Mesh Box(Vector3 size)
+    {
+        var box = (Mesh)RuntimeHelpers.GetUninitializedObject(typeof(Mesh));
+        GC.SuppressFinalize(box);
+        typeof(Mesh).GetProperty(nameof(Mesh.BoundsMin))!.SetValue(box, size * -0.5f);
+        typeof(Mesh).GetProperty(nameof(Mesh.BoundsMax))!.SetValue(box, size * 0.5f);
+        return box;
+    }
+
+    // The share of the screen's height from corner to corner of a turned box, this far from the eye.
+    private static float Share(string renderer, float far, Vector3 box, bool orthographic = false)
+    {
+        using var effect = Vfx3DRuntimeTests.Effect($$"""
+            version 1
+            emitter "cube" {
+                looping #false; duration 0.1; startLifetime 1; startSpeed 0; startSize 0.5; startRotation3D #true
+                startRotationX 20; startRotationY 50; startRotation 70
+                emission { rateOverTime 0; burst { time 0; count 1 } } shape { enabled #false }
+                renderer { renderMode mesh; mesh "box"; {{renderer}} }
+            }
+            """);
+        effect.ResolveAssets(meshResolver: _ => Box(box));
+        using var world = new VfxWorld3D();
+        world.Play(effect, Vector3.Zero);
+        world.Update(Frame);
+        var view = new VfxView3D { Position = new(0f, 0f, far), Forward = -Vector3.UnitZ, Right = Vector3.UnitX, Up = Vector3.UnitY, TanHalfFovY = 0.5f, OrthographicHeight = orthographic ? 1f : 0f };
+        var one = Assert.Single(Drawn(world, view));
+        var (x, y, z) = (one.AxisX * box.X, one.AxisY * box.Y, one.AxisZ * box.Z);
+        return new[] { x + y + z, x + y - z, x - y + z, x - y - z }.Max(d => d.Length()) / (orthographic ? 1f : far);
+    }
+
+    [Fact]
+    public void AMeshNearTheEyeIsHeldToItsShareOfTheScreen()
+    {
+        var cube = Vector3.One;
+        var whole = 0.5f * MathF.Sqrt(3f);
+        foreach (var far in new[] { 0.3f, 1f, 3f, 12f })
+        {
+            Assert.Equal(whole / far, Share("", far, cube), 3);                             // unsaid as large as ever
+            Assert.Equal(whole / far, Share("maxParticleSize 0.1", far, cube), 3);          // which has no say of a mesh
+            Assert.Equal(MathF.Min(whole / far, 0.2f), Share("maxMeshSize 0.2", far, cube), 3);
+        }
+        // Of a mesh that isn't a metre wide what is seen of it, not its size.
+        Assert.Equal(0.2f, Share("maxMeshSize 0.2", 2f, new Vector3(0.2f, 3f, 0.2f)), 3);
+        Assert.Equal(0.5f * MathF.Sqrt(0.03f), Share("maxMeshSize 0.2", 1f, new Vector3(0.1f)), 3);
+        Assert.Equal(0.2f, Share("maxMeshSize 0.2", 40f, cube, orthographic: true), 3);
     }
 }

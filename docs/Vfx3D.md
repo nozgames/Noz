@@ -62,6 +62,7 @@ inspector's value model `Vfx3DFields`, the document), `src/NoZ.Editor.Graphics3D
 | larger for one play (for the one it happened to, say) | `VfxSystem3D.Play(effect, transform, tint, sizeScale)`; with the scale in the transform too, the whole effect |
 | soft for a soft hit and hard for a hard one, from one file | `Play(..., strength: s)` or `Burst(held, transform, tint, s)`, 0 to 1, and in the file for each value what it is at 0 and at 1: `hollow byStrength 0.9 .. 0.6`, `count byStrength 4 .. 12` ([Values](#values)) |
 | a field that goes one after the other, from the outside in | `startAlong distance; particleDelay curve { key 0 0.4; key 1 0 }`: 0 is the middle of the shape, 1 its edge. From end to end `startAlong x`, one by one `startAlong order` |
+| of meshes that never fill the picture | `renderer { maxMeshSize 0.2 }`: a fifth of its height at most, from however near; `maxParticleSize` has no say of meshes |
 | in a colour given when it plays | `tint` of `Play` or `Burst`; an emitter with `renderer { tinted #false }` keeps its own |
 | on a body that moves | `VfxSystem3D.SetTransform(handle, ...)` every frame; `simulationSpace local` for what goes along with it |
 | in a wall's plane | `VfxSystem3D.PlayFacing(effect, point, normal)`, and the emitter `rotation 90 0 0` with `renderer { renderAlignment local }`: +Y is the normal, the shape lies across it |
@@ -157,6 +158,9 @@ emitter "name" {
   in the burst, 0 the first and 1 the last, with `arcMode burstSpread` round the arc. So a field also shrinks, slows or changes colour toward its
   edge. Particles of a rate have no order: theirs is the moment of the cycle. A waiting particle counts toward `maxParticles`, in
   the world simulation it stays where the burst was, and `Stop` takes it away unborn.
+- `maxMeshSize` (ours) holds a mesh particle, from corner to corner of its bounds as it is drawn, to a share of the screen's
+  height, as `maxParticleSize` does a billboard. It is a word of its own because that one never had a say of meshes, and files of meshes that
+  say it would be drawn smaller than they were.
 - Untextured particles draw a soft round dot (Unity's Default-Particle); untextured trails are
   soft across their width.
 - Our additions: `renderer { lit #true }` (lit by the level's sun, ambient and point lights;
@@ -493,6 +497,7 @@ No settings of its own: up to 4 lines `birth "emitter" { ... }` or `death "emitt
 | `sortingFudge` | Sorting Fudge | number | `0` | lower draws later (on top of other emitters) |
 | `minParticleSize` | Min Particle Size | number ≥ 0 | `0` | share of the screen height |
 | `maxParticleSize` | Max Particle Size | number ≥ 0 | `0.5` | share of the screen height |
+| `maxMeshSize` | Max Mesh Size | number ≥ 0 | `0` | renderMode mesh, which maxParticleSize leaves alone: its largest size, corner to corner, as a share of the screen height; 0: any (NoZ's) |
 | `renderAlignment` | Render Alignment | `view` or `world` or `local` or `facing` or `velocity` | `view` | billboards: face the view plane, world axes, the emitter's axes, the camera position, or along velocity |
 | `pivot` | Pivot | x y z | `0 0 0` | offset in particle sizes |
 | `texture` | Texture | "texture" | `none` | a texture asset; unsaid: Unity's soft round particle, or the `silhouette` |

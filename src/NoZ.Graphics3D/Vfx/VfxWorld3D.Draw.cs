@@ -519,6 +519,14 @@ public sealed partial class VfxWorld3D
         return MathF.Sqrt(most);
     }
 
+    // From corner to corner of a mesh's bounds, the longest way, as it is drawn: what it can take up from any side.
+    private static float MeshSpan(Mesh? mesh, Vector3 ax, Vector3 ay, Vector3 az)
+    {
+        var size = mesh != null ? mesh.BoundsMax - mesh.BoundsMin : Vector3.One;
+        var (x, y, z) = (ax * size.X, ay * size.Y, az * size.Z);
+        return MathF.Sqrt(MathF.Max(MathF.Max((x + y + z).LengthSquared(), (x + y - z).LengthSquared()), MathF.Max((x - y + z).LengthSquared(), (x - y - z).LengthSquared())));
+    }
+
     // The run's particles as instances, in its sort mode's order; returns how many.
     private int BuildParticles(int runIndex, in VfxView3D view)
     {
@@ -638,6 +646,16 @@ public sealed partial class VfxWorld3D
                     Billboard(e.Alignment, position, velocity, rotation, view, out var right0, out var up0, out az);
                     Roll(right0, up0, roll, size, out ax, out ay);
                     break;
+            }
+            if (e.MaxMeshSize > 0f && e.RenderMode == VfxRenderMode3D.Mesh)
+            {
+                var most = e.MaxMeshSize * view.ScreenHeight(MathF.Max(Vector3.Dot(position - view.Position, view.Forward), 0.01f));
+                var span = MeshSpan(e.Mesh >= 0 ? effect.ResolvedMeshes[e.Mesh] : null, ax, ay, az);
+                if (span > most)
+                {
+                    var held = most / span;
+                    (ax, ay, az) = (ax * held, ay * held, az * held);
+                }
             }
             if (e.Yields != 0 && _keepClearCount > 0 && corners)
             {

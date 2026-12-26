@@ -302,6 +302,8 @@ public static class Vfx3DVocabulary
         t.Add(F(Renderer, "sortingFudge", "Sorting Fudge", "0", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.SortingFudge = v.A, help: "lower draws later (on top of other emitters)"));
         t.Add(F(Renderer, "minParticleSize", "Min Particle Size", "0", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.MinParticleSize = v.A, 0f, help: "share of the screen height"));
         t.Add(F(Renderer, "maxParticleSize", "Max Particle Size", "0.5", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.MaxParticleSize = v.A, 0f, help: "share of the screen height"));
+        t.Add(F(Renderer, "maxMeshSize", "Max Mesh Size", "0", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.MaxMeshSize = v.A, 0f,
+            help: "renderMode mesh, which maxParticleSize leaves alone: its largest size, corner to corner, as a share of the screen height; 0: any (NoZ's)"));
         t.Add(En(Renderer, "renderAlignment", "Render Alignment", "view", ["view", "world", "local", "facing", "velocity"], (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.Alignment = (VfxAlignment3D)v.Index,
             "billboards: face the view plane, world axes, the emitter's axes, the camera position, or along velocity"));
         t.Add(V3(Renderer, "pivot", "Pivot", "0 0 0", (ref VfxEmitter3D e, Vfx3DValue v, Vfx3DBakeNames _) => e.Pivot = v.Vector, "offset in particle sizes"));

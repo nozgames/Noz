@@ -30,7 +30,7 @@ public static class EffectCheck
 {
     private const int Told = 5, ToldOfMany = 2, Pictured = 4;
     private const float Same = 0.012f;                  // of a colour's 1, any channel: rounded, no other colour
-    private const float Burnt = 0.3f, Bright = 1.2f, Stroke = 1f / 3f, Speck = 3f;
+    private const float Burnt = 0.3f, Bright = 1.2f, Stroke = 1f / 3f, Speck = 3f, Fills = 0.25f;
 
     public static Answer Run(Studio studio, string[] names, Args args)
     {
@@ -326,6 +326,10 @@ public static class EffectCheck
         if (strokes.Count > 0) judged.See.Add($"gone at a stroke instead of shrinking: {Look.Few([.. strokes], 3)} of its size");
         if (chance.Count > 0) judged.See.Add($"rays thrown at angles left to chance, they clump: {Look.Few([.. chance], 3)}; `arcMode burstSpread` in its `shape`, with some `arcJitter`");
         if (covers.Count > 0) judged.See.Add($"a trail that yields and still covers what it follows, seen along its way: {Look.Few([.. covers], 3)} in its `renderer`");
+        // Meshes born near the eye: what holds a billboard to half the picture leaves them alone.
+        if (films.Where(f => f.Course.Largest >= Fills).MaxBy(f => f.Course.Largest) is { } full
+            && Enumerable.Range(0, asset.Emitters.Length).Where(i => asset.Emitters[i].RenderMode == VfxRenderMode3D.Mesh && asset.Emitters[i].MaxMeshSize <= 0f).Select(i => asset.EmitterNames[i]).ToArray() is { Length: > 0 } meshes)
+            judged.See.Add($"{full.Course.Largest * 100f:0} % of the picture {From(full)}, with meshes of any size on it: {Look.Few(meshes, 3)}; `maxMeshSize 0.2` in its `renderer` holds each to a fifth of the picture's height");
         if (specks.Count > 0) judged.See.Add($"under {Speck:0} pixels from {near:0.#} m: {Look.Few([.. specks], 3)}");
         if (glow > Bright) judged.See.Add(FormattableString.Invariant($"it glows, colours up to {glow:0.#} times white"));
         if (!white && films.Select(f => f.Course.White).DefaultIfEmpty(0f).Max() is >= Burnt and var burnt) judged.See.Add($"{burnt * 100f:0} % of it is burnt out to white, and no colour in it is white");

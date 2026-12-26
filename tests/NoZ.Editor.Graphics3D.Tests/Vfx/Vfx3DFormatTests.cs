@@ -217,7 +217,7 @@ public class Vfx3DFormatTests
                 startColor byStrength "#FF0000" .. 0 1 0
                 emission { burst { time 0; count byStrength 4 .. 12 } }
                 colorOverLifetime { color byStrength { gradient { key 0 "#FFFFFF" } gradient { key 0 "#000000" } } }
-                renderer { renderMode mesh; mesh "rock" }
+                renderer { renderMode mesh; mesh "rock"; maxMeshSize 0.2 }
             }
             """;
         var source = Vfx3DSource.Parse(text);
@@ -230,7 +230,7 @@ public class Vfx3DFormatTests
         Assert.Equal(new Vector4(0f, 1f, 0f, 1f), VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.StartColor], baked.Gradients, 0f, 0.3f, 1f));
         Assert.Equal(new Vector4(1f, 1f, 1f, 1f), VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.ColorOverLifetime], baked.Gradients, 0f, 0.3f, 0f));
         Assert.Equal((4, 8, 12), (e.Bursts[0].Count(0.9f, 0f), e.Bursts[0].Count(0.9f, 0.5f), e.Bursts[0].Count(0.1f, 1f)));
-        Assert.Equal(VfxStartAlong3D.Distance, e.StartAlong);
+        Assert.Equal((VfxStartAlong3D.Distance, 0.2f), (e.StartAlong, e.MaxMeshSize));
 
         // Written as it was read, and chance stays chance.
         var written = source.ToText();
