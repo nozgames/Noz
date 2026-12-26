@@ -195,21 +195,21 @@ public sealed class RigTests : IClassFixture<TestGame>
     [Fact]
     public void A_wide_sleeve_is_no_trunk_that_is_drawn_along()
     {
-        var mesh = MeshFile.Parse(Tubes(clips: ""), "tube.mesh");
-        var (positions, weights, faces) = (mesh.Vertices.ToList(), mesh.Weights.ToList(), mesh.Faces.ToList());
-        const int rows = 12, sides = 16;
+        var mesh = MeshFile.Parse(Tubes(clips: "", arms: 0.028f), "tube.mesh");
+        var (positions, weights, faces) = (mesh.Vertices.ToList(), mesh.Weights.ToList(), mesh.Groups[^1].Faces);
+        const int rows = 4, sides = 12;
         var first = positions.Count;
         for (var row = 0; row <= rows; row++)
             for (var side = 0; side < sides; side++)
             {
-                positions.Add(new Vector3(0.2f + 0.085f * MathF.Sin(side * MathF.Tau / sides), 1.4f - row * 0.018f, 0.085f * MathF.Cos(side * MathF.Tau / sides)));
+                positions.Add(new Vector3(0.2f + 0.085f * MathF.Sin(side * MathF.Tau / sides), 1.4f - row * 0.054f, 0.085f * MathF.Cos(side * MathF.Tau / sides)));
                 weights.Add([new MeshWeight("LeftArm", 1f)]);
             }
         for (var row = 0; row < rows; row++)
             for (var side = 0; side < sides; side++)
                 faces.Add(new MeshFace { Vertices = [first + row * sides + side, first + (row + 1) * sides + side, first + (row + 1) * sides + (side + 1) % sides, first + row * sides + (side + 1) % sides], Gradient = "red" });
         (mesh.Vertices, mesh.Weights) = (positions, weights);
-        _game.Write("assets/sleeved.mesh", mesh.WithFaces(faces).Write());
+        _game.Write("assets/sleeved.mesh", mesh.Write());
         Assert.DoesNotContain("draws", Rig("sleeved"));
     }
 
