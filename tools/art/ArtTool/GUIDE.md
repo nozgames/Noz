@@ -13,6 +13,7 @@ editor at any time: nothing of theirs is lost.
 4. `check zebra since=HEAD`: what you broke. Then `save zebra`, several `save zebra_*`.
 5. `import` once, when all of the work is done: only then the game has it.
 
+One call does several: `look zebra,zebra_b shots="front; run:4 left"` a row a version and a picture a shot, `edit` many steps, `edit zebra do=".." try="smooth=4|7|15"` a row a value with nothing written.
 `list` says which meshes there are, and what is not saved, imported or committed yet. What the game says once and for all stands in its art.cfg:
 `config` shows and writes it. `edit`, `new` and `clip` take `then=`: a look and a check in the same answer. A picture once more, or a part of it:
 `look 0066 close=200,100,400,300`, by its number or its file.

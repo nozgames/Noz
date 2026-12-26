@@ -16,6 +16,7 @@ namespace NoZ.Art;
 
 public sealed class Hints(Game game)
 {
+    public readonly Runs Runs = new();                  // calls one after the other of which one could have done all
     public const int Dozens = 24;
     private const int Kept = 60;
 

@@ -301,6 +301,7 @@ none of this is named in the answer.
   (`MeshMerge`) before it goes into the file.
 - `Hints.cs` the line at the end of an answer that names a shorter way: the same step two dozen times, or a `.mesh` that changed on disk since the last answer about it. It
   can't know whether that was the user in the editor, so it says what to do in either case; what git has at HEAD, and what the tool wrote itself, is no change.
+  `Runs.cs` the third of several calls of which one could have done all, with that call; and the line of a started program's first answer. A run has its line once.
 - `Stands.cs` whether a thing stands out in a running game's pictures: the measure is the engine's `StandOut` (`src/NoZ.Diagnostics`), which a
   game's own check calls as well. `Unused.cs` which assets nobody uses, followed from the code through the assets as text;
   `CodeNames.cs` reads the C# for it: the strings, and the names put together with holes in them.

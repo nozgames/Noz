@@ -127,7 +127,7 @@ public static class Server
     }
 
     private static readonly Stalled Stalled = new();
-    private static volatile bool _ends;
+    private static volatile bool _begun, _ends;
 
     private static void Do(Studio studio, Job job)
     {
@@ -143,6 +143,9 @@ public static class Server
         var (call, args) = ((string)job.Request["call"]!, job.Request["args"]!.AsObject());
         var said = args.ToJsonString();
         var answer = Calls.Run(studio, call, args, (string)job.Request["from"]!);
+        // Once a start: whoever begins with the guide or the page of his work reads it there.
+        if (!_begun && call is not ("guide" or "brief")) answer.Text = $"{answer.Text.TrimEnd()}\n{Runs.First}";
+        _begun = true;
         Log.Info(FormattableString.Invariant($"{call} {said}: {(DateTime.UtcNow - begun).TotalMilliseconds:0} ms{(answer.Failed ? ", " + answer.Text : "")}"));
         // What a table of speed is made of (Spent.cs). The processor's is the program's, with all that ran beside it.
         var now = Process.GetCurrentProcess();

@@ -36,6 +36,7 @@ public static class Calls
             var then = Then.Of(args);                   // a misspelt one is refused before anything is changed
             var answer = call.Run(studio, args);
             foreach (var hint in Outside(studio, call, args)) answer.Text = $"{answer.Text.TrimEnd()}\n{hint}";
+            if (!answer.Failed && studio.Drafts.Hints.Runs.After(name, values, DateTime.UtcNow) is { } shorter) answer.Text = $"{answer.Text.TrimEnd()}\n{shorter}";
             answer.Text = answer.Text.TrimEnd() + args.Said.Words;
             if (!answer.Failed) Then.Run(studio, then, answer, from);
             return answer;
