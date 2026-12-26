@@ -66,7 +66,7 @@ public sealed partial class MeshBacks
     // A thread's own.
     private sealed class Sums(int faces)
     {
-        public readonly Scratch Scratch = new();
+        public readonly Scratch Scratch = Scratch.Take();
         public readonly long[] Fronts = new long[faces], Sighted = new long[faces];
         public readonly Dictionary<int, BackSum> Backs = [];
         public int Whole;
@@ -110,7 +110,9 @@ public sealed partial class MeshBacks
             }
             saw.Backs[v] = [.. backs.Values.OrderBy(b => b.Face)];
             return own;
-        }, own => { lock (saw) { Add(gone, own.Gone); Add(come, own.Come); } });
+        }, own => { lock (saw) { Add(gone, own.Gone); Add(come, own.Come); } own.Gone.Scratch.Done(); own.Come.Scratch.Done(); });
+        gone.Scratch.Done();
+        come.Scratch.Done();
 
         if (change != null)
             for (var f = 0; f < change.Now.Length; f++)
@@ -131,12 +133,7 @@ public sealed partial class MeshBacks
     private bool Lies(Vector3 eye, in Frame f)
     {
         var (right, up) = Axes(eye);
-        var (minX, minY, maxX, maxY) = (float.MaxValue, float.MaxValue, float.MinValue, float.MinValue);
-        foreach (var i in _used)
-        {
-            var (x, y) = (Vector3.Dot(_positions[i], right), Vector3.Dot(_positions[i], up));
-            (minX, minY, maxX, maxY) = (MathF.Min(minX, x), MathF.Min(minY, y), MathF.Max(maxX, x), MathF.Max(maxY, y));
-        }
+        var ((minX, maxX), (minY, maxY)) = (Along(Packs(), right), Along(Packs(), up));
         var (low, high) = Extent;
         return (high - low).Length() is > 0f and var longest && FrameOf(Stepped(longest), minX, minY, maxX, maxY) == f;
     }
