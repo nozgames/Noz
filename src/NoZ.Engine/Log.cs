@@ -16,6 +16,7 @@ public static class Log
 {
     private static readonly object _lock = new();
     private static bool _initialized;
+    private static string? _failedPath;             // a file that could not be written (a full or locked disk): left alone from then on
 
     public static string? Path { get; set; }
     public static bool Muted { get; set; }
@@ -38,10 +39,21 @@ public static class Log
 
     private static void WriteToFile(string message)
     {
-        EnsureInitialized();
-        lock (_lock)
+        var path = Path;
+        if (path == null || path == _failedPath) return;
+        try
         {
-            File.AppendAllText(Path!, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}\n");
+            EnsureInitialized();
+            lock (_lock) File.AppendAllText(path, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}\n");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            lock (_lock)
+            {
+                if (path == _failedPath) return;
+                _failedPath = path;
+            }
+            Warning($"the log is written no further: {e.Message}");
         }
     }
 

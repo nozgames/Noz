@@ -28,11 +28,12 @@ public static partial class FrameProfiler
     private static volatile int _logPendingLength;
     private static Thread? _logThread;
     private static volatile bool _logStop;
+    private static volatile bool _logFailed;            // the file could not be written: no more of it
     private static readonly AutoResetEvent _logSignal = new(false);
     private static long _logStartTicks;
     private static int _logSections;
 
-    public static bool Logging => _logFile != null;
+    public static bool Logging => _logFile != null && !_logFailed;
     public static string? LogPath { get; private set; }
     public static long LogLines { get; private set; }
     public static long LogDropped { get; private set; }
@@ -49,6 +50,7 @@ public static partial class FrameProfiler
         _logLength = 0;
         _logPending = null;
         _logStop = false;
+        _logFailed = false;
         _logStartTicks = Record(Math.Max(1, _analysed + 1)).StartTicks;
         if (_logStartTicks == 0) _logStartTicks = Stopwatch.GetTimestamp();
         _logSections = _sectionCount;
@@ -64,7 +66,8 @@ public static partial class FrameProfiler
         for (var c = FrameCounter.Pso; c < FrameCounter.Count; c++) header.Append(',').Append("n_").Append(CounterName(c));
         header.Append(",gameAlloc,diagAlloc,pipeAlloc,renderAlloc,otherAlloc,jitMs,jitMainMs,sleepAskedMs,sleepMs,timerResMs,foreground,presentCount,syncRefreshCount,ecore,spike,bar,events\n");
         var bytes = Encoding.UTF8.GetBytes(header.ToString());
-        _logFile.Write(bytes);
+        try { _logFile.Write(bytes); }
+        catch { _logFailed = true; StopLog(); throw; }          // whoever asked for it hears why
 
         WatchGpuShare = true;
         _logThread = new Thread(LogWriter) { IsBackground = true, Name = "perf log" };
@@ -79,14 +82,26 @@ public static partial class FrameProfiler
         _logThread?.Join(2000);
         _logThread = null;
         var pending = _logPending;
-        if (pending != null) _logFile.Write(pending, 0, _logPendingLength);
-        if (_logFill != null && _logLength > 0) _logFile.Write(_logFill, 0, _logLength);
-        _logFile.Flush();
-        _logFile.Dispose();
+        if (pending != null) PutLog(pending, _logPendingLength);
+        if (_logFill != null && _logLength > 0) PutLog(_logFill, _logLength);
+        try { _logFile.Dispose(); }
+        catch (IOException) { }                 // on a full disk, or one that is gone
         _logFile = null;
         _logFill = _logSpare = null;
         _logPending = null;
         _logLength = 0;
+    }
+
+    // A full or locked disk ends the log, not the game: said once.
+    private static void PutLog(byte[] bytes, int length)
+    {
+        if (_logFailed) return;
+        try { _logFile?.Write(bytes, 0, length); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ObjectDisposedException)
+        {
+            _logFailed = true;
+            Log.Error($"perf log: written no further: {e.Message}");
+        }
     }
 
     private static void LogWriter()
@@ -97,8 +112,7 @@ public static partial class FrameProfiler
             var pending = _logPending;
             if (pending != null)
             {
-                try { _logFile?.Write(pending, 0, _logPendingLength); }
-                catch (Exception e) { Log.Error($"perf log: {e.Message}"); }
+                PutLog(pending, _logPendingLength);
                 _logSpare = pending;
                 _logPending = null;
             }
@@ -110,6 +124,11 @@ public static partial class FrameProfiler
     {
         var fill = _logFill;
         if (fill == null) return;
+        if (_logFailed)
+        {
+            LogDropped++;
+            return;
+        }
         if (_logLength + LogLineMax > fill.Length)
         {
             // Both buffers full: the writer is behind (a slow disk).
