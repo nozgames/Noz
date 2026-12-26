@@ -149,6 +149,19 @@ public sealed class JoinTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("tuck <points or faces> behind <faces>", Edit(New(Two), "tuck red by=0.002").Text);
     }
 
+    // The upper pipe's other end is named along with its open edge: 32 cm off, it is no row to be tucked.
+    [Fact]
+    public void What_lies_far_off_is_not_tucked_and_is_named()
+    {
+        var pipes = Pipes((8, 0f, 0.1f, 0.05f, 0f, "Hips", "green"), (8, 0.08f, 0.42f, 0.052f, 0f, "Head", "red"));
+        var name = New(pipes);
+        var said = Edit(name, "tuck points red behind green by=0.002");
+        Assert.True(said.Failed);
+        Assert.Contains("8 of its 16 vertices lie more than 5 cm from green", said.Text);
+        Assert.Matches(@"\d+ at [-\d.]+,0\.42,[-\d.]+ 32 cm", said.Text);
+        Done(name, "tuck points red behind green by=0.002 far=0.33");
+    }
+
     // A plate 5 mm thick: a top, walls that end 1 mm below it on points of their own, and a bottom.
     private static string Plate(float gap = 0.001f)
     {

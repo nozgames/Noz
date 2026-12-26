@@ -103,7 +103,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         ["join"] = new("<faces of a piece> to <faces>: its open edge onto theirs, an ear to a head",
             ["to", "within", "moves", "weights", "seam", "open", "both"], (s, w) => s.Join(w)),
         ["tuck"] = new("<points or faces> behind <faces> [by=0.001] [clip=run:12]: a row laid under another surface",
-            ["by", "soft", "in", "clip", "both"], (s, w) => s.Tuck(w)),
+            ["by", "soft", "in", "clip", "far", "both"], (s, w) => s.Tuck(w)),
         ["bridge"] = new("<faces> to <faces>|edge:x,y,z (the open edge nearest there): a band between two open edges, a head to a neck",
             ["to", "gradient", "tone", "name", "both"], (s, w) => s.Bridge(w)),
         ["quads"] = new("<faces|all>: triangles become quads in rows, where it can't be seen",

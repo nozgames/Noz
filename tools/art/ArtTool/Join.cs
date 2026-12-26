@@ -208,6 +208,9 @@ public sealed partial class Steps
             vertices = [.. Nearest(rims)];
         }
         var its = vertices.ToHashSet();
+        // A row to be laid under something lies near it: one far off was named by mistake, and would drag its faces along.
+        var most = words.Number("far") ?? MathF.Max(0.05f, 0.03f * Mesh.Vertices.Aggregate(Box.Empty, (box, v) => box.With(v)).Size.Y);
+        var away = new List<(int Vertex, float Off)>();
         // A vertex is laid behind none of the faces it is a corner of.
         var far = 0f;
         Vector3 Behind(int v, Vector3 p)
@@ -215,6 +218,7 @@ public sealed partial class Steps
             var (face, off) = Choice.Nearest(seen, all, p, f => onto[f] && !all[f].Vertices.Any(its.Contains));
             if (face < 0) throw new ArtException($"`{words.Text}`: `{string.Join(' ', there)}` names no face beside these themselves");
             if (its.Contains(v)) far = MathF.Max(far, off);
+            if (off > most) away.Add((v, off));
             // Behind as the surface is rounded there, so that a row laid under an edge between two faces comes through neither.
             var (corners, normal) = (all[face].Vertices, Choice.Normal(seen, all[face]));
             var at = Choice.OnFace(seen, all[face], p);
@@ -224,6 +228,10 @@ public sealed partial class Steps
         }
         // What goes along with soft= goes as far as the vertex it is nearest to, not onto the surface itself.
         var went = vertices.ToDictionary(v => v, v => (how == null ? Behind(v, Mesh.Vertices[v]) : Vector3.Transform(Behind(v, seen.Vertices[v]), how[v])) - Mesh.Vertices[v]);
+        if (away.Count > 0)
+            throw new ArtException(FormattableString.Invariant($"`{words.Text}`: {(away.Count == vertices.Length ? "all" : $"{away.Count} of its {vertices.Length}")} vertices lie more than {most * 100f:0.#} cm from {string.Join(' ', there)}, so nothing was moved: ")
+                + string.Join(", ", away.OrderByDescending(a => a.Off).Take(8).Select(a => FormattableString.Invariant($"{a.Vertex} at {Mesh.Vertices[a.Vertex].X:0.###},{Mesh.Vertices[a.Vertex].Y:0.###},{Mesh.Vertices[a.Vertex].Z:0.###} {a.Off * 100f:0.#} cm")))
+                + (away.Count > 8 ? $" and {away.Count - 8} more" : "") + FormattableString.Invariant($". Name the near ones alone; if these are meant, far={MathF.Ceiling(away.Max(a => a.Off) * 100f) / 100f:0.##}"));
         Place(words, faces, vertices, (v, p) => p + (went.TryGetValue(v, out var way) ? way : went[vertices.MinBy(o => Vector3.DistanceSquared(Mesh.Vertices[o], p))]), FormattableString.Invariant($"laid {by * 1000f:0.#} mm behind {string.Join(' ', there)}, from {far * 1000f:0.#} mm off at most{(how != null ? $", as {words["clip"]} has it" : "")}"));
 
         // Two feet are two pieces, or one with a leg between them: each has an edge of its own that is meant. One much farther off than
