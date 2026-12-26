@@ -177,10 +177,30 @@ public static class Faults
         var key = $"{count}|{string.Join('|', clips)}||{string.Join('|', sights)}";
         lock (known)
         {
-            if (!known.TryGetValue(key, out var its)) known[key] = its = (Scan(model, count, sights, clips, Scanned, out var scan), scan.Moments.Select((m, i) => (m, scan.Seen[i])).ToDictionary(m => m.m, m => m.Item2.SkipLast(1).Sum()));
+            if (!known.TryGetValue(key, out var its))
+            {
+                var looked = LookedOver(model, count, sights, clips);
+                known[key] = its = (looked.Poses, looked.Shows);
+            }
             return its;
         }
     }
+
+    // By all it goes with: the mesh of the file is another Model for every draft that is held against it.
+    private static Moments LookedOver(Model model, int count, IReadOnlyList<MeshBacks.Sight> sights, string[] clips)
+    {
+        if (count <= 0 || clips.Length == 0) return new([], []);
+        model.Bake(clips);
+        var key = new KeyOf().Add(model.Drawn).Add(count).Add(KeptOf.Sights(sights));
+        foreach (var clip in clips) key.Add(clip).Add(TakeKey.Of(model.Take(clip)));
+        return Kept.Get("moments", key.Done, () =>
+        {
+            var poses = Scan(model, count, sights, clips, Scanned, out var scan);
+            return new Moments(poses, scan.Moments.Select((m, i) => (m, scan.Seen[i])).ToDictionary(m => m.m, m => m.Item2.SkipLast(1).Sum()));
+        }, m => m.Shows.Count * 60 + 200);
+    }
+
+    private sealed record Moments(List<(string Clip, float Frame)> Poses, Dictionary<(string, float), float> Shows);
 
     // Every clip by itself, five moments each or more: so many poses that each place that shows is in one of them, where it shows most.
     public static List<(string Clip, float Frame)> Every(Model model, IReadOnlyList<MeshBacks.Sight> sights, out Scanning scan)

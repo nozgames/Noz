@@ -88,17 +88,26 @@ public static class Check
         {
             var model = State.Of(studio, studio.Model(name, args.From, args), args);
             var sights = Cameras.For(model, cameras);
-            var poses = PosesOf(studio, model, args, several, sights, out over);
-            if (over > 0) left.Append(Plays.Note(studio.Game, model));
-            string[] unread = [];
-            if (!args.Has("clip") && (!several || args.Has("poses"))) model.Readable(out unread);
-            blind += unread.Length;
             var asked = args.Text("since");
             // Of a state the whole, of one that git doesn't have yet the mesh it began as.
             var other = asked is { Length: > 0 } than ? (than == "whole" ? "the whole mesh" : Since.IsMesh(studio, than) ? Path.GetFileNameWithoutExtension(than) : null) : null;
             var past = asked is not { Length: > 0 } ? null : asked == "whole" ? studio.Model(name, args.From, args) : State.Of(studio, Since.Of(studio, model, asked, args.From), args, other != null ? null : asked);
-            // What an edit mends would be gone from the list only because another clip shows most now: a draft is looked at in the poses of its file.
-            if (over > 0 && !several && (past ?? Saved(studio, model, name, args)) is { Rigged: true } begun) poses = Faults.Poses(model, begun, Many(args, several), sights, Cameras.For(begun, cameras), out _);
+            // Its parts don't wait for each other. One left out here is only slower: each is asked for again where it is told. The longest first: who asks stays at it.
+            if (!several)
+                Together.Ahead(
+                    () => Under.In(studio.Game, model, sights, Since.Clips(model, args), still: args.Text("poses") == "0"),
+                    () => Faults.Find(model, Posed(out _), sights),
+                    () => LeakRows.Of(model, Cameras.For(model, cameras), args, several),
+                    () => { if (Bends(model, args)) Twists.Found(studio, model, null); },
+                    () => { if (Bends(model, args)) Teeth.Faults(studio, model); },
+                    () => Ends.Found(studio, model, null),
+                    () => { if (model.Rigged && args.Text("poses") != "0") SwingThrough.Found(studio, model, null, args); },
+                    () => Approved.For(studio, model.JudgedFile, args.List("beside")));
+            var poses = Posed(out over);
+            if (over > 0) left.Append(Plays.Note(studio.Game, model));
+            string[] unread = [];
+            if (!args.Has("clip") && (!several || args.Has("poses"))) model.Readable(out unread);
+            blind += unread.Length;
             var found = Faults.Find(model, poses, sights);
             found = Sorted([.. found, .. Under.In(studio.Game, model, sights, Since.Clips(model, args), still: poses.Count == 0)]);
             var before = 0;
@@ -203,6 +212,13 @@ public static class Check
             if (idle > 0) text.Append($"{idle} of its triangles could be quads, which are easier to change by hand and look the same: edit {studio.Game.Again(model.File, model.Name)} do=\"quads all\"\n");
             if (!several) Lately.Keep(studio, model, args, first.Length == 0 ? "nothing broken" : string.Join("; ", first));
             if (form != null && !several && !all) text.Append($"no fault by itself: {form}\n");
+
+            // What an edit mends would be gone from the list only because another clip shows most now: a draft is looked at in the poses of its file.
+            List<(string Clip, float Frame)> Posed(out int looked)
+            {
+                var poses = PosesOf(studio, model, args, several, sights, out looked);
+                return looked > 0 && !several && (past ?? Saved(studio, model, name, args)) is { Rigged: true } begun ? Faults.Poses(model, begun, Many(args, several), sights, Cameras.For(begun, cameras), out _) : poses;
+            }
 
             // With since=: what was so before is not told by itself, so it is counted.
             string Stood()

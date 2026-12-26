@@ -22,4 +22,13 @@ public static class Together
         foreach (var one in failed) one?.Throw();
         return made;
     }
+
+    // What is asked one after the other further on and stays when it was worked out (Kept, KeptOf): all of it at once beforehand.
+    // What fails is told where it is asked.
+    public static void Ahead(params Action[] parts) => Of(parts.Length, i =>
+    {
+        try { parts[i](); }
+        catch (Exception) { }
+        return true;
+    });
 }

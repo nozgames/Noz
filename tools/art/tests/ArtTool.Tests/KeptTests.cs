@@ -197,6 +197,8 @@ public sealed class KeptTests(ITestOutputHelper output)
         Assert.Equal(0, after.Times(Spent.Clip));
         // The mesh as its file has it, which the draft is held against.
         Assert.Equal(1, after.Times(Spent.Read));
+        // Its moments are looked over, and not again those of the file's.
+        Assert.Equal(1, after.Times(Spent.Moments));
         Assert.All(all, w => Assert.Equal(0, Of("check", SpeedBody.Name).Times(w)));
         // The older version once.
         Of("check", SpeedBody.Name, "since=HEAD");
