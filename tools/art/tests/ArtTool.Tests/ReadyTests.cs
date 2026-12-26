@@ -661,10 +661,15 @@ public sealed class ReadyTests : IDisposable
         Assert.DoesNotContain("creases.LeftForeArm", Ready("high", "since=before").Text);
         Arms("lower", 1.2f);
         Has("creases.LeftForeArm: ", Ready("high", "since=lower").Text);
-        var step = System.Text.RegularExpressions.Regex.Match(said, "edit high do=\"(move vertices:[^\"]+ both=on)\"");
+        // So far off no move takes it to the fold: the rows between turn over. Nearer by one there is a step, and it mends it.
+        Has("No step for it", said);
+        Assert.DoesNotContain("edit high do=\"move", said);
+        Arms("nearer", 1.245f);
+        said = Ready("nearer").Text;
+        var step = System.Text.RegularExpressions.Regex.Match(said, "edit nearer do=\"(move vertices:[^\"]+ both=on)\"");
         Assert.True(step.Success, said);
-        Assert.False(_game.Call("edit", "high", "do=" + step.Groups[1].Value, "picture=false").Failed);
-        Assert.DoesNotContain("the crease drawn", Ready("high").Text);
+        Assert.False(_game.Call("edit", "nearer", "do=" + step.Groups[1].Value, "picture=false").Failed);
+        Assert.DoesNotContain("the crease drawn", Ready("nearer").Text);
         Arms("right", 1.2f);
         Assert.DoesNotContain("creases.", Ready("right").Text);
     }
