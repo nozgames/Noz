@@ -349,6 +349,16 @@ public class Asset : IDisposable {
 
 public static class AssetExtensions
 {
+    // As many bytes as the file says; fewer left, or a number that can't be, is a damaged file.
+    internal static byte[] ReadExactly(this BinaryReader reader, long count)
+    {
+        var stream = reader.BaseStream;
+        if (count < 0 || count > Array.MaxLength || stream.CanSeek && count > stream.Length - stream.Position)
+            throw new InvalidDataException($"Damaged asset: {count} bytes said, {(stream.CanSeek ? stream.Length - stream.Position : 0)} there.");
+        var bytes = reader.ReadBytes((int)count);
+        return bytes.Length == count ? bytes : throw new InvalidDataException($"Damaged asset: {count} bytes said, {bytes.Length} there.");
+    }
+
     public static void WriteAssetHeader(this BinaryWriter writer, AssetType type, ushort version, ushort flags=0)
     {
         writer.Write(Constants.AssetSignature);

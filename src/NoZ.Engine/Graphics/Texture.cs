@@ -15,6 +15,7 @@ public interface ITexture : IImage
 public class Texture : Asset, ITexture
 {
     internal const ushort Version = 1;
+    internal const int MaxSize = 65536;      // no driver takes as much
 
     public int Width { get; private set; }
     public int Height { get; private set; }
@@ -103,6 +104,10 @@ public class Texture : Asset, ITexture
         Upload();
     }
 
+    // Read whole before anything of the texture there is goes: half a file throws, and the next try
+    // finds it as it was.
+    public override void Reload() => Reload(dispose: false);
+
     // Reads a whole Texture file (asset header included) without the asset registry and without
     // uploading it, e.g. for a tool or a test. Throws on a malformed file.
     public static Texture Read(Stream stream, string name)
@@ -126,19 +131,20 @@ public class Texture : Asset, ITexture
 
     private void ReadData(BinaryReader reader)
     {
-        Format = (TextureFormat)reader.ReadByte();
-        Filter = (TextureFilter)reader.ReadByte();
-        Clamp = (TextureClamp)reader.ReadByte();
-        Width = (int)reader.ReadUInt32();
-        Height = (int)reader.ReadUInt32();
-
-        var dataSize = Width * Height * GetBytesPerPixel(Format);
-        var bytes = reader.ReadBytes(dataSize);
-        Data = new NativeArray<byte>(dataSize, dataSize);
-        bytes.AsSpan().CopyTo(Data.AsSpan());
+        var format = (TextureFormat)reader.ReadByte();
+        var filter = (TextureFilter)reader.ReadByte();
+        var clamp = (TextureClamp)reader.ReadByte();
+        long width = reader.ReadUInt32(), height = reader.ReadUInt32();
+        if (width > MaxSize || height > MaxSize) throw new InvalidDataException($"Damaged asset: a texture of {width} x {height}.");
+        var bytes = reader.ReadExactly(width * height * GetBytesPerPixel(format));
         var stream = reader.BaseStream;
-        Extra = stream.CanSeek && stream.Length - stream.Position >= 8 && reader.ReadUInt32() == ExtraTag
-            ? reader.ReadBytes(reader.ReadInt32()) : [];
+        var extra = stream.CanSeek && stream.Length - stream.Position >= 8 && reader.ReadUInt32() == ExtraTag
+            ? reader.ReadExactly(reader.ReadInt32()) : [];
+
+        (Format, Filter, Clamp, Width, Height, Extra) = (format, filter, clamp, (int)width, (int)height, extra);
+        Data.Dispose();
+        Data = new NativeArray<byte>(bytes.Length, bytes.Length);
+        bytes.AsSpan().CopyTo(Data.AsSpan());
     }
 
     private static Texture? Load(Stream stream, string name)
