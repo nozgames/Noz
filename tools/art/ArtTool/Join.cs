@@ -35,14 +35,12 @@ public sealed partial class Steps
         if (words.What.Count == 0 || there.Length == 0) throw new ArtException($"`{words.Text}`: bridge <faces round one open edge> to <faces round the other>, as `bridge part:head to bone:Neck`");
         if (words["gradient"] is { } colour) CheckGradient(words, colour);
         var (tone, add) = Tone(words);
-        var one = Meant(words, words.What);
-        var took = (_took, _points);
-        var other = Meant(words, there.Split(' ', StringSplitOptions.RemoveEmptyEntries));
-        (_took, _points) = took;
         var all = Rim.Of(Mesh).Where(r => r.Closed && r.Vertices.Length > 2).Select(r => r with { Vertices = r.Vertices[^1] == r.Vertices[0] ? r.Vertices[..^1] : r.Vertices }).ToArray();
         bool Mostly(Rim r, bool[] of) => r.Faces.Count(f => of[f]) * 2 > r.Faces.Length;
-        var (from, onto) = (all.Where(r => Mostly(r, one)).ToArray(), all.Where(r => Mostly(r, other)).ToArray());
-        if (from.Length == 0 || onto.Length == 0) throw new ArtException($"`{words.Text}`: {(from.Length == 0 ? string.Join(' ', words.What) : there)} has no open edge that goes round; `look` with numbers=true shows the open ones blue, `delete` opens a closed end");
+        var from = Ends([.. words.What]);
+        var took = (_took, _points);
+        var onto = Ends(there.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        (_took, _points) = took;
         float Apart(Rim a, Rim b) => a.Vertices.Average(v => b.Vertices.Min(o => Vector3.Distance(Mesh.Vertices[v], Mesh.Vertices[o]))) + b.Vertices.Average(v => a.Vertices.Min(o => Vector3.Distance(Mesh.Vertices[v], Mesh.Vertices[o])));
         var pairs = from.SelectMany(a => onto.Where(b => b.Vertices.Intersect(a.Vertices).Count() == 0).Select(b => (A: a, B: b))).OrderBy(p => Apart(p.A, p.B)).ToList();
         if (pairs.Count == 0) throw new ArtException($"`{words.Text}`: both name the same open edge");
@@ -73,6 +71,24 @@ public sealed partial class Steps
             said.Add(FormattableString.Invariant($"a band of {Of(band.Length, "faces")} between an edge of {a.Vertices.Length} corners and one of {b.Vertices.Length}, {Apart(a, b) * 50f:0.#} cm apart"));
         }
         Commit(edit, made, string.Join("; the other side: ", said));
+
+        // `edge:x,y,z`: of the open edges round these faces, or of all where none are named, the one nearest there.
+        Rim[] Ends(string[] what)
+        {
+            var places = what.Where(t => t.StartsWith("edge:", StringComparison.OrdinalIgnoreCase)).ToArray();
+            string[] named = [.. what.Except(places)];
+            var its = named.Length > 0 ? Meant(words, named) : null;
+            var rims = its == null ? all : [.. all.Where(r => Mostly(r, its))];
+            if (rims.Length == 0) throw new ArtException($"`{words.Text}`: {(its == null ? "the mesh" : string.Join(' ', named))} has no open edge that goes round; `look` with numbers=true shows the open ones blue, `delete` opens a closed end");
+            if (places.Length == 0) return rims;
+            if (places.Length > 1 || Three(places[0][5..]) is not { } at) throw new ArtException($"`{words.Text}`: `{string.Join(' ', places)}`: one place, edge:x,y,z, is the open edge nearest to it");
+            float Far(Rim r) => Enumerable.Range(0, r.Vertices.Length).Min(k => Vector3.Distance(at, Choice.OnLine(at, Mesh.Vertices[r.Vertices[k]], Mesh.Vertices[r.Vertices[(k + 1) % r.Vertices.Length]])));
+            var nearest = rims.MinBy(Far)!;
+            if (its == null) (_took, _points) = ([.. nearest.Faces.Distinct()], []);
+            var middle = nearest.Vertices.Aggregate(Vector3.Zero, (sum, v) => sum + Mesh.Vertices[v]) / nearest.Vertices.Length;
+            _besides += FormattableString.Invariant($"; {places[0]} is the edge of {nearest.Vertices.Length} corners round {middle.X:0.###},{middle.Y:0.###},{middle.Z:0.###}, {Far(nearest) * 100f:0.#} cm from there");
+            return [nearest];
+        }
     }
 
     private void Join(Words words)

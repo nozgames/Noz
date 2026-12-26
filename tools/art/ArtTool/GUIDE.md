@@ -324,7 +324,8 @@ that reach past. What has no twin is done on this side alone; where that is most
 
 **A part of another mesh**, a shoe, a belt, a head: `edit okapi do="take bone:LeftFoot from=zebra over=bone:LeftFoot both=on"`, then the `join` or `bridge` its answer names. For a new file out of one mesh it is `new okapi from=zebra only=..`.
 **Bridging.** Two open edges that go round and lie apart, or differ much in their corners (a head of planes, a neck of 48): `bridge part:head to bone:Neck`
-puts a band between them and moves neither. `name=` makes it a plane, its colour is the first one's.
+puts a band between them and moves neither. An edge that is hard to name by its faces is the one nearest to a place: `bridge part:head to edge:0,1.5,0.05`,
+`bridge edge:0.1,1.4,0 to edge:0.1,1.5,0`; with faces before it, `part:coat edge:0,1,0`, the nearest of theirs. `name=` makes it a plane, its colour is the first one's.
 
 ## Faces: the moods of a head, and whether a head is its own mesh
 
@@ -597,7 +598,7 @@ In an option `+` stands for the space, between names of one kind for "or": `like
 - `weld <what> [within=0.0005] [weights=mean|first|<a part or gradient>]`; `weld along=lapel_edge/lapel_top within=0.004` the points of that border alone, each with its nearest. The two sides of a thin wall stay two: what is left is told, why and where
 - `join <faces of a piece> to <faces> [within=] [moves=first|to|both] [weights=mean|first|to] [seam=sharp|soft]`; `[open=on]` where the edge closes nowhere on them: what lies along theirs is joined, the rest stays open
 - `tuck <points or faces> behind <faces> [by=0.001]` a row, or the open edge of these faces (of two feet both), laid so far under another surface from inside, `[soft=0.03] [in=]` as in `move`; `[clip=run:12]` what of them comes through in that frame, laid back as it is there
-- `bridge <faces> to <faces> [name=] [gradient=] [tone=]`
+- `bridge <faces>|edge:x,y,z to <faces>|edge:x,y,z [name=] [gradient=] [tone=]`
 - `quads <faces|all> [bend=20]` degrees between the two, though it shows, `[flat=0.001]` metres its points may move, `[rows=keep|all]` leaves every edge between quads there or takes those out too, `[polygons=on]` faces of more than four corners
 - `thin <island|faces> [border=on] [to=120]` faces left, `[within=0.002] [rows=along|across]`; `thin all keep=joints` the whole body, but for the rows in a joint's fade
 - `mirror <faces> [across=x] [replace=on]` takes away what is there: of a whole side of a part the whole other side, of a piece what lies opposite it. A piece by itself goes onto the bones there where the two sides' differ (`[bones=on|off]`)

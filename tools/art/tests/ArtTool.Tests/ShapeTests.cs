@@ -355,6 +355,20 @@ public sealed class ShapeTests(TestGame game) : IClassFixture<TestGame>
     }
 
     [Fact]
+    public void An_open_edge_is_named_by_a_place_near_it()
+    {
+        string[] tubes = ["tube along=0,0,0:0,1,0 rows=0.2,0.2 sides=6 ends=open to=neck gradient=red", "tube along=0,1.1,0:0,2,0 rows=0.5,0.5 sides=8 ends=open to=head gradient=green"];
+        var name = Empty();
+        Done(name, tubes);
+        var (mesh, said) = Done(name, "bridge edge:0,1.2,0.4 to plane:neck edge:0,0.9,0 name=under");
+        Assert.Contains("between an edge of 8 corners and one of 6", said);
+        Assert.Contains("is the edge of 6 corners round 0,1,0", said);
+        Assert.All(mesh.Faces.Where(f => f.Plane == "under").SelectMany(f => f.Vertices), v => Assert.InRange(mesh.Vertices[v].Y, 0.99f, 1.11f));
+        Assert.Contains("edge:x,y,z", Edit(name, "bridge edge:0,2 to plane:neck").Text);
+        Assert.Contains("both name the same open edge", Edit(name, "bridge edge:0,2,0 to edge:0,2,0.1").Text);
+    }
+
+    [Fact]
     public void A_mesh_that_begins_as_another_holds_its_own()
     {
         var (held, from) = (Empty(), Limb());
