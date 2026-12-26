@@ -42,7 +42,7 @@ public static class MeshReady
         new("faces", Ready.Mesh, "the same of the meshes that belong to it (art.cfg [needs] meshes), as it wears them", w => [.. Body(w), "art.cfg#needs", "art.cfg#camera", .. Needs.Meshes(w.Studio.Game, w.Subject.Name).Select(m => w.Studio.Game.Mesh(m))], Faces, Rule: 5),
         new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows, Rule: 9),
         new("twist", Ready.Mesh, "each joint turned about its length and bent, a third further than its clips do it: what caves in, pinches or shears", Moved, Twists.Rows),
-        new("ends", Ready.Mesh, "feet, ankles, toes and hands near: splinters, a shin that runs on into the foot, toes stuck on", Moved, Ends.Rows),
+        new("ends", Ready.Mesh, "feet, ankles, toes and hands near: splinters, a shin that runs on into the foot, toes stuck on; a strap that ends in the air before what it runs at", Moved, Ends.Rows, Rule: 2),
         new("swing", Ready.Mesh, "what swings by the mesh's own numbers, in each of its clips: whether it goes through a limb", Moved, SwingThrough.Rows),
         new("creases", Ready.Mesh, "whether an elbow or a knee folds at its joint, and the crease drawn there where it folds", w => [.. Body(w), "art.cfg#skeleton"], Creased, Rule: 2),
         new("patches", Ready.Mesh, "faces that lie among another plane than the one whose name they have", w => [w.Subject.Model.File], Patched, Rule: 2),

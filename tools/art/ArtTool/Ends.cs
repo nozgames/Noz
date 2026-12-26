@@ -7,6 +7,7 @@
 //      splinter    a plane like a needle that starts at the joint and runs out over the foot: one light where the form has none
 //      ankle       planes of the shin that run on over the joint into the foot: nothing marks where the one ends and the other begins
 //      toes        closed pieces of their own pushed into the foot, no corner shared: a slit stands round each where it goes in
+//      short       and of what is worn, a strap that ends in the air before what it runs at (Dangling)
 //
 //  Read off the file's named planes and its corners at rest. The limits are those that sound bodies keep: fingers are often pieces of their own there, so
 //  only toes are told, and a hand goes on straight from its arm, so only a joint that bends at rest needs a corner.
@@ -21,7 +22,7 @@ namespace NoZ.Art;
 // Bone: the end's, without what stands before a colon. Past: how far over the limit, 1 at it. Steps: to try, the first that mends it is told.
 public sealed record End(string What, string Bone, string Says, string[] Steps, int[] Faces, Vector3 At, float Reach, float Past)
 {
-    public const string Splinter = "splinter", Ankle = "ankle", Toes = "toes";
+    public const string Splinter = "splinter", Ankle = "ankle", Toes = "toes", Short = "short";
 
     // Somebody's to judge, no fault by itself: a style may have its toes so.
     public bool Look => What == Toes;
@@ -37,7 +38,17 @@ public static class Ends
 
     private sealed record All(End[] Ends);
 
-    public static IReadOnlyList<End> Of(Game game, Model model) => !model.Rigged || model.Skeleton.Vertices.Length == 0 ? [] : KeptOf.Get(model, "ends", () => new All([.. Joints(game, model).SelectMany(j => At(model, j.Joint, j.Foot)).OrderByDescending(e => e.Past)])).Ends;
+    public static IReadOnlyList<End> Of(Game game, Model model) => KeptOf.Get(model, "ends", () => new All([.. (!model.Rigged || model.Skeleton.Vertices.Length == 0 ? [] : Joints(game, model).SelectMany(j => At(model, j.Joint, j.Foot))).Concat(Dangling.Of(model).Select(d => Hanging(model, d))).OrderByDescending(e => e.Past)])).Ends;
+
+    private static End Hanging(Model model, Dangling d)
+    {
+        var bone = d.Points.SelectMany(v => model.Body.WeightsOf(v) ?? []).GroupBy(w => w.Bone).MaxBy(g => g.Sum(w => w.Weight))?.Key ?? "";
+        var by = d.Way * (d.Gap + Into);
+        return new(End.Short, MeshWhole.LastOf(bone), FormattableString.Invariant($"{d.Name} ends in the air, {d.Gap * 100f:0.#} cm before {d.Into}, which it runs straight at"),
+            [FormattableString.Invariant($"move vertices:{string.Join(',', d.Points)} by={by.X:0.####},{by.Y:0.####},{by.Z:0.####} soft={d.Wide * 2f:0.###}")], d.Faces, d.At, d.Wide * 2f, 1f + d.Gap * 50f);
+    }
+
+    private const float Into = 0.006f;                  // m: so far it goes in, that nothing opens there when it bends
 
     private static IEnumerable<(int Joint, bool Foot)> Joints(Game game, Model model)
     {
@@ -193,7 +204,7 @@ public static class Ends
     // Both sides' in one, as they are most often alike.
     public static List<(End End, End? Twin)> Found(Studio studio, Model model, Model? older)
     {
-        var all = older is { Rigged: true } ? New(Of(studio.Game, model), Of(studio.Game, older)) : [.. Of(studio.Game, model)];
+        var all = older != null ? New(Of(studio.Game, model), Of(studio.Game, older)) : [.. Of(studio.Game, model)];
         var found = new List<(End, End?)>();
         while (all.Count > 0)
         {
@@ -227,7 +238,7 @@ public static class Ends
         return $"{end.Says}{(twin != null ? "; the other side too" : "")}{(also.Length > 0 ? $"; {Art.Look.Few(also, 4)} {(also.Length > 1 ? "have" : "has")} them so too" : "")}";
     }
 
-    private static string Picture(Model model, End end) => $"look {model.Name} shots=\"front34 close={end.Bone}; {(BoneSides.Side(end.Bone) < 0 ? "right" : "left")} close={end.Bone}; back34 close={end.Bone}\"";
+    private static string Picture(Model model, End end) => end.What == End.Short ? FormattableString.Invariant($"look {model.Name} shots=\"front34 close=near:{end.At.X:0.###},{end.At.Y:0.###},{end.At.Z:0.###},0.12; {(end.At.X < 0f ? "right" : "left")} close=near:{end.At.X:0.###},{end.At.Y:0.###},{end.At.Z:0.###},0.12; back34 close=near:{end.At.X:0.###},{end.At.Y:0.###},{end.At.Z:0.###},0.12\"") : $"look {model.Name} shots=\"front34 close={end.Bone}; {(BoneSides.Side(end.Bone) < 0 ? "right" : "left")} close={end.Bone}; back34 close={end.Bone}\"";
 
     // most: of a kind. number: of the last fault told before them, whose count they go on with.
     public static string Lines(Studio studio, Model model, List<(End End, End? Twin)> found, int most, int number)
@@ -247,15 +258,15 @@ public static class Ends
     public static IEnumerable<ReadyRow> Rows(ReadyWork work)
     {
         var (studio, model) = (work.Studio, work.Subject.Model);
-        if (!model.Rigged || !Joints(studio.Game, model).Any()) return [new ReadyRow { Id = "ends", State = ReadyState.Passed, Says = "it has no feet and no hands" }];
+        if ((!model.Rigged || !Joints(studio.Game, model).Any()) && Of(studio.Game, model).Count == 0) return [new ReadyRow { Id = "ends", State = ReadyState.Passed, Says = "it has no feet and no hands" }];
         var older = work.Than();
         List<ReadyRow> rows = [.. Found(studio, model, older).Select(f => new ReadyRow
         {
             Id = $"ends.{f.End.What}.{f.End.Bone}", State = f.End.Look ? ReadyState.Look : ReadyState.Open, Past = f.End.Past, Size = f.End.Past * 100f, Unit = " % of the limit", At = f.End.At, Says = Says(studio, model, f.End, f.Twin),
             Try = Step(studio, model, f.End, f.Twin), Picture = Picture(model, f.End),
         })];
-        if (rows.Count == 0) rows.Add(new ReadyRow { Id = "ends", State = ReadyState.Passed, Says = "no splinter, no shin that runs on into a foot, no toes stuck on" });
-        if (older == null) rows.Add(new ReadyRow { Id = "ends.look", State = ReadyState.Look, Says = "feet, ankles and hands near, at rest and where its clips bend them furthest: does each read as one, with a corner where it joins its limb?", Picture = Sheet(studio.Game, model), Turned = true });
+        if (rows.Count == 0) rows.Add(new ReadyRow { Id = "ends", State = ReadyState.Passed, Says = "no splinter, no shin that runs on into a foot, no toes stuck on, no strap that ends in the air" });
+        if (older == null && model.Rigged && Joints(studio.Game, model).Any()) rows.Add(new ReadyRow { Id = "ends.look", State = ReadyState.Look, Says = "feet, ankles and hands near, at rest and where its clips bend them furthest: does each read as one, with a corner where it joins its limb?", Picture = Sheet(studio.Game, model), Turned = true });
         return rows;
     }
 

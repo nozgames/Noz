@@ -117,6 +117,32 @@ public sealed class RoughTests(TestGame game) : IClassFixture<TestGame>
         Assert.Empty(Of(Sheet((x, y) => (x, y) is (2, 5) or (9, 5) or (6, 1) ? "low" : "up")));
     }
 
+    // The end of one arm of two, three of its points drawn up: a notch beside the mesh it was, on the side that moved; by itself it may be cut so.
+    [Fact]
+    public void A_hem_that_got_a_notch_the_other_side_has_not_is_named()
+    {
+        game.Write("assets/hem_was.mesh", RigTests.Tubes(clips: ""));
+        var mesh = MeshFile.Parse(RigTests.Tubes(clips: ""), "hem.mesh");
+        var low = mesh.Vertices.Where(v => v.X > 0.12f && v.Y > 0.6f).Min(v => v.Y);
+        mesh.Vertices = [.. mesh.Vertices.Select(v => v.X > 0.12f && MathF.Abs(v.Y - low) < 1e-3f && v.Z > 0.04f ? v with { Y = v.Y + 0.022f } : v)];
+        game.Write("assets/hem_is.mesh", mesh.Write());
+        var one = Assert.Single(RoughBorders.New(Mesh("hem_is"), Mesh("hem_was")), r => r.Kind == RoughKind.Notch);
+        Assert.True(one.At.X > 0f);
+        Assert.InRange(one.Aside, 0.012f, 0.023f);
+        Assert.Contains("has a notch since that the other side has not", game.Call("check", "hem_is", "since=hem_was").Text);
+        Assert.DoesNotContain("a notch", game.Call("check", "hem_is").Text);
+        Assert.Empty(RoughBorders.New(Mesh("hem_was"), Mesh("hem_is")));
+    }
+
+    // Two planes of one colour that look one way: no border at rest, and one that shows once they are bent against each other.
+    [Fact]
+    public void A_border_that_only_a_bend_shows_is_followed_for_a_pose()
+    {
+        game.Write("assets/flat_two.mesh", LeakTests.Roof(0f, LeakTests.Ridge, " tone=0.5 plane=one", " tone=0.5 plane=two"));
+        Assert.DoesNotContain(new RoughBorders(Mesh("flat_two")).Rims(), r => r is ("one", "two", _));
+        Assert.Contains(new RoughBorders(Mesh("flat_two")).Rims(true), r => r is ("one", "two", _));
+    }
+
     // Two corners on a line are there twice, so far apart.
     private string Gap(float wide)
     {

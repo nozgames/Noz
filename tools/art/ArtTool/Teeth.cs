@@ -2,7 +2,7 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 //  A border or an open rim that ran straight and goes in teeth where the limb bends, since an edit of its weights: its points hang unlike each
-//  other along one ring, so every second one stays behind. The skin past its limits can get less by the same edit, so the sum says "better".
+//  other along one ring, so every second one stays behind; or in waves, where several beside each other do. The skin past its limits can get less by the same edit, so the sum says "better".
 //  Told of a change alone: bodies that everybody likes have borders that no number tells from these, but none that became so at a step.
 //
 
@@ -11,12 +11,17 @@ using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
 
-public sealed record Ragged(string One, string Other, int Teeth, int Were, float Far, float Frame, Vector3 At, int[] Vertices, int[] Points);
+// Moved: it lay elsewhere at rest, a sleeve made wider: how that folds is its form's, and less of it is told.
+public sealed record Ragged(string One, string Other, int Teeth, int Were, float Far, float Frame, Vector3 At, int[] Vertices, int[] Points, bool Wavy = false, bool Moved = false)
+{
+    public string Goes => Wavy ? "waves" : "teeth";
+}
 
 public static class Teeth
 {
     private const float Far = 0.0028f;                  // of the height, 5 mm: so far a point stands out of its line more than at rest
     private const int Few = 2;                          // of them on one border: one alone is a point off its line
+    private const int Swings = 3, Widest = 4;           // to one side and the other: twice is a bend and its way back; points to each side of one that a wave is looked at over
     private const float Beside = 0.03f;                 // of the height: the older one's border is the same where it runs so near
 
     // Points: places of the skin, in their order. Vertices: of the file.
@@ -27,7 +32,7 @@ public static class Teeth
         if (!before.Rigged || !after.Rigged || before.Skeleton.Vertices.Length == 0 || after.Skeleton.Vertices.Length == 0) return [];
         if (TestPoses.Of(studio.Game, after) is not { } take || TestPoses.Of(studio.Game, before) is not { } took) return [];
         var (skin, old) = (Skin.Of(after.Skeleton), Skin.Of(before.Skeleton));
-        var (its, were) = (Borders(after, skin), Borders(before, old));
+        var (its, were) = (Borders(after, skin, true), Borders(before, old, true));
         // Only those that hang otherwise than before, or are new.
         var hung = were.SelectMany(b => b.Points).Distinct().GroupBy(p => Key(old.Rest[p])).ToDictionary(g => g.Key, g => Hangs(before, old, g.First()));
         its.RemoveAll(b => b.Points.All(p => hung.TryGetValue(Key(skin.Rest[p]), out var was) && was == Hangs(after, skin, p)));
@@ -36,17 +41,24 @@ public static class Teeth
         var found = new List<Ragged>();
         for (var i = 0; i < its.Count; i++)
         {
-            var (teeth, far, frame, at) = now[i];
-            if (teeth < Few) continue;
-            var had = Enumerable.Range(0, were.Count).Where(o => were[o].One == its[i].One && were[o].Other == its[i].Other && Vector3.Distance(were[o].Middle, its[i].Middle) < Beside * skin.Height).Select(o => then[o].Teeth).DefaultIfEmpty(0).Max();
-            if (teeth >= Math.Max(had * 2, Few)) found.Add(new Ragged(its[i].One, its[i].Other, teeth, had, far, frame, at, its[i].Vertices, its[i].Points));
+            var same = Enumerable.Range(0, were.Count).Where(o => were[o].One == its[i].One && were[o].Other == its[i].Other && Vector3.Distance(were[o].Middle, its[i].Middle) < Beside * skin.Height).ToArray();
+            foreach (var wavy in new[] { false, true })
+            {
+                var (count, far, frame, at) = wavy ? now[i].Waves : now[i].Teeth;
+                var had = same.Select(o => (wavy ? then[o].Waves : then[o].Teeth).Count).DefaultIfEmpty(0).Max();
+                if (count < Math.Max(had * 2, wavy ? Swings : Few)) continue;
+                found.Add(new Ragged(its[i].One, its[i].Other, count, had, far, frame, at, its[i].Vertices, its[i].Points, wavy, !Array.TrueForAll(its[i].Points, p => hung.ContainsKey(Key(skin.Rest[p])))));
+                break;
+            }
         }
         return [.. found.OrderByDescending(r => r.Teeth * r.Far)];
     }
 
     private const float Lies = 0.035f;                  // of the height, 6 cm: the skin round a tooth
     private const float LeastPixels = 6f, LeastPlain = 12f; // a tooth on the game's screen; between two planes of one colour only their light parts them
-    private const float OneTone = 0.06f;
+    private const float OneTone = 0.06f, Lit = 25f;     // degrees: from here on the light parts two of one colour as well as two colours would
+    private const int Row = 4;                          // so many beside each other are a saw, which one sees at two thirds of the size
+    private const float InRow = 0.67f;
     private const int Sought = 3;                       // of those one sees, the largest: for these a step is sought
 
     // The skin along the border beside its worst tooth, as the game's camera sees it.
@@ -59,9 +71,28 @@ public static class Teeth
     }
 
     // Whether one sees that it is no line.
-    private static bool Shows(Ragged r, Sighted seen, bool plain) => seen.Open >= Sighted.Hidden && (seen.Scale <= 0f || seen.Pixels(r.Far) >= (plain ? LeastPlain : LeastPixels));
+    private static bool Shows(Ragged r, Sighted seen, bool plain) => seen.Open >= Sighted.Hidden && (seen.Scale <= 0f || seen.Pixels(r.Far) >= (plain ? LeastPlain : LeastPixels) * (r.Teeth >= Row && !r.Moved ? InRow : 1f));
 
-    private static bool Plain(Model model, Ragged r)
+    // Between two planes of one colour that look nearly the same way there: their light hardly parts them.
+    private static bool Plain(Studio studio, Model model, Ragged r) => OneColour(model, r) && (r.Moved || Parted(studio, model, r) < Lit);
+
+    // Degrees between the two in that pose, near its worst place.
+    private static float Parted(Studio studio, Model model, Ragged r)
+    {
+        if (TestPoses.Of(studio.Game, model) is not { } take || model.Pose(take, r.Frame / take.Fps)[0] is not { Faces: { } of } surface) return 0f;
+        var (mesh, at, reach) = (model.Whole.Mesh, r.At, 0.12f * Skin.Of(model.Skeleton).Height);
+        var near = mesh.Faces.Select(f => f.Plane == r.One && Vector3.Distance(Choice.Middle(mesh, f), at) < reach ? 1 : f.Plane == r.Other && Vector3.Distance(Choice.Middle(mesh, f), at) < reach ? 2 : 0).ToArray();
+        var ways = new Vector3[3];
+        for (var t = 0; t < of.Length; t++)
+        {
+            if ((uint)of[t] >= (uint)near.Length || near[of[t]] is var side && side == 0) continue;
+            Vector3 At(int e) => surface.Vertices.AsSpan()[(int)surface.Indices[t * 3 + e]].Position;
+            ways[side] += Vector3.Cross(At(1) - At(0), At(2) - At(0));
+        }
+        return ways[1].LengthSquared() < 1e-16f || ways[2].LengthSquared() < 1e-16f ? 0f : Leaks.Angle(Vector3.Normalize(ways[1]), Vector3.Normalize(ways[2]));
+    }
+
+    private static bool OneColour(Model model, Ragged r)
     {
         (string Gradient, float Tone)? Of(string plane) => model.Whole.Mesh.Faces.Where(f => f.Plane == plane).ToArray() is { Length: > 0 } its ? (its.GroupBy(f => f.Gradient).MaxBy(g => g.Count())!.Key, its.Average(f => f.CornerTones is { Length: > 0 } tones ? tones.Average() : f.Tone)) : null;
         return Of(r.One) is { } one && Of(r.Other) is { } other && one.Gradient == other.Gradient && MathF.Abs(one.Tone - other.Tone) < OneTone;
@@ -71,7 +102,11 @@ public static class Teeth
     private static bool Twins(Ragged one, Ragged other, float height) => one.At.X * other.At.X < 0f && Vector3.Distance(one.At, other.At with { X = -other.At.X }) < 0.015f * height && MathF.Abs(one.Far - other.Far) < 0.3f * MathF.Max(one.Far, other.Far);
 
     // How much of the picture they spoil, m2: each tooth as wide as it is long, of those that one sees.
-    public static float Spoil(Studio studio, Model before, Model after, IReadOnlyList<MeshBacks.Sight> sights) => New(studio, before, after).Sum(r => Shows(r, See(studio, after, r, sights), Plain(after, r)) ? r.Teeth * r.Far * r.Far : 0f);
+    public static float Spoil(Studio studio, Model before, Model after, IReadOnlyList<MeshBacks.Sight> sights) => New(studio, before, after).Sum(r => Shows(r, See(studio, after, r, sights), Plain(studio, after, r)) ? r.Teeth * r.Far * r.Far : 0f);
+
+    // Those that one sees, the largest first, in words: for `try=`.
+    public static List<string> Seen(Studio studio, Model before, Model after, IReadOnlyList<MeshBacks.Sight> sights) =>
+        [.. New(studio, before, after).Where(r => Shows(r, See(studio, after, r, sights), Plain(studio, after, r))).Select(r => FormattableString.Invariant($"the border {r.One}/{r.Other} goes in {r.Goes}: up to {r.Far * 1000f:0} mm out of its line in `{TestPoses.Name(studio.Game, after, r.Frame)}` (clip=poses frame={r.Frame:0}); near:{r.At.X:0.###},{r.At.Y:0.###},{r.At.Z:0.###},0.1"))];
 
     // In lines, for an edit and for `rig since=`. "": none. Those that one sees begin with "! ", the largest first, each with the step that mends it or
     // together where none does; the others are one line that says how each is named (again: that call; all: they are named).
@@ -80,7 +115,7 @@ public static class Teeth
         var found = New(studio, before, after);
         if (found.Count == 0) return "";
         var seen = Together.Of(found.Count, i => See(studio, after, found[i], sights));
-        var plain = found.Select(r => Plain(after, r)).ToArray();
+        var plain = found.Select(r => Plain(studio, after, r)).ToArray();
         var order = Enumerable.Range(0, found.Count).OrderByDescending(i => (seen[i].Scale > 0f ? seen[i].Pixels(found[i].Far) : found[i].Far) * (plain[i] ? 0.5f : 1f)).ToArray();
         var height = Skin.Of(after.Skeleton).Height;
         // Both sides are one, unless each is asked for.
@@ -106,7 +141,7 @@ public static class Teeth
         string Size(int i) => FormattableString.Invariant($"{found[i].Far * 1000f:0} mm{(seen[i].Scale > 0f ? $", {seen[i].Pixels(found[i].Far):0} px" : "")}{(both.Contains(i) ? " on both sides" : "")}");
         string At(int i) => FormattableString.Invariant($"near:{found[i].At.X:0.###},{found[i].At.Y:0.###},{found[i].At.Z:0.###},0.1");
         string Pose(int i) => $"`{TestPoses.Name(studio.Game, after, found[i].Frame)}`";
-        string Whole(int i) => FormattableString.Invariant($"the border {found[i].One}/{found[i].Other} goes in teeth since: {found[i].Teeth} of its points stand up to {found[i].Far * 1000f:0} mm out of its line in {Pose(i)} (clip=poses frame={found[i].Frame:0}), {(found[i].Were == 0 ? "none" : found[i].Were)} before{(seen[i].Scale > 0f ? $"; {seen[i].Pixels(found[i].Far):0} px on the game's screen" : "")}{(both.Contains(i) ? "; the other side too" : "")}; {At(i)}");
+        string Whole(int i) => FormattableString.Invariant($"the border {found[i].One}/{found[i].Other} goes in {found[i].Goes} since: {(found[i].Wavy ? $"{found[i].Teeth} times it swings to one side and the other, up to" : $"{found[i].Teeth} of its points stand up to")} {found[i].Far * 1000f:0} mm out of its line in {Pose(i)} (clip=poses frame={found[i].Frame:0}), {(found[i].Were == 0 ? "none" : found[i].Were)} before{(seen[i].Scale > 0f ? $"; {seen[i].Pixels(found[i].Far):0} px on the game's screen" : "")}{(both.Contains(i) ? "; the other side too" : "")}; {At(i)}");
         var text = new System.Text.StringBuilder();
         var (mended, without) = (new List<string>(), new List<int>());
         for (var n = 0; n < told.Count; n++)
@@ -121,11 +156,11 @@ public static class Teeth
         const string None = "no even or smoothed shares mend it (tried)";
         if (without.Count == 1 || all) foreach (var i in without) text.Append($"! {Whole(i)}. {(told.IndexOf(i) < Sought ? char.ToUpperInvariant(None[0]) + None[1..] : "Not tried what mends it")}: look at it in that pose, and undo it if it shows\n");
         else if (without.Count > 1)
-            text.Append($"! {(mended.Count > 0 ? $"{without.Count} more borders go" : $"{without.Count} borders go")} in teeth since, and {(without.TrueForAll(i => told.IndexOf(i) < Sought) ? "" : "of the largest ")}{None.Replace(" it ", " them ")}: ")
+            text.Append($"! {(mended.Count > 0 ? $"{without.Count} more borders go" : $"{without.Count} borders go")} in teeth or waves since, and {(without.TrueForAll(i => told.IndexOf(i) < Sought) ? "" : "of the largest ")}{None.Replace(" it ", " them ")}: ")
                 .AppendJoin("; ", without.Take(Named).Select(i => FormattableString.Invariant($"{found[i].One}/{found[i].Other} {Size(i)} in {Pose(i)} (clip=poses frame={found[i].Frame:0}) {At(i)}"))).Append(without.Count > Named ? $"; and {without.Count - Named} more ({again} all=true)" : "").Append(". Look at them in that pose, and undo it if it shows\n");
         if (hidden.Count > 0 && all) foreach (var i in hidden) text.Append($"hardly seen: {Whole(i)}{(seen[i].Open < Sighted.Hidden ? ", covered in that pose" : plain[i] ? ", between two planes of one colour" : "")}\n");
         else if (hidden.Count > 0)
-            text.Append($"hardly seen, {Steps.Of(hidden.Count, "borders")} in teeth since, covered in that pose, too small on the game's screen, or between two planes of one colour: {string.Join(", ", hidden.Take(3).Select(i => $"{found[i].One}/{found[i].Other} {Size(i)}"))}{(hidden.Count > 3 ? $" and {hidden.Count - 3} more" : "")} ({again} all=true)\n");
+            text.Append($"hardly seen, {Steps.Of(hidden.Count, "borders")} in teeth or waves since, covered in that pose, too small on the game's screen, or between two planes of one colour: {string.Join(", ", hidden.Take(3).Select(i => $"{found[i].One}/{found[i].Other} {Size(i)}"))}{(hidden.Count > 3 ? $" and {hidden.Count - 3} more" : "")} ({again} all=true)\n");
         return text.ToString();
     }
 
@@ -139,12 +174,12 @@ public static class Teeth
         return string.Join(' ', Enumerable.Range(0, 4).Where(k => v.Weights[k] > 0.005f).Select(k => FormattableString.Invariant($"{model.Skeleton.JointNames[v.GetJoint(k)]}:{v.Weights[k]:0.00}")).Order(StringComparer.Ordinal));
     }
 
-    private static List<Border> Borders(Model model, Skin skin)
+    private static List<Border> Borders(Model model, Skin skin, bool bent = false)
     {
         var places = new Dictionary<(int, int, int), int>();
         for (var p = 0; p < skin.Rest.Length; p++) places.TryAdd(Key(skin.Rest[p]), p);
         var found = new List<Border>();
-        foreach (var (one, other, vertices) in new RoughBorders(model.Body).Rims())
+        foreach (var (one, other, vertices) in new RoughBorders(model.Body).Rims(bent))
         {
             var points = vertices.Select(v => places.GetValueOrDefault(Key(model.Body.Vertices[v]), -1)).ToArray();
             if (points.Length >= 5 && points.All(p => p >= 0)) found.Add(new(one, other, points, vertices, points.Aggregate(Vector3.Zero, (sum, p) => sum + skin.Rest[p]) / points.Length));
@@ -259,27 +294,38 @@ public static class Teeth
         return [.. each.OrderByDescending(e => e.High.Way).Take(High).Select(e => (e.Take, e.High.Frame)).Concat(each.OrderByDescending(e => e.Wide.Way).Take(High).Select(e => (e.Take, e.Wide.Frame))).Distinct()];
     }
 
-    // Each border in the test pose where most of its points stand out.
-    private static (int Teeth, float Far, float Frame, Vector3 At)[] Worst(Skin skin, Take take, List<Border> borders)
+    // Each border in the test pose where most of its points stand out, and in the one where it swings most.
+    private static ((int Count, float Far, float Frame, Vector3 At) Teeth, (int Count, float Far, float Frame, Vector3 At) Waves)[] Worst(Skin skin, Take take, List<Border> borders)
     {
         var rest = borders.Select(b => Outs(b.Points, skin.Rest)).ToArray();
         var frames = Enumerable.Range(0, (int)MathF.Round(take.Last / TestPoses.Step) + 1).Select(p => (float)p * TestPoses.Step).ToArray();
         var posed = Posed(skin, take, frames, borders, rest);
-        return [.. borders.Select((_, i) => Enumerable.Range(0, frames.Length).Select(p => (posed[p][i].Teeth, posed[p][i].Far, frames[p], posed[p][i].At)).MaxBy(w => (w.Teeth, w.Far)))];
+        // By how many points to each side it is looked at: what lies out of its line at rest by the same.
+        var still = borders.Select(b => Enumerable.Range(2, Widest - 1).Select(wide => Outs(b.Points, skin.Rest, wide)).ToArray()).ToArray();
+        var waves = At(skin, take, frames, borders, (b, i, at) => Enumerable.Range(2, Widest - 1).Select(wide => Swung(b, Outs(b.Points, at, wide), still[i][wide - 2], wide)).MaxBy(w => (w.Count, w.Far)));
+        return [.. borders.Select((_, i) => (Enumerable.Range(0, frames.Length).Select(p => (posed[p][i].Teeth, posed[p][i].Far, frames[p], posed[p][i].At)).MaxBy(w => (w.Teeth, w.Far)),
+            Enumerable.Range(0, frames.Length).Select(p => (waves[p][i].Count, waves[p][i].Far, frames[p], waves[p][i].At)).MaxBy(w => (w.Count, w.Far))))];
+
+        // How often it goes out one way and then the other, each time farther than at rest, with no long straight piece between.
+        (int Count, float Far, Vector3 At) Swung(Border border, Vector3[] outs, Vector3[] rests, int wide)
+        {
+            var (most, count, last, lastAt, far, place) = (0, 0, Vector3.Zero, 0, 0f, Vector3.Zero);
+            for (var i = wide; i + wide < outs.Length; i++)
+            {
+                if (outs[i].Length() - rests[i].Length() is var size && size < Far * skin.Height) continue;
+                if (count > 0 && i - lastAt <= wide * 3 && Vector3.Dot(outs[i], last) >= 0f) { if (outs[i].LengthSquared() > last.LengthSquared()) (last, lastAt) = (outs[i], i); }
+                else (count, last, lastAt) = (count > 0 && i - lastAt <= wide * 3 ? count + 1 : 1, outs[i], i);
+                most = Math.Max(most, count);
+                if (size > far) (far, place) = (size, skin.Rest[border.Points[i]]);
+            }
+            return (most, far, place);
+        }
     }
 
     // A pose, a border: how many of its points stand out by turns, how far the one that does most, and where that is at rest.
     private static (int Teeth, float Far, Vector3 At)[][] Posed(Skin skin, Take take, float[] frames, List<Border> borders, Vector3[][] rest)
     {
-        return Together.Of(frames.Length, p =>
-        {
-            var (local, world, joints) = (new JointPose[take.Mesh.JointCount], new Matrix4x4[take.Mesh.JointCount], new Matrix4x4[take.Mesh.JointCount]);
-            take.Sample(frames[p] / take.Fps, local, new JointPose[local.Length]);
-            take.Mesh.ComputeSkin(local, world, joints);
-            var at = new Vector3[skin.Rest.Length];
-            foreach (var place in borders.SelectMany(b => b.Points).Distinct()) at[place] = skin.Placed(joints, place);
-            return borders.Select((b, i) => Count(b, Outs(b.Points, at), rest[i])).ToArray();
-        });
+        return At(skin, take, frames, borders, (b, i, at) => Count(b, Outs(b.Points, at), rest[i]));
         (int Teeth, float Far, Vector3 At) Count(Border border, Vector3[] outs, Vector3[] still)
         {
             var (teeth, far, at) = (0, 0f, Vector3.Zero);
@@ -295,13 +341,28 @@ public static class Teeth
         }
     }
 
-    // How far each point stands out of the line between its two neighbours, across it.
-    private static Vector3[] Outs(int[] points, Vector3[] at)
+    // A pose, a border: what is asked of it there.
+    private static T[][] At<T>(Skin skin, Take take, float[] frames, List<Border> borders, Func<Border, int, Vector3[], T> asked)
+    {
+        int[] places = [.. borders.SelectMany(b => b.Points).Distinct()];
+        return Together.Of(frames.Length, p =>
+        {
+            var (local, world, joints) = (new JointPose[take.Mesh.JointCount], new Matrix4x4[take.Mesh.JointCount], new Matrix4x4[take.Mesh.JointCount]);
+            take.Sample(frames[p] / take.Fps, local, new JointPose[local.Length]);
+            take.Mesh.ComputeSkin(local, world, joints);
+            var at = new Vector3[skin.Rest.Length];
+            foreach (var place in places) at[place] = skin.Placed(joints, place);
+            return borders.Select((b, i) => asked(b, i, at)).ToArray();
+        });
+    }
+
+    // How far each point stands out of the line between its two neighbours, or those so many points away, across it.
+    private static Vector3[] Outs(int[] points, Vector3[] at, int wide = 1)
     {
         var outs = new Vector3[points.Length];
-        for (var i = 1; i + 1 < points.Length; i++)
+        for (var i = wide; i + wide < points.Length; i++)
         {
-            var (a, b, p) = (at[points[i - 1]], at[points[i + 1]], at[points[i]]);
+            var (a, b, p) = (at[points[i - wide]], at[points[i + wide]], at[points[i]]);
             var way = b - a;
             outs[i] = p - a - (way.LengthSquared() > 1e-12f ? way * (Vector3.Dot(p - a, way) / way.LengthSquared()) : Vector3.Zero);
         }

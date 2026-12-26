@@ -101,6 +101,11 @@ public sealed class TrialTests(TestGame game) : IClassFixture<TestGame>
         // Every second point of the ring to the other bone, by an edit.
         var ring = Enumerable.Range(0, even.Source.Vertices.Count).Where(v => even.Source.Vertices[v] is var p && p.X > 0.1f && MathF.Abs(p.Y - 1.2f) < 0.013f).ToLookup(v => (int)MathF.Round((MathF.Atan2(even.Source.Vertices[v].X - 0.2f, even.Source.Vertices[v].Z) + MathF.Tau) / MathF.Tau * 12f) % 2);
         Fits("! the border lower/upper goes in teeth since: [0-9]+ of its points stand up to [0-9]+ mm out of its line in `", Call("edit", "even", "picture=false", $"do=weights vertices:{string.Join(',', ring[0])} to=LeftArm share=0.85; weights vertices:{string.Join(',', ring[1])} to=LeftForeArm share=0.85"));
+        // `try=` counts it too: the value that leaves the border alone is the one it names, though it sets no limit right.
+        var tried = Call("edit", "even", "picture=false", "undo=1", $"do=weights vertices:{string.Join(',', ring[0])} to=LeftForeArm share=0.85", "try=share=0.85|0.01");
+        Fits("1\\. share=0.85: .*, [0-9]+ borders? spoiled", tried);
+        Fits("(?m)^! spoiled: .*lower/upper", tried);
+        Fits("to take one, here share=0.01:", tried);
     }
 
     // The same teeth from near and from far, and between two planes of one colour: what nobody sees is a line at the end, and no word of the verdict.
@@ -110,7 +115,7 @@ public sealed class TrialTests(TestGame game) : IClassFixture<TestGame>
         var (even, torn) = (game.Studio.Model(Sleeve("calmly", 0f), game.Root), game.Studio.Model(Sleeve("sharply", 0.35f), game.Root));
         string Said(float scale, bool all = false) => Teeth.Said(game.Studio, even, torn, [new(System.Numerics.Vector3.UnitZ, scale), new(System.Numerics.Vector3.UnitX, scale)], "rig sharply since=calmly", all);
         Fits("^! the border lower/upper goes in teeth since: .*; [0-9]+ px on the game's screen; near:", Said(2f));
-        Fits("^hardly seen, 1 border in teeth since, .*: lower/upper [0-9]+ mm, [0-9]+ px \\(rig sharply since=calmly all=true\\)\n$", Said(0.05f));
+        Fits("^hardly seen, 1 border in teeth or waves since, .*: lower/upper [0-9]+ mm, [0-9]+ px \\(rig sharply since=calmly all=true\\)\n$", Said(0.05f));
         Fits("^hardly seen: the border lower/upper goes in teeth since: ", Said(0.05f, true));
         // The worst tooth is at the back of the arm: from the front nobody sees it.
         Assert.True(Teeth.Spoil(game.Studio, even, torn, [new(System.Numerics.Vector3.UnitX, 2f)]) > 0f);

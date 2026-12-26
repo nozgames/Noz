@@ -83,8 +83,7 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   frame of every clip, in the test poses and at rest (of one colour too). Its step, tried: the lower one gets the weights of what
   covers it (`weights <faces> like=<the cloth's>`), at rest it goes further in (`tuck points <faces> behind <the cloth's>`).
   *an inner layer comes through*: a lining or what lies under a cloth stands out in that pose; move it in or give both the same `weights`.
-  A joint that folds into itself in its own colour is not told: `rig` judges it;
-  The first line is the verdict on all below it: *nothing broken*, or what is (*2 things wrong at the ends of its limbs*, numbered as holes are; of several too). What a call leaves out it counts there (*held back*, *NOT LOOKED AT*, *so before*), with the call that shows it;
+  The first line is the verdict on all below it: *nothing broken*, or what is (*a strap ends in the air*, numbered as holes are). What a call leaves out it counts there (*held back*, *NOT LOOKED AT*, *so before*), with the call that shows it;
   *the border a/b goes in stairs* (down one column of faces, a face aside, on in the next), *has a tooth*, or *a point of it lies off the line of its neighbours*: the step below
   it gives the few faces to the other plane that make one column run through, or lays the point straight.
   With `since=` the planes your change turned off their light or further off, and islands that became one across 15 degrees and more, come first and are a fault of it (slivers or a ragged ring taken away on purpose are none); what was so before is counted at the end;
@@ -468,7 +467,7 @@ Where the weights are nearly right already, `limb=on` lets a corner take only fr
 
 The first row is the mesh as it is now, then a row a value, all from the same places in the same poses, and under each what `rig` and `check` have in all, with the difference
 to now. With `undo=1` each begins from before the last call: the way to better values for a step already done. Two options are their product, 8 at once at most; the value goes into every step that has the option, `2:smooth=` only into the second. Without `shots=` it shows
-the pose in which the values differ most. The answer has the call that takes one of them. Under a value stands what it *newly* breaks, looked for in the test poses too; the call that is named is the one that breaks least, not the one with the best sum. That is often smoothed too far: the rows decide.
+the pose in which the values differ most. The answer has the call that takes one of them. Under a value stands what it *newly* breaks, looked for in the test poses too, and the borders it spoils (*in teeth* or *waves*, a notch in a hem); the call that is named is the one that breaks least, not the one with the best sum. That is often smoothed too far: the rows decide.
 
 **A hinge** (elbow, knee, wrist): a share for each row of edges round it, as many before the joint as after it.
 
@@ -794,16 +793,16 @@ a row that needs the running game is looked at once, at the end.
 The name before the dot is the part that asked. How rows are closed: `guide ready`.
 
 - `light`: its steps part a plane along whole rows of quads where there are any, so after `quads all`. None of them begins a border down the middle of the body where both sides
-  are alike, a seam down a face: a place that would need one is `light.middle`, to be looked at. Where there are no such rows it is a drawn line, `cut island:.. line=` and the plane
-  beside it, and whole faces only where no line does it without slivers
+  are alike, a seam down a face: a place that would need one is `light.middle`, to be looked at. Where there are no such rows it is a drawn line, `cut island:.. line=`, and whole
+  faces only where no line does it without slivers
 - `light.parted`: an island that fell apart since the last commit. Open where a part is not even at rest, its light runs further in the clips than it did in that place, its border has a hole or slit, or there are
   more parts than its form has planes; else to be looked at. One that `check` had told to be several planes, parted along the lines it was told, has no row. `check since=` says the same: `fell apart` is a fault, `parted` none
 - `light.folds`, only with `[mesh] island_weights = mean`: a plane that goes over a joint and turns as one, so that in a tenth of the moments or more over half of it looks 45 degrees or more off its light. Its step
   draws a border at the fold, between two bones; where none is enough it is to be looked at, and wants smaller planes there. `check` begins with the same planes
 - `borders`, as `check` tells them, to be looked at: *goes in stairs*, down one column of faces, a face aside, on in the next; *has a tooth*; *a point of it lies off the line of its
-  neighbours*. The step gives the few faces to the other plane that make one column run through, or lays the point straight. A corner, a zigzag, a hem that bends are not told.
-  *A hint*: a border that ends a face beside where it was going
-- a border that *goes in teeth since* an edit, its points standing out by turns where the limb bends: `edit` and `rig since=` say so, the largest on the game's screen first: worse whatever
+  neighbours*. The step gives the few faces to the other plane that make one column run through, or lays the point straight. A corner, a zigzag, a hem that bends are not told; beside an earlier
+  mesh (`since=`, `edit`) *a notch* in a hem is, that the other side's has not. *A hint*: a border that ends a face beside where it was going
+- a border that *goes in teeth* or *in waves since* an edit, its points out of line by turns where the limb bends: `edit`, `rig since=` and `edit try=` say so: worse whatever
   the number says. The step was tried; those that none mends are one line, those hardly seen another (`all=true`: each)
 - `patches`: a few faces of one plane that lie among another of the same colour and face its way, so that the border runs in and out: `plane faces:.. to=` for each. To be looked at: a border may be meant so
 - `borders`, *lies in scraps*: a plane in many single faces among others that look the same way, a zigzag over one form; the step gives it the faces it all but goes round
@@ -827,8 +826,8 @@ The name before the dot is the part that asked. How rows are closed: `guide read
   the skin round it that is stretched, squashed or wrung too far, told where it is a fifth more than on the worst of the approved bodies bent the same way. The poses
   are a clip of their own: `look zebra clip=twists`. `twist.look` is all joints near in one picture. `check` tries its steps with `why=true`, `check changed=true` leaves the test out
 - `ends`: feet, ankles, toes and hands, in `check` too. *A splinter*: a plane like a needle from the joint out over the foot. *No corner at its joint*: planes of the shin run on into
-  the foot, so nothing shows where the ankle is; the step makes what lies below the joint planes of their own. *Toes .. pieces of their own*: stuck into the foot with a slit round each:
-  no fault by itself, to be looked at, and it names the approved ones that have them so; no step. `ends.look`: a foot and a hand near, at rest and where the clips bend them furthest
+  the foot, so nothing shows where the ankle is; the step makes what lies below the joint planes of their own. *Toes .. pieces of their own*: to be looked at, with
+  the approved ones that have them so. *A strap ends in the air*, up to 4 cm before what it runs at; the step moves its end there. `ends.look`: a foot and a hand near
 - `swing`: what hangs on bones that swing, held against the body's own limbs, in `check` too, in every clip and with `check zebra clip=<take>` in a take of the game: *what hangs on Swing_Cloak\* goes
   through the left thigh in run, frames 23 to 34, 4 cm deep*, from 2 cm on, a picture from the side it lies on, and with `why=true` the step that was tried on a copy: a body on that limb, the row that stays
   out of it, firm, thicker, more way to go. In its clips alone: the game's blends, dashes and knocks take it up to twice as deep. `check zebra pushed=0,0,-20` has him at that speed at once, metres a

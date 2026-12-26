@@ -8,6 +8,7 @@
 //      off      one point lies off the line of its neighbours, which bend the other way for it
 //      hook     it ends at another border a face to the side of where it was going: a hint, never more
 //      scraps, slit: Scraps.cs
+//      notch    a hem goes in or out for a few points where the other side's doesn't: Notches.cs
 //
 //  A corner is none of these, nor is a collar or a hem that bends one way. Stairs and teeth are told only where a few faces that go to the
 //  other plane take them away: what is a pattern has no such column. Which faces is tried here (Mend), so that the step does what the row
@@ -21,7 +22,7 @@ using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
 
-public enum RoughKind { Stairs, Tooth, Off, Hook, Scraps, Slit }
+public enum RoughKind { Stairs, Tooth, Off, Hook, Scraps, Slit, Notch }
 
 // Aside: m, the largest of its steps, or how far the point lies off. Turn: degrees the border turns there. Count: steps of that border.
 public sealed record Rough(RoughKind Kind, string One, string Other, Vector3 At, float Aside, float Turn, int Count, string Step)
@@ -36,6 +37,7 @@ public sealed record Rough(RoughKind Kind, string One, string Other, Vector3 At,
         RoughKind.Off => FormattableString.Invariant($"a point of the border {One}/{Other} lies {Aside * 1000f:0.#} mm off the line of its neighbours, a bend of {Turn:0} degrees"),
         RoughKind.Scraps => $"the plane {One} lies in {Count} pieces, single faces among others of its colour that look its way: its border runs zigzag through one form",
         RoughKind.Slit => FormattableString.Invariant($"an open slit, {Turn:0.#} by {Aside * 1000f:0} mm{(One.Length > 0 ? $", at {One}{(Other.Length > 0 ? " and " + Other : "")}" : "")}: what is behind it shines through"),
+        RoughKind.Notch => FormattableString.Invariant($"the hem {(One.Length > 0 ? One + " " : "")}has a notch since that the other side has not, {Aside * 1000f:0} mm out of its line over {Other} cm"),
         _ => FormattableString.Invariant($"the border {One}/{Other} ends in a hook, {Aside * 1000f:0.#} mm aside of where it was going"),
     }) + FormattableString.Invariant($"; near:{At.X:0.###},{At.Y:0.###},{At.Z:0.###},{MathF.Max(Aside * 3f, 0.05f):0.##}");
 }
@@ -59,7 +61,7 @@ public sealed partial class RoughBorders
     private readonly string[] _plane;
     private readonly Dictionary<(int A, int B), List<int>> _edges = [];
     private readonly ((int A, int B) Edge, int F, int G)[] _inner;      // edges between two faces with names
-    private readonly Func<int, int, bool> _seen;
+    private readonly Func<int, int, bool> _seen, _apart;     // _apart: lit each by itself, so that one sees the border once they are bent against each other
     private readonly float _height;
 
     public sealed record Line(string One, string Other, int[] Points);
@@ -103,6 +105,7 @@ public sealed partial class RoughBorders
             for (var i = 0; i < of.Length; i++) if (of[i] >= 0 && strength[i] >= 0.5f) way[of[i]] += _areas[i];
             return (of, [.. way.Select(Unit)]);
         });
+        _apart = (a, b) => leaks.Value.Of is var of && of[a] >= 0 && of[b] >= 0 && of[a] != of[b] && leaks.Value.Way[of[a]] != Vector3.Zero && leaks.Value.Way[of[b]] != Vector3.Zero;
         _seen = (a, b) => _faces[a].Gradient != _faces[b].Gradient || MathF.Abs(Tone(_faces[a]) - Tone(_faces[b])) > 0.02f
             || leaks.Value is var (of, way) && of[a] >= 0 && of[b] >= 0 && of[a] != of[b] && way[of[a]] != Vector3.Zero && way[of[b]] != Vector3.Zero && Leaks.Angle(way[of[a]], way[of[b]]) > Told;
     }
@@ -163,10 +166,11 @@ public sealed partial class RoughBorders
     }
 
     // Every border one sees and every open edge, each as vertices of the file in their order: for whoever asks how they run in a pose (Teeth).
-    public IEnumerable<(string One, string Other, int[] Vertices)> Rims()
+    // bent: those as well that one sees only once their planes are bent against each other.
+    public IEnumerable<(string One, string Other, int[] Vertices)> Rims(bool bent = false)
     {
         foreach (var line in Lines(_plane))
-            if (Enumerable.Range(0, line.Points.Length - 1).Any(i => _edges[MeshTopology.Key(line.Points[i], line.Points[i + 1])] is [var f, var g] && _seen(f, g))) yield return (line.One, line.Other, [.. line.Points.Select(p => _at[p][0])]);
+            if (Enumerable.Range(0, line.Points.Length - 1).Any(i => _edges[MeshTopology.Key(line.Points[i], line.Points[i + 1])] is [var f, var g] && (_seen(f, g) || bent && _apart(f, g)))) yield return (line.One, line.Other, [.. line.Points.Select(p => _at[p][0])]);
         var next = new Dictionary<int, List<int>>();
         foreach (var ((a, b), its) in _edges)
             if (its.Count == 1) foreach (var (from, to) in new[] { (a, b), (b, a) }) if (next.TryGetValue(from, out var there)) there.Add(to); else next[from] = [to];
@@ -369,10 +373,23 @@ public sealed partial class RoughBorders
         }
         found.AddRange(Scraps());
         found.AddRange(Slits());
+        found.AddRange(Notches());
         return [.. found.OrderBy(r => r.Kind == RoughKind.Hook).ThenByDescending(r => r.Aside)];
 
         Vector3 Middle(int a, int b) => (_points[a] + _points[b]) * 0.5f;
         bool Seen(int a, int b) => _edges[MeshTopology.Key(a, b)] is [var f, var g] && _seen(f, g);
+    }
+
+    // What this mesh has that the older one hasn't. A notch is that side's that lay elsewhere before: the other one is as unlike it.
+    public static List<Rough> New(MeshFile now, MeshFile old)
+    {
+        var found = new RoughBorders(now).Find();
+        if (found.Count == 0) return found;
+        found = New(found, new RoughBorders(old).Find());
+        if (!found.Exists(r => r.Kind == RoughKind.Notch)) return found;
+        var lay = old.Vertices.ToHashSet();
+        found.RemoveAll(r => r.Kind == RoughKind.Notch && lay.Contains(r.At));
+        return found;
     }
 
     // Only what the older one hasn't, or has less of.
@@ -392,8 +409,8 @@ public sealed class RoughRows
     // than: only what that one hasn't.
     public RoughRows(Model model, Model? than)
     {
-        var found = new RoughBorders(model.Body).Find();
-        if (than != null && found.Count > 0) found = RoughBorders.New(found, new RoughBorders(than.Body).Find());
+        // Whether a hem that is unlike the other side's was cut so nobody can tell: a notch is told where there was none.
+        var found = than != null ? RoughBorders.New(model.Body, than.Body) : [.. new RoughBorders(model.Body).Find().Where(r => r.Kind != RoughKind.Notch)];
         (_name, _held, Told, Hints) = (model.Name, than != null, [.. found.Where(r => r.Kind != RoughKind.Hook)], [.. found.Where(r => r.Kind == RoughKind.Hook)]);
     }
 

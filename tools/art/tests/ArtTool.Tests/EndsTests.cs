@@ -121,6 +121,41 @@ public sealed class EndsTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("newly broken: foot_needle is a splinter", said.Text);
     }
 
+    // A pack behind a body, and a flat strap along its side that ends `gap` before it.
+    private static string Strap(float gap, bool pointed = false)
+    {
+        var (points, faces, count) = (new StringBuilder(), new StringBuilder(), 0);
+        int V(float x, float y, float z) { points.Append(FormattableString.Invariant($"    v {x} {y} {z}\n")); return count++; }
+        void F(string plane, params int[] corners) => faces.Append($"    f {string.Join(' ', corners)} gradient=green plane={plane}\n");
+        void Box(string plane, float x0, float x1, float y0, float y1, float z0, float z1, int rows, bool tip)
+        {
+            int[][] rings = [.. Enumerable.Range(0, rows + 1).Select(r => (z: z1 + (z0 - z1) * r / rows, thin: tip && r == rows ? 0.1f : 1f)).Select(r => ((y0 + y1) * 0.5f, (y1 - y0) * 0.5f * r.thin) is var (mid, half) ? new[] { V(x0, mid - half, r.z), V(x1, mid - half, r.z), V(x1, mid + half, r.z), V(x0, mid + half, r.z) } : [])];
+            F(plane, rings[0]);
+            for (var r = 0; r < rows; r++) for (var s = 0; s < 4; s++) F(plane, rings[r][s], rings[r + 1][s], rings[r + 1][(s + 1) % 4], rings[r][(s + 1) % 4]);
+            F(plane, [.. rings[rows].Reverse()]);
+        }
+        Box("body", -0.2f, 0.2f, 0f, 1.8f, -0.1f, 0.2f, 1, false);
+        Box("pack", 0f, 0.3f, 0.9f, 1.4f, -0.3f, -0.15f, 1, false);
+        Box("strap", 0.205f, 0.215f, 1.1f, 1.14f, -0.15f + gap, 0.2f, 8, pointed);
+        return $"version 1\npalette paint\nvertices {{\n{points}}}\nfaces part=figure {{\n{faces}}}\n";
+    }
+
+    [Fact]
+    public void A_strap_that_ends_in_the_air_is_told_with_the_step_that_takes_it_there()
+    {
+        var said = Check("strap_short", Strap(0.03f));
+        Assert.Contains("1 strap ends in the air", said.Split('\n')[0]);
+        Assert.Contains("strap ends in the air, 3 cm before pack, which it runs straight at", said);
+        var step = System.Text.RegularExpressions.Regex.Match(said, "edit strap_short do=\"(move vertices:[^\"]+)\"");
+        Assert.True(step.Success, said);
+        Assert.False(game.Call("edit", "strap_short", "do=" + step.Groups[1].Value, "picture=false").Failed);
+        Assert.Empty(Found("strap_short"));
+        // One that is there, one that ends far from anything, and one that runs out in a point.
+        Assert.DoesNotContain("in the air", Check("strap_there", Strap(-0.01f)));
+        Assert.DoesNotContain("in the air", Check("strap_far", Strap(0.1f)));
+        Assert.DoesNotContain("in the air", Check("strap_tip", Strap(0.03f, pointed: true)));
+    }
+
     [Fact]
     public void Toes_that_are_stuck_on_are_told()
     {

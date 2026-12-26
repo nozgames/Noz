@@ -149,10 +149,10 @@ public static class Check
             var raised = !bent ? [] : past != null ? Teeth.Since(studio, past, model) : Teeth.Faults(studio, model);
             var twists = bent ? Twists.Found(studio, model, past) : [];
             var ends = Ends.Found(studio, model, past);
-            var wrong = ends.Count(e => !e.End.Look);
+            var (wrong, hanging) = (ends.Count(e => !e.End.Look && e.End.What != End.Short), ends.Count(e => e.End.What == End.Short));
             // Of the clips a call names too: a take of the game is one.
             var hangs = several || !model.Rigged || args.Text("poses") == "0" ? [] : SwingThrough.Found(studio, model, past, args);
-            string[] limbs = [.. new[] { hangs.Count > 0 ? $"what swings goes through {Steps.Of(hangs.Count, "limbs")}" : "", wrong > 0 ? $"{Steps.Of(wrong, "things")} wrong at the ends of its limbs" : "", twists.Count > 0 ? $"{Steps.Of(twists.Count, "joints")} fail{(twists.Count > 1 ? "" : "s")} the twist test" : "" }.Where(s => s.Length > 0)];
+            string[] limbs = [.. new[] { hangs.Count > 0 ? $"what swings goes through {Steps.Of(hangs.Count, "limbs")}" : "", wrong > 0 ? $"{Steps.Of(wrong, "things")} wrong at the ends of its limbs" : "", hanging > 0 ? $"{Steps.Of(hanging, "straps")} end{(hanging > 1 ? "" : "s")} in the air" : "", twists.Count > 0 ? $"{Steps.Of(twists.Count, "joints")} fail{(twists.Count > 1 ? "" : "s")} the twist test" : "" }.Where(s => s.Length > 0)];
             string[] light = [.. new[] { uneven.Verdict(), changed?.Verdict() ?? "", rough.Verdict(), raised.Count > 0 ? $"{Steps.Of(raised.Count, "borders")} go{(raised.Count > 1 ? "" : "es")} in teeth with an arm raised" : "" }.Where(s => s.Length > 0)];
             // One's own change of the light is a fault of it; what is so of the whole mesh is told, and may be meant.
             if (faults > 0 || limbs.Length > 0 || lacks.Count > 0 || held && light.Length > 0) broken++;
@@ -208,7 +208,7 @@ public static class Check
             }
             if (shown.Count > told) text.Append($"and {shown.Count - told} more, smaller (all=true)\n");
             // As much a fault as a hole, and told with them.
-            text.Append(Ends.Lines(studio, model, ends, most, Math.Min(told, shown.Count))).Append(Twists.Lines(studio, model, twists, most, args.Flag("why"), Math.Min(told, shown.Count) + Math.Min(most, wrong)));
+            text.Append(Ends.Lines(studio, model, ends, most, Math.Min(told, shown.Count))).Append(Twists.Lines(studio, model, twists, most, args.Flag("why"), Math.Min(told, shown.Count) + Math.Min(most, wrong + hanging)));
             text.Append(SwingThrough.Lines(studio, model, hangs, all, args.Flag("why")));
             if (!several) text.Append(SwingThrough.Beyond(model, args));
             if (!several && SwingThrough.Untold(model) is { Length: > 0 } untold) text.Append(SwingThrough.NotKnown(untold).Replace("<mesh>", studio.Game.Again(model.File, model.Name))).Append('\n');
@@ -241,8 +241,8 @@ public static class Check
                 {
                     Many(uneven.Before, "planes", " not one even tone", " not one even tone"), Many(before, "places", " that is broken or to be looked at", " that are broken or to be looked at"),
                     Many(new RoughRows(model, null).Told.Count - rough.Told.Count, "places", " where a border isn't clean", " where a border isn't clean"),
-                    Many(all.Count(e => !e.End.Look) - wrong, "things", " wrong at the ends of its limbs", " wrong at the ends of its limbs"),
-                    Many(all.Count(e => e.End.Look) - (ends.Count - wrong), "things", " to be looked at there", " to be looked at there"),
+                    Many(all.Count(e => !e.End.Look) - wrong - hanging, "things", " wrong at the ends of its limbs", " wrong at the ends of its limbs"),
+                    Many(all.Count(e => e.End.Look) - (ends.Count - wrong - hanging), "things", " to be looked at there", " to be looked at there"),
                     bent ? Many(Twists.Found(studio, model, null).Count - twists.Count, "joints", " that fails the twist test", " that fail the twist test") : "",
                     Many(SwingThrough.Found(studio, model, null, args).Count - hangs.Count, "limbs", " that what swings goes through", " that what swings goes through"),
                     bent ? Many(Teeth.Faults(studio, model).Count - raised.Count, "borders", " in teeth with an arm raised", " in teeth with an arm raised") : "",
