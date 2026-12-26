@@ -192,6 +192,19 @@ public sealed partial class PoseBody
         return at == Hips ? "hips" : at == Head ? "head" : "joint:" + at;
     }
 
+    // What strikes at a moment that names these: the arms, without one the legs, else what of the trunk is named.
+    public HashSet<int> Striking(IEnumerable<PoseLine> lines)
+    {
+        string[] parts = [.. lines.Where(l => !l.Off).SelectMany(l => Both.TryGetValue(l.Part, out var one) ? one.EndsWith("_l", StringComparison.Ordinal) || one.EndsWith("_r", StringComparison.Ordinal) ? new[] { one } : [one + "_l", one + "_r"] : [l.Part])];
+        foreach (var leg in new[] { false, true })
+            if (Limbs.Where(l => l.Leg == leg && parts.Any(p => p[^1] == l.Name[^1] && (leg ? p[..^1] is "foot_" or "thigh_" or "shin_" : p[..^1] is "hand_" or "arm_" or "forearm_"))).ToArray() is { Length: > 0 } its)
+                return [.. its.SelectMany(l => new[] { l.Root, l.Mid, l.End })];
+        return [.. Enumerable.Range(0, Rig.JointCount).Where(j => parts.Any(p => p switch { "hips" => j == Hips, "chest" => _back.Contains(j), "head" => _neck.Contains(j), _ => ClipNames.Canonical(p) == _names[j] }))];
+    }
+
+    // What carries them there: the shoulder, the back, the hips.
+    public HashSet<int> Carrying(HashSet<int> striking) => [.. Enumerable.Range(0, Rig.JointCount).Where(j => !striking.Contains(j) && striking.Any(s => Carries(j, s)))];
+
     private Limb? LimbOf(string name) => Array.Find(Limbs, l => l.Name == name);
 
     private int Segment(string part)
@@ -312,8 +325,9 @@ public sealed partial class PoseBody
     }
 
     // One that is measured from the other hand, or from what that holds, comes after it.
-    public IEnumerable<Limb> Ordered(Dictionary<string, PoseGoal> goals) => Limbs.OrderBy(l => !l.Leg).ThenBy(l =>
-        goals.GetValueOrDefault(l.Name)?.Place is { Kind: not "by", Anchor: not "ground" } place && Holder(place.Anchor, place.Line).Joint is >= 0 and var on && Limbs.Any(o => o != l && (o.Root == on || Carries(o.Root, on))));
+    public IEnumerable<Limb> Ordered(Dictionary<string, PoseGoal> goals) => Limbs.OrderBy(l => !l.Leg).ThenBy(l => Carried(l, goals.GetValueOrDefault(l.Name)));
+
+    public bool Carried(Limb limb, PoseGoal? goal) => goal?.Place is { Kind: not "by", Anchor: not "ground" } place && Holder(place.Anchor, place.Line).Joint is >= 0 and var on && Limbs.Any(o => o != limb && (o.Root == on || Carries(o.Root, on)));
 
     private void Turned(JointPose[] pose, int joint, Quaternion by)
     {

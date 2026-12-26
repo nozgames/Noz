@@ -68,6 +68,8 @@ public sealed partial class ClipWork
         Pose(PoseText.Read(text, name), name, anew);
     }
 
+    private bool _struck;                               // a pose of this call hits
+
     // What a text of this name laid, the last first as far as is known.
     private List<string> Tracks(string name) => [.. _laid.Keys.Where(k => (k == name || k.StartsWith(name + "/", StringComparison.Ordinal)) && !k.EndsWith(Was, StringComparison.Ordinal)).OrderByDescending(k => k, StringComparer.Ordinal)];
 
@@ -95,7 +97,12 @@ public sealed partial class ClipWork
         foreach (var said in all) Pose(said, kept.GetValueOrDefault(said.Name) ?? [], before.Contains(said.Name));
     }
 
-    private readonly record struct Posed(int Frame, Dictionary<string, PoseGoal> Goals, string Moment);
+    private readonly record struct Posed(int Frame, Dictionary<string, PoseGoal> Goals, string Moment, PoseMoment? Of = null)
+    {
+        public bool Hits => Of is { Hit.Length: > 0 };
+        // What struck doesn't stay where it hit; the feet and the other hand do.
+        public bool Leaves(PoseBody body, PoseBody.Limb limb) => Of is { Hit: "through" or "back" } && body.Striking(Of.Lines).Contains(limb.End);
+    }
 
     // kept: keys it laid before that a user has changed since. again: it laid some before.
     private void Pose(PoseText said, HashSet<(string Bone, AnimChannel Channel, int Frame)> kept, bool again)
@@ -124,7 +131,7 @@ public sealed partial class ClipWork
             var fresh = i == 0 || said.Moments[i - 1].Off;
             var start = (int)MathF.Round(at[i] - (moment.Over is { } own ? MathF.Max(Span(own), 1f) : over));
             if (i == 0 ? !always && at[0] > 0 : (fresh || moment.Over != null) && start > at[i - 1]) keys.Add(new Posed(Math.Max(start, 0), before, ""));
-            keys.Add(new Posed(at[i], goals, moment.At));
+            keys.Add(new Posed(at[i], goals, moment.At, moment));
         }
         var poses = keys.Select(k => body.Solve(clip[k.Frame], k.Goals)).ToArray();
 
@@ -152,7 +159,10 @@ public sealed partial class ClipWork
         bool Alike(int i) => i > 0 && keys[i - 1].Goals.Count == keys[i].Goals.Count && keys[i].Goals.All(g => keys[i - 1].Goals.TryGetValue(g.Key, out var same) && ReferenceEquals(same, g.Value));
         // Of the way between two keys a third at most.
         float Room(int i) => latest == soonest || i <= 0 || i >= keys.Count ? 0f : MathF.Min(step, (keys[i].Frame - keys[i - 1].Frame) / (3f * (latest - soonest)));
-        int When(int joint, int i) => keys[i].Frame + (i == 0 || Alike(i) ? (int)MathF.Round((order[joint] - soonest) * Room(i + 1)) : -(int)MathF.Round((latest - order[joint]) * Room(i)));
+        // A blow is there at once, he and what he hits with, or he would be still already when it lands.
+        var strikes = keys.Select(k => k.Hits ? body.Striking(k.Of!.Lines) : []).ToArray();
+        var carries = strikes.Select(body.Carrying).ToArray();
+        int When(int joint, int i) => strikes[i].Contains(joint) || carries[i].Contains(joint) ? keys[i].Frame : keys[i].Frame + (i == 0 || Alike(i) ? (int)MathF.Round((order[joint] - soonest) * Room(i + 1)) : -(int)MathF.Round((latest - order[joint]) * Room(i)));
         var solved = new Dictionary<(int, int), JointPose[]>();
         JointPose[] Asked(int i, int frame) => frame == keys[i].Frame ? poses[i] : solved.TryGetValue((i, frame), out var there) ? there : solved[(i, frame)] = body.Solve(clip[frame], keys[i].Goals);
 
@@ -174,7 +184,7 @@ public sealed partial class ClipWork
                 var goal = body.Placed(keys[i].Goals).FirstOrDefault(p => p.Limb == limb).Goal;
                 var there = goal == null ? null : body.Held(_played[keys[i].Frame], clip[keys[i].Frame], limb, goal);
                 // Where it only passes, all of it is there at the moment: a place is a place.
-                var passes = goal != null && i > 0 && !Alike(i) && !(i + 1 < keys.Count ? Alike(i + 1) : true);
+                var passes = goal != null && i > 0 && !Alike(i) && (keys[i].Hits || !(i + 1 < keys.Count ? Alike(i + 1) : true));
                 foreach (var j in joints)
                 {
                     var frame = passes ? keys[i].Frame : When(j, i);
@@ -188,6 +198,48 @@ public sealed partial class ClipWork
             }
             foreach (var (joint, frame, pose) in its) Lay(joint, AnimChannel.Rotation, frame, pose[joint]);
             Play(under, joints);
+        }
+
+        for (var i = 1; i < keys.Count; i++) if (keys[i].Hits) { Hit(i); _struck = true; }
+
+        // A key where a way ends is one it slows down into. What hits goes faster all the way there, a key a frame, and so does
+        // what carries it; when it springs off, he stays.
+        void Hit(int i)
+        {
+            var (at, next) = (keys[i].Frame, i + 1 < keys.Count ? keys[i + 1].Frame : End);
+            var its = strikes[i].Concat(carries[i]).Where(turned.Contains).ToArray();
+            foreach (var joint in its)
+            {
+                var bone = _rig.BoneNames[joint];
+                if (laid.Find(bone) is not { } had) continue;
+                var ways = had.Rotation.Select(k => (int)k.Frame).ToArray();
+                // Its key of this moment, also where the joints come one after the other.
+                var here = ways.Where(f => f <= at).DefaultIfEmpty(-1).Max();
+                var from = ways.Where(f => f < here).DefaultIfEmpty(-1).Max();
+                if (from < 0) continue;
+                Quaternion On(int frame) => RigImporter.EulerXyz(laid.Key(bone, AnimChannel.Rotation, frame)!.Value.Value);
+                var (a, b) = (On(from), On(here));
+                var way = Quaternion.Normalize(Quaternion.Conjugate(a) * b);
+                if (way.W < 0f) way = -way;
+                var (half, count) = (MathF.Acos(MathF.Min(way.W, 1f)), here - from);
+                if (half < 1e-3f) continue;
+                var axis = Vector3.Normalize(new Vector3(way.X, way.Y, way.Z));
+                void Set(int frame, float much) => Lay(joint, AnimChannel.Rotation, frame, AnimSampler.Apply(under[frame][joint], Quaternion.Normalize(a * Quaternion.CreateFromAxisAngle(axis, 2f * half * much)), Vector3.Zero));
+                for (var k = 1; k < count; k++) Set(from + k, k * k / (float)(count * count));
+                // Then: there for a moment; on, slower and slower, and back; or off it again.
+                var room = Math.Min(next, End) - at - 1;
+                var stays = i + 1 >= keys.Count || Alike(i + 1);
+                if (keys[i].Of!.Hit == "stop" || keys[i].Of!.Hit == "back" && carries[i].Contains(joint))
+                {
+                    for (var k = here + 1; k <= at + Math.Min((int)MathF.Round(0.05f * Fps), room); k++) Set(k, 1f);
+                    continue;
+                }
+                var (through, far) = (keys[i].Of!.Hit == "through", Math.Clamp((int)MathF.Round(MathF.Min(0.12f * Fps, 0.35f * count)), 2, Math.Max(room, 2)));
+                for (var k = 1; k <= Math.Min(far + at - here, room + at - here); k++)
+                    if (Math.Min(k, far) is var s) Set(here + k, 1f + (through ? 1f : -0.5f) * 2f / count * (s - s * s / (2f * far)));
+                if (through && stays && at + 4 * far < Math.Min(next, End)) Set(at + 4 * far, 1f);
+            }
+            Play(under, its);
         }
 
         var told = laid.KeyCount;
@@ -230,12 +282,13 @@ public sealed partial class ClipWork
     private List<string> Hold(PoseBody body, List<Posed> keys, JointPose[][] clip, bool always, Action<int, int, JointPose[]> lay, List<string> words)
     {
         var held = new List<string>();
-        var stretches = keys.Zip(keys.Skip(1), (a, b) => (From: a.Frame, To: b.Frame, a.Goals, Next: b.Goals)).Append((From: keys[^1].Frame, To: End + 1, keys[^1].Goals, Next: keys[^1].Goals)).ToList();
-        if (always) stretches.Add((-1, keys[0].Frame, keys[^1].Goals, keys[^1].Goals));
+        var stretches = keys.Zip(keys.Skip(1), (a, b) => (From: a.Frame, To: b.Frame, a.Goals, Next: b.Goals, Key: a)).Append((From: keys[^1].Frame, To: End + 1, keys[^1].Goals, Next: keys[^1].Goals, Key: keys[^1])).ToList();
+        if (always) stretches.Add((-1, keys[0].Frame, keys[^1].Goals, keys[^1].Goals, default));
         foreach (var limb in body.Limbs)
         {
             var (done, lost, most) = (new HashSet<int>(), new List<int>(), 0f);
-            var its = stretches.Select(s => (s.From, s.To, Goal: Both(On(s.Goals), On(s.Next), s.Goals, s.Next))).Where(s => s.Goal != null).Select(s => (s.From, s.To, Goal: s.Goal!)).ToArray();
+            // What went through its place, or came off it, is not held to it; the other hand on the same thing is.
+            var its = stretches.Select(s => (s.From, s.To, Leaves: s.Key.Leaves(body, limb), Goal: Both(On(s.Goals), On(s.Next), s.Goals, s.Next))).Where(s => s.Goal != null && (!s.Leaves || body.Carried(limb, s.Goal))).Select(s => (s.From, s.To, Goal: s.Goal!)).ToArray();
             PoseGoal? On(Dictionary<string, PoseGoal> goals) => body.Placed(goals).FirstOrDefault(p => p.Limb == limb).Goal;
             // The same place at both ends; or a foot that only stands while the hips come in or go out: it stands on the way as well.
             PoseGoal? Both(PoseGoal? a, PoseGoal? b, Dictionary<string, PoseGoal> from, Dictionary<string, PoseGoal> to) => a != null && b != null ? ReferenceEquals(a.Place, b.Place) ? a : null

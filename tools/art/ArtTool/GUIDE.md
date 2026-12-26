@@ -672,6 +672,9 @@ writes it and lists a new one in the mesh, `undo=1` takes a call back.
   `hands`, `feet`, `arms`, `elbows`: both, the first number outward
 - `hips`, `chest`, `head`, a foot or a joint's name: `turn left 15`, `lean ahead 5`, `tip up 10` (chin, toes), degrees on top of the clip; `head = turn left 15` from rest,
   `foot_l = tip up 0` level. Enough to be seen: a chest 10 to 20, a head 10, `shoulders up 8`, 28 for a shrug. `arm_l points down 40 ahead`
+- a blow, a stamp, a throw: `at contact hit | hand_r to chest 0 0 0.6`. The arm it names (without one the leg, or what of the trunk) is fastest as it gets there, where a
+  moment else is slowed down into, and so are the chest and the hips named there. After it `hit stop`, the default, stands there as at a wall, `hit through` goes on past
+  it and comes back, `hit back` springs off it. No `follow` after it, also where `check` advises one: he would stop before it lands
 - it comes in over 0.2 s, a hand from the hip to the head better over 0.4 s (`at 0.6s over 0.4s`, or `over 0.4s` first for all), the joints one after the other; `follow 0` first: all at once
 - it lays keys the user sees and moves in the editor's timeline, on top of the clip. Run again its own give way, what the user changed stays and is
   named (`anew` at the end: lay it all again). `pose second: at ..` keeps two apart, `pose off` takes it away

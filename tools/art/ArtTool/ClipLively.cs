@@ -174,6 +174,7 @@ public sealed partial class ClipWork
         // The outermost keeps its time, so what it does at a marker it does there still.
         Lead(joints.Select(j => (j, (last - order[j]) * by)).Where(x => x.Item2 > 0.01f));
         Said.Add(FormattableString.Invariant($"{chain ?? "the whole body"}: each joint {by / Fps:0.000} s ({by:0.#} frames) after the one before it; the outermost keeps its time, {Short(joints.MinBy(j => order[j]))} is {(last - order.Values.Min()) * by:0.#} frames sooner than it was"));
+        if (_struck) Said.Add("follow after a `hit` takes the force out of it, he stops before it lands: leave it out, the pose has its joints come one after the other already, or `follow` before the pose");
     }
 
     private void Settle(PoseBody body, int[] joints, string? chain, string? where, float by, float mass)

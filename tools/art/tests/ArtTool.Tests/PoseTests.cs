@@ -356,4 +356,40 @@ public sealed class PoseTests : IDisposable
         for (var f = 0; f <= 30; f += 5) Near(Of(Take("sway"), f, "LeftHand"), Of(Take("sway", "@file"), f, "LeftHand"), 0.002f);
         Assert.Contains("names a moment", Fails($"pose track body | track arm | {Arm}"));
     }
+
+    // How far a hand goes in each frame.
+    private static float[] Steps(Take take, string joint, int from, int to) => [.. Enumerable.Range(from, to - from).Select(f => Vector3.Distance(Of(take, f, joint), Of(take, f + 1, joint)))];
+
+    [Fact]
+    public void What_hits_is_fastest_as_it_gets_there()
+    {
+        string Blow(string word) => $"pose at 0.3s | hand_r to chest -0.25 0.05 -0.1 | at 0.5s {word} | hand_r to chest -0.05 0 0.45 | at 0.8s hold";
+        Clip("doll:soft", Blow(""), "from=rest");
+        Clip("doll:stop", Blow("hit"), "from=rest");
+        Clip("doll:past", Blow("hit through"), "from=rest");
+        Clip("doll:off", Blow("hit back"), "from=rest");
+        var soft = Steps(Take("soft"), "RightHand", 9, 15);
+        Assert.True(soft[^1] < 0.6f * soft.Max(), "a moment is slowed down into");
+        foreach (var clip in new[] { "stop", "past", "off" })
+        {
+            var way = Steps(Take(clip), "RightHand", 9, 15);
+            Assert.True(way[^1] >= 0.95f * way.Max() && way[^1] > 1.5f * way.Average(), $"{clip}: {string.Join(' ', way.Select(w => $"{w * 100f:0.0}"))}");
+            // It is where it was told to be, when it was told to be there.
+            Near(Of(Take(clip), 15, "RightHand"), Of(Take("soft"), 15, "RightHand"), 0.002f);
+        }
+        // With the chest and the hips behind it too: they don't stop before it lands.
+        Clip("doll:whole", "pose at 0.3s | chest turn right 35 | hips turn right 10 | hand_r to chest -0.25 0.05 -0.1 | at 0.5s hit | chest turn left 30 | hips turn left 10 | hand_r to chest -0.05 0 0.45 | at 0.8s hold", "from=rest");
+        var whole = Steps(Take("whole"), "RightHand", 9, 15);
+        Assert.True(whole[^1] >= 0.9f * whole.Max(), string.Join(' ', whole.Select(w => $"{w * 100f:0.0}")));
+        Assert.Contains("takes the force out of it", Clip("doll:late", Blow("hit") + "; follow", "from=rest"));
+        // His feet stand while he goes on past it.
+        Clip("doll:past2", "pose at 0.3s | chest turn right 35 | hips turn right 15 | hand_r to chest -0.25 0.05 -0.1 | at 0.5s hit through | chest turn left 30 | hips turn left 15 | hand_r to chest -0.05 0 0.45 | at 0.8s hold", "from=rest");
+        for (var f = 15; f <= 24; f++) Near(Of(Take("past2"), f, "LeftFoot"), Of(Take("past2"), 9, "LeftFoot"), 0.012f);
+        float Ahead(string clip, int frame) => Of(Take(clip), frame, "RightHand").Z - Of(Take(clip), 15, "RightHand").Z;
+        Assert.InRange(Steps(Take("stop"), "RightHand", 15, 24).Max(), 0f, 0.008f);
+        Assert.True(Ahead("off", 17) < -0.01f);
+        Assert.True(Vector3.Distance(Of(Take("past"), 17, "RightHand"), Of(Take("past"), 15, "RightHand")) > 0.02f);
+        Near(Of(Take("past"), 24, "RightHand"), Of(Take("past"), 15, "RightHand"));
+        Assert.Contains("hit through", Fails("pose at 0.3s bang | hand_r to chest 0 0 0.4"));
+    }
 }

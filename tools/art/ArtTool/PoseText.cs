@@ -10,6 +10,8 @@
 //        chest turn left 15, lean back 5
 //      at 0.9s hold                              as the moment before
 //      at 1.2s off                               back at the clip
+//      at 0.5s hit                               the arm (or leg) it names is fastest as it gets there; then hit stop (at a
+//                                                wall, the default), hit through (on past it and back), hit back (off it again)
 //
 //  Parts of him that go at times of their own, over each other, each in a `track` with its own moments. A later one is
 //  laid on the earlier ones, so the body stands first and the arm it carries after it; what stands before the first is for all:
@@ -32,7 +34,7 @@ using System.Numerics;
 namespace NoZ.Art;
 
 public sealed record PoseLine(string Part, bool FromRest, bool Off, string[][] Clauses, string Text);
-public sealed record PoseMoment(string At, string? Over, bool Off, PoseLine[] Lines);
+public sealed record PoseMoment(string At, string? Over, bool Off, string Hit, PoseLine[] Lines);
 
 // left, up and ahead of him, in degrees or metres; out and in are turned into left and right by the side.
 public static class PoseWords
@@ -100,10 +102,10 @@ public sealed class PoseText
     {
         var pose = new PoseText { Name = name };
         var all = new List<PoseText> { pose };
-        (string At, string? Over, bool Off, List<PoseLine> Lines)? now = null;
+        (string At, string? Over, bool Off, string Hit, List<PoseLine> Lines)? now = null;
         void Close()
         {
-            if (now is var (at, over, off, lines)) pose.Moments.Add(new PoseMoment(at, over, off, [.. lines]));
+            if (now is var (at, over, off, hit, lines)) pose.Moments.Add(new PoseMoment(at, over, off, hit, [.. lines]));
             now = null;
         }
         foreach (var raw in text.Split(['\n', '|']))
@@ -137,15 +139,21 @@ public sealed class PoseText
             {
                 Close();
                 if (words.Length < 2) throw new ArtException("`at` which moment? at 0.3s, at 12 (a frame), at release (a marker)");
-                var (over, off, rest) = ((string?)null, false, words.Skip(2).ToList());
+                var (over, off, hit, rest) = ((string?)null, false, "", words.Skip(2).ToList());
                 while (rest.Count > 0)
                     if (rest[0] == "over" && rest.Count > 1) { over = rest[1]; rest.RemoveRange(0, 2); }
                     else if (rest[0] is "hold" or "off") { off |= rest[0] == "off"; rest.RemoveAt(0); }
-                    else throw new ArtException($"`{line}`: after the moment come `over 0.1s`, `hold` or `off`; what he does stands on the next line, in a call after `|`");
-                now = (words[1], over, off, []);
+                    else if (rest[0] == "hit")
+                    {
+                        hit = rest.Count > 1 && rest[1] is "stop" or "through" or "back" ? rest[1] : "stop";
+                        rest.RemoveRange(0, rest.Count > 1 && rest[1] == hit ? 2 : 1);
+                    }
+                    else throw new ArtException($"`{line}`: after the moment come `over 0.1s`, `hold`, `off` or `hit` (hit stop, hit through, hit back); what he does stands on the next line, in a call after `|`");
+                if (hit.Length > 0 && off) throw new ArtException($"`{line}`: what hits has a place to hit, `off` is none");
+                now = (words[1], over, off, hit, []);
                 continue;
             }
-            if (now is not var (_, _, gone, its)) throw new ArtException($"`{line}`: a moment comes first: {Example}");
+            if (now is not var (_, _, gone, _, its)) throw new ArtException($"`{line}`: a moment comes first: {Example}");
             if (gone) throw new ArtException($"`{line}`: this moment is `off`, back at the clip; for one part of it: at 0.9s | hand_r off");
             var clauses = line[words[0].Length..].Split(',').Select(c => c.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToArray();
             var absolute = clauses[0] is ["=", ..];
