@@ -18,7 +18,7 @@ One call does several: `look zebra,zebra_b shots="front; run:4 left"` a row a ve
 `config` shows and writes it. `edit`, `new` and `clip` take `then=`: a look and a check in the same answer. A picture once more, or a part of it:
 `look 0066 close=200,100,400,300`, by its number or its file. What is that there: `look 0066 at=420,310`, pixels of the picture: the face, its plane and bones, the place at rest, what lies behind.
 
-`brief`, `look`, `poses`, `check`, `rig` and `compare` may be sent several at a time: they are worked out side by side, and the first three wait for none of the others. Each shows what every call sent before it did.
+`brief`, `look`, `poses`, `check`, `rig`, `compare`, `ready` and `edit try=` may be sent several at a time: they are worked out side by side, and the first three wait for none of the others. `guide` and `save` pass whatever only reads: send them with a long `ready`. Each shows what every call sent before it did: an edit waits for those before it.
 
 ## Look: which picture answers which question
 

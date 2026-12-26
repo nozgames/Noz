@@ -41,30 +41,26 @@ public static class Mcp
     // False: it is out of date and has stopped before a call.
     public static bool Serve(TextReader input, TextWriter output, string root, string from, Func<bool>? outdated = null)
     {
-        // Calls that only read go on side by side, as many as the client sends; another one waits for all before it, and
-        // holds up all after it.
-        var (game, beside) = ((Game?)null, new List<Task>());
+        // Each goes to the program when it waits for none of those before it (Order): there it is seen in the order it comes.
+        var (game, asked) = ((Game?)null, new List<(string Name, Turn Turn, Task Task)>());
         while (input.ReadLine() is { } line)
         {
-            if (outdated?.Invoke() == true) { Task.WaitAll([.. beside]); return false; }
-            if (Reading(line) is { } call && Calls.Beside(game ??= new Game(root), (string)call["name"]!, call["arguments"]?.AsObject() ?? [], from))
-            {
-                beside.RemoveAll(t => t.IsCompleted);
-                beside.Add(Task.Factory.StartNew(() => Serve(line, output, root, from), TaskCreationOptions.LongRunning));
-                continue;
-            }
-            Task.WaitAll([.. beside]);
-            beside.Clear();
-            Serve(line, output, root, from);
+            if (outdated?.Invoke() == true) { Task.WaitAll([.. asked.Select(a => a.Task)]); return false; }
+            if (Called(line) is not { } call) { Serve(line, output, root, from); continue; }
+            var name = (string)call["name"]!;
+            var turn = Order.Of(game ??= new Game(root), name, call["arguments"] as JsonObject ?? [], from);
+            asked.RemoveAll(a => a.Task.IsCompleted);
+            Task[] before = [.. asked.Where(a => Order.Waits(turn, name, a.Turn, a.Name)).Select(a => a.Task)];
+            asked.Add((name, turn, Task.Factory.StartNew(() => { Task.WaitAll(before); Serve(line, output, root, from); }, TaskCreationOptions.LongRunning)));
         }
-        Task.WaitAll([.. beside]);
+        Task.WaitAll([.. asked.Select(a => a.Task)]);
         return true;
     }
 
-    // What a line calls, when that may only read; what is wrong with it is told where it is answered.
-    private static JsonNode? Reading(string line)
+    // What a line calls; what is wrong with it is told where it is answered.
+    private static JsonNode? Called(string line)
     {
-        try { return JsonNode.Parse(line) is JsonObject message && (string?)message["method"] == "tools/call" && message["params"] is JsonObject call && Calls.Reads((string)call["name"]!) ? call : null; }
+        try { return JsonNode.Parse(line) is JsonObject message && (string?)message["method"] == "tools/call" && message["params"] is JsonObject call && call["name"] is JsonValue name && name.TryGetValue(out string? _) ? call : null; }
         catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException or ArgumentNullException) { return null; }
     }
 

@@ -22,7 +22,7 @@ What was worked out stays: of a mesh as it is (`KeptOf`), and of a part of one o
 answered at once, and one after an edit does again what the edit reached (a place under cloth from each side by itself: `Under.Seen.cs`). The program holds about 1.5 GB at most, what was not asked for the longest goes first, and
 ten minutes without a call let all of it go (`Room.cs`). Calls that only read run side by side in it, three at a time on no more than eight cores (loops go through `Parallel`, which here is the
 kernel's `Share`: a few threads help all calls, nobody waits for one to come free) and as many light ones (`Calls.Light`) beside them, the parts of one `check` too (`Together.Ahead`), and their pictures are drawn one after
-the other on the thread that has the engine (`Studio.Take`); every other call, and one with an effect or a film, runs alone (`Calls.Beside`). Before a call it looks whether the shaders or `editor.cfg` have changed (`Studio.Fresh`): the engine is then started anew. What it writes is in `<game>/.noz/art`: compiled shaders and palettes, `pictures/`, what `ready` worked out, `log.txt`.
+the other on the thread that has the engine (`Studio.Take`); every other call, and one with an effect or a film, runs alone (`Calls.Beside`), but a `save` goes on while others read, `guide` always, and what `then=` asks after an edit is beside others again (`Order.cs`: which call waits for which, for the program and for a client's calls). Before a call it looks whether the shaders or `editor.cfg` have changed (`Studio.Fresh`): the engine is then started anew. What it writes is in `<game>/.noz/art`: compiled shaders and palettes, `pictures/`, what `ready` worked out, `log.txt`.
 
 ## What a game says
 

@@ -156,6 +156,43 @@ public sealed class HostTests : IDisposable
         bool Beside(string name, params string[] words) => Calls.Beside(_game.Studio.Game, name, Args.FromWords(Calls.Find(name), words), _game.Root);
         Assert.True(Beside("look", "box") && Beside("check", "box,box@HEAD") && Beside("rig", "box") && Beside("compare", "box") && Beside("look", "not_there") && Beside("brief", "box") && Beside("poses", "box"));
         Assert.False(Beside("look", "pop") || Beside("look", "moment:goal") || Beside("check", "box", "clip=moment:goal") || Beside("edit", "box", "do=quads") || Beside("save") || Beside("import") || Beside("poses", "box", "draft=a.anim") || Beside("brief", "pop") || Beside("brief", "effects"));
+        Assert.True(Beside("ready", "box") && Beside("ready", "box", "list=true") && Beside("edit", "box", "do=colour all tone=0.1", "try=tone=0.1|0.2"));
+        Assert.False(Beside("ready", "box", "mend=light") || Beside("ready", "box", "accept=1") || Beside("ready", "box", "answers=a.txt") || Beside("ready", "box", "keep=on"));
+    }
+
+    // What reads or is words passes a long one; what changes a mesh waits for whoever reads it, and holds up all who come after it.
+    [Fact]
+    public void A_short_call_passes_a_long_one_and_none_an_edit_before_it()
+    {
+        (Turn Turn, string Name) Call(string name, params string[] words) => (Order.Of(_game.Studio.Game, name, Args.FromWords(Calls.Find(name), words), _game.Root), name);
+        bool Waits((Turn Turn, string Name) one, (Turn Turn, string Name) before) => Order.Waits(one.Turn, one.Name, before.Turn, before.Name);
+        var (ready, look, save, guide, edit) = (Call("ready", "box"), Call("look", "box"), Call("save", "box"), Call("guide", "look"), Call("edit", "box", "do=quads"));
+        Assert.True(!Waits(look, ready) && !Waits(save, ready) && !Waits(guide, ready) && !Waits(guide, edit) && !Waits(edit, guide) && !Waits(ready, look));
+        Assert.True(Waits(edit, ready) && Waits(look, edit) && Waits(save, edit) && Waits(edit, save) && Waits(look, save) && Waits(ready, ready) && Waits(edit, look));
+        Assert.True(Waits(Call("save", "box", "import=true"), ready));
+    }
+
+    // A save while somebody reads the draft again and again: before or after it, and never less of it.
+    [Fact]
+    public void A_draft_is_whole_to_whoever_reads_it_while_it_is_saved()
+    {
+        var path = _game.Write("assets/read.mesh", TestGame.Box(1f));
+        var (first, second) = (File.ReadAllText(path), TestGame.Box(2f));
+        _game.Studio.Drafts.Of(path).Follow();
+        var stop = false;
+        var reads = Task.Factory.StartNew(() =>
+        {
+            while (!Volatile.Read(ref stop)) if (_game.Studio.Drafts.Of(path).Unsaved is { } text) Assert.Contains(text, new[] { first, second });
+        }, TaskCreationOptions.LongRunning);
+        for (var i = 0; i < 40; i++)
+        {
+            var draft = _game.Studio.Drafts.Of(path);
+            draft.Push(i % 2 == 0 ? second : first, []);
+            draft.Save();
+        }
+        Volatile.Write(ref stop, true);
+        reads.GetAwaiter().GetResult();
+        Assert.Null(_game.Studio.Drafts.Of(path).Unsaved);
     }
 
     // Ended from outside in the middle of a call: what only reads is asked again, a change is told, for it may be made.

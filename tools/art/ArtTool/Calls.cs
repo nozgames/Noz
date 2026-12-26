@@ -23,7 +23,8 @@ public static class Calls
         return reader.ReadToEnd().Replace("\r\n", "\n").TrimEnd();
     }
 
-    public static Answer Run(Studio studio, string name, JsonObject values, string from)
+    // later: gets the calls of `then` where they only read, for whoever lets others go on meanwhile (Server); without it they are in the answer.
+    public static Answer Run(Studio studio, string name, JsonObject values, string from, List<(Call Call, JsonObject Values)>? later = null)
     {
         try
         {
@@ -38,7 +39,11 @@ public static class Calls
             foreach (var hint in Outside(studio, call, args)) answer.Text = $"{answer.Text.TrimEnd()}\n{hint}";
             if (!answer.Failed && studio.Drafts.Hints.Runs.After(name, values, DateTime.UtcNow) is { } shorter) answer.Text = $"{answer.Text.TrimEnd()}\n{shorter}";
             answer.Text = answer.Text.TrimEnd() + args.Said.Words;
-            if (!answer.Failed) Then.Run(studio, then, answer, from);
+            if (!answer.Failed)
+            {
+                if (later != null && Array.TrueForAll(then, t => Beside(studio.Game, t.Call.Name, t.Values, from))) later.AddRange(then);
+                else Then.Run(studio, then, answer, from);
+            }
             return answer;
         }
         catch (ArtException e) { return new Answer { Text = e.Message, Failed = true, Code = CodeOf(name) }; }
@@ -73,10 +78,13 @@ public static class Calls
     // the game play on the engine's own thread.
     public static bool Beside(Game game, string name, JsonObject values, string from)
     {
-        if (!Reads(name) && name != Brief.Call.Name && name != Poses.Call.Name) return false;
+        if (!Reads(name) && name != Brief.Call.Name && name != Poses.Call.Name && name != Ready.Call.Name && name != Edit.Call.Name) return false;
         try
         {
             var args = new Args(values, from);
+            // `edit try=` keeps nothing, and `ready` nothing but what it worked out, unless somebody has a say in it.
+            if (name == Edit.Call.Name && !args.Has(Try.Param.Name)) return false;
+            if (name == Ready.Call.Name && Array.Exists(["mend", "accept", "seen", "answers", "back", "keep"], args.Has)) return false;
             // One that writes the first draft of a file; one of effects or of a kind nobody knows.
             if (name == Poses.Call.Name && args.Has("draft")) return false;
             if (name == Brief.Call.Name && (args.Text("what") is not { Length: > 0 } what || !Approved.Kinds(game).ContainsKey(what) && game.Source(what, MeshFile.Extension) == null)) return false;

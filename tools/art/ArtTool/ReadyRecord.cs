@@ -181,7 +181,7 @@ public sealed class ReadyRecord
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var beside = path + ".new";
         System.IO.File.WriteAllText(beside, text.ToString());
-        System.IO.File.Move(beside, path, overwrite: true);
+        Draft.Put(beside, path);
 
         void Put(string name, string value) { if (value.Length > 0) text.Append($" {name}=\"{value}\""); }
         static string At(Vector3? at) => at is { } p ? FormattableString.Invariant($"{p.X:0.###},{p.Y:0.###},{p.Z:0.###}") : "";

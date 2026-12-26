@@ -38,6 +38,28 @@ public sealed class Draft(string folder, string path)
     public readonly string Path = path;
 
     private readonly string _kind = System.IO.Path.GetExtension(path);
+
+    // A save goes on while others read (Order): they find a draft before or after it, and none half written.
+    private static readonly ReaderWriterLockSlim Files = new(LockRecursionPolicy.SupportsRecursion);
+    private static T Whole<T>(Func<T> read)
+    {
+        Files.EnterReadLock();
+        try { return read(); }
+        finally { Files.ExitReadLock(); }
+    }
+    // In the place of a file that somebody may be reading right now.
+    public static void Put(string from, string to)
+    {
+        for (var n = 0; ; n++)
+            try { File.Move(from, to, overwrite: true); return; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && n < 40) { Thread.Sleep(25); }
+    }
+    private static void Changing(Action write)
+    {
+        Files.EnterWriteLock();
+        try { write(); }
+        finally { Files.ExitWriteLock(); }
+    }
     public bool IsClip => _kind.Equals(AnimFile.Extension, StringComparison.OrdinalIgnoreCase);
     private string Base => System.IO.Path.Combine(folder, "base" + _kind);
     private string At(int n) => System.IO.Path.Combine(folder, n + _kind);
@@ -63,9 +85,9 @@ public sealed class Draft(string folder, string path)
     public JsonObject? Recipe => Last is > 0 and var n && File.Exists(RecipeOf(n)) ? JsonNode.Parse(File.ReadAllText(RecipeOf(n)))!.AsObject() : null;
 
     // The mesh as it is meant to be, null when the file is that.
-    public string? Unsaved => Last is >= 0 and var n && File.ReadAllText(At(n)) is var now && now != File.ReadAllText(Base) ? now : null;
+    public string? Unsaved => Whole(() => Last is >= 0 and var n && File.ReadAllText(At(n)) is var now && now != File.ReadAllText(Base) ? now : null);
     // The same without a word of it: two of another length are not read.
-    public bool IsUnsaved => Last is >= 0 and var n && (new FileInfo(At(n)).Length != new FileInfo(Base).Length || Unsaved != null);
+    public bool IsUnsaved => Whole(() => Last is >= 0 and var n && (new FileInfo(At(n)).Length != new FileInfo(Base).Length || Unsaved != null));
 
     // Takes up the file as it is now. Answers with what the two of us both changed.
     public List<string> Follow()
@@ -110,7 +132,7 @@ public sealed class Draft(string folder, string path)
 
     private string Name => System.IO.Path.GetFileNameWithoutExtension(Path);
 
-    private void Start(string text)
+    private void Start(string text) => Changing(() =>
     {
         // Dropped and taken up again it is the same file; somebody else's is another beginning.
         var known = File.Exists(SeenFile) ? File.ReadAllText(SeenFile) : null;
@@ -121,9 +143,9 @@ public sealed class Draft(string folder, string path)
         if (!IsClip) File.WriteAllText(SeenFile, text);
         File.WriteAllText(Base, text);
         File.WriteAllText(At(0), text);
-    }
+    });
 
-    public string Now => File.ReadAllText(At(Last));
+    public string Now => Whole(() => File.ReadAllText(At(Last)));
 
     // What `from=start` begins with: as `new` made it, else as it was when it was first edited here, or somebody else wrote it. Kept over
     // a save and an `undo=all`; the middle is that of the mesh an empty one was made from, which has no vertex to tell it.
@@ -151,7 +173,7 @@ public sealed class Draft(string folder, string path)
     private string Called(int n) => Steps(n) is { Length: > 0 } steps ? string.Join("; ", steps.Take(6).Select(Shown)) + (steps.Length > 6 ? $" and {steps.Length - 6} more" : "") : $"call {n}";
     private static string Shown(string step) => $"`{(step.Length > 120 ? step[..120] + "..." : step)}`";
 
-    public void Push(string text, IReadOnlyList<string> steps, JsonObject? recipe = null, IReadOnlyList<int>? named = null)
+    public void Push(string text, IReadOnlyList<string> steps, JsonObject? recipe = null, IReadOnlyList<int>? named = null) => Changing(() =>
     {
         var n = Last + 1;
         File.Delete(FailedFile);
@@ -163,7 +185,7 @@ public sealed class Draft(string folder, string path)
         if (!IsClip && steps.Count > 0 && File.Exists(UndoneFile) && Last > First) Undid(n, false);
         // A clip's are few and small, and all of them are needed to do it again.
         while (!IsClip && Last - First >= Kept) { File.Delete(NamedOf(First)); File.Delete(StepsOf(First)); File.Delete(At(First)); }
-    }
+    });
 
     // A call that was refused and changed nothing: `undo=1` after it takes nothing back, for who asks that means this one. undoing: it was to
     // take something back itself, which it did not: that is still wanted.
@@ -280,7 +302,7 @@ public sealed class Draft(string folder, string path)
     public string UndoneKey => File.Exists(UndoneFile) ? File.ReadAllText(UndoneFile) : "";
 
     // Writes it, unless somebody wrote the file since Follow.
-    public void Save()
+    public void Save() => Changing(() =>
     {
         var text = Now;
         var temporary = Path + ".art-tmp";
@@ -288,14 +310,14 @@ public sealed class Draft(string folder, string path)
         try
         {
             if (Disk != File.ReadAllText(Base)) throw new ArtException($"{Name} was written by somebody else just now: save again");
-            File.Move(temporary, Path, overwrite: true);
+            Put(temporary, Path);
         }
         finally { File.Delete(temporary); }
         File.WriteAllText(Base, text);
         if (!IsClip) File.WriteAllText(SeenFile, text);
         File.Delete(FailedFile);
         File.WriteAllText(SavedFile, Last.ToString(System.Globalization.CultureInfo.InvariantCulture));
-    }
+    });
 
     public void Drop()
     {

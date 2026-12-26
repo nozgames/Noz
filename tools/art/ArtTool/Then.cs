@@ -28,7 +28,7 @@ public static partial class Then
         })];
 
     // What was changed stays, also when one of these can't be done.
-    public static void Run(Studio studio, (Call Call, JsonObject Values)[] calls, Answer answer, string from)
+    public static void Run(Studio studio, IEnumerable<(Call Call, JsonObject Values)> calls, Answer answer, string from)
     {
         foreach (var (call, values) in calls)
         {
