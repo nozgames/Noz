@@ -51,7 +51,8 @@ every command since run on top of it. Everybody else is *behind* by the way back
 
 ## Settings
 
-`NetGameConfig`, the same on both sides. `MaxSnapshotEntities` × `Backup` × `MaxClients` entities are kept on the server:
+`NetGameConfig`, the same on both sides; its `MaxClients` goes into `NetServerConfig` and `NetClientConfig` too, so that no
+server gives a client a slot its arrays don't have. `MaxSnapshotEntities` × `Backup` × `MaxClients` entities are kept on the server:
 set it to what one client can see, not to what the level has. `MaxSnapshotBytes` must hold a snapshot from nothing. What is
 more than a packet goes in pieces, and one lost piece loses the snapshot, so stay under about 1,200 bytes in a usual frame.
 `CmdBackup` 2048 is a second of commands and more at any frame rate. `CmdsAheadMs` and `CmdsBehindMs` are how far a client

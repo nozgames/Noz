@@ -41,7 +41,7 @@ public sealed class TinyClient
 
     public TinyClient(INetTransport transport, NetAddress server, string name, int nowMs, uint seed = 0)
     {
-        _net = new NetClient(NetClientConfig.Default with { Protocol = TinyRules.Protocol }, seed);
+        _net = new NetClient(NetClientConfig.Default with { Protocol = TinyRules.Protocol, MaxClients = TinyRules.Net.MaxClients }, seed);
         _net.Connect(transport, server, Encoding.UTF8.GetBytes(name), nowMs);
         Array.Fill(_seen, NetEvents.NeverSeen);
     }

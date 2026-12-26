@@ -243,12 +243,12 @@ public class StrangerTests
     [InlineData((byte)NetDisconnectReason.NotInvited, NetDisconnectReason.NotInvited)]
     [InlineData((byte)NetConstants.LastReason + 1, NetDisconnectReason.ServerDisconnect)]
     [InlineData(255, NetDisconnectReason.ServerDisconnect)]
-    public void AReasonNobodyKnows(byte told, NetDisconnectReason expected)
+    public void AReasonNobodyKnows(int told, NetDisconnectReason expected)
     {
         var line = new Line();
         var client = new NetClient(NetClientConfig.Default, 1);
         client.Connect(line, Address(9, 9), default, 0);
-        line.In.Enqueue((Address(9, 9), Loose(5, told)));
+        line.In.Enqueue((Address(9, 9), Loose(5, (byte)told)));
         client.Poll(16);
         Assert.Equal(NetClientState.Disconnected, client.State);
         Assert.Equal(expected, client.DisconnectReason);
@@ -267,6 +267,28 @@ public class StrangerTests
         r.SkipBytes(count);
         Assert.Equal(overflowed, r.Overflowed);
         Assert.InRange(r.BitPosition, 3, 24);
+    }
+
+    [Theory]
+    [InlineData(0, 255, true)]
+    [InlineData(4, 3, true)]
+    [InlineData(4, 4, false)]
+    [InlineData(4, 255, false)]
+    public void ASlotTheGameDoesntHave_IsNoConnection(int maxClients, int slot, bool taken)
+    {
+        var (line, server) = (new Line(), Address(9, 9));
+        var client = new NetClient(NetClientConfig.Default with { MaxClients = maxClients }, 1);
+        client.Connect(line, server, default, 0);
+        line.In.Enqueue((server, Loose(2, 1, 2, 3, 4)));
+        line.In.Enqueue((server, Loose(4, (byte)slot, 1, 2, 3, 4)));
+        line.Out.Clear();
+        client.Poll(16);
+        Assert.Equal(taken ? NetClientState.Connected : NetClientState.Disconnected, client.State);
+        Assert.Equal(taken ? slot : -1, client.Slot);
+        Assert.Equal(taken ? NetDisconnectReason.None : NetDisconnectReason.ConnectFailed, client.DisconnectReason);
+        Assert.Equal(taken ? 0 : 3, line.Out.Count(o => o.Data[4] == 6));       // the server hears that it is off again
+        Assert.True(client.TryGetEvent(out var e));
+        Assert.Equal(taken ? NetEventType.Connected : NetEventType.Disconnected, e.Type);
     }
 
     // Nothing may be behind an empty or a too large datagram that is not read.

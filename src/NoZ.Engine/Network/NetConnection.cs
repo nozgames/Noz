@@ -650,6 +650,7 @@ public struct NetClientConfig
     public int RetryMs;
     public int KeepaliveMs;
     public int MaxPacketsPerPoll;       // the rest waits for the next Poll. 0: 512
+    public int MaxClients;              // the server's: a slot past them is no connection. 0: any, up to 255; a game sets what its arrays hold
 
     public static NetClientConfig Default => new()
     {
@@ -743,15 +744,17 @@ public sealed class NetClient
     public void Disconnect(int nowMs)
     {
         if (State == NetClientState.Disconnected) return;
-        if (_transport != null && State >= NetClientState.Connecting)
-        {
-            var body = NetOobWriter.Begin(_oob, NetOob.Disconnect);
-            BinaryPrimitives.WriteUInt16LittleEndian(body, _qport);
-            for (var i = 0; i < DisconnectRepeat; i++)
-                _transport.Send(_server, _oob.AsSpan(0, NetOobWriter.HeaderSize + 2));
-        }
+        if (_transport != null && State >= NetClientState.Connecting) SayGoodbye();
         _transport?.ClosePeer(_server, NetDisconnectReason.ClientDisconnect);
         Close(NetDisconnectReason.ClientDisconnect, pushEvent: false);
+    }
+
+    private void SayGoodbye()
+    {
+        var body = NetOobWriter.Begin(_oob, NetOob.Disconnect);
+        BinaryPrimitives.WriteUInt16LittleEndian(body, _qport);
+        for (var i = 0; i < DisconnectRepeat; i++)
+            _transport!.Send(_server, _oob.AsSpan(0, NetOobWriter.HeaderSize + 2));
     }
 
     public bool Send(ReadOnlySpan<byte> payload, int nowMs)
@@ -897,6 +900,13 @@ public sealed class NetClient
             {
                 if (State != NetClientState.Connecting || body.Length < 5) return;
                 if (BinaryPrimitives.ReadUInt32LittleEndian(body[1..]) != _challenge) return;
+                if (_config.MaxClients > 0 && body[0] >= _config.MaxClients)
+                {
+                    SayGoodbye();
+                    _transport!.ClosePeer(_server, NetDisconnectReason.ClientDisconnect);
+                    Close(NetDisconnectReason.ConnectFailed, pushEvent: true);
+                    return;
+                }
                 Slot = body[0];
                 _channel.Setup(_transport!, _server, _qport, nowMs);
                 State = NetClientState.Connected;
