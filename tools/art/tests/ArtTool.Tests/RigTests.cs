@@ -768,7 +768,7 @@ public sealed class RigTests : IClassFixture<TestGame>
         _game.Git("add", "assets/spoilt.mesh");
         _game.Git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "sound");
         _game.Write("assets/spoilt.mesh", Tubes((p, _) => Forearm(p) ? [("LeftHand", 1f)] : null));
-        Has("weighted as spoilt@HEAD is there", _game.Call("edit", "spoilt", "do=weights points near:0.2,1.075,0.04,0.06 from=spoilt@HEAD like=bone:LeftForeArm,LeftHand", "picture=false").Text);
+        Has("weighted as spoilt@HEAD's bone:LeftForeArm,LeftHand is there", _game.Call("edit", "spoilt", "do=weights points near:0.2,1.075,0.04,0.06 from=spoilt@HEAD like=bone:LeftForeArm,LeftHand", "picture=false").Text);
         Has("nothing past the limits", Rig("spoilt", "clip=bend"));
         Assert.True(_game.Call("edit", "spoilt", "do=weights all from=spoilt@no_such", "picture=false").Failed);
     }
@@ -855,7 +855,7 @@ public sealed class RigTests : IClassFixture<TestGame>
     public void Weights_that_tear_from_what_lies_beside_them_are_told()
     {
         _game.Write("assets/limb.mesh", Tubes());
-        var said = _game.Call("edit", "limb", "do=weights points x>0.15 y>1.17 y<1.24 like=bone:LeftHand+not:bone:LeftForeArm limb=off", "picture=false").Text;
+        var said = _game.Call("edit", "limb", "do=weights points x>0.15 y>1.17 y<1.24 like=bone:LeftHand limb=off", "picture=false").Text;
         Has("now hang otherwise than those beside them, which they went with before, and may tear there: ", said);
         _game.Call("edit", "limb", "undo=all", "picture=false");
         Assert.DoesNotContain("may tear", _game.Call("edit", "limb", "do=weights points x>0.15 y>1.17 y<1.2 like=bone:LeftForeArm", "picture=false").Text);
@@ -1001,11 +1001,13 @@ public sealed class RigTests : IClassFixture<TestGame>
     [InlineData(" turns=2 step=0.03", 50)]
     public void A_band_lies_close_round_a_limb_and_goes_with_it(string more, int faces)
     {
-        _game.Write("assets/bare.mesh", Tubes(clips: ""));
-        var before = _game.Studio.Model("bare", _game.Root).Source;
-        var said = _game.Call("edit", "bare", $"do=band LeftForeArm@0.5 wide=0.05 off=0.005 to=wrap gradient=red both=on{more}", "picture=false");
+        // Each its own mesh: the band stays in a draft, which the next one would begin with.
+        var name = $"banded_{faces}";
+        _game.Write($"assets/{name}.mesh", Tubes(clips: ""));
+        var before = _game.Studio.Model(name, _game.Root).Source;
+        var said = _game.Call("edit", name, $"do=band LeftForeArm@0.5 wide=0.05 off=0.005 to=wrap gradient=red both=on{more}", "picture=false");
         Assert.False(said.Failed, said.Text);
-        var mesh = _game.Studio.Model("bare", _game.Root).Source;
+        var mesh = _game.Studio.Model(name, _game.Root).Source;
         MeshFace[] made = [.. mesh.Faces.Where(f => f.Plane.StartsWith("wrap_", StringComparison.Ordinal))];
         Assert.Equal(faces * 2, made.Length);
         Assert.Equal(before.Faces.Count() + made.Length, mesh.Faces.Count());
@@ -1017,8 +1019,8 @@ public sealed class RigTests : IClassFixture<TestGame>
             Assert.True(Vector3.Dot(out_, normal) > 0f, f.Plane);
             Assert.InRange(out_.Length(), 0.03f, 0.075f);
         });
-        Assert.DoesNotContain(Under.What, _game.Call("check", "bare", "picture=false").Text);
-        Assert.Contains("is it past the limb's end", _game.Call("edit", "bare", "do=band LeftHand@1 wide=0.9 to=far gradient=red", "picture=false").Text);
+        Assert.DoesNotContain(Under.What, _game.Call("check", name, "picture=false").Text);
+        Assert.Contains("is it past the limb's end", _game.Call("edit", name, "do=band LeftHand@1 wide=0.9 to=far gradient=red", "picture=false").Text);
     }
 
     [Fact]

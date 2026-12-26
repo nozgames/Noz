@@ -340,7 +340,7 @@ public sealed class PoseTests : IDisposable
     {
         const string Body = "at 0.2s | chest turn right 30 | at 0.5s off", Arm = "at 0.4s | hand_l to Head 0.25 -0.1 0.2 | at 0.8s off";
         // As the two laid over each other by hand.
-        Clip("doll:two", $"pose body: {Body}; pose arm: {Arm}", "from=sway");
+        Clip("doll:two", $"pose body: {Body}; pose arm: {Arm}", "from=sway", "save=1");
         Clip("doll:sway", $"pose track body | {Body} | track arm | {Arm}");
         var (one, two) = (Take("sway"), Take("two"));
         for (var f = 0; f <= 30; f += 2) Near(Of(one, f, "LeftHand"), Of(two, f, "LeftHand"), 0.002f);
@@ -364,10 +364,10 @@ public sealed class PoseTests : IDisposable
     public void What_hits_is_fastest_as_it_gets_there()
     {
         string Blow(string word) => $"pose at 0.3s | hand_r to chest -0.25 0.05 -0.1 | at 0.5s {word} | hand_r to chest -0.05 0 0.45 | at 0.8s hold";
-        Clip("doll:soft", Blow(""), "from=rest");
-        Clip("doll:stop", Blow("hit"), "from=rest");
-        Clip("doll:past", Blow("hit through"), "from=rest");
-        Clip("doll:off", Blow("hit back"), "from=rest");
+        Clip("doll:soft", Blow(""), "from=rest", "save=1");
+        Clip("doll:stop", Blow("hit"), "from=rest", "save=1");
+        Clip("doll:past", Blow("hit through"), "from=rest", "save=1");
+        Clip("doll:off", Blow("hit back"), "from=rest", "save=1");
         var soft = Steps(Take("soft"), "RightHand", 9, 15);
         Assert.True(soft[^1] < 0.6f * soft.Max(), "a moment is slowed down into");
         foreach (var clip in new[] { "stop", "past", "off" })
@@ -378,12 +378,12 @@ public sealed class PoseTests : IDisposable
             Near(Of(Take(clip), 15, "RightHand"), Of(Take("soft"), 15, "RightHand"), 0.002f);
         }
         // With the chest and the hips behind it too: they don't stop before it lands.
-        Clip("doll:whole", "pose at 0.3s | chest turn right 35 | hips turn right 10 | hand_r to chest -0.25 0.05 -0.1 | at 0.5s hit | chest turn left 30 | hips turn left 10 | hand_r to chest -0.05 0 0.45 | at 0.8s hold", "from=rest");
+        Clip("doll:whole", "pose at 0.3s | chest turn right 35 | hips turn right 10 | hand_r to chest -0.25 0.05 -0.1 | at 0.5s hit | chest turn left 30 | hips turn left 10 | hand_r to chest -0.05 0 0.45 | at 0.8s hold", "from=rest", "save=1");
         var whole = Steps(Take("whole"), "RightHand", 9, 15);
         Assert.True(whole[^1] >= 0.9f * whole.Max(), string.Join(' ', whole.Select(w => $"{w * 100f:0.0}")));
         Assert.Contains("takes the force out of it", Clip("doll:late", Blow("hit") + "; follow", "from=rest"));
         // His feet stand while he goes on past it.
-        Clip("doll:past2", "pose at 0.3s | chest turn right 35 | hips turn right 15 | hand_r to chest -0.25 0.05 -0.1 | at 0.5s hit through | chest turn left 30 | hips turn left 15 | hand_r to chest -0.05 0 0.45 | at 0.8s hold", "from=rest");
+        Clip("doll:past2", "pose at 0.3s | chest turn right 35 | hips turn right 15 | hand_r to chest -0.25 0.05 -0.1 | at 0.5s hit through | chest turn left 30 | hips turn left 15 | hand_r to chest -0.05 0 0.45 | at 0.8s hold", "from=rest", "save=1");
         for (var f = 15; f <= 24; f++) Near(Of(Take("past2"), f, "LeftFoot"), Of(Take("past2"), 9, "LeftFoot"), 0.012f);
         float Ahead(string clip, int frame) => Of(Take(clip), frame, "RightHand").Z - Of(Take(clip), 15, "RightHand").Z;
         Assert.InRange(Steps(Take("stop"), "RightHand", 15, 24).Max(), 0f, 0.008f);
@@ -397,12 +397,13 @@ public sealed class PoseTests : IDisposable
     public void A_foot_named_at_the_same_place_again_is_there_again()
     {
         // The hips are a few centimetres elsewhere at the end, and the foot isn't.
-        Clip("doll:step", "pose at 0 | foot_l to ground 0.12 0 0.2 | at 0.5s | foot_l to ground 0.12 0.1 0.35 | at 0.7s hold | at 1s | foot_l to ground 0.12 0 0.2 | hips by 0.03 -0.03 0.05 | at 1.3s hold", "from=rest");
+        // Lower from the start: his legs are straight as modelled, and reach nothing ahead of him.
+        Clip("doll:step", "pose at 0 | foot_l to ground 0.12 0 0.2 | hips by 0 -0.03 0 | at 0.5s | foot_l to ground 0.12 0.1 0.35 | at 0.7s hold | at 1s | foot_l to ground 0.12 0 0.2 | hips by 0.03 -0.03 0.05 | at 1.3s hold", "from=rest", "save=1");
         var take = Take("step");
         Near(Of(take, 30, "LeftFoot"), Of(take, 0, "LeftFoot"), 0.004f);
         for (var f = 31; f <= 39; f++) Near(Of(take, f, "LeftFoot"), Of(take, 0, "LeftFoot"), 0.01f);
         // A step of a length is a step.
-        Clip("doll:gone", "pose at 0 | foot_l to ground 0.12 0 0.2 | at 1s | foot_l to ground 0.12 0 0.2 | hips by 0 -0.03 0.4 | at 1.3s hold", "from=rest");
+        Clip("doll:gone", "pose at 0 | foot_l to ground 0.12 0 0.2 | at 1s | foot_l to ground 0.12 0 0.2 | hips by 0 -0.03 0.4 | at 1.3s hold", "from=rest", "save=1");
         Assert.InRange(Of(Take("gone"), 30, "LeftFoot").Z - Of(Take("gone"), 0, "LeftFoot").Z, 0.35f, 0.45f);
     }
 
@@ -410,7 +411,7 @@ public sealed class PoseTests : IDisposable
     public void Plant_ends_a_foot_where_it_began()
     {
         const string Step = "pose follow 0 | at 0 | foot_l to ground 0.12 0 0.1 | at 0.3s hold | at 0.5s | foot_l to ground 0.12 0.12 0.15 | at 0.7s | foot_l to ground 0.12 0 0.12 | at 1.1s hold";
-        Clip("doll:back", Step, "from=rest");
+        Clip("doll:back", Step, "from=rest", "save=1");
         Assert.InRange(Of(Take("back"), 33, "LeftFoot").Z - Of(Take("back"), 0, "LeftFoot").Z, 0.015f, 0.025f);
         Clip("doll:back", "plant");
         Near(Of(Take("back"), 33, "LeftFoot"), Of(Take("back"), 0, "LeftFoot"), 0.004f);

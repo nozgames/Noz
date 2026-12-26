@@ -346,7 +346,8 @@ public sealed class MakeTests(TestGame game) : IClassFixture<TestGame>
         var seamed = New("0 0 0; 1 0 0; 1 0 -1; 0 0 -1; 1.1 0 0; 1.1 0 -1; 2.1 0 0; 2.1 0 -1", "0 1 2 3 gradient=green tone=0.6; 1 4 5 2 gradient=green tone=0.54; 4 6 7 5 gradient=green tone=0.6");
         (_, said) = Done(seamed, "colour all tone=mean");
         Assert.Contains("a seam or a mark painted on purpose? faces:1 green 0.54 -> 0.6: undo=1, then the same with except=faces:1", said);
-        Done(seamed, "undo=1", "colour all tone=0.6");
+        Assert.False(game.Call("edit", seamed, "undo=1", "picture=0").Failed);
+        Done(seamed, "colour all tone=0.6");
         Assert.DoesNotContain("painted", Done(seamed, "colour all tone=mean").Said);
         Assert.True(Edit(other, "colour all tone=0.3 except=red").Failed);
     }

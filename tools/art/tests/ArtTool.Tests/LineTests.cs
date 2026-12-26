@@ -346,7 +346,7 @@ public sealed class LineTests(TestGame game) : IClassFixture<TestGame>
         Assert.False(answer.Failed, answer.Text);
         Assert.All(new[] { "one", "two", "red" }, n => { Assert.Contains($"herd_{n}:", answer.Text); Assert.Equal(1f, Low(n)); });
         // One of them has no red face: none is changed, and undo takes no good call of any.
-        answer = Edit("herd_red,herd_one", "move gradient:red by=0,1,0");
+        answer = Edit("herd_*", "move gradient:red by=0,1,0");
         Assert.True(answer.Failed);
         Assert.StartsWith("herd_one", answer.Text);
         Assert.Contains("None of the meshes is changed", answer.Text);

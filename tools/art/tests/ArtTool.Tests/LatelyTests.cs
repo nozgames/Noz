@@ -58,7 +58,8 @@ public sealed class LatelyTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(1, broken.Code);
         // In the whole one's words, the same place and faces.
         var whole = Did("check", SpeedBody.Name, "since=HEAD").Text;
-        var hole = Regex.Match(broken.Text, @"near:[^ ]+").Value;
+        var hole = Regex.Match(broken.Text, @"a hole[^\n]*?(near:[^ ]+)").Groups[1].Value;
+        Assert.NotEmpty(hole);
         Assert.Contains(hole, whole);
         // Not mended, not whole: told again.
         Assert.Equal(broken.Text, Quick().Text);

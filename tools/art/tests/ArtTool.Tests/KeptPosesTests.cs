@@ -182,13 +182,14 @@ public sealed class KeptPosesTests
         Kept.Clear();
         int Tries(out string said) { var spent = Spent.Begin(); said = Untimed(game.Call("rig", SpeedBody.Name, "picture=false").Text); return spent.Times(Spent.Tried); }
         void Did(string step) => Assert.False(game.Call("edit", SpeedBody.Name, "do=" + step, "picture=false").Failed);
-        Did("weights points near:0.1,0.5,0,0.2 bone:LeftUpLeg,LeftLeg smooth=60");
+        Did("weights points near:0.1,0.5,0,0.2 bone:LeftUpLeg,LeftLeg smooth=50");
         var first = Tries(out var knee);
         Assert.Contains("LeftLeg", knee);
         Assert.True(first > 0, knee);
-        // The hand is far from the knee.
-        Did("move points near:-0.2,0.9,0,0.06 by=0,0,0.002");
-        Assert.True(Tries(out var far) < first, far);
+        // The head is far from the knee; a hand that hangs beside it is not, for a step there.
+        Did("move points near:0,1.6,0.11,0.06 by=0,0,0.002");
+        var again = Tries(out var far);
+        Assert.True(again < first, $"{first} tries before, {again} after: {far}");
         Kept.Clear();
         game.Studio.Forget(0);
         Assert.Equal(far, Again());

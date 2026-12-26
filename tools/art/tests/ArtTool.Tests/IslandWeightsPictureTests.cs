@@ -37,7 +37,7 @@ public sealed class IslandWeightsPictureTests(TestGame game) : IClassFixture<Tes
     }
 
     // The upper bone turned about the way up: the sheet twists, and faces the camera all over still.
-    private byte[] Picture(SkinnedMesh mesh, float turn = 0.8f, Vector3? from = null)
+    private byte[] Picture(SkinnedMesh mesh, float turn = 0.8f, Vector3? from = null, float rim = 0f)
     {
         var pixels = new Task<byte[]>[1];
         // One light and no level: nothing but the normal makes a tone.
@@ -50,10 +50,18 @@ public sealed class IslandWeightsPictureTests(TestGame game) : IClassFixture<Tes
         game.Studio.Host.Frame(() =>
         {
             Environment3D.Update(view, projection, eye, 0f);
+            if (rim > 0f)
+            {
+                // Without a level there is none, whatever the draw asks for. Its edge white, to stand off the sheet.
+                Environment3D.Build(view, projection, eye, 0f, out var c);
+                c.Rim = new Vector4(Environment3D.DefaultRimStrength, Environment3D.DefaultRimWidth, Environment3D.DefaultRimFloor, 1f);
+                Graphics.SetUniform(Environment3D.UniformName, c);
+            }
             var target = game.Studio.Host.Target(Size, Size, 1, depth: true);
             Graphics.BeginPass(target, Color.Black);
             Graphics.SetTransform(Matrix3x2.Identity);
-            Shapes3D.Lighting = light;
+            Shapes3D.Lighting = light;                  // its rim too, so that comes after
+            Shapes3D.Rim = rim;
             Shapes3D.Begin(view * projection);
             Shapes3D.SkinnedMesh(mesh, null, Matrix4x4.Identity, skin);
             Shapes3D.End();
@@ -94,10 +102,10 @@ public sealed class IslandWeightsPictureTests(TestGame game) : IClassFixture<Tes
     [PictureFact]
     public void A_plane_almost_edge_on_has_one_rim()
     {
-        // The edge in a paler tone of its own needs no sun behind it.
-        Shapes3D.Rim = 2f;
         try
         {
+            // At 2 the edge has a paler tone of its own and needs no sun behind it.
+            const float rim = 2f;
             var (sheet, from) = (Sheet(own: true), new Vector3(2.4f, 0f, 0.28f));
             int Over(byte[] picture)
             {
@@ -105,9 +113,9 @@ public sealed class IslandWeightsPictureTests(TestGame game) : IClassFixture<Tes
                 Assert.True(green.Length > 500, $"{green.Length} pixels of it are in the picture");
                 return green.Max() - green.Min();
             }
-            var each = Over(Picture(sheet, 0f, from));
+            var each = Over(Picture(sheet, 0f, from, rim));
             Shapes3D.RimEven = true;
-            var one = Over(Picture(sheet, 0f, from));
+            var one = Over(Picture(sheet, 0f, from, rim));
             Assert.True(each > 20, $"its rim runs nowhere to begin with: {each}");
             Assert.True(one < 3, $"{each} of 255 apart pixel by pixel, still {one} from one point");
         }

@@ -20,11 +20,14 @@ public sealed class TwistTests : IClassFixture<TestGame>
         if (File.Exists(Path.Combine(game.Root, "assets/sound.mesh"))) return;
         const string clips = "    clip quarter \"quarter.anim\"\n";
         game.Write("assets/quarter.anim", MotionTests.Clip("fps=30 end=30", ("LeftForeArm", "r 0 0 0 0; r 15 0 80 0; r 30 0 0 0")));
+        // So far that half and half leaves less than a third of the elbow's width.
+        const string far = "    clip far \"far.anim\"\n";
+        game.Write("assets/far.anim", MotionTests.Clip("fps=30 end=30", ("LeftForeArm", "r 0 0 0 0; r 15 0 110 0; r 30 0 0 0")));
         game.Write("assets/sound.mesh", RigTests.Tubes(clips: clips));
         // Half and half over 9 cm to either side of the elbow, and from there to nothing within one row.
         (string, float)[]? Soft(System.Numerics.Vector3 p, (string, float)[] sound) => p.X > 0.1f && MathF.Abs(p.Y - 1.2f) < 0.09f ? [("LeftArm", 0.5f), ("LeftForeArm", 0.5f)] : null;
-        game.Write("assets/soft.mesh", RigTests.Tubes(Soft, clips: clips));
-        game.Write("assets/soft_too.mesh", RigTests.Tubes(Soft, clips: clips));
+        game.Write("assets/soft.mesh", RigTests.Tubes(Soft, clips: far));
+        game.Write("assets/soft_too.mesh", RigTests.Tubes(Soft, clips: far));
         game.Git("add", ".");
         game.Git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "arms");
     }

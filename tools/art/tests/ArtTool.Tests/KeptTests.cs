@@ -153,8 +153,8 @@ public sealed class KeptTests(ITestOutputHelper output)
         Spent Of(params string[] words) { var spent = Spent.Begin(); Did(game.Call(words[0], words[1..])); output.WriteLine($"{string.Join(' ', words)}: {spent}"); return spent; }
         string[] all = [Spent.Clip, Spent.Holes, Spent.Under, Spent.Stands, Spent.Light];
 
-        // Its three clips, and the test poses for the borders of a raised arm.
-        Assert.Equal(4, Of("check", SpeedBody.Name).Times(Spent.Clip));
+        // Its three clips, the test poses for the borders of a raised arm, and the twist test's.
+        Assert.Equal(5, Of("check", SpeedBody.Name).Times(Spent.Clip));
         var again = Of("check", SpeedBody.Name);
         Assert.All(all, w => Assert.Equal(0, again.Times(w)));
         // No clip is sampled anew for an edit, and the mesh the edit made is the one that is checked.
@@ -163,7 +163,9 @@ public sealed class KeptTests(ITestOutputHelper output)
         Assert.Equal(1, edit.Times(Spent.Read));
         var after = Of("check", SpeedBody.Name);
         Assert.Equal(0, after.Times(Spent.Clip));
-        Assert.Equal(0, after.Times(Spent.Read));
+        // The mesh as its file has it, which the draft is held against.
+        Assert.Equal(1, after.Times(Spent.Read));
+        Assert.All(all, w => Assert.Equal(0, Of("check", SpeedBody.Name).Times(w)));
         // The older version once.
         Of("check", SpeedBody.Name, "since=HEAD");
         var older = Of("check", SpeedBody.Name, "since=HEAD");
