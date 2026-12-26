@@ -39,6 +39,7 @@ public static class WeightReach
     public const float Foreign = 0.03f;         // of the height: the same of one on other bones than the cloth round it
     public const float Under = 1.5f;            // times as far again counts what the vertex would lie under
     private const float Torn = 0.7f;            // two joined corners that share less than this are a border
+    private const int Bunch = 16;
     private const int Rounds = 2, Spread = 6, Soften = 8;
 
     // within: metres, beyond which nothing is taken. of: the reference's faces that answer (as in the file it was read from), all without.
@@ -64,6 +65,15 @@ public static class WeightReach
                 foreach (var (bone, w) in reference.W[corner])
                     if (fit.RefToTarget[bone] is var to and >= 0) sum[to] = sum.GetValueOrDefault(to) + w / 3f;
             weights[t] = [.. sum.Select(s => (s.Key, s.Value))];
+        }
+        // Of so many triangles one after the other the ball they are in, a little wide.
+        var bunches = new (Vector3 Middle, float Reach)[(tris.Length + Bunch - 1) / Bunch];
+        for (var b = 0; b < bunches.Length; b++)
+        {
+            var its = Enumerable.Range(b * Bunch, Math.Min(Bunch, tris.Length - b * Bunch)).Where(t => normal[t] != Vector3.Zero).ToArray();
+            if (its.Length == 0) { bunches[b] = (Vector3.Zero, float.NegativeInfinity); continue; }
+            var middle = its.Aggregate(Vector3.Zero, (sum, t) => sum + centre[t]) / its.Length;
+            bunches[b] = (middle, its.Max(t => (centre[t] - middle).Length() + radius[t]) * 1.0001f + 1e-5f);
         }
         int[] main = [.. weights.Select(w => w.Length > 0 ? w.MaxBy(x => x.W).Bone : -1)];
         // The body's height, not that of the piece.
@@ -94,9 +104,18 @@ public static class WeightReach
         (int Tri, float Counts, float Far, Vector3 At) Look(Vector3 p, Vector3 facing, bool swap, float[]? own, Func<int, bool>? which = null)
         {
             var best = (Tri: -1, Counts: float.MaxValue, Far: float.NaN, At: Vector3.Zero);
-            for (var t = 0; t < tris.Length; t++)
-                if (which == null || which(t))
-                    if (Counts(t, p, facing, swap, own, best.Counts, out var far, out var at) is var counts && counts < best.Counts) best = (t, counts, far, at);
+            void Ask(int b)
+            {
+                for (var t = b * Bunch; t < Math.Min(b * Bunch + Bunch, tris.Length); t++)
+                    if (which == null || which(t))
+                        if (Counts(t, p, facing, swap, own, best.Counts, out var far, out var at) is var counts && counts < best.Counts) best = (t, counts, far, at);
+            }
+            // The nearest bunch says how much is too much; then all in their order, so that of two that count the same the first is told.
+            var (first, least) = (-1, float.MaxValue);
+            for (var b = 0; b < bunches.Length; b++) if ((p - bunches[b].Middle).Length() - bunches[b].Reach is var off && off < least) (first, least) = (b, off);
+            if (first >= 0) Ask(first);
+            if (best.Tri >= 0) best = (-1, MathF.BitIncrement(best.Counts), float.NaN, Vector3.Zero);
+            for (var b = 0; b < bunches.Length; b++) if ((p - bunches[b].Middle).Length() - bunches[b].Reach < best.Counts) Ask(b);
             return best;
         }
 
