@@ -439,15 +439,32 @@ static class Turn
         if (ending == ".cmd" || ending == ".bat") return Through("cmd.exe", "/d /s /c \"\"" + path + "\" " + rest + "\"", ref path, out command);
         if (ending == ".ps1") return Through("pwsh.exe", "-NoProfile -File \"" + path + "\" " + rest, ref path, out command)
             || Through("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File \"" + path + "\" " + rest, ref path, out command);
-        if (ending == ".sh" || File.ReadAllBytes(path).Take(2).SequenceEqual(new[] { (byte)'#', (byte)'!' })) return Through("bash.exe", "\"" + path.Replace('\\', '/') + "\" " + rest, ref path, out command);
+        if (ending == ".sh" || IsScript(path)) return Through("bash.exe", "\"" + path.Replace('\\', '/') + "\" " + rest, ref path, out command);
         return true;
+    }
+
+    static bool IsScript(string path)
+    {
+        try { using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) return file.ReadByte() == '#' && file.ReadByte() == '!'; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    // Git's own bash, where only its git is in PATH: beside that git, or where Git is installed.
+    static IEnumerable<string> GitBash(IEnumerable<string> folders)
+    {
+        return folders.Where(f => File.Exists(Path.Combine(f, "git.exe"))).SelectMany(f => new[] { Path.Combine(f, ".."), Path.Combine(f, @"..\..") })
+            .Concat(new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 }.Select(f => Path.Combine(Environment.GetFolderPath(f), "Git")))
+            .Concat(new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Git") })
+            .Select(f => Path.GetFullPath(Path.Combine(f, @"bin\bash.exe")));
     }
 
     static bool Through(string shell, string arguments, ref string path, out string command)
     {
         command = "\"" + shell + "\" " + arguments;
         // (The bash of Windows itself is another system's.)
-        var file = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';').Where(f => f.Length > 0 && f.IndexOfAny(Path.GetInvalidPathChars()) < 0).Select(f => Path.Combine(f, shell))
+        var folders = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';').Select(f => f.Trim('"')).Where(f => f.Length > 0 && f.IndexOfAny(Path.GetInvalidPathChars()) < 0).ToArray();
+        var file = folders.Select(f => Path.Combine(f, shell)).Concat(shell == "bash.exe" ? GitBash(folders) : new string[0])
             .FirstOrDefault(f => File.Exists(f) && !(shell == "bash.exe" && (f.IndexOf("system32", StringComparison.OrdinalIgnoreCase) >= 0 || f.IndexOf("WindowsApps", StringComparison.OrdinalIgnoreCase) >= 0)));
         if (file != null) path = file;
         return file != null;

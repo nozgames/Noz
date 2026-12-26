@@ -61,11 +61,11 @@ public sealed class TurnTests : IDisposable
 
     void Settings(string more) => File.WriteAllText(In(@"noz\turn.env"), $"# this PC's\r\nNAME={_name}\r\nINSIDE=TEST_TURN\r\n{more}\r\n");
 
-    Process Start(string program, string arguments, string? inside = null, string folder = "")
+    Process Start(string program, string arguments, string? inside = null, string folder = "", string? path = null)
     {
         var start = new ProcessStartInfo(program, arguments) { RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true, WorkingDirectory = In(folder) };
         start.Environment["LOCALAPPDATA"] = _root;
-        start.Environment["PATH"] = SampleGame.Here() + ";" + start.Environment["PATH"];
+        start.Environment["PATH"] = SampleGame.Here() + ";" + (path ?? start.Environment["PATH"]);
         start.Environment["TEST_TURN"] = inside;
         // (These tests may run in a turn themselves.)
         foreach (var variable in new[] { "NOZ_TURN", "PSModulePath", "UseSharedCompilation", "MSBUILDDISABLENODEREUSE" }) start.Environment.Remove(variable);
@@ -237,6 +237,18 @@ public sealed class TurnTests : IDisposable
         Assert.Equal(-5, code);
         Assert.Contains("turn: place 1 after ", err);
         first.ReleaseMutex();
+    }
+
+    // A script without an ending, where only Git's `cmd` folder is in PATH, as its installer leaves it.
+    [Fact]
+    public void AScriptFindsGitsBash()
+    {
+        if (!SampleGame.Windows) return;
+        File.WriteAllText(In("script"), "#!/bin/sh\necho \"[$1]\"\n");
+        var git = Path.Combine(Path.GetDirectoryName(MacLockTests.Bash())!, "..", "cmd");
+        var (code, said, err) = End(Start(_exe, "./script \"a b\"", path: $"{Environment.SystemDirectory};{Path.GetFullPath(git)}"));
+        Assert.Equal((0, "[a b]"), (code, said.Trim()));
+        Assert.DoesNotContain("not found", err);
     }
 
     [Fact]
