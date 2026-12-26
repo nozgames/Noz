@@ -338,16 +338,18 @@ public static partial class Under
         bool Starts(int i) => p.Face[i] >= 0 && p.Face[i] < starts.Length && starts[p.Face[i]] && !p.Back[i];
         var (fromX, fromY, toX, toY) = p.Part;
         bool Drawn(int x, int y) => x >= fromX && x <= toX && y >= fromY && y <= toY;
-        var some = false;
-        for (var y = fromY; y <= toY && !some; y++) for (var i = y * p.Width + fromX; i <= y * p.Width + toX && !some; i++) some = Starts(i);
-        if (!some) return [];
+        var some = 0;
+        for (var y = fromY; y <= toY; y++) for (var i = y * p.Width + fromX; i <= y * p.Width + toX; i++) if (Starts(i)) some++;
+        if (some == 0) return [];
+        // Half of it has to stand out (Counts), and no more than these can: one that is larger is not gone after to its end, which is an arm's.
+        var large = kind == Kind.Hidden ? int.MaxValue : some * 2;
         // Its spots are a centimetre wide: at rest the cloth begins that far from them.
         var (whole, wide) = (kind == Kind.Slit, kind == Kind.Rest ? (int)MathF.Ceiling(Fine * its.Skin.Size / p.Pixel) : 0);
         // Another colour of the same cloth is cloth too, a band at its hem.
         var (pieces, own) = (those.Select(i => its.Piece[its.Covered[i].By]).ToHashSet(), those.Select(i => its.Piece[its.Covered[i].Triangle]).ToHashSet());
         bool IsCloth(int t) => covering.Contains(layer[t]) || pieces.Contains(its.Piece[t]) && !own.Contains(its.Piece[t]);
         var skins = those.Select(i => its.Layer[its.Covered[i].Triangle]).ToHashSet();
-        var (patches, spots, stack) = (new List<Shown>(), marks.Length < p.Width * p.Height ? marks = new int[p.Width * p.Height] : marks, new Stack<int>());
+        var (patches, spots, next) = (new List<Shown>(), marks.Length < p.Width * p.Height ? marks = new int[p.Width * p.Height] : marks, new Queue<int>());
         // A pixel is asked for when a patch comes to it.
         for (var y = fromY; y <= toY; y++) Array.Fill(spots, Unasked, y * p.Width + fromX, toX - fromX + 1);
         int Of(int i)
@@ -363,19 +365,22 @@ public static partial class Under
             var first = (fromY + n0 / (toX - fromX + 1)) * p.Width + fromX + n0 % (toX - fromX + 1);
             if (!Starts(first) || Of(first) < 0 || !those.Contains(spots[first])) continue;
             var (patch, stand, cloth, all, stood, worn) = (new List<Vector2>(), new HashSet<int>(), new List<int>(), 0, 0, 0);
-            stack.Push(first);
+            var (gone, dropped) = (new List<int>(), false);
+            next.Enqueue(first);
             Take(first);
-            while (stack.TryPop(out var i))
+            while (!dropped && next.TryDequeue(out var i))
             {
                 var (x, y) = (i % p.Width, i / p.Width);
                 patch.Add(new Vector2(x, y));
                 foreach (var (u, v) in (ReadOnlySpan<(int, int)>)[(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)])
                 {
+                    if (dropped) break;
                     var n = v * p.Width + u;
                     if (u < 0 || v < 0 || u >= p.Width || v >= p.Height) { all++; continue; }
                     if (!Drawn(u, v)) return null;
-                    if (Of(n) is >= 0 or Skinned or Worn) { stack.Push(n); Take(n); continue; }
-                    if (spots[n] == Taken) continue;
+                    if (Of(n) is >= 0 or Skinned or Worn) { next.Enqueue(n); Take(n); continue; }
+                    dropped |= spots[n] == Dropped;
+                    if (spots[n] is Taken or Dropped) continue;
                     all++;
                     for (var k = 0; k < wide && p.Face[n] >= 0 && p.Face[n] < its.Skin.Count && skins.Contains(its.Layer[p.Face[n]]) && u + (u - x) * k is >= 0 and var q && q < p.Width && v + (v - y) * k is >= 0 and var w && w < p.Height; k++)
                     {
@@ -384,6 +389,13 @@ public static partial class Under
                     }
                     if (p.Face[n] >= 0 && p.Face[n] < its.Skin.Count && !(whole && p.Back[n]) && IsCloth(p.Face[n])) cloth.Add(p.Face[n]);
                 }
+            }
+            if (dropped)
+            {
+                // Whatever else of it is come to is of the same.
+                foreach (var i in gone) spots[i] = Dropped;
+                next.Clear();
+                continue;
             }
             if (worn * 10 > patch.Count) continue;
             // As long as it is the way it is longest.
@@ -398,12 +410,14 @@ public static partial class Under
                 if (spots[i] == Worn) worn++;
                 if (those.Contains(spots[i])) { stand.Add(spots[i]); stood++; }
                 spots[i] = Taken;
+                gone.Add(i);
+                dropped |= gone.Count > large;
             }
         }
         return patches;
     }
 
-    private const int None = -1, Taken = -2, Skinned = -3, Worn = -4, Unasked = -5;     // of a pixel: nothing of it, counted already, of its layer without a spot, over the cloth at rest too
+    private const int None = -1, Taken = -2, Skinned = -3, Worn = -4, Unasked = -5, Dropped = -6;     // of a pixel: nothing of it, counted already, of its layer without a spot, over the cloth at rest too, not asked for yet, of a patch too large
 
     // Of some triangles in a pose, by their number: the box each is in, and the way it looks.
     private sealed class Bounds
