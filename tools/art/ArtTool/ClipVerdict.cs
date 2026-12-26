@@ -146,7 +146,7 @@ public static partial class ClipFaults
         private readonly List<Dull> _theirs = [], _meant = [];   // ... which approved ones do as well; which art.cfg says is meant
         private readonly Joints _joints;                    // ... past what is usual, no fault; its own limits
         public int Strained => _joints.Strained.Count;
-        private readonly List<ClipFault> _crossed;          // the other hand through what one holds, for a moment
+        private readonly List<ClipFault> _crossed;          // the other hand through what one holds, for a moment; a hand deep in a leg
         public bool Crossed => _crossed.Count > 0;
         private readonly string _lively = "";               // the measures of dullness that told nothing
         public string Why => Held + (FeetSeen ? "" : "; the feet not judged") + (_known.Count > 0 ? "; it has faults that are known, told when it is checked alone" : "");
@@ -249,7 +249,7 @@ public static partial class ClipFaults
             // The first line is the verdict on all below it: "nothing broken" stands before nothing that one sees.
             string[] first = [.. new[]
             {
-                _unlike.Count > 0 ? $"unlike its kind in {Steps.Of(_unlike.Count, "things")}" : "", !several && skins > 0 ? $"its skin to look at in {Steps.Of(skins, "places")}" : "", !several && _crossed.Count > 0 ? "a hand through what the other holds" : "",
+                _unlike.Count > 0 ? $"unlike its kind in {Steps.Of(_unlike.Count, "things")}" : "", !several && skins > 0 ? $"its skin to look at in {Steps.Of(skins, "places")}" : "", !several && _crossed.Count > 0 ? _crossed.Exists(f => f.Kind != "deep") ? "a hand through what the other holds" : "a hand deep in him" : "",
                 !several && Dull.Count > 0 ? $"dull in {Steps.Of(Dull.Count, "things")}" : "", !several && !_since && _joints.Strained.Count > 0 ? $"strained in {Steps.Of(_joints.Strained.Count, "places")}" : "",
             }.Where(s => s.Length > 0)];
             var text = new StringBuilder($"{name}: {(_found.Count == 0 ? first.Length > 0 ? string.Join(", ", first) + "; no fault besides" : "nothing broken" : _found.Count == 1 ? "broken in 1 place" : $"broken in {_found.Count} places")}");

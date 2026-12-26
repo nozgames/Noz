@@ -746,6 +746,8 @@ A draft is asked as it stands, before `save`.
 - first the open rows, the worst on top: bones and `through` before `plant`, for a turned hip moves the feet, and `weight`, `follow` or `settle` last. Then `ready` once more
 - then the advice, *weight* and *life*: numbers recorded people keep to. Mend what one sees in the film too; `accept=weight why=".."` for a game's quick blow, or for good
   `[motion robot:*] dull = thrust, still`. *Not judged* is no pass: look, or give what is missing, `[skeleton horse*] limits=`, `feet=`
+- `through.deep`: a hand deep in a leg. What the game's code lays over another, a throw in a leap, is in no clip: draft it, `clip zebra:try from=leap do="layer throw from=Spine1"`,
+  and ask that, `ready zebra:try rows=through`; or a take of the game
 - a clip many bodies take from their parent is looked at once, on the mesh whose clip it is: `ready okapi:cheer`. `ready zebra:cheer`, of a body that shares it, asks only what
   this body makes of it (joints, limbs through him, feet, balance, fit) and tells what is so here and not there: no looks but for what a measure says is clearly otherwise.
   Where its skin breaks or light runs `ready zebra` tells, each place once for all clips. `ready *:cheer` asks them all: on whom does it

@@ -20,6 +20,14 @@ public static class ClipThrough
     // so far 26 at most in clips a user accepted, 42 and more where the hand was gone.
     private const float ArmFail = 34f;
 
+    // A hand in a leg or in the head: small and soon gone it stays under every limit of what one sees of it, 21 with 7 cm of it in the thigh for half a
+    // second. So it is told by how deep it is, to be looked at: runs and rolls that a user accepted have it too, for a frame or two.
+    private const float Sunk = 0.03f;                   // of the height, 5.4 cm on a person
+    private const float Shows = 15f;                    // cm2 seen of it: less is a finger that brushes past
+    internal static bool Deep(ThroughPatch patch, float height) =>
+        patch is { Kind: "body_through", Crease: false } && patch.Part.StartsWith("hand", StringComparison.Ordinal) && (patch.Other.StartsWith("thigh", StringComparison.Ordinal) || patch.Other.StartsWith("calf", StringComparison.Ordinal) || patch.Other == "head")
+        && patch.Depth >= Sunk * height && patch.SeenCm2 >= Shows;
+
     // How far past its limit; 1 and more is a fault.
     private static float Much(ThroughPatch patch) =>
         patch.Score / (patch is { Kind: "body_through", Crease: false } && (patch.Part.StartsWith("hand", StringComparison.Ordinal) || patch.Part.Contains("arm", StringComparison.Ordinal)) ? ArmFail : ThroughLimits.SeenFail);
@@ -36,12 +44,13 @@ public static class ClipThrough
             var scene = ThroughScan.Scene.Load(model.Settled);
             var clips = motions.Select((m, i) => new ScoreClip { Name = $"{i}", Play = ClipPlayback.Load(scene.Rig, FileOf(m.Take.Reference)) }).ToList();
             var found = motions.ToDictionary(m => m, _ => new List<ClipFault>());
-            foreach (var patch in ThroughScan.Run(scene, clips, 1f, apart: true).Patches.Where(p => Much(p) >= 1f))
+            foreach (var patch in ThroughScan.Run(scene, clips, 1f, apart: true).Patches)
             {
                 var colon = patch.Where.LastIndexOf(':');
                 var clip = int.Parse(patch.Where[..colon]);
                 var time = (float)(int.Parse(patch.Where[(colon + 1)..]) / clips[clip].Fps);
-                found[motions[clip]].Add(new ClipFault("through", Words(patch), time, time, $"{patch.Part} {patch.Other}", Much(patch)));
+                if (Much(patch) >= 1f) found[motions[clip]].Add(new ClipFault("through", Words(patch), time, time, $"{patch.Part} {patch.Other}", Much(patch)));
+                else if (Deep(patch, motions[clip].Height)) found[motions[clip]].Add(new ClipFault("deep", Words(patch), time, time, $"{patch.Part} {patch.Other}", patch.Depth / (Sunk * motions[clip].Height), Advice: true));
             }
             // In a take of the game: what a clip alone shows of it is the mesh's, and `check` tells it once for all of them.
             foreach (var motion in motions.Where(m => m.Taken))

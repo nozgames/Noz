@@ -73,6 +73,16 @@ public sealed class ClipFaultsTests : IClassFixture<TestGame>
         game.Git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "a walker");
     }
 
+    // Little of it is seen, and it is as deep as a hand is thick.
+    [Theory]
+    [InlineData("hand_l", "thigh_l", 0.076f, 31f, true)]
+    [InlineData("hand_l", "thigh_l", 0.03f, 31f, false)]
+    [InlineData("hand_l", "thigh_l", 0.076f, 5f, false)]
+    [InlineData("thigh_l", "hand_l", 0.076f, 31f, false)]
+    [InlineData("hand_r", "torso", 0.076f, 31f, false)]
+    public void A_hand_deep_in_a_leg_is_told_however_little_one_sees_of_it(string part, string other, float depth, float seen, bool told) =>
+        Assert.Equal(told, ClipThrough.Deep(new MeshConvert.AutoRig.ThroughPatch { Kind = "body_through", Part = part, Other = other, Depth = depth, SeenCm2 = seen }, 1.8f));
+
     // through=false: the figure of boxes has no closed limbs to go through each other.
     private string Check(string clip, params string[] words)
     {

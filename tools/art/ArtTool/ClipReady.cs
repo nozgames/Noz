@@ -90,7 +90,7 @@ public static class ClipReady
     public static readonly ReadyPart[] Parts =
     [
         new("bones", Ready.Clip, "every joint in every frame and between two: how far it can go, jumps, trembling, limbs wrung thin", Files, Bones),
-        new("through", Ready.Clip, "limbs through him, his clothes and what he holds", Files, Through, Rule: 3),
+        new("through", Ready.Clip, "limbs through him, his clothes and what he holds", Files, Through, Rule: 4),
         new("ground", Ready.Clip, "feet that slide, sink or stand on air, a body off its spot", Files, Ground),
         new("weight", Ready.Clip, "whether he weighs anything: balance, falls, a push before a leap and a give after it, hips under a thrown arm (advice)", Weighed, Weight),
         new("life", Ready.Clip, "still, all at once, both arms alike, no wind-up, dead stops (advice)", Files, Life, Once: true),
@@ -98,7 +98,7 @@ public static class ClipReady
         new("skin", Ready.Clip, "where the skin breaks in it", w => [.. Files(w), "art.cfg#camera"], Skin, Once: true),
         new("light", Ready.Clip, "planes meant to be one even tone whose light runs in it (island_normals; advice)", w => [.. Files(w), "art.cfg#camera"], Light, Once: true, Turned: true),
         new("others", Ready.Clip, "others who play it and weigh otherwise (art.cfg [mass]); what each makes of it is asked there: ready *:<clip>", w => [.. Files(w), "art.cfg#mass", "art.cfg#plays"], OnOthers, Rule: 2, Once: true),
-        new("take", Ready.Clip, "what the clip leaves to the game's code: a take of the game (art.cfg [motion] take = moment:chase)", Files, Take, Rule: 2),
+        new("take", Ready.Clip, "what the clip leaves to the game's code: a take of the game (art.cfg [motion] take = moment:chase)", Files, Take, Rule: 3),
         new("look", Ready.Clip, "eyes: does one read it as small as the game shows it, does it tell what he does, does it feel heavy", Files, Looks, Once: true),
     ];
 
@@ -161,10 +161,14 @@ public static class ClipReady
         var asked = Of(work);
         var found = New(asked, j => j.Through);
         foreach (var row in Told(work, asked.Now.Motion, found.Where(f => !f.Advice).OrderByDescending(f => f.Weight))) yield return row;
-        if (found.Where(f => f.Advice).ToArray() is { Length: > 0 } crossed)
+        if (found.Where(f => f.Kind == "deep").OrderByDescending(f => f.Weight).ToArray() is { Length: > 0 } deep) yield return Deep(work, asked.Now.Motion, "through.deep", deep);
+        if (found.Where(f => f.Advice && f.Kind != "deep").ToArray() is { Length: > 0 } crossed)
             yield return Advice(work, asked.Now.Motion, "through.held", $"{string.Join("; ", crossed.Take(3).Select(f => $"{f.What}, {ClipFaults.When(asked.Now.Motion, f)}"))}{More(crossed.Length - 3)}", 1f + crossed.Sum(f => f.To - f.From), "", "", crossed[0]);
         foreach (var row in Held(work)) yield return row;
     }
+
+    private static ReadyRow Deep(ReadyWork work, Motion motion, string id, ClipFault[] deep) =>
+        Advice(work, motion, id, $"{string.Join("; ", deep.Take(3).Select(f => $"{f.What}, {ClipFaults.When(motion, f)}"))}{More(deep.Length - 3)}: does one see it?", deep[0].Weight, "times 3 % of his height", "", deep[0]);
 
     // What the game's code puts in his hand is in no file: [motion] holds = ball 0.22, the bone it hangs on and how wide it is, in metres.
     private static IEnumerable<ReadyRow> Held(ReadyWork work)
@@ -366,7 +370,9 @@ public static class ClipReady
         if (ClipFaults.Said(game, motion, "take") is { Length: > 0 } moment)
         {
             var take = Motion.Of(work.Studio, mesh, moment, work.Args.Only("mesh"));
-            foreach (var row in Told(work, take, ClipFaults.Find(game, take).Concat(ClipThrough.Of(mesh, [take], Cameras.For(mesh, Cameras.Of(game, work.Args)))[take].Where(f => !f.Advice)), "take.", moment)) yield return row;
+            var through = ClipThrough.Of(mesh, [take], Cameras.For(mesh, Cameras.Of(game, work.Args)))[take];
+            foreach (var row in Told(work, take, ClipFaults.Find(game, take).Concat(through.Where(f => !f.Advice)), "take.", moment)) yield return row;
+            if (through.Where(f => f.Kind == "deep").OrderByDescending(f => f.Weight).ToArray() is { Length: > 0 } deep) yield return Deep(work, take, "take.deep", deep);
             yield break;
         }
         var left = new List<string>();
