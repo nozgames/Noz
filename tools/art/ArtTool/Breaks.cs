@@ -238,26 +238,34 @@ public sealed class Breaks
             var posed = Skin.At(take, pose.Frame, out var at, out var skin);
             var surfaces = Model.Pose(take, pose.Frame / take.Fps);
             var flat = Flat(surfaces);
-            // Drawn when the first place is asked for: most poses have none.
-            MeshBacks.Picture?[]? pictures = null;
-            int[]?[] fronts = [];
-            var (lines, folds, shown) = (_streaks.New(surfaces[0], at), _streaks.Folds(at), new HashSet<int>?[from.Length]);
+            var places = new List<(string What, Func<int, float> Much, List<int> Place, Rings.Thin Thin)>();
             void Add(string what, Func<int, float> much, IEnumerable<int> which, Rings.Thin thin = default)
             {
-                foreach (var place in Together(which))
+                foreach (var place in Together(which)) if (near == null || place.Exists(t => near.Has(surfaces[0].Faces![t]))) places.Add((what, much, place, thin));
+            }
+            var ids = Enumerable.Range(0, count);
+            foreach (var thin in _rings.Told(_rings.In(skin))) Add(Pinched, _ => thin.Left, Skin.Around(thin.Ring.Places), thin);
+            Add(Twisted, t => posed.Twisted[t], ids.Where(t => posed.Twisted[t] > Skin.TwistMost));
+            Add(Stretched, t => posed.Stretched[t], ids.Where(t => posed.Stretched[t] > Skin.StretchMost));
+            Add(Squashed, t => posed.Squashed[t], ids.Where(t => posed.Squashed[t] > SquashMost));
+            Add(Odd, t => posed.Odd[t], ids.Where(t => posed.Odd[t] > 1f));
+            if (places.Count > 0) Judge();
+
+            void Judge()
+            {
+                // Only these triangles are asked for, and those a line between them and their neighbours is seen by: the rest is not drawn.
+                var asked = new bool[surfaces.Sum(s => s.Indices.Length / 3)];
+                foreach (var (_, _, place, _) in places) _streaks.Mark(place, asked);
+                var seenFrom = flat.Fronts([.. from.Select(s => s.From)], asked, Math.Max(1, Skin.Quarter.MaxDegreeOfParallelism / poses.Count), Size);
+                var (lines, folds, shown) = (_streaks.New(surfaces[0], at), _streaks.Folds(at), new HashSet<int>?[from.Length]);
+                foreach (var (what, much, place, thin) in places)
                 {
-                    if (near != null && !place.Exists(t => near.Has(surfaces[0].Faces![t]))) continue;
-                    if (pictures == null)
-                    {
-                        pictures = [.. from.Select(s => flat.Draw(s.From, Size))];
-                        // Counted once: a pose has hundreds of places, each asked of every picture.
-                        fronts = [.. pictures.Select(p => p?.Fronts(surfaces.Sum(s => s.Indices.Length / 3)))];
-                    }
                     var (area, share, best, most) = (0f, 0f, 0, 0f);
                     for (var e = 0; e < from.Length; e++)
                     {
-                        if (pictures[e] is not { } p) continue;
-                        var seen = p.Pixel * p.Pixel * place.Sum(t => fronts[e]![t]);
+                        var (fronts, pixel) = seenFrom[e];
+                        if (pixel <= 0f) continue;          // nothing is to be seen from there
+                        var seen = pixel * pixel * place.Sum(t => fronts[t]);
                         var worth = sights.Count == 0 ? seen : seen * from[e].Scale * from[e].Scale;
                         if (worth <= most) continue;
                         (area, share, best, most) = (seen, sights.Count == 0 ? 0f : worth, e, worth);
@@ -276,18 +284,12 @@ public sealed class Breaks
                     if (found.Faces.Length == 0) continue;
                     if (what != Pinched)
                     {
-                        var visible = shown[best] ??= [.. pictures[best]!.Face.Where((t, i) => t >= 0 && !pictures[best]!.Back[i])];
+                        var visible = shown[best] ??= [.. seenFrom[best].Fronts.Index().Where(f => f.Item > 0).Select(f => f.Index)];
                         (found.Lines, found.Folds) = (_streaks.Across(lines, place, visible, area), _streaks.Across(folds, place, visible, area));
                     }
                     breaks.Add(found);
                 }
             }
-            var ids = Enumerable.Range(0, count);
-            foreach (var thin in _rings.Told(_rings.In(skin))) Add(Pinched, _ => thin.Left, Skin.Around(thin.Ring.Places), thin);
-            Add(Twisted, t => posed.Twisted[t], ids.Where(t => posed.Twisted[t] > Skin.TwistMost));
-            Add(Stretched, t => posed.Stretched[t], ids.Where(t => posed.Stretched[t] > Skin.StretchMost));
-            Add(Squashed, t => posed.Squashed[t], ids.Where(t => posed.Squashed[t] > SquashMost));
-            Add(Odd, t => posed.Odd[t], ids.Where(t => posed.Odd[t] > 1f));
         });
 
         // The same place in other poses, and what is more than half of a larger one's faces, is one: told where one sees it, if anywhere.

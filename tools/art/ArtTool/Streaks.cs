@@ -85,6 +85,16 @@ public sealed class Streaks
     private Vector3 Facing(Vector3[] at, int t) =>
         Vector3.Cross(at[_skin.Corners[t * 3 + 1]] - at[_skin.Corners[t * 3]], at[_skin.Corners[t * 3 + 2]] - at[_skin.Corners[t * 3]]) is var n && n.LengthSquared() > 1e-16f ? Vector3.Normalize(n) : Vector3.Zero;
 
+    // These triangles, and those at the other side of an edge that Across asks for.
+    public void Mark(IEnumerable<int> triangles, bool[] marks)
+    {
+        foreach (var t in triangles)
+        {
+            marks[t] = true;
+            foreach (var e in _of[t]) foreach (var beside in new[] { _edges[e].One, _edges[e].Two }) if (beside >= 0) marks[beside] = true;
+        }
+    }
+
     // Of a place, of which so much is seen (m2): how many lines more than at rest go across it. shown: the triangles in the picture.
     public float Across(float[] lines, IEnumerable<int> triangles, HashSet<int> shown, float area) =>
         lines.Length == 0 || area <= 0f ? 0f : triangles.SelectMany(t => _of[t]).Distinct().Where(e => shown.Contains(_edges[e].One) || shown.Contains(_edges[e].Two)).Sum(e => lines[e]) / MathF.Sqrt(area);
