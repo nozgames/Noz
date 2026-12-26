@@ -114,6 +114,7 @@ public sealed partial class MeshBacks
         public bool[] Back = [];
         public float[] Depth = [];                          // along Eye, greater is nearer
         public (int FromX, int FromY, int ToX, int ToY) Part;       // what of it is drawn
+        public float Near, Least, Most;                     // a back so much nearer than a front is seen; with any limit between these two the picture is the same
         internal Frame Frame;
 
         // How many pixels show each face's front, by the face's number.
@@ -146,7 +147,8 @@ public sealed partial class MeshBacks
     // into it, its arrays may be longer than it has pixels, and it is gone with the next one.
     // only: nothing but the part of the picture where these faces may be is drawn, with so many pixels round it, and Part says which.
     // part: this part of the picture that frame is of, and nothing else.
-    private Picture? Look(Vector3 eye, int size, Vector3 at = default, float reach = 0f, Scratch? scratch = null, bool[]? only = null, int margin = 0, (Frame Of, (int FromX, int FromY, int ToX, int ToY) Its)? part = null)
+    // reached: nothing is drawn; it gets every triangle that would write into the part, in their order.
+    private Picture? Look(Vector3 eye, int size, Vector3 at = default, float reach = 0f, Scratch? scratch = null, bool[]? only = null, int margin = 0, (Frame Of, (int FromX, int FromY, int ToX, int ToY) Its)? part = null, List<int>? reached = null)
     {
         var right = Vector3.Normalize(Vector3.Cross(MathF.Abs(eye.Y) > 0.99f ? Vector3.UnitZ : Vector3.UnitY, eye));
         var up = Vector3.Cross(eye, right);
@@ -184,7 +186,7 @@ public sealed partial class MeshBacks
             longest = Stepped(longest);
             size = Math.Clamp((int)(longest / PixelMost), SizeLeast, SizeMost);
         }
-        var near = part?.Of.Near ?? longest * 2e-4f;
+        var (near, spare) = (part?.Of.Near ?? longest * NearShare, longest * 1e-6f);
         if (reach > 0f)
         {
             var (x, y) = (Vector3.Dot(at, right), Vector3.Dot(at, up));
@@ -200,7 +202,7 @@ public sealed partial class MeshBacks
         (picture.Left, picture.Bottom, picture.Width, picture.Height) = (picture.Frame.Left, picture.Frame.Bottom, picture.Frame.Width, picture.Frame.Height);
         var count = picture.Width * picture.Height;
         scratch ??= new Scratch();
-        scratch.Hold(count);
+        if (reached == null) scratch.Hold(count);
         var (front, back, frontFace, backFace) = (scratch.Front, scratch.Behind, scratch.FrontFace, scratch.BackFace);
         if (bunches == null) foreach (var i in _used) (flat[i].X, flat[i].Y) = ((flat[i].X - picture.Left) / pixel - 0.5f, (flat[i].Y - picture.Bottom) / pixel - 0.5f);
         Vector3 Flat(int corner)
@@ -214,7 +216,7 @@ public sealed partial class MeshBacks
         var (across, along) = (picture.Left + (fromX + toX + 1) * 0.5f * pixel, picture.Bottom + (fromY + toY + 1) * 0.5f * pixel);
         var (halfX, halfY) = ((toX - fromX + 7) * 0.5f * pixel, (toY - fromY + 7) * 0.5f * pixel);
         picture.Part = (fromX, fromY, toX, toY);
-        for (var y = fromY; y <= toY && toX >= fromX; y++)
+        for (var y = fromY; reached == null && y <= toY && toX >= fromX; y++)
         {
             var (row, wide) = (y * picture.Width + fromX, toX - fromX + 1);
             Array.Fill(front, float.MinValue, row, wide);
@@ -239,6 +241,11 @@ public sealed partial class MeshBacks
             var x1 = Math.Min(toX, (int)MathF.Floor(MathF.Max(ax, MathF.Max(bx, cx))));
             var y0 = Math.Max(fromY, (int)MathF.Ceiling(MathF.Min(ay, MathF.Min(by, cy))));
             var y1 = Math.Min(toY, (int)MathF.Floor(MathF.Max(ay, MathF.Max(by, cy))));
+            if (reached != null)
+            {
+                if (x0 <= x1 && y0 <= y1) reached.Add(t);
+                continue;
+            }
             var scale = 1f / area;
             var its = _faces[t];
             for (var y = y0; y <= y1; y++)
@@ -276,17 +283,27 @@ public sealed partial class MeshBacks
             }
         }
 
+        if (reached != null) return picture;
         // Two layers on one another (a cloth's inside and outside) are its front.
         (picture.Face, picture.Back, picture.Depth) = (frontFace, scratch.Back, front);
+        var (under, above) = (float.MinValue, float.MaxValue);
         for (var y = fromY; y <= toY && toX >= fromX; y++)
         {
             Array.Clear(scratch.Back, y * picture.Width + fromX, toX - fromX + 1);
             for (var i = y * picture.Width + fromX; i <= y * picture.Width + toX; i++)
             {
-                if (backFace[i] < 0 || back[i] <= front[i] + near) continue;
+                if (backFace[i] < 0) continue;
+                var over = back[i] - front[i];
+                if (back[i] <= front[i] + near)
+                {
+                    under = MathF.Max(under, over);
+                    continue;
+                }
+                above = MathF.Min(above, over);
                 (picture.Face[i], picture.Back[i], picture.Depth[i]) = (backFace[i], true, back[i]);
             }
         }
+        (picture.Near, picture.Least, picture.Most) = (near, under + spare, above - spare);
         return picture;
     }
 
@@ -312,6 +329,10 @@ public sealed partial class MeshBacks
         Volatile.Write(ref _bunches, bunches);
         return bunches;
     }
+
+    // How much nearer than a front a back has to be in a close picture, for it to be what is seen.
+    private const float NearShare = 2e-4f;
+    public float Closely { get { Bunches(); return (_high - _low).Length() * NearShare; } }
 
     // The box of all that is drawn.
     public (Vector3 Low, Vector3 High) Extent { get { Bunches(); return (_low, _high); } }
@@ -383,6 +404,9 @@ public sealed partial class MeshBacks
 
     // A close picture, of which only the part where these faces may be is drawn, with so many pixels round it.
     public Picture? Draw(Vector3 eye, int size, Vector3 at, float reach, bool[] only, int margin, Scratch into) => Look(eye, size, at, reach, into, only, margin);
+
+    // The triangles that this picture is drawn from, and the part that is drawn: whatever else of the mesh is another, the picture is the same.
+    public (int FromX, int FromY, int ToX, int ToY) Reached(Vector3 eye, int size, Vector3 at, float reach, bool[] only, int margin, Scratch scratch, List<int> into) => Look(eye, size, at, reach, scratch, only, margin, reached: into)?.Part ?? default;
 
     // What a view shows of one face's back: pixels, and their middle.
     private readonly record struct Seen(int Face, int Pixels, Vector3 Middle);

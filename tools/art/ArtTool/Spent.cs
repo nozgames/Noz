@@ -13,7 +13,7 @@ namespace NoZ.Art;
 
 public sealed class Spent
 {
-    public const string Read = "mesh read", Drawable = "made drawable", Clip = "clip baked", Pose = "pose skinned", Holes = "hole search", Moments = "moments looked over", Flicker = "flicker", Under = "under cloth", Stands = "clip over cloth", Sighted = "place under cloth", Light = "light", LightSeen = "light seen", Skin = "skin measured",
+    public const string Read = "mesh read", Drawable = "made drawable", Clip = "clip baked", Pose = "pose skinned", Holes = "hole search", Moments = "moments looked over", Flicker = "flicker", Under = "under cloth", Stands = "clip over cloth", Sighted = "place under cloth", Side = "side of one", Light = "light", LightSeen = "light seen", Skin = "skin measured",
         Frames = "rig frames", Seen = "rig poses", Holds = "joints", Loose = "loose edges", Older = "older version", Drawn = "drawing", Queued = "waiting to draw", Frame = "a frame", Back = "reading back", Smooth = "making smooth", Packed = "packing", Difference = "difference", Broke = "what it broke", Text = "text read", Tried = "step tried", Twisted = "twist test", Bent = "joints bent", Swung = "swing", Hung = "cloth against limbs";
 
     private static readonly AsyncLocal<Spent?> Now = new();

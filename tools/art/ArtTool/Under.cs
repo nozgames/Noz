@@ -273,34 +273,67 @@ public static partial class Under
         Sighting Anew()
         {
             using var spent = Spent.On(Spent.Sighted);
-            var (best, eye, worth) = (default(Shown), Vector3.Zero, 0f);
             var pixel = reach * 2f / size;
             foreach (var i in those) starts[covered[i].Triangle] = true;
             Vector3[] ways = [.. those.Select(i => covered[i].Triangle).Distinct().Select(t => Normal(skin, at, t))];
+            var (sides, asked, reached) = (SidesKey(its, pose, order, layer, kind, middle, reach, size), SpotsOf(its, order), new List<int>());
+            // What Shows asks of a triangle's cloth.
+            var (pieces, own, skins) = (those.Select(i => its.Piece[covered[i].By]).ToHashSet(), those.Select(i => its.Piece[covered[i].Triangle]).ToHashSet(), those.Select(i => its.Layer[covered[i].Triangle]).ToHashSet());
+            var most = Sighting.None;
             foreach (var (e, scale) in from)
             {
                 // From behind all of them none is seen. By a whole pixel: less may be the raster's rounding.
                 if (Array.TrueForAll(ways, w => Vector3.Dot(w, e) < -pixel * pixel)) continue;
-                foreach (var shown in Patches(e))
-                {
-                    var much = scale > 0f ? shown.Area * scale * scale : shown.Area;
-                    if (much > worth && Counts(shown, scale > 0f ? MathF.Sqrt(much) * 1080f : 0f)) (best, eye, worth) = (shown, e, much);
-                }
+                // Of the picture only what lies round them is drawn: what comes through is small, and from most sides it is hidden. More where a patch goes on over that.
+                // At rest the cloth beside a spot is looked for a spot's width on.
+                var margin = 8 + (kind == Kind.Rest ? (int)MathF.Ceiling(Fine * skin.Size * size / (reach * 2f)) : 0);
+                Side one;
+                while ((one = Seen(e, scale, margin)).Beyond) margin *= 4;
+                if (one.Its.Much > most.Much) most = one.Its;
             }
-            return worth <= 0f ? Sighting.None : new(best.Area, worth, best.Long, eye, [.. best.Spots.Select(i => Array.IndexOf(order, i))]);
+            return most;
+
+            Side Seen(Vector3 e, float scale, int margin)
+            {
+                var (key, near) = (KeyOf(e, scale, margin), picture.Closely);
+                var one = Kept.Get("under seen from", key, () => From(e, scale, margin), _ => 120);
+                return one.Holds(near) ? one : Kept.Get("under seen from", Mix(key, BitConverter.SingleToUInt32Bits(near)), () => From(e, scale, margin), _ => 120);
+            }
+
+            UInt128 KeyOf(Vector3 e, float scale, int margin)
+            {
+                reached.Clear();
+                var part = picture.Reached(e, size, middle, reach, starts, margin, scratch, reached);
+                var key = Mix(Mix(sides, Bits(e)), new UInt128(BitConverter.SingleToUInt32Bits(scale), (ulong)margin));
+                // By itself: of these one that stands on edge is in no pixel, and in the part.
+                key = Mix(key, new UInt128((ulong)(uint)part.FromX << 32 | (uint)part.FromY, (ulong)(uint)part.ToX << 32 | (uint)part.ToY));
+                foreach (var t in reached)
+                {
+                    if (t >= skin.Count)
+                    {
+                        var (a, b, c) = picture.CornersOf(t);
+                        key = Mix(Mix(Mix(key, Bits(a)), Bits(b)), Bits(c));
+                        continue;
+                    }
+                    key = Mix(Mix(key, contents[t]), (covering.Contains(layer[t]) ? 1u : 0u) | (pieces.Contains(its.Piece[t]) ? 2u : 0u) | (own.Contains(its.Piece[t]) ? 4u : 0u) | (skins.Contains(its.Layer[t]) ? 8u : 0u));
+                    if (asked.TryGetValue(t, out var spots)) key = Mix(key, spots);
+                }
+                return key;
+            }
         }
 
-        // Of the picture only what lies round them is drawn: what comes through is small, and from most sides it is hidden. More where a patch goes on over that.
-        List<Shown> Patches(Vector3 eye)
+        Side From(Vector3 e, float scale, int margin)
         {
-            // At rest the cloth beside a spot is looked for a spot's width on.
-            var margin = 8 + (kind == Kind.Rest ? (int)MathF.Ceiling(Fine * skin.Size * size / (reach * 2f)) : 0);
-            while (picture.Draw(eye, size, middle, reach, starts, margin, scratch) is { } p)
+            using var spent = Spent.On(Spent.Side);
+            var (best, worth) = (default(Shown), 0f);
+            if (picture.Draw(e, size, middle, reach, starts, margin, scratch) is not { } p) return new(Sighting.None, false, picture.Closely, picture.Closely, picture.Closely);
+            if (Shows(its, p, at, those, starts, left, covering, layer, kind, ref marks) is not { } all) return new(Sighting.None, true, p.Near, p.Least, p.Most);
+            foreach (var shown in all)
             {
-                if (Shows(its, p, at, those, starts, left, covering, layer, kind, ref marks) is { } shown) return shown;
-                margin *= 4;
+                var much = scale > 0f ? shown.Area * scale * scale : shown.Area;
+                if (much > worth && Counts(shown, scale > 0f ? MathF.Sqrt(much) * 1080f : 0f)) (best, worth) = (shown, much);
             }
-            return [];
+            return new(worth <= 0f ? Sighting.None : new(best.Area, worth, best.Long, e, [.. best.Spots.Select(i => Array.IndexOf(order, i))]), false, p.Near, p.Least, p.Most);
         }
 
         // pixels: 0, no camera tells.

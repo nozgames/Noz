@@ -39,6 +39,7 @@ public sealed class KeptTests(ITestOutputHelper output)
         ("nothing", _ => { }),
         ("move", g => Edit(g, "move faces:28-55 by=0.03")),
         ("through the belt", g => Edit(g, "move points facing:front y>1 y<1.1 by=0,0,0.02")),
+        ("as large as never before", g => Edit(g, "move points y>1.55 by=0,0.004,0")),
         ("delete", g => Edit(g, "delete faces:190-195")),
         ("undo", g => Did(g.Call("edit", SpeedBody.Name, "undo=1", "picture=false"))),
         ("weld", g => Edit(g, "weld faces:300-303 within=0.04")),

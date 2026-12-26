@@ -3,7 +3,8 @@
 //
 //  What one sees of a place in a frame goes with what can lie in its small pictures, from whatever side: these triangles, how they
 //  hang, their colours and spots, and which of them are one cloth. It is kept by that (Kept), so that after an edit only the
-//  places are looked at again whose pictures it reaches into.
+//  places are looked at again whose pictures it reaches into; and of such a place only the sides from which it does, each kept by
+//  the triangles that the part of its picture that is drawn is made of.
 //
 
 using System.Numerics;
@@ -78,6 +79,42 @@ public static partial class Under
             key = Mix(key, new UInt128((ulong)on, (ulong)under));
         }
         return key;
+    }
+
+    // What one side shows of some spots. Beyond: one of them goes on where the picture is not drawn, it takes more round them.
+    // Near, Least, Most: the picture's. The limit goes with the size of the whole mesh, and an edit far away changes that.
+    private sealed record Side(Sighting Its, bool Beyond, float Near, float Least, float Most)
+    {
+        public bool Holds(float near) => near == Near || near > Least && near < Most;
+    }
+
+    // What the pictures of some spots go with from every side, but for the triangles in them and the limit (Side).
+    private static UInt128 SidesKey(Layers its, UInt128 pose, int[] those, int[] layer, Kind kind, Vector3 middle, float reach, int size)
+    {
+        var key = Mix(Mix(Mix(pose, new UInt128((ulong)kind, (ulong)size << 32 | BitConverter.SingleToUInt32Bits(reach))), Bits(middle)), BitConverter.SingleToUInt32Bits(its.Skin.Size));
+        var (layers, cloths) = (new Counted(), new Counted());
+        foreach (var i in those)
+        {
+            var (t, by) = (its.Covered[i].Triangle, its.Covered[i].By);
+            key = Mix(Mix(key, new UInt128((ulong)layers.Of(its.Layer[t]) << 32 | (uint)layers.Of(its.Layer[by]), (ulong)cloths.Of(layer[t]) << 32 | (uint)cloths.Of(layer[by]))), Coloured(its, by));
+            key = Mix(key, Coloured(its, t));
+            if (kind != Kind.Rest) continue;
+            var (on, under) = its.Buried.GetValueOrDefault((layer[t], layer[by]));
+            key = Mix(key, new UInt128((ulong)on, (ulong)under));
+        }
+        return key;
+    }
+
+    // Of each triangle asked for its spots, by their place among those asked for.
+    private static Dictionary<int, UInt128> SpotsOf(Layers its, int[] those)
+    {
+        var spots = new Dictionary<int, UInt128>();
+        for (var n = 0; n < those.Length; n++)
+        {
+            var spot = its.Covered[those[n]];
+            spots[spot.Triangle] = Mix(spots.GetValueOrDefault(spot.Triangle), new UInt128((ulong)n + 1, (ulong)BitConverter.SingleToUInt32Bits(spot.U) << 32 | BitConverter.SingleToUInt32Bits(spot.V)));
+        }
+        return spots;
     }
 
     private sealed class Counted
