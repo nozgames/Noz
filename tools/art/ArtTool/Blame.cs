@@ -248,7 +248,9 @@ public sealed class Blame
     private string Repair(int[] places) =>
         Step(places, places.All(p => _twins[p] >= 0 && _twins[p] != p && Far(_twins[p]) == null && !Jumps(_twins[p], out _)) ? "mirror=on" : "smooth=3");
 
-    private string Step(int[] places, string how) => Edit($"weights {(places.Sum(p => _at[p].Count) <= Few ? "" : "points ")}{Named(places)} {how}");
+    // The skin between two fingers is a finger's width from both: smoothed it goes with both, a web. Those of one hand are its maker's.
+    private string Step(int[] places, string how) => how == "smooth=3" && places.Any(p => _weights[p].Any(w => w.Value > 0.1f && IsFinger(w.Key))) ? "" : Edit($"weights {(places.Sum(p => _at[p].Count) <= Few ? "" : "points ")}{Named(places)} {how}");
+    public static bool IsFinger(string bone) => System.Text.RegularExpressions.Regex.IsMatch(MeshWhole.LastOf(bone), "thumb|index|middle|(?<!sp|st|ear)ring([0-9_]|$)|pinky|finger", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     private string Edit(string step) => $"edit {_name} do=\"{step}\"";
 
     private const int Few = 16;

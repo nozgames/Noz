@@ -992,6 +992,13 @@ public sealed class RigTests : IClassFixture<TestGame>
     }
 
     [Fact]
+    public void Skin_of_a_finger_is_not_to_be_smoothed()
+    {
+        Assert.All(new[] { "LeftHandIndex1", "RightHandThumb3", "LeftHandRing2", "LeftHandRing", "Pinky_01", "Finger" }, n => Assert.True(Blame.IsFinger(n), n));
+        Assert.All(new[] { "LeftHand", "LeftForeArm", "Spring1", "String_2", "Earring1", "Spine1" }, n => Assert.False(Blame.IsFinger(n), n));
+    }
+
+    [Fact]
     public void A_limb_whose_twin_is_cut_otherwise_is_done_alone_and_the_step_for_both_is_named()
     {
         _game.Write("assets/unlike.mesh", Tubes());

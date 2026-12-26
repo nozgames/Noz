@@ -235,8 +235,17 @@ public static partial class Tried
         return Best(studio, model, calls.Distinct(), m => !still(m), m => Past(studio, m, at, reach, frames));
     }));
 
+    private const string OwnHand = "It lies on a finger: no step, for weights that are smoothed or taken from others make webs there. A hand taken over whole keeps its own";
+    private static bool OnFinger(Model model, Vector3 at)
+    {
+        var mesh = model.Source;
+        if (mesh.Vertices.Count == 0 || !mesh.Bones.Exists(b => Blame.IsFinger(b.Name))) return false;
+        var nearest = Enumerable.Range(0, mesh.Vertices.Count).MinBy(v => Vector3.DistanceSquared(mesh.Vertices[v], at));
+        return (mesh.WeightsOf(nearest) ?? []).Where(w => Blame.IsFinger(w.Bone)).Sum(w => w.Weight) > 0.25f;
+    }
+
     // A place where the skin breaks in a pose. step: "" where nothing stands out in its weights.
-    public static Outcome Break(Studio studio, Model model, string step, Take take, float frame, Vector3 at, float reach) => Once(model, FormattableString.Invariant($"break {step} {take.Reference.Path} {frame} {at}"), () => Stays(studio, model, FormattableString.Invariant($"break {frame} {reach}"), step, at, TakeKey.Of(take), () =>
+    public static Outcome Break(Studio studio, Model model, string step, Take take, float frame, Vector3 at, float reach) => Once(model, FormattableString.Invariant($"break {step} {take.Reference.Path} {frame} {at}"), () => OnFinger(model, at) ? new("", OwnHand) : Stays(studio, model, FormattableString.Invariant($"break {frame} {reach}"), step, at, TakeKey.Of(take), () =>
     {
         float There(Model m) => Past(SkinOf(m), take, frame, Around(SkinOf(m), at, reach));
         var frames = Shown(studio, model, at, reach);
