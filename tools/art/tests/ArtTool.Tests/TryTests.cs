@@ -58,6 +58,21 @@ public sealed class TryTests(TestGame game) : IClassFixture<TestGame>
         Assert.DoesNotContain("nothing to undo", game.Call("edit", name, "picture=0", "undo=1").Text);
     }
 
+    // They are worked out side by side, each from what is known of the mesh and of the others.
+    [Fact]
+    public void A_value_says_among_others_what_it_says_alone()
+    {
+        var name = New();
+        string Row(string values, string value)
+        {
+            Kept.Clear();
+            game.Studio.Forget(0);
+            var said = game.Call("edit", name, "picture=0", "do=weights bone:LeftForeArm smooth=1", $"try=smooth={values}").Text;
+            return said[(said.IndexOf($"smooth={value}: ", StringComparison.Ordinal))..].Split("\n")[0];
+        }
+        foreach (var value in new[] { "1", "4", "9" }) Assert.Equal(Row(value, value), Row("1|4|9", value));
+    }
+
     [Fact]
     public void Two_options_are_their_product_and_a_number_names_the_step()
     {

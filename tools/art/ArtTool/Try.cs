@@ -29,7 +29,8 @@ public static partial class Try
         public required string[] Steps;
         public Model? Model;
         public string Why = "";                         // it couldn't be done
-        public Totals Is;
+        public readonly Totals Is = new();
+        public List<(string Clip, float Frame)> Moments = [];       // in which it shows more than the mesh does now
         public string Says = "";
         public List<Finding> New = [];                  // broken in it and not in the mesh as it is now, the largest first
     }
@@ -37,7 +38,13 @@ public static partial class Try
     private const int Anew = 3;                         // moments of its own, in which a value shows more than the mesh does now
     private const int Named = 3;                        // of what a value newly breaks
 
-    private readonly record struct Totals(float Past, float Seen, int Places, List<Finding> Faults, List<Leak> Uneven);
+    private sealed class Totals
+    {
+        public float Past, Seen;
+        public int Places;
+        public List<Finding> Faults = [];
+        public List<Leak> Uneven = [];
+    }
 
     // typed: the steps as the call named them, a file by its name.
     public static Answer Run(Studio studio, string[] which, string[] typed, Args args)
@@ -63,42 +70,48 @@ public static partial class Try
         }
         var sights = Cameras.For(now, Cameras.Of(studio.Game, args));
         var poses = now.Whole.Drawn > 0 ? Faults.Poses(now, 8, sights, out _) : [];
-        var today = Total(studio, now, poses, args);
-        Together.Of(tries.Length, i =>
+        // First the mesh as it is now, and beside it the others are made. What is asked of them then is known by that but for what a value changes: asked at once, each would be worked out whole.
+        var today = new Totals();
+        Side([.. Asked(studio, now, poses, args, today), () => Faults.Anew(studio, now, now, Anew, sights, sights), .. tries.Select(one => For(one, () =>
         {
-            var one = tries[i];
-            try
-            {
-                var work = Edit.On(studio, path, text, start, args.From);
-                work.Before(named);
-                work.CentreX = draft.Middle;
-                work.Follows = one.Steps.Skip(1).Any(Steps.ByNumber);
-                var idle = 0;
-                foreach (var step in one.Steps)
-                    try { work.Do(step); }
-                    catch (IdleException e) { work.Pass(step, e); if (++idle == one.Steps.Length) throw; }
-                work.Finish();
-                var made = studio.Made(path, work.Mesh.Write());
-                one.Is = Total(studio, made, poses, args);
-                one.New = Broken(studio, now, today, made, one.Is, sights, args);
-                one.Is.Faults.AddRange([.. one.New.Where(n => !one.Is.Faults.Exists(f => f.What == n.What && f.Faces.Intersect(n.Faces).Any()))]);
-                one.Says = now.Rigged && made.Rigged && new Difference(now, made).Weighted > 0 ? Rig.Caved(studio, now, made) : "";
-                one.Model = made;
-            }
-            catch (Exception e) when (e is ArtException or ArgumentException or InvalidOperationException) { one.Why = e.Message; }
-            return true;
-        });
+            var work = Edit.On(studio, path, text, start, args.From);
+            work.Before(named);
+            work.CentreX = draft.Middle;
+            work.Follows = one.Steps.Skip(1).Any(Steps.ByNumber);
+            var idle = 0;
+            foreach (var step in one.Steps)
+                try { work.Do(step); }
+                catch (IdleException e) { work.Pass(step, e); if (++idle == one.Steps.Length) throw; }
+            work.Finish();
+            one.Model = studio.Made(path, work.Mesh.Write());
+        }))]);
+        var made = Array.FindAll(tries, t => t.Model != null);
+        Side([.. made.SelectMany(one => ((Action[])[.. Asked(studio, one.Model!, poses, args, one.Is),
+            () => { if (one.Model!.Whole.Drawn > 0 && now.Whole.Drawn > 0) one.Moments = Faults.Anew(studio, one.Model, now, Anew, Cameras.For(one.Model, Cameras.Of(studio.Game, args)), sights); },
+            () => { if (now.Rigged && one.Model!.Rigged && new Difference(now, one.Model).Weighted > 0) one.Says = Rig.Caved(studio, now, one.Model); }]).Select(act => For(one, act)))]);
+        Side([.. made.Where(o => o.Why.Length == 0).Select(one => For(one, () =>
+        {
+            one.New = Broken(studio, now, today, one.Model!, one.Is, one.Moments, sights, args);
+            one.Is.Faults.AddRange([.. one.New.Where(n => !one.Is.Faults.Exists(f => f.What == n.What && f.Faces.Intersect(n.Faces).Any()))]);
+        }))]);
+
+        static void Side(Action[] all) => Together.Of(all.Length, i => { all[i](); return true; });
+        static Action For(One one, Action act) => () =>
+        {
+            try { act(); }
+            catch (Exception e) when (e is ArtException or ArgumentException or InvalidOperationException) { lock (one) if (one.Why.Length == 0) one.Why = e.Message; }
+        };
 
         var name = studio.Game.Again(path, now.Name);
-        var good = tries.Where(t => t.Model != null).ToArray();
+        var good = tries.Where(t => t.Why.Length == 0).ToArray();
         if (good.Length == 0) throw new ArtException($"none of them can be done: {tries[0].Name}: {tries[0].Why}");
         var said = new StringBuilder($"{now.Name}, nothing of it is written{(undo.Length > 0 ? $"; each from before the last {(undo == "all" ? "calls, all of them" : undo == "1" ? "call" : undo + " calls")}, which stand" : "")}. Now: {Words(now, today, null)}\n");
         for (var i = 0; i < tries.Length; i++)
         {
             var one = tries[i];
-            if (one.Model == null) { said.Append($"{i + 1}. {one.Name}: can't be done: {one.Why}\n"); continue; }
-            said.Append($"{i + 1}. {one.Name}: {Words(one.Model, one.Is, today)}\n{one.Says}");
-            foreach (var fault in one.New.Take(Named)) said.Append($"! newly broken: {Check.Describe(one.Model, fault)}\n");
+            if (one.Why.Length > 0) { said.Append($"{i + 1}. {one.Name}: can't be done: {one.Why}\n"); continue; }
+            said.Append($"{i + 1}. {one.Name}: {Words(one.Model!, one.Is, today)}\n{one.Says}");
+            foreach (var fault in one.New.Take(Named)) said.Append($"! newly broken: {Check.Describe(one.Model!, fault)}\n");
             if (one.New.Count > Named) said.Append($"  and {one.New.Count - Named} more, which `check {name} changed=true` names once it is taken\n");
         }
         // One that breaks nothing before one with the better sum.
@@ -157,21 +170,21 @@ public static partial class Try
         return all.Count > 1 || all[0].Name.Length > 0 ? [.. all] : throw new ArtException("try: which values? smooth=4|7|15");
     }
 
-    private static Totals Total(Studio studio, Model model, IReadOnlyList<(string Clip, float Frame)> poses, Args args)
+    // What is asked of each, to be done side by side.
+    private static Action[] Asked(Studio studio, Model model, IReadOnlyList<(string Clip, float Frame)> poses, Args args, Totals into)
     {
-        if (model.Whole.Drawn == 0) return new Totals(0f, 0f, 0, [], []);
+        if (model.Whole.Drawn == 0) return [];
         var sights = Cameras.For(model, Cameras.Of(studio.Game, args));
-        var (past, seen, places) = Rig.Total(studio, model, args);
-        return new Totals(past, seen, places, [.. Faults.Find(model, poses, sights).Where(f => f.Fault)], LeakRows.Of(model, sights, args, false).Told);
+        return [() => (into.Past, into.Seen, into.Places) = Rig.Total(studio, model, args), () => into.Faults = [.. Faults.Find(model, poses, sights).Where(f => f.Fault)], () => into.Uneven = LeakRows.Of(model, sights, args, false).Told];
     }
 
     // Beside the poses all of them are looked at in: where this one shows more than the mesh as it is now, in the test poses too.
-    private static List<Finding> Broken(Studio studio, Model now, Totals today, Model made, Totals its, IReadOnlyList<MeshBacks.Sight> sights, Args args)
+    private static List<Finding> Broken(Studio studio, Model now, Totals today, Model made, Totals its, List<(string Clip, float Frame)> anew, IReadOnlyList<MeshBacks.Sight> sights, Args args)
     {
         if (made.Whole.Drawn == 0 || now.Whole.Drawn == 0) return [];
         var seen = Cameras.For(made, Cameras.Of(studio.Game, args));
         var (was, has) = (new List<Finding>(today.Faults), new List<Finding>(its.Faults));
-        foreach (var (clip, frame) in Faults.Anew(studio, made, now, Anew, seen, sights))
+        foreach (var (clip, frame) in anew)
         {
             var found = Faults.In(made, clip, frame, seen).FindAll(f => f.Fault);
             // What is told of it already needs no look at the mesh as it is now.
