@@ -150,7 +150,7 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   the turn shared, as the game draws it. An arm that is wrung then is wrung in the game too; what its hands do on something they hold, a take shows
 - is it lifeless: the same `check zebra:cheer` says so as *dull, as advice*, never as broken: a body quite still, joints that go from pose to
   pose and rest between or all arrive in one frame, moves equally long, both arms alike, a fastest move without a wind-up or that stops dead, a turn
-  as even as a clock. And does he weigh anything: a jump snatched down, a middle that leaves its arc in the air, a flip about another place than
+  as even as a clock, a hand that has stopped before it hits (a marker `hit`, `strike` or `blow`; `contact` may be a catch, unless art.cfg `[motion robot:punch] hit = contact`). And does he weigh anything: a jump snatched down, a middle that leaves its arc in the air, a flip about another place than
   the middle, one foot he isn't over, a landing the legs don't give under, a leap without a push before it, a stand he would fall out of, a foot lifted while his weight stays beside the other (`weight` mends most of it), a body shoved or stopped faster than any ground can, a quick hand over hips that do nothing, a pose that hangs in the air like a statue. Each with its frames, its number beside that of recorded people, and the step of `clip` that mends it. A robot may be
   meant so: art.cfg `[motion robot:*] dull = still, stops` says it for good. Told by none is not lively yet: look at it. What the game's code turns or moves is not in the clip:
   film it, `check zebra:moment:flip`

@@ -14,6 +14,7 @@
 //      alike     both hands do the same at the same time: apart, of how far they go   (7 of 30, 1 of 135)
 //      windup    the fastest move of a hand starts without going the other way first  (13 of 25, 0 of 104)
 //      settle    ... and stops dead where it ends                                     (5 of 26, 0 of 96)
+//      hit       a hand struck and is nearly still where it lands: of its fastest just before    (a blow of a game's lands at 70 % or more)
 //      clock     the body turns further than half round at one speed                  (recorded 0 of 161; of two takes
 //                of one jump, turned evenly by code and turned as its body curls, the first)
 //
@@ -45,6 +46,7 @@ public static partial class ClipFaults
     private const float Quiet = 3f, QuietHips = 0.02f;              // at rest: degrees a second, of the height a second
     private const float Moved = 10f;                                // degrees of a joint that moves, and of a move
     private const float Quick = 1.5f;                               // a move with a wind-up: of the height a second
+    private const float Lands = 0.3f, Ahead = 0.5f;                // a blow: so much of its speed it has to have left, and the seconds before it that are its own
 
     private static readonly (string Name, int Carrier)[] Links =
     [
@@ -60,7 +62,7 @@ public static partial class ClipFaults
         return kinds.FirstOrDefault(k => !DullKinds.Contains(k)) is { } none ? throw new ArtException($"art.cfg [motion] dull: `{none}` is none of {string.Join(", ", DullKinds)}") : kinds;
     }
 
-    private static readonly string[] DullKinds = ["still", "stops", "together", "beat", "alike", "windup", "settle", "clock", "fall", "arc", "about", "over", "landing", "support", "thrust", "hips", "crouch", "statue", "beside"];
+    private static readonly string[] DullKinds = ["still", "stops", "together", "beat", "alike", "windup", "settle", "hit", "clock", "fall", "arc", "about", "over", "landing", "support", "thrust", "hips", "crouch", "statue", "beside"];
 
     // Its bones are those of a person: only then the measures of what is lifeless mean anything.
     public static bool IsPerson(Motion motion) => new[] { 0, LeftArm, LeftHand, RightArm, RightHand }.All(k => motion.Joint(Links[k].Name) >= 0);
@@ -118,6 +120,7 @@ public static partial class ClipFaults
         found.Add(new Dull("still", FormattableString.Invariant($"the whole body keeps quite still, here for {(still.To - still.From) * step:0.0} s, in {held * 100f:0} % of its frames"), "recorded ones breathe and sway: 0 to 5 %", held, 0.08f, false, Time(still.From), Time(still.To), $"breathe {Call(still.From)}..{Call(still.To)}"));
         if (moving.Length > 3) Moves();
         Hands();
+        Struck();
         Turning();
         Weights(game, motion, found, out unseen);
         Forces(game, motion, found);
@@ -201,6 +204,25 @@ public static partial class ClipFaults
             {
                 var back = (along[to] - along[to..Math.Min(to + near + 1, steps + 1)].Min()) / move;
                 found.Add(new Dull("settle", FormattableString.Invariant($"{name} stops dead where it ends: {back * 100f:0} % of it back after"), "recorded ones 8 to 119 %", back, 0.01f, true, Time(fast.Frame), Time(to), $"settle arm_{(hand == LeftHand ? "l" : "r")} {Call(fast.Frame)}"));
+            }
+        }
+
+        // Where he hits something. A kick is a foot's, and one who is hit had no fast hand before.
+        void Struck()
+        {
+            float Speed(int k, int i) => joints[k] < 0 ? 0f : Vector3.Distance(At(i, k) - At(i, 0), At(i + 1, k) - At(i + 1, 0)) / (step * motion.Height);
+            foreach (var (name, frame) in Blows(game, motion))
+            {
+                var at = frame / motion.Take.File.Fps / step;
+                // The steps that end there, or have it in them.
+                var last = Math.Min((int)MathF.Ceiling(at - 0.01f), steps) - 1;
+                var first = Math.Max((int)MathF.Floor(at - 1f + 0.01f), 0);
+                if (last < first) continue;
+                var (fast, i, k) = new[] { LeftHand, RightHand, LeftFoot, RightFoot }.SelectMany(k => Enumerable.Range(Math.Max(last - (int)MathF.Round(Ahead / step), 0), Math.Min(last + 1, (int)MathF.Round(Ahead / step) + 1)).Select(i => (Speed(k, i), i, k))).Max();
+                if (k is LeftFoot or RightFoot || fast < Quick) continue;
+                var left = Enumerable.Range(first, last - first + 1).Max(i => Speed(k, i)) / fast;
+                found.Add(new Dull("hit", FormattableString.Invariant($"the {(k == LeftHand ? "left" : "right")} hand is nearly still where it hits, frame {motion.Course.Call(MathF.Min(at, steps) * step)}{(name.Length > 0 ? $", marker {name}" : "")}: {left * 100f:0} % of its speed is left, it was fastest at frame {Call(i + 1)} ({fast * motion.Height:0.0} m/s). The blow belongs there, or `pose at .. hit` has him land at full speed (guide poses)"),
+                    "a blow lands at its fastest, or nearly", left, Lands, true, Time(i + 1), MathF.Min(at, steps) * step, ""));
             }
         }
 

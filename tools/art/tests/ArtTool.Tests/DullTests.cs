@@ -20,7 +20,7 @@ public sealed class DullTests : IClassFixture<TestGame>
     {
         _game = game;
         if (File.Exists(Path.Combine(game.Root, "assets/mime.mesh"))) return;
-        string[] names = ["bow_typed", "bow_alive", "robot", "statue", "spin_even", "spin_eased", "swat", "twins", "robot_hit"];
+        string[] names = ["bow_typed", "bow_alive", "robot", "statue", "spin_even", "spin_eased", "swat", "twins", "swat_hit", "swat_late", "swat_catch", "robot_hit"];
         game.Write("assets/mime.mesh", MotionTests.Figure(string.Concat(names.Select(n => $"    clip {n} \"mime/{n}.anim\"\n"))));
         // An elbow only bends one way.
         void Clip(string name, params (string, Func<float, float>)[] bones) => game.Write($"assets/mime/{name}.anim", MotionTests.Clip($"fps=30 end={End}", [.. bones.Select(b => (b.Item1, Keys(b.Item1.EndsWith("ForeArm") ? f => b.Item2(f) - 40f : b.Item2)))]));
@@ -41,8 +41,11 @@ public sealed class DullTests : IClassFixture<TestGame>
         game.Write("assets/mime/spin_eased.anim", MotionTests.Clip($"fps=30 end={End}", ("Hips", Turn(f => 360f * (f / End) * (f / End) * (3f - 2f * f / End)))));
         // The right arm rests, strikes in 5 frames and stops dead.
         Clip("swat", ("Head", f => 10f * MathF.Sin(f * 0.1f)), ("RightArm", f => -130f * Math.Clamp((f - 30f) / 5f, 0f, 1f)));
-        // With a word on where it lands.
+        // The same with a word on where it lands: as it gets there, 5 frames after it stopped, and one that says no more than contact.
         void Marked(string name, string of, string marker) => game.Write($"assets/mime/{name}.anim", File.ReadAllText(Path.Combine(game.Root, $"assets/mime/{of}.anim")) is var text && text.IndexOf("bone ", StringComparison.Ordinal) is var at ? text[..at] + $"markers {{\n    marker {marker}\n}}\n" + text[at..] : "");
+        Marked("swat_hit", "swat", "hit 35");
+        Marked("swat_late", "swat", "hit 40");
+        Marked("swat_catch", "swat", "contact 40");
         Marked("robot_hit", "robot", "strike 45");
         // Raised to the front together, never still.
         Clip("twins", ("LeftArm", f => -60f + 50f * MathF.Sin(f * 0.12f)), ("RightArm", f => -60f + 50f * MathF.Sin(f * 0.12f)));
@@ -100,6 +103,21 @@ public sealed class DullTests : IClassFixture<TestGame>
         Has("stops dead where it ends: 0 % of it back after", text);
         Assert.InRange(One("swat", "windup").From, 0.95f, 1.05f);
         Assert.InRange(One("swat", "settle").To, 1.1f, 1.2f);
+    }
+
+    [Fact]
+    public void A_hand_that_stopped_before_it_hits_is_told_and_one_at_a_mere_contact_is_not()
+    {
+        Dull[] Hits(string clip) => [.. ClipFaults.Dulls(_game.Studio.Game, Motion.Of(_game.Studio, _game.Studio.Model("mime", _game.Root), clip, new Args([], _game.Root)))!.Where(d => d.Kind == "hit" && d.Told)];
+        var late = Assert.Single(Hits("swat_late"));
+        Has("the right hand is nearly still where it hits, frame 40, marker hit: 0 % of its speed is left, it was fastest at frame 3", late.What);
+        Assert.InRange(late.From, 1f, 1.2f);
+        Assert.Empty(Hits("swat_hit"));
+        Assert.Empty(Hits("swat_catch"));
+        Assert.Empty(Hits("swat"));
+        var path = _game.Write("art.cfg", "[motion mime:swat_catch]\nhit = contact\n");
+        try { Assert.Single(Hits("swat_catch")); }
+        finally { File.Delete(path); }
     }
 
     [Fact]
