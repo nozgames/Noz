@@ -67,6 +67,13 @@ public sealed class LineTests(TestGame game) : IClassFixture<TestGame>
             Assert.All(face.Vertices, v => Assert.True(drawn.Left(Vector3.Lerp(mesh.Vertices[v], Choice.Middle(mesh, face), 0.02f)) == side));
         }
         var left = new Choice(mesh, $"side:{line}@front");
+        // What a step says of it, and the words for the other side.
+        var answer_ = game.Call("edit", New(Sheet(4, 4)), "picture=0", "do=colour side:0,0.2,0:0.4,0.2,0@front tone=0.9");
+        Assert.Contains("`side:` is what lies above the line, seen from front; the other side: side:0.4,0.2,0:0,0.2,0@front", answer_.Text);
+        Assert.Contains("is what lies below the line", Drawn.SideOf("side:0.4,0.2,0:0,0.2,0@front"));
+        // From behind the same line goes the other way.
+        Assert.Contains("is what lies below the line", Drawn.SideOf("side:0,0.2,0:0.4,0.2,0@back"));
+        Assert.Contains("is what lies left of the line", Drawn.SideOf("side:0,0,0:0,1,0@front"));
         Assert.Contains(Enumerable.Range(0, mesh.FaceCount), f => left.Faces[f] && Choice.Middle(mesh, mesh.Faces.ElementAt(f)).Y > 0.35f);
         Assert.DoesNotContain(Enumerable.Range(0, mesh.FaceCount), f => left.Faces[f] && Choice.Middle(mesh, mesh.Faces.ElementAt(f)).Y < 0.1f);
     }
@@ -338,13 +345,15 @@ public sealed class LineTests(TestGame game) : IClassFixture<TestGame>
         var answer = Edit("herd_*", "move all by=0,1,0");
         Assert.False(answer.Failed, answer.Text);
         Assert.All(new[] { "one", "two", "red" }, n => { Assert.Contains($"herd_{n}:", answer.Text); Assert.Equal(1f, Low(n)); });
-        // One of them has no red face: none is changed, and undo takes the good call before it.
+        // One of them has no red face: none is changed, and undo takes no good call of any.
         answer = Edit("herd_red,herd_one", "move gradient:red by=0,1,0");
         Assert.True(answer.Failed);
         Assert.StartsWith("herd_one", answer.Text);
         Assert.Contains("None of the meshes is changed", answer.Text);
         Assert.Equal(1f, Now("herd_red").Vertices.Where(v => v.Z > 0f).Min(v => v.Y));
-        Assert.Contains("left nothing to undo", game.Call("edit", "herd_*", "undo=1", "picture=0").Text);
+        Assert.Contains("nothing taken back: the last call was refused", game.Call("edit", "herd_*", "undo=1", "picture=0").Text);
+        Assert.Equal((1f, 1f), (Low("one"), Low("two")));
+        Assert.Contains("1 call taken back", game.Call("edit", "herd_*", "undo=1", "picture=0").Text);
         Assert.Equal((0f, 0f), (Low("one"), Low("two")));
         Assert.Contains("no mesh is called", Edit("flock_*", "flip all").Text);
     }

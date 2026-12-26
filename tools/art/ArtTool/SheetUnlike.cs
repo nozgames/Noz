@@ -7,6 +7,7 @@
 //  one side and too thin on the other; a limb that hangs otherwise as a pose.
 //
 
+using System.Globalization;
 using System.Numerics;
 using NoZ.Editor.Graphics3D;
 
@@ -69,7 +70,7 @@ public sealed class SheetUnlike
         {
             var view = fit.Views[v];
             if (fit.Lost) continue;
-            if (view.Off > 0.05f) { Words.Add($"{view.Name}: the outline is nowhere near the sheet's, nothing told of it: is it this mesh's sheet, does it lie right?"); continue; }
+            if (view.Off > 0.05f) { Words.Add(Apart(view)); continue; }
             Compared = true;
             var from = Besides(view);
             if (from > float.MinValue) besides.Add(FormattableString.Invariant($"{view.Name} {from:0.00}"));
@@ -85,6 +86,35 @@ public sealed class SheetUnlike
             off.Sort();
             Words.Insert(0, FormattableString.Invariant($"outline: half of it within {off[off.Count / 2] * 1000:0.0} mm of the sheet's, nine tenths within {off[off.Count * 9 / 10] * 1000:0.0} mm"));
         }
+    }
+
+    // Too far from each other to be compared line by line: which of size, place and build it is, and how wide each is at some heights.
+    private static string Apart(SheetView view)
+    {
+        static (Vector2 Min, Vector2 Max) Box(IEnumerable<Loop> loops) => loops.SelectMany(l => l.P).Aggregate((Min: new Vector2(float.MaxValue), Max: new Vector2(float.MinValue)), (b, p) => (Vector2.Min(b.Min, p), Vector2.Max(b.Max, p)));
+        var theirs = view.TheirsInMetres();
+        if (view.Ours.Count == 0 || theirs.Length == 0) return $"{view.Name}: no outline to compare";
+        var (our, its) = (Box(view.Ours), Box(theirs));
+        var (high, drawn) = (our.Max.Y - our.Min.Y, its.Max.Y - its.Min.Y);
+        var text = $"{view.Name}: nothing is told line by line, for half of the outline is {(view.Off * 100f).ToString("0", CultureInfo.InvariantCulture)} cm or more from the sheet's: ";
+        if (MathF.Abs(drawn / high - 1f) > 0.06f)
+            return text + FormattableString.Invariant($"the figure drawn is {drawn:0.00} m high as it is laid, the mesh {high:0.00}. Is it the same figure: `pixels = {view.Px * drawn / high:0.#}` in art.cfg makes them one size. Is it a part of it: that part's own mesh, or `whole=<the sheet of the whole figure>`");
+        var up = its.Min.Y - our.Min.Y;
+        if (MathF.Abs(up) > 0.05f)
+            return text + FormattableString.Invariant($"as high as it, but the sheet's lies {MathF.Abs(up) * 100f:0} cm {(up > 0f ? "higher" : "lower")}: `floor = {view.Floor - up * view.Px:0}` in art.cfg lays its feet on the mesh's");
+        var aside = ((its.Min.X + its.Max.X) - (our.Min.X + our.Max.X)) * 0.5f;
+        text += "as high as it, but of another build or in another pose. How wide, all across, m up: ";
+        text += string.Join("; ", new[] { 0.95f, 0.85f, 0.75f, 0.6f, 0.45f, 0.3f, 0.1f }.Select(t => our.Min.Y + high * t)
+            .Select(y => (y, Ours: Across(view.Ours, y), Its: Across(theirs, y))).Where(w => w.Ours > 0f && w.Its > 0f)
+            .Select(w => FormattableString.Invariant($"{w.y:0.00} mesh {w.Ours * 100f:0} cm, sheet {w.Its * 100f:0}")));
+        if (MathF.Abs(aside) > 0.05f) text += FormattableString.Invariant($". Their middles are {MathF.Abs(aside) * 100f:0} cm apart: is it the sheet's place that is wrong, `{view.Name} = {view.Middle + aside * view.Px:0}`");
+        return text;
+    }
+
+    private static float Across(IEnumerable<Loop> loops, float y)
+    {
+        var its = loops.SelectMany(l => l.P).Where(p => MathF.Abs(p.Y - y) < Every * 1.5f).Select(p => p.X).DefaultIfEmpty().ToArray();
+        return its.Max() - its.Min();
     }
 
     private readonly bool _bust;

@@ -162,6 +162,22 @@ public sealed class RoughTests(TestGame game) : IClassFixture<TestGame>
         Assert.Empty(Of(name));
     }
 
+    // What `ready mend=` does after a step whose faces end in the middle of a column: the rest of it goes along.
+    [Fact]
+    public void A_step_that_leaves_stairs_is_made_whole_by_columns()
+    {
+        var clean = Sheet((x, y) => By(y, 5));
+        var name = Sheet((x, y) => By(y, x < 6 ? 5 : 6));
+        var steps = Ready.Columns(Mesh(clean), Mesh(name))!;
+        Assert.NotEmpty(steps);
+        foreach (var step in steps) Do(name, step);
+        Assert.Empty(Of(name));
+        // What was there before the step is nobody's to mend, and a clean one needs nothing.
+        var stairs = Sheet((x, y) => By(y, x < 6 ? 5 : 6));
+        Assert.Empty(Ready.Columns(Mesh(stairs), Mesh(stairs))!);
+        Assert.Empty(Ready.Columns(Mesh(clean), Mesh(Sheet((x, y) => By(y, 6))))!);
+    }
+
     [Fact]
     public void Of_a_change_only_what_it_brought_is_told()
     {

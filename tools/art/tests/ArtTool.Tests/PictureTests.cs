@@ -62,6 +62,8 @@ public sealed class PictureTests(TestGame game) : IClassFixture<TestGame>
             static int Dark(Image<Rgba32> image) => Enumerable.Range(0, 40).Sum(x => Enumerable.Range(0, 20).Count(y => image[image.Width / 2 - 20 + x, image.Height / 2 - 10 + y] is { R: < 40, G: < 40, B: < 40 }));
             Assert.True(Dark(shown) > 60 && Dark(plain) == 0, $"{Dark(shown)}, {Dark(plain)}");
         }
+        Assert.Contains("1 of its 1 planes lie there: face (1 faces, red 0.5)", game.Call("look", "planed", "view=front", "size=100", "planes=true", "close=facing:front").Text);
+        Assert.Contains("none of its 1 planes lies there", game.Call("look", "planed", "view=front", "size=100", "planes=true", "close=facing:back").Text);
         Assert.Contains("no planes yet", game.Call("look", "box", "view=front", "size=100", "planes=true").Text);
     }
 

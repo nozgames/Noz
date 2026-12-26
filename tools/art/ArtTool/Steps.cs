@@ -136,7 +136,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         ["thicken"] = new("<faces> by=0.01 [rim=0.03] [wall=] [back=]: a sheet gets a back and walls, or only so deep",
             ["by", "rim", "wall", "back", "gradient", "tone", "both"], (s, w) => s.Thicken(w)),
         ["weights"] = new("<what> smooth= | mirror= | from=mesh | like=faces | to=bone [by=] | fade= | spread= | without= | joint= rows=",
-            ["smooth", "only", "not", "mirror", "from", "to", "between", "like", "limb", "within", "fade", "over", "centre", "spread", "reach", "whole", "gives", "without", "share", "joint", "rows", "at", "by", "both"], (s, w) => { if (w["joint"] != null) s.WeighJoint(w); else s.Weigh(w); }),
+            ["smooth", "layers", "only", "not", "mirror", "from", "to", "between", "like", "limb", "within", "fade", "over", "centre", "spread", "reach", "whole", "gives", "without", "share", "joint", "rows", "at", "by", "both"], (s, w) => { if (w["joint"] != null) s.WeighJoint(w); else s.Weigh(w); }),
         ["bone"] = new("name on=Head at=x,y,z to=x,y,z: a bone of its own for what swings",
             ["on", "at", "to", "both"], (s, w) => s.Bone(w)),
         ["set"] = new("island_normals=1 smooth_angle=30 shading=own",
@@ -183,7 +183,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             else words.What.Add(word);
         }
         if (words.Verb is not ("corners" or "planes")) End();
-        var (count, mesh) = (Said.Count, Mesh);
+        var (count, mesh, doubts) = (Said.Count, Mesh, Doubts.Count);
         _besides = "";
         verb.Run(this, words);
         KeepIslands(mesh, words);
@@ -196,12 +196,27 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         // A name that went with its vertex: whoever shapes by names has to know.
         if (mesh.VertexNames.Count > 0 && !ReferenceEquals(mesh.VertexNames, Mesh.VertexNames) && mesh.VertexNames.Where(n => n.Length > 0).Except(Mesh.VertexNames).ToArray() is { Length: > 0 } gone)
             Said[^1] += $"; corners that are gone: {Look.Few(gone, 12)}";
+        _done.Add((text.Trim(), count, Said.Count, _besides.Length == 0 && Doubts.Count == doubts));
+    }
+
+    // Each step with what it said, from and to, and whether all of it went as it was told.
+    private readonly List<(string Step, int From, int To, bool Plain)> _done = [];
+
+    // Of many steps: how many went as told, and only of the others what each says.
+    public string InShort()
+    {
+        // What a step says after a semicolon is beside what it was told.
+        bool Plain((string Step, int From, int To, bool Plain) d) => d.Plain && !Said.Skip(d.From).Take(d.To - d.From).Any(s => s.Contains(';'));
+        var plain = _done.Where(Plain).ToArray();
+        var others = _done.Index().Where(d => !Plain(d.Item)).Select(d => $"\n  step {d.Index + 1}, `{(d.Item.Step.Length > 60 ? d.Item.Step[..60] + "..." : d.Item.Step)}`: {string.Join("; ", Said.Skip(d.Item.From).Take(d.Item.To - d.Item.From))}").ToArray();
+        return $"{(plain.Length == _done.Count ? $"all {_done.Count}" : $"{plain.Length} of {_done.Count}")} steps went as told ({string.Join(", ", plain.GroupBy(d => d.Step.Split(' ')[0]).Select(g => $"{g.Key} {g.Count()}"))})" + (others.Length > 0 ? $"; to know of the others:{string.Concat(others)}" : "");
     }
 
     // A step that found nothing to do: told, and the mesh is as it was. `last` is then what it was given (what it would have
     // left is there already), or nothing where that is something else.
     public void Pass(IdleException idle)
     {
+        _done.Add((idle.Message, Said.Count, Said.Count + 1, false));
         Said.Add($"NOTHING TO DO for {idle.Message}");
         (_took, _points) = ([], []);
     }
@@ -244,6 +259,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
                 FaceRow.Of(Named(), [.. Mesh.Faces], term, term[(term.IndexOf(':') + 1)..], out var goes);
                 _besides += $"; {goes}";
             }
+            foreach (var term in terms.SelectMany(t => t.Split('+')).Select(t => t.StartsWith("not:", StringComparison.OrdinalIgnoreCase) ? t[4..] : t).Where(t => t.StartsWith("side:", StringComparison.OrdinalIgnoreCase)))
+                _besides += $"; {Drawn.SideOf(term)}";
             _rows.Clear();
             for (var i = 0; i < terms.Length; i++)
                 if (LimbRow.Is(terms[i]))
@@ -756,6 +773,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     }
 
     private const float Unlike = 0.15f;                 // a face's tone and its plane's: more is a mark someone painted, perhaps
+    private const float Seam = 0.03f;                   // ... where most of the plane has one tone and this one another
 
     // One tone for each plane, or island of light where a face is in none, by area; two gradients in one stay two.
     private void Average(Words words, bool[] faces)
@@ -773,7 +791,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         var regions = Numbers(faces).Where(f => all[f].Plane.Length > 0 || of[f] >= 0).GroupBy(f => (all[f].Plane, Island: all[f].Plane.Length > 0 ? -1 : of[f], all[f].Gradient)).ToArray();
         var made = (MeshFace[])all.Clone();
         var (changed, count) = (0, 0);
-        var marks = new List<(float Far, string Said)>();
+        var (marks, painted) = (new List<(float Far, string Said)>(), new List<int>());
         foreach (var region in regions)
         {
             var tone = MeshPlanes.Mean(Mesh, region.Select(f => all[f]));
@@ -782,7 +800,11 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             (changed, count) = (changed + its.Length, count + 1);
             foreach (var f in its) made[f] = all[f].WithColour(all[f].Gradient, [.. all[f].Vertices.Select(_ => tone)]);
             var far = its.Where(f => MathF.Abs(MeshPlanes.Mean(Mesh, [all[f]]) - tone) > Unlike).ToArray();
+            // Quieter, but on a plane that is one tone else: a seam or a line somebody drew. What was baked has no tone twice.
+            var most = region.GroupBy(f => (int)MathF.Round(MeshPlanes.Mean(Mesh, [all[f]]) * 200f)).Select(g => (Tone: g.Key / 200f, Area: g.Sum(f => Choice.Area(Mesh, all[f]).Length()))).MaxBy(g => g.Area);
+            if (most.Area > 0.5f * region.Sum(f => Choice.Area(Mesh, all[f]).Length())) far = [.. far.Union(region.Where(f => MathF.Abs(MeshPlanes.Mean(Mesh, [all[f]]) - most.Tone) > Seam))];
             if (far.Length == 0) continue;
+            painted.AddRange(far);
             var tones = far.Select(f => MeshPlanes.Mean(Mesh, [all[f]])).ToArray();
             marks.Add((tones.Max(t => MathF.Abs(t - tone)), FormattableString.Invariant($"{Check.Listed(far)} {region.Key.Gradient} {tones.Min():0.##}{(tones.Max() - tones.Min() > 0.01f ? FormattableString.Invariant($"..{tones.Max():0.##}") : "")} -> {tone:0.##}")));
         }
@@ -790,7 +812,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         Mesh = Mesh.WithFaces([.. made]);
         _last = Numbers(faces);
         Said.Add($"{count} of {regions.Length} planes and islands given their mean tone, {Of(changed, "faces")}{(left > 0 ? $"; {left} left out" : "")}"
-            + (marks.Count > 0 ? $"; in {marks.Count} of them faces lost a tone far from the rest, painted on purpose? {Look.Few([.. marks.OrderByDescending(m => m.Far).Select(m => m.Said)], 8)}: undo=1, then the same with except=" : ""));
+            + (marks.Count > 0 ? $"; in {marks.Count} of them faces lost a tone unlike the rest, a seam or a mark painted on purpose? {Look.Few([.. marks.OrderByDescending(m => m.Far).Select(m => m.Said)], 8)}: undo=1, then the same with except={Check.Listed(painted, 400)}" : ""));
     }
 
     private static (float? Tone, bool Add) Tone(Words words) =>
@@ -1257,7 +1279,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         if (words.On("both") && (to ?? fade ?? words["without"]) is { } bones) taken = OneSide(words, bones, taken, at, place, twins);
         var less = along is { } beside ? Beside(taken, place, at, beside) : null;
         if (less != null) taken = [.. taken, .. less.Keys];
-        var said = "";
+        var (said, inner) = ("", new Dictionary<int, MeshFace>());
+        if (words["layers"] is { } layers && (smooth == null || layers != "apart")) throw new ArtException($"`{words.Text}`: layers=apart goes with smooth=: a cloth and its inner side each by itself");
         if (smooth is { } times)
         {
             var near = Blame.Near(Mesh, place, at.Count);
@@ -1285,6 +1308,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             }
             if (changed.Count == 0) throw Idle(words, $"none of these hangs on {(words["only"] != null ? "" : "anything but ")}{words["only"] ?? words["not"]}", Numbers(faces));
             said = "smoothed" + (none > 0 ? $", {none} hang on none of these bones and stay" : "");
+            inner = words["layers"] == "apart" ? [] : Inner(taken, place, at);
         }
         else if (words["without"] is { } off)
         {
@@ -1333,7 +1357,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         }
         else if (spread != null) said = Spread(words, spread, taken, place, at, share, twins, changed);
         else if (fade != null) said = Faded(words, fade, taken, at, share, changed);
-        else if (like != null && from == null) said = Alike(words, like, faces, taken, at, share, changed);
+        else if (like != null && from == null) said = Alike(words, like, faces, taken, place, at, share, changed);
         else said = Copied(words, from!, like, taken, at, share, changed);
 
         if (less != null)
@@ -1349,7 +1373,14 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             foreach (var p in taken) if (OnBoth(p) && changed.TryGetValue(p, out var its)) changed[p] = Halved(its);
             AcrossByPlace(words, taken, [.. taken.Where(p => twins[at[p][0]] < 0)], twins, place, at, changed);
         }
-        Mesh = Mesh.WithWeights(changed.SelectMany(c => at[c.Key].Select(v => (v, c.Value))).ToDictionary(c => c.v, c => c.Value));
+        MeshFile With(IEnumerable<KeyValuePair<int, MeshWeight[]?>> its) => Mesh.WithWeights(its.SelectMany(c => at[c.Key].Select(v => (v, c.Value))).ToDictionary(c => c.v, c => c.Value));
+        Mesh = With(changed);
+        if (inner.Count > 0)
+        {
+            var its = inner.Where(i => changed.ContainsKey(i.Key)).ToDictionary(i => i.Key, i => WeightsAt(i.Value, Mesh.Vertices[at[i.Key][0]]));
+            Mesh = With(its);
+            said += $"; {its.Count} of them on the inner side of the cloth, which goes as the outer one does there (layers=apart: each by itself)";
+        }
         _last = Numbers(faces);
         Said.Add($"{Of(changed.Count, "vertices")} {said}");
 
@@ -1436,7 +1467,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
 
     // As the nearest place on other faces of this mesh is weighted: a lining as its cloth. Of the corner's own limb
     // only: at a cuff or an arm's hidden top the cloth of the chest may lie nearer than the sleeve.
-    private string Alike(Words words, string like, bool[] faces, int[] taken, List<List<int>> at, float share, Dictionary<int, MeshWeight[]?> changed)
+    private string Alike(Words words, string like, bool[] faces, int[] taken, int[] place, List<List<int>> at, float share, Dictionary<int, MeshWeight[]?> changed)
     {
         var (from, all, far) = (Only(words, like), Mesh.Faces.ToArray(), 0f);
         if (words.What.Exists(IsPoints))
@@ -1461,9 +1492,45 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             changed[p] = MeshFile.LerpWeights(Mesh.WeightsOf(at[p][0]), WeightsAt(others[f], here), share);
         }
         if (changed.Count == 0) throw new ArtException($"`{words.Text}`: {(limbs == null ? $"{like} has no surface" : $"nothing of {like} hangs on the limb these hang on: limb=off takes the nearest of any")}");
+        // Neighbours that went together and take after places that don't: a crack opens between them.
+        var near = Blame.Near(Mesh, place, at.Count);
+        MeshWeight[] Then(int p) => (changed.TryGetValue(p, out var its) ? its : Mesh.WeightsOf(at[p][0])) ?? [];
+        int[] torn = [.. changed.Keys.Where(p => near[p].Any(o => InCommon(Then(p), Then(o)) is var now && now < 0.4f && now < InCommon(Mesh.WeightsOf(at[p][0]) ?? [], Mesh.WeightsOf(at[o][0]) ?? []) - 0.25f)).Select(p => at[p][0])];
+        if (torn.Length > 0) Doubts.Add($"{torn.Length} now hang otherwise than those beside them, which they went with before, and may tear there: {string.Join("; ", Spots(torn, 3).Select(s => s.Said))}; fade=0.05 lets it run out over what lies beside, or undo=1 and `to=<bone> between=<place>:<place>`, a share that rises evenly");
         return FormattableString.Invariant($"weighted as {like} is there, at most {far * 1000f:0.#} mm away")
             + Limbless(limbs)
             + (none.Count == 0 ? "" : $"; {none.Count} found nothing of {like} on their own limb and keep their weights: {string.Join("; ", Spots(none, 3).Select(s => s.Said))} (limb=off: the nearest of any)");
+    }
+
+    // How much of two weightings goes with the same bones, 0 to 1.
+    private static float InCommon(MeshWeight[] a, MeshWeight[] b) => a.Sum(w => MathF.Min(w.Weight, b.Where(o => o.Bone == w.Bone).Sum(o => o.Weight)));
+
+    private const float Lining = 0.015f, Together = 0.8f;    // m between a cloth and its inner side; so much in common of what hung as one
+
+    // The places of a cloth's inner side among these, each with the face of its outer side it lies on, and hangs as: smoothed by itself each
+    // of the two goes its own way, and the one comes through the other. Inner: it looks toward the bone it hangs on, and the skin there is before it.
+    private Dictionary<int, MeshFace> Inner(int[] taken, int[] place, List<List<int>> at)
+    {
+        var (found, all) = (new Dictionary<int, MeshFace>(), Mesh.Faces.ToArray());
+        var (ways, by) = (new Vector3[at.Count], new Vector3[all.Length]);
+        for (var f = 0; f < all.Length; f++)
+        {
+            if (!MeshFile.IsFaceUsable(all[f], place.Length)) continue;
+            var area = Choice.Area(Mesh, all[f]);
+            by[f] = area.LengthSquared() > 1e-20f ? Vector3.Normalize(area) : default;
+            foreach (var v in all[f].Vertices) ways[place[v]] += area;
+        }
+        foreach (var p in taken)
+        {
+            if (ways[p].LengthSquared() < 1e-20f || Most([at[p][0]]) is not (>= 0 and var bone)) continue;
+            var (here, way) = (Mesh.Vertices[at[p][0]], Vector3.Normalize(ways[p]));
+            var rod = Vector3.Transform(Vector3.UnitY * Bones[bone].Length, MeshFile.BoneRestRotation(Bones[bone]));
+            var on = Bones[bone].Head + rod * Math.Clamp(Vector3.Dot(here - Bones[bone].Head, rod) / MathF.Max(rod.LengthSquared(), 1e-12f), 0f, 1f);
+            if (Vector3.Dot(here - on, way) >= 0f) continue;
+            var (f, off) = Choice.Nearest(Mesh, all, here, o => Vector3.Dot(by[o], way) < -0.5f && Vector3.Dot(by[o], here - Mesh.Vertices[all[o].Vertices[0]]) < 1e-4f && !Array.Exists(all[o].Vertices, v => place[v] == p));
+            if (f >= 0 && off < Lining && InCommon(Mesh.WeightsOf(at[p][0]) ?? [], WeightsAt(all[f], here) ?? []) > Together) found[p] = all[f];
+        }
+        return found;
     }
 
     // The bone each of these places hangs on most; -1: none that says what limb it is of. Where all of them hang on one

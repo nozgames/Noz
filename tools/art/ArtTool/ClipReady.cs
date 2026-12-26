@@ -90,7 +90,7 @@ public static class ClipReady
     public static readonly ReadyPart[] Parts =
     [
         new("bones", Ready.Clip, "every joint in every frame and between two: how far it can go, jumps, trembling, limbs wrung thin", Files, Bones),
-        new("through", Ready.Clip, "limbs through him, his clothes and what he holds", Files, Through, Rule: 2),
+        new("through", Ready.Clip, "limbs through him, his clothes and what he holds", Files, Through, Rule: 3),
         new("ground", Ready.Clip, "feet that slide, sink or stand on air", Files, Ground),
         new("weight", Ready.Clip, "whether he weighs anything: balance, falls, a push before a leap and a give after it, hips under a thrown arm (advice)", Weighed, Weight),
         new("life", Ready.Clip, "still, all at once, both arms alike, no wind-up, dead stops (advice)", Files, Life, Once: true),

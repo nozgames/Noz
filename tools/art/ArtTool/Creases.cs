@@ -20,6 +20,9 @@ public sealed record Crease(string Joint, float Off, float Wide, bool Drawn, int
 
     internal static readonly (string Joint, string Above, string End, float Way)[] Hinges = [("leftforearm", "leftarm", "lefthand", 1f), ("rightforearm", "rightarm", "righthand", 1f), ("leftleg", "leftupleg", "leftfoot", -1f), ("rightleg", "rightupleg", "rightfoot", -1f)];
 
+    // Whether it lay as far off there already, to half a centimetre.
+    public static bool IsOld(float off, float old) => off * old > 0f && MathF.Abs(off) < MathF.Abs(old) + 0.005f;
+
     // Of each joint the drawn one that lies nearest to where it folds, when that is off.
     public static List<Crease> Of(Model model)
     {

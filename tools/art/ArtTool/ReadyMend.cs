@@ -59,6 +59,18 @@ public static partial class Ready
                     var (counted, held) = (Counts(draft.Now), draft.Now);
                     try { Edit.Quiet(studio, path, step, args.From); }
                     catch (ArtException e) { left.Add((row, $"its step can't be done: {One(e.Message)}")); continue; }
+                    // Even light is not worth a border in stairs: whole columns, or not at all.
+                    if (Columns(Parsed(held), Parsed(draft.Now)) is not { } more)
+                    {
+                        left.Add((row, $"its step leaves stairs in a border: a `cut` along a line first, or by hand: {step}"));
+                        draft.Push(held, []);
+                        continue;
+                    }
+                    foreach (var one in more)
+                    {
+                        Edit.Quiet(studio, path, one, args.From);
+                        step += "; " + one;
+                    }
                     // Its own place is asked below, with the others'. What it does to all the rest is asked at once: many good steps can cut a body to pieces.
                     var made = AsAWhole();
                     if (made.WorseThan(whole) is { Length: > 0 } worse) { left.Add((row, $"put back, for its step makes the whole body worse: {worse}: {step}")); draft.Push(held, []); continue; }
@@ -148,6 +160,27 @@ public static partial class Ready
 
     // The same fault, before and after: by its name and place, for the numbers behind the names follow the order.
     private static bool Alike(ReadyRow a, ReadyRow b) => BaseOf(a.Id) == BaseOf(b.Id) && (a.At is { } p && b.At is { } q ? Vector3.Distance(p, q) < Near : a.Id == b.Id);
+
+    private static NoZ.Editor.Graphics3D.MeshFile Parsed(string mesh) => NoZ.Editor.Graphics3D.MeshFile.Parse(mesh, "");
+
+    // The steps that take the stairs and teeth out again which a step has left in its borders, column by column; null: these can't.
+    internal static string[]? Columns(NoZ.Editor.Graphics3D.MeshFile before, NoZ.Editor.Graphics3D.MeshFile after)
+    {
+        var (old, work, steps) = (new RoughBorders(before).Find(), new Steps(after.Copy(), null), new List<string>());
+        for (var round = 0; round < 4; round++)
+        {
+            var news = RoughBorders.New(new RoughBorders(work.Mesh).Find(), old).Where(r => r.Kind is RoughKind.Stairs or RoughKind.Tooth).ToArray();
+            if (news.Length == 0) return [.. steps];
+            // One after the other: a step's numbers are those of the mesh it was found on, and none of them cuts.
+            foreach (var one in news[0].Step.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            {
+                try { work.Do(one); }
+                catch (ArtException) { return null; }
+                steps.Add(one);
+            }
+        }
+        return null;
+    }
 
     private static (int, int) Counts(string mesh) => NoZ.Editor.Graphics3D.MeshFile.Parse(mesh, "") is var its ? (its.Vertices.Count, its.FaceCount) : default;
 }

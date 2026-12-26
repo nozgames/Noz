@@ -79,7 +79,7 @@ public sealed partial class Steps
         // A plane's name is one tone: one that is here in another gets a name of its own.
         var (planes, renamed) = (new Dictionary<string, string>(StringComparer.Ordinal), new List<string>());
         var ours = Mesh.Faces.Where(f => f.Plane.Length > 0).GroupBy(f => f.Plane, StringComparer.Ordinal).ToDictionary(g => g.Key, g => (g.First().Gradient, Tone: MeshPlanes.Mean(Mesh, g)), StringComparer.Ordinal);
-        string Gradient(MeshFace face) => strange.Contains(face.Gradient) ? words["gradient"]! : face.Gradient;
+        string Gradient(MeshFace face) => strange.Contains(face.Gradient) || strange.Length == 0 && words["gradient"] != null ? words["gradient"]! : face.Gradient;
         foreach (var plane in its.Where(f => all[f].Plane.Length > 0).GroupBy(f => all[f].Plane, StringComparer.Ordinal))
         {
             planes[plane.Key] = plane.Key;
@@ -146,6 +146,7 @@ public sealed partial class Steps
         if (longer.Count > 0) said += $"; as large as there, while here {string.Join(", ", longer.GroupBy(b => b.By).Select(g => FormattableString.Invariant($"{Look.Few([.. g.Select(b => b.Bone)], 4)} {(g.Count() > 1 ? "are" : "is")} {g.Key:0.##} times as long")))} (scale=fit, or a number)";
         if (lowest - number.Values.Min(v => Mesh.Vertices[v].Y) is > Under and var under) said += FormattableString.Invariant($"; it goes {under * 100f:0.#} cm lower than anything here did: {(fit ? "" : "scale=fit, or ")}`move last by=0,{under:0.###},0`");
         if (turned.Far > OtherWay) said += FormattableString.Invariant($"; turned with its bones, {turned.Bone} {turned.Far:0} degrees");
+        if (strange.Length == 0 && words["gradient"] is { } all_) said += $"; all of it in {all_}, each face as light as it was";
         if (strange.Length > 0) said += $"; {string.Join(", ", strange)} is {words["gradient"]}: this palette lacks {(strange.Length > 1 ? "them" : "it")}";
         if (source.IslandNormals != Mesh.IslandNormals || source.SmoothAngle != Mesh.SmoothAngle || source.OwnShading != Mesh.OwnShading) said += $"; it is lit as this mesh is, no longer as {name} (island_normals, smooth_angle or shading differ)";
         if (source.Props.Where(p => p.Bone != null && hangs.Contains(p.Bone)).Select(p => p.Name).ToArray() is { Length: > 0 } held) said += $"; what {name} holds there is no face of it and stays: {string.Join(", ", held)}";

@@ -78,6 +78,18 @@ public sealed class Drawn
 
     private static float Cross(Vector2 a, Vector2 b) => a.X * b.Y - a.Y * b.X;
 
+    // Which side of its line `side:` takes, in the words of who looks there, and how to ask for the other one.
+    public static string SideOf(string term)
+    {
+        var line = Parse(term, term[5..]);
+        var along = line.Points[^1] - line.Points[0];
+        var left = new Vector2(-along.Y, along.X);
+        var where = (MathF.Abs(left.Y) > 0.4f * left.Length() ? left.Y > 0f ? "above" : "below" : "", MathF.Abs(left.X) > 0.4f * left.Length() ? left.X > 0f ? "right of" : "left of" : "");
+        var (places, view) = (term[5..], "");
+        if (places.LastIndexOf('@') is >= 0 and var at) (places, view) = (places[..at], places[at..]);
+        return $"`side:` is what lies {string.Join(" and ", new[] { where.Item1, where.Item2 }.Where(w => w.Length > 0))} the line, seen from {view.TrimStart('@')}; the other side: side:{string.Join(':', places.Split(':', StringSplitOptions.RemoveEmptyEntries).Reverse())}{view}";
+    }
+
     // Whether it lies to the left of who walks along the line as it is seen, its ends going on.
     public bool Left(Vector3 place)
     {

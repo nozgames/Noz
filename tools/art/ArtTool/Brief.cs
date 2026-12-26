@@ -144,7 +144,7 @@ public static class Brief
         }
         var all = File.ReadAllLines(path);
         var (from, to) = (Math.Max(int.Parse(lines.Groups[2].Value), 1), Math.Min(int.Parse(lines.Groups[3].Value), all.Length));
-        var last = Math.Min(to, from + MostRead - 1);
+        var last = to - from < MostRead ? to : from - 1 + Whole(all, from - 1, MostRead);
         for (var i = from; i <= last; i++) text.Append(all[i - 1]).Append('\n');
         if (last < to) text.Append($"... the rest: `brief read={name}:{last + 1}..{to}`");
         return text.ToString().TrimEnd();
@@ -178,15 +178,29 @@ public static class Brief
             if (next >= 0) to = next;
         }
         while (to > from && lines[to - 1].Trim().Length == 0) to--;
-        var shown = Math.Clamp(most, 0, to - from);
+        var shown = most >= to - from ? to - from : Whole(lines, from, most);
         for (var i = from; i < from + shown; i++) text.Append(lines[i]).Append('\n');
         if (shown < to - from)
         {
-            text.Append($"... the rest: `brief read={name}:{from + shown + 1}..{to}`\n");
+            if (shown > 0) text.Append($"... the rest: `brief read={name}:{from + shown + 1}..{to}`\n");
             var unseen = lines[(from + shown)..to].Where(l => l.StartsWith('#')).Select(l => l.TrimStart('#').Trim()).ToArray();
             cut.Add($"{where}, {shown} of its {to - from} lines are here, the rest by `brief read={name}:{from + shown + 1}..{to}`{(unseen.Length > 0 ? $" ({Look.Few(unseen, 8)})" : "")}");
         }
-        text.Append('\n');
+        if (shown > 0) text.Append('\n');
+        return shown;
+    }
+
+    // How many of these lines to show, `most` or a few less: up to the end of a paragraph or a point of a list, else of a sentence, and no
+    // heading without a word under it.
+    private static int Whole(string[] lines, int from, int most)
+    {
+        if (most <= 0) return 0;
+        bool Begins(int i) => i >= lines.Length || lines[i].TrimStart() is var l && (l.Length == 0 || l[0] is '#' or '|' || System.Text.RegularExpressions.Regex.IsMatch(l, @"^([-*+]|\d+[.)])\s"));
+        var shown = most;
+        while (shown > most / 2 && !Begins(from + shown)) shown--;
+        if (shown <= most / 2) for (shown = most; shown > 1 && !lines[from + shown - 1].TrimEnd().EndsWith('.'); shown--) { }
+        if (shown <= 1) shown = most;                   // one sentence as long as that
+        while (shown > 0 && lines[from + shown - 1].TrimStart() is var last && (last.Length == 0 || last[0] == '#')) shown--;
         return shown;
     }
 }

@@ -57,12 +57,16 @@ public sealed class Planes
     }
 
     // all: every patch and plane, however small and many.
-    public static string Describe(MeshFile mesh, bool all = false)
+    // near: only what has one of these faces.
+    public static string Describe(MeshFile mesh, bool all = false, bool[]? near = null)
     {
         var planes = MeshPlanes.List(mesh);
+        var count = planes.Count;
+        if (near != null) planes = [.. planes.Where(p => p.Faces.Any(f => f < near.Length && near[f]))];
+        if (near != null && count > 0 && planes.Count == 0) return $"none of its {count} planes lies there";
         if (planes.Count == 0) return "it has no planes yet: edit it with `plane <faces> to=name`\n" + Patches(mesh, all);
-        var without = mesh.FaceCount - planes.Sum(p => p.Faces.Length);
-        return "planes " + Look.Few([.. planes.Select(p => FormattableString.Invariant($"{p.Name} ({p.Faces.Length} faces, {p.Gradient} {p.Tone:0.##}{(p.OneColour ? "" : " on the whole")})"))], all ? int.MaxValue : 60) + (without > 0 ? $"; {without} faces in none\n{Patches(mesh, all)}" : "");
+        var without = near == null ? mesh.FaceCount - planes.Sum(p => p.Faces.Length) : mesh.Faces.Index().Count(f => f.Item.Plane.Length == 0 && f.Index < near.Length && near[f.Index]);
+        return (near == null ? "planes " : $"{planes.Count} of its {count} planes lie there: ") + Look.Few([.. planes.Select(p => FormattableString.Invariant($"{p.Name} ({p.Faces.Length} faces, {p.Gradient} {p.Tone:0.##}{(p.OneColour ? "" : " on the whole")})"))], all ? int.MaxValue : 60) + (without > 0 ? $"; {without} faces{(near == null ? $" in none\n{Patches(mesh, all)}" : " there in none")}" : "");
     }
 
     // What is in no plane, by its patches of one colour, the largest first: each a step's `patch:x,y,z`. Of two that are each

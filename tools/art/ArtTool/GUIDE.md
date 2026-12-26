@@ -10,7 +10,7 @@ editor at any time: nothing of theirs is lost.
    What it had to cut off it names with the call that reads on, `brief read=docs/art.md:151..320`.
 2. `edit zebra do=...`: several steps in one call; it answers with what changed, what that broke or mended (`check=false`: not that), and a picture before and after.
 3. `look zebra lion giraffe`: beside its approved neighbours, at one scale. Then close, from below and in a clip.
-4. `check zebra changed=true` after each edit: what it broke, in seconds; its first line says what it did not look at. At the end `check zebra since=HEAD`, whole. Then `save zebra`, several `save zebra_*`.
+4. `check zebra changed=true` after each edit: what it broke, in seconds; its first line says what it did not look at. At the end `check zebra since=HEAD`, whole. Then `save zebra`, several `save zebra_*`: one without a draft is passed over.
 5. `import` once, when all of the work is done: only then the game has it.
 
 One call does several: `look zebra,zebra_b shots="front; run:4 left"` a row a version and a picture a shot, `edit` many steps, `edit zebra do=".." try="smooth=4|7|15"` a row a value with nothing written.
@@ -41,7 +41,7 @@ One call does several: `look zebra,zebra_b shots="front; run:4 left"` a row a ve
   magenta the sheet's, and a list, the largest first: *left thigh, outer side, 0.61 m up: 2.3 cm too thin*, the first three with the
   `edit` that would put them right. `close=Head` for one part, larger, from 2 mm on: brows, eyes, mouth and the borders of colours too. Put the
   first right, look again: the rest is measured anew. What it says of the sheet itself (a view drawn larger, an arm held otherwise) is not the mesh's to
-  follow. *A GUESS*: write the lines it gives into `art.cfg`, once a game. The last line says what it doesn't compare: look at that yourself
+  follow. Too far apart to be compared, it says of each view whether size, place or build differs, with the line for `art.cfg` or both widths at several heights. *A GUESS*: write the lines it gives into `art.cfg`, once a game. The last line says what it doesn't compare: look at that yourself
 - has it the concept's colours: add `colours=true`: which gradient and tone each named plane has on the sheet, the painter's light taken out, each with
   the `edit` for it. A proposal: a plane with a shadow painted into it comes out too dark
 - how a bone's share falls: `look zebra weights=LeftArm close=LeftArm`: grey none, blue a little, green half, red all, the key in the picture; `weights=LeftArm,LeftShoulder,Spine2` each a colour of its own; at rest, `clip=`, `bend=` or `shots=`
@@ -122,8 +122,8 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   `since=whole` tells only what that state adds to the whole mesh's faults
 - as the game's camera sees it: that is what `check` goes by, where the game says its cameras; `camera=any` for every side, or
   `camera="pitch 30 distance 18 fov 46"`. px is how large a fault is on the screen
-- take it back: `edit zebra undo=1`, everything not saved `edit zebra undo=all`. It names the steps it took back; after a call
-  that failed `undo=1` takes back the last one that did something
+- take it back: `edit zebra undo=1`, everything not saved `edit zebra undo=all`. It names the steps; right after a
+  refused call `undo=1` only says so, once more takes back the one before
 
 ## Motion: is a clip there, is it good, how a motion sheet is read
 
@@ -267,7 +267,8 @@ in one colour to the face there: what was drawn as one plane), `island:x,y,z` (a
 up +Y. Front is +Z and its left +X, unless the game says otherwise (art.cfg `[look] front`): `front`, `left` and the views follow it,
 x, y and z never do. `check` and `compare` name places in these words. In an edit also `last` (what the step before left, of the last call too) and
 `points` (vertices by their own place: `move points y>1.9 by=0,0.02,0`).
-A file of steps tried again from the beginning, also after a `save`: `edit zebra from=start do=zebra.steps`.
+A file of steps tried again from the beginning, also after a `save`: `edit zebra from=start do=zebra.steps`. Of more than eight steps the answer
+has one line for those that went as told and words only for the others.
 A list of faces that ends in `... 127 in all` is cut short: the same call with `full=true` writes it whole, to be pasted into a step.
 
 An edit takes also what is hidden inside: read what each step says it took, and look at the picture.
@@ -284,7 +285,7 @@ An edit takes also what is hidden inside: read what each step says it took, and 
 **A line drawn in a view.** `box:` and `x>` leave a jagged border where a plane should end on a slant. Draw it: places from one end to the other,
 taken from `look ... numbers=true` or `what=`, and from where you look. `cut` puts edges along it, with its bends inside the faces; ended where it began
 it cuts a piece out. After it `side:<line>@front` is what lies to the left of who walks along the line as you see it (the places the other way round:
-the other side), `inside:<line>@front` what it goes round. Only what faces you is cut (`through=on`: all). A border that is there already and wavers:
+the other side; the answer says which side it took, and the words for the other), `inside:<line>@front` what it goes round. Only what faces you is cut (`through=on`: all). A border that is there already and wavers:
 `straight <faces> corners=<places>` lays it straight from place to place, on the surface.
 
     edit zebra do="cut bone:Head line=0,1.9,0.1:0.05,1.86,0.12:0.1,1.9,0.08 view=front both=on" do="plane last side:0,1.9,0.1:0.05,1.86,0.12:0.1,1.9,0.08@front to=brow"
@@ -471,7 +472,7 @@ hard: `smooth=7` round it after it. For a shoulder that doesn't go with its coll
 
 **All that `weights` takes.** In brackets what may be left out; `both=on` does the other side as well.
 
-- `weights <what>` one of `smooth=3` toward their neighbours so many times (`[only=Spine,Spine1]` or `[not=Head]` what these hold alone), `without=LeftArm,Cap_L` those bones taken out and the rest made whole, `mirror=on` as their twins on the other side (what has none stays), `from=mesh [like=<its faces>] [within=0.05] [limb=on]` as an approved one is weighted there, of these faces only, no farther than so many metres (with `from=`, `like=` or `to=` also `[fade=0.08]`: on over the surface beside them, less and less), `like=<faces of this mesh>`
+- `weights <what>` one of `smooth=3` toward their neighbours so many times (`[only=Spine,Spine1]` or `[not=Head]` what these hold alone; a cloth's inner side goes as its outer one, `[layers=apart]` each by itself), `without=LeftArm,Cap_L` those bones taken out and the rest made whole, `mirror=on` as their twins on the other side (what has none stays), `from=mesh [like=<its faces>] [within=0.05] [limb=on]` (`from=zebra@HEAD`: as it was) as an approved one is weighted there, of these faces only, no farther than so many metres (with `from=`, `like=` or `to=` also `[fade=0.08]`: on over the surface beside them, less and less), `like=<faces of this mesh>`
   as a lining is as its cloth, each corner only from its own limb (what finds none keeps its weights and is told; `limb=off` the nearest of any), `fade=Spine,Spine1,Spine2 [over=0.05] [centre=on]` metres from each bone onto the next (from the next one's joint on; `centre=on` half and half there, as an elbow or a knee folds), `to=Head`, `to=Head:0.7,LeftEar:0.3`, `[between=x,y,z:x,y,z]` its share rising evenly from none at the one place to whole at the other (a skirt that folds inside out: cloth, lining and what is under them in one step); `[share=0..1]` only so far, of `without=` too;
   `spread=LeftArm,Cap_L reach=0.16` with what hangs from them, evenly over the surface: into what lies round so far from where they go over today, never over a gap (an armpit), layers alike; `[reach=0.16,down:0,front:0.2]` another way another reach,
   `[whole=0.06]` whole again so far back on their own side (or `<faces>`), `[gives=Spine1,Spine2]` only these give; `spread=LeftShoulder:0.6 whole=<faces>` so much there and less from there on.
@@ -527,8 +528,8 @@ its own mean tone, each colour of the palette for itself. `plane all by=island t
 on or `to=name`, twins alike. `look zebra islands=true` lists them, each with its faces as a step takes them, where it is, which way it faces and which is its twin (`all=true`: the small ones too).
 Its face numbers are the draft's, as in every answer here; `MeshConvert islands` counts those of the file as it was saved. After a `fill` or a `cut` ask again.
 One that *cancels out*, a ring's rim or a sheet with its back in one island, is lit wrongly from every side: `plane all by=direction to=rim` splits these, and
-no others, into `rim_up`, `rim_front` and so on. A large surface that has no borders yet cancels out as well: that one it leaves, its planes want names. `colour <faces> gradient=other tone=match`: another colour, each face as bright as it was. `except=` leaves parts out (names with commas between); the answer names faces that were far
-from the rest, a painted mark perhaps.
+no others, into `rim_up`, `rim_front` and so on. A large surface that has no borders yet cancels out as well: that one it leaves, its planes want names. `colour <faces> gradient=other tone=match`: another colour, each face as bright as it was. `except=` leaves parts out (names with commas between); the answer names faces unlike
+the rest, a painted seam perhaps.
 
 **One even tone each.** With `island_normals` an island, the faces between sharp edges, gets one light. It is wrong where that is no one plane, and hard
 to see under paint and shadow. `look zebra leaks=true` leaves both away: a grey an island, **orange** where a face looks elsewhere than it is lit (two
@@ -598,11 +599,11 @@ In an option `+` stands for the space, between names of one kind for "or": `like
 - `thin <island|faces> [border=on] [to=120]` faces left, `[within=0.002] [rows=along|across]`; `thin all keep=joints` the whole body, but for the rows in a joint's fade
 - `mirror <faces> [across=x] [replace=on]` takes away what is there: of a whole side of a part the whole other side, of a piece what lies opposite it. A piece by itself goes onto the bones there where the two sides' differ (`[bones=on|off]`)
 - `take <faces there> from=zebra` a part of another mesh, named as there, with its planes, tones, borders and weights, set on the same bones here; `[over=<faces here>]` away with the old one,
-  `[scale=1.1|fit]` larger, or as each bone is longer here, `[gradient=]` for colours this palette lacks, `[part=]`. `last` is what came; the answer names what is open on both sides and the step that closes it
+  `[scale=1.1|fit]` larger, or as each bone is longer here, `[gradient=]` for colours this palette lacks, or all of it where it lacks none, `[part=]`. `last` is what came; the answer names what is open on both sides and the step that closes it
 - `plane <faces> to=name [gradient=] [tone=0.6|+0.1|mean]`; without `to=` closes their planes' borders again; `by=island [to=name] [tone=mean]`; `by=direction to=name` the islands that cancel out, split into name_up, name_front ..; `like=<mesh> [within=0.001] [tone=keep]`
 - `border <plane>/<plane> to=LeftForeArm|LeftArm@0.9 [both=on]` where the two meet round a limb, on the row of edges there; `sleeve_*/sleeve_low_*` each two that fit
 - `add <corner> <corner> <corner>.. [gradient=] [tone=] [part=] [turn=keep]` as told and not as its neighbours face, `[diagonal=1-3|2-4]`
-- `corners [new] [on=Bone|surface] [lift=0.006] name=x,y,z ..`, with `new` a name that is there is refused; or `corners head.form` and `planes head.form`, out of a file; `planes [part=] [gradient=]` for all that name none, `[add=on]` beside the plane's faces, `name=corner,corner,corner:gradient/tone ..`
+- `corners [new] [on=Bone|surface] [lift=0.006] name=x,y,z ..`, with `new` a name that is there is refused; or `corners head.form` and `planes head.form`, out of a file; `planes [part=] [gradient=]` for all that name none, `[add=on]` beside the plane's faces, `name=corner,corner,corner:gradient/tone ..`, a corner also a vertex there is, `v12`
 - `tube along=x,y,z:x,y,z|LeftArm,LeftForeArm rows=0.1x0.08,0.09,0 to=name gradient= [sides=6] [tone=] [ends=open|closed|start|end] [on=Bone] [turn=degrees] [part=]`
 - `profile <faces> x=0.9:0.14,1.1:0.17 [z=..]` so wide from the middle at each height, on one curve
 - `rows <tube> [by=2] [round=on]` so many rows out of each, on a curve
@@ -723,7 +724,7 @@ It goes through every clip by itself, where `check zebra` looks at the eight pos
   another rule. Only where it asks something else is it to be made again, and the row says so: *asked otherwise since*. Whoever made it is no good witness: it is written down when maker and witness are the same as far as git knows it
   (the branch the mesh was changed on); two names in one checkout it can't tell apart. Have it looked at by somebody who didn't make it
 - many rows of one kind: `ready zebra mend=light` (or `quads`, one row by its name, `light.bent:3`, several with commas) does the steps they name as one draft, `edit zebra undo=1` takes all of it
-  back. It says what was open before and after and what got worse; a step that doesn't mend its row, or after which the whole body has more planes that aren't even or more unclean borders, is put back and the row named. Look at it: `compare zebra`
+  back. It says what was open before and after and what got worse; a step that doesn't mend its row, leaves stairs in a border that whole columns don't end, or after which the whole body has more planes that aren't even or more unclean borders, is put back and the row named. Look at it: `compare zebra`
 - of a job on one place: `ready zebra rows=shoulder,LeftArm`: only the rows with such a word in their name or text, the others counted
 - a plain `ready` changes nothing in the sources; what it worked out stays in the tool's own folder, and the next run is quick. `zebra.ready` beside the mesh (a clip's:
   `run.zebra.ready`) is written by `accept=`, `seen=` and, at the end of a job, `ready zebra keep=on`: a line a thing, commit it with the mesh. Where it is there, a plain run
@@ -780,8 +781,8 @@ The name before the dot is the part that asked. How rows are closed: `guide read
 - `rig` has one row for what lies at one place, however many points it is, and a step only where one mended it on a copy: *1160 -> 610 cm2
   past the limits round it*. That is the mesh's own, or `from=` an approved body that has the joint better; *which it opens a little more*: look at the joint bent before you keep it.
   It tells more than a row does: `rig zebra all=true`. A place in a test pose the game's clips come near is open like one of theirs; one they never come near is to be looked at
-- `needs.mix`: corners that hang on bones the game doesn't let share them, or further from a joint than it allows. A game's own limit stands in art.cfg, and
-  `check` and `ready` ask it of every mesh of that section: `[needs] mix = LeftArm.. | Spine* within 0.17 of LeftArm` lets the trunk follow the arm no further than 17 cm from its joint. Off without it
+- `needs.mix`, `needs.reach`: corners that hang on bones the game doesn't let share them, or that a bone holds farther from its joint than the game allows; any share
+  counts. The limits stand in art.cfg, and `check` and `ready` ask them of every mesh of that section: `[needs] mix = LeftArm.. | * within 0.17 of LeftArm`, `reach = *Shoulder 0.17`. Off without them
 - a place that opens in motion alone tells its cause at rest, where there is one: `rig.loose`, points of two edges that lie on each other and part, with the `weld` for them
 - a cloth or a lining that *folds inside out* in a pose, in `check why=true` too: the share of a bone jumps from one row to the next, *by 0.35 in 55 mm*. The step lets it rise evenly
 - a hole names the open edge behind it (`check` with `why=true`), *what lets one in*, and the step that closes that: not the faces in front

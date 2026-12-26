@@ -58,6 +58,19 @@ public sealed class FormTests(TestGame game) : IClassFixture<TestGame>
     }
 
     [Fact]
+    public void A_plane_takes_vertices_that_have_no_name()
+    {
+        var name = New();
+        var (mesh, _) = Done(name, "corners tip=0,-1.9,0.2", "planes flap=v0,v1,tip:red/0.7");
+        var flap = mesh.Faces.Single(f => f.Plane == "flap");
+        Assert.Equal([0, 1, MeshCorners.Find(mesh, "tip")], flap.Vertices.Order());
+        // On both sides the vertex opposite takes its place.
+        (mesh, _) = Done(name, "corners both=on out=0.3,-1.9,0.1", "planes both=on wing=v1,out,tip:red/0.5");
+        Assert.Equal([0, 1], mesh.Faces.Where(f => f.Plane == "wing").Select(f => f.Vertices.Min()).Order());
+        Assert.Contains("no corner `v99`", Edit(name, "planes flap=v0,v99,tip:red").Text);
+    }
+
+    [Fact]
     public void The_same_names_move_corners_and_replace_planes()
     {
         var name = New();

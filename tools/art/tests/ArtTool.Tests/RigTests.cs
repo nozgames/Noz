@@ -369,6 +369,42 @@ public sealed class RigTests : IClassFixture<TestGame>
         if (comes) Has(" cm, in reach frame ", _game.Call("ready", "slit").Text);
     }
 
+    // A palm, and over it what is joined to it at one end and pressed into it in its middle: a thumb is no cloth the palm comes through, a thin flap is.
+    [Theory]
+    [InlineData(0.015f, false)]
+    [InlineData(0.003f, true)]
+    public void A_thumb_over_its_palm_is_no_cloth(float thick, bool comes)
+    {
+        const int Wide = 5, High = 10;
+        float[] deep = [-0.015f, 0.015f, 0.021f, 0.021f + thick];
+        static bool Solid(int i, int j, int k) => i is >= 0 and < Wide && j is >= 0 and < High && (k == 0 || k == 1 && j == High - 1 || k == 2 && j >= 2);
+        var text = new StringBuilder("version 1\npalette paint\nbones {\n");
+        foreach (var (name, parent, head) in MotionTests.Bones) text.Append(FormattableString.Invariant($"    bone {name}{(parent == null ? "" : " parent=" + parent)} {{ head {head.X} {head.Y} {head.Z}; length 0.1 }}\n"));
+        text.Append("}\nclips {\n    clip press \"tube/press.anim\"\n}\nvertices {\n");
+        var (faces, known) = (new StringBuilder("}\nfaces part=figure {\n"), new Dictionary<(int, int, int), int>());
+        int Vertex(int i, int j, int k)
+        {
+            if (known.TryGetValue((i, j, k), out var at)) return at;
+            text.Append(FormattableString.Invariant($"    v {0.2f + 0.02f * i:0.###} {0.9f + 0.02f * j:0.###} {deep[k]:0.###} {{ w {(k >= 2 && j is >= 4 and <= 7 && i is >= 1 and <= 4 ? "LeftHand" : "LeftForeArm")} 1 }}\n"));
+            return known[(i, j, k)] = known.Count;
+        }
+        (int X, int Y, int Z)[] corners = [(0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1), (0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)], ways = [(0, 0, 1), (0, 0, -1), (0, -1, 0), (0, 1, 0), (1, 0, 0), (-1, 0, 0)];
+        for (var i = 0; i < Wide; i++)
+            for (var j = 0; j < High; j++)
+                for (var k = 0; k < 3; k++)
+                    for (var side = 0; side < 6; side++)
+                        if (Solid(i, j, k) && !Solid(i + ways[side].X, j + ways[side].Y, k + ways[side].Z))
+                            faces.Append($"    f {string.Join(' ', TestGame.Sides[side].Select(c => Vertex(i + corners[c].X, j + corners[c].Y, k + corners[c].Z)))} gradient={(k == 2 ? "red" : "green")}\n");
+        // So high as a person is.
+        text.Append("    v -0.1 0 0 { w Hips 1 }\n    v 0 0 0 { w Hips 1 }\n    v 0 1.8 0 { w Hips 1 }\n    v -0.1 1.8 0 { w Hips 1 }\n");
+        faces.Append($"    f {known.Count} {known.Count + 1} {known.Count + 2} {known.Count + 3} gradient=red\n");
+        _game.Write("assets/tube/press.anim", MotionTests.Clip("fps=30 end=40", ("LeftHand", "t 0 0 0 0; t 10 0 0 0; t 20 0 0 -0.026; t 30 0 0 0; t 40 0 0 0")));
+        _game.Write("assets/mitt.mesh", text.Append(faces).Append("}\n").ToString());
+        var said = _game.Call("check", "mitt", "clip=press", "picture=false").Text;
+        if (comes) Has(Under.What, said);
+        else Assert.DoesNotContain(Under.What, said);
+    }
+
     // Skin that lies bare just below a sleeve's hem: lifted, the arm draws the sleeve down over it, and it comes through as a slit above the band at the hem. A flat arm doesn't.
     [Theory]
     [InlineData(0.063f, true)]
@@ -723,6 +759,14 @@ public sealed class RigTests : IClassFixture<TestGame>
         Has("within= goes with from=", _game.Call("edit", "copy", "do=weights all smooth=2 within=0.05").Text);
         Has("needs one of smooth", _game.Call("edit", "copy", "do=weights all").Text);
         Has("needs one of smooth", _game.Call("edit", "copy", "do=weights all smooth=2 mirror=on").Text);
+        // As a mesh was at a revision, itself too.
+        _game.Write("assets/spoilt.mesh", Tubes());
+        _game.Git("add", "assets/spoilt.mesh");
+        _game.Git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "sound");
+        _game.Write("assets/spoilt.mesh", Tubes((p, _) => Forearm(p) ? [("LeftHand", 1f)] : null));
+        Has("weighted as spoilt@HEAD is there", _game.Call("edit", "spoilt", "do=weights points near:0.2,1.075,0.04,0.06 from=spoilt@HEAD like=bone:LeftForeArm,LeftHand", "picture=false").Text);
+        Has("nothing past the limits", Rig("spoilt", "clip=bend"));
+        Assert.True(_game.Call("edit", "spoilt", "do=weights all from=spoilt@no_such", "picture=false").Failed);
     }
 
     // A cloth beside the approved one, hung on a hand as corners from nothing may be.
@@ -800,6 +844,63 @@ public sealed class RigTests : IClassFixture<TestGame>
         Has("which tells no limb", Edit(Top + "to=RightFoot", Top + "from=tube limb=on"));
         Assert.Equal(0, Astray());
         Has("limb= goes with like= or from=", Edit(Top + "to=Head limb=on"));
+    }
+
+    // A row in the middle of the fore arm that takes after the hand: a crack opens at both its ends, and the answer says so.
+    [Fact]
+    public void Weights_that_tear_from_what_lies_beside_them_are_told()
+    {
+        _game.Write("assets/limb.mesh", Tubes());
+        var said = _game.Call("edit", "limb", "do=weights points x>0.15 y>1.17 y<1.24 like=bone:LeftHand+not:bone:LeftForeArm limb=off", "picture=false").Text;
+        Has("now hang otherwise than those beside them, which they went with before, and may tear there: ", said);
+        _game.Call("edit", "limb", "undo=all", "picture=false");
+        Assert.DoesNotContain("may tear", _game.Call("edit", "limb", "do=weights points x>0.15 y>1.17 y<1.2 like=bone:LeftForeArm", "picture=false").Text);
+    }
+
+    // A sleeve with an inner side of fewer rows: smoothed, the two go together at every height.
+    [Fact]
+    public void The_inner_side_of_a_cloth_is_smoothed_with_its_outer_one()
+    {
+        var mesh = MeshFile.Parse(Tubes(clips: ""), "sleeve.mesh");
+        var (points, weights, sleeve) = (mesh.Vertices.ToList(), mesh.Weights.ToList(), new MeshFaceGroup { Part = "sleeve" });
+        static float Share(float y) => y > 1.2f ? 0f : 1f;
+        foreach (var (wide, rows, inner) in new[] { (0.066f, 30, false), (0.06f, 6, true) })
+        {
+            var first = points.Count;
+            for (var row = 0; row <= rows; row++)
+                for (var side = 0; side < Sides; side++)
+                {
+                    var p = new Vector3(0.2f + wide * MathF.Sin(side * MathF.Tau / Sides), 1.36f - row * 0.3f / rows, wide * MathF.Cos(side * MathF.Tau / Sides));
+                    points.Add(p);
+                    weights.Add([new MeshWeight(Share(p.Y) > 0.5f ? "LeftForeArm" : "LeftArm", 1f)]);
+                }
+            for (var row = 0; row < rows; row++)
+                for (var side = 0; side < Sides; side++)
+                {
+                    int A(int r, int s) => first + r * Sides + s % Sides;
+                    int[] face = [A(row, side), A(row + 1, side), A(row + 1, side + 1), A(row, side + 1)];
+                    if (inner) Array.Reverse(face);
+                    sleeve.Faces.Add(new MeshFace { Vertices = face, Gradient = "red", Tone = 0.5f });
+                }
+        }
+        (mesh.Vertices, mesh.Weights) = (points, weights);
+        mesh.Groups.Add(sleeve);
+        _game.Write("assets/lined.mesh", mesh.Write());
+        // How far the inner side hangs otherwise than the outer one at its height, at most.
+        float Apart(string step)
+        {
+            _game.Call("edit", "lined", "undo=all", "picture=false");
+            var answer = _game.Call("edit", "lined", "do=" + step, "picture=false");
+            Assert.False(answer.Failed, answer.Text);
+            var made = _game.Studio.Model("lined", _game.Root).Source;
+            float Fore(int v) => made.WeightsOf(v)!.Where(w => w.Bone == "LeftForeArm").Sum(w => w.Weight);
+            int[] outer = [.. Enumerable.Range(mesh.Vertices.Count - 38 * Sides, 31 * Sides)], under = [.. Enumerable.Range(mesh.Vertices.Count - 7 * Sides, 7 * Sides)];
+            return under.Max(v => outer.OrderBy(o => MathF.Abs(made.Vertices[o].Y - made.Vertices[v].Y)).ThenBy(o => Vector3.DistanceSquared(made.Vertices[o], made.Vertices[v])).First() is var o ? MathF.Abs(Fore(o) - Fore(v)) : 1f);
+        }
+        Assert.InRange(Apart("weights part:sleeve smooth=6 layers=apart"), 0.15f, 1f);
+        Assert.InRange(Apart("weights part:sleeve smooth=6"), 0f, 0.05f);
+        Has("on the inner side of the cloth", _game.Call("edit", "lined", "do=weights part:sleeve smooth=1", "picture=false").Text);
+        Assert.True(_game.Call("edit", "lined", "do=weights part:sleeve to=LeftArm layers=apart", "picture=false").Failed);
     }
 
     // From bone to bone along the height in one step, and no row jumps against the next.

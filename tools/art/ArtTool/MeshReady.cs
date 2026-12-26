@@ -37,13 +37,13 @@ public static class MeshReady
 
     public static readonly ReadyPart[] Parts =
     [
-        new("needs", Ready.Mesh, "what the game needs of it (art.cfg [needs])", w => [.. Body(w), "art.cfg#needs", .. w.Subject.Model.Files.Where(f => f.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase))], Needed),
-        new("broken", Ready.Mesh, "holes, turned and doubled faces, flicker, what lies under a cloth and comes through: at rest, in the moments of its clips that show most, and in test poses", Moved, Broken, Rule: 4),
-        new("faces", Ready.Mesh, "the same of the meshes that belong to it (art.cfg [needs] meshes), as it wears them", w => [.. Body(w), "art.cfg#needs", "art.cfg#camera", .. Needs.Meshes(w.Studio.Game, w.Subject.Name).Select(m => w.Studio.Game.Mesh(m))], Faces, Rule: 4),
+        new("needs", Ready.Mesh, "what the game needs of it (art.cfg [needs])", w => [.. Body(w), "art.cfg#needs", .. w.Subject.Model.Files.Where(f => f.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase))], Needed, Rule: 2),
+        new("broken", Ready.Mesh, "holes, turned and doubled faces, flicker, what lies under a cloth and comes through: at rest, in the moments of its clips that show most, and in test poses", Moved, Broken, Rule: 5),
+        new("faces", Ready.Mesh, "the same of the meshes that belong to it (art.cfg [needs] meshes), as it wears them", w => [.. Body(w), "art.cfg#needs", "art.cfg#camera", .. Needs.Meshes(w.Studio.Game, w.Subject.Name).Select(m => w.Studio.Game.Mesh(m))], Faces, Rule: 5),
         new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows, Rule: 8),
         new("creases", Ready.Mesh, "whether an elbow or a knee folds at its joint, and the crease drawn there where it folds", w => [.. Body(w), "art.cfg#skeleton"], Creased, Rule: 2),
-        new("patches", Ready.Mesh, "faces that lie among another plane than the one whose name they have", w => [w.Subject.Model.File], Patched),
-        new("borders", Ready.Mesh, "borders that go in stairs, have a tooth or a point off their line; planes in scraps, slits", Body, w => [new RoughRows(w.Subject.Model, w.Args.Text("since") is { Length: > 0 } since ? Since.Of(w.Studio, w.Subject.Model, since, w.Args.From) : null).Row()], Rule: 2),
+        new("patches", Ready.Mesh, "faces that lie among another plane than the one whose name they have", w => [w.Subject.Model.File], Patched, Rule: 2),
+        new("borders", Ready.Mesh, "borders that go in stairs, have a tooth or a point off their line; planes in scraps, slits", Body, w => [new RoughRows(w.Subject.Model, w.Than()).Row()], Rule: 2),
         new("raised", Ready.Mesh, "borders round a shoulder that go in teeth with the arm raised", Moved, Teeth.Rows),
         new("skeleton", Ready.Mesh, "whether its skeleton has test poses, and limits for its joints", w => [.. Body(w), "art.cfg#skeleton"], Known, Rule: 2),
         new("clips", Ready.Mesh, "whether each clip it plays is ready: `ready zebra:*` judges them", ClipRecords, Played, Rule: 2, Anew: true, Turned: true),
@@ -145,6 +145,11 @@ public static class MeshReady
     {
         var name = work.Subject.Model.Name;
         List<Crease> found = work.Subject.Model.Rigged && Skeleton.Of(work.Studio.Game, work.Subject.Model).Stiff ? [] : [.. Crease.Of(work.Subject.Model)];
+        if (found.Count > 0 && work.Than() is { } than)
+        {
+            var old = Crease.Of(than);
+            found.RemoveAll(c => old.Exists(o => o.Joint == c.Joint && (o.Drawn || !c.Drawn) && Crease.IsOld(c.Off, o.Off)));
+        }
         // Alike on both sides: one row, and one step for both.
         bool Too(Crease c, Crease o) => o.Drawn == c.Drawn && BoneSides.Side(o.Joint) == -BoneSides.Side(c.Joint) && BoneSides.Sideless(o.Joint) == BoneSides.Sideless(c.Joint) && MathF.Abs(o.Off - c.Off) < 0.01f;
         foreach (var c in found.Where(c => BoneSides.Side(c.Joint) >= 0 || !found.Exists(o => Too(c, o))))
@@ -162,19 +167,43 @@ public static class MeshReady
     private static IEnumerable<ReadyRow> Patched(ReadyWork work)
     {
         var name = work.Subject.Model.Name;
-        var found = Patch.Find(work.Subject.Model.Body);
+        var body = work.Subject.Model.Body;
+        var found = Patch.Find(body);
+        if (found.Count > 0 && work.Than() is { } than)
+        {
+            // By where they lie: their numbers and their planes' names may be others.
+            var (faces, others) = (body.Faces.ToArray(), than.Body.Faces.ToArray());
+            Vector3[] old = [.. Patch.Find(than.Body).SelectMany(p => p.Faces).Select(f => Choice.Middle(than.Body, others[f]))];
+            found.RemoveAll(p => p.Faces.All(f => Array.Exists(old, o => Vector3.Distance(o, Choice.Middle(body, faces[f])) < SamePlace)));
+        }
         if (found.Count == 0) return [new ReadyRow { Id = "patches", State = ReadyState.Passed }];
         var most = found.Take(Leading).ToArray();
+        // Tried, all in one: one that makes a border less clean than it is is held back.
+        var (work_, held) = (new Steps(body.Copy(), null), new List<Patch>());
+        var steps = new List<string>();
+        var rough = new RoughBorders(body).Find();
+        foreach (var p in most)
+        {
+            var (step, next) = ($"plane {Check.Listed(p.Faces, 400)} to={p.Among}", new Steps(work_.Mesh.Copy(), null));
+            try { next.Do(step); }
+            catch (ArtException) { held.Add(p); continue; }
+            var then = new RoughBorders(next.Mesh).Find();
+            if (RoughBorders.New(then, rough).Count > 0) { held.Add(p); continue; }
+            (work_, rough) = (next, then);
+            steps.Add(step);
+        }
+        var kept = held.Count == 0 ? "" : $". Without a step, for it would leave a hook, a tooth or stairs in the border: {string.Join(", ", held.Select(p => FormattableString.Invariant($"{p.Of} among {p.Among} near:{p.At.X:0.##},{p.At.Y:0.##},{p.At.Z:0.##}")))}";
         return [new ReadyRow
         {
             Id = "patches", State = ReadyState.Look, Past = 0.5f, Size = found.Sum(p => p.Faces.Length), Unit = " faces", At = found[0].At, Picture = $"look {name} close={Check.Listed(found[0].Faces, 400)}",
-            Says = $"faces that lie among another plane and face its way: {string.Join(", ", most.Select(p => FormattableString.Invariant($"{p.Faces.Length} of {p.Of} among {p.Among} near:{p.At.X:0.##},{p.At.Y:0.##},{p.At.Z:0.##}")))}{(found.Count > most.Length ? $" and {found.Count - most.Length} smaller places" : "")}: is the border meant to run so?",
-            Try = $"edit {name} do=\"{string.Join("; ", most.Select(p => $"plane {Check.Listed(p.Faces, 400)} to={p.Among}"))}\"",
+            Says = $"faces that lie among another plane and face its way: {string.Join(", ", most.Select(p => FormattableString.Invariant($"{p.Faces.Length} of {p.Of} among {p.Among} near:{p.At.X:0.##},{p.At.Y:0.##},{p.At.Z:0.##}")))}{(found.Count > most.Length ? $" and {found.Count - most.Length} smaller places" : "")}: is the border meant to run so?{kept}",
+            Try = steps.Count == 0 ? "" : $"edit {name} do=\"{string.Join("; ", steps)}\"",
         }];
     }
 
     // ---- its light ----
 
+    private const float SamePlace = 0.003f;             // m: a face whose middle lies so near where one lay is that one
     private const int Leading = 6;                      // so many planes have a row of their own; what is less seen is one row
 
     // Those a step mends, the most seen first.
@@ -353,6 +382,7 @@ public static class MeshReady
         var (name, mesh) = (work.Subject.Name, MeshFile.Parse(Text(work), work.Subject.Model.File));
         var three = mesh.Faces.Count(f => f.Vertices.Length == 3);
         var made = three > 0 ? MeshQuads.Make(mesh) : null;
+        var than = work.Than();
         if (made is not { Joined: > 0 })
         {
             if (three > 0) yield return new ReadyRow { Id = "quads", State = ReadyState.Passed, Says = $"{three} triangles are meant so" };
@@ -365,13 +395,20 @@ public static class MeshReady
         var gone = new HashSet<int>();
         for (var f = 0; f < faces.Length; f++)
             if (faces[f].Vertices.Length == 3 && !(left.TryGetValue(Corners(mesh, faces[f]), out var n) && n > 0 && (left[Corners(mesh, faces[f])] = n - 1) >= 0)) gone.Add(f);
+        if (than != null)
+        {
+            var old = than.Source.Faces.Where(f => f.Vertices.Length == 3).Select(f => Corners(than.Source, f)).ToHashSet(StringComparer.Ordinal);
+            gone.RemoveWhere(f => old.Contains(Corners(mesh, faces[f])));
+            if (gone.Count == 0) { yield return new ReadyRow { Id = "quads", State = ReadyState.Passed }; yield break; }
+        }
         Difference.Islands(mesh, out var of);
         var islands = gone.Where(f => of[f] >= 0).GroupBy(f => of[f]).OrderByDescending(g => g.Count()).ToArray();
         var told = string.Join("; ", islands.Take(4).Select(g => $"{g.Count()} in {Where(mesh, faces, g)}, {Check.Listed(g, 3)}"));
+        var count = than == null ? made.Joined * 2 : gone.Count;
         yield return new ReadyRow
         {
-            Id = "quads", Size = made.Joined * 2, Unit = " triangles", Past = 1f + made.Joined * 2f / three, Try = $"edit {name} do=\"quads all\"", Picture = $"look {name} edges=true",
-            Says = $"{made.Joined * 2} of {three} triangles could be quads and look the same{(told.Length > 0 ? $": {told}{(islands.Length > 4 ? $"; and in {islands.Length - 4} more islands" : "")}" : "")}",
+            Id = "quads", Size = count, Unit = " triangles", Past = 1f + (float)count / three, Try = $"edit {name} do=\"quads {(than == null ? "all" : Check.Listed([.. gone.Order()], 400))}\"", Picture = $"look {name} edges=true",
+            Says = $"{count} of {three} triangles{(than == null ? "" : " that weren't there before")} could be quads and look the same{(told.Length > 0 ? $": {told}{(islands.Length > 4 ? $"; and in {islands.Length - 4} more islands" : "")}" : "")}",
         };
 
         static string Corners(MeshFile mesh, MeshFace f) => string.Join('|', f.Vertices.Select(v => mesh.Vertices[v]).Select(p => FormattableString.Invariant($"{p.X:0.####},{p.Y:0.####},{p.Z:0.####}")).Order(StringComparer.Ordinal));
@@ -385,7 +422,7 @@ public static class MeshReady
     private static IEnumerable<ReadyRow> Rows(ReadyWork work, MeshFile mesh)
     {
         var (name, faces) = (work.Subject.Name, mesh.Faces.ToArray());
-        if (faces.Count(f => f.Vertices.Length == 4) < Many) yield break;
+        if (work.Args.Has("since") || faces.Count(f => f.Vertices.Length == 4) < Many) yield break;     // advice about the whole mesh, not about a change
         var spare = Spare.Of(mesh, work.Subject.Model.Source.Bones, Moves.Of(work.Studio.Game, work.Subject.Model));
         if (spare.Gone < Worth && !Array.Exists(spare.Islands, i => i.Share >= Share && i.Faces.Count(f => faces[f].Vertices.Length == 4) >= Many)) yield break;
         var most = spare.Islands.Where(i => i.Gone > 0).ToArray();

@@ -158,10 +158,12 @@ public sealed class Draft(string folder, string path)
         while (!IsClip && Last - First >= Kept) { File.Delete(NamedOf(First)); File.Delete(StepsOf(First)); File.Delete(At(First)); }
     }
 
-    // A call that did nothing: `undo` after it says that it takes the one before.
-    public void Failed(IReadOnlyList<string> steps)
+    // A call that was refused and changed nothing: `undo=1` after it takes nothing back, for who asks that means this one. undoing: it was to
+    // take something back itself, which it did not: that is still wanted.
+    public void Failed(IReadOnlyList<string> steps, bool undoing = false)
     {
-        if (Last >= 0 && Last > First) File.WriteAllLines(FailedFile, steps);
+        if (undoing) File.Delete(FailedFile);
+        else if (Last >= 0 && Last > First) File.WriteAllLines(FailedFile, steps);
     }
 
     public bool HasFailed => File.Exists(FailedFile);
@@ -193,16 +195,17 @@ public sealed class Draft(string folder, string path)
             return $"{name} is as its file has it{(gone.Length > 0 ? $", without {string.Join(", ", gone)}" : "")}";
         }
         if (Last < 0 || Last <= First) throw new ArtException($"{name}: nothing to undo");
-        // A failed call left nothing, so it is none of those counted.
-        var failed = HasFailed ? $" (the last call failed and left nothing to undo: {string.Join("; ", File.ReadAllLines(FailedFile).Take(3).Select(Shown))})" : "";
+        // A refused call is one of those counted, though it left nothing: `undo=1` after it means it, not the good one before.
+        var refused = HasFailed ? string.Join("; ", File.ReadAllLines(FailedFile).Take(3).Select(Shown)) : null;
         File.Delete(FailedFile);
+        if (refused != null && --count == 0) return $"{name}: nothing taken back: the last call was refused and had changed nothing ({refused}). The one before it stands, {Called(Last)}: undo=1 once more takes that back";
         var taken = new List<string>();
         while (taken.Count < count && Last > First)
         {
             taken.Add(Called(Last));
             foreach (var file in new[] { RecipeOf(Last), NamedOf(Last), StepsOf(Last), At(Last) }) File.Delete(file);
         }
-        return $"{name}: {taken.Count} call{(taken.Count > 1 ? "s" : "")} taken back: {string.Join(", ", taken)}{failed}{(Last > First ? $". The last is now {Called(Last)}" : "")}";
+        return $"{name}: {taken.Count} call{(taken.Count > 1 ? "s" : "")} taken back: {string.Join(", ", taken)}{(refused != null ? $", and the refused one after it had changed nothing ({refused})" : "")}{(Last > First ? $". The last is now {Called(Last)}" : "")}";
     }
 
     // Writes it, unless somebody wrote the file since Follow.

@@ -25,7 +25,7 @@ public static class Edit
             new("do", ParamKind.List, "the steps in their order, one a string (or with `;` between them): \"extrude lid by=0.02\", \"scale last by=0.9\"; or a file of them, a step a line: zebra.steps"),
             new("also", ParamKind.List, "meshes made out of this one that keep what is their own: the other faces of a head, `okapi_*`. What the steps did here is carried to them, each keeps its look; `undo` with it takes back theirs too"),
             new("from", ParamKind.Text, "`start`: the steps on the mesh as `new` made it, else as it was before the first edit here, also after a `save`: a file of steps tried again; undo=1 takes it back"),
-            new("undo", ParamKind.Text, "before the steps, take back this many edit calls (1), or `all`: it names their steps. A call that failed left nothing and is not counted"),
+            new("undo", ParamKind.Text, "before the steps, take back this many edit calls (1), or `all`: it names their steps. After a refused call, which changed nothing, undo=1 takes nothing back and says so"),
             new("keep", ParamKind.Flag, "where a step fails, keep what those before it did, and name it and those after it, not done; of several meshes the others are done. Without it all or none"),
             new("full", ParamKind.Flag, "lists of faces whole, however long, to be pasted into a step"),
             Try.Param, Try.Shots,
@@ -52,6 +52,7 @@ public static class Edit
         [], Import);
 
     internal const string StepsFile = ".steps";
+    private const int Many = 8;                         // more steps than these are told in short
     private const string NotSaved = "not saved, for not all of it is done\n";
 
     private static Answer Run(Studio studio, Args args)
@@ -61,7 +62,14 @@ public static class Edit
         var which = args.Text("mesh")!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (args.Has(Try.Param.Name)) return Try.Run(studio, which, typed, args);
         if (args.Has(Try.Shots.Name)) throw new ArtException("`shots` goes with `try`; a picture of what is edited: `look`");
-        var answer = Changed(studio, args, which);
+        Answer answer;
+        try { answer = Changed(studio, args, which); }
+        catch (ArtException) when (typed.Length > 0 && !args.Has("undo") && which.Length == 1 && !which[0].Contains('*'))
+        {
+            // Whatever refused it.
+            try { studio.Drafts.Of(studio.Split(which[0], args.From).Path).Failed(args.Lines("do")); } catch (ArtException) { }
+            throw;
+        }
         // What was read from a file is the short way already.
         var first = which[0].Contains('*') ? Fitting(studio, which[0], args.From)[0] : which[0];
         if (!answer.Failed && typed.Length > 0 && Hints.Again(studio.Drafts.Of(studio.Split(first, args.From).Path).Waiting.SkipLast(args.Lines("do").Length), typed) is { } hint) answer.Text = $"{answer.Text.TrimEnd()}\n{hint}";
@@ -109,7 +117,7 @@ public static class Edit
         }
         catch (ArtException e)
         {
-            var failed = drafts[at].HasFailed;
+            var failed = drafts[at].HasFailed || !args.Has("undo");
             foreach (var put in back) put();
             if (failed) foreach (var draft in drafts) draft.Failed(args.Lines("do"));
             throw new ArtException($"{Path.GetFileNameWithoutExtension(names[at])}: {e.Message}{(names.Length > 1 ? "\nNone of the meshes is changed." : "")}");
@@ -172,7 +180,7 @@ public static class Edit
         }
         catch (ArtException e)
         {
-            var failed = own.HasFailed;
+            var failed = own.HasFailed || undo.Length == 0;
             foreach (var put in back) put();
             if (failed) foreach (var draft in drafts.Prepend(own)) draft.Failed(steps);
             throw new ArtException($"{name}: {e.Message}\nNone of the meshes is changed.");
@@ -225,8 +233,8 @@ public static class Edit
         if (Steps.Wrong(steps) is { Length: > 1 } wrong)
         {
             keep?.Invoke();
-            draft.Failed(steps);
-            throw new ArtException($"{string.Join('\n', wrong)}\nNone of the steps is done.{(keep != null ? "\nNothing is taken back either." : "")}");
+            draft.Failed(steps, keep != null);
+            throw new ArtException($"{string.Join('\n', wrong)}\nNone of the steps is done.{Undone(keep != null)}");
         }
         var clashes = draft.Follow();
         foreach (var clash in clashes) text.Append($"both you and somebody else changed {clash}: yours is kept\n");
@@ -265,19 +273,22 @@ public static class Edit
                     kept.Partly = true;
                     return kept;
                 }
-                draft.Failed(steps);
-                var why = $"{(work.Told || e is IdleException && steps.Length > 1 ? "" : $"step {i + 1}{(e is ArtException ? "" : $" `{steps[i]}`")}: ")}{e.Message}{(steps.Length > 1 ? $"\nNone of the steps is done{(i > 0 && e is not IdleException ? $" (keep=on keeps the {i} before it)" : "")}." : "")}{(keep != null ? "\nNothing is taken back either." : "")}";
+                draft.Failed(steps, keep != null);
+                var why = $"{(work.Told || e is IdleException && steps.Length > 1 ? "" : $"step {i + 1}{(e is ArtException ? "" : $" `{steps[i]}`")}: ")}{e.Message}{(steps.Length > 1 ? $"\nNone of the steps is done{(i > 0 && e is not IdleException ? $" (keep=on keeps the {i} before it)" : "")}." : "")}{Undone(keep != null)}";
                 throw e is IdleException ? new IdleException(why) : new ArtException(why);
             }
         var after = work.Mesh.Write();
         var made = studio.Made(path, after);
         draft.Push(after, steps, named: work.Last);
-        text.Append($"{name}: {string.Join("; ", work.Said)}\n");
+        text.Append($"{name}: {(steps.Length > Many ? work.InShort() : string.Join("; ", work.Said))}\n");
         foreach (var doubt in work.Doubts) text.Append($"! {doubt}\n");
         if (work.Last.Count > 0) text.Append($"last is {Check.Listed(work.Last)}\n");
         if (quiet) return new Answer { Text = text.ToString().TrimEnd() };
         return Told(studio, args, text, before, made, draft, shown, steps.Length == 1 ? work.Thinned : null);
     }
+
+    // What a refused call says of `undo`, which the next one may ask for.
+    private static string Undone(bool undoing) => undoing ? "\nNothing is taken back either: give undo= again with the steps put right." : "\nNothing is changed, so there is nothing to undo.";
 
     // The steps' place of work: this text of the mesh, which `before` is made of.
     internal static Steps On(Studio studio, string path, string text, Model before, string from)
@@ -322,12 +333,25 @@ public static class Edit
         {
             return References.GetValue(studio.Model(name, from), m =>
             {
-                var made = MeshConvert.AutoRig.Rigged.Load(m.Found.Length > 0 ? m.Settled : studio.Game.Mesh(name, from));
+                var made = MeshConvert.AutoRig.Rigged.Load(studio.Split(name, from).Revision != null ? Laid(studio, m.Source) : m.Found.Length > 0 ? m.Settled : studio.Game.Mesh(name, from));
                 made.Mesh.Prepare();
                 return made;
             });
         }
         catch (Exception e) when (e is InvalidDataException or ArgumentException or IOException) { throw new ArtException(e.Message); }
+    }
+
+    // A mesh as it was at a revision, as a file for who reads one: what it names by paths beside itself by whole ones.
+    private static string Laid(Studio studio, MeshFile older)
+    {
+        var mesh = MeshFile.Parse(older.Write(), older.File);
+        string Whole(string path) => MeshFile.ResolvePath(older.File, path);
+        if (mesh.Parent != null) mesh.Parent = Whole(mesh.Parent);
+        foreach (var prop in mesh.Props) prop.Path = Whole(prop.Path);
+        foreach (var item in mesh.Items?.Items ?? []) item.Path = Whole(item.Path);
+        foreach (var clip in mesh.Clips.Concat(mesh.OwnClips)) if (clip.Path.Length > 0) clip.Path = Whole(clip.Path);
+        foreach (var effect in mesh.Effects) effect.Path = Whole(effect.Path);
+        return studio.Kept(Path.GetFileName(older.File), mesh.Write());
     }
 
     // What came of it: the difference, what is newly broken, whether it is saved, the picture.
@@ -383,11 +407,21 @@ public static class Edit
     private static Answer Save(Studio studio, Args args)
     {
         var names = args.List("mesh");
-        var drafts = names.Length > 0 ? [.. names.SelectMany(n => Named(studio, n, args.From))] : studio.Drafts.Unsaved().ToArray();
-        if (drafts.Length == 0 && args.Flag("import")) return Import(studio, args);
-        if (drafts.Length == 0) return new Answer { Text = "nothing to save" + Waiting(studio) };
-        var text = new StringBuilder();
-        var failed = false;
+        var (text, failed) = (new StringBuilder(), false);
+        // One of several that has no draft, or isn't there, keeps none of the others from its file.
+        IEnumerable<Draft> Its(string name)
+        {
+            try { return [.. Named(studio, name, args.From)]; }
+            catch (ArtException e) when (names.Length > 1)
+            {
+                failed |= !name.Contains('*');
+                text.Append($"passed over: {e.Message}\n");
+                return [];
+            }
+        }
+        Draft[] drafts = names.Length > 0 ? [.. names.SelectMany(Its).DistinctBy(d => d.Path)] : [.. studio.Drafts.Unsaved()];
+        if (drafts.Length == 0 && args.Flag("import") && !failed) return Import(studio, args);
+        if (drafts.Length == 0) return new Answer { Text = text + "nothing to save" + Waiting(studio), Failed = failed };
         foreach (var draft in drafts)
             try { text.Append(draft.Last < 0 ? $"{Called(draft)}: nothing to save\n" : SaveOne(studio, draft)); }
             catch (ArtException e) { text.Append(e.Message).Append('\n'); failed = true; }

@@ -79,7 +79,8 @@ public sealed record Fold(string Joint, float Off, float Past, Vector3 At, strin
     {
         var model = work.Subject.Model;
         if (model.Rigged && Skeleton.Of(work.Studio.Game, model).Stiff) yield break;
-        foreach (var f in Of(model))
+        var old = work.Than() is { } than ? Of(than) : [];
+        foreach (var f in Of(model).Where(f => !old.Exists(o => o.Joint == f.Joint && Crease.IsOld(f.Off, o.Off))))
             yield return new ReadyRow { Id = "creases.fold." + f.Joint, Past = f.Past, Size = MathF.Abs(f.Off) * 100f, Unit = " cm", At = f.At, Says = f.Says, Try = f.Step.Length > 0 ? $"edit {model.Name} do=\"{f.Step}\"" : "", Picture = $"look {model.Name} bend={MeshWhole.LastOf(f.Joint)}:90 close={MeshWhole.LastOf(f.Joint)}" };
     }
 }

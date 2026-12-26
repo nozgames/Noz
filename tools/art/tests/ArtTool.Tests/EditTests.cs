@@ -326,9 +326,22 @@ public sealed class EditTests(TestGame game) : IClassFixture<TestGame>
         Assert.True(answer.Failed);
         Assert.Contains("Nothing is taken back either", answer.Text);
         Assert.Equal(2f, Now(name).Vertices.Min(v => v.Y));
-        // The last one failed, and is not what goes.
+        // Its undo is still wanted: the next call's is that of the good one.
+        answer = Call(name, "undo=1", "do=move all by=0,0.5,0");
+        Assert.Contains("1 call taken back: `move all by=0,1,0`; `move all by=0,1,0`. The last is now `colour all gradient=red`", answer.Text);
+        Assert.Equal(0.5f, Now(name).Vertices.Min(v => v.Y));
+        // One refused without an undo has nothing to take back, and says so; undo=1 after it means it and takes no good one.
+        answer = Call(name, "do=move nothing_like_it by=1,0,0");
+        Assert.True(answer.Failed);
+        Assert.Contains("Nothing is changed, so there is nothing to undo.", answer.Text);
         answer = Call(name, "undo=1");
-        Assert.Contains("1 call taken back: `move all by=0,1,0`; `move all by=0,1,0` (the last call failed and left nothing to undo: `move nothing_like_it by=1,0,0`). The last is now `colour all gradient=red`", answer.Text);
+        Assert.Contains("nothing taken back: the last call was refused and had changed nothing (`move nothing_like_it by=1,0,0`). The one before it stands, `move all by=0,0.5,0`: undo=1 once more takes that back", answer.Text);
+        Assert.Equal(0.5f, Now(name).Vertices.Min(v => v.Y));
+        Assert.Contains("1 call taken back: `move all by=0,0.5,0`", Call(name, "undo=1").Text);
+        // Two are the refused one and the good one before it.
+        Done(name, "move all by=0,2,0");
+        Assert.True(Call(name, "do=colour all gradient=no_such_colour").Failed);
+        Assert.Contains("1 call taken back: `move all by=0,2,0`, and the refused one after it had changed nothing", Call(name, "undo=2").Text);
         Assert.Equal(0f, Now(name).Vertices.Min(v => v.Y));
         // A good call after a failed one is the one that goes.
         Assert.True(Edit(name, "move nothing_like_it by=1,0,0").Failed);
@@ -405,7 +418,25 @@ public sealed class EditTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("starred_a", answer.Text);
         Assert.Contains("starred_b", answer.Text);
         Assert.Equal(["other_a"], game.Studio.Drafts.Unsaved().Select(d => Path.GetFileNameWithoutExtension(d.Path)).Where(n => n.StartsWith("starred_", StringComparison.Ordinal) || n == "other_a"));
-        game.Call("save", "other_a");
+        // One of several without a draft is passed over, one that isn't there is told and no reason to leave the others.
+        answer = game.Call("save", "nobody_*,starred_a,other_a");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Contains("passed over: no draft fits `nobody_*`", answer.Text);
+        Assert.Contains("other_a saved to", answer.Text);
+        Done("other_a", "move all by=0,1,0");
+        answer = game.Call("save", "not_there,other_a");
+        Assert.True(answer.Failed);
+        Assert.Contains("other_a saved to", answer.Text);
+    }
+
+    [Fact]
+    public void Of_many_steps_only_what_did_not_go_as_told_is_told()
+    {
+        var name = New();
+        var said = game.Call("edit", [name, "picture=0", .. Enumerable.Range(0, 9).Select(i => $"do=move all by=0,{i + 1},0"), "do=weld all", "do=colour all gradient=red"]).Text;
+        Assert.Contains("10 of 11 steps went as told (move 9, colour 1); to know of the others:\n  step 10, `weld all`: NOTHING TO DO for ", said);
+        Assert.Contains("all 9 steps went as told (move 9)", game.Call("edit", [name, "picture=0", .. Enumerable.Range(0, 9).Select(i => $"do=move all by=0,{i + 1},0")]).Text);
+        Assert.DoesNotContain("went as told", game.Call("edit", name, "picture=0", "do=move all by=0,1,0", "do=move all by=0,1,0").Text);
     }
 
     // What is a word of the call and no step is named as that.
@@ -508,6 +539,15 @@ public sealed class BriefTests(TestGame game) : IClassFixture<TestGame>
         var whole = Brief("boxes").Text;
         foreach (var said in new[] { "All three.", "and this" }) Assert.Contains(said, whole);
         foreach (var other in new[] { "not this", "no heading", "CUT OFF" }) Assert.DoesNotContain(other, whole);
+        // It ends with a paragraph, a point of a list or a sentence, not in the middle of one, and no heading stands there alone.
+        string Ends(IEnumerable<string> lines)
+        {
+            game.Write("long.md", string.Join('\n', lines));
+            return System.Text.RegularExpressions.Regex.Match(Brief("boxes").Text, @"([^\n]*)\n\.\.\. the rest: ").Groups[1].Value;
+        }
+        Assert.StartsWith("ends ", Ends(Enumerable.Range(1, 300).Select(i => i % 8 == 1 ? $"- begins {i}" : i % 8 == 0 ? $"  ends {i}" : $"  goes on {i}")).TrimStart());
+        Assert.StartsWith("Closed ", Ends(Enumerable.Range(1, 300).Select(i => i % 10 == 0 ? $"Closed {i}." : $"open {i}")));
+        Assert.DoesNotContain("#", Ends(Enumerable.Range(1, 300).Select(i => i % 5 == 0 ? $"## Heading {i}" : i % 5 == 1 ? "" : $"word {i}")));
         game.Write("long.md", string.Join('\n', Enumerable.Range(1, 400).Select(i => i == 300 ? "## The far end" : $"line {i}")));
         foreach (var what in new[] { "boxes", "effects" })
         {

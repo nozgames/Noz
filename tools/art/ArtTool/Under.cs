@@ -509,7 +509,18 @@ public static partial class Under
                     foreach (var upper in (ReadOnlySpan<bool>)[false, true])
                         if (!upper || i + j < n - 1) spot(start[t] + Cell(n, i, j, upper), t, (i + (upper ? 2f : 1f) / 3f) / n, (j + (upper ? 2f : 1f) / 3f) / n, normal);
         });
-        Each((at, t, u, v, normal) => covered[at] = Next(t, u, v, normal, 1f));
+        // A thumb over its palm is no cloth: one goes into it by a side that faces the palm, and it is a limb thick. A lining lies on its cloth.
+        bool Limb(int t, float u, float v, Vector3 normal, int by)
+        {
+            if (pieces[t] != pieces[by] || Hit(skin, skin.Rest, by, On(skin, skin.Rest, t, u, v), normal) is not { } top) return false;
+            var from = On(skin, skin.Rest, t, u, v);
+            var (low, high) = (Of(Vector3.Min(from, from + normal * reach)), Of(Vector3.Max(from, from + normal * reach)));
+            for (var x = low.Item1; x <= high.Item1; x++) for (var y = low.Item2; y <= high.Item2; y++) for (var z = low.Item3; z <= high.Item3; z++)
+                foreach (var o in cells.GetValueOrDefault((x, y, z)) ?? [])
+                    if (pieces[o] == pieces[by] && !Touch(t, o) && Vector3.Dot(Normal(skin, skin.Rest, o), normal) < 0f && Hit(skin, skin.Rest, o, from, normal) is { } hit && top.Far - hit.Far > Fine * skin.Size) return true;
+            return false;
+        }
+        Each((at, t, u, v, normal) => covered[at] = Next(t, u, v, normal, 1f) is { } spot && !Limb(t, u, v, normal, spot.By) ? spot : null);
 
         // What lies on another layer although all round it its own goes under that: it is through at rest. A patch or a buckle on a cloth has nothing of itself under it.
         var fine = 1.5f * Fine * skin.Size;

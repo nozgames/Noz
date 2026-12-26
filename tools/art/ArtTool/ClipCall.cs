@@ -35,7 +35,7 @@ public static class ClipCall
             new("fit", ParamKind.Text, Clips.FitAbout),
             new("source", ParamKind.Flag, "a second picture: the skeleton it was made for above, this mesh below, the same frames, and how far off its bones are"),
             new("do", ParamKind.List, "the steps in their order, one a string (or with `;` between them): \"cut 12..40\", \"loop\""),
-            new("undo", ParamKind.Text, "before the steps, take back this many clip calls (1), or `all`: it names their steps. A call that failed left nothing and is not counted"),
+            new("undo", ParamKind.Text, "before the steps, take back this many clip calls (1), or `all`: it names their steps. After a refused call, which changed nothing, undo=1 takes nothing back and says so"),
             new("save", ParamKind.Flag, "write it to its file at once, and list it in the mesh"),
             new("words", ParamKind.Text, "writes what he does into this file as poses in words (after the steps, if there are any): words=cheer.pose; the clip stays. To read it, change it and play it again with do=\"pose cheer.pose\""),
             new("picture", ParamKind.Flag, "false: words only"),
@@ -90,7 +90,7 @@ public static class ClipCall
             }
             catch (ArtException e)
             {
-                var failed = all[at].HasFailed;
+                var failed = all[at].HasFailed || !args.Has("undo");
                 foreach (var put in back) put();
                 if (failed) foreach (var draft in all) draft.Failed(Called(from, args.Lines("do")));
                 throw new ArtException($"{model.Name}:{names[at]}: {e.Message}{(names.Length > 1 ? "\nNone of them is changed." : "")}");
@@ -168,8 +168,8 @@ public static class ClipCall
         catch (ArtException e)
         {
             keep?.Invoke();
-            draft.Failed(Called(source, steps));
-            throw keep == null ? e : new ArtException($"{e.Message}\nNothing is taken back either.");
+            draft.Failed(Called(source, steps), keep != null);
+            throw new ArtException($"{e.Message}\n{(keep == null ? "Nothing is changed, so there is nothing to undo." : "Nothing is taken back either: give undo= again with the steps put right.")}");
         }
         // Every one of them is there and can be played before any is kept.
         var all = made.Select(m => (m.Name, m.Work, Draft: studio.Drafts.Of(FileOf(model, m.Name)), Text: m.Work.Write(m.Name))).ToArray();

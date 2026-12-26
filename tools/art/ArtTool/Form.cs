@@ -369,7 +369,7 @@ public sealed partial class Steps
                 else
                 {
                     var near = Close(corner, CornerNames());
-                    _wrong.Add($"plane {name}: no corner `{corner}`{(near.Length > 0 ? $"; near it {string.Join(", ", near)}" : CornerNames().Any() ? "" : ": there are none, make them with `corners`")}");
+                    _wrong.Add($"plane {name}: no corner `{corner}`{(near.Length > 0 ? $"; near it {string.Join(", ", near)}" : CornerNames().Any() ? "" : ": there are none, make them with `corners`, or v12 for a vertex there is")}");
                 }
             }
             if (corners.Length < 3) _wrong.Add($"plane {name} has {Of(corners.Length, "corners")}, it needs three");
@@ -386,14 +386,17 @@ public sealed partial class Steps
         Lay(edit, all, written, middle);
         if (_wrong.Count > 0) return;
 
-        int At(string name) => MeshCorners.Find(edit, name);
+        int At(string name) => Find(edit, name);
+        // Of a vertex without a name the one opposite it, by its place.
+        int[] twins = both && written.Exists(w => w.Corners.Any(c => Number(c) >= 0)) ? Twins() : [];
+        string Across(string corner) => MeshCorners.Other(corner) is { Length: > 0 } named_ ? named_ : Number(corner) is >= 0 and var v && MeshCorners.Find(Mesh, corner) < 0 ? twins[v] >= 0 ? $"v{twins[v]}" : $"the twin of {corner}" : corner;
         var planes = new List<MeshForm.Plane>();
         foreach (var (name, corners, gradient, tone) in written)
         {
             planes.Add(new(name, [.. corners.Select(At)], gradient, tone));
             if (!both) continue;
-            int[] twin = [.. corners.Select(c => MeshCorners.Other(c) is { Length: > 0 } other ? At(other) : At(c))];
-            if (twin.Contains(-1)) { _wrong.Add($"plane {name}: {string.Join(", ", corners.Where((_, k) => twin[k] < 0).Select(MeshCorners.Other))} is missing for the other side"); continue; }
+            int[] twin = [.. corners.Select(c => At(Across(c)))];
+            if (twin.Contains(-1)) { _wrong.Add($"plane {name}: {string.Join(", ", corners.Where((_, k) => twin[k] < 0).Select(Across))} is missing for the other side"); continue; }
             if (!twin.ToHashSet().SetEquals(planes[^1].Corners)) planes.Add(planes[^1] with { Corners = twin });
         }
 
@@ -424,8 +427,13 @@ public sealed partial class Steps
 
         int Side(float x) => MathF.Abs(x - middle) < 1e-4f ? 0 : MathF.Sign(x - middle);
         string? Named(string corner) => _unknown.ContainsKey(corner) ? corner : _unknown.ContainsKey(corner + MeshCorners.Left) ? corner + MeshCorners.Left
-            : MeshCorners.HasSide(corner) && _unknown.TryGetValue(MeshCorners.Other(corner), out var twin) && twin.Both ? corner : MeshCorners.Find(Mesh, corner) is >= 0 and var v ? Mesh.NameOf(v) : null;
+            : MeshCorners.HasSide(corner) && _unknown.TryGetValue(MeshCorners.Other(corner), out var twin) && twin.Both ? corner : MeshCorners.Find(Mesh, corner) is >= 0 and var v ? Mesh.NameOf(v)
+            : Number(corner) is >= 0 and var n && n < Mesh.Vertices.Count ? Mesh.NameOf(n) is { Length: > 0 } its ? its : $"v{n}" : null;
     }
+
+    // `v12`, a vertex there is, for a corner; -1: it is no such word.
+    private static int Number(string corner) => corner.Length > 1 && corner[0] is 'v' or 'V' && int.TryParse(corner[1..], out var v) && v >= 0 ? v : -1;
+    private static int Find(MeshEdit edit, string corner) => MeshCorners.Find(edit, corner) is >= 0 and var v ? v : Number(corner) is >= 0 and var n && edit.IsVertexLive(n) ? n : -1;
 
     // The back and the walls `thicken` gave these faces: of no plane, as it leaves them, the back so near behind that no limb is as thin, the walls
     // from the one to the other and nowhere else. Without walls it is none of its.
@@ -452,7 +460,7 @@ public sealed partial class Steps
                 foreach (var plane in planes)
                 {
                     if (!plane.Corners.Contains(name)) continue;
-                    var known = plane.Corners.Select(c => MeshCorners.Find(edit, c)).Where(v => v >= 0).Select(edit.Position).ToArray();
+                    var known = plane.Corners.Select(c => Find(edit, c)).Where(v => v >= 0).Select(edit.Position).ToArray();
                     if (known.Length < 3) continue;
                     var (centre, area) = (known.Aggregate(Vector3.Zero, (a, b) => a + b) / known.Length, Vector3.Zero);
                     for (var k = 0; k < known.Length; k++) area += Vector3.Cross(known[k] - centre, known[(k + 1) % known.Length] - centre);

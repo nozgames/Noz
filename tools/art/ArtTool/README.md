@@ -83,7 +83,9 @@ follow = pitch 5..25 distance 7 fov 50      metres, degrees from top to bottom; 
 parts = body                it lacks. Lists, with * in them: parts, bones, sockets, props, clips, gradients (colours the game replaces), planes,
 bones = Swing_*             corners; meshes: files there have to be, {name} is its own
 meshes = {name}_calm, {name}_joy
-mix = LeftArm.. | Spine* within 0.17 of LeftArm      a corner that hangs on bones of both lies so near that joint; `..`: and all under it; several with `;`
+mix = LeftArm.. | * within 0.17 of LeftArm           a corner that hangs on bones of both, however little, lies so near that joint; `..`: and all under it, `*`: every
+                            other bone (a collar bone and a neck too, which `Spine*` lets through); several with `;`
+reach = *Shoulder 0.17      so far from its joint such a bone may hold anything, however little: several with commas
 triangles = 4000..24000     and height, in metres. A section without a line counts as none: one that is let off gets a line it fulfils
 
 [sheet]                     where the views of its concept sheets lie, for `look sheet=` and MeshConvert's `concept`; [sheet zebra*] of those

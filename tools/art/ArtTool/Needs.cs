@@ -16,7 +16,7 @@ public static class Needs
 {
     private const string Section = "needs ";
     private static readonly string[] Lists = ["parts", "bones", "sockets", "props", "clips", "gradients", "planes", "corners", "meshes"], Ranges = ["triangles", "height"];
-    private const string Mix = "mix";                   // where bones may share a corner
+    private const string Mix = "mix", Reach = "reach";  // where bones may share a corner; how far from its joint one may hold any
 
     // The meshes that belong to it and are there: `meshes = {name}_calm` ...
     public static string[] Meshes(Game game, string name) =>
@@ -31,8 +31,8 @@ public static class Needs
         var (game, lacks) = (studio.Game, new List<string>());
         var name = model.Judged;
         if (Of(game, name) is not { } section) return lacks;
-        if (game.Art.GetKeys(section).Except([.. Lists, .. Ranges, Mix], StringComparer.OrdinalIgnoreCase).ToArray() is { Length: > 0 } unknown)
-            throw new ArtException($"art.cfg [{section}]: `{unknown[0]}` is none of {string.Join(", ", [.. Lists, .. Ranges, Mix])}");
+        if (game.Art.GetKeys(section).Except([.. Lists, .. Ranges, Mix, Reach], StringComparer.OrdinalIgnoreCase).ToArray() is { Length: > 0 } unknown)
+            throw new ArtException($"art.cfg [{section}]: `{unknown[0]}` is none of {string.Join(", ", [.. Lists, .. Ranges, Mix, Reach])}");
         var (source, whole) = (model.Source, model.Whole.Mesh);
         foreach (var key in Lists)
         {
@@ -62,48 +62,67 @@ public static class Needs
             if (has < least || has > most) lacks.Add(FormattableString.Invariant($"{key} {has:0.##} is not {text}"));
         }
         foreach (var rule in game.Art.GetString(section, Mix, "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) lacks.AddRange(Mixed(source, rule, section));
+        foreach (var rule in game.Art.GetString(section, Reach, "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) lacks.AddRange(Reached(source, rule, section));
         return lacks;
     }
 
     // `LeftArm.. | Spine* within 0.17 of LeftArm`: a corner that hangs on bones of both lies so near that joint, or is named.
-    // A game that shows an arm without its body cuts there. `LeftArm..`: it and all under it.
+    // A game that shows an arm without its body cuts there. `LeftArm..`: it and all under it; `*`: every other bone. Any share counts: what holds a hundredth tears as well.
     private static IEnumerable<string> Mixed(MeshFile mesh, string rule, string section)
     {
         if (Regex.Match(rule, @"^(.+?)\s*\|\s*(.+?)\s+within\s+([0-9.]+)\s+of\s+(\S+)$", RegexOptions.CultureInvariant) is not { Success: true } its || !Text.Number(its.Groups[3].Value, out var within))
             throw new ArtException($"art.cfg [{section}] mix: `{rule}` is no rule, as LeftArm.. | Spine* within 0.17 of LeftArm");
-        var (one, other) = (Bones(its.Groups[1].Value), Bones(its.Groups[2].Value));
+        var (one, other) = (Bones(mesh, its.Groups[1].Value), Bones(mesh, its.Groups[2].Value));
         other.ExceptWith(one);
         var joint = mesh.Bones.Find(b => Is(b, its.Groups[4].Value));
         if (joint == null || one.Count == 0 || other.Count == 0) { yield return $"mix {rule}: it has no such bones"; yield break; }
         var wrong = new List<(int Vertex, float Off, bool Other)>();
         for (var v = 0; v < mesh.Vertices.Count; v++)
-            if (mesh.WeightsOf(v) is { } weights && weights.Where(w => one.Contains(w.Bone)).Sum(w => w.Weight) is var much && much > Least && weights.Where(w => other.Contains(w.Bone)).Sum(w => w.Weight) > Least
+            if (mesh.WeightsOf(v) is { } weights && weights.Where(w => one.Contains(w.Bone)).Sum(w => w.Weight) is var much && much > 0f && weights.Where(w => other.Contains(w.Bone)).Sum(w => w.Weight) > 0f
                 && Vector3.Distance(mesh.Vertices[v], joint.Head) is var off && off > within) wrong.Add((v, off, much < 0.5f));
         if (wrong.Count > 0) yield return FormattableString.Invariant($"mix {rule}: {wrong.Count} vertices hang on both and lie up to {wrong.Max(w => w.Off):0.###} from it. Each to what it hangs on most: `{string.Join("; ", wrong.GroupBy(w => w.Other).OrderBy(g => g.Key).Select(g => Off([.. g.Select(w => w.Vertex)], g.Key ? one : other)))}`");
 
         // Only the bones that hold any of them: a hand has twenty.
         string Off(int[] its, HashSet<string> bones) =>
             $"weights vertices:{string.Join(',', its)} without={string.Join(',', its.SelectMany(v => mesh.WeightsOf(v)!).Where(w => bones.Contains(w.Bone)).Select(w => MeshWhole.LastOf(w.Bone)).Distinct().Order(StringComparer.Ordinal))}";
-
-        HashSet<string> Bones(string names)
-        {
-            var found = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var name in names.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            {
-                var all = name.EndsWith("..", StringComparison.Ordinal);
-                foreach (var bone in mesh.Bones.Where(b => Is(b, all ? name[..^2] : name))) found.Add(bone.Name);
-                // A bone stands before those under it only as a rule: until nothing more comes.
-                for (var more = all; more;)
-                {
-                    more = false;
-                    foreach (var bone in mesh.Bones) if (bone.Parent != null && found.Contains(bone.Parent)) more |= found.Add(bone.Name);
-                }
-            }
-            return found;
-        }
-
-        static bool Is(MeshBone bone, string name) => FileSystemName.MatchesSimpleExpression(name, bone.Name) || FileSystemName.MatchesSimpleExpression(name, MeshWhole.LastOf(bone.Name));
     }
 
-    private const float Least = 0.01f;                  // of a corner's weight
+    // `*Shoulder 0.17`: such a bone holds nothing, however little of it, farther from its joint than that.
+    private static IEnumerable<string> Reached(MeshFile mesh, string rule, string section)
+    {
+        if (Regex.Match(rule, @"^(\S+)\s+([0-9.]+)$", RegexOptions.CultureInvariant) is not { Success: true } its || !Text.Number(its.Groups[2].Value, out var most))
+            throw new ArtException($"art.cfg [{section}] reach: `{rule}` is no rule, as LeftShoulder 0.17, RightShoulder 0.17");
+        var bones = Bones(mesh, its.Groups[1].Value);
+        if (bones.Count == 0) { yield return $"reach {rule}: it has no such bone"; yield break; }
+        foreach (var bone in mesh.Bones.Where(b => bones.Contains(b.Name)))
+        {
+            var far = new List<(int Vertex, float Off, float Share)>();
+            for (var v = 0; v < mesh.Vertices.Count; v++)
+                if ((mesh.WeightsOf(v) ?? []).Where(w => w.Bone == bone.Name).Sum(w => w.Weight) is var share && share > 0f && Vector3.Distance(mesh.Vertices[v], bone.Head) is var off && off > most) far.Add((v, off, share));
+            if (far.Count == 0) continue;
+            var name = MeshWhole.LastOf(bone.Name);
+            // What hangs on it alone has nothing else to go to: the bone it hangs from.
+            var steps = far.GroupBy(f => f.Share > 0.999f).OrderBy(g => g.Key).Select(g => $"weights vertices:{string.Join(',', g.Select(f => f.Vertex))} {(g.Key ? $"to={(bone.Parent is { Length: > 0 } parent ? MeshWhole.LastOf(parent) : "<bone>")}" : $"without={name}")}");
+            yield return FormattableString.Invariant($"reach {name} {most:0.###}: it holds {far.Min(f => f.Share) * 100f:0.#} to {far.Max(f => f.Share) * 100f:0.#} % of {far.Count} vertices farther from its joint, up to {far.Max(f => f.Off):0.###}. To the others there: `{string.Join("; ", steps)}`");
+        }
+    }
+
+    private static bool Is(MeshBone bone, string name) => FileSystemName.MatchesSimpleExpression(name, bone.Name) || FileSystemName.MatchesSimpleExpression(name, MeshWhole.LastOf(bone.Name));
+
+    private static HashSet<string> Bones(MeshFile mesh, string names)
+    {
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var name in names.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var all = name.EndsWith("..", StringComparison.Ordinal);
+            foreach (var bone in mesh.Bones.Where(b => Is(b, all ? name[..^2] : name))) found.Add(bone.Name);
+            // A bone stands before those under it only as a rule: until nothing more comes.
+            for (var more = all; more;)
+            {
+                more = false;
+                foreach (var bone in mesh.Bones) if (bone.Parent != null && found.Contains(bone.Parent)) more |= found.Add(bone.Name);
+            }
+        }
+        return found;
+    }
 }

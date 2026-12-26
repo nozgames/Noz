@@ -396,6 +396,24 @@ public sealed class SheetTests(TestGame game) : IClassFixture<TestGame>
         Assert.NotEmpty(judged.Unlike.All);
     }
 
+    // Nowhere near each other: what it is of size, place and build, with the line for art.cfg or the widths.
+    [Fact]
+    public void Where_nothing_can_be_compared_it_says_why()
+    {
+        var text = Judge("tiny", [.. Doll().Select(b => b with { Min = b.Min * 0.6f, Max = b.Max * 0.6f })], Doll()).Text;
+        Assert.Contains("the figure drawn is 1.80 m high as it is laid, the mesh 1.08", text);
+        Assert.Contains("`pixels = 500`", text);
+
+        text = Judge("sunk", Doll(), Doll(), Placed.Replace("floor = 600", "floor = 500")).Text;
+        Assert.Contains("33 cm lower: `floor = 600`", text);
+
+        // As high, and half as wide again everywhere.
+        text = Judge("broad", [.. Doll().Select(b => b with { Min = b.Min * new Vector3(1.8f, 1f, 1.8f), Max = b.Max * new Vector3(1.8f, 1f, 1.8f) })], Doll()).Text;
+        Assert.Contains("front: nothing is told line by line", text);
+        Assert.Contains("0.54 mesh 79 cm, sheet 44", text);
+        Assert.Contains("no view could be compared", text);
+    }
+
     [Fact]
     public void An_arm_that_hangs_otherwise_is_a_pose()
     {

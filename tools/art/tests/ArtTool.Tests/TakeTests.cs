@@ -188,5 +188,12 @@ public sealed class TakeTests(TestGame game) : IClassFixture<TestGame>
         Assert.False(answer.Failed, answer.Text);
         Assert.Contains("plum is red", answer.Text);
         Assert.DoesNotContain(Now(ours).Faces, f => f.Gradient == "plum");
+        // Colours this palette has go into the one that is named all the same.
+        theirs = Legs(0.1f, 0.1f, 0.05f, "red");
+        ours = Legs(0.1f, 0.1f, 0.05f);
+        answer = Edit(ours, $"take part:shoes from={theirs} over=part:shoes gradient=green");
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Contains("all of it in green, each face as light as it was", answer.Text);
+        Assert.DoesNotContain(Now(ours).Faces, f => f.Gradient == "red");
     }
 }

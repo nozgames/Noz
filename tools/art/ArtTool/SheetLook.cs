@@ -75,7 +75,7 @@ public static class SheetLook
         text.AddRange(fit.Words);
         text.AddRange(unlike.Words);
         if (fit.Lost) text.Add("nothing is told of what is unlike before the views lie right: in another pose, or as a sheet of a part (`close=Head`), nobody can guess that; measure pixels, floor and the middles on the sheet and write them down");
-        else if (!unlike.Compared) text.Add("no view could be compared: another pose, another sheet, or its views lie elsewhere; look at the picture");
+        else if (!unlike.Compared) text.Add("no view could be compared, nor a part of one (`close=` lays it no other way): put right what is said of each view first, the large widths before the small ones; the sheet's own corners in the mesh's metres: `look sheet=<it>` without a mesh");
         else if (unlike.All.Count == 0) text.Add(FormattableString.Invariant($"nothing is off by {least * 1000:0.#} mm or more"));
         for (var i = 0; i < Math.Min(unlike.All.Count, Told); i++)
         {

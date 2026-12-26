@@ -43,7 +43,11 @@ public sealed class ReadyRow
 // Record: the file it is kept in. Owner: the mesh whose clip it is, where that is another (ReadyShared.cs).
 public sealed record ReadySubject(string Name, string Kind, string Record, Model Model, string? Clip = null, string? Owner = null);
 
-public sealed record ReadyWork(Studio Studio, ReadySubject Subject, Args Args);
+public sealed record ReadyWork(Studio Studio, ReadySubject Subject, Args Args)
+{
+    // What `since=` names, as it was; null: it wasn't asked.
+    public Model? Than() => Args.Text("since") is { Length: > 0 } since ? Since.Of(Studio, Subject.Model, since, Args.From) : null;
+}
 
 // Files: what its answer depends on; while none of them changes it is not asked again. `art.cfg#motion` is what art.cfg says
 // under every heading that begins so. Rule: raised when the part tells other things of the same files than it did: it is

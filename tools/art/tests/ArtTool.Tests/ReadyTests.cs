@@ -499,6 +499,10 @@ public sealed class ReadyTests : IDisposable
         Assert.False(_game.Call("edit", "crate", "do=" + step.Groups[1].Value, "picture=false").Failed);
         Assert.DoesNotContain("lie among another plane", Ready("crate").Text);
         Assert.DoesNotContain("lie among another plane", Crate("sound", false));
+        Crate("dealt", true);
+        Crate("dealt_too", true);
+        Assert.DoesNotContain("lie among another plane", Ready("dealt", "since=dealt_too").Text);
+        Has("lie among another plane", Ready("dealt", "since=sound").Text);
         // Flat sides of 36 quads are too few for a word on their rows; a flat sheet of 100 is not.
         Assert.DoesNotContain("quads.rows", said);
         var sheet = new StringBuilder("version 1\nvertices {\n");
@@ -511,6 +515,27 @@ public sealed class ReadyTests : IDisposable
         Has("edit sheet do=\"thin all keep=joints\"", rows);
         // The step does what the row says.
         Has("100 faces are 1,", _game.Call("edit", "sheet", "do=thin all keep=joints", "picture=false").Text);
+    }
+
+    [Fact]
+    public void Of_triangles_only_those_are_told_that_the_older_one_has_not()
+    {
+        // A flat sheet of four squares, so many of them halved.
+        void Halved(string name, int many)
+        {
+            var text = new StringBuilder("version 1\nvertices {\n");
+            for (var i = 0; i < 10; i++) text.Append(FormattableString.Invariant($"    v {i % 5 * 0.1f} 0 {i / 5 * -0.1f}\n"));
+            text.Append("}\nfaces part=sheet {\n");
+            for (var i = 0; i < 4; i++) text.Append(i < many ? $"    f {i} {i + 1} {i + 6} gradient=red\n    f {i} {i + 6} {i + 5} gradient=red\n" : $"    f {i} {i + 1} {i + 6} {i + 5} gradient=red\n");
+            _game.Write($"assets/{name}.mesh", text + "}\n");
+        }
+        Halved("halved", 3);
+        Halved("less", 1);
+        Has("quads: 6 of 6 triangles could be quads", Ready("halved").Text);
+        var said = Ready("halved", "since=less").Text;
+        Has("quads: 4 of 6 triangles that weren't there before could be quads", said);
+        Has("do=\"quads faces:2-5\"", said);
+        Assert.DoesNotContain("could be quads", Ready("less", "since=halved").Text);
     }
 
     [Fact]
@@ -559,6 +584,11 @@ public sealed class ReadyTests : IDisposable
         var said = Ready("high").Text;
         Assert.Matches("creases.LeftForeArm: the crease drawn at LeftForeArm lies [6-8](\\.[0-9])? cm above where the skin folds, [0-9]+ % of the limb's width; .*; the other side alike", said);
         Assert.DoesNotContain("creases.Right", said);
+        // Against one that has it too it is no news.
+        Arms("before", 1.27f);
+        Assert.DoesNotContain("creases.LeftForeArm", Ready("high", "since=before").Text);
+        Arms("lower", 1.2f);
+        Has("creases.LeftForeArm: ", Ready("high", "since=lower").Text);
         var step = System.Text.RegularExpressions.Regex.Match(said, "edit high do=\"(move vertices:[^\"]+ both=on)\"");
         Assert.True(step.Success, said);
         Assert.False(_game.Call("edit", "high", "do=" + step.Groups[1].Value, "picture=false").Failed);
@@ -582,6 +612,29 @@ public sealed class ReadyTests : IDisposable
         Assert.DoesNotContain("mix ", _game.Call("check", "arm").Text);
         _game.Write("art.cfg", "[needs arm]\nmix = LeftForeArm near LeftArm\n");
         Has("is no rule, as ", _game.Call("check", "arm").Text);
+    }
+
+    [Fact]
+    public void A_bone_holds_nothing_farther_than_the_game_lets_it_however_little()
+    {
+        _game.Write("assets/arm.mesh", RigTests.Tubes(clips: ""));
+        var at = NoZ.Editor.Graphics3D.MeshFile.Load(Path.Combine(_game.Root, "assets/arm.mesh"));
+        var fore = at.Bones.Find(b => b.Name.EndsWith("LeftForeArm", StringComparison.Ordinal))!;
+        // The corner farthest from that joint, that hangs on none of it.
+        var far = Enumerable.Range(0, at.Vertices.Count).Where(v => at.WeightsOf(v)!.All(w => w.Bone != fore.Name)).MaxBy(v => System.Numerics.Vector3.Distance(at.Vertices[v], fore.Head));
+        var reach = System.Numerics.Vector3.Distance(at.Vertices[far], fore.Head) - 0.01f;
+        _game.Write("art.cfg", FormattableString.Invariant($"[needs arm]\nreach = LeftForeArm {reach:0.###}\nmix = LeftForeArm.. | * within {reach:0.###} of LeftForeArm\n"));
+        Assert.DoesNotContain("reach ", _game.Call("check", "arm").Text);
+        Assert.False(_game.Call("edit", "arm", $"do=weights vertices:{far} to=LeftForeArm share=0.004", "picture=false").Failed);
+        var said = _game.Call("check", "arm").Text;
+        Has("reach LeftForeArm ", said);
+        Has("it holds 0.4 to 0.4 % of 1 vertices", said);
+        Has("mix LeftForeArm.. | * within", said);
+        Has("needs.reach: ", Ready("arm").Text);
+        Assert.False(_game.Call("edit", "arm", "do=" + System.Text.RegularExpressions.Regex.Match(said, "To the others there: `([^`]+)`").Groups[1].Value, "picture=false").Failed);
+        Assert.DoesNotContain("reach ", _game.Call("check", "arm").Text);
+        _game.Write("art.cfg", "[needs arm]\nreach = LeftForeArm\n");
+        Has("reach: `LeftForeArm` is no rule, as ", _game.Call("check", "arm").Text);
     }
 
     [Fact]
