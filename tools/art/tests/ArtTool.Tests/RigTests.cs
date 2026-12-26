@@ -791,6 +791,10 @@ public sealed class RigTests : IClassFixture<TestGame>
         _game.Write("assets/torn.mesh", Tubes(own: Forearm));
         var text = Rig("torn", "clip=bend");
         Has("lie on others and have not the same weights: the surface tears there", text);
+        // It was so in the file already: no fault of what was done since.
+        var since = Rig("torn", "clip=bend", "since=file");
+        Assert.Matches("(?m)^so before, and no worse: [0-9]+ vertices that lie on others and have not the same weights \\(rig (mesh=)?torn\\)$", since);
+        Assert.DoesNotContain("broken: ", since);
         Has("weld all weights=mean", _game.Call("check", "torn", "clip=bend").Text);
         Assert.False(_game.Call("edit", "torn", "do=weld all weights=mean", "picture=false").Failed);
         Assert.DoesNotContain("a hole", _game.Call("check", "torn", "clip=bend").Text);

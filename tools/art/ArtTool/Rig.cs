@@ -203,8 +203,10 @@ public static class Rig
         Missed(text, breaks);
         text.Append(left);
         if (!args.Has("clip") && named == null) text.Append(Plays.Note(studio.Game, model));
-        if (torn.Length > 0) text.Append($"broken: {blame.Vertices(torn)} lie on others and have not the same weights: the surface tears there\n");
-        foreach (var (why, step) in strays.Take(4)) text.Append($"broken: {why}{Tell(Tried.Fails(studio, model, step).Length > 0 ? "" : step)}\n");
+        // What was so before is no news, and named by the call without since=.
+        string[] stood = [.. new[] { torn.Length > 0 && tears == 0 ? $"{Steps.Of(torn.Length, "vertices")} that lie on others and have not the same weights" : "", strays.Count > 0 && stray == 0 ? $"weights that belong elsewhere in {Steps.Of(strays.Count, "places")}" : "" }.Where(l => l.Length > 0)];
+        if (tears > 0) text.Append($"broken: {blame.Vertices(torn)} lie on others and have not the same weights: the surface tears there\n");
+        if (stray > 0) foreach (var (why, step) in strays.Take(4)) text.Append($"broken: {why}{Tell(Tried.Fails(studio, model, step).Length > 0 ? "" : step)}\n");
         if (uneven.Length > 0) text.Append($"the weights of {blame.Vertices(uneven)} are not 1 in sum; the importer evens them out\n");
         if (blame.Aside() is not { } aside) text.Append("not known: whether a joint lies where the limb bends: left and right are not alike at rest\n");
         else foreach (var (bone, twin, off) in aside.Take(4)) text.Append(FormattableString.Invariant($"to look at: {bone} lies {off * 100f:0.#} cm from the place opposite {twin}: one of the two is not where the limb bends\n"));
@@ -223,6 +225,7 @@ public static class Rig
             else text.AppendJoin("; ", excused.Take(3).Select(e => Short(e.Break))).Append(excused.Count > 3 ? $"; and {excused.Count - 3} more (all=true)\n" : "\n");
         }
         if (covered.Count > 0) text.Append($"hardly seen, covered in {(covered.Count == 1 ? "that pose" : "those poses")}: ").AppendJoin("; ", covered.Take(3).Select(c => Short(c.Break))).Append($"{(covered.Count > 3 ? $"; and {covered.Count - 3} more" : "")} (rig {studio.Game.Again(model.File, model.Name)}{(args.Text("since") is { Length: > 0 } held ? $" since={held}" : "")} all=true)\n");
+        if (stood.Length > 0) text.Append($"so before, and no worse: {string.Join("; ", stood)} (rig {studio.Game.Again(model.File, model.Name)})\n");
         if (told.Count > 0 && beside.Count == 0) text.Append("not known: whether the approved ones do the same, none are named for its kind (beside=, or art.cfg [approved]). Bends that every character has are among these: look at the pictures\n");
 
         var answer = new Answer { Text = text.ToString().TrimEnd() };
