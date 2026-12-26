@@ -320,7 +320,7 @@ has the `add` that closes it, with `both=on` for the other side as well, if it i
 place already: `weld`; it is also the first thing for a hole that shows only in motion: two that lie together and are weighted otherwise part there, `weld all weights=mean`.
 
 `both=on` names what finds no twin over there. For `plane` and `colour` a twin is of the same colour and of the plane opposite: a belt or a bandage over there stays and is named. Where the two sides are cut otherwise: `delete`, `colour`, `shade` and `part` take the faces there that lie wholly on yours and name those
-that reach past. What has no twin is done on this side alone; where that is most of it a line with `!` says so, with the step for the other side.
+that reach past. What has no twin is done on this side alone; where that is most of it a line with `!` says so, with the step for both or for the other side.
 
 **A part of another mesh**, a shoe, a belt, a head: `edit okapi do="take bone:LeftFoot from=zebra over=bone:LeftFoot both=on"`, then the `join` or `bridge` its answer names. For a new file out of one mesh it is `new okapi from=zebra only=..`.
 **Bridging.** Two open edges that go round and lie apart, or differ much in their corners (a head of planes, a neck of 48): `bridge part:head to bone:Neck`

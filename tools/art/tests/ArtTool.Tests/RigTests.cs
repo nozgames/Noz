@@ -992,6 +992,18 @@ public sealed class RigTests : IClassFixture<TestGame>
     }
 
     [Fact]
+    public void A_limb_whose_twin_is_cut_otherwise_is_done_alone_and_the_step_for_both_is_named()
+    {
+        _game.Write("assets/unlike.mesh", Tubes());
+        Assert.False(_game.Call("edit", "unlike", "do=move points x<-0.05 by=0,0.013,0.007", "picture=false").Failed);
+        var said = _game.Call("edit", "unlike", "do=scale points bone:LeftForeArm by=1.2 both=on", "picture=false").Text;
+        Has("have no twin on the other side", said);
+        Has("this side alone: ", said);
+        Assert.DoesNotContain("both sides: ", said);
+        Has("undo=1, then `scale points bone:LeftForeArm,RightForeArm by=1.2 both=on`", said);
+    }
+
+    [Fact]
     public void Smooth_with_both_does_the_other_side_too()
     {
         MeshWeight[]? Of(string mesh, Vector3 near) { var m = _game.Studio.Model(mesh, _game.Root).Source; return m.WeightsOf(Enumerable.Range(0, m.Vertices.Count).MinBy(v => Vector3.Distance(m.Vertices[v], near))); }

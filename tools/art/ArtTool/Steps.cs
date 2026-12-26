@@ -184,14 +184,14 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         }
         if (words.Verb is not ("corners" or "planes")) End();
         var (count, mesh, doubts) = (Said.Count, Mesh, Doubts.Count);
-        _besides = "";
+        (_besides, _alone) = ("", false);
         verb.Run(this, words);
         KeepIslands(mesh, words);
         if (since.Count > 0) _besides += $"; {string.Join("; ", since.Distinct())}";
         _besides += Behind(mesh);
         if (_besides.Length > 0 && Said.Count > count) Said[^1] += _besides;
         // What the words took, so that a wrong pick is seen at once.
-        if (_took.Length > 0 && Said.Count > count) Said[^1] += $" ({(words.On("both") ? "both sides: " : "")}{Named(mesh, _took, _points)})";
+        if (_took.Length > 0 && Said.Count > count) Said[^1] += $" ({(!words.On("both") ? "" : _alone ? "this side alone: " : "both sides: ")}{Named(mesh, _took, _points)})";
         (_took, _points) = ([], []);
         // A name that went with its vertex: whoever shapes by names has to know.
         if (mesh.VertexNames.Count > 0 && !ReferenceEquals(mesh.VertexNames, Mesh.VertexNames) && mesh.VertexNames.Where(n => n.Length > 0).Except(Mesh.VertexNames).ToArray() is { Length: > 0 } gone)
@@ -381,6 +381,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     }
 
     private string _besides = "";                       // what a step says beside what it did
+    private bool _alone;                                // both=on found no other side
 
     // Where the other side is cut otherwise: with the twins there each face that lies wholly on these, mirrored.
     // One that reaches past them is left, and named.
@@ -604,6 +605,13 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     // With the step for the other side, where bones are named.
     private void OneSide(Words words, string why, string who = "")
     {
+        _alone = true;
+        // Named on both sides, these three do the other as the mirror image, twins or not: the same step told of the other bone would turn it the same way.
+        if (words.Verb is "move" or "rotate" or "scale" && System.Text.RegularExpressions.Regex.Match(words.Text, @"\bbone:(\w+)(?=\s)") is { Success: true } its && Bones.Find(b => MeshWhole.LastOf(b.Name).Equals(its.Groups[1].Value, StringComparison.OrdinalIgnoreCase)) is { } one && Opposite(one.Name) is var pair && pair != one.Name)
+        {
+            Doubts.Add($"`{words.Text}`: {why}: {who}done on this side alone. Both, the other as its mirror image: undo=1, then `{words.Text[..(its.Index + its.Length)]},{MeshWhole.LastOf(pair)}{words.Text[(its.Index + its.Length)..]}`");
+            return;
+        }
         var other = System.Text.RegularExpressions.Regex.Replace(words.Text, @"[A-Za-z_]\w*", m => Bones.Find(b => MeshWhole.LastOf(b.Name).Equals(m.Value, StringComparison.OrdinalIgnoreCase)) is { } bone ? MeshWhole.LastOf(Opposite(bone.Name)) : m.Value);
         other = System.Text.RegularExpressions.Regex.Replace(other, @"\s+both=\w+", "");
         var named = words.What.Exists(t => t.StartsWith("bone:", StringComparison.OrdinalIgnoreCase)) && !words.Text.StartsWith(other, StringComparison.Ordinal);
