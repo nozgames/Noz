@@ -663,6 +663,8 @@ writes it and lists a new one in the mesh, `undo=1` takes a call back.
   `by`: from where the clip has it, turned with the chest if that is posed, and with from=rest that is where the mesh was modelled, arms mostly out: take `to` there;
   `on Hips out`: the palm on the body's surface that way. `feet to ground`: flat on it where they are; `to ground 0.2 0 0.1`: the ankle from under the hips, 0 up is standing;
   the same words at a later moment are the same spot, though the hips have shifted a little meanwhile: a foot named so at the start and at the end ends where it began
+- a weapon the game puts in his hand: `held="sword on RightHand"` for one call of `clip`, `look`, `check`, `compare`, or art.cfg `[held]` for good; then it is seen, judged and
+  named like his own, `hand_l on sword`
 - on what is held: `hand_l on staff` finds a place beside the other hand. `on staff 0.2 up`: 0.2 m along it from the hand that holds it, towards its end that is up; `palm up`
   or `palm down` then says from which side: up is from below. How the thing itself lies is up to the hand that holds it, it runs across the palm out at the thumb: `palm down,
   fingers ahead` has it across in front of him, `palm left, fingers ahead` (the right hand) upright. A few degrees off: `fingers ahead 25 right`. Then lay the other

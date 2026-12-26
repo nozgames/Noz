@@ -151,6 +151,10 @@ mass = game                 the game itself makes a clip heavier or lighter on w
                             for a look at them beside each other
 feet = game                 the game puts the feet on the ground itself: of a clip alone they are not known, in a take they are judged
 
+[held]                      what the game's code puts in his hand, for the calls about his clips: by mesh and clip, the first that fits; `held=` says it for one
+zebra:blow* = sword on RightHand       call. A mesh on a bone or a socket, more with `;`. In a hand it lies in the grip: its origin in the palm, its longest side out at the
+zebra = shield on LeftForeArm at 0 0.1 0.05 turn 0 90 0      thumb; `at` (metres), `turn` (degrees) and `scale` in the bone's frame say otherwise
+
 [skeleton horse*]           a skeleton that is no person's, once for all meshes that have it (by name, or the parent they stand on; the last that fits)
 poses = assets/horse_poses.anim         its test poses: a clip whose markers name them, a pose every 3 frames; `poses horse draft=<file>` writes the first
 feet = hoof.L, hoof.R       what it stands on, `hips` what carries it, `head`: left out they are guessed, and it is said so

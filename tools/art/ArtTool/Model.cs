@@ -137,14 +137,24 @@ public sealed class Model
         get
         {
             if (_settled == null) return File;
-            var path = Path.Combine(_game.Work, "settled", Path.GetFileName(File));
+            var path = Path.Combine(_game.Work, "settled", Held.Length > 0 ? "held" : "", Path.GetFileName(File));
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            if (Held.Length > 0 && System.IO.File.Exists(File + ".meta")) System.IO.File.Copy(File + ".meta", path + ".meta", overwrite: true);
             if (!System.IO.File.Exists(path) || System.IO.File.ReadAllText(path) != _settled) System.IO.File.WriteAllText(path, _settled);
             return path;
         }
     }
 
-    private readonly string? _settled;
+    private string? _settled;
+
+    // What a call or art.cfg [held] put in its hands (Held.cs), and the same without; text: this one, readable from any folder.
+    public string Held { get; private set; } = "";
+    public Model? Bare { get; private set; }
+    public Model Holding(string said, string text, Model bare)
+    {
+        (Held, _settled, Bare) = (said, text, bare);
+        return bare._as is { } other ? As(other) : this;
+    }
 
     // text: the mesh as it is meant to be, null: as the file is.
     // at: where a clip's file is as it was at the same revision; null: as they are.
@@ -284,6 +294,8 @@ public sealed class Model
 
     // Shown as it is made: nothing hidden, put on or laid over it.
     public bool Plain => _dress == null && _others.Count == 0;
+    // Nor in planes, edges, numbers or colours of a call: one that holds something may take its place.
+    public bool Unaltered => Plain && Whole.Hidden == null && _planes == null && !_edges && _leaks == null && _shares == null && _numbers == null && _colours == null && _plays == null;
 
     private List<Surface> InState(List<Surface> surfaces)
     {

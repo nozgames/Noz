@@ -42,7 +42,7 @@ public static class Look
             Dress.Param,
             State.Without,
             State.With,
-            Studio.Parent,
+            Studio.Parent, Held.Param,
             Studio.Set,
         ], Run);
 
@@ -268,6 +268,7 @@ public static class Look
         if (motion.Guessed) text += FormattableString.Invariant($"; it has no root_speed, its feet go {motion.Belt.Length():0.0#} m/s");
         if (motion.Seam is { } seam) text += $"; the loop does not close: {seam}";
         if (!motion.Taken) text += "; " + new ClipSpot(motion).Says;
+        if (motion.Model.Held.Length > 0) text += $"; he holds {motion.Model.Held}";
         if (motion.Note.Length > 0) text += "; " + motion.Note;
         return text;
     }

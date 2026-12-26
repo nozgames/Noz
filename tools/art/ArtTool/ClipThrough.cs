@@ -27,6 +27,9 @@ public static class ClipThrough
     // Of each clip what goes through what, the worst first.
     public static Dictionary<Motion, List<ClipFault>> Of(Model model, IReadOnlyList<Motion> motions, IReadOnlyList<MeshBacks.Sight>? sights = null)
     {
+        // Some of them with something in the hand (Held.cs): each kind by itself.
+        if (motions.GroupBy(m => m.Model).ToArray() is { Length: > 1 } several) return several.SelectMany(g => Of(g.Key, [.. g], sights)).ToDictionary(p => p.Key, p => p.Value);
+        if (motions.Count > 0) model = motions[0].Model;
         Project.Forget();
         try
         {

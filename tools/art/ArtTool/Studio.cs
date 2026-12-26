@@ -101,7 +101,8 @@ public sealed class Studio(Game game) : IDisposable
     public Model Model(string which, string from, Args? args = null)
     {
         var model = Plain(which, from, args);
-        return args?.Text(As.Name) is { Length: > 0 } other ? model.As(Plain(other, from, null)) : model;
+        if (args?.Text(As.Name) is { Length: > 0 } other) model = model.As(Plain(other, from, null));
+        return args?.Has(Held.Param.Name) == true ? Held.In(this, model, Held.Of(Game, model, "", args), from) : model;
     }
 
     private Model Plain(string which, string from, Args? args)

@@ -39,7 +39,7 @@ public static class ClipCall
             new("save", ParamKind.Flag, "write it to its file at once, and list it in the mesh"),
             new("words", ParamKind.Text, "writes what he does into this file as poses in words (after the steps, if there are any): words=cheer.pose; the clip stays. To read it, change it and play it again with do=\"pose cheer.pose\""),
             new("picture", ParamKind.Flag, "false: words only"),
-            Then.Param,
+            Then.Param, Held.Param,
             .. Stage.Params.Where(p => p.Name is "view" or "close" or "frame" or "size" or "light" or "clay" or "out"),
         ], Run);
 
@@ -124,6 +124,9 @@ public static class ClipCall
 
     private static Answer One(Studio studio, Model model, string name, string source, Args args, bool few = false)
     {
+        // What he holds is there for the steps, `hand_l on sword`, and in the pictures; the clip's file knows nothing of it.
+        var holds = Held.Of(studio.Game, model, name, args);
+        model = Held.In(studio, model, holds, args.From);
         var draft = studio.Drafts.Of(FileOf(model, name));
         var steps = args.Lines("do");
         var fit = args.Text("fit") ?? "";
@@ -182,7 +185,7 @@ public static class ClipCall
             var recipe = new JsonObject
             {
                 ["mesh"] = model.File, ["name"] = part, ["folder"] = args.From, ["part"] = made.Length > 1 || part != name,
-                ["from"] = source.Length > 0 || part == name ? source : name, ["fit"] = fit, ["do"] = new JsonArray([.. steps.Select(s => (JsonNode)s)]),
+                ["from"] = source.Length > 0 || part == name ? source : name, ["fit"] = fit, ["held"] = holds, ["do"] = new JsonArray([.. steps.Select(s => (JsonNode)s)]),
             };
             its.Push(now, Called(source, steps), recipe);
         }
@@ -286,6 +289,7 @@ public static class ClipCall
     {
         var model = studio.Model((string)recipe["mesh"]!, studio.Game.Root);
         var name = (string)recipe["name"]!;
+        model = Held.In(studio, model, (string?)recipe["held"] ?? "", (string)recipe["folder"]!);
         if ((bool)recipe["part"]!) throw new ArtException("it is a part of another clip: split that one again");
         var made = Make(studio, model, name, (string)recipe["from"]!, (string?)recipe["fit"] ?? "", [.. recipe["do"]!.AsArray().Select(s => (string)s!)], (string)recipe["folder"]!, text, file, out _);
         return made[0].Work.Write(name);

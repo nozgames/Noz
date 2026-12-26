@@ -42,11 +42,11 @@ public static class ClipReady
 
         public List<ClipFault> Faults => Once(nameof(Faults), () => ClipFaults.Find(studio.Game, Motion));
         public Joints Bones => Once(nameof(Bones), () => ClipFaults.Bones(studio.Game, Motion));
-        public List<ClipFault> Through => Once(nameof(Through), () => ClipThrough.Of(model, [Motion])[Motion]);
+        public List<ClipFault> Through => Once(nameof(Through), () => ClipThrough.Of(Motion.Model, [Motion])[Motion]);
         public List<Dull>? Dulls => Once(nameof(Dulls), () => ClipFaults.Dulls(studio.Game, Motion));
         public List<Misfit> Fits => Once(nameof(Fits), () => ClipFits.Of(studio, Motion, args));
-        public string[] Skin => Once(nameof(Skin), () => Skeleton.Of(studio.Game, model).Stiff ? [] : Rig.In(studio, model, Motion.Take, args));
-        public List<Leak> Light => Once(nameof(Light), () => new LeakRows(model, Cameras.For(model, Cameras.Of(studio.Game, args))).InMotion(Motion).Where(l => l.Kind == LeakKind.Runs && l.Degrees >= RunsDegrees && l.Pixels >= RunsPixels).ToList());
+        public string[] Skin => Once(nameof(Skin), () => Skeleton.Of(studio.Game, model).Stiff ? [] : Rig.In(studio, Motion.Model, Motion.Take, args));
+        public List<Leak> Light => Once(nameof(Light), () => new LeakRows(Motion.Model, Cameras.For(Motion.Model, Cameras.Of(studio.Game, args))).InMotion(Motion).Where(l => l.Kind == LeakKind.Runs && l.Degrees >= RunsDegrees && l.Pixels >= RunsPixels).ToList());
     }
 
     // One run's clip, the one it was (since=), and what it is held against: that one, and the clip on the mesh whose it is.
@@ -84,7 +84,7 @@ public static class ClipReady
     private static readonly ConditionalWeakTable<ReadyWork, Asked> _asked = [];
     private static Asked Of(ReadyWork work) => _asked.GetValue(work, w => new Asked(w));
 
-    private static IEnumerable<string> Files(ReadyWork work) => [.. Ready.FilesOf(work), "art.cfg#motion", "art.cfg#turns", "art.cfg#skeleton"];
+    private static IEnumerable<string> Files(ReadyWork work) => [.. Ready.FilesOf(work), "art.cfg#motion", "art.cfg#turns", "art.cfg#skeleton", "art.cfg#held"];
     private static IEnumerable<string> Weighed(ReadyWork work) => [.. Files(work), "art.cfg#weight", "art.cfg#mass"];
 
     public static readonly ReadyPart[] Parts =

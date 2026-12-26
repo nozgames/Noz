@@ -133,6 +133,7 @@ public sealed class Motion : ISource
 
     public static Motion Of(Studio studio, Model model, string clip, Args args, string? name = null)
     {
+        if (model.Held.Length == 0 && model.Rigged && !args.Has(Held.Param.Name) && model.Unaltered) model = Held.In(studio, model, Held.Of(studio.Game, model, clip, null), studio.Game.Root);
         var take = Clips.Find(studio, model, clip, args.From, out var note, args);
         return new Motion(studio.Game, model, take, name ?? clip)
         {
