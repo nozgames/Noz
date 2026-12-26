@@ -63,11 +63,14 @@ public static class Holds
         for (var j = 0; j < mesh.JointCount; j++)
         {
             if (skin.Told[j] != j || mesh.Parents[j] < 0 || mesh.JointNames[j].Contains('/')) continue;
-            var (counts, reach) = (new Dictionary<int, float>(), ReachOf(skin, j));
+            var (counts, near, reach) = (new Dictionary<int, float>(), new List<(int T, float Far)>(), ReachOf(skin, j));
             for (var t = 0; t < skin.Count; t++)
+                if (Vector3.Distance((skin.Rest[skin.Corners[t * 3]] + skin.Rest[skin.Corners[t * 3 + 1]] + skin.Rest[skin.Corners[t * 3 + 2]]) / 3f, skin.Heads[j]) is var off && off <= reach) near.Add((t, off));
+            // A sleeve that hangs loose about the arm folds over it: how thick the arm stays is measured on the arm.
+            var limb = Overlaid.Of(skin).Within(j, [.. near.Select(n => n.T)], reach);
+            foreach (var (t, far) in near)
             {
-                var middle = (skin.Rest[skin.Corners[t * 3]] + skin.Rest[skin.Corners[t * 3 + 1]] + skin.Rest[skin.Corners[t * 3 + 2]]) / 3f;
-                if (Vector3.Distance(middle, skin.Heads[j]) is var far && far > reach) continue;
+                if (limb?.Contains(t) == false) continue;
                 var much = far * skin.Area(skin.Rest, t);
                 for (var e = 0; e < 3; e++) counts[skin.Corners[t * 3 + e]] = counts.GetValueOrDefault(skin.Corners[t * 3 + e]) + much;
             }

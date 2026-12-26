@@ -104,9 +104,9 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   Beside its clips it is bent into test poses, elbows and knees to the end, arms up and across, trunk and head turned: what only they show is said so
   The first line ends with two sums, before your change too: cm2 past the limits, and *as one sees it*, which to go by: a changed outline, a joint that caves in count whole,
   drawn-out shades a quarter, what is covered nothing (*hardly seen*, a line at the end). `rig zebra since=file` after a step, `undo=1` when it has grown. Cracks between layers it doesn't know
-- does each joint keep its form: the same `rig`, line *caves in*: how much of its thickness a joint keeps in the test poses, against its own rest and, where
+- does each joint keep its form: the same `rig`, line *caves in*: how much of its thickness a joint keeps in the test poses (a loose sleeve isn't the arm), against its own rest and, where
   approved ones are named, against theirs. **A low number of places and cm2 is no proof of good weights**: smoothed far too much they stretch the skin nowhere, and the
-  shoulder falls in. Smooth a few times at a place, never a whole body often; an `edit` that takes a tenth of a joint's thickness says so
+  shoulder falls in. Smooth a few times at a place, never a whole body often; `edit` says when a joint loses a tenth
 - has each limb a corner, and does the trunk stay: the same `rig`, lines *bends like a hose* and *draws the trunk along*. An elbow at 90 degrees is an upper arm, a corner
   and a forearm; where the two bones share too long a piece of a sleeve it is one arc, and keeps its thickness doing it. A flank or a belly that hangs on the arm swells out when it is
   raised. Each limb is turned by itself for it; the line names the step and the picture
@@ -320,7 +320,7 @@ has the `add` that closes it, with `both=on` for the other side as well, if it i
 place already: `weld`; it is also the first thing for a hole that shows only in motion: two that lie together and are weighted otherwise part there, `weld all weights=mean`.
 
 `both=on` names what finds no twin over there. For `plane` and `colour` a twin is of the same colour and of the plane opposite: a belt or a bandage over there stays and is named. Where the two sides are cut otherwise: `delete`, `colour`, `shade` and `part` take the faces there that lie wholly on yours and name those
-that reach past. What has no twin is done on this side alone; where that is most of it a line with `!` says so, with the step for both or for the other side.
+that reach past. A few that have no twin are done on this side alone and named; where most have none the step is refused, with the one for each side.
 
 **A part of another mesh**, a shoe, a belt, a head: `edit okapi do="take bone:LeftFoot from=zebra over=bone:LeftFoot both=on"`, then the `join` or `bridge` its answer names. For a new file out of one mesh it is `new okapi from=zebra only=..`.
 **Bridging.** Two open edges that go round and lie apart, or differ much in their corners (a head of planes, a neck of 48): `bridge part:head to bone:Neck`

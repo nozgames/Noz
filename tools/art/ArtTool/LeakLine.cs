@@ -18,6 +18,7 @@ public sealed partial class LeakMend
     private const float Stepping = 1.03f;                 // so much longer than its line a border steps
     private const float SnapMost = 0.012f, SliverShare = 0.1f;  // of a mean edge there
     private const float LineShare = 0.95f;                // of the new border lies on its line
+    private const float LineBoth = 0.85f;                 // ... and of that of both sides, where the line holds on this one: the other is cut a little otherwise
 
     private readonly HashSet<int> _noGrid = [];         // islands parted by whole faces, for want of rows
 
@@ -150,11 +151,13 @@ public sealed partial class LeakMend
             var taking = name.Length > 0 ? "plane" : "sharp";
             foreach (var other in both ? new[] { true, false } : [false])
             {
-                var more = other ? " both=on" : "";
-                var step = FormattableString.Invariant($"cut island:{Place(place)} line={text} view={view} through=on snap={snap}{more}; {taking} island:{Place(place)} side:{text}@{view}{(name.Length > 0 ? $" to={name}_{free}" : "")}{more}");
-                if (Done(step, drawn, other, mean, snap, ref both) is { } made) return new Try(step, made, made.OffAll(), place);
+                if (Done(Step(other), drawn, other, mean, snap, LineShare, ref both) is not { } made) continue;
+                // Done on one side alone it leaves two that were alike unlike.
+                if (!other && !over && Done(Step(true), drawn, true, mean, snap, LineBoth, ref both) is { } pair && pair.OffAll() <= made.OffAll()) return new Try(Step(true), pair, pair.OffAll(), place);
+                return new Try(Step(other), made, made.OffAll(), place);
             }
             return null;
+            string Step(bool twins) => FormattableString.Invariant($"cut island:{Place(place)} line={text} view={view} through=on snap={snap}{(twins ? " both=on" : "")}; {taking} island:{Place(place)} side:{text}@{view}{(name.Length > 0 ? $" to={name}_{free}" : "")}{(twins ? " both=on" : "")}");
         }
     }
 
@@ -162,7 +165,7 @@ public sealed partial class LeakMend
     private static readonly (float Off, float Snap)[] Places = [(0f, 0.3f), (0f, 0.45f), (0.2f, 0.3f), (-0.2f, 0.3f), (0f, 0.15f)];
 
     // The step done on a copy, null where it leaves what a maker wouldn't: slivers, a border that isn't the line, one down the middle.
-    private LeakMend? Done(string step, Drawn line, bool both, float mean, float snap, ref bool twin)
+    private LeakMend? Done(string step, Drawn line, bool both, float mean, float snap, float share, ref bool twin)
     {
         var work = new Steps(_mesh.Copy(), null);
         try { foreach (var one in step.Split(';', StringSplitOptions.TrimEntries)) work.Do(one); }
@@ -185,7 +188,7 @@ public sealed partial class LeakMend
             all += size;
             if (MathF.Min(line.Far(at), both ? other.Far(at) : float.MaxValue) < MathF.Max(snap * 0.5f, 0.001f)) on += size;
         }
-        if (all <= 0f || on < all * LineShare) { twin &= !both; return null; }
+        if (all <= 0f || on < all * share) { twin &= !both; return null; }
         // Slivers that weren't there.
         for (var f = 0; f < made._faces.Length; f++)
             if (made._faces[f].Vertices.Any(v => v >= _mesh.Vertices.Count) && made.Thin(f) < mean * SliverShare) return null;
@@ -197,6 +200,17 @@ public sealed partial class LeakMend
     }
 
     private List<(Vector3 A, Vector3 B)>? _borders;
+
+    // Whether a step parts one side alone where the other has an island as large and as far off its light.
+    public bool Lone(int island, string step)
+    {
+        if (!step.StartsWith("cut ", StringComparison.Ordinal) || step.Contains(" both=on", StringComparison.Ordinal)) return false;
+        var its = _leaks.Islands[island];
+        var over = Choice.Nearest(_mesh, _faces, Choice.Middle(_mesh, _faces[its.MaxBy(f => _areas[f].Length())]) is var m ? m with { X = 2f * _middle - m.X } : default);
+        if (over.Face < 0 || over.Distance > 0.02f || _leaks.Of[over.Face] is var twin && (twin < 0 || twin == island)) return false;
+        float Size(int i) => _leaks.Islands[i].Sum(f => _areas[f].Length());
+        return Size(twin) is var size && size > Size(island) * 0.7f && size < Size(island) * 1.4f && Off(_leaks, _areas, _leaks.Islands[twin], out _) > Off(_leaks, _areas, its, out _) * 0.5f;
+    }
 
     private float Thin(int f)
     {

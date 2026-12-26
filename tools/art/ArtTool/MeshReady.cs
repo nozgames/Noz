@@ -166,11 +166,15 @@ public static class MeshReady
         // Alike on both sides: one row, and one step for both.
         bool Too(Crease c, Crease o) => o.Drawn == c.Drawn && BoneSides.Side(o.Joint) == -BoneSides.Side(c.Joint) && BoneSides.Sideless(o.Joint) == BoneSides.Sideless(c.Joint) && MathF.Abs(o.Off - c.Off) < 0.01f;
         foreach (var c in found.Where(c => BoneSides.Side(c.Joint) >= 0 || !found.Exists(o => Too(c, o))))
+        {
+            var twin = found.Find(o => Too(c, o));
+            var step = c.Drawn ? c.Step(work.Studio, work.Subject.Model, twin) : "";
             yield return new ReadyRow
             {
-                Id = "creases." + c.Joint, State = c.Drawn ? ReadyState.Open : ReadyState.Look, Past = c.Drawn ? 2f : 0.5f, Size = MathF.Abs(c.Off) * 100f, Unit = " cm", At = c.At, Says = c.Says + (found.Exists(o => Too(c, o)) ? "; the other side alike" : "") + (c.Drawn ? "" : ": is it meant to be the fold, or an edge of its own?"),
-                Try = !c.Drawn ? "" : c.Between.Length > 0 ? $"edit {name} do=\"border {c.Between} to={c.Joint}{(found.Exists(o => Too(c, o)) ? " both=on" : "")}\"" : FormattableString.Invariant($"edit {name} do=\"move vertices:{string.Join(',', c.Points)} by={c.Way.X:0.###},{c.Way.Y:0.###},{c.Way.Z:0.###} soft={c.Wide * 0.5f:0.##}{(found.Exists(o => Too(c, o)) ? " both=on" : "")}\""), Picture = $"look {name} bend={c.Joint}:90 close={c.Joint}",
+                Id = "creases." + c.Joint, State = c.Drawn ? ReadyState.Open : ReadyState.Look, Past = c.Drawn ? 2f : 0.5f, Size = MathF.Abs(c.Off) * 100f, Unit = " cm", At = c.At, Says = c.Says + (twin != null ? "; the other side alike" : "") + (c.Drawn ? step.Length > 0 ? "" : ". No step for it: moved there on a copy its faces turn over, or it lies wrong still. `cut` a row where the skin folds, and `border` it there" : ": is it meant to be the fold, or an edge of its own?"),
+                Try = step, Picture = $"look {name} bend={c.Joint}:90 close={c.Joint}",
             };
+        }
         ReadyRow[] folds = [.. Fold.Rows(work)];
         foreach (var row in folds) yield return row;
         if (found.Count + folds.Length == 0) yield return new ReadyRow { Id = "creases", State = ReadyState.Passed };
@@ -233,7 +237,7 @@ public static class MeshReady
         foreach (var one in joined) yield return one;
         var few = !work.All && told.Length > Leading + 1;
         foreach (var (l, says) in few ? told[..Leading] : told)
-            yield return new ReadyRow { Fresh = fresh.Contains(l), Id = "light." + l.Kind.ToString().ToLowerInvariant(), Says = says + (l.Step.Length > 0 ? "" : l.Waits ? ". Its step doesn't go with those told before it: do these first" : ". No line along its edges parts it into even planes: it wants a `cut`"), At = l.At, Past = l.Pixels / Faults.Plainly, Size = l.Pixels, Unit = " px", Try = l.Step.Length == 0 ? "" : $"edit {(l.Mesh.Length > 0 ? l.Mesh : model.Name)} do=\"{l.Step}\"", Picture = $"look {model.Name} leaks=true" };
+            yield return new ReadyRow { Fresh = fresh.Contains(l), Id = "light." + l.Kind.ToString().ToLowerInvariant(), Says = says + (l.Step.Length > 0 ? l.Lone ? ". " + LeakRows.LoneSays : "" : l.Waits ? ". Its step doesn't go with those told before it: do these first" : ". No line along its edges parts it into even planes: it wants a `cut`"), At = l.At, Past = l.Pixels / Faults.Plainly, Size = l.Pixels, Unit = " px", Try = l.Step.Length == 0 ? "" : $"edit {(l.Mesh.Length > 0 ? l.Mesh : model.Name)} do=\"{l.Step}\"", Picture = $"look {model.Name} leaks=true" };
         if (few && told[Leading..].Count(l => fresh.Contains(l.Leak)) is var news)
             yield return new ReadyRow { Id = "light.more", State = news > 0 ? ReadyState.Open : ReadyState.Look, Fresh = news > 0, Past = 1f, Size = told.Length - Leading, Unit = " planes", Says = $"{told.Length - Leading} more planes not in one tone, less seen{(news > 0 ? $", {news} of them new or worse than in the last commit" : "")}: does any of it catch the eye?", Picture = $"look {model.Name} leaks=true" };
         foreach (var (l, says) in seams.Take(Leading))

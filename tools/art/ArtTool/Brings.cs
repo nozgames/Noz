@@ -12,8 +12,9 @@ namespace NoZ.Art;
 
 public static class Brings
 {
+    // also: moments besides, those of the fault it was made for: a clip that bends the place most may not show what a test pose does.
     // In words, "": nothing that one sees. A gap of a few pixels, as any hem has, is none.
-    public static string Of(Studio studio, Model before, Model after, string clip = "", float frame = 0f)
+    public static string Of(Studio studio, Model before, Model after, string clip = "", float frame = 0f, IEnumerable<(string Clip, float Frame)>? also = null)
     {
         using var spent = Spent.On(Spent.Brings);
         var cameras = Cameras.Of(studio.Game, new([], studio.Game.Root));
@@ -21,6 +22,7 @@ public static class Brings
         var (old, its) = Near.Of(before, after);
         List<(string Clip, float Frame)> poses = [.. Broke.Moments(before, after, old, its)];
         if (clip.Length > 0 && !poses.Contains((clip, frame))) poses.Add((clip, frame));
+        poses.AddRange((also ?? []).Except(poses).ToArray());
         string[] clips = [.. poses.Select(p => p.Clip).Distinct()];
         var rigged = after.Rigged && before.Rigged;
         if (rigged && Teeth.Since(studio, before, after) is { Count: > 0 } teeth) return $"the border {teeth[0].One}/{teeth[0].Other} in teeth with the arm raised";

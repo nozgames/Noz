@@ -195,22 +195,45 @@ public sealed class RigTests : IClassFixture<TestGame>
     [Fact]
     public void A_wide_sleeve_is_no_trunk_that_is_drawn_along()
     {
-        var mesh = MeshFile.Parse(Tubes(clips: "", arms: 0.028f), "tube.mesh");
+        _game.Write("assets/sleeved.mesh", Sleeved(Tubes(clips: "", arms: 0.028f), 1.4f, 1.184f, 4, _ => 0f));
+        Assert.DoesNotContain("draws", Rig("sleeved"));
+    }
+
+    // A sleeve, a wide tube, round the left arm from one height to another. below: what hangs on the forearm at a height. plane: of each row of faces.
+    private static string Sleeved(string text, float from, float to, int rows, Func<float, float> below, Func<int, string>? plane = null)
+    {
+        var mesh = MeshFile.Parse(text, "tube.mesh");
         var (positions, weights, faces) = (mesh.Vertices.ToList(), mesh.Weights.ToList(), mesh.Groups[^1].Faces);
-        const int rows = 4, sides = 12;
+        const int sides = 12;
         var first = positions.Count;
         for (var row = 0; row <= rows; row++)
             for (var side = 0; side < sides; side++)
             {
-                positions.Add(new Vector3(0.2f + 0.085f * MathF.Sin(side * MathF.Tau / sides), 1.4f - row * 0.054f, 0.085f * MathF.Cos(side * MathF.Tau / sides)));
-                weights.Add([new MeshWeight("LeftArm", 1f)]);
+                var y = from + (to - from) * row / rows;
+                positions.Add(new Vector3(0.2f + 0.085f * MathF.Sin(side * MathF.Tau / sides), y, 0.085f * MathF.Cos(side * MathF.Tau / sides)));
+                weights.Add(below(y) is var share && share <= 0f ? [new MeshWeight("LeftArm", 1f)] : share >= 1f ? [new MeshWeight("LeftForeArm", 1f)] : [new MeshWeight("LeftArm", 1f - share), new MeshWeight("LeftForeArm", share)]);
             }
         for (var row = 0; row < rows; row++)
             for (var side = 0; side < sides; side++)
-                faces.Add(new MeshFace { Vertices = [first + row * sides + side, first + (row + 1) * sides + side, first + (row + 1) * sides + (side + 1) % sides, first + row * sides + (side + 1) % sides], Gradient = "red" });
+                faces.Add(new MeshFace { Vertices = [first + row * sides + side, first + (row + 1) * sides + side, first + (row + 1) * sides + (side + 1) % sides, first + row * sides + (side + 1) % sides], Gradient = "red", Plane = plane?.Invoke(row) ?? "" });
         (mesh.Vertices, mesh.Weights) = (positions, weights);
-        _game.Write("assets/sleeved.mesh", mesh.Write());
-        Assert.DoesNotContain("draws", Rig("sleeved"));
+        return mesh.Write();
+    }
+
+    // It folds at the elbow, hung hard on one bone and the other, and the arm in it is sound.
+    [Fact]
+    public void A_loose_sleeve_that_folds_is_no_arm_that_caves_in()
+    {
+        _game.Write("assets/loose.mesh", Sleeved(Tubes(clips: "", arms: 0.028f), 1.38f, 1.02f, 12, y => y > 1.2f ? 0f : 1f));
+        Assert.DoesNotContain("caves in", Rig("loose"));
+    }
+
+    // The border of a hem just below the elbow, of the sleeve's colour: no crease, and no step that would draw the hem up to the elbow.
+    [Fact]
+    public void The_border_of_a_hem_near_an_elbow_is_no_crease()
+    {
+        _game.Write("assets/hemmed.mesh", Sleeved(Tubes(clips: "", arms: 0.028f), 1.4f, 1.12f, 14, y => Math.Clamp((1.28f - y) / 0.16f, 0f, 1f), row => row < 13 ? "sleeve" : "hem"));
+        Assert.DoesNotContain("the crease drawn", _game.Call("ready", "hemmed").Text);
     }
 
     // Collar bones, and the arms' joints on the trunk's edge, as under a tight suit.
@@ -237,6 +260,30 @@ public sealed class RigTests : IClassFixture<TestGame>
         Assert.DoesNotContain("LeftShoulder carries", text);
         Has("RightShoulder carries 0 %", text);
         Has("no longer: the shoulder goes with the collar bone", Mended("plate", text, "RightShoulder carries"));
+    }
+
+    // What lies over a shoulder and hangs on the chest says nothing of how much of the skin the collar bone carries.
+    [Fact]
+    public void A_strap_over_a_shoulder_is_none_of_its_skin()
+    {
+        // The skin at the side goes with the arm, so the trunk is of one piece with it.
+        var bare = Collared(Tubes((p, sound) => MathF.Abs(p.X) < 0.11f && p.X > 0.02f && p.Y > 1.3f && p.Y < 1.6f ? p.X > 0.08f && p.Y > 1.4f ? [("LeftArm", 1f)] : [("Spine2", 0.7f), ("LeftShoulder", 0.3f)] : null, clips: ""));
+        var mesh = MeshFile.Parse(bare, "bare.mesh");
+        var (positions, weights, faces) = (mesh.Vertices.ToList(), mesh.Weights.ToList(), mesh.Groups[^1].Faces);
+        var first = positions.Count;
+        for (var row = 0; row < 5; row++)
+            foreach (var x in new[] { 0.03f, 0.07f })
+            {
+                positions.Add(new Vector3(x, 1.38f + row * 0.03f, 0.11f));
+                weights.Add([new MeshWeight("Spine2", 1f)]);
+            }
+        for (var row = 0; row < 4; row++) faces.Add(new MeshFace { Vertices = [first + row * 2, first + row * 2 + 1, first + row * 2 + 3, first + row * 2 + 2], Gradient = "red" });
+        (mesh.Vertices, mesh.Weights) = (positions, weights);
+        _game.Write("assets/bare.mesh", bare);
+        _game.Write("assets/strapped.mesh", mesh.Write());
+        float Carries(string name) => Shoulder.All(_game.Studio.Game, _game.Studio.Model(name, _game.Root)).First(s => s.At.X > 0f).Carries;
+        Assert.InRange(Carries("bare"), 0.02f, 0.5f);
+        Assert.Equal(Carries("bare"), Carries("strapped"), 3);
     }
 
     private static (string, float)[]? Hose(Vector3 p, (string Bone, float Weight)[] sound) => p.X > 0.11f && p.Y > 0.94f && Math.Clamp((1.45f - p.Y) / 0.5f, 0f, 1f) is var share ? [("LeftArm", 1f - share), ("LeftForeArm", share)] : null;
@@ -1148,15 +1195,14 @@ public sealed class RigTests : IClassFixture<TestGame>
     }
 
     [Fact]
-    public void A_limb_whose_twin_is_cut_otherwise_is_done_alone_and_the_step_for_both_is_named()
+    public void A_limb_whose_twin_is_cut_otherwise_is_refused_and_the_step_for_both_is_named()
     {
         _game.Write("assets/unlike.mesh", Tubes());
         Assert.False(_game.Call("edit", "unlike", "do=move points x<-0.05 by=0,0.013,0.007", "picture=false").Failed);
         var said = _game.Call("edit", "unlike", "do=scale points bone:LeftForeArm by=1.2 both=on", "picture=false").Text;
         Has("have no twin on the other side", said);
-        Has("this side alone: ", said);
-        Assert.DoesNotContain("both sides: ", said);
-        Has("undo=1, then `scale points bone:LeftForeArm,RightForeArm by=1.2 both=on`", said);
+        Has("nothing is done", said);
+        Has("mirror image: `scale points bone:LeftForeArm,RightForeArm by=1.2 both=on`", said);
     }
 
     [Fact]

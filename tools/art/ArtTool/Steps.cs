@@ -191,7 +191,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         }
         if (words.Verb is not ("corners" or "planes")) End();
         var (count, mesh, doubts) = (Said.Count, Mesh, Doubts.Count);
-        (_besides, _alone) = ("", false);
+        _besides = "";
         verb.Run(this, words);
         _none = false;
         KeepIslands(mesh, words);
@@ -201,7 +201,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         // What a step says after a semicolon is beside what it was told.
         var plain = _besides.Length == 0 && Doubts.Count == doubts && !Said.Skip(count).Any(s => s.Contains(';'));
         // What the words took, so that a wrong pick is seen at once.
-        if (_took.Length > 0 && Said.Count > count) Said[^1] += $" ({(!words.On("both") ? "" : _alone ? "this side alone: " : "both sides: ")}{Named(mesh, _took, _points)})";
+        if (_took.Length > 0 && Said.Count > count) Said[^1] += $" ({(words.On("both") ? "both sides: " : "")}{Named(mesh, _took, _points)})";
         (_took, _points) = ([], []);
         // A name that went with its vertex: whoever shapes by names has to know.
         if (mesh.VertexNames.Count > 0 && !ReferenceEquals(mesh.VertexNames, Mesh.VertexNames) && mesh.VertexNames.Where(n => n.Length > 0).Except(Mesh.VertexNames).ToArray() is { Length: > 0 } gone)
@@ -408,7 +408,6 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     }
 
     private string _besides = "";                       // what a step says beside what it did
-    private bool _alone;                                // both=on found no other side
 
     // Where the other side is cut otherwise: with the twins there each face that lies wholly on these, mirrored.
     // One that reaches past them is left, and named.
@@ -439,11 +438,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         var found = Enumerable.Range(0, all.Length).Count(f => result[f] && !faces[f]);
         // A thing over the middle that is not the same on both sides (a tilted cap) has both its sides already.
         if (found == 0 && Over(faces, middle)) return result;
-        if (found == 0)
-        {
-            OneSide(words, $"the other side is cut otherwise and no face lies wholly where these are{(left.Length > 0 ? $", only partly {left}" : "")}");
-            return result;
-        }
+        if (found == 0) OneSide(words, $"the other side is cut otherwise and no face lies wholly where these are{(left.Length > 0 ? $", only partly {left}" : "")}");
         _besides += $"; the other side is cut otherwise: {Of(found, "faces")} there lie wholly on yours{(left.Length > 0 ? $", left because they reach past: {left}" : "")}";
         return result;
     }
@@ -624,30 +619,27 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         return _rows.MinBy(r => (r.Held[v] > 0f ? 0f : 1000f) + r.Along(place) + Vector3.Distance(place, r.Middle) * 1e-3f)!;
     }
 
-    // Vertices that only one side has are done there and told; are they most, the other side is another thing: said aloud.
+    // Vertices that only one side has are done there and told; are they most, the other side is another thing, and nothing is done.
     private void Alone(Words words, IReadOnlyCollection<int> without, int count)
     {
         if (without.Count == 0) return;
         var where = $"{Near(without)}, {Where.Of(Mesh, without)}";
-        if (without.Count * 2 > count) OneSide(words, $"{without.Count} of {Of(count, "vertices")} have no twin on the other side, {where}", "those ");
+        if (without.Count * 2 > count) OneSide(words, $"{without.Count} of {Of(count, "vertices")} have no twin on the other side, {where}");
         else _besides += $"; {Of(without.Count, "vertices")} without a twin on the other side, done on this one alone: vertices:{Look.Few([.. without.Order().Select(v => $"{v}")], 12)}, {where}";
     }
 
-    // both=on where the other side is no mirror image of this one: what has a twin there is done with it, the rest here alone.
-    // With the step for the other side, where bones are named.
-    private void OneSide(Words words, string why, string who = "")
+    // both=on where the other side is no mirror image of this one: refused, for done here alone it would leave the two unlike. With the step for
+    // the other side, where bones are named.
+    private void OneSide(Words words, string why)
     {
-        _alone = true;
         // Named on both sides, these three do the other as the mirror image, twins or not: the same step told of the other bone would turn it the same way.
         if (words.Verb is "move" or "rotate" or "scale" && System.Text.RegularExpressions.Regex.Match(words.Text, @"\bbone:(\w+)(?=\s)") is { Success: true } its && Bones.Find(b => MeshWhole.LastOf(b.Name).Equals(its.Groups[1].Value, StringComparison.OrdinalIgnoreCase)) is { } one && Opposite(one.Name) is var pair && pair != one.Name)
-        {
-            Doubts.Add($"`{words.Text}`: {why}: {who}done on this side alone. Both, the other as its mirror image: undo=1, then `{words.Text[..(its.Index + its.Length)]},{MeshWhole.LastOf(pair)}{words.Text[(its.Index + its.Length)..]}`");
-            return;
-        }
+            throw new ArtException($"`{words.Text}`: {why}: nothing is done. Both, the other as its mirror image: `{words.Text[..(its.Index + its.Length)]},{MeshWhole.LastOf(pair)}{words.Text[(its.Index + its.Length)..]}`");
         var other = System.Text.RegularExpressions.Regex.Replace(words.Text, @"[A-Za-z_]\w*", m => Bones.Find(b => MeshWhole.LastOf(b.Name).Equals(m.Value, StringComparison.OrdinalIgnoreCase)) is { } bone ? MeshWhole.LastOf(Opposite(bone.Name)) : m.Value);
         other = System.Text.RegularExpressions.Regex.Replace(other, @"\s+both=\w+", "");
         var named = words.What.Exists(t => t.StartsWith("bone:", StringComparison.OrdinalIgnoreCase)) && !words.Text.StartsWith(other, StringComparison.Ordinal);
-        Doubts.Add($"`{words.Text}`: {why}: {who}done on this side alone{(named ? $". For the other: `{other}`" : ", name the other side's in a step of its own")}");
+        var here = System.Text.RegularExpressions.Regex.Replace(words.Text, @"\s+both=\w+", "");
+        throw new ArtException($"`{words.Text}`: {why}: nothing is done. Each side by a step of its own: `{here}`, and {(named ? $"`{other}`" : "the same of what the other side has there, with x turned round in by= and the places")}");
     }
 
     // The ball round these vertices, as a step takes it.

@@ -26,6 +26,7 @@ public static partial class Tried
     private const float Slack = 1.15f, Much = 1.5f;     // so much more past the limits is as good; so much more is what a joint that opens has
     private const float Speck = 6e-4f, Open = 1.8e-3f;  // and at least that, of the height squared: 20 and 60 cm2 on a person
     private const int Poses = 8;                        // those that show most of the place as it is: the others are not looked at again
+    private const int Bent = 2;                         // ... and in so many of them, and the one of the fault, what is worn there is looked at
     private const float Mends = 0.6f;                   // of a place past the limits so much may stay
     private const int AtOnce = 3;                       // candidates for one place
     private const int Shares = 4;                       // approved ones whose weights are tried, those that hold the place best
@@ -135,7 +136,7 @@ public static partial class Tried
 
     // calls: the tool's own first, each made only when those before it don't do. mends: whether the fault is gone. past: how much of the skin there
     // is past a limit, m2. The first that mends it and leaves no more of that is told; else of those that open it a little the one that does least.
-    private static Outcome Best(Studio studio, Model model, IEnumerable<string> calls, Func<Model, bool> mends, Func<Model, float> past, bool lessens = false)
+    private static Outcome Best(Studio studio, Model model, IEnumerable<string> calls, Func<Model, bool> mends, Func<Model, float> past, bool lessens = false, (string, float)[]? poses = null)
     {
         var (was, scale, them, whys) = (new Lazy<float>(() => past(model)), SkinOf(model).Height, new Lazy<Model[]>(() => Art.Holds.Beside(studio, model, [])), new List<string>());
         var dearer = new List<(string Call, float Past, Model Made)>();
@@ -173,7 +174,7 @@ public static partial class Tried
         {
             if (!mends(made)) No(call, "doesn't mend it");
             else if (Lost(studio, model, made, them.Value) is { Length: > 0 } lost) No(call, $"makes {lost} worse");
-            else if (Brings.Of(studio, model, made) is { Length: > 0 } brought) No(call, $"mends it, but then there is, newly: {brought}");
+            else if (Brings.Of(studio, model, made, also: poses) is { Length: > 0 } brought) No(call, $"mends it, but then there is, newly: {brought}");
             else return true;
             return false;
         }
@@ -260,12 +261,13 @@ public static partial class Tried
     }
 
     // A joint that lost its form. still: whether a mesh has the fault yet.
-    public static Outcome Joint(Studio studio, Model model, string step, Func<Model, bool> still, Vector3 at, bool twin) => Once(model, $"joint {step}", () => Stays(studio, model, $"joint {twin}", step, at, 0, () =>
+    public static Outcome Joint(Studio studio, Model model, string step, Func<Model, bool> still, Vector3 at, bool twin, float frame = 0f) => Once(model, $"joint {step}", () => Stays(studio, model, $"joint {twin} {frame}", step, at, 0, () =>
     {
         var reach = 0.1f * SkinOf(model).Height;
         var (both, frames) = (twin ? " both=on" : "", Shown(studio, model, at, reach));
         var calls = Fades.Select(f => Over(step, f.Wider, f.Further, f.Centred)).Prepend(step).Concat(Theirs(studio, model, at, reach, frames, both, " share=0.4" + both));
-        return Best(studio, model, calls.Distinct(), m => !still(m), m => Past(studio, m, at, reach, frames));
+        // The cloth and the lining over it bend in the pose the joint is mended in as well, and there a step opens them.
+        return Best(studio, model, calls.Distinct(), m => !still(m), m => Past(studio, m, at, reach, frames), poses: [.. frames.Take(Bent).Append((int)frame).Distinct().Select(f => (TestPoses.Called, (float)f))]);
     }));
 
     private const string OwnHand = "It lies on a finger: no step, for weights that are smoothed or taken from others make webs there. A hand taken over whole keeps its own";

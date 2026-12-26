@@ -348,7 +348,7 @@ public static class Rig
     private static (string Says, string Step, Vector3 At) Held(Studio studio, Model model, Holds.Hold hold, Model[] them, bool twin)
     {
         var (says, step, at) = Holds.Describe(studio.Game, model, hold, them, twin);
-        var its = Tried.Joint(studio, model, step, m => Holds.Of(studio.Game, m, them).Exists(h => h.Joint == hold.Joint), at, twin);
+        var its = Tried.Joint(studio, model, step, m => Holds.Of(studio.Game, m, them).Exists(h => h.Joint == hold.Joint), at, twin, hold.Frame);
         return (With(says, its.Says), its.Step, at);
     }
 

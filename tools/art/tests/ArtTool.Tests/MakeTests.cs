@@ -304,11 +304,12 @@ public sealed class MakeTests(TestGame game) : IClassFixture<TestGame>
         var name = New("0.1 0 0; 0.2 0 0; 0.2 0 -0.1; 0.1 0 -0.1; -0.1 0 0; -0.2 0 0; -0.2 0 -0.1; -0.1 0 -0.1; 0.15 0 0.05", "0 1 2 3; 7 6 5 4; 0 8 1");
         var (mesh, said) = Done(name, "move points x>0 by=0,0.02,0 both=on");
         Assert.Contains("1 vertex without a twin on the other side, done on this one alone: vertices:8, near:0.15,0,0.05", said);
-        // Most or all without one: this side is done, and that is said aloud.
-        (mesh, said) = Done(name, "move points z>0.01 by=0,0.02,0 both=on");
-        Assert.Contains("! `move points z>0.01 by=0,0.02,0 both=on`: 1 of 1 vertex have no twin on the other side, near:0.15,0.02,0.05", said);
-        Assert.Contains("done on this side alone", said);
-        Assert.Equal(0.04f, mesh.Vertices[8].Y, 4);
+        // Most or all without one: refused, and nothing is done.
+        var none = Edit(name, "move points z>0.01 by=0,0.02,0 both=on");
+        Assert.True(none.Failed);
+        Assert.Contains("`move points z>0.01 by=0,0.02,0 both=on`: 1 of 1 vertex have no twin on the other side, near:0.15,0.02,0.05", none.Text);
+        Assert.Contains("nothing is done. Each side by a step of its own: `move points z>0.01 by=0,0.02,0`", none.Text);
+        Assert.Equal(0.02f, mesh.Vertices[8].Y, 4);
     }
 
     // The numbers are those from before the first step, whatever goes or comes between.

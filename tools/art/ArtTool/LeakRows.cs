@@ -35,6 +35,7 @@ public sealed class Leak
     public bool Zero;                                   // its faces' ways cancel out: MeshIslands.Normal has none for it
     public float Often;                                 // Folds: in how many of the moments looked at, of 1
     public Dictionary<int, Vector3>? Posed;             // Folds: which way each face of the plane looks at that moment, its area long
+    public bool Lone;                                   // its step parts one side alone, and the other has the same place
     public bool Waits;                                  // it has a step, which doesn't go with those told before it
     public bool Seam;                                   // none was found but a border down the middle of the body
 
@@ -449,6 +450,8 @@ public sealed partial class LeakRows
 
     // ---- words ----
 
+    public const string LoneSays = "The step parts this side alone, and the other has the same place cut otherwise: do its own there as well, or neither, else the two are unlike";
+
     private string Name(int island) => _names[island] ??= NameOf(_leaks.Islands[island]);
 
     private string NameOf(int[] faces)
@@ -488,11 +491,12 @@ public sealed partial class LeakRows
         var held = leak.Step.Length > 0 && !others.Takes(leak.Step, folds ? mend.Own(leak.Posed!) : null, leak.Area, alone);
         if (held) leak.Step = "";
         leak.Waits = held && others.Count > 0;
+        leak.Lone = mend.Ours && mend.Lone(island, leak.Step);
         leak.Seam = mend.Seam;
         if (mend.Seam) return text.Append("\n   it would need a border down the middle, where both sides are alike: is it wanted there? Else a `cut` beside it, or it stays").ToString();
         if (folds && !leak.Waits) return text.Append(leak.Step.Length > 0 ? $"\n   a border at the fold: edit {name} do=\"{leak.Step}\"" : mend.Ours ? "\n   no border between two of its bones is enough: smaller planes at the fold, or it stays" : $"\n   its faces are {name}'s: check {name} says the step").ToString();
         if (held) return text.Append(others.Count > 0 ? "\n   its step doesn't go with those told before it: do these, then `check` again" : "\n   the step that parts it leaves the whole worse: it wants a `cut`").ToString();
-        text.Append(leak.Step.Length > 0 ? $"\n   to part it: edit {name} do=\"{leak.Step}\"" : mend.Why.Length > 0 ? $"\n   {mend.Why}" : mend.Ours ? "\n   no line along its edges parts it into even planes: it wants a `cut`" : $"\n   its faces are {name}'s: check {name} says the step");
+        text.Append(leak.Step.Length > 0 ? $"\n   to part it: edit {name} do=\"{leak.Step}\"{(leak.Lone ? $"\n   {LoneSays}" : "")}" : mend.Why.Length > 0 ? $"\n   {mend.Why}" : mend.Ours ? "\n   no line along its edges parts it into even planes: it wants a `cut`" : $"\n   its faces are {name}'s: check {name} says the step");
         return text.ToString();
     }
 

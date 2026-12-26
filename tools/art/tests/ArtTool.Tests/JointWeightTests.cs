@@ -183,7 +183,7 @@ public sealed class JointWeightTests(TestGame game) : IClassFixture<TestGame>
         var (_, said) = Done(name, "weights x>0 to=LeftShoulder at=LeftArm by=30:.5,60:0 both=on");
         Assert.DoesNotContain("cut otherwise", said);
         var none = game.Call("edit", Body(across: 1, around: 3), "picture=0", "do=weights box:0.24,1.2,-0.1,0.3,1.25,0.1 to=LeftForeArm both=on");
-        Assert.False(none.Failed, none.Text);
+        Assert.True(none.Failed);
         Assert.Contains("have no twin", none.Text);
     }
 

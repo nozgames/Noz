@@ -366,11 +366,12 @@ public sealed class EditTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("2 faces there lie wholly on yours", answer.Text);
         Assert.Contains("left because they reach past: faces:5", answer.Text);
         Assert.Equal([true, true, false, true, true, false], Now(name).Faces.Select(f => f.Gradient == "red"));
-        // None wholly there: this side alone, and that is said.
+        // None wholly there: refused, and by itself it is done.
         answer = Edit(name, "delete faces:1 both=on");
-        Assert.False(answer.Failed, answer.Text);
+        Assert.True(answer.Failed);
         Assert.Contains("only partly faces:5", answer.Text);
-        Assert.Contains("done on this side alone", answer.Text);
+        Assert.Contains("nothing is done", answer.Text);
+        Done(name, "delete faces:1");
         Assert.Equal(5, Now(name).FaceCount);
         Done(name, "delete faces:0 both=on");
         Assert.Equal(2, Now(name).FaceCount);

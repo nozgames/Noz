@@ -12,10 +12,12 @@ using NoZ.Editor.Graphics3D;
 namespace NoZ.Art;
 
 // Off, Wide: m along the limb, above the fold with plus; the limb there. Drawn: between two planes of one colour, a
-// crease and nothing else; else a border that may be meant to be there, a sleeve's. Between: those two planes as `border` takes them, where they are two.
-public sealed record Crease(string Joint, float Off, float Wide, bool Drawn, int[] Faces, int[] Points, Vector3 At, float Reach, Vector3 Way, string Between = "")
+// crease and nothing else; else a border that may be meant to be there, a sleeve's. Between: those two planes as `border` takes them, where they are two. Soft: how far
+// round it may go along when it is moved, short of where the cloth ends.
+public sealed record Crease(string Joint, float Off, float Wide, bool Drawn, int[] Faces, int[] Points, Vector3 At, float Reach, Vector3 Way, float Soft, string Between = "")
 {
     private const float Lies = 0.25f, Near = 0.75f, Far = 1.4f;     // shares of the limb's width: so far off is off; farther is no crease of this joint
+    private const float Hem = 0.35f;                                // ... and with less cloth than this beyond it, it is a hem and no crease
     private const float Darker = 0.06f, Side = 0.3f, Steppy = 0.35f;
 
     internal static readonly (string Joint, string Above, string End, float Way)[] Hinges = [("leftforearm", "leftarm", "lefthand", 1f), ("rightforearm", "rightarm", "righthand", 1f), ("leftleg", "leftupleg", "leftfoot", -1f), ("rightleg", "rightupleg", "rightfoot", -1f)];
@@ -31,6 +33,7 @@ public sealed record Crease(string Joint, float Off, float Wide, bool Drawn, int
         var (mesh, skeleton) = (model.Source, model.Skeleton);
         var skin = Skin.Of(skeleton);
         var faces = mesh.Faces.ToArray();
+        int[]? place = null;
         foreach (var (name, above, end, way) in Hinges)
         {
             int J(string its) => Array.IndexOf(skin.Canonical, its);
@@ -70,6 +73,8 @@ public sealed record Crease(string Joint, float Off, float Wide, bool Drawn, int
             if (total < 0.05f) continue;        // hung hard on one bone and the other: it folds at one edge
             var fold = sum / total;
 
+            var round = Enumerable.Range(0, faces.Length).Where(f => IsIts(faces[f], -Side)).ToHashSet();
+            Dictionary<int, List<int>>? beside = null;
             var drawn = new List<Crease>();
             foreach (var row in Borders(mesh, faces, its, along, wide))
             {
@@ -81,16 +86,35 @@ public sealed record Crease(string Joint, float Off, float Wide, bool Drawn, int
                 Add(High(at), named, row, at, wide * 0.5f);
             }
             // A border that runs down the limb and steps across it: an elbow drawn into the shade, whatever else lies at the joint.
-            var round = Enumerable.Range(0, faces.Length).Where(f => IsIts(faces[f], -Side)).ToHashSet();
             var steps = new List<Crease>();
             foreach (var row in Steps(mesh, faces, round, along, wide))
             {
                 var at = row.Aggregate(Vector3.Zero, (s, e) => s + (mesh.Vertices[e.A] + mesh.Vertices[e.B]) * 0.5f) / row.Count;
-                if (Vector3.Dot(at - head, closes) > 0f && MathF.Abs(High(at) - fold) < Far * wide) steps.Add(Of(High(at), true, row, at, wide * 0.5f));
+                if (Vector3.Dot(at - head, closes) > 0f && MathF.Abs(High(at) - fold) < Far * wide && Room(row, High(at)) >= Hem * wide) steps.Add(Of(High(at), true, row, at, wide * 0.5f));
             }
             if (steps.Count > 0 && steps.MinBy(c => MathF.Abs(c.Off))! is var step && MathF.Abs(step.Off) > Lies * wide) { found.Add(step); continue; }
             if (drawn.Count > 0 && drawn.MinBy(c => MathF.Abs(c.Off)) is { } near && MathF.Abs(near.Off) > Lies * wide) found.Add(drawn.Where(c => c.Drawn).MinBy(c => MathF.Abs(c.Off)) ?? near);
 
+            // How far the cloth goes on beyond a row, on the side where it ends sooner: what hangs together with it there.
+            float Room(List<(int A, int B, int F, int G)> row, float high)
+            {
+                place ??= Blame.Weld(mesh, []);
+                if (beside == null)
+                {
+                    beside = [];
+                    foreach (var f in round) foreach (var v in faces[f].Vertices) if (beside.TryGetValue(place[v], out var there)) there.Add(f); else beside[place[v]] = [f];
+                }
+                var seen = row.SelectMany(e => new[] { e.F, e.G }).ToHashSet();
+                var open = new Queue<int>(seen);
+                var (over, under) = (0f, 0f);
+                while (open.TryDequeue(out var f))
+                    foreach (var v in faces[f].Vertices)
+                    {
+                        (over, under) = (MathF.Max(over, High(mesh.Vertices[v]) - high), MathF.Max(under, high - High(mesh.Vertices[v])));
+                        foreach (var next in beside.GetValueOrDefault(place[v]) ?? []) if (seen.Add(next)) open.Enqueue(next);
+                    }
+                return MathF.Min(over, under);
+            }
             string Two(List<(int A, int B, int F, int G)> row)
             {
                 var pairs = row.Select(e => (A: faces[e.F].Plane, B: faces[e.G].Plane)).Select(p => string.CompareOrdinal(p.A, p.B) < 0 ? p : (A: p.B, B: p.A)).Distinct().ToArray();
@@ -98,11 +122,36 @@ public sealed record Crease(string Joint, float Off, float Wide, bool Drawn, int
             }
             void Add(float high, bool dark, List<(int A, int B, int F, int G)> row, Vector3 at, float reach)
             {
-                if (MathF.Abs(high - fold) < Near * wide) drawn.Add(Of(high, dark, row, at, reach));
+                if (MathF.Abs(high - fold) < Near * wide && Room(row, high) >= Hem * wide) drawn.Add(Of(high, dark, row, at, reach));
             }
-            Crease Of(float high, bool dark, List<(int A, int B, int F, int G)> row, Vector3 at, float reach) => new(skin.Names[joint], high - fold, wide, dark, [.. row.SelectMany(e => new[] { e.F, e.G }).Distinct().Order()], [.. row.SelectMany(e => new[] { e.A, e.B }).Distinct().Order()], at, reach, along * (fold - high), Two(row));
+            Crease Of(float high, bool dark, List<(int A, int B, int F, int G)> row, Vector3 at, float reach) => new(skin.Names[joint], high - fold, wide, dark, [.. row.SelectMany(e => new[] { e.F, e.G }).Distinct().Order()], [.. row.SelectMany(e => new[] { e.A, e.B }).Distinct().Order()], at, reach, along * (fold - high), MathF.Min(wide * 0.5f, Room(row, high) * 0.8f), Two(row));
         }
         return found;
+    }
+
+    // The step that lays it where the skin folds, tried on a copy: "" where it lies wrong after it too, or faces turn over. twin: that of the other
+    // side, which goes along; where its corners are no mirror image of these, by a step of its own.
+    public string Step(Studio studio, Model model, Crease? twin)
+    {
+        string One(Crease c) => c.Between.Length > 0 ? $"border {c.Between} to={c.Joint}" : FormattableString.Invariant($"move vertices:{string.Join(',', c.Points)} by={c.Way.X:0.###},{c.Way.Y:0.###},{c.Way.Z:0.###} soft={c.Soft:0.###}");
+        foreach (var step in twin == null ? new[] { One(this) } : [One(this) + " both=on", $"{One(this)}; {One(twin)}"])
+        {
+            var call = $"edit {model.Name} do=\"{step}\"";
+            if (Tried.Made(studio, model, call) is not { } made || Of(made).Exists(c => c.Drawn && (c.Joint == Joint || c.Joint == twin?.Joint)) || Turned(model.Source, made.Source)) continue;
+            return call;
+        }
+        return "";
+    }
+
+    // Whether a face looks the other way than it did.
+    private static bool Turned(MeshFile before, MeshFile after)
+    {
+        var (old, now) = (before.Faces.ToArray(), after.Faces.ToArray());
+        if (old.Length != now.Length || before.Vertices.Count != after.Vertices.Count) return false;
+        for (var f = 0; f < old.Length; f++)
+            if (old[f].Vertices.Any(v => (uint)v < (uint)before.Vertices.Count && before.Vertices[v] != after.Vertices[v]) && MeshFile.IsFaceUsable(old[f], before.Vertices.Count) && MeshFile.IsFaceUsable(now[f], after.Vertices.Count)
+                && Vector3.Dot(Choice.Normal(before, old[f]), Choice.Normal(after, now[f])) < 0f) return true;
+        return false;
     }
 
     private static Dictionary<(int, int), List<int>> EdgesOf(MeshFace[] faces, HashSet<int> its)

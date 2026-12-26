@@ -51,16 +51,24 @@ public sealed record Shoulder(int Joint, int Collar, float Carries, Vector3 At, 
             if (Array.IndexOf(skin.Canonical, name) is >= 0 and var j) foreach (var (k, below) in Corner.Under(skin.Mesh, j).Index()) apart[k] |= below;
         var other = Corner.Share(skin, apart);
 
-        var (carried, area) = (0f, 0f);
+        float Mean(float[] of, int t) => (of[skin.Corners[t * 3]] + of[skin.Corners[t * 3 + 1]] + of[skin.Corners[t * 3 + 2]]) / 3f;
+        var near = new List<int>();
         for (var t = 0; t < skin.Count; t++)
         {
             var (a, b, c) = (skin.Corners[t * 3], skin.Corners[t * 3 + 1], skin.Corners[t * 3 + 2]);
             var middle = (skin.Rest[a] + skin.Rest[b] + skin.Rest[c]) / 3f;
-            float Mean(float[] of) => (of[a] + of[b] + of[c]) / 3f;
-            if (Vector3.Distance(middle, head) is var far && (far < Inner * high || far > Outer * high) || middle.Y < head.Y - Under * high || middle.X * head.X <= 0f || Mean(its) >= 0.5f || Mean(other) >= 0.3f) continue;
+            if (Vector3.Distance(middle, head) is var far && (far < Inner * high || far > Outer * high) || middle.Y < head.Y - Under * high || middle.X * head.X <= 0f || Mean(its, t) >= 0.5f || Mean(other, t) >= 0.3f) continue;
+            near.Add(t);
+        }
+        // A strap over the shoulder hangs as it has to, and is none of its skin.
+        var straps = Overlaid.Of(skin).Straps(near, t => Mean(its, t) >= 0.5f);
+        var (carried, area) = (0f, 0f);
+        foreach (var t in near)
+        {
+            if (straps.Contains(t)) continue;
             var size = skin.Area(skin.Rest, t);
             area += size;
-            carried += size * (Mean(both) - Mean(its));
+            carried += size * (Mean(both, t) - Mean(its, t));
         }
         if (area < Enough * high * high) return null;
         return new Shoulder(arm, collar, carried / area, head, high);
