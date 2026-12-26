@@ -85,6 +85,18 @@ public static class New
                 else if (gone.Length > 0) { work.Do("delete faces:" + string.Join(',', gone)); work.Finish(); }
                 text.Append(gone.Length == source.FaceCount ? $"empty, with the palette {source.Palette} of {from}{Shading(work.Mesh)}{(source.IsRigged ? ", its bones and clips" : "")}\n" : $"left out {Steps.Of(gone.Length, "faces")} of {source.FaceCount}\n");
             }
+            // A bone for what swings that is left out by its name goes as well, where nothing else hangs on it, turns it or names it.
+            string[] swings = [.. work.Mesh.Bones.Concat(work.Mesh.OwnBones).Select(b => MeshWhole.LastOf(b.Name)).Distinct().Reverse().Where(b => !Skin.IsPerson(b) && without.Any(w => (w.StartsWith("bone:", StringComparison.OrdinalIgnoreCase) ? w[5..] : w) is var name && System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(name, b, false)))];
+            var away = new List<string>();
+            foreach (var bone in swings)
+            {
+                var bare = new Steps(work.Mesh, game.Palette(model.Source.Palette), model.Source.Bones) { Uses = (b, going) => BoneUse.Of(game, path, source, b, going) };
+                try { bare.Do("delete bone " + bone); bare.Finish(); }
+                catch (ArtException) { continue; }
+                work.Mesh = bare.Mesh;
+                away.Add(bone);
+            }
+            if (away.Count > 0) text.Append($"and the {(away.Count > 1 ? "bones" : "bone")} {Look.Few([.. away], 20)}, on which nothing else hung\n");
             foreach (var one in args.List("hold"))
             {
                 var colon = one.IndexOf(':');

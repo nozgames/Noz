@@ -124,7 +124,8 @@ public sealed class Blame
             return ($"{Vertices(jumps)} {(Many(jumps) ? "are" : "is")} unlike {(Many(jumps) ? "their" : "its")} neighbours: {Words(_weights[worst])}, they {Words(Mean(worst))}", Repair(jumps));
         }
 
-        // An edge as long as nothing beside its neighbours, its ends hung otherwise: what is a hair at rest is drawn out many times over.
+        // An edge as long as nothing beside its neighbours, its ends hung otherwise: what is a hair at rest is drawn out many times over. The weights
+        // are the cause; two cuts that crossed leave such an edge, and a weld is one way to mend it.
         var hairs = places.SelectMany(p => _near[p].Where(n => n > p || !places.Contains(n)).Select(n => (A: p, B: n, Long: Vector3.Distance(Rest(p), Rest(n)))))
             .Where(e => e.Long < Hair * _height && Unlike(_weights[e.A], _weights[e.B]) > 0.02f && _near[e.A].Average(n => Vector3.Distance(Rest(e.A), Rest(n))) > e.Long * 4f).ToArray();
         if (hairs.Length > 0)
@@ -132,7 +133,7 @@ public sealed class Blame
             int[] ends = [.. hairs.SelectMany(e => new[] { e.A, e.B }).Distinct()];
             var most = hairs.Max(e => e.Long);
             var (from, to) = (FormattableString.Invariant($"{hairs.Min(e => e.Long) * 1000f:0.#}"), FormattableString.Invariant($"{most * 1000f:0.#}"));
-            return ($"{Steps.Of(hairs.Length, "edges")} only {(from == to ? to : $"{from} to {to}")} mm long, as two cuts that crossed leave them, at {Vertices(ends)}: any bend draws them out many times over",
+            return ($"{Steps.Of(hairs.Length, "edges")} only {(from == to ? to : $"{from} to {to}")} mm long hang otherwise at one end than at the other, by up to {FormattableString.Invariant($"{hairs.Max(e => Unlike(_weights[e.A], _weights[e.B])):0.00}")} of a share, at {Vertices(ends)}: any bend draws them out many times over",
                 Edit(FormattableString.Invariant($"weld {Named(ends)} within={MathF.Ceiling(most * 1200f) / 1000f:0.###} weights=mean")));
         }
 

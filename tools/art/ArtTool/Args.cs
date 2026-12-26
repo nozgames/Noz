@@ -73,6 +73,13 @@ public sealed class Args(JsonObject values, string from)
         return new Args(all, From) { Said = Said };
     }
 
+    public Args Without(string name)
+    {
+        var all = values.DeepClone().AsObject();
+        all.Remove(name);
+        return new Args(all, From);
+    }
+
     // These entries and no others: for a call made out of another, whose words mean other things there.
     public Args Only(params string[] names)
     {

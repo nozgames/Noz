@@ -11,8 +11,9 @@ using System.Numerics;
 namespace NoZ.Art;
 
 // Length: grows with the body, so another body's is told at this one's size. Tells: less than this is
-// no difference worth a word.
-public sealed record Figure(string Name, float Value, string Unit, float Tells, string More, string Less, bool Length = false)
+// no difference worth a word. Of: what of the body it is a share of, as its hips' height standing; another's is told by that and not by the whole height:
+// longer legs are no other way to stand.
+public sealed record Figure(string Name, float Value, string Unit, float Tells, string More, string Less, bool Length = false, float Of = 0f)
 {
     public string Text(float value) => FormattableString.Invariant($"{(Unit == " m/s" ? MathF.Round(value, 1) : Unit == " s" ? MathF.Round(value, 2) : MathF.Round(value)) + 0f:0.##}{Unit}");
 }
@@ -61,11 +62,11 @@ public sealed class Stance
             turns[f] = MathF.Atan2(Vector3.Dot(shoulders, front), Vector3.Dot(shoulders, side)) * Degrees;
         }
         var h = motion.Height * 100f;
-        void Add(string name, float value, string unit, float tells, string more, string less, bool length = false) => stance.Figures.Add(new Figure(name, value, unit, tells, more, less, length));
+        void Add(string name, float value, string unit, float tells, string more, string less, bool length = false, float of = 0f) => stance.Figures.Add(new Figure(name, value, unit, tells, more, less, length, of));
         Add("feet apart", wide / count * 100f, " cm", 0.03f * h, "the feet are wider apart", "the feet are closer together", true);
         if (longest > 0.08f * motion.Height) Add("step", longest * 100f, " cm", 0.05f * h, "the step is longer", "the step is shorter", true);
         Add("knees bent", bend / count, " deg", 6f, "the knees are bent more", "the legs are straighter");
-        Add("hips high", high / count * 100f, " cm", 0.02f * h, "the hips are higher", "the hips are lower", true);
+        Add("hips high", high / count * 100f, " cm", 0.02f * h, "the hips are higher", "the hips are lower", true, (rest[hips].Y - foot.Min(j => rest[j].Y)) * 100f);
         Add("leans", lean / count, " deg", 4f, "leans further forward", "leans less forward");
         Add("head ahead", ahead / count * 100f, " cm", 0.03f * h, "the head is further out in front", "the head is further back", true);
         Add("arms raised", raised / count, " deg", 8f, "the arms are held further up", "the arms hang lower");
@@ -101,16 +102,17 @@ public static class MotionWords
     public static string Line(Motion motion, Motion? beside)
     {
         var others = beside == null ? [] : Figures(beside);
-        return string.Join(", ", Figures(motion).Select(f => $"{f.Name} {f.Text(f.Value)}{(others.Find(o => o.Name == f.Name) is { } o ? $" ({(f with { Unit = f.Unit == " m/s" ? " m/s" : "" }).Text(Sized(o, motion, beside!)).Replace(" m/s", "")})" : "")}"));
+        return string.Join(", ", Figures(motion).Select(f => $"{f.Name} {f.Text(f.Value)}{(others.Find(o => o.Name == f.Name) is { } o ? $" ({(f with { Unit = f.Unit == " m/s" ? " m/s" : "" }).Text(Sized(o, f, motion, beside!)).Replace(" m/s", "")})" : "")}"));
     }
 
-    private static float Sized(Figure figure, Motion to, Motion from) => figure.Length ? figure.Value * to.Height / from.Height : figure.Value;
+    // Another body's number as this one's would be: by what it is a share of, where both have that, else by the height.
+    public static float Sized(Figure figure, Figure its, Motion to, Motion from) => figure.Of > 0f && its.Of > 0f ? figure.Value * its.Of / figure.Of : figure.Length ? figure.Value * to.Height / from.Height : figure.Value;
 
     // What is unlike the other's, the most telling first; "" for nothing.
     public static List<string> Unlike(Motion motion, Motion other)
     {
         var others = Figures(other);
-        return [.. Figures(motion).Select(f => (Figure: f, Was: others.Find(o => o.Name == f.Name) is { } o ? Sized(o, motion, other) : (float?)null))
+        return [.. Figures(motion).Select(f => (Figure: f, Was: others.Find(o => o.Name == f.Name) is { } o ? Sized(o, f, motion, other) : (float?)null))
             .Where(p => p.Was is { } was && MathF.Abs(p.Figure.Value - was) >= p.Figure.Tells)
             .OrderByDescending(p => MathF.Abs(p.Figure.Value - p.Was!.Value) / p.Figure.Tells)
             .Select(p => $"{(p.Figure.Value > p.Was!.Value ? p.Figure.More : p.Figure.Less)}: {p.Figure.Text(p.Figure.Value)} against {p.Figure.Text(p.Was.Value)}")];

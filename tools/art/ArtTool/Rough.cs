@@ -7,6 +7,7 @@
 //      tooth    it jumps out and back again within a face or two
 //      off      one point lies off the line of its neighbours, which bend the other way for it
 //      hook     it ends at another border a face to the side of where it was going: a hint, never more
+//      scraps, slit: Scraps.cs
 //
 //  A corner is none of these, nor is a collar or a hem that bends one way. Stairs and teeth are told only where a few faces that go to the
 //  other plane take them away: what is a pattern has no such column. Which faces is tried here (Mend), so that the step does what the row
@@ -20,7 +21,7 @@ using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
 
-public enum RoughKind { Stairs, Tooth, Off, Hook }
+public enum RoughKind { Stairs, Tooth, Off, Hook, Scraps, Slit }
 
 // Aside: m, the largest of its steps, or how far the point lies off. Turn: degrees the border turns there. Count: steps of that border.
 public sealed record Rough(RoughKind Kind, string One, string Other, Vector3 At, float Aside, float Turn, int Count, string Step)
@@ -33,11 +34,13 @@ public sealed record Rough(RoughKind Kind, string One, string Other, Vector3 At,
         RoughKind.Stairs => FormattableString.Invariant($"the border {One}/{Other} goes in stairs: {(Count > 1 ? $"{Count} times it goes" : "it goes")} down one column of faces and on in the next, {Aside * 1000f:0.#} mm aside{(Left > 0 ? $" ({Left} of them no few faces take away: draw that border anew)" : "")}"),
         RoughKind.Tooth => FormattableString.Invariant($"the border {One}/{Other} has a tooth, {Aside * 1000f:0.#} mm out of its line and back"),
         RoughKind.Off => FormattableString.Invariant($"a point of the border {One}/{Other} lies {Aside * 1000f:0.#} mm off the line of its neighbours, a bend of {Turn:0} degrees"),
+        RoughKind.Scraps => $"the plane {One} lies in {Count} pieces, single faces among others of its colour that look its way: its border runs zigzag through one form",
+        RoughKind.Slit => FormattableString.Invariant($"an open slit, {Turn:0.#} by {Aside * 1000f:0} mm{(One.Length > 0 ? $", at {One}{(Other.Length > 0 ? " and " + Other : "")}" : "")}: what is behind it shines through"),
         _ => FormattableString.Invariant($"the border {One}/{Other} ends in a hook, {Aside * 1000f:0.#} mm aside of where it was going"),
     }) + FormattableString.Invariant($"; near:{At.X:0.###},{At.Y:0.###},{At.Z:0.###},{MathF.Max(Aside * 3f, 0.05f):0.##}");
 }
 
-public sealed class RoughBorders
+public sealed partial class RoughBorders
 {
     private const float Bend = 40f, Back = 130f;        // degrees: from here on it is a corner; from there on a point, which no column makes
     private const float LeastStep = 0.004f;             // of the height, 7 mm on a person: less is no step to the eye
@@ -157,6 +160,26 @@ public sealed class RoughBorders
         var turns = new float[line.Length];
         for (var i = 1; i + 1 < line.Length; i++) turns[i] = Turn(line[i - 1], line[i], line[i + 1]);
         return turns;
+    }
+
+    // Every border one sees and every open edge, each as vertices of the file in their order: for whoever asks how they run in a pose (Teeth).
+    public IEnumerable<(string One, string Other, int[] Vertices)> Rims()
+    {
+        foreach (var line in Lines(_plane))
+            if (Enumerable.Range(0, line.Points.Length - 1).Any(i => _edges[MeshTopology.Key(line.Points[i], line.Points[i + 1])] is [var f, var g] && _seen(f, g))) yield return (line.One, line.Other, [.. line.Points.Select(p => _at[p][0])]);
+        var next = new Dictionary<int, List<int>>();
+        foreach (var ((a, b), its) in _edges)
+            if (its.Count == 1) foreach (var (from, to) in new[] { (a, b), (b, a) }) if (next.TryGetValue(from, out var there)) there.Add(to); else next[from] = [to];
+        var done = new HashSet<int>();
+        foreach (var start in next.Keys.Where(v => next[v].Count == 2).Order())
+        {
+            if (!done.Add(start)) continue;
+            var line = new List<int> { start };
+            while (next[line[^1]].Where(n => next[n].Count == 2 && done.Add(n)).Select(n => (int?)n).FirstOrDefault() is { } on) line.Add(on);
+            if (line.Count < 3) continue;
+            if (next[line[^1]].Contains(start)) line.Add(start);
+            yield return (_plane[_edges[MeshTopology.Key(line[0], line[1])][0]] is { Length: > 0 } name ? name : "skin", "its open edge", [.. line.Select(p => _at[p][0])]);
+        }
     }
 
     // ---- steps aside ----
@@ -344,6 +367,8 @@ public sealed class RoughBorders
                 if (on > Long && run > 3f * wide) found.Add(new Rough(RoughKind.Hook, line.One, line.Other, _points[end[1]], wide, turn, 1, ""));
             }
         }
+        found.AddRange(Scraps());
+        found.AddRange(Slits());
         return [.. found.OrderBy(r => r.Kind == RoughKind.Hook).ThenByDescending(r => r.Aside)];
 
         Vector3 Middle(int a, int b) => (_points[a] + _points[b]) * 0.5f;
@@ -381,7 +406,7 @@ public sealed class RoughRows
     public string Describe(int most, bool hints)
     {
         var text = new StringBuilder();
-        foreach (var r in Told.Take(Math.Max(most, 1))) text.Append($"{r.Says}\n   to try: edit {_name} do=\"{r.Step}\"\n");
+        foreach (var r in Told.Take(Math.Max(most, 1))) text.Append($"{r.Says}\n{(r.Step.Length > 0 ? $"   to try: edit {_name} do=\"{r.Step}\"\n" : "")}");
         if (Told.Count > Math.Max(most, 1)) text.Append($"and {Told.Count - Math.Max(most, 1)} more places where a border isn't clean (all=true)\n");
         if (hints && Hints.Count > 0) text.Append($"a hint: {string.Join("; ", Hints.Take(Most).Select(r => r.Says))}{(Hints.Count > Most ? $"; and {Hints.Count - Most} more" : "")}\n");
         return text.ToString();
@@ -392,12 +417,12 @@ public sealed class RoughRows
     {
         if (Told.Count == 0) return new ReadyRow { Id = "borders", State = ReadyState.Passed };
         var (most, taken) = (Told.Take(Most).ToArray(), new HashSet<int>());
-        var steps = most.Where(r => !r.Faces.Any(taken.Contains)).Where(r => { taken.UnionWith(r.Faces); return true; }).OrderBy(r => r.Faces.Length == 0).Select(r => r.Step);
+        var steps = most.Where(r => !r.Faces.Any(taken.Contains)).Where(r => { taken.UnionWith(r.Faces); return true; }).OrderBy(r => r.Faces.Length == 0).Select(r => r.Step).Where(s => s.Length > 0).ToArray();
         return new ReadyRow
         {
-            Id = "borders", State = ReadyState.Look, Past = 0.8f, Size = Told.Count, Unit = " places", At = Told[0].At, Try = $"edit {_name} do=\"{string.Join("; ", steps)}\"",
+            Id = "borders", State = ReadyState.Look, Past = 0.8f, Size = Told.Count, Unit = " places", At = Told[0].At, Try = steps.Length > 0 ? $"edit {_name} do=\"{string.Join("; ", steps)}\"" : "",
             Picture = FormattableString.Invariant($"look {_name} close=near:{Told[0].At.X:0.###},{Told[0].At.Y:0.###},{Told[0].At.Z:0.###},0.1"),
-            Says = $"{string.Join("; ", most.Select(r => r.Says))}{(Told.Count > most.Length ? $"; and {Told.Count - most.Length} smaller places" : "")}: is the border meant to run so?",
+            Says = $"{string.Join("; ", most.Select(r => r.Says))}{(Told.Count > most.Length ? $"; and {Told.Count - most.Length} smaller places" : "")}: is it meant so?",
         };
     }
 }

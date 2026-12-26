@@ -85,9 +85,19 @@ public sealed record Patch(string Of, string Among, int[] Faces, Vector3 At, flo
             if (next.Count == 0) break;
             foreach (var (f, name) in next) goes[f] = name;
         }
-        return [.. goes.GroupBy(g => (Of: faces[g.Key].Plane, Among: faces[g.Value].Plane)).Select(g =>
+        // The smaller of the two is the one out of place: where what they would go to is itself but a scrap, a piece of a plane that lies elsewhere, that
+        // goes to them; and one that lies nowhere else is a plane by itself, and so is the border.
+        var moves = new List<(int Face, string To)>();
+        foreach (var g in goes.GroupBy(g => (Of: whole[g.Key], To: g.Value)))
         {
-            int[] its = [.. g.Select(p => p.Key).Order()];
+            if (sizes[g.Key.To] >= Few * g.Sum(p => ways[p.Key].Length())) { moves.AddRange(g.Select(p => (p.Key, faces[g.Key.To].Plane))); continue; }
+            if (sizes[g.Key.To] * Few > sizes[g.Key.Of]) continue;
+            int[] scrap = [.. Enumerable.Range(0, faces.Length).Where(f => whole[f] == g.Key.To)];
+            if (Enumerable.Range(0, faces.Length).Any(f => whole[f] == f && f != g.Key.To && faces[f].Plane == faces[g.Key.To].Plane && sizes[f] > sizes[g.Key.To])) moves.AddRange(scrap.Select(f => (f, faces[g.Key.Of].Plane)));
+        }
+        return [.. moves.Distinct().GroupBy(m => (Of: faces[m.Face].Plane, Among: m.To)).Select(g =>
+        {
+            int[] its = [.. g.Select(p => p.Face).Order()];
             return new Patch(g.Key.Of, g.Key.Among, its, its.Aggregate(Vector3.Zero, (s, f) => s + Choice.Middle(mesh, faces[f])) / its.Length, its.Sum(f => ways[f].Length()) * 0.5f);
         }).OrderByDescending(p => p.Area)];
 

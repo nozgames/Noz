@@ -18,7 +18,13 @@ public sealed partial class IslandChange
     private const float Most = 0.5f;                    // of an island's area: where that went, it went
 
     // Edges: those to mark to have them apart again; Angle: degrees between the ways they looked.
-    public sealed record Joining(int[] Were, int Is, (int A, int B)[] Edges, float Angle, float Area);
+    // Strips: all of them but the largest were narrower than a finger, what a cut or a crease leaves: gone into what lies beside, and hardly by mistake.
+    public sealed record Joining(int[] Were, int Is, (int A, int B)[] Edges, float Angle, float Area)
+    {
+        public bool Strips;
+    }
+
+    private const float Narrow = 0.008f;                // of the height or length, 15 mm on a person
 
     public readonly List<Joining> Joined = [];
     public readonly List<Parting> Parted = [];
@@ -32,6 +38,8 @@ public sealed partial class IslandChange
         var was = _was = Pairs(_before, _after);
         Vector3[] old = [.. _before.Faces.Select(f => Area(before, f))], now = [.. _after.Faces.Select(f => Area(after, f))];
         float[] size = [.. _before.Islands.Select(its => its.Sum(f => old[f].Length()))], sizes = [.. _after.Islands.Select(its => its.Sum(f => now[f].Length()))];
+        var (low, high) = before.Vertices.Aggregate((new Vector3(float.MaxValue), new Vector3(float.MinValue)), (b, v) => (Vector3.Min(b.Item1, v), Vector3.Max(b.Item2, v)));
+        var tall = MathF.Max(high.X - low.X, MathF.Max(high.Y - low.Y, high.Z - low.Z));
         // How much of each earlier island is in each later one.
         var share = new Dictionary<(int Was, int Is), float>();
         int Of(int face) => was[face] >= 0 ? _before.Of[was[face]] : -1;
@@ -46,7 +54,7 @@ public sealed partial class IslandChange
             (int, int)[] edges = [.. _after.Edges.Where(e => e.Value.Count == 2 && _after.Of[e.Value[0]] == its.Key && _after.Of[e.Value[1]] == its.Key && Of(e.Value[0]) != Of(e.Value[1]) && (small.Contains(Of(e.Value[0])) || small.Contains(Of(e.Value[1])))).Select(e => e.Key)];
             if (edges.Length == 0) continue;            // two faces that are one now
             Vector3[] ways = [.. were.Select(w => MeshIslands.Normal((_before.Islands[w].Aggregate(Vector3.Zero, (s, f) => s + old[f]), size[w])))];
-            Joined.Add(new Joining(were, its.Key, edges, Between(ways), were.Sum(w => size[w])));
+            Joined.Add(new Joining(were, its.Key, edges, Between(ways), were.Sum(w => size[w])) { Strips = were.OrderByDescending(w => size[w]).Skip(1).All(w => Wide(w) < Narrow * tall) });
         }
         foreach (var its in share.Where(s => s.Value > sizes[s.Key.Is] * Most).GroupBy(s => s.Key.Was).Where(g => g.Count() > 1))
             if (_before.Strength[its.Key] > 0f)
@@ -61,27 +69,61 @@ public sealed partial class IslandChange
     // The most that ways differ, 180 where one has none.
     private static float Between(Vector3[] ways) => ways.Any(w => w == Vector3.Zero) ? 180f : ways.Max(a => ways.Max(b => Leaks.Angle(a, b)));
 
+    // How wide an island is that is longer than wide: its size by half the way round it, or by one of its two ways round where it is a ring.
+    private float Wide(int island)
+    {
+        var its = _before.Islands[island].ToHashSet();
+        var round = _before.Edges.Where(e => e.Value.Count(its.Contains) == 1).Sum(e => Vector3.Distance(_before.Mesh.Vertices[e.Key.A], _before.Mesh.Vertices[e.Key.B]));
+        return round <= 0f ? float.MaxValue : its.Sum(f => Area(_before.Mesh, _before.Faces[f]).Length()) * 2f / round;
+    }
+
+    // Whether it goes round: its border is two ways round and no one.
+    private bool Ring(int island)
+    {
+        var its = _before.Islands[island].ToHashSet();
+        var next = new Dictionary<int, List<int>>();
+        foreach (var ((a, b), sides) in _before.Edges)
+            if (sides.Count(its.Contains) == 1)
+                foreach (var (from, to) in new[] { (a, b), (b, a) }) if (next.TryGetValue(from, out var there)) there.Add(to); else next[from] = [to];
+        var (left, loops) = (next.Keys.ToHashSet(), 0);
+        while (left.Count > 0)
+        {
+            loops++;
+            var open = new Stack<int>([left.First()]);
+            while (open.TryPop(out var v)) if (left.Remove(v)) foreach (var n in next[v]) open.Push(n);
+        }
+        return loops == 2;
+    }
+
+    // What those were that are no more: by their size and form, so that one can tell what was taken away on purpose.
+    private string Kinds(Joining one)
+    {
+        int[] gone = [.. one.Were.OrderByDescending(w => _before.Islands[w].Sum(f => Area(_before.Mesh, _before.Faces[f]).Length())).Skip(1)];
+        return string.Join(", ", gone.Take(3).Select(w => FormattableString.Invariant($"{Name(_before, w)} was {(Ring(w) ? "a ring" : one.Strips ? "a sliver" : "a piece")} {Wide(w) * 1000f:0} mm wide, {_before.Islands[w].Sum(f => Area(_before.Mesh, _before.Faces[f]).Length()) * 1e4f:0.#} cm2"))) + (gone.Length > 3 ? $", {gone.Length - 3} more" : "");
+    }
+
     public Vector3 At(Joining one) => one.Edges.Aggregate(Vector3.Zero, (s, e) => s + (_after.Mesh.Vertices[e.A] + _after.Mesh.Vertices[e.B]) * 0.5f) / one.Edges.Length;
     public string Names(Joining one) => And([.. one.Were.Select(w => Name(_before, w))]);
     public string Through(Joining one) => Through(_after, one.Edges);
 
-    public string Says(Joining one) => FormattableString.Invariant($"now one island, lit as one: {Names(one)}, {one.Angle:0} degrees between them, {Through(one)}");
+    public string Says(Joining one) => FormattableString.Invariant($"now one island, lit as one: {Names(one)}, {one.Angle:0} degrees between them, {Through(one)}; {Kinds(one)}");
     public static string Step(Joining one, int ours) => one.Edges.All(e => e.A < ours && e.B < ours) ? $"sharp edges={EdgeLines.Write(one.Edges)}" : "";
-    public int Seen => Joined.Count(j => j.Angle >= Shown);
+    public int Seen => Joined.Count(j => j.Angle >= Shown && !j.Strips);
 
     // What the first line of a call says of those one sees, "" for nothing.
     public string Verdict() => string.Join("; ", new[] { Became(), Fell() }.Where(s => s.Length > 0));
     private string Fell() => Parted.Count(p => p.Fault) is var n && n == 0 ? "" : $"{(n == 1 ? "1 island" : $"{n} islands")} fell apart";
-    private string Became() => Seen == 0 ? "" : FormattableString.Invariant($"{(Seen == 1 ? "1 island is" : $"{Seen} islands are")} one now with what lies beside, up to {Joined.Max(j => j.Angle):0} degrees apart");
+    private string Became() => Seen == 0 ? "" : FormattableString.Invariant($"{(Seen == 1 ? "1 island is" : $"{Seen} islands are")} one now with what lies beside, up to {Joined.Where(j => !j.Strips).Max(j => j.Angle):0} degrees apart");
 
     // ours: how many of the vertices are the file's own, so that its edges can be named. seen: those one sees, or the others.
     public string Describe(string mesh, int ours, int most, bool seen)
     {
         var text = new StringBuilder();
-        Joining[] joined = [.. Joined.Where(j => j.Angle >= Shown == seen)];
+        Joining[] joined = [.. Joined.Where(j => (j.Angle >= Shown && !j.Strips) == seen)];
         foreach (var one in joined.Take(most))
         {
             text.Append(Says(one));
+            if (one.Strips) text.Append(", gone into what lies beside, as when a seam is cleaned up");
             if (Step(one, ours) is { Length: > 0 } step) text.Append($"; to part them again: edit {mesh} do=\"{step}\"");
             text.Append('\n');
         }

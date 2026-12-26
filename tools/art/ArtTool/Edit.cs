@@ -308,9 +308,20 @@ public static class Edit
     private static string Read(Studio studio, string? mesh, string file, string from) =>
         new[] { from, studio.Game.Root, Path.GetDirectoryName(mesh) ?? from }.Select(f => Path.GetFullPath(Path.Combine(f, file))).FirstOrDefault(File.Exists) is { } there ? File.ReadAllText(there) : throw new ArtException($"there is no {file} in {from}");
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Model, MeshConvert.AutoRig.Rigged> References = [];
+
     private static MeshConvert.AutoRig.Rigged Reference(Studio studio, string name, string from)
     {
-        try { return MeshConvert.AutoRig.Rigged.Load(studio.Model(name, from) is { Found.Length: > 0 } outside ? outside.Settled : studio.Game.Mesh(name, from)); }
+        // Read once while its files stay as they are: a step that is tried asks the same few again and again, several at once.
+        try
+        {
+            return References.GetValue(studio.Model(name, from), m =>
+            {
+                var made = MeshConvert.AutoRig.Rigged.Load(m.Found.Length > 0 ? m.Settled : studio.Game.Mesh(name, from));
+                made.Mesh.Prepare();
+                return made;
+            });
+        }
         catch (Exception e) when (e is InvalidDataException or ArgumentException or IOException) { throw new ArtException(e.Message); }
     }
 
@@ -333,7 +344,7 @@ public static class Edit
         // Weights alone are not to be seen at rest.
         var wanted = !args.Has("picture") || args.Flag("picture");
         var posed = difference.Weighted > 0 && after.Rigged && before.Rigged ? Weights.Changed(before, after, args, text) : null;
-        if (difference.Weighted > 0 && after.Rigged && before.Rigged) text.Append(Rig.Caved(studio, before, after));
+        if (difference.Weighted > 0 && after.Rigged && before.Rigged) text.Append(Rig.Caved(studio, before, after)).Append(Teeth.Said(studio, before, after));
         if (!wanted || difference.Shape || args.Has("view") || args.Has("close")) posed = null;
 
         if (args.Flag("save")) text.Append(SaveOne(studio, draft));

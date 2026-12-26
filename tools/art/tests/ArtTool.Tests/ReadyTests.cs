@@ -32,7 +32,7 @@ public sealed class ReadyTests : IDisposable
     private void Looked(string mesh)
     {
         _game.Write("seen.png", "a picture");
-        foreach (var line in Ready(mesh).Text.Split('\n').Select(l => l.Split(' ')).Where(w => w.Length > 1 && w[1].StartsWith("look.", StringComparison.Ordinal)).ToArray())
+        foreach (var line in Ready(mesh, "list=true").Text.Split('\n').Select(l => l.Split(' ')).Where(w => w.Length > 1 && w[1].StartsWith("look.", StringComparison.Ordinal)).ToArray())
             Assert.False(Ready(mesh, "seen=" + line[1].TrimEnd(':'), "by=Ada", $"saw=It stands there whole, as one looks for {line[1]}", "picture=seen.png").Failed);
     }
 
@@ -398,7 +398,8 @@ public sealed class ReadyTests : IDisposable
         Rules("\n[dress blue]\nred = green\n");
         Has("box: NOT READY: 1 to look at, 1 accepted, 3 seen", Ready("box").Text);
         _game.Write("assets/box.mesh", TestGame.Box(2.5f));
-        Has("(seen before by Ada, and what it was said of has changed since)", Ready("box").Text);
+        Ready("box");
+        Has("(seen before by Ada, and what it was said of has changed since)", Ready("box", "list=true").Text);
     }
 
     // Bones without a clip or a test pose, one bone for all, none, no vertex; and parts on bones, with a clip and without.
@@ -574,7 +575,7 @@ public sealed class ReadyTests : IDisposable
         var said = _game.Call("check", "arm").Text;
         Assert.Matches("mix LeftForeArm\\.\\. \\| LeftArm within 0.05 of LeftForeArm: [0-9]+ vertices hang on both and lie up to 0\\.[01][0-9]* from it\\. Each to what it hangs on most: `weights vertices:[0-9,]+ without=", said);
         Has("needs.mix: ", Ready("arm").Text);
-        Has("look.far, look.near by one picture: look arm shots=\"front 3m; front 12m; front 35m; back 12m; front; right; back; left; below\"; then ready arm seen=look.far,look.near", Ready("arm").Text);
+        Has("look.far, look.near by one picture: look arm shots=\"front 3m; front 12m; front 35m; back 12m; front; right; back; left; below\"; then ready arm seen=look.far,look.near", Ready("arm", "list=true").Text);
         Assert.False(_game.Call("edit", "arm", "do=" + System.Text.RegularExpressions.Regex.Match(said, "hangs on most: `([^`]+)`").Groups[1].Value, "picture=false").Failed);
         Assert.DoesNotContain("mix ", _game.Call("check", "arm").Text);
         _game.Write("art.cfg", "[needs arm]\nmix = LeftForeArm.. | LeftArm within 0.2 of LeftForeArm\n");

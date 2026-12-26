@@ -31,6 +31,8 @@ public sealed class Leak
     public string Step = "";                            // what mends it, "" where none was found
     public string Mesh = "";                            // the file to do it on
     public bool Worse;                                  // it was so before, and less
+    public bool Soft;                                   // before, the light went over its borders: no plane of it could be judged
+    public bool Zero;                                   // its faces' ways cancel out: MeshIslands.Normal has none for it
     public bool Seam;                                   // none was found but a border down the middle of the body
 
     public Leak Copy() => (Leak)MemberwiseClone();
@@ -40,6 +42,7 @@ public sealed partial class LeakRows
 {
     public const float BentMost = 45f, RunsMost = 15f;  // degrees a face may look off its light; the light may run inside a plane
     private const float Least = 12f, StopsLeast = 15f;  // px: smaller nobody sees; degrees the form turns under a line that stops
+    private const int Walls = 12;                       // so many faces, and marks between them all are the step
     private const int Eyes = 40, Moments = 120, RunsTold = 3;
 
     private readonly Model _model;
@@ -83,8 +86,9 @@ public sealed partial class LeakRows
     public static (LeakRows Rows, IslandChange? Changed) Since(Model older, Model model, LeakRows rows, IReadOnlyList<MeshBacks.Sight> sights, Args args, bool several, bool state)
     {
         rows._held = true;
-        var now = rows.Told.Count;
-        (rows.Told, var changed) = Against(new LeakRows(older, sights), rows, rows.Told, Clips(older, args, several), Clips(model, args, several), state);
+        var (now, was) = (rows.Told.Count, new LeakRows(older, sights));
+        (rows.Told, var changed) = Against(was, rows, rows.Told, Clips(older, args, several), Clips(model, args, several), state);
+        foreach (var leak in rows.Told) leak.Soft = was.IsSoft(leak.At);
         rows.Before = now - rows.Told.Count;
         return (rows, changed);
     }
@@ -122,7 +126,7 @@ public sealed partial class LeakRows
     {
         string Count(int n, string one, string many) => n == 0 ? "" : $"{Steps.Of(n, "planes")} {(n == 1 ? one : many)}";
         static string Runs(int news, int more) => news + more == 0 ? "" : "in its clips the light runs " + string.Join(" and ", new[] { news > 0 ? $"over {Steps.Of(news, "planes")} where it didn't" : "", more > 0 ? $"further over {Steps.Of(more, "planes")} than before" : "" }.Where(s => s.Length > 0));
-        var (rest, runs) = (Told.Where(l => l.Kind != LeakKind.Runs).ToArray(), Told.Where(l => l.Kind == LeakKind.Runs).ToArray());
+        var (rest, runs) = (Told.Where(l => l.Kind != LeakKind.Runs && !l.Soft).ToArray(), Told.Where(l => l.Kind == LeakKind.Runs && !l.Soft).ToArray());
         return string.Join(", ", (_held ? new[]
         {
             Count(rest.Count(l => !l.Worse), "goes round a corner that didn't", "go round a corner that didn't"), Count(rest.Count(l => l.Worse), "goes further round one than before", "go further round one than before"),
@@ -136,11 +140,16 @@ public sealed partial class LeakRows
         // At a joint light always runs a little: the worst of it, never so many that they hide what is wrong at rest.
         var runs = Told.Where(l => l.Kind == LeakKind.Runs).ToArray();
         var rest = Told.Count - runs.Length;
-        var shown = all ? Told : [.. Told.Except(runs.Skip(RunsTold)).Take(most)];
+        // They all have one cause, the bend of a joint: a line for it with the count and the worst, and each by itself where all=true asks.
+        var first = runs.Length > RunsTold && !all ? 1 : runs.Length;
+        var shown = all ? Told : [.. Told.Except(runs.Skip(first)).Take(most)];
+        var others = all || first == runs.Length ? [] : runs[1..];
         var text = new StringBuilder($"not one even tone: {(rest > 0 ? $"{Steps.Of(rest, "planes")}{(_model.Rigged ? " at rest" : "")}" : "")}{(rest > 0 && runs.Length > 0 ? ", " : "")}{(runs.Length > 0 ? $"{Steps.Of(runs.Length, "planes")} in its clips" : "")} (look {_model.Name} leaks=true shows them)\n");
+        if (Told.Count(l => l.Soft) is > 0 and var soft) text.Append($"{(soft == Told.Count ? "all" : $"{soft}")} of them no worse than before: the light went over every border there, now it has planes to keep to\n");
         foreach (var leak in shown) text.Append("~ ").Append(Describe(leak)).Append('\n');
         if (_together.Values.Any(t => t.Count > 1)) text.Append("these steps are tried together: all of a mesh in one `edit`, as they stand\n");
-        if (Told.Count > shown.Count) text.Append($"and {Told.Count - shown.Count} more, less seen (all=true)\n");
+        if (others.Length > 0 && shown.Contains(runs[0])) text.Append($"   so by their weights too, less seen: {string.Join(", ", others.GroupBy(l => Joint(l.Island)).OrderByDescending(g => g.Count()).Take(4).Select(g => $"{g.Count()} round {g.Key}"))}{(others.Select(l => Joint(l.Island)).Distinct().Count() > 4 ? " and others" : "")} (each: all=true)\n");
+        if (Told.Count - others.Length > shown.Count) text.Append($"and {Told.Count - others.Length - shown.Count} more, less seen (all=true)\n");
         return text.ToString();
     }
 
@@ -156,6 +165,13 @@ public sealed partial class LeakRows
         }
         var (rest, runs) = (Told.Where(l => l.Kind != LeakKind.Runs).ToArray(), Told.Where(l => l.Kind == LeakKind.Runs).ToArray());
         return $"{Verdict()}{(rest.Length > 0 ? $"\n{(_model.Rigged ? "at rest: " : "")}{Some(rest)}" : "")}{(runs.Length > 0 ? $"\nin its clips, the worst first: {Some(runs)}" : "")}\n`check` has the step for each";
+    }
+
+    // Whether the skin there is lit over the borders of its planes, as a body without islands is.
+    private bool IsSoft(Vector3 at)
+    {
+        var face = Enumerable.Range(0, _leaks.Faces.Length).Where(f => _leaks.Of[f] >= 0).DefaultIfEmpty(-1).MinBy(f => f < 0 ? 0f : Vector3.DistanceSquared(Choice.Middle(_leaks.Mesh, _leaks.Faces[f]), at));
+        return face >= 0 && _leaks.Strength[_leaks.Of[face]] < 0.5f;
     }
 
     public bool Any => _lit.Any(l => l);
@@ -204,6 +220,7 @@ public sealed partial class LeakRows
             var main = its.MaxBy(t => t.Area).LitA;
             var runs = its.Any(t => Leaks.Angle(t.LitA, main) > RunsMost || Leaks.Angle(t.LitB, main) > RunsMost || Leaks.Angle(t.LitC, main) > RunsMost);
             var planes = faces.GroupBy(f => _leaks.Faces[f].Plane).OrderByDescending(g => g.Count()).ToArray();
+            var none = faces.Length > 1 && NoWay(faces);
             if (runs) Add(LeakKind.NoWay, faces, 180f, faces);
             else if (planes.Length > 1) Add(LeakKind.Joined, [.. planes.Skip(1).SelectMany(p => p)], its.Max(t => t.Bent), [.. planes.Skip(1).SelectMany(p => p)]);
             else if (off.Length > 0) Add(LeakKind.Bent, off, its.Max(t => t.Bent), off);
@@ -215,7 +232,7 @@ public sealed partial class LeakRows
             void Add(LeakKind kind, int[] wrong, float degrees, int[] shown)
             {
                 var (pixels, from) = seen(shown);
-                if (pixels < Least) return;
+                if (pixels < (none && kind == LeakKind.NoWay ? 1f : Least)) return;
                 var its_ = wrong.ToHashSet();
                 var mine = its.Where(t => its_.Contains(t.Face)).ToArray();
                 var area = mine.Sum(t => t.Area);
@@ -224,11 +241,19 @@ public sealed partial class LeakRows
                 {
                     // A face that just passes the limit is hardly told by eye, one at a right angle at once.
                     Rank = pixels * MathF.Min(kind == LeakKind.Bent ? mine.Sum(t => t.Bent * t.Area) / area / 90f : 1f, 1f),
-                    Kind = kind, Island = island, Faces = wrong, Area = area, Degrees = degrees, Pixels = pixels, From = from,
+                    Zero = none && kind == LeakKind.NoWay, Kind = kind, Island = island, Faces = wrong, Area = area, Degrees = degrees, Pixels = pixels, From = from,
                     At = Middle(wrong), Key = $"{kind}:{Name(island)}", Says = "",
                 });
             }
         }
+    }
+
+    // As the shading itself asks it: the three walls of a drawn-out triangle, a cap's rim.
+    private bool NoWay(int[] faces)
+    {
+        var (sum, size) = (Vector3.Zero, 0f);
+        foreach (var f in faces) if (Choice.Area(_leaks.Mesh, _leaks.Faces[f]) is var way) (sum, size) = (sum + way, size + way.Length());
+        return MeshIslands.Normal((sum, size)) == Vector3.Zero;
     }
 
     private Vector3 Middle(int[] faces)
@@ -317,7 +342,7 @@ public sealed partial class LeakRows
                 leak.At = Middle(leak.Faces);
             }
         }
-        found.RemoveAll(l => l.Pixels < Least);
+        found.RemoveAll(l => l.Pixels < Least && !l.Zero);
     }
 
     private static List<(Take Clip, float Frame)> MomentsOf(IReadOnlyList<Take> clips)
@@ -403,7 +428,8 @@ public sealed partial class LeakRows
         var name = Path.GetFileNameWithoutExtension(mend.File);
         var others = _together.TryGetValue(mend.File, out var its) ? its : _together[mend.File] = new Together(mend);
         mend.Without(others.Names);
-        (leak.Step, leak.Mesh) = (mend.Step(leak.Kind, island), name);
+        // A few walls round nothing: each is a plane, and what parts them are the edges between them.
+        (leak.Step, leak.Mesh) = (leak.Zero && mend.Ours && leak.Faces.Length <= Walls ? Marks(mend, island) : mend.Step(leak.Kind, island), name);
         var held = leak.Step.Length > 0 && !others.Takes(leak.Step);
         if (held) leak.Step = "";
         leak.Seam = mend.Seam;
@@ -413,12 +439,23 @@ public sealed partial class LeakRows
         return text.ToString();
     }
 
+    private static string Marks(LeakMend mend, int island) =>
+        "sharp edges=" + string.Join(',', mend.Leaks.Edges.Where(e => e.Value.Count == 2 && e.Value.TrueForAll(f => mend.Leaks.Of[f] == island)).Select(e => $"{Math.Min(e.Key.A, e.Key.B)}-{Math.Max(e.Key.A, e.Key.B)}").Order(StringComparer.Ordinal));
+
     // The joints an island's corners go with unlike each other, the two that differ most.
     private string Pulled(int island)
     {
         var its = _leaks.Islands[island].SelectMany(f => _leaks.Faces[f].Vertices).Distinct().Select(v => _leaks.Mesh.WeightsOf(v) ?? []).ToArray();
         var bones = its.SelectMany(w => w.Select(x => x.Bone)).Distinct().Select(b => (Bone: b, Shares: its.Select(w => w.Where(x => x.Bone == b).Sum(x => x.Weight)).ToArray()));
         return "its corners go " + string.Join(" and ", bones.OrderByDescending(b => b.Shares.Max() - b.Shares.Min()).Take(2).Select(b => FormattableString.Invariant($"{b.Shares.Min() * 100f:0}-{b.Shares.Max() * 100f:0} % with {MeshWhole.LastOf(b.Bone)}")));
+    }
+
+    // The bone whose bend draws it: the one its corners share least alike.
+    private string Joint(int island)
+    {
+        var its = _leaks.Islands[island].SelectMany(f => _leaks.Faces[f].Vertices).Distinct().Select(v => _leaks.Mesh.WeightsOf(v) ?? []).ToArray();
+        var bone = its.SelectMany(w => w.Select(x => x.Bone)).Distinct().MaxBy(b => its.Select(w => w.Where(x => x.Bone == b).Sum(x => x.Weight)).ToArray() is var s ? s.Max() - s.Min() : 0f);
+        return bone == null ? "no bone" : MeshWhole.LastOf(bone);
     }
 
     // What leaks into what, through how many edges and where.

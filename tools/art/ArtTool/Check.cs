@@ -54,6 +54,7 @@ public static class Check
         var effects = asked.Where(n => studio.Game.IsEffect(n, args.From)).ToArray();
         if (effects.Length == asked.Length && asked.Length > 0) return EffectCheck.Run(studio, effects, args);
         if (effects.Length > 0) throw new ArtException($"effects and meshes are checked in calls of their own; effects: {Look.Few(effects)}");
+        if (Strangers.Told(studio, args, asked) is { } apart) return apart;
         var names = asked;
         var several = names.Length > 1;
         if (several && args.Has(Studio.As.Name)) throw new ArtException("`as` is for one mesh at a time");
@@ -88,19 +89,19 @@ public static class Check
             string[] unread = [];
             if (!args.Has("clip") && (!several || args.Has("poses"))) model.Readable(out unread);
             blind += unread.Length;
+            var asked = args.Text("since");
+            // Of a state the whole, of one that git doesn't have yet the mesh it began as.
+            var other = asked is { Length: > 0 } than ? (than == "whole" ? "the whole mesh" : Since.IsMesh(studio, than) ? Path.GetFileNameWithoutExtension(than) : null) : null;
+            var past = asked is not { Length: > 0 } ? null : asked == "whole" ? studio.Model(name, args.From, args) : State.Of(studio, Since.Of(studio, model, asked, args.From), args, other != null ? null : asked);
+            if (over > 0 && !several) poses = PosesKept.With(studio, model, poses.Count, poses, past, m => PosesOf(studio, m, args, several, Cameras.For(m, cameras), out _));
             var found = Faults.Find(model, poses, sights);
             found = Sorted([.. found, .. Under.In(studio.Game, model, sights, Since.Clips(model, args), still: poses.Count == 0)]);
-            // Of a state the whole, of one that git doesn't have yet the mesh it began as.
-            var other = args.Text("since") is { Length: > 0 } than ? (than == "whole" ? "the whole mesh" : Since.IsMesh(studio, than) ? Path.GetFileNameWithoutExtension(than) : null) : null;
             var before = 0;
             var uneven = LeakRows.Of(model, Cameras.For(model, cameras), args, several);
             IslandChange? changed = null;
-            Model? past = null;
-            if (args.Text("since") is { Length: > 0 } since)
+            if (past is { } older)
             {
-                var older = since == "whole" ? studio.Model(name, args.From, args) : State.Of(studio, Since.Of(studio, model, since, args.From), args, other != null ? null : since);
-                past = older;
-                (uneven, changed) = LeakRows.Since(older, model, uneven, Cameras.For(older, cameras), args, several, since == "whole");
+                (uneven, changed) = LeakRows.Since(older, model, uneven, Cameras.For(older, cameras), args, several, asked == "whole");
                 var old = older.Whole.Drawn == 0 ? [] : Faults.Find(older, [.. poses.Where(p => older.Clips.Contains(p.Clip, StringComparer.OrdinalIgnoreCase))], Cameras.For(older, cameras));
                 if (older.Whole.Drawn > 0 && found.Exists(f => f.What == Under.What)) old.AddRange(Under.In(studio.Game, older, Cameras.For(older, cameras), Since.Clips(model, args), model, still: poses.Count == 0));
                 var were = found.Count;
@@ -117,8 +118,11 @@ public static class Check
             // What the game asks of it is not what somebody broke.
             var lacks = args.Has("since") ? [] : Needs.Lacks(studio, model);
             var held = args.Has("since");
+            var round = Approved.Round(studio, model, near, args.From);
             var rough = new RoughRows(model, past);
-            string[] light = [.. new[] { uneven.Verdict(), changed?.Verdict() ?? "", rough.Verdict() }.Where(s => s.Length > 0)];
+            var raised = several || !model.Rigged || args.Text("poses") == "0" || args.Has("clip") ? [] : Teeth.Faults(studio, model);
+            if (raised.Count > 0 && past is { Rigged: true } was && Teeth.Faults(studio, was) is var had) raised.RemoveAll(r => had.Exists(h => h.One == r.One && h.Other == r.Other && h.At.X * r.At.X >= 0f && h.Teeth >= r.Teeth));
+            string[] light = [.. new[] { uneven.Verdict(), changed?.Verdict() ?? "", rough.Verdict(), raised.Count > 0 ? $"{Steps.Of(raised.Count, "borders")} go{(raised.Count > 1 ? "" : "es")} in teeth with an arm raised" : "" }.Where(s => s.Length > 0)];
             // One's own change of the light is a fault of it; what is so of the whole mesh is told, and may be meant.
             if (faults > 0 || lacks.Count > 0 || held && light.Length > 0) broken++;
             var shown = found.Where(f => f.Fault || all).ToList();
@@ -130,9 +134,10 @@ public static class Check
             if (shown.Count == 0 && unlike.Count == 0 && lacks.Count == 0 && several && uneven.Told.Count == 0 && rough.Told.Count == 0 && unread.Length == 0 && changed is not { Joined.Count: > 0 } and not { Parted.Count: > 0 }) { good.Add(name); still |= poses.Count == 0 && model.Clips.Any(); return; }
             // The first line is the verdict on all below it: "nothing broken" stands before nothing that one sees.
             var places = faults == 0 ? "" : faults == 1 ? "broken in 1 place" : $"broken in {faults} places";
-            string[] first = [.. unread.Length > 0 ? new[] { $"{Steps.Of(unread.Length, "clips")} can't be read" } : [], .. held ? light : [], .. faults > 0 ? new[] { places } : [], .. held ? [] : light, .. lacks.Count > 0 ? new[] { $"the game needs {Steps.Of(lacks.Count, "things")} it has not" } : [], .. unlike.Count > 0 ? new[] { $"unlike the approved ones in {Steps.Of(unlike.Count, "things")}" } : []];
+            string[] first = [.. unread.Length > 0 ? new[] { $"{Steps.Of(unread.Length, "clips")} can't be read" } : [], .. held ? light : [], .. faults > 0 ? new[] { places } : [], .. held ? [] : light, .. round.Length > 0 ? new[] { round } : [], .. lacks.Count > 0 ? new[] { $"the game needs {Steps.Of(lacks.Count, "things")} it has not" } : [], .. unlike.Count > 0 ? new[] { $"unlike the approved ones in {Steps.Of(unlike.Count, "things")}" } : []];
             text.Append($"{name}: {(held && light.Length > 0 ? "worse than before: " : "")}{(first.Length == 0 ? "nothing broken" : string.Join("; ", first) + (faults == 0 ? "; no other fault" : ""))}{(before > 0 ? $" {(other != null ? $"that {other} doesn't have" : "that wasn't before")} ({before} {(other != null ? "it has too" : "there already")})" : "")}{(model.Found.Length > 0 ? $" (from the game's folders: {Look.Few(model.Found, 6)})" : "")}");
             if (where.Length > 0 && !several) text.Append($", {where}");
+            if (over > 0 && !several && model.Played.Except(poses.Select(p => p.Clip), StringComparer.OrdinalIgnoreCase).ToArray() is { Length: > 0 } omitted) text.Append($", not in {Look.Few(omitted, 4)}");
             if (cameras.Length > 0 && !several) text.Append($", as the game's camera sees it ({string.Join(", ", cameras.Select(c => c.Name.Length > 0 ? c.Name : "the one named"))}; px on a screen 1080 high)");
             text.Append('\n');
             if (unread.Length > 0) text.Append($"NOT LOOKED AT: {string.Join("; ", unread.Take(4))}{(unread.Length > 4 ? $"; and {unread.Length - 4} more" : "")}\n");
@@ -144,6 +149,7 @@ public static class Check
                 text.Append($"{i + 1}. {Describe(model, shown[i])}\n");
                 if (shown[i].What == Faults.BentFace) text.Append($"   to try: edit {model.Name} do=\"split {Listed(shown[i].Faces, 400)}\"; the test of the project's mesh files refuses it\n");
                 if (Under.Step(model, shown[i]) is { Length: > 0 } step) text.Append($"   to try: {step}\n");
+                else if (!several && i < Reasons && Causes.Of(studio, model, shown[i], poses, sights) is { Step.Length: > 0 } why) text.Append($"   {why.Says}\n   to try: {why.Step}\n");
                 if (shown[i].Faces.Length > 0) pictured.Add((model, shown[i], several ? $"{model.Name} {i + 1}" : $"{i + 1}"));
             }
             if (model.Rigged && found.Exists(f => f.Fault && f.What == Faults.Hole && f.Clip.Length > 0) && new Blame(model.Name, model.Source) is var blame && blame.Facts().Torn is { Length: > 0 } torn)
@@ -152,6 +158,7 @@ public static class Check
             if (!held) text.Append(uneven.Describe(most, all));
             else text.Append(changed?.Describe(model.Name, ours, most, false));
             text.Append(rough.Describe(most, !several));
+            foreach (var r in raised.Take(most)) text.Append(Teeth.Describe(studio, model, r)).Append($"\n   picture: {Teeth.Picture(model, r)}\n");
             if (uneven.Before > 0) text.Append($"so before, and no worse: {Steps.Of(uneven.Before, "planes")} not one even tone (`check {model.Name}` names them)\n");
             if (unlike.Count > 0) text.Append($"unlike {Look.Few(near, 6)}: {string.Join("; ", unlike)}\n");
             else if (near.Length == 0 && !several && !args.Has("since")) text.Append("not known: whether it is like the approved ones, none are named for its kind (beside=, or art.cfg [approved])\n");
@@ -197,6 +204,8 @@ public static class Check
         return Faults.Poses(model, Math.Clamp((int)(args.Number("poses") ?? (several ? 0 : 8)), 0, 60), sights, out looked);
     }
 
+    private const int Reasons = 2;                      // of the largest the cause is looked for, by trying
+
     private static List<Finding> Sorted(List<Finding> found) => [.. found.OrderByDescending(f => f.Fault).ThenByDescending(f => f.Share)];
 
     public static List<Finding> New(Model before, IReadOnlyList<Finding> old, Model after, IReadOnlyList<Finding> now)
@@ -223,7 +232,14 @@ public static class Check
         if (f.Clip.Length > 0) text.Append(FormattableString.Invariant($", in {f.Clip} frame {f.Frame:0}"));
         if (f.Note.StartsWith("also", StringComparison.Ordinal)) text.Append($", {f.Note}");
         if (f.Faces.Length == 0) return text.ToString();
-        text.Append(FormattableString.Invariant($"; near:{f.At.X:0.###},{f.At.Y:0.###},{f.At.Z:0.###},{MathF.Max(MathF.Sqrt(f.Area) * 1.5f, 0.05f):0.##}"));
+        // A lining is seen from one end to the other: its middle is nowhere near the gap it is seen through.
+        if (f.Rim.Length > 0)
+        {
+            var (rim, all) = (Choice.Middle(model.Whole.Mesh, model.Whole.Mesh.Faces.ElementAt(f.Rim[0])), model.Whole.Mesh.Faces.ToArray());
+            var planes = f.Rim.Select(r => all[r].Plane).Where(p => p.Length > 0).Distinct().Take(2).ToArray();
+            text.Append(FormattableString.Invariant($"; one looks in past {(planes.Length > 0 ? string.Join(" and ", planes) + ", " : "")}{Listed(f.Rim)} at near:{rim.X:0.###},{rim.Y:0.###},{rim.Z:0.###},0.05; what one sees there:"));
+        }
+        text.Append(FormattableString.Invariant($"{(f.Rim.Length > 0 ? "" : ";")} near:{f.At.X:0.###},{f.At.Y:0.###},{f.At.Z:0.###},{MathF.Max(MathF.Sqrt(f.Area) * 1.5f, 0.05f):0.##}"));
         var its = f.Faces.ToHashSet();
         var (parts, gradients, n) = (new List<string>(), new List<string>(), 0);
         foreach (var group in model.Whole.Mesh.Groups)

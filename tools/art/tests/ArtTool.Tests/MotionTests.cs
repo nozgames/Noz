@@ -108,6 +108,16 @@ public sealed class MotionTests : IClassFixture<TestGame>
         Assert.Empty(MotionWords.Unlike(Motion("stand"), giant));
     }
 
+    // Legs a fifth longer lift the hips, and he stands no other way by it.
+    [Fact]
+    public void Longer_legs_are_no_higher_hips()
+    {
+        _game.Write("assets/tall.mesh", System.Text.RegularExpressions.Regex.Replace(Figure("    clip stand \"doll/stand.anim\"\n"), "(?m)^( *bone (?!LeftFoot|RightFoot).*head [^ ]+ )([^ ]+)", m => m.Groups[1].Value + (float.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture) + 0.2f).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.Equal(120f, Value(Motion("stand", "tall"), "hips high"), 0);
+        Assert.DoesNotContain(MotionWords.Unlike(Motion("stand", "tall"), Motion("stand")), l => l.StartsWith("the hips", StringComparison.Ordinal));
+        Assert.DoesNotContain(ClipFaults.Unlike(Motion("stand", "tall"), [Motion("stand")]) ?? [], l => l.StartsWith("the hips", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_foot_slides_against_the_ground_that_the_game_moves()
     {

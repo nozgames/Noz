@@ -71,6 +71,7 @@ public static partial class Ready
             new("saw", ParamKind.Text, "what is to be seen there, in a sentence"),
             new("picture", ParamKind.Text, "with seen: the picture's file that was looked at"),
             new("by", ParamKind.Text, "with accept, seen: whose word it is"),
+            AnswersParam,
             new("back", ParamKind.Text, "one row, by its name, whose acceptance or look is taken back: it is open again"),
             new("accepted", ParamKind.Text, "`light`: every accepted or seen row of all meshes, or of those named, that speaks of a plane off its light, the worst first, with whose word it is, whether the maker's, why, near pictures (picture=false: none), and the call that takes it back"),
             new("keep", ParamKind.Flag, "writes the file beside the mesh or the clip that a game's tests go by, also where nothing was accepted or seen: at the end of a job, and commit it"),
@@ -89,6 +90,7 @@ public static partial class Ready
         if (args.List("mesh") is not { Length: > 0 } names) throw new ArtException("ready needs a mesh or a clip: `ready zebra`, `ready zebra:run`");
         var subjects = names.SelectMany(n => Subjects(studio, n, args)).DistinctBy(s => s.Record).ToArray();
         if (args.Flag("keep") && (args.Has("since") || args.Flag("list"))) throw new ArtException("keep=on keeps what a whole run found: without since= and list=");
+        if (args.Has("answers")) return Several(studio, subjects, args);
         if (args.Has("mend"))
         {
             if (subjects.Length != 1 || subjects[0].Kind != Mesh) throw new ArtException("mend= is for one mesh; a clip's rows name their steps, each to be looked at");
@@ -171,7 +173,7 @@ public static partial class Ready
         var parts = PartsOf(studio.Game, subject.Kind, subject.Name, subject.Owner);
         var marks = new ReadyMarks(studio.Game, studio.Drafts);
         var (since, record, beside) = (args.Has("since"), Last(studio.Game, subject.Record, marks, parts), ReadyRecord.Load(subject.Record));
-        var report = new Report(subject.Name, record) { Shared = SharedWith(studio, subject), Beside = since || File.Exists(subject.Record) };
+        var report = new Report(subject.Name, record) { Shared = SharedWith(studio, subject), Beside = since || File.Exists(subject.Record), Listed = args.Flag("list") };
         var work = new ReadyWork(studio, subject, args);
         if (args.Flag("list"))
         {
@@ -206,6 +208,9 @@ public static partial class Ready
                 {
                     rows = [new ReadyRow { Id = Unforeseen.Is(none) ? Failed + part.Id : part.Id, Says = (Unforeseen.Is(none) ? $"{part.About}: " : "") + Unforeseen.Tell($"ready {subject.Name}, its part {part.Id}", none), Past = float.MaxValue }];
                 }
+                // No step is told that can't be done.
+                foreach (var row in rows.Where(r => r.Try.Length > 0 && subject.Clip == null))
+                    if (Tried.Fails(studio, subject.Model, row.Try) is { Length: > 0 } fails) (row.Try, row.Says) = ("", $"{row.Says}. No step: the one there is was tried on a copy and can't be done: {fails}");
                 Number(rows, record);
                 // By the names the record knows files by.
                 var turned = files.Any(f => f.Path == ReadyMarks.Turned);
@@ -297,8 +302,7 @@ public static partial class Ready
         var seen = args.Has("seen");
         string[] asked = seen ? [.. args.List("seen").Distinct()] : [args.Text("accept")!.Trim()];
         // A number is one of the list that was shown.
-        var before = new Report(subject.Name, Last(studio.Game, subject.Record, new ReadyMarks(studio.Game, studio.Drafts), PartsOf(studio.Game, subject.Kind, subject.Name, subject.Owner)));
-        before.Take(before.Record);
+        var before = Before(studio, subject);
         string[] ids = [.. asked.Select(which => int.TryParse(which, out var number) ? before.Numbered.ElementAtOrDefault(number - 1).Row?.Id ?? throw new ArtException($"there is no row {number} in the list of the last run: `ready {subject.Name}`") : which)];
         var by = args.Text("by")?.Trim() ?? "";
         if (by.Length < 2) throw new ArtException($"by= is missing: whose word it is, a name{(seen ? "" : ". A reason is not yours alone when you made it: say whose it is")}");
@@ -357,6 +361,7 @@ public static partial class Ready
         public ReadyRecord Record = record;
         public string Note = "", Shared = "";            // Shared: told, and nothing that is open
         public bool Beside;                             // its file is there
+        public bool Listed;                             // read, not run: every row with its call
         public readonly List<(string Part, ReadyRow Row)> Open = [], Look = [];
         public readonly List<(ReadyRow Row, ReadySaid Said)> Accepted = [], Seen = [];
         public readonly List<(string Part, double? Seconds)> Took = [];
@@ -393,13 +398,15 @@ public static partial class Ready
             if (Note.Length > 0) text.Append(Note).Append('\n');
             var n = 0;
             Rows("OPEN", Open);
-            Rows("TO LOOK AT", Look);
+            // What no number tells is looked at once the rest is done, and asked again after each edit till then: its names, and the calls where the list is read.
+            var later = Open.Count > 0 && !Listed && only.Length == 0 ? Look.Where(l => l.Part == "look").ToList() : [];
+            Rows("TO LOOK AT", Look, later);
             if (only.Length > 0)
             {
                 var (told, all) = (Open.Concat(Look).Count(r => Wanted(r.Row)), Open.Count + Look.Count);
                 return text.Append(told == 0 ? $"nothing open and nothing to look at of {string.Join(", ", only)}; {all} other rows" : $"{all - told} other rows").Append(" (without `rows` all are told)").ToString();
             }
-            foreach (var some in Look.Where(l => l.Row.Shots.Length > 0).GroupBy(l => l.Part).Where(g => g.Count() > 1))
+            foreach (var some in Look.Except(later).Where(l => l.Row.Shots.Length > 0).GroupBy(l => l.Part).Where(g => g.Count() > 1))
                 text.Append($"   {string.Join(", ", some.Select(l => l.Row.Id))} by one picture: look {name.Split(':')[0]} shots=\"{string.Join("; ", some.Select(l => l.Row.Shots))}\"; then ready {name} seen={string.Join(',', some.Select(l => l.Row.Id))} saw=\"...\" picture=<file> by=<who looked>\n");
             Told("ACCEPTED, for whoever judges it", Accepted);
             Told("SEEN", Seen);
@@ -418,17 +425,19 @@ public static partial class Ready
 
             bool Wanted(ReadyRow row) => only.Length == 0 || only.Any(o => row.Id.Contains(o, StringComparison.OrdinalIgnoreCase) || row.Says.Contains(o, StringComparison.OrdinalIgnoreCase));
 
-            void Rows(string title, List<(string Part, ReadyRow Row)> rows)
+            void Rows(string title, List<(string Part, ReadyRow Row)> rows, List<(string Part, ReadyRow Row)>? later = null)
             {
                 if (rows.Any(r => Wanted(r.Row))) text.Append(title).Append('\n');
                 foreach (var (part, row) in rows)
                 {
                     if (!Wanted(row)) { n++; continue; }
+                    if (later?.Exists(l => l.Row == row) == true) { n++; continue; }
                     Holding(Record, part, row, out var why);
                     text.Append($"{++n}. {row.Id}: {row.Says}{(why.Length > 0 ? $" ({why})" : "")}\n");
                     if (row.Try.Length > 0) text.Append($"   to try: {row.Try}\n");
                     if (row.Picture.Length > 0) text.Append($"   picture: {row.Picture}\n");
                 }
+                if (later?.Count > 0) text.Append($"{later.Count} looks for the end, when nothing is open: {string.Join(", ", later.Select(l => l.Row.Id))} (their calls: ready {name} list=true)\n");
             }
 
             void Told(string title, List<(ReadyRow Row, ReadySaid Said)> rows)

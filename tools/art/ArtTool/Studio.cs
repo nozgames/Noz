@@ -222,6 +222,9 @@ public sealed class Studio(Game game) : IDisposable
         lock (_making[(uint)key.GetHashCode() % _making.Length]) return Made(key, path, text, revision, then, parent);
     }
 
+    // One nobody asks for twice: it takes no other's place among those that are kept.
+    public Model Copy(string path, string text) => Read(path, text, Drafts.Now, null, true);
+
     private Model Made(string key, string path, string? text, string revision, Func<string, string>? then, string? parent)
     {
         (string Key, string Stamp, Model Model) known;

@@ -364,8 +364,8 @@ public static partial class ClipFaults
     }
 
     // The way a small body and a large one of the same build go alike: lengths with the size, times with its root.
-    private static float Sized(Figure figure, Motion from, Motion to) =>
-        figure.Length ? figure.Value * to.Height / from.Height : figure.Name == Strides ? figure.Value * MathF.Sqrt(to.Height / from.Height) : figure.Value;
+    private static float Sized(Figure figure, Figure its, Motion from, Motion to) =>
+        figure.Name == Strides ? figure.Value * MathF.Sqrt(to.Height / from.Height) : MotionWords.Sized(figure, its, to, from);
 
     // How far past the least and the most of them is unlike them: so often what is worth a word between two.
     private const float Aside = 2f;
@@ -378,7 +378,7 @@ public static partial class ClipFaults
         var (said, held) = (new List<(float Far, string Text)>(), false);
         foreach (var figure in Figures(motion).Where(f => f.Name != "goes"))
         {
-            var values = theirs.SelectMany(t => t.Figures.Where(f => f.Name == figure.Name).Select(f => Sized(f, t.Motion, motion))).ToArray();
+            var values = theirs.SelectMany(t => t.Figures.Where(f => f.Name == figure.Name).Select(f => Sized(f, figure, t.Motion, motion))).ToArray();
             if (values.Length == 0) continue;
             held = true;
             var (least, most) = (values.Min(), values.Max());

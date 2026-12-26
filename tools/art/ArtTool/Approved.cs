@@ -94,6 +94,16 @@ public static class Approved
     }
 
     // What is unlike them, each with both numbers.
+    // One that is shaded round where the approved ones are lit by their planes looks clean only because nobody asks of its planes. "": it isn't so.
+    public static string Round(Studio studio, Model model, string[] near, string from)
+    {
+        if (ByPlanes(model) || model.Source.OwnShading || model.Source.FaceCount == 0) return "";
+        var those = near.Select(n => studio.Model(n, from)).Where(m => m.File != model.File).ToArray();
+        return those.Length > 0 && those.Count(ByPlanes) * 2 > those.Length ? "its planes were not judged: it has no `island_normals`, which the approved ones have" : "";
+
+        static bool ByPlanes(Model m) => m.Source.IslandNormals > 0f || m.Source.Groups.Any(g => g.IslandNormals > 0f);
+    }
+
     public static List<string> Unlike(Measures it, IReadOnlyList<Measures> them)
     {
         var said = new List<string>();

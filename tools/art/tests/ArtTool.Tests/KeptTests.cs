@@ -110,7 +110,8 @@ public sealed class KeptTests(ITestOutputHelper output)
         Spent Of(params string[] words) { var spent = Spent.Begin(); Did(game.Call(words[0], words[1..])); output.WriteLine($"{string.Join(' ', words)}: {spent}"); return spent; }
         string[] all = [Spent.Clip, Spent.Holes, Spent.Under, Spent.Stands, Spent.Light];
 
-        Assert.Equal(3, Of("check", SpeedBody.Name).Times(Spent.Clip));
+        // Its three clips, and the test poses for the borders of a raised arm.
+        Assert.Equal(4, Of("check", SpeedBody.Name).Times(Spent.Clip));
         var again = Of("check", SpeedBody.Name);
         Assert.All(all, w => Assert.Equal(0, again.Times(w)));
         // No clip is sampled anew for an edit, and the mesh the edit made is the one that is checked.

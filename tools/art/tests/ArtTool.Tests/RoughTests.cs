@@ -102,6 +102,52 @@ public sealed class RoughTests(TestGame game) : IClassFixture<TestGame>
         Assert.All(Enumerable.Range(0, Wide + 1), x => Assert.Contains(Mesh(name).Vertices, p => MathF.Abs(p.X - x * 0.1f) < 0.01f && MathF.Abs(p.Y - 0.5f) < 0.002f));
     }
 
+    // Every second square kept its name when the others lost theirs.
+    [Fact]
+    public void A_plane_that_lies_in_scraps_is_named_with_the_faces_that_close_it()
+    {
+        var name = Sheet((x, y) => x is >= 2 and < 8 && y is >= 2 and < 8 && (x + y) % 2 == 0 ? "crown" : "skull");
+        game.Write($"assets/{name}.mesh", File.ReadAllText(Path.Combine(game.Root, $"assets/{name}.mesh")).Replace("tone=0.5 plane=crown", "tone=0.6 plane=crown"));
+        var one = Assert.Single(Of(name), r => r.Kind == RoughKind.Scraps);
+        Assert.Equal(("crown", 18), (one.One, one.Count));
+        Assert.Contains("the plane crown lies in 18 pieces", game.Call("check", name).Text);
+        Do(name, one.Step);
+        Assert.DoesNotContain(Of(name), r => r.Kind == RoughKind.Scraps);
+        // Two temples and a chin are three planes of one name, and no scraps.
+        Assert.Empty(Of(Sheet((x, y) => (x, y) is (2, 5) or (9, 5) or (6, 1) ? "low" : "up")));
+    }
+
+    // Two corners on a line are there twice, so far apart.
+    private string Gap(float wide)
+    {
+        var name = Sheet((x, y) => "up");
+        var mesh = Mesh(name);
+        var (points, faces) = (mesh.Vertices.ToList(), mesh.Faces.ToArray());
+        foreach (var y in new[] { 4, 5 })
+        {
+            var (old, made) = (y * (Wide + 1) + 6, points.Count);
+            points.Add(points[old] + new Vector3(wide, 0f, 0f));
+            foreach (var f in faces.Where(f => f.Vertices.Contains(old) && f.Vertices.Contains(old + 1))) f.Vertices[Array.IndexOf(f.Vertices, old)] = made;
+        }
+        mesh.Vertices = points;
+        game.Write($"assets/{name}.mesh", mesh.WithFaces([.. faces]).Write());
+        return name;
+    }
+
+    [Fact]
+    public void An_open_slit_is_named_and_closed()
+    {
+        var name = Gap(0.003f);
+        var one = Assert.Single(Of(name));
+        Assert.Equal((RoughKind.Slit, 0.3f), (one.Kind, MathF.Round(one.Aside, 2)));
+        var said = game.Call("check", name).Text;
+        Assert.Matches("an open slit, 2 by 300 mm, at up: what is behind it shines through", said);
+        Do(name, one.Step);
+        Assert.Empty(Of(name));
+        // The sheet's own edge is none, nor is a hole as wide as a hand.
+        Assert.Empty(Of(Gap(0.08f)));
+    }
+
     [Fact]
     public void What_is_meant_to_run_so_is_no_fault()
     {

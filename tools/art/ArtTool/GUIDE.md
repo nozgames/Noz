@@ -77,22 +77,21 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   their corners, a millimetre is the same; what is left over is told with bone, colour, tone and place
 - is anything broken: `check zebra`, with pictures `picture=true`, only your own doing `since=HEAD`, all of a kind `check horse_*`;
   *NOT LOOKED AT* names each clip that can't be read, and why; the rest is checked without it;
-  of its clips it looks at the eight poses that show most, chosen from all of them (`poses=20` for more, `clip=run` for one alone; `ready` asks each clip).
+  of its clips it looks at the eight poses that show most, chosen from all of them, and stays with those from edit to edit, new ones beside them (`poses=20`, `clip=run`); which clips it left out it says, `ready` asks all.
   *what lies under comes through*, with how long and wide the slit is: skin or a shirt that stands out through what is worn over it, a strap or a pocket too, looked for in every other
   frame of every clip, a thin slit from close by, and at rest (there also of one piece and one colour with it: its light breaks there). Its step stands below it: the lower one gets the weights of what
   covers it (`weights <faces> like=<the cloth's>`), at rest it goes further in (`tuck points <faces> behind <the cloth's>`). A hem that comes out from under an arm bulging over it is no fault.
   *an inner layer comes through*: a lining or what lies under a cloth stands out in that pose; move it in or give both the same `weights`.
   A joint that folds into itself in its own colour is not told: `rig` judges it;
   The first line is the verdict on all below it: *nothing broken* stands only where nothing follows that one sees, else it names what does (*4 planes are not one even tone at rest*).
-  *the border a/b goes in stairs* (down one column of faces, a face aside, on in the next), *has a tooth*, or *a point of it lies off the line of its neighbours*: the step below
-  it gives the few faces to the other plane that make one column run through, or lays the point straight. A corner, a zigzag, a hem that bends are not told. *A hint*: a border that ends a face beside where it was going;
+  borders that go in stairs, have a tooth or a point off their line: what each means, `guide rows`;
   With `since=` the planes your change turned off their light, those that are further off than before and the islands that became one across 15 degrees and more come first and are a fault of it, like a hole;
-  what was so and is no worse is counted at the end;
+  what was so and is no worse is counted at the end. Islands that became one are told by what they were, slivers or a ragged ring too: taken away on purpose they are no fault;
   as a program it exits with 0 for nothing broken, 1 for something broken, 2 when something could not be looked at;
   parts of one thing cover each other: `check cart with=horse,wheel`, and are seen together with `look cart horse together=true`
 - a head that is a mesh of its own: `check okapi_*` puts each on the body that holds it (or its calm one): where that covers its open neck is no fault,
   and it is held against the heads the approved bodies wear, not against bodies. On another: `on=zebra`. Only at rest: in motion `check okapi` sees it
-- a new body made out of another: `check okapi since=zebra` tells only what the zebra hasn't; against a copy of before, wherever it lies, `check zebra since=D:/x/before.mesh`, `rig` the same.
+- a new body made out of another: `check okapi since=zebra` tells only what the zebra hasn't; two that have nothing in common are told each by itself; against a copy of before, wherever it lies, `check zebra since=D:/x/before.mesh`, `rig` the same.
   Both in the same poses, those of today's clips; what a clip's own change does: `compare`, `check zebra:run`. Certain poses alone: `check zebra poses="landing:0; run:4,9"`, `rig` too
 - what a new one still lacks for the game: `check okapi` says it, where the game names what it needs (art.cfg `[needs ...]`)
 - does its rig hold in motion: `rig zebra` (several `rig zebra_*`, in some clips `rig zebra:run_*`): first what is wrong in the weights whatever the pose (corners that hang on a bone of the other side), then,
@@ -103,7 +102,7 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   Beside its clips it is bent into test poses, elbows and knees to the end, arms up and across, trunk and head turned: what only they show is said to be so,
   with how far the clips go that way. So one without clips is judged too
   The first line ends with all of it in one number, before your change and beside the approved ones: `rig zebra clip=run,jump,throw since=file` after a step for
-  weights, `undo=1` when it has grown. It knows nothing of a crack between two layers nor of a cloth pulled off its limb, which much smoothing makes: look at that frame as well
+  weights, `undo=1` when it has grown. It knows nothing of a crack between two layers nor of a cloth pulled off its limb, which much smoothing makes: look at that frame as well.
 - does each joint keep its form: the same `rig`, line *caves in*: how much of its thickness a joint keeps in the test poses, against its own rest and, where
   approved ones are named, against theirs. **A low number of places and cm2 is no proof of good weights**: smoothed far too much they stretch the skin nowhere, and a
   shoulder falls in as soon as the arm goes up. Smooth a few times at a place, never a whole body often; an `edit` that takes a tenth of a joint's thickness says so
@@ -715,11 +714,13 @@ It goes through every clip by itself, where `check zebra` looks at the eight pos
   Not every row is its maker's to accept: `guide word`
 - a look: make the picture, look at it whole and close, and say what is to be seen: `ready zebra seen=look.far saw="known at 35 m by the two buns" picture=far.png by=Bea`.
   Several that one picture can show, a clip's three, stand under the list with one call for it: one answer for all, `seen=look.tells,look.heavy,look.small`.
+  While a row is open the looks are one line of names, for each edit asks them anew: their calls are in `list=true`. Many answers are one call, also over several meshes:
+  `ready zebra answers="rig.Hips = why; look.far = what is seen"`, `ready zebra,lion answers=answers.txt`, a line each, `zebra look.far = ..`; one that is refused and none is written.
   A look ends when what it is about has changed, the mesh, for `look.teams` the dresses, for `look.sheet` the drawing's lines; not because the tool asks more by now or by
   another rule. Only where it asks something else is it to be made again, and the row says so: *asked otherwise since*. Whoever made it is no good witness: it is written down when maker and witness are the same as far as git knows it
   (the branch the mesh was changed on); two names in one checkout it can't tell apart. Have it looked at by somebody who didn't make it
 - many rows of one kind: `ready zebra mend=light` (or `quads`, one row by its name, `light.bent:3`, several with commas) does the steps they name as one draft, `edit zebra undo=1` takes all of it
-  back. It says what was open before and after and what got worse; a step that doesn't mend its row is put back and the row named. Look at it: `compare zebra`
+  back. It says what was open before and after and what got worse; a step that doesn't mend its row, or after which the whole body has more planes that aren't even or more unclean borders, is put back and the row named. Look at it: `compare zebra`
 - of a job on one place: `ready zebra rows=shoulder,LeftArm`: only the rows with such a word in their name or text, the others counted
 - a plain `ready` changes nothing in the sources; what it worked out stays in the tool's own folder, and the next run is quick. `zebra.ready` beside the mesh (a clip's:
   `run.zebra.ready`) is written by `accept=`, `seen=` and, at the end of a job, `ready zebra keep=on`: a line a thing, commit it with the mesh. Where it is there, a plain run
@@ -759,16 +760,30 @@ The name before the dot is the part that asked. How rows are closed: `guide read
   beside it, and whole faces only where no line does it without slivers
 - `light.parted`: an island that fell apart since the last commit. Open where a part is not even at rest, its light runs further in the clips than it did in that place, its border has a hole or slit, or there are
   more parts than its form has planes; else to be looked at. One that `check` had told to be several planes, parted along the lines it was told, has no row. `check since=` says the same: `fell apart` is a fault, `parted` none
-- `borders`: stairs, teeth and points off the line, as `check` tells them. To be looked at
+- `borders`, as `check` tells them, to be looked at: *goes in stairs*, down one column of faces, a face aside, on in the next; *has a tooth*; *a point of it lies off the line of its
+  neighbours*. The step gives the few faces to the other plane that make one column run through, or lays the point straight. A corner, a zigzag, a hem that bends are not told.
+  *A hint*: a border that ends a face beside where it was going
+- a border that *goes in teeth since* an edit, its points standing out by turns where the limb bends: `edit` and `rig since=` say so, and it is worse whatever the number says. Give all points of one
+  ring the same shares
 - `patches`: a few faces of one plane that lie among another of the same colour and face its way, so that the border runs in and out: `plane faces:.. to=` for each. To be looked at: a border may be meant so
+- `borders`, *lies in scraps*: a plane in many single faces among others that look the same way, a zigzag over one form; the step gives it the faces it all but goes round
+- `borders`, *an open slit*: a gap of a few millimetres, long and thin, where two parts meet and what is behind shines through; the step fills it
 - `quads.rows`, once the triangles are quads: how many faces `thin all keep=joints` would take out, and where most. Only advice: rows may be there for what the game does with them
 - `creases`: an elbow or a knee drawn into the shade or between two planes, and the skin folds elsewhere: how far off, and the `move` that lays it there. A border of two colours
   near the joint, a sleeve's, is only to be looked at with the limb bent
 - `creases.fold`: an elbow or a knee whose skin goes over a quarter of the limb's width beside the joint, and the step for it; then `rig zebra since=file`
-- `rig` tells more than a row does: `rig zebra all=true`. A place in a test pose the game's clips come near is open like one of theirs; one they never come near is to be looked at
+- `rig` has one row for what lies at one place, however many points it is, and a step only where one mended it on a copy: *1160 -> 610 cm2
+  past the limits round it*. That is the mesh's own, or `from=` an approved body that has the joint better; *which it opens a little more*: look at the joint bent before you keep it.
+  It tells more than a row does: `rig zebra all=true`. A place in a test pose the game's clips come near is open like one of theirs; one they never come near is to be looked at
 - `needs.mix`: corners that hang on bones the game doesn't let share them, or further from a joint than it allows. A game's own limit stands in art.cfg, and
   `check` and `ready` ask it of every mesh of that section: `[needs] mix = LeftArm.. | Spine* within 0.17 of LeftArm` lets the trunk follow the arm no further than 17 cm from its joint. Off without it
 - a place that opens in motion alone tells its cause at rest, where there is one: `rig.loose`, points of two edges that lie on each other and part, with the `weld` for them
+- a cloth or a lining that *folds inside out* in a pose, in `check` too: the share of a bone jumps from one row to the next, *by 0.35 in 55 mm*. The step lets it rise evenly
+- a hole names the open edge behind it, *what lets one in*, and the step that closes that: not the faces in front
+- `raised`: a border round a shoulder that is clean at rest and goes in teeth where the arm is highest or widest, in `check` too, with the clip and the frame. Its points hang unlike each other from one to the
+  next: the shares of arm, shoulder and chest have to change evenly along the seam and across it. Sound shoulders have two teeth at most, five or more where the seam bends at rest
+- a plane that *faces no way as a whole*: the walls round a small drawn-out triangle, a cap's rim, however small: their ways cancel out and each has two tones. The step marks the edges between them
+- `light.round`: it has no `island_normals` where the approved ones have, so nobody asked whether its planes are even. `check` says so in its first line
 - `tool.<part>`: the tool itself failed there, which says nothing of the mesh. Nobody can accept it and it is asked again at each run; the trace is in `.noz/art/log.txt`, for whoever
   keeps the tool
 

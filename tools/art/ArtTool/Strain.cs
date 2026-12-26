@@ -53,6 +53,8 @@ public sealed class Skin
     // Once for each mesh, whoever asks: nothing in it changes.
     public static Skin Of(SkinnedMesh mesh) => Known.GetValue(mesh, m => new(() => new Skin(m))).Value;
 
+    public static bool IsPerson(string bone) => ClipNames.Canonical(bone) is var name && (Person.Contains(name) || name.StartsWith("lefthand", StringComparison.Ordinal) || name.StartsWith("righthand", StringComparison.Ordinal));
+
     private Skin(SkinnedMesh mesh)
     {
         using var spent = Spent.On(Spent.Skin);

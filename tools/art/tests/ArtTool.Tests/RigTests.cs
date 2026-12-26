@@ -627,7 +627,7 @@ public sealed class RigTests : IClassFixture<TestGame>
             return MeshFile.Parse(text.Append("}\n").ToString(), "strip.mesh");
         }
         var (why, step) = new Blame("strip", Strip(0.003f)).Of([2]);
-        Has("2 edges only 3 mm long, as two cuts that crossed leave them", why);
+        Has("2 edges only 3 mm long hang otherwise at one end than at the other, by up to ", why);
         Assert.Equal("edit strip do=\"weld vertices:4,5,6,7 within=0.004 weights=mean\"", step);
         Assert.DoesNotContain("mm long", new Blame("strip", Strip(0.2f)).Of([2]).Why);
     }

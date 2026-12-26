@@ -47,6 +47,7 @@ public static partial class Ready
             for (var round = 0; round < Rounds; round++)
             {
                 var (tried, start) = (new List<(string Part, ReadyRow Row, string Step)>(), draft.Now);
+                var whole = AsAWhole();
                 // What names places, no numbers, is as good after a cut as before it: so that comes last.
                 var gone = false;
                 foreach (var (part, row) in now.OrderBy(r => ByPlace(r.Row.Try)))
@@ -55,9 +56,13 @@ public static partial class Ready
                     if (!Step(row, out var mesh, out var step)) { left.Add((row, "it names no step")); continue; }
                     if (!mesh.Equals(subject.Name, StringComparison.OrdinalIgnoreCase)) { left.Add((row, $"it is {mesh}'s: ready {mesh} mend={part}")); continue; }
                     if (tried.Exists(t => OverMiddle(t.Step, step))) continue;       // done with its twin's
-                    var counted = Counts(draft.Now);
+                    var (counted, held) = (Counts(draft.Now), draft.Now);
                     try { Edit.Quiet(studio, path, step, args.From); }
                     catch (ArtException e) { left.Add((row, $"its step can't be done: {One(e.Message)}")); continue; }
+                    // Its own place is asked below, with the others'. What it does to all the rest is asked at once: many good steps can cut a body to pieces.
+                    var made = AsAWhole();
+                    if (made.WorseThan(whole) is { Length: > 0 } worse) { left.Add((row, $"put back, for its step makes the whole body worse: {worse}: {step}")); draft.Push(held, []); continue; }
+                    whole = made;
                     tried.Add((part, row, step));
                     gone |= Counts(draft.Now) != counted;           // the numbers the others are told by
                 }
@@ -73,12 +78,12 @@ public static partial class Ready
                 }
                 done.AddRange(tried.Select(t => t.Step));
             }
-            var made = draft.Now;
+            var all = draft.Now;
             back();
             if (done.Count > 0)
             {
                 draft.Follow();
-                draft.Push(made, done);
+                draft.Push(all, done);
             }
         }
         catch { back(); throw; }
@@ -94,9 +99,9 @@ public static partial class Ready
             text.Append($"before: {Said(before)}\nafter: {Said(after)}\n");
             foreach (var line in new Difference(studio.Made(path, was), studio.Model(path, args.From)).Lines) text.Append($"- {line}\n");
             var (old, its) = (before.Numbered.ToArray(), after.Numbered.Where(r => !r.Row.Id.StartsWith("look.", StringComparison.Ordinal)).ToArray());
-            var worse = its.Select(r => (r.Row, Was: old.Where(o => Alike(o.Row, r.Row)).Select(o => o.Row).FirstOrDefault())).Where(r => r.Was == null || r.Row.Size > r.Was.Size * Worse).ToArray();
-            text.Append(worse.Length == 0 ? "nothing is worse\n" : "WORSE than before:\n");
-            foreach (var (row, then) in worse) text.Append($"! {row.Id}{(then == null ? " is new" : FormattableString.Invariant($", {then.Size:0.##}{then.Unit} before, {row.Size:0.##}{row.Unit} now"))}: {row.Says}\n");
+            var grown = its.Select(r => (r.Row, Was: old.Where(o => Alike(o.Row, r.Row)).Select(o => o.Row).FirstOrDefault())).Where(r => r.Was == null || r.Row.Size > r.Was.Size * Worse).ToArray();
+            text.Append(grown.Length == 0 ? "nothing is worse\n" : "WORSE than before:\n");
+            foreach (var (row, then) in grown) text.Append($"! {row.Id}{(then == null ? " is new" : FormattableString.Invariant($", {then.Size:0.##}{then.Unit} before, {row.Size:0.##}{row.Unit} now"))}: {row.Says}\n");
             text.Append($"Look at it: compare {subject.Name}\n");
             now = Meant(after);
         }
@@ -104,6 +109,7 @@ public static partial class Ready
         foreach (var (_, row) in now) text.Append($"left: {row.Id}: {left.Where(l => Alike(l.Row, row)).Select(l => l.Why).FirstOrDefault() ?? "not reached: the same call again"}\n");
         return new Answer { Text = text.ToString().TrimEnd(), Code = now.Count > 0 ? 1 : 0 };
 
+        Whole AsAWhole() => studio.Model(path, args.From) is var model ? Whole.Of(model, Cameras.For(model, Cameras.Of(studio.Game, args.Only("mesh")))) : default;
         ReadySubject Fresh() => Subjects(studio, path, asked).Single();
         List<(string, ReadyRow)> Again()
         {

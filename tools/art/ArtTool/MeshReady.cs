@@ -30,7 +30,7 @@ public static class MeshReady
     // Call by call: the parts that ask it, or why it is asked nothing here.
     public static readonly Dictionary<string, string> Asks = new(StringComparer.Ordinal)
     {
-        ["check"] = "broken, faces, needs, light, smears, unlike, clips, creases, patches, borders", ["clips"] = "- finds clips", ["rig"] = "rig", ["poses"] = "skeleton", ["look"] = "look", ["edit"] = "quads", ["ready"] = "clips",
+        ["check"] = "broken, faces, needs, light, smears, unlike, clips, creases, patches, borders, raised", ["clips"] = "- finds clips", ["rig"] = "rig", ["poses"] = "skeleton", ["look"] = "look", ["edit"] = "quads", ["ready"] = "clips",
         ["compare"] = "- what somebody changed is theirs to know: `compare` before `save`", ["stands"] = "- needs the game running: a row of the game's own (art.cfg [ready mesh])",
         ["unused"] = "- about the game's files, not one mesh", ["guide"] = "- words", ["brief"] = "- words", ["config"] = "- what the game says of itself", ["list"] = "- names", ["new"] = "- makes one", ["clip"] = "- makes clips", ["save"] = "- files", ["import"] = "- files",
     };
@@ -40,13 +40,14 @@ public static class MeshReady
         new("needs", Ready.Mesh, "what the game needs of it (art.cfg [needs])", w => [.. Body(w), "art.cfg#needs", .. w.Subject.Model.Files.Where(f => f.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase))], Needed),
         new("broken", Ready.Mesh, "holes, turned and doubled faces, flicker, what lies under a cloth and comes through: at rest, in the moments of its clips that show most, and in test poses", Moved, Broken, Rule: 4),
         new("faces", Ready.Mesh, "the same of the meshes that belong to it (art.cfg [needs] meshes), as it wears them", w => [.. Body(w), "art.cfg#needs", "art.cfg#camera", .. Needs.Meshes(w.Studio.Game, w.Subject.Name).Select(m => w.Studio.Game.Mesh(m))], Faces, Rule: 4),
-        new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows, Rule: 7),
+        new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows, Rule: 8),
         new("creases", Ready.Mesh, "whether an elbow or a knee folds at its joint, and the crease drawn there where it folds", w => [.. Body(w), "art.cfg#skeleton"], Creased, Rule: 2),
         new("patches", Ready.Mesh, "faces that lie among another plane than the one whose name they have", w => [w.Subject.Model.File], Patched),
-        new("borders", Ready.Mesh, "borders that go in stairs, have a tooth or a point off their line", Body, w => [new RoughRows(w.Subject.Model, w.Args.Text("since") is { Length: > 0 } since ? Since.Of(w.Studio, w.Subject.Model, since, w.Args.From) : null).Row()]),
+        new("borders", Ready.Mesh, "borders that go in stairs, have a tooth or a point off their line; planes in scraps, slits", Body, w => [new RoughRows(w.Subject.Model, w.Args.Text("since") is { Length: > 0 } since ? Since.Of(w.Studio, w.Subject.Model, since, w.Args.From) : null).Row()], Rule: 2),
+        new("raised", Ready.Mesh, "borders round a shoulder that go in teeth with the arm raised", Moved, Teeth.Rows),
         new("skeleton", Ready.Mesh, "whether its skeleton has test poses, and limits for its joints", w => [.. Body(w), "art.cfg#skeleton"], Known, Rule: 2),
         new("clips", Ready.Mesh, "whether each clip it plays is ready: `ready zebra:*` judges them", ClipRecords, Played, Rule: 2, Anew: true, Turned: true),
-        new("light", Ready.Mesh, "planes that are not one even tone at rest", w => [.. Body(w), "art.cfg#camera"], Uneven, Rule: 4),
+        new("light", Ready.Mesh, "planes that are not one even tone at rest", w => [.. Body(w), "art.cfg#camera"], Uneven, Rule: 5),
         new("smears", Ready.Mesh, "light that runs over a plane in its clips", Moved, Smeared, Rule: 3, Turned: true),
         new("unlike", Ready.Mesh, "what is unlike the approved ones of its kind", w => [.. Body(w), "art.cfg#approved", .. Near(w).Select(n => w.Studio.Game.Mesh(n))], Unlike),
         new("look", Ready.Mesh, "what no number tells", w => [.. Body(w), "art.cfg#approved", "art.cfg#dress", "art.cfg#sheet", "art.cfg#needs", "art.cfg#skeleton"], Looks, Turned: true),
@@ -73,7 +74,7 @@ public static class MeshReady
             found = Check.New(older, older.Whole.Drawn == 0 ? [] : Faults.Find(older, [.. poses.Where(p => p.Clip == TestPoses.Called ? older.Rigged && TestPoses.Of(studio.Game, older) != null : older.Listed(p.Clip) != null)], Cameras.For(older, cameras)).Concat(older.Whole.Drawn == 0 ? [] : Under.In(studio.Game, older, Cameras.For(older, cameras), null, model)).ToList(), model, found);
         }
         if (!model.Rigged && Worn.By(studio, model, null, args.From, Near(work)) is { } worn) Faults.Cover(found, model, worn, Cameras.For(worn.Body, cameras));
-        var rows = Rows(model, found, "broken", scan, model.Rigged && Skeleton.Of(studio.Game, model).Stiff ? [] : Loose.Of(studio, model, sights));
+        var rows = Rows(model, found, "broken", scan, model.Rigged && Skeleton.Of(studio.Game, model).Stiff ? [] : Loose.Of(studio, model, sights), f => Causes.Of(studio, model, f, [.. found.Where(o => o.Fault && o.Clip.Length > 0).Select(o => (o.Clip, o.Frame)).Distinct().Take(8)], sights));
         return rows.Exists(r => r.State != ReadyState.Passed) ? rows : [new ReadyRow { Id = "broken", State = ReadyState.Passed, Says = $"at rest, and in each of its clips{(model.Rigged ? $", {scan.Moments.Count} moments" : "")}" }, .. rows];
     }
 
@@ -97,7 +98,7 @@ public static class MeshReady
 
     // Each that one sees; the gaps of a few pixels, as any hem, collar and sole has them, in one row to look at, with how many and how large
     // together, so that more of them come back.
-    private static List<ReadyRow> Rows(Model model, List<Finding> found, string id, Faults.Scanning? scan = null, Loose[]? loose = null)
+    private static List<ReadyRow> Rows(Model model, List<Finding> found, string id, Faults.Scanning? scan = null, Loose[]? loose = null, Func<Finding, (string Says, string Step)>? because = null)
     {
         var small = found.Where(f => f is { Fault: true, What: Faults.Hole or Faults.Through } && f.Share > 0f && f.Pixels < Faults.Plainly).OrderByDescending(f => f.Share).ToArray();
         // What is the same within a hand's breadth is one place, told where it is largest.
@@ -107,6 +108,9 @@ public static class MeshReady
             if (f.Faces.Length > 0 && places.FindIndex(p => p.First.What == f.What && p.First.Faces.Length > 0 && Vector3.Distance(p.First.At, f.At) < Together) is >= 0 and var at) places[at].All.Add(f);
             else places.Add((f, [f]));
         List<ReadyRow> rows = [.. places.Select(p => Row(model, p.First, id, p.All, scan, loose ?? []))];
+        // Those with no step yet are asked for their cause, the largest: each is tried on copies.
+        for (int i = 0, asked = 0; because != null && i < rows.Count && asked < Asked; i++)
+            if (rows[i].Try.Length == 0 && ++asked > 0 && because(places[i].First) is { Step.Length: > 0 } why) (rows[i].Says, rows[i].Try) = ($"{rows[i].Says}; {why.Says}", why.Step);
         if (small.Length > 0)
             rows.Add(new ReadyRow
             {
@@ -117,6 +121,8 @@ public static class MeshReady
             rows.Add(new ReadyRow { Id = id + ".hardly", State = ReadyState.Passed, Says = $"{left} place{(left > 1 ? "s" : "")} hardly seen, left out: check {model.Name} all=true" });
         return rows;
     }
+
+    private const int Asked = 3;                        // rows whose cause is looked for
 
     private static ReadyRow Row(Model model, Finding f, string id, List<Finding> all, Faults.Scanning? scan, Loose[] loose)
     {
@@ -189,7 +195,8 @@ public static class MeshReady
             yield return new ReadyRow { Id = "light.more", State = news > 0 ? ReadyState.Open : ReadyState.Look, Fresh = news > 0, Past = 1f, Size = told.Length - Leading, Unit = " planes", Says = $"{told.Length - Leading} more planes not in one tone, less seen{(news > 0 ? $", {news} of them new or worse than in the last commit" : "")}: does any of it catch the eye?", Picture = $"look {model.Name} leaks=true" };
         foreach (var (l, says) in seams.Take(Leading))
             yield return new ReadyRow { Id = "light.middle", State = fresh.Contains(l) ? ReadyState.Open : ReadyState.Look, Fresh = fresh.Contains(l), Says = says + ". It would need a border down the middle, where both sides are alike: does it look uneven, and may a seam be there?", At = l.At, Past = l.Pixels / Faults.Plainly * 0.5f, Size = l.Pixels, Unit = " px", Picture = $"look {model.Name} leaks=true" };
-        if (told.Length + seams.Length + joined.Count == 0) yield return new ReadyRow { Id = "light", State = ReadyState.Passed, Says = rows.Any ? "each plane in one tone" : MeshNormals.ForceFlat && !model.Source.OwnShading ? "every face is shaded flat by itself: no light runs over an edge" : "round shading, not lit by its planes" };
+        if (Approved.Round(work.Studio, model, Near(work), work.Args.From) is { Length: > 0 } round) yield return new ReadyRow { Id = "light.round", Says = round, State = ReadyState.Look, Try = $"edit {model.Name} do=\"set island_normals=1\"", Picture = $"look {model.Name} set=island_normals=1" };
+        else if (told.Length + seams.Length + joined.Count == 0) yield return new ReadyRow { Id = "light", State = ReadyState.Passed, Says = rows.Any ? "each plane in one tone" : MeshNormals.ForceFlat && !model.Source.OwnShading ? "every face is shaded flat by itself: no light runs over an edge" : "round shading, not lit by its planes" };
     }
 
     // What comes from the weights and no step mends: one row, to be looked at. A part of its own, so that it can go.
@@ -224,7 +231,7 @@ public static class MeshReady
             Id = "light.parted", State = p.Fault ? ReadyState.Open : ReadyState.Look, Fresh = p.Fault, Says = change.Says(p) + ". NEW since the last commit", At = change.At(p), Past = p.Angle / IslandChange.Shown, Size = p.Angle, Unit = " degrees", Picture = $"look {model.Name} leaks=true",
         })]);
         // One that is told as a plane off its light is told once.
-        return (fresh, [.. change!.Joined.Where(j => j.Angle >= IslandChange.Shown && !fresh.Any(l => l.Island == j.Is)).Take(Leading).Select(j => new ReadyRow
+        return (fresh, [.. change!.Joined.Where(j => j.Angle >= IslandChange.Shown && !j.Strips && !fresh.Any(l => l.Island == j.Is)).Take(Leading).Select(j => new ReadyRow
         {
             Id = "light.one", Fresh = true, Says = change.Says(j) + ". NEW since the last commit", At = change.At(j), Past = j.Angle / IslandChange.Shown, Size = j.Angle, Unit = " degrees", Picture = $"look {model.Name} leaks=true",
             Try = IslandChange.Step(j, model.Source.Vertices.Count) is { Length: > 0 } step ? $"edit {model.Name} do=\"{step}\"" : "",

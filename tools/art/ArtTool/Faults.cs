@@ -39,6 +39,7 @@ public sealed class Finding
     public float Area;                                  // m2, 0 when it has none
     public int[] Faces = [];                            // of the whole (MeshWhole), the first the one it is named by
     public Vector3 At;                                  // in the whole's places: the file's, a prop's where it is held
+    public int[] Rim = [];                              // of a hole: the faces past whose edge the eye goes in, the longest edge first
     public Vector3 Seen, From;                          // where the picture is taken: its middle, towards the eye
     public string Clip = "";                            // in a pose, "" at rest
     public float Frame;
@@ -59,6 +60,7 @@ public static class Faults
     private const float LeastArea = 1e-4f;              // of what is seen, m2
     private const float LeastShare = 5e-4f;             // ... and of what one sees of the whole mesh: less is a peep
     private const float OnePlane = 3e-4f;               // m
+    private const int RimMost = 6;
     private const float LeastOver = 2e-5f;              // of two faces over each other, m2
 
     // What a mesh was asked before: it never changes, one that does is another Model. Whoever asks gets his own, to change as he likes.
@@ -266,6 +268,7 @@ public static class Faults
         var sources = model.Whole.Mesh.Faces.ToArray();
         // A look close at each takes longest of all: several at a time.
         _ = backs.Pieces;
+        var middles = new Lazy<Dictionary<int, Vector3>>(() => Surface.Triangles(surfaces).GroupBy(t => t.Face).ToDictionary(g => g.Key, g => g.Aggregate(Vector3.Zero, (s, t) => s + (t.A.Position + t.B.Position + t.C.Position) / 3f) / g.Count()));
         var told = new Finding?[places.Count];
         Parallel.For(0, places.Count, Half, n =>
         {
@@ -286,6 +289,8 @@ public static class Faults
                 Fault = fault && folded != 1 && !plain,
                 Note = place.Hidden ? NeverSeen : place.OnlyFromBelow ? FromBelow : small ? Hardly : folded == 1 || plain ? "in its own colour" : "",
                 Hidden = place.Hidden, Share = place.Share, Area = place.Area, Faces = own, At = SourceOf(model, surfaces, own, place.At), Seen = place.At, From = place.From, Clip = clip, Frame = frame,
+                // What stands beside it in the picture and nearer to the eye.
+                Rim = folded == 0 && place.Kind == MeshBackKind.Hole && close is { } beside ? [.. beside.Around.Where(a => a.Face < count && !place.Faces.Contains(a.Face) && middles.Value.TryGetValue(a.Face, out var at) && Vector3.Dot(at - place.At, place.From) > 0f).Take(RimMost).Select(a => a.Face)] : [],
             };
         });
         found.AddRange(told.OfType<Finding>());

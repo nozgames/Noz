@@ -32,20 +32,25 @@ public static class Holds
     private const float OfLeast = 0.4f, KeepsMost = 0.85f, Turned = 40f;     // sound weights keep half and more of it at the worst, smoothed ones a third and less
     private const float Slack = 1.25f, Aside = 0.12f, Bent = 20f;     // so much more than the approved ones lose, at a joint that is turned itself
 
-    private sealed record Known(string Key, List<Hold> All);
+    // Keys: of each its joint and its pose by name, which another body's are found by.
+    private sealed record Known(string Key, List<Hold> All, (string, string)[] Keys);
     private static readonly ConditionalWeakTable<Model, Known> Kept = [];
 
     private static float ReachOf(Skin skin, int joint) => MathF.Min(Reach * MathF.Max(skin.Radius[joint], 0.02f * skin.Height), ReachMost * skin.Height);
 
     // Every joint in every test pose; none without test poses.
-    private static List<Hold> All(Game game, Model model)
+    private static List<Hold> All(Game game, Model model) => Of(game, model).All;
+
+    private static Known Of(Game game, Model model)
     {
-        if (!model.Rigged || model.Skeleton.Vertices.Length == 0 || TestPoses.Of(game, model) is not { } take) return [];
+        if (!model.Rigged || model.Skeleton.Vertices.Length == 0 || TestPoses.Of(game, model) is not { } take) return new("", [], []);
         var key = take.Reference.Path + MeshConvert.FileMark.Of(take.Reference.Path);
-        if (Kept.TryGetValue(model, out var known) && known.Key == key) return known.All;
+        if (Kept.TryGetValue(model, out var known) && known.Key == key) return known;
         var all = Measure(model.Skeleton, Skin.Of(model.Skeleton), take);
-        Kept.AddOrUpdate(model, new Known(key, all));
-        return all;
+        var (joints, poses) = (model.Skeleton.JointNames.Select(ClipNames.Canonical).ToArray(), all.Select(h => h.Frame).Distinct().ToDictionary(f => f, f => TestPoses.Name(game, model, f)));
+        var made = new Known(key, all, [.. all.Select(h => (joints[h.Joint], poses[h.Frame]))]);
+        Kept.AddOrUpdate(model, made);
+        return made;
     }
 
     private static List<Hold> Measure(SkinnedMesh mesh, Skin skin, Take take)
@@ -100,21 +105,18 @@ public static class Holds
     // The joints that cave in, each in the pose where it is worst, the worst first. them: approved ones of its kind.
     public static List<Hold> Of(Game game, Model model, IEnumerable<Model> them)
     {
-        var all = All(game, model);
+        var (_, all, keys) = Of(game, model);
         if (all.Count == 0) return [];
         // Those with the same bones and the same poses, by their names: one that has something that swings has poses more.
         var theirs = new Dictionary<(string, string), List<float>>();
         foreach (var other in them)
         {
-            var names = other.Rigged ? other.Skeleton.JointNames : [];
-            foreach (var h in All(game, other))
-            {
-                var key = (ClipNames.Canonical(names[h.Joint]), TestPoses.Name(game, other, h.Frame));
-                if (theirs.TryGetValue(key, out var its)) its.Add(h.Keeps); else theirs[key] = [h.Keeps];
-            }
+            var (_, held, named) = Of(game, other);
+            for (var i = 0; i < named.Length; i++)
+                if (theirs.TryGetValue(named[i], out var its)) its.Add(held[i].Keeps); else theirs[named[i]] = [held[i].Keeps];
         }
-        var held = all.Select(h => theirs.TryGetValue((ClipNames.Canonical(model.Skeleton.JointNames[h.Joint]), TestPoses.Name(game, model, h.Frame)), out var its) ? h with { Theirs = its.Order().ElementAt((its.Count - 1) / 2) } : h);
-        return [.. held.Where(h => h.Caved || h.Worse).GroupBy(h => h.Joint).Select(g => g.MaxBy(h => h.Gone)).OrderByDescending(h => h.Gone)];
+        var caved = all.Select((h, i) => theirs.TryGetValue(keys[i], out var its) ? h with { Theirs = its.Order().ElementAt((its.Count - 1) / 2) } : h);
+        return [.. caved.Where(h => h.Caved || h.Worse).GroupBy(h => h.Joint).Select(g => g.MaxBy(h => h.Gone)).OrderByDescending(h => h.Gone)];
     }
 
     // What was not so before, or is worse by a tenth of its thickness.
