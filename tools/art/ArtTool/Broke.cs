@@ -68,7 +68,8 @@ public sealed class Broke
             () => { if (rigged) formed = Rig.Caved(studio, before, after).Split('\n', StringSplitOptions.RemoveEmptyEntries); },
         ];
         Together.Of(looks.Length, i => { looks[i](); return true; });
-        // The form of a joint first: a few lines are read.
+        // The skin past its limits first, then the form of a joint: a bad edit brings a dozen seams besides, and few lines are read.
+        Worse.AddRange(strained.Select(l => $"newly past its limits: {l}"));
         foreach (var line in formed)
             if (line.StartsWith("! ", StringComparison.Ordinal)) Worse.Add(line); else Mended.Add(line);
         Worse.AddRange(teeth);
@@ -95,7 +96,6 @@ public sealed class Broke
             Mended.AddRange(cleared.Where(l => !l.Worse).Select(l => $"{LeakRows.PlaneOf(l)} is lit as one again"));
             Mended.AddRange(smooth!.Told.Select(r => $"clean again: {r.Says}"));
         }
-        Worse.AddRange(strained.Select(l => $"newly past its limits: {l}"));
 
         static string Short(Finding f) => FormattableString.Invariant($"{f.What}{(f.Area > 0f ? $", {f.Area * 1e4f:0.#} cm2" : "")}{(f.Clip.Length > 0 ? $", in {f.Clip}" : "")}, near:{f.At.X:0.###},{f.At.Y:0.###},{f.At.Z:0.###},{MathF.Max(MathF.Sqrt(f.Area) * 1.5f, 0.05f):0.##}");
     }

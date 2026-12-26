@@ -128,7 +128,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
             ["both", "gradient", "part", "add"], (s, w) => s.Planes(w)),
         ["tube"] = new("along=x,y,z:x,y,z|Bone,Bone rows=0.1x0.08,0.09 to=name gradient=: a sleeve, a lock; sides=4 a box",
             ["along", "rows", "sides", "ends", "to", "gradient", "tone", "on", "part", "turn", "both"], (s, w) => s.Tube(w)),
-        ["band"] = new("<bone>@0.85 wide=0.06 to=name gradient= [off=0.006] [turns=1]: a wrap or a strap round a limb, close on its skin",
+        ["band"] = new("<bone>@0.85 wide=0.06 to=name gradient= [off=0.006] [turns=1]: a wrap or a strap round a limb",
             ["wide", "off", "turns", "step", "sides", "to", "gradient", "tone", "part", "both"], (s, w) => s.Band(w)),
         ["profile"] = new("<faces> x=height:half,height:half.. [z=..]: a trunk or a leg brought onto an outline, on one curve",
             ["x", "z", "both"], (s, w) => s.Profile(w)),
@@ -196,13 +196,18 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         if (since.Count > 0) _besides += $"; {string.Join("; ", since.Distinct())}";
         _besides += Behind(mesh);
         if (_besides.Length > 0 && Said.Count > count) Said[^1] += _besides;
+        // What a step says after a semicolon is beside what it was told.
+        var plain = _besides.Length == 0 && Doubts.Count == doubts && !Said.Skip(count).Any(s => s.Contains(';'));
         // What the words took, so that a wrong pick is seen at once.
         if (_took.Length > 0 && Said.Count > count) Said[^1] += $" ({(!words.On("both") ? "" : _alone ? "this side alone: " : "both sides: ")}{Named(mesh, _took, _points)})";
         (_took, _points) = ([], []);
         // A name that went with its vertex: whoever shapes by names has to know.
         if (mesh.VertexNames.Count > 0 && !ReferenceEquals(mesh.VertexNames, Mesh.VertexNames) && mesh.VertexNames.Where(n => n.Length > 0).Except(Mesh.VertexNames).ToArray() is { Length: > 0 } gone)
+        {
             Said[^1] += $"; corners that are gone: {Look.Few(gone, 12)}";
-        _done.Add((text.Trim(), count, Said.Count, _besides.Length == 0 && Doubts.Count == doubts));
+            plain = false;
+        }
+        _done.Add((text.Trim(), count, Said.Count, plain));
     }
 
     // Each step with what it said, from and to, and whether all of it went as it was told.
@@ -211,18 +216,16 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     // Of many steps: how many went as told, and only of the others what each says.
     public string InShort()
     {
-        // What a step says after a semicolon is beside what it was told.
-        bool Plain((string Step, int From, int To, bool Plain) d) => d.Plain && !Said.Skip(d.From).Take(d.To - d.From).Any(s => s.Contains(';'));
-        var plain = _done.Where(Plain).ToArray();
-        var others = _done.Index().Where(d => !Plain(d.Item)).Select(d => $"\n  step {d.Index + 1}, `{(d.Item.Step.Length > 60 ? d.Item.Step[..60] + "..." : d.Item.Step)}`: {string.Join("; ", Said.Skip(d.Item.From).Take(d.Item.To - d.Item.From))}").ToArray();
+        var plain = _done.Where(d => d.Plain).ToArray();
+        var others = _done.Index().Where(d => !d.Item.Plain).Select(d => $"\n  step {d.Index + 1}, `{(d.Item.Step.Length > 60 ? d.Item.Step[..60] + "..." : d.Item.Step)}`: {string.Join("; ", Said.Skip(d.Item.From).Take(d.Item.To - d.Item.From))}").ToArray();
         return $"{(plain.Length == _done.Count ? $"all {_done.Count}" : $"{plain.Length} of {_done.Count}")} steps went as told ({string.Join(", ", plain.GroupBy(d => d.Step.Split(' ')[0]).Select(g => $"{g.Key} {g.Count()}"))})" + (others.Length > 0 ? $"; to know of the others:{string.Concat(others)}" : "");
     }
 
     // A step that found nothing to do: told, and the mesh is as it was. `last` is then what it was given (what it would have
     // left is there already), or nothing where that is something else.
-    public void Pass(IdleException idle)
+    public void Pass(string step, IdleException idle)
     {
-        _done.Add((idle.Message, Said.Count, Said.Count + 1, false));
+        _done.Add((step.Trim(), Said.Count, Said.Count + 1, false));
         Said.Add($"NOTHING TO DO for {idle.Message}");
         (_took, _points) = ([], []);
     }

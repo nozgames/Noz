@@ -70,7 +70,7 @@ public sealed class SheetUnlike
         {
             var view = fit.Views[v];
             if (fit.Lost) continue;
-            if (view.Off > 0.05f) { Words.Add(Apart(view)); continue; }
+            if (view.Off > 0.05f || Lies(view)) { Words.Add(Apart(view)); continue; }
             Compared = true;
             var from = Besides(view);
             if (from > float.MinValue) besides.Add(FormattableString.Invariant($"{view.Name} {from:0.00}"));
@@ -88,13 +88,24 @@ public sealed class SheetUnlike
         }
     }
 
+    // The whole drawn that much higher or lower: a straight side covers its like all the same, and most of the outline may be sides.
+    private static bool Lies(SheetView view)
+    {
+        var theirs = view.TheirsInMetres();
+        if (view.Ours.Count == 0 || theirs.Length == 0) return false;
+        var (our, its) = (Around(view.Ours), Around(theirs));
+        var (low, top, high) = (its.Min.Y - our.Min.Y, its.Max.Y - our.Max.Y, our.Max.Y - our.Min.Y);
+        return MathF.Abs(low) > MathF.Max(0.05f, high * 0.1f) && MathF.Abs(top - low) < high * 0.02f;
+    }
+
+    private static (Vector2 Min, Vector2 Max) Around(IEnumerable<Loop> loops) => loops.SelectMany(l => l.P).Aggregate((Min: new Vector2(float.MaxValue), Max: new Vector2(float.MinValue)), (b, p) => (Vector2.Min(b.Min, p), Vector2.Max(b.Max, p)));
+
     // Too far from each other to be compared line by line: which of size, place and build it is, and how wide each is at some heights.
     private static string Apart(SheetView view)
     {
-        static (Vector2 Min, Vector2 Max) Box(IEnumerable<Loop> loops) => loops.SelectMany(l => l.P).Aggregate((Min: new Vector2(float.MaxValue), Max: new Vector2(float.MinValue)), (b, p) => (Vector2.Min(b.Min, p), Vector2.Max(b.Max, p)));
         var theirs = view.TheirsInMetres();
         if (view.Ours.Count == 0 || theirs.Length == 0) return $"{view.Name}: no outline to compare";
-        var (our, its) = (Box(view.Ours), Box(theirs));
+        var (our, its) = (Around(view.Ours), Around(theirs));
         var (high, drawn) = (our.Max.Y - our.Min.Y, its.Max.Y - its.Min.Y);
         var text = $"{view.Name}: nothing is told line by line, for half of the outline is {(view.Off * 100f).ToString("0", CultureInfo.InvariantCulture)} cm or more from the sheet's: ";
         if (MathF.Abs(drawn / high - 1f) > 0.06f)

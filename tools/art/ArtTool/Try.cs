@@ -63,7 +63,7 @@ public static partial class Try
                 var idle = 0;
                 foreach (var step in one.Steps)
                     try { work.Do(step); }
-                    catch (IdleException e) { work.Pass(e); if (++idle == one.Steps.Length) throw; }
+                    catch (IdleException e) { work.Pass(step, e); if (++idle == one.Steps.Length) throw; }
                 work.Finish();
                 var made = studio.Made(path, work.Mesh.Write());
                 one.Is = Total(studio, made, poses, args);

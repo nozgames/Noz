@@ -255,7 +255,7 @@ public static class Edit
                 catch (IdleException e)
                 {
                     // Told, and on with the others; where all found nothing, nothing is done.
-                    work.Pass(e);
+                    work.Pass(steps[i], e);
                     if (++idle == steps.Length) throw steps.Length == 1 ? e : new IdleException(string.Join("; ", work.Said));
                 }
                 if (i == steps.Length - 1) work.Finish();
