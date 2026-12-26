@@ -150,7 +150,7 @@ public static partial class Driver
     public static List<ToolDef> Build() =>
     [
         new("game_build",
-            $"Build the game: dotnet build <root>/{Game.Project} -c <config> (imports every asset first when artifacts/assets is missing); left out when nothing it reads has changed since its last success (build=on: never). Returns success plus the errors and warnings, trimmed. Refuses while instances of the same root and config are running (their files are locked): game_stop first.",
+            $"Build the game: dotnet build <root>/{Game.Project} -c <config> (imports every asset first when artifacts/assets is missing or not finished); left out when nothing it reads has changed since its last success (build=on: never). Returns success plus the errors and warnings, trimmed. Refuses while instances of the same root and config are running (their files are locked): game_stop first.",
             Schema(RootProp + "," + OnProp + ""","config":{"type":"string","enum":["Debug","Release"],"description":"Default Debug."},"build":{"type":"string","enum":["auto","on"],"description":"auto (default): not when up to date. on: always."}"""),
             [], GameBuild),
 
@@ -432,13 +432,15 @@ public static partial class Driver
 
     // The game's imported assets (artifacts/assets, not in git) made from nothing when the folder is
     // missing: a fresh checkout or worktree, or after artifacts/ was cleared. import.cmd builds the
-    // editor when needed and imports every asset. Otherwise nothing: a changed asset is imported by
+    // editor when needed and imports every asset. The same while an import is at work or after one that was cut
+    // off: it waits for that one and does what is left. Otherwise nothing: a changed asset is imported by
     // `import` (or the editor) as before. Returns a line for the answer, or null when nothing ran.
     public static async Task<string?> EnsureImported(GameRoot root, CancellationToken ct)
     {
-        if (Directory.Exists(root.ImportedAssets)) return null;
+        if (root.HasImportedAssets) return null;
+        var why = Directory.Exists(root.ImportedAssets) ? "was not finished" : "was missing";
         var (seconds, log) = await Import(root, ct);
-        return $"imported every asset first ({root.ImportedAssets} was missing): {seconds:0.0} s, log {log}";
+        return $"imported every asset first ({root.ImportedAssets} {why}): {seconds:0.0} s, log {log}";
     }
 
     // import.cmd (import.sh off Windows): every stale asset (at once when nothing changed).

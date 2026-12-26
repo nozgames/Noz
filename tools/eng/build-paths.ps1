@@ -7,6 +7,7 @@
 #                                          name>\bin|obj, keyed by the top folder it is in, as the game's
 #                                          Directory.Build.props has it
 #   Get-References <host.csproj>           the host and every project it references, directly or not
+#   $turn = Wait-BuildTurn $root           one restore or build at a time in a working copy; $turn.Dispose() ends it
 
 function Get-GameRoot([string]$From = $PSScriptRoot) {
     for ($d = [IO.Path]::GetFullPath($From); $d; $d = [IO.Path]::GetDirectoryName($d)) {
@@ -47,6 +48,38 @@ function Get-References([string]$Project) {
         }
     }
     return @($seen.Keys)
+}
+
+# Two builds at once write the same files in obj. The turn is a file held open, artifacts\build-turn.lock, which the
+# system lets go of when this process ends, however it ends. (Not artifacts\temp\build.lock: a game's tools may hold
+# that one round a call of these scripts.)
+function Wait-BuildTurn([string]$Root) {
+    $path = "$Root\artifacts\build-turn.lock"
+    New-Item -ItemType Directory -Force "$Root\artifacts" | Out-Null
+    $since = [DateTime]::UtcNow
+    $said = $false
+    while ($true) {
+        try {
+            # (Others may read it: who has it.)
+            $turn = New-Object IO.FileStream $path, "OpenOrCreate", "ReadWrite", "Read"
+            $who = [Text.Encoding]::ASCII.GetBytes("process $PID")
+            $turn.SetLength(0)
+            $turn.Write($who, 0, $who.Length)
+            $turn.Flush()
+            return $turn
+        } catch {
+            $e = $_.Exception.GetBaseException()
+            # Another has it: a sharing violation. Anything else would not end by waiting.
+            if ($e -isnot [IO.IOException] -or ($e.HResult -band 0xFFFF) -ne 32) { throw "Can't build: $path, which keeps two builds apart, can't be opened: $($e.Message)" }
+        }
+        if (-not $said) {
+            $said = $true
+            $who = try { (New-Object IO.StreamReader (New-Object IO.FileStream $path, "Open", "Read", "ReadWrite, Delete")).ReadToEnd() } catch { "" }
+            Write-Host "waiting for another build in this working copy ($who)"
+        }
+        if (([DateTime]::UtcNow - $since).TotalMinutes -gt 30) { throw "Can't build: waited 30 minutes for another build in $Root ($who)" }
+        Start-Sleep -Milliseconds 100
+    }
 }
 
 # Every file of these names beside the projects or above them, once.

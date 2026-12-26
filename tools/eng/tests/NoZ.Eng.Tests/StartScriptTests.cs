@@ -156,6 +156,32 @@ public sealed class StartScriptTests
         Assert.Contains("importing every asset first", said);
     }
 
+    // assets.importing: an import is at work or was cut off. The importer waits for it and does what is left.
+    [Theory]
+    [InlineData("game.cmd")]
+    [InlineData("editor.cmd")]
+    public void AssetsThatAreNotFinishedAreImportedFirst(string script)
+    {
+        if (!SampleGame.Windows) return;
+        using var game = new SampleGame();
+        Built(game, "Release");
+        var unfinished = game.Write("artifacts/assets.importing", "process 1");
+        var fail = game.Write("fail", "");
+        for (var i = 0; i < 2; i++)
+        {
+            var (failed, _, why) = game.Run(script);
+            Assert.Equal((1, "The import did not finish (above)."), (failed, why));
+        }
+        File.Delete(fail);
+        var (code, said, err) = game.Run(script);
+        Assert.True(code == 7, said + err);
+        Assert.Contains("artifacts\\assets is not finished", said);
+        Assert.Equal(1, said.Split("GOT import").Length - 1);
+        Assert.False(File.Exists(unfinished));
+        Built(game, "Release");
+        Assert.DoesNotContain("import", game.Run(script).Out);
+    }
+
     [Theory]
     [InlineData("game.cmd", "-c Shipping", "Expected Debug or Release")]
     [InlineData("editor.cmd", "bake one --on linux", "Expected mac after --on.")]

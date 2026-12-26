@@ -105,6 +105,46 @@ public class ImportStampTests : IDisposable
     private static string[] Exported(ImportReport? report) =>
         [.. report!.Exports.Select(e => e.Kind + "/" + e.Name).Order()];
 
+    // The editor stands never still for an import: what it would export waits in its queue, and it lets go of
+    // the output after each frame.
+    [Fact]
+    public void AnOpenEditorExportsWhenNoImportIsAtWork()
+    {
+        var crate = Path.Combine(Output, "mesh", "crate");
+        var held = ImportLock.TryTake(Output)!;
+        Assert.Null(ImportLock.TryTake(Output));
+        Assert.Contains("waited", Assert.Throws<ImportException>(() => ImportLock.Wait(Output, TimeSpan.Zero, out _)).Message);
+        try
+        {
+            CollectionManager.Init(LoadConfig());
+            Project.Init(_folder, LoadConfig(), Register);
+            PaletteManager.Init();
+            Project.LoadAll();
+            foreach (var document in Project.Documents) Project.QueueExport(document);
+            Project.UpdateExports();
+            Project.GenerateManifest(force: true);
+            Assert.False(File.Exists(crate));
+            Assert.False(File.Exists(Generated));
+
+            held.Dispose();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (!(File.Exists(crate) && File.Exists(Generated)))
+            {
+                Assert.True(clock.Elapsed.TotalSeconds < 60);
+                Thread.Sleep(5);
+                Project.UpdateExports();
+            }
+            using var after = ImportLock.TryTake(Output);
+            Assert.NotNull(after);
+        }
+        finally
+        {
+            held.Dispose();
+            PaletteManager.Shutdown();
+            Project.Shutdown();
+        }
+    }
+
     [Fact]
     public void HoldsWhenNothingChanged()
     {

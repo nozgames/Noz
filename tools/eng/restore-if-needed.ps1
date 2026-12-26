@@ -13,13 +13,16 @@ param(
     [Parameter(Mandatory = $true)][string]$Project,
     [string]$Configuration = "Release",
     # From build-if-needed.ps1, which has them already.
-    [string[]]$References
+    [string[]]$References,
+    # It has the turn, too.
+    [switch]$InTurn
 )
 $ErrorActionPreference = "Stop"
 . "$PSScriptRoot\build-paths.ps1"
 
 $host_ = (Resolve-Path $Project).Path
-$stamp = "$(Get-BuildDir $host_ obj)\$((Get-GameEnv (Get-GameRoot $host_)).NAME.ToLowerInvariant()).restore"
+$root = Get-GameRoot $host_
+$stamp = "$(Get-BuildDir $host_ obj)\$((Get-GameEnv $root).NAME.ToLowerInvariant()).restore"
 if (-not $References) { $References = Get-References $host_ }
 
 function Get-Why {
@@ -38,6 +41,9 @@ function Get-Why {
     }
 }
 
+# One at a time in a working copy (build-paths.ps1).
+$turn = if (-not $InTurn) { Wait-BuildTurn $root }
+try {
 $why = Get-Why
 if (-not $why) { exit 0 }
 
@@ -47,3 +53,4 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 New-Item -ItemType Directory -Force (Split-Path $stamp) | Out-Null
 Set-Content -Path $stamp -Value $Configuration -NoNewline
 exit 0
+} finally { if ($turn) { $turn.Dispose() } }

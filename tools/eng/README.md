@@ -34,18 +34,27 @@ build output goes where the game's `Directory.Build.props` puts it: `artifacts/<
 
 | | |
 |---|---|
-| `game.cmd` | `game [-c Debug] <the game's arguments>`: imports if there are no assets, restores if needed, `dotnet run` |
+| `game.cmd` | `game [-c Debug] <the game's arguments>`: imports if there are no finished assets, restores if needed, `dotnet run` |
 | `editor.cmd` | `editor [-c Debug] <the editor's>`: builds if needed and starts it on the project; `bake <level> --on mac` is the game's `eng/mac/mac.sh` |
 | `import.cmd` | `editor import` |
 | `cut-options.cmd` | what the two above take out of what was typed: `-c`, `--configuration`, `--on mac` and the first `--`. Behind that one nothing is theirs: `game -c Debug -- --a -c Release -- --b` hands on `--a -c Release -- --b` |
 | `restore-if-needed.ps1` | `<host.csproj> <configuration>`: restores when a project file, a package's version, the configuration or another build made it necessary |
 | `build-if-needed.ps1` | the same arguments: restores, then builds when anything the program is made of is newer; the program's path is in the stamp it leaves |
-| `build-paths.ps1` | to be dot-sourced by a game's own scripts: `Get-GameRoot`, `Get-GameEnv`, `Get-BuildDir`, `Get-References` |
+| `build-paths.ps1` | to be dot-sourced by a game's own scripts: `Get-GameRoot`, `Get-GameEnv`, `Get-BuildDir`, `Get-References`, `Wait-BuildTurn` |
 | `clean.ps1` | deletes the build output and nothing else of `artifacts/` |
 | `turn`, `turn.cmd`, `turn.cs` | `<program> <arguments>`: heavy work of everybody on the PC, one after the other (below) |
 | `editor-startup-check.ps1` | the editor's window never stays unanswered over a second while it starts (`docs/EditorStartup.md`) |
 
 An import that fails stops the start and says so; started again, the game runs with the assets it did make.
+
+**Two at once** in one working copy (a server that starts by itself, the worktree's setup, a person) need nothing from the game:
+
+- One import at a time: the importer holds `artifacts/assets.lock` itself (`docs/EditorStartup.md`, "The command-line import"). The second says whom it
+  waits for and does what is left. A lock of the game's own round its `import.cmd` still works and is no longer needed.
+- `artifacts/assets.importing` is there while an import is at work and after one that was cut off. `game.cmd` and `editor.cmd` then import first,
+  which waits or finishes it. A game's own script that looks for `artifacts/assets` looks for this file too.
+- One restore or build at a time: `restore-if-needed.ps1` and `build-if-needed.ps1` hold `artifacts/build-turn.lock`. Not in it: a plain `dotnet build`, the
+  drive tool's builds, and the build in `game.cmd`'s `dotnet run`, which waits for one that is at work but is not waited for.
 
 `dotnet test tools/eng/tests/NoZ.Eng.Tests` runs the scripts as they are in a made-up game's folder, with a `dotnet` that only writes
 down what it was asked (Windows only).

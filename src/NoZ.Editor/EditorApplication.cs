@@ -287,6 +287,8 @@ public static partial class EditorApplication
                 return false;
 
             case LoadStage.Exports:
+                // What is stale is asked when no import is at work any more, so what it made isn't made again.
+                if (!Project.HoldOutput() && !Project.OutputRefused) return false;
                 using (StartupTimeline.Step("project: exports"))
                     Project.InitExports();
                 _loadStage = LoadStage.Manifest;
@@ -295,7 +297,7 @@ public static partial class EditorApplication
             case LoadStage.Manifest:
                 using (StartupTimeline.Step("project: manifest"))
                 {
-                    AssetManifest.Generate();
+                    Project.GenerateManifest();
                     EditorStyle.Init();
                     ConfirmDialog.Init();
                     EditorCursor.Init();
@@ -339,7 +341,8 @@ public static partial class EditorApplication
             LoadStage.Discover => "Finding assets",
             LoadStage.Documents => "Loading assets",
             LoadStage.Palettes or LoadStage.Atlas => "Packing sprites",
-            LoadStage.Exports or LoadStage.Manifest => "Checking imports",
+            LoadStage.Exports => "Checking imports, once no other import runs",
+            LoadStage.Manifest => "Checking imports",
             _ => "Opening the workspace",
         };
         UI.Text(what, EditorStyle.Text.Primary with { Color = EditorStyle.Palette.SecondaryText, Align = Align.Center });

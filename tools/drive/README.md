@@ -116,7 +116,7 @@ editor draws at most 60 between two calls and as before during one.
 
 | Tool | Code | What |
 |---|---|---|
-| `game_build` | `Driver.cs` | build it unless it is up to date, errors as a list; every asset imported first when there are none |
+| `game_build` | `Driver.cs` | build it unless it is up to date, errors as a list; every asset imported first when there are none, or an import is at work or was cut off |
 | `game_start` | `Driver.cs` | start an instance and wait until it answers |
 | `game_list` | `Driver.cs` | what runs, of which worktree |
 | `game_stop` | `Driver.cs` | ask it to quit, kill it when it doesn't |

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- An import in a process of its own, which stops where it is told to: for the tests of two at once. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NoZ.Editor.Import\NoZ.Editor.Import.csproj" />
+  </ItemGroup>
+
+</Project>

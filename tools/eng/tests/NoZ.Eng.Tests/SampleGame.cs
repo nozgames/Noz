@@ -47,7 +47,9 @@ public sealed class SampleGame : IDisposable
                 if (a.Length == 0 || a[0] != "import") return 7;
                 if (File.Exists(at + "noassets")) return 0;
                 Directory.CreateDirectory(at + @"artifacts\assets");
-                return File.Exists(at + "fail") ? 3 : 0; } }
+                if (File.Exists(at + "fail")) return 3;
+                File.Delete(at + @"artifacts\assets.importing");
+                return 0; } }
             """;
         using var made = Process.Start(new ProcessStartInfo("powershell.exe", ["-NoProfile", "-Command", "-"]) { RedirectStandardInput = true, CreateNoWindow = true, Environment = { ["PSModulePath"] = null } })!;
         made.StandardInput.Write($"Add-Type -OutputType ConsoleApplication -OutputAssembly '{exe}' -TypeDefinition @'\n{code}\n'@\n\n");
@@ -81,10 +83,13 @@ public sealed class SampleGame : IDisposable
         return Start(powerShell ? new(PowerShell(), ["-NoProfile", "-Command", $"& '{path}' {typed}; exit $LASTEXITCODE"]) : new("cmd.exe", $"/d /s /c \"\"{path}\" {typed}\""));
     }
 
-    public (int Code, string Out, string Err) Script(string name, params string[] args) =>
-        Start(new("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(Tools, name), .. args]));
+    public (int Code, string Out, string Err) Script(string name, params string[] args) => Script(null, name, args);
 
-    (int Code, string Out, string Err) Start(ProcessStartInfo start)
+    // heard: each line as it is said.
+    public (int Code, string Out, string Err) Script(Action<string>? heard, string name, params string[] args) =>
+        Start(new("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(Tools, name), .. args]), heard);
+
+    (int Code, string Out, string Err) Start(ProcessStartInfo start, Action<string>? heard = null)
     {
         start.RedirectStandardOutput = start.RedirectStandardError = start.CreateNoWindow = true;
         // Another folder than the game's: the scripts find it themselves.
@@ -94,9 +99,16 @@ public sealed class SampleGame : IDisposable
         start.Environment.Remove("PSModulePath");
         using var process = Process.Start(start)!;
         var errors = process.StandardError.ReadToEndAsync();
-        var said = process.StandardOutput.ReadToEnd();
+        // One that waits for ever is ended.
+        using var limit = new Timer(_ => { try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } }, null, 120_000, Timeout.Infinite);
+        var said = new System.Text.StringBuilder();
+        while (process.StandardOutput.ReadLine() is { } line)
+        {
+            said.AppendLine(line);
+            heard?.Invoke(line);
+        }
         process.WaitForExit();
-        return (process.ExitCode, said.Trim(), errors.Result.Trim());
+        return (process.ExitCode, said.ToString().Trim(), errors.Result.Trim());
     }
 
     // PowerShell 7 where there is one, as in a user's terminal; else Windows' own.

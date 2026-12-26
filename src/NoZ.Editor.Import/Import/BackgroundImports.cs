@@ -38,7 +38,7 @@ internal static class BackgroundImports
         }
     }
 
-    internal static void Update(Action<Document, Action<string, PropertySet>> export)
+    internal static void Update(Action<Document, Action<string, PropertySet>> export, Func<bool> mayPublish)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         foreach (var (document, job) in Jobs.ToArray())
@@ -51,6 +51,7 @@ internal static class BackgroundImports
             }
             if (job.Task is { IsCompleted: false }) continue;
             if (job.Task != null && System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds >= PublishBudgetMs) continue;
+            if (job.Task != null && !mayPublish()) continue;
             if (job.Task != null)
             {
                 try

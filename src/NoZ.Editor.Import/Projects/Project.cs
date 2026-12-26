@@ -176,6 +176,9 @@ public static class Project
     // report: what it did and how long each part took (ImportReport), filled as it goes.
     public static ImportReport ImportAll(string projectPath, EditorConfig config, Action? registerDocumentTypes = null, ImportReport? report = null)
     {
+        // ProjectImport.Run holds it already.
+        using var own = ImportLock == null ? NoZ.Editor.ImportLock.Wait(System.IO.Path.Combine(projectPath, config.OutputPath), out _) : null;
+        if (own != null) ImportLock = own;
         report ??= new ImportReport();
         _report = report;
         DefersLoadImports = true;
@@ -229,6 +232,7 @@ public static class Project
             DefersLoadImports = false;
             Log.Listener = listener;
             _report = null;
+            if (own != null) ImportLock = null;
         }
         return report;
     }
@@ -271,6 +275,11 @@ public static class Project
         _watching = false;
         _backgroundStartup = false;
         BackgroundImports.Shutdown();
+        ReleaseOutput();
+        _outputWaitSaid = false;
+        _outputWaitSince = _outputNextTry = 0;
+        OutputRefused = false;
+        _manifestWaits = false;
         _exportQueue.Clear();
         _exportDeferred.Clear();
         _startupExports.Clear();
@@ -727,7 +736,7 @@ public static class Project
             Log.Info($"Saved {count} asset(s)");
 
         if (AssetManifest.IsModified)
-            AssetManifest.Generate();
+            GenerateManifest();
     }
 
     // The editor ends and SaveAll couldn't write everything: what is still unsaved is kept beside
@@ -1148,6 +1157,66 @@ public static class Project
 
     // --- Export pipeline (moved from Importer.cs) ---
 
+    // The right to write the output (ImportLock): an import's for its whole run (ProjectImport), an open
+    // editor's for the frame that exports. The editor never stands still for it: while another
+    // program has it, what is to be written waits in its queues.
+    internal static ImportLock? ImportLock { get; set; }
+    private static ImportLock? _frameLock;
+    private static long _outputNextTry, _outputWaitSince;
+    private static bool _outputWaitSaid;
+    private static bool _manifestWaits;
+
+    // It can't be had, for a reason that is no other program (said once): tried again now and then.
+    internal static bool OutputRefused { get; private set; }
+
+    internal static bool HoldOutput()
+    {
+        if (ImportLock != null || _frameLock != null) return true;
+        var now = Environment.TickCount64;
+        if (now < _outputNextTry) return false;
+        try { _frameLock = NoZ.Editor.ImportLock.TryTake(_outputPath); }
+        catch (ImportException e)
+        {
+            if (!OutputRefused) Log.Error(e.Message);
+            OutputRefused = true;
+            _outputNextTry = now + 2000;
+            return false;
+        }
+        OutputRefused = false;
+        if (_frameLock != null)
+        {
+            _outputWaitSaid = false;
+            _outputWaitSince = _outputNextTry = 0;
+            return true;
+        }
+        _outputNextTry = now + 100;
+        if (_outputWaitSince == 0) _outputWaitSince = now;
+        else if (!_outputWaitSaid && now - _outputWaitSince >= 200)
+        {
+            _outputWaitSaid = true;
+            Log.Info($"Exports wait for {NoZ.Editor.ImportLock.Holder(_outputPath)}");
+        }
+        return false;
+    }
+
+    internal static void ReleaseOutput()
+    {
+        _frameLock?.Dispose();
+        _frameLock = null;
+    }
+
+    // The open project's manifests, now or once no other program writes them.
+    public static void GenerateManifest(bool force = false)
+    {
+        if (!force && !AssetManifest.IsModified) return;
+        AssetManifest.IsModified = true;
+        var inFrame = _frameLock != null;
+        _manifestWaits = !HoldOutput();
+        if (_manifestWaits) return;
+        try { AssetManifest.Generate(); }
+        finally { if (!inFrame) ReleaseOutput(); }
+    }
+
     public static void QueueExport(Document? doc, bool force = false)
     {
         if (doc == null) return;
@@ -1325,6 +1394,7 @@ public static class Project
 
             Directory.CreateDirectory(GetDirectory(targetDir));
 
+            (ImportLock ?? _frameLock)?.Writing(targetDir);
             if (prepared != null) prepared(targetDir, meta);
             else doc.Export(targetDir, meta);
 
@@ -1359,6 +1429,7 @@ public static class Project
             if (doc is IBackgroundImportDocument importer) importer.ReportImportError(ex);
             doc.IsQueuedForExport = false;
         }
+        finally { (ImportLock ?? _frameLock)?.Writing(null); }
     }
 
     private static void HandleFileChange(string path)
@@ -1389,6 +1460,12 @@ public static class Project
         HandleFileChange(relativePath.Replace('\\', '/'));
 
     public static void UpdateExports()
+    {
+        try { UpdateExportsHeld(); }
+        finally { ReleaseOutput(); }
+    }
+
+    private static void UpdateExportsHeld()
     {
         var failedReloads = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         while (_reloadQueue.TryDequeue(out var path))
@@ -1451,7 +1528,8 @@ public static class Project
             }
             if (_watching && doc is IBackgroundImportDocument { BackgroundImportEnabled: true })
                 BackgroundImports.Queue(doc);
-            else Export(doc);
+            else if (HoldOutput()) Export(doc);
+            else _exportDeferred.Enqueue(doc);
         }
 
         if (_initialized)
@@ -1459,14 +1537,17 @@ public static class Project
                 ExportStartupSlice();
 
         using (StartupTimeline.Step("frame: exports (background imports)"))
-            BackgroundImports.Update((doc, prepared) => Export(doc, prepared));
+            BackgroundImports.Update((doc, prepared) => Export(doc, prepared), HoldOutput);
 
         using (StartupTimeline.Step("frame: exports (atlas)"))
-            AtlasManager.ExportIfNeeded();
+            if (!AtlasManager.WantsExport || HoldOutput()) AtlasManager.ExportIfNeeded();
+
+        if (_manifestWaits) GenerateManifest();
     }
 
     private static void ExportStartupSlice()
     {
+        if (_startupExports.Count == 0 || !HoldOutput()) return;
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         while (_startupExports.Count > 0)
         {

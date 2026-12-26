@@ -654,6 +654,8 @@ public static class AtlasManager
         writer.Flush();
     }
 
+    internal static bool WantsExport => _game.ExportPending;
+
     public static void ExportIfNeeded()
     {
         // Only the game atlas ships to disk; the editor-only atlas stays in memory.

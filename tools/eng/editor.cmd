@@ -82,13 +82,19 @@ rem --project goes last: the editor's first word may be a command (import, host,
 pushd "%here%"
 rem The game's imported assets (artifacts\assets, not in git) are made once when the folder is missing (a fresh
 rem checkout), before the editor opens the project. The editor's own assets (artifacts\editor\assets) it imports itself
-rem when they are missing.
+rem when they are missing. artifacts\assets.importing is there while an import is at work, and after one that was cut off
+rem (ImportLock.cs): this one waits for it and does what is left.
 for %%c in (import host vmc init mesh level) do if /i "%command%"=="%%c" goto launch
-if exist "%here%artifacts\assets\" goto launch
-echo artifacts\assets is missing: importing every asset first.
+if not exist "%here%artifacts\assets\" (
+    echo artifacts\assets is missing: importing every asset first.
+) else if exist "%here%artifacts\assets.importing" (
+    echo artifacts\assets is not finished: an import is at work or was cut off. Importing what is left first.
+) else goto launch
 "%exe%" import --project "%root%"
 if not %errorlevel%==0 (
-    echo The import failed ^(above^). Started again, this opens with the assets it did make. 1>&2
+    if exist "%here%artifacts\assets.importing" (
+        echo The import did not finish ^(above^). 1>&2
+    ) else echo The import failed ^(above^). Started again, this opens with the assets it did make. 1>&2
     popd
     exit /b 1
 )

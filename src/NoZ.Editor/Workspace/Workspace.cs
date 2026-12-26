@@ -266,7 +266,7 @@ public static partial class Workspace
 
     private static void GenerateManifest()
     {
-        AssetManifest.Generate(force: true);
+        Project.GenerateManifest(force: true);
     }   
 
     private static void ExportAll()
@@ -274,7 +274,7 @@ public static partial class Workspace
         foreach (var doc in Project.Documents)
             Project.QueueExport(doc, true);
 
-        AssetManifest.Generate(force: true);
+        Project.GenerateManifest(force: true);
     }
 
     private static void CreateNewDocument(Document? doc)

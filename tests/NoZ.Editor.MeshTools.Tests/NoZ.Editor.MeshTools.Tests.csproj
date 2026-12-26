@@ -18,5 +18,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\NoZ.Editor.MeshTools\NoZ.Editor.MeshTools.csproj" />
+    <ProjectReference Include="..\ImportProgram\ImportProgram.csproj" />
   </ItemGroup>
 </Project>

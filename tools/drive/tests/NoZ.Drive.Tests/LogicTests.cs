@@ -305,6 +305,20 @@ public class CliTests
         Assert.Equal(own, Driver.BuildScript(root));
         Directory.Delete(root.Path, true);
     }
+
+    // An import at work, or one that was cut off, leaves assets.importing: nothing starts on such assets.
+    [Fact]
+    public async Task AssetsThatAreNotFinishedAreImported()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var root = GameRoot.Resolve(TestRoots.Make());
+        File.WriteAllText(Path.Combine(root.Path, "import.cmd"), "@del \"%~dp0artifacts\\assets.importing\"\r\n");
+        Assert.Null(await Driver.EnsureImported(root, default));
+        File.WriteAllText(root.ImportedAssets + ".importing", "process 1");
+        Assert.Contains("was not finished", await Driver.EnsureImported(root, default));
+        Assert.Null(await Driver.EnsureImported(root, default));
+        Directory.Delete(root.Path, true);
+    }
 }
 
 public static class TestRoots

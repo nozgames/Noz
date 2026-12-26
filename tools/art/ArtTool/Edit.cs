@@ -435,6 +435,7 @@ public static class Edit
     {
         var config = new EditorConfig(PropertySet.LoadFile(Path.Combine(root, "editor.cfg")) ?? new PropertySet());
         Log.Listener = (level, message) => Console.WriteLine(level is LogLevel.Error or LogLevel.Warning ? $"[{level.ToString().ToLowerInvariant()}] {message}" : message);
-        return ProjectImport.Run(root, config, Graphics3DImport.RegisterDocumentTypes, new ImportOptions()) == ProjectImport.Outcome.ImportedWithFailures ? 1 : 0;
+        try { return ProjectImport.Run(root, config, Graphics3DImport.RegisterDocumentTypes, new ImportOptions()) == ProjectImport.Outcome.ImportedWithFailures ? 1 : 0; }
+        catch (ImportException e) { Console.WriteLine("error: " + e.Message); return 1; }
     }
 }

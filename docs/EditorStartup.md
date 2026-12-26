@@ -114,6 +114,17 @@ atlas and writes the manifests, then exits:
   importer, a copied project, an edited `editor.cfg` or a generated file touched or gone makes it
   import as before. `--clean` (the output emptied first) and `--force` delete the stamp and
   import in full; the stamp is deleted before every import starts.
+- One import at a time writes a project's assets (`ImportLock`, `<output_path>.lock` beside the output, a file
+  held open), whoever starts it: a script, a tool, a server, the editor for its own assets. A second one says
+  once whom it waits for (`Waiting for another import of this project: process 1234 (noz), since 14:03:05`), then
+  does what is left, mostly nothing. The system lets go of the file when the program ends, however it ends. A
+  file that can't be opened for another reason is an error that says it, and after 30 minutes a wait is one
+  too. An open editor takes the lock for the frames in which it exports and never stands still for it: while an
+  import has it, its exports wait in their queue, and a project that is being opened waits before it asks what is stale.
+- `<output_path>.importing` is there from an import's first change to its end, so also after one that was
+  killed. The start scripts (`tools/eng`) and the drive tool import first when they see it. What was being written when the
+  import was killed stands in the lock file; the next one deletes that and makes it again. An import that ends with failed exports has ended:
+  the file goes, and the game starts with what was made.
 - A level is also stale when the code that makes one changed (the navigation's bake, the level builder,
   what reads its pieces): `LevelImportCode.Hash`, a hash of those source files taken by the build
   (`NoZ.Editor.Import.csproj` lists the folders), stands in each level's header. Only levels are

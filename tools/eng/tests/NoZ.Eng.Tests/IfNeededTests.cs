@@ -66,6 +66,58 @@ public sealed class IfNeededTests
         Assert.Contains("another configuration", game.Script("build-if-needed.ps1", project, "Debug").Out);
     }
 
+    // One restore or build at a time in a working copy; the second finds nothing left to do.
+    [Theory]
+    [InlineData("build-if-needed.ps1")]
+    [InlineData("restore-if-needed.ps1")]
+    public void TwoAtOnceBuildOnce(string script)
+    {
+        if (!SampleGame.Windows) return;
+        using var game = new SampleGame();
+        var project = Path.Combine(game.Root, "src", "app", "App.csproj");
+        var both = new[] { 1, 2 }.Select(_ => Task.Factory.StartNew(() => game.Script(script, project, "Release"), TaskCreationOptions.LongRunning)).ToArray();
+        foreach (var (code, said, err) in both.Select(b => b.Result)) Assert.True(code == 0, said + err);
+        Assert.Equal(script.StartsWith("build") ? All : ["restore"], game.Dotnet());
+    }
+
+    [Theory]
+    [InlineData("build-if-needed.ps1")]
+    [InlineData("restore-if-needed.ps1")]
+    public void ABuildWaitsForTheOneAtWork(string script)
+    {
+        if (!SampleGame.Windows) return;
+        using var game = new SampleGame();
+        var project = Path.Combine(game.Root, "src", "app", "App.csproj");
+        var turn = new FileStream(Path.Combine(game.Root, "artifacts", "build-turn.lock"), FileMode.Create, FileAccess.ReadWrite, FileShare.Read);
+        turn.Write("process 12"u8);
+        turn.Flush();
+        string[]? before = null;
+        var (code, said, err) = game.Script(line =>
+        {
+            if (!line.Contains("waiting for another build in this working copy (process 12)")) return;
+            before = game.Dotnet();
+            turn.Dispose();
+        }, script, project, "Release");
+        Assert.True(code == 0, said + err);
+        Assert.Equal(Nothing, before);
+        Assert.Contains("restore", game.Dotnet());
+    }
+
+    [Fact]
+    public void ATurnThatCantBeHadIsAnErrorAndNoWait()
+    {
+        if (!SampleGame.Windows) return;
+        using var game = new SampleGame();
+        var turn = game.Write("artifacts/build-turn.lock", "");
+        File.SetAttributes(turn, FileAttributes.ReadOnly);
+        var (code, said, err) = game.Script("build-if-needed.ps1", Path.Combine(game.Root, "src", "app", "App.csproj"), "Release");
+        File.SetAttributes(turn, FileAttributes.Normal);
+        Assert.NotEqual(0, code);
+        Assert.DoesNotContain("waiting", said);
+        Assert.Contains("build-turn.lock", err);
+        Assert.Equal(Nothing, game.Dotnet());
+    }
+
     [Fact]
     public void CleanTakesTheBuildOutputAndNothingElse()
     {

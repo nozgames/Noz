@@ -36,7 +36,7 @@ work_env "$TMP"
 # The compiler server the builds leave waiting (found through $TMP, so no other worktree's).
 trap 'dotnet build-server shutdown > /dev/null 2>&1 < /dev/null' EXIT
 id=$(cat "$T/tree.id")
-if [ "$(cat "$T/imported.id" 2>/dev/null)" != "$id" ] || [ ! -d artifacts/assets/shader ]; then
+if [ "$(cat "$T/imported.id" 2>/dev/null)" != "$id" ] || [ ! -d artifacts/assets/shader ] || [ -e artifacts/assets.importing ]; then
     s=$(date +%s)
     bash ./import.sh > "$T/import.log" 2>&1 < /dev/null || { tail -30 "$T/import.log"; echo "the import failed on the Mac"; exit 1; }
     echo "$id" > "$T/imported.id"

@@ -27,7 +27,10 @@ $host_ = (Resolve-Path $Project).Path
 $root = Get-GameRoot $host_
 $game = Get-GameEnv $root
 $projects = Get-References $host_
-& "$PSScriptRoot\restore-if-needed.ps1" $host_ $Configuration $projects
+# One at a time in a working copy (build-paths.ps1): the second then finds nothing left to do.
+$turn = Wait-BuildTurn $root
+try {
+& "$PSScriptRoot\restore-if-needed.ps1" $host_ $Configuration $projects -InTurn
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $stamp = "$(Get-BuildDir $host_ obj)\$($game.NAME.ToLowerInvariant()).build.$Configuration"
@@ -90,3 +93,4 @@ if (-not (Test-Path $exe)) { Write-Error "no executable at $exe"; exit 1 }
 Set-Content -Path $stamp -Value $exe -NoNewline
 (Get-Item $stamp).LastWriteTimeUtc = $started
 exit 0
+} finally { $turn.Dispose() }

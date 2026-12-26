@@ -66,7 +66,7 @@ run() {
 # The import, and the tools' build, only when the tree changed since they last went well
 # (tree.id names what was sent).
 id=$(cat "$T/tree.id")
-if [ "$(cat "$T/imported.id" 2>/dev/null)" != "$id" ] || [ ! -d artifacts/assets/shader ]; then
+if [ "$(cat "$T/imported.id" 2>/dev/null)" != "$id" ] || [ ! -d artifacts/assets/shader ] || [ -e artifacts/assets.importing ]; then
     s=$(date +%s)
     run bash ./import.sh > "$OUT/import.log" 2>&1 || { tail -30 "$OUT/import.log"; echo "the import failed on the Mac"; exit 1; }
     echo "$id" > "$T/imported.id"

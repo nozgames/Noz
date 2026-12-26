@@ -26,6 +26,8 @@ public sealed record GameRoot(string Path, string Hash)
     // imported assets (editor.cfg output_path), artifacts/shots/ screenshots, temp/ tool scratch.
     public string Artifacts => System.IO.Path.Combine(Path, "artifacts");
     public string ImportedAssets => System.IO.Path.Combine(Artifacts, "assets");
+    // There, and no import at work on them or cut off (the importer's ImportLock.cs).
+    public bool HasImportedAssets => Directory.Exists(ImportedAssets) && !File.Exists(ImportedAssets + ".importing");
     public string Shots => System.IO.Path.Combine(Artifacts, "shots");
     public string Temp => System.IO.Path.Combine(Artifacts, "temp");
 
