@@ -241,7 +241,17 @@ public static partial class Under
             var (lie, all) = (0, 0);
             var (low, high) = (at.Aggregate(Vector3.Min) - new Vector3(reach), at.Aggregate(Vector3.Max) + new Vector3(reach));
             foreach (var (layer, p, worn) in bares)
-                if (!Vector3.LessThanAny(p, low) && !Vector3.GreaterThanAny(p, high) && layers.Contains(layer) && Array.Exists(at, a => Vector3.Distance(a, p) < reach)) { all++; if (worn) lie++; }
+            {
+                if (Vector3.LessThanAny(p, low) || Vector3.GreaterThanAny(p, high) || !layers.Contains(layer)) continue;
+                // No lambda here: it would be an object for every bare spot of every place, and the collector stops all threads for them.
+                foreach (var a in at)
+                    if (Vector3.Distance(a, p) < reach)
+                    {
+                        all++;
+                        if (worn) lie++;
+                        break;
+                    }
+            }
             return lie > Third * all;
         }
 
