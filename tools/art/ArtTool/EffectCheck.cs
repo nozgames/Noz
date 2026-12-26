@@ -84,11 +84,13 @@ public static class EffectCheck
             text.Append($"{name}: {(judged.Broken.Count > 0 ? "broken" : judged.Unseen ? "NOT SEEN, only its file is looked at" : judged.Unlike.Count > 0 ? "" : "nothing broken")}{(judged.Unlike.Count > 0 ? $"{(judged.Broken.Count > 0 || judged.Unseen ? "; " : "")}unlike the approved ones in {Steps.Of(judged.Unlike.Count, "things")}" : "")}\n");
             var most = several ? ToldOfMany : Told;
             foreach (var one in judged.Broken.Take(most)) text.Append($"- {one}\n");
+            if (judged.Broken.Count > most) text.Append($"and {judged.Broken.Count - most} more that are broken{(several ? $": check {name}" : $": {string.Join("; ", judged.Broken.Skip(most))}")}\n");
             most = Math.Max(most - judged.Broken.Count, 1);
             if (judged.Unlike.Count > 0) text.Append($"unlike the approved ones{(effect.Style is { } style ? $" ({style.File}{(effect.Rows.Length > 0 ? $", {effect.Group}" : "")})" : "")}:\n");
             foreach (var one in judged.Unlike.Take(most)) text.Append($"- {one}\n");
             if (judged.Unlike.Count > most) text.Append($"and {judged.Unlike.Count - most} more{(several ? $": check {name}" : $": {string.Join("; ", judged.Unlike.Skip(most))}")}\n");
             if (judged.Worst is { } worst) pictured.Add((name, worst, approved.Find(f => f.Seen.Name == worst.Seen.Name)));
+            if (several && judged.See.Count + judged.Unknown.Count > 0) text.Append($"held back: {judged.See.Count} to look at, {judged.Unknown.Count} not known: check {name}\n");
             if (several) return;
             if (judged.See.Count > 0) text.Append($"look at it: {string.Join("; ", judged.See)}\n");
             if (judged.Unknown.Count > 0) text.Append($"not known: {string.Join("; ", judged.Unknown)}\n");

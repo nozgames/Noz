@@ -256,8 +256,6 @@ public static class Twists
 
     // ---- for `check` and `ready` ----
 
-    private const int Told = 6;
-
     public static List<(Twist Twist, bool Twin)> Found(Studio studio, Model model, Model? older)
     {
         var them = Holds.Beside(studio, model, []);
@@ -294,15 +292,15 @@ public static class Twists
     }
 
     // The lines of `check`, "" where nothing fails. why: with the steps, tried on copies: that takes longer than all the rest of the test.
-    public static string Lines(Studio studio, Model model, List<(Twist Twist, bool Twin)> found, bool all, bool why)
+    public static string Lines(Studio studio, Model model, List<(Twist Twist, bool Twin)> found, int most, bool why, int number)
     {
         var text = new System.Text.StringBuilder();
-        foreach (var (twist, twin) in found.Take(all ? int.MaxValue : Told))
+        foreach (var (twist, twin) in found.Take(most))
         {
             var (says, step, picture, _) = Describe(studio, model, twist, twin, why);
-            text.Append($"{says}\n{(step.Length > 0 ? $"   to try: {step}\n" : "")}   picture: {picture}\n");
+            text.Append($"{++number}. {says}\n{(step.Length > 0 ? $"   to try: {step}\n" : "")}   picture: {picture}\n");
         }
-        if (!all && found.Count > Told) text.Append($"and {found.Count - Told} more joints (all=true)\n");
+        if (found.Count > most) text.Append($"and {found.Count - most} more joints that fail the twist test (all=true)\n");
         if (!why && found.Count > 0) text.Append($"   with a step that was tried: check {model.Name} why=true\n");
         return text.ToString();
     }

@@ -333,7 +333,8 @@ public sealed class CheckTests(TestGame game) : IClassFixture<TestGame>
     public void A_lining_that_comes_through_for_a_moment_is_found_without_its_clip_named()
     {
         Lined("lined", 0.2f);
-        Assert.StartsWith("lined: nothing broken", Text("lined", "poses=0"));
+        Assert.StartsWith("lined: no fault in what was looked at", Text("lined", "poses=0"));
+        Assert.Contains("\nNOT LOOKED AT: its clips, the twist test", Text("lined", "poses=0"));
         var text = Text("lined");
         Assert.Contains("1. an inner layer comes through", text);
         Assert.Contains("in lean frame 7", text);

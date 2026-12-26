@@ -56,6 +56,17 @@ public sealed class TwistTests : IClassFixture<TestGame>
     }
 
     [Fact]
+    public void Of_several_it_is_told_too_and_named_where_it_is_left_out()
+    {
+        var several = _game.Call("check", "mesh=sound,soft");
+        Assert.Equal(1, several.Code);
+        Assert.Matches("soft: [^\n]*fails the twist test", several.Text);
+        var rest = _game.Call("check", "sound", "poses=0").Text;
+        Assert.DoesNotContain("nothing broken", rest);
+        Assert.Matches("NOT LOOKED AT: [^\n]*the twist test", rest);
+    }
+
+    [Fact]
     public void The_quick_check_names_it_as_left_out()
     {
         Assert.False(_game.Call("edit", "sound", "picture=false", "do=move faces:0-1 by=0.001").Failed);

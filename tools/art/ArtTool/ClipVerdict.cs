@@ -149,7 +149,7 @@ public static partial class ClipFaults
         private readonly List<ClipFault> _crossed;          // the other hand through what one holds, for a moment; a hand deep in a leg
         public bool Crossed => _crossed.Count > 0;
         private readonly string _lively = "";               // the measures of dullness that told nothing
-        public string Why => Held + (FeetSeen ? "" : "; the feet not judged") + (_known.Count > 0 ? "; it has faults that are known, told when it is checked alone" : "");
+        public string Why => Held + (FeetSeen ? "" : "; the feet not judged") + (_known.Count > 0 ? $"; held back, known as it is: {Steps.Of(_known.Count, "faults")} (`check` one alone names them)" : "");
         private string Held => _since ? "that wasn't before" : _approved ? "and approved" : _names.Length > 0 ? "and like the approved ones of its kind" : "but not known whether it is like the approved ones: none of its kind to hold it against";
         public bool Broken => _found.Count > 0;
         public bool Good => _found.Count == 0 && _unlike.Count == 0;
@@ -259,9 +259,10 @@ public static partial class ClipFaults
             text.Append('\n');
             foreach (var (fault, i) in _found.Take(told).Select((f, i) => (f, i))) text.Append($"{i + 1}. {fault.What}, {When(fault)}\n");
             if (_found.Count > told) text.Append($"and {_found.Count - told} more\n");
-            if (_unlike.Count > 0) text.Append($"unlike {Look.Few(_names, 6)}: {string.Join("; ", _unlike.Take(several ? 3 : 8))}\n");
+            if (_unlike.Count > 0) text.Append($"unlike {Look.Few(_names, 6)}: {string.Join("; ", _unlike.Take(several ? 3 : 8))}{(_unlike.Count > (several ? 3 : 8) ? $"; and {_unlike.Count - (several ? 3 : 8)} more" : "")}\n");
             else if (_names.Length > 0 && !_approved) text.Append($"like {Look.Few(_names, 6)}\n");
             if (!_since && _known.Count > 0 && !several) text.Append($"no fault here, {_knownFrom}: {string.Join("; ", _known.Take(6).Select(k => $"{k.What}, {When(k)}"))}{(_known.Count > 6 ? $" and {_known.Count - 6} more" : "")}\n");
+            if (!_since && _known.Count > 0 && several) text.Append($"held back, {_knownFrom}: {Steps.Of(_known.Count, "faults")} (check {name})\n");
             if (!several && !_since && _joints.Strained.Count > 0) text.Append($"strained, as advice, no joint of these is broken: {string.Join("; ", _joints.Strained.Take(told).Select(f => $"{f.What}, {When(f)}"))}{(_joints.Strained.Count > told ? $"; and {_joints.Strained.Count - told} more" : "")}\n");
             if (!several && _crossed.Count > 0) text.Append($"as advice: {string.Join("; ", _crossed.Select(f => $"{f.What}, {When(f)}"))} (look from close; a moment beside it on the way mends it, `guide poses`)\n");
             if (!several && _joints.Own.Length > 0) text.Append($"limits of its own (art.cfg [motion] limits): {_joints.Own}\n");

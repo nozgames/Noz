@@ -43,6 +43,7 @@ public sealed class Broke
         var bends = rigged && moments.Length > 0;
         string[] formed = [], strained = [], teeth = [];
         List<Teeth.Raised> raised = [];
+        List<(End End, End? Twin)> ends = [], gone = [];
         List<Finding> holes = [], cloth = [], had0 = [], had1 = [];
         List<Leak> dim = [], lit = [];
         var (seen, saw) = (Cameras.For(after, cameras), had ? Cameras.For(before, cameras) : []);
@@ -63,6 +64,7 @@ public sealed class Broke
             () => { if (bends) strained = Rig.Newly(studio, before, after, Clips, old, its, args); },
             () => { if (rigged) teeth = Teeth.Said(studio, before, after).Split('\n', StringSplitOptions.RemoveEmptyEntries); },
             () => { if (rigged) raised = Teeth.Since(studio, before, after); },
+            () => { if (after.Rigged) ends = Ends.Found(studio, after, before); if (rigged) gone = Ends.Found(studio, before, after); },
             () => { if (rigged) formed = Rig.Caved(studio, before, after).Split('\n', StringSplitOptions.RemoveEmptyEntries); },
         ];
         Together.Of(looks.Length, i => { looks[i](); return true; });
@@ -71,6 +73,8 @@ public sealed class Broke
             if (line.StartsWith("! ", StringComparison.Ordinal)) Worse.Add(line); else Mended.Add(line);
         Worse.AddRange(teeth);
         Worse.AddRange(raised.Select(r => $"newly broken: {Teeth.Describe(studio, after, r)}\n   picture: {Teeth.Picture(after, r)}"));
+        Worse.AddRange(Ends.Lines(studio, after, [.. ends.Where(e => !e.End.Look)], int.MaxValue, 0).Split("\n", StringSplitOptions.RemoveEmptyEntries).Aggregate(new List<string>(), (rows, line) => { if (line.StartsWith(' ')) rows[^1] += "\n" + line; else rows.Add("newly broken: " + line[(line.IndexOf(' ') + 1)..]); return rows; }));
+        Mended.AddRange(gone.Where(e => !e.End.Look).Select(e => $"no {e.End.What} at {e.End.Bone} any more"));
         List<Finding> now = [.. holes, .. cloth], was = [.. had0, .. had1];
         var fresh = Check.New(before, was, after, now).Where(f => f.Fault).ToArray();
         Uncaused = fresh.Any(f => f.What is Faults.Hole or Faults.Through);

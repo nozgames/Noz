@@ -33,7 +33,7 @@ public static class Lately
 
     // ---- a whole look at it, by `check` or `ready` ----
 
-    public static void Keep(Studio studio, Model model, Args? args = null)
+    public static void Keep(Studio studio, Model model, Args? args = null, string verdict = "")
     {
         if (args != null && Array.Exists(Check.Call.Params, p => args.Has(p.Name) && !Whole.Contains(p.Name))) return;
         try
@@ -44,7 +44,7 @@ public static class Lately
             var file = FileOf(studio, model.File);
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             var own = $"{file}.{Environment.ProcessId}.{Environment.CurrentManagedThreadId}";
-            File.WriteAllText(own, $"{DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}\n{string.Join('\n', Marks(studio, model))}\n\n{text}");
+            File.WriteAllText(own, $"{DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}\t{verdict}\n{string.Join('\n', Marks(studio, model))}\n\n{text}");
             File.Move(own, file, overwrite: true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArtException) { }       // then the next quick check goes by an older one, and says which
@@ -69,21 +69,21 @@ public static class Lately
     {
         var model = studio.Model(name, args.From);
         var again = studio.Game.Again(model.File, model.Name);
-        var (before, then, others) = Before(studio, model, again);
+        var (before, then, stands, others) = Before(studio, model, again);
         var change = new Difference(before, model);
         string[] all = [.. model.Rigged ? model.Played : []];
         model.Readable(out var unread);
         var beside = others.Length == 0 ? "" : $"also another one since then, and not looked at: {string.Join(", ", others.Take(4).Select(studio.Game.Short))}{(others.Length > 4 ? $" and {others.Length - 4} more" : "")}{(others.Any(o => o.EndsWith(AnimFile.Extension, StringComparison.OrdinalIgnoreCase)) ? $" (a clip: check {again}:<clip>)" : "")}\n";
         if (!change.Any)
         {
-            text.Append($"{name}: nothing in it has changed since {then}, so NOTHING WAS LOOKED AT; what that found still stands (whole: check {again})\n{beside}");
+            text.Append($"{name}: nothing in it has changed since {then}, so NOTHING WAS LOOKED AT; what that found still stands{(stands.Length > 0 ? $": {stands}" : "")} (whole: check {again})\n{beside}");
             return false;
         }
         var its = new Broke(studio, before, model, args);
         string reached = its.Faces == 0 ? $"{Steps.Of(its.Gone, "faces")} gone" : its.Gone > its.Faces ? $"{Steps.Of(its.Faces, "faces")} and {its.Gone - its.Faces} gone" : Steps.Of(its.Faces, "faces");
-        string[] not = [.. all.Length > its.Clips.Length ? [its.Clips.Length == 0 ? $"its {Steps.Of(all.Length, "clips")}" : $"{all.Length - its.Clips.Length} of its {Steps.Of(all.Length, "clips")}"] : Array.Empty<string>(), "what lies further off", "what was broken at that check already", "whether it is like the approved ones and has what the game needs", .. model.Rigged ? new[] { "the twist test" } : []];
+        string[] not = [.. all.Length > its.Clips.Length ? [its.Clips.Length == 0 ? $"its {Steps.Of(all.Length, "clips")}" : $"{all.Length - its.Clips.Length} of its {Steps.Of(all.Length, "clips")}"] : Array.Empty<string>(), "what lies further off", $"what was so at that check already{(stands.Length > 0 ? $", which said: {stands}" : ", whatever it was")}", "whether it is like the approved ones and has what the game needs", .. model.Rigged ? new[] { "the twist test" } : []];
         text.Append($"{name}: {(its.Worse.Count == 0 ? "nothing newly broken" : $"newly broken in {Steps.Of(its.Worse.Count, "places")}")}{(its.Mended.Count > 0 ? $", {its.Mended.Count} mended" : "")}"
-            + $" by what changed since {then}{(its.Faces + its.Gone > 0 ? $" ({reached})" : "")}; looked at: holes, borders and islands all round, seams with the arms raised, cloth, light and joints near it, at rest{(its.Clips.Length > 0 ? $" and in {string.Join(", ", its.Clips)}, which bend that most" : "")}"
+            + $" by what changed since {then}{(its.Faces + its.Gone > 0 ? $" ({reached})" : "")}; looked at: holes, borders and islands all round, seams with the arms raised, cloth, light, joints and the ends of its limbs near it, at rest{(its.Clips.Length > 0 ? $" and in {string.Join(", ", its.Clips)}, which bend that most" : "")}"
             + $"; NOT LOOKED AT: {string.Join(", ", not)} (whole, once at the end: check {again}{(model.Rigged ? $", rig {again}" : "")}, or ready {again})\n");
         text.Append(beside);
         if (unread.Length > 0) text.Append($"{Steps.Of(unread.Length, "clips")} can't be read: {string.Join("; ", unread.Take(4))}{(unread.Length > 4 ? $"; and {unread.Length - 4} more" : "")}\n");
@@ -95,22 +95,23 @@ public static class Lately
     }
 
     // As its last whole check saw it; where there was none, as git has it, or its file.
-    private static (Model Model, string Then, string[] Others) Before(Studio studio, Model model, string again)
+    private static (Model Model, string Then, string Stands, string[] Others) Before(Studio studio, Model model, string again)
     {
         var file = FileOf(studio, model.File);
         if (File.Exists(file) && File.ReadAllText(file) is var kept && kept.IndexOf("\n\n", StringComparison.Ordinal) is > 0 and var end)
         {
             var lines = kept[..end].Split('\n');
+            var (when, stands) = lines[0].Split('\t') is [var at, var said, ..] ? (at, said) : (lines[0], "");
             var were = lines.Skip(1).ToHashSet(StringComparer.Ordinal);
             string[] now = Marks(studio, model);
             // Each by its path: what is another one, and what is there no more or only now.
             string[] others = [.. now.Where(m => !were.Contains(m)).Concat(were.Where(m => !now.Contains(m))).Select(m => m[(m.IndexOf(' ') + 1)..]).Distinct(StringComparer.OrdinalIgnoreCase)];
             var day = DateTime.Now.ToString("yyyy-MM-dd ", CultureInfo.InvariantCulture);
-            return (studio.Made(model.File, kept[(end + 2)..]), $"its whole check at {(lines[0].StartsWith(day, StringComparison.Ordinal) ? lines[0][day.Length..] : lines[0])}", others);
+            return (studio.Made(model.File, kept[(end + 2)..]), $"its whole check at {(when.StartsWith(day, StringComparison.Ordinal) ? when[day.Length..] : when)}", stands, others);
         }
-        try { return (studio.At(model.File, "HEAD"), "HEAD (no whole check of it is known)", []); }
+        try { return (studio.At(model.File, "HEAD"), "HEAD (no whole check of it is known)", "", []); }
         catch (ArtException) { }
         if (studio.Drafts.Of(model.File).Unsaved == null) throw new ArtException($"{model.Name}: no whole check of it is known and git has none, so nobody knows what changed: check {again} first, changed=true after your edits");
-        return (studio.At(model.File, "file"), "its file (no whole check of it is known)", []);
+        return (studio.At(model.File, "file"), "its file (no whole check of it is known)", "", []);
     }
 }

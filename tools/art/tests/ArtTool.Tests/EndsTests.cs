@@ -86,6 +86,41 @@ public sealed class EndsTests(TestGame game) : IClassFixture<TestGame>
         Assert.Empty(Found(name));
     }
 
+    // However it is asked: "no other fault" over a foot nobody told of was taken for a clean one.
+    [Theory]
+    [InlineData("several")]
+    [InlineData("pattern")]
+    [InlineData("rest")]
+    public void The_short_check_tells_it_like_a_hole(string how)
+    {
+        var name = $"short_{how}_bad";
+        game.Write($"assets/{name}.mesh", Leg(splinter: true));
+        game.Write($"assets/short_{how}_good.mesh", Leg());
+        string[] call = how switch { "several" => ["check", $"mesh={name},short_{how}_good"], "pattern" => ["check", $"short_{how}_*"], _ => ["check", name, "poses=0"] };
+        var answer = game.Call(call[0], call[1..]);
+        Assert.Equal(1, answer.Code);
+        Assert.Contains($"{name}: 1 thing wrong at the ends of its limbs", answer.Text);
+        Assert.Contains("\n1. foot_needle is a splinter", answer.Text);
+    }
+
+    [Fact]
+    public void What_was_there_before_is_counted_and_what_an_edit_breaks_is_told()
+    {
+        game.Write("assets/leg_was.mesh", Leg(splinter: true));
+        game.Write("assets/leg_is.mesh", Leg(splinter: true));
+        Assert.Matches("so before, and no worse: [^\n]*1 thing wrong at the ends of its limbs", game.Call("check", "leg_is", "since=leg_was").Text);
+        Assert.StartsWith("leg_is: nothing broken that leg_was doesn't have (", game.Call("check", "leg_is", "since=leg_was").Text);
+        Assert.Equal(1, game.Call("check", "leg_is").Code);
+        Assert.False(game.Call("edit", "leg_is", "picture=false", "do=move faces:0 by=0.001").Failed);
+        Assert.Matches("NOT LOOKED AT: [^\n]*which said: 1 thing wrong at the ends of its limbs", game.Call("check", "leg_is", "changed=true").Text);
+        game.Write("assets/leg_new.mesh", Leg());
+        game.Call("check", "leg_new");
+        game.Write("assets/leg_new.mesh", Leg(splinter: true));
+        var said = game.Call("check", "leg_new", "changed=true");
+        Assert.Equal(1, said.Code);
+        Assert.Contains("newly broken: foot_needle is a splinter", said.Text);
+    }
+
     [Fact]
     public void Toes_that_are_stuck_on_are_told()
     {

@@ -34,7 +34,6 @@ public static class Ends
     private const float Bends = 35f * (MathF.PI / 180f);        // the end stands so far off the limb's way
     private const float Runs = 1.5f, Share = 0.3f;      // limb's radii past the joint on both sides; how much of the way round may do so
     private const float Small = 0.25f;                  // a toe has less skin than that share of the foot's
-    private const int Told = 6;
 
     private sealed record All(End[] Ends);
 
@@ -230,16 +229,18 @@ public static class Ends
 
     private static string Picture(Model model, End end) => $"look {model.Name} shots=\"front34 close={end.Bone}; {(BoneSides.Side(end.Bone) < 0 ? "right" : "left")} close={end.Bone}; back34 close={end.Bone}\"";
 
-    public static string Lines(Studio studio, Model model, List<(End End, End? Twin)> found, bool all)
+    // most: of a kind. number: of the last fault told before them, whose count they go on with.
+    public static string Lines(Studio studio, Model model, List<(End End, End? Twin)> found, int most, int number)
     {
         var text = new System.Text.StringBuilder();
-        foreach (var (end, twin) in found.Take(all ? int.MaxValue : Told))
+        foreach (var (end, twin) in found.Where(f => !f.End.Look).Take(most).Concat(found.Where(f => f.End.Look).Take(most)))
         {
-            text.Append(FormattableString.Invariant($"{(end.Look ? "to be looked at, no fault by itself: " : "")}{Says(studio, model, end, twin)}; near:{end.At.X:0.###},{end.At.Y:0.###},{end.At.Z:0.###},{end.Reach:0.##}\n"));
+            text.Append(FormattableString.Invariant($"{(!end.Look ? $"{++number}. " : "to be looked at, no fault by itself: ")}{Says(studio, model, end, twin)}; near:{end.At.X:0.###},{end.At.Y:0.###},{end.At.Z:0.###},{end.Reach:0.##}\n"));
             if (Step(studio, model, end, twin) is { Length: > 0 } step) text.Append($"   to try: {step}\n");
             text.Append($"   picture: {Picture(model, end)}\n");
         }
-        if (!all && found.Count > Told) text.Append($"and {found.Count - Told} more at the ends of its limbs (all=true)\n");
+        foreach (var kind in found.GroupBy(f => f.End.Look))
+            if (kind.Count() > most) text.Append($"and {kind.Count() - most} more at the ends of its limbs{(kind.Key ? " to be looked at" : "")} (all=true)\n");
         return text.ToString();
     }
 

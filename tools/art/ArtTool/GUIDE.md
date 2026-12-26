@@ -84,7 +84,7 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
   covers it (`weights <faces> like=<the cloth's>`), at rest it goes further in (`tuck points <faces> behind <the cloth's>`).
   *an inner layer comes through*: a lining or what lies under a cloth stands out in that pose; move it in or give both the same `weights`.
   A joint that folds into itself in its own colour is not told: `rig` judges it;
-  The first line is the verdict on all below it: *nothing broken*, or what is (*4 planes are not one even tone at rest*).
+  The first line is the verdict on all below it: *nothing broken*, or what is (*2 things wrong at the ends of its limbs*, numbered as holes are; of several too). What a call leaves out it counts there (*held back*, *NOT LOOKED AT*, *so before*), with the call that shows it;
   *the border a/b goes in stairs* (down one column of faces, a face aside, on in the next), *has a tooth*, or *a point of it lies off the line of its neighbours*: the step below
   it gives the few faces to the other plane that make one column run through, or lays the point straight.
   With `since=` the planes your change turned off their light or further off, and islands that became one across 15 degrees and more, come first and are a fault of it (slivers or a ragged ring taken away on purpose are none); what was so before is counted at the end;
