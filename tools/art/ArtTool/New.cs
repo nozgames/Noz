@@ -69,6 +69,8 @@ public static class New
             var wrong = new List<string>();
             foreach (var one in without.Concat(only))
                 try { chosen.Add((one, work.Meant(one))); }
+                // Its own name is all of it, also where its part has another one.
+                catch (ArtException) when (one.Equals(Path.GetFileNameWithoutExtension(path), StringComparison.OrdinalIgnoreCase)) { chosen.Add((one, [.. Enumerable.Repeat(true, source.FaceCount)])); }
                 catch (ArtException e) { wrong.Add(e.Message); }
             if (wrong.Count > 0) throw new ArtException(string.Join('\n', wrong));
             if (chosen.Count > 0)

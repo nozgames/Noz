@@ -266,7 +266,7 @@ none of this is named in the answer.
 - `SheetLook.cs` the picture and the answer of `look sheet=`. `SheetPicture.cs` a sheet's figures and their outlines, finer than a pixel; `Flat.cs` the mesh
   seen flat, as a sheet is drawn, with the face at every point; `SheetFit.cs` where the views lie (MeshConvert's `ConceptLayout` reads `[sheet]`) and what of
   it is the painter's; `SheetUnlike.cs` what is unlike: limbs held otherwise, pieces moved, runs of the outline, patches of colour inside it. `SheetTones.cs` which colours of the palette its planes have there. `SheetTrace.cs` a
-  sheet without a mesh, under a grid, in numbers. `Bend.cs` a bone turned, `Sweep.cs` farther and farther, with the bone above it as the clips turn that. `Swap.cs` all that can stand in a prop's place: a character's faces. `SheetFaces.cs` each of them against its own drawing, `SheetNames.cs` the named corners.
+  sheet without a mesh, under a grid, in numbers. `Bend.cs` a bone turned, `Sweep.cs` farther and farther, with the bone above it as the clips turn that. `Swap.cs` all that can stand in a prop's place: a character's faces. `SheetFaces.cs` each of them against its own drawing, `SheetNames.cs` the named corners, `SheetPart.cs` which faces a sheet of a head means.
 - `Cameras.cs` where the game sees its things from, and the state a mesh is in (`without`, `with`).
 - `Faults.cs` what is broken in a mesh, `Needs.cs` what the game needs and it lacks, `Approved.cs` what is unlike the approved ones, `Worn.cs` which body wears a head and covers where it is open.
 - `Suns.cs` the same picture with the sun from so many sides (`look suns=8`).

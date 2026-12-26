@@ -91,7 +91,7 @@ public sealed partial record Ask(View View, string Clip, float Frame, string Clo
     }
 
     // What a mesh, or a version of it, is in each of them.
-    public sealed record Row(string Name, float Yaw, Func<Ask, Moment> At, bool[]? Marked = null)
+    public sealed record Row(string Name, float Yaw, Func<Ask, Moment> At, bool[]? Marked = null, Model? Model = null)
     {
         // clip: which clip a name means, when not this mesh's own.
         public static Row Of(Studio studio, Model model, string name, Args args, Func<string, Motion>? clip = null, bool[]? marked = null)
@@ -103,7 +103,7 @@ public sealed partial record Ask(View View, string Clip, float Frame, string Clo
                 if (!motions.TryGetValue(ask.Clip, out var motion)) motions[ask.Clip] = motion = clip?.Invoke(ask.Clip) ?? Motion.Of(studio, model, ask.Clip, args);
                 motion.Close = ask.Close.Length > 0 ? new Choice(motion.Model.Whole, ask.Close) : null;
                 return ((ISource)motion).At(Math.Clamp(ask.Frame / motion.Course.Rate, 0f, motion.Course.Length), "");
-            }, marked);
+            }, marked, model);
         }
     }
 

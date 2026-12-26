@@ -158,12 +158,32 @@ public sealed class AgentTests : IDisposable
     public void A_place_behind_something_else_is_told()
     {
         _game.Write("assets/two.mesh", TestGame.Box());
-        Assert.False(_game.Call("edit", "two", "do=add 0.2,0.5,-3 0.4,0.5,-3 0.4,0.7,-3 0.2,0.7,-3 part=far gradient=red", "picture=false").Failed);
+        Assert.False(_game.Call("edit", "two", "do=add -0.4,0.3,-0.6 0.4,0.3,-0.6 0.4,1.1,-0.6 -0.4,1.1,-0.6 part=far gradient=red", "picture=false").Failed);
         var told = _game.Call("look", "two", "shots=front close=part:far; back close=part:far", "size=100").Text;
         Assert.Contains("HIDDEN", told);
         Assert.Contains("\"front part:far\"", told);
         Assert.DoesNotContain("\"back part:far\"", told);
         Assert.DoesNotContain("HIDDEN", _game.Call("look", "two", "shots=front close=part:far", "alone=true", "size=100").Text);
+    }
+
+    // Two hands on one handle: the other one hides it though it lies within the place's own reach, and the nearer to the eye the more.
+    [PictureFact]
+    public void Another_limb_close_before_the_place_is_told()
+    {
+        var text = new System.Text.StringBuilder("version 1\npalette paint\nbones {\n    bone Hips { head 0 0 0; length 1 }\n    bone LeftHand parent=Hips { head 0.1 1 0; length 0.1 }\n    bone RightHand parent=Hips { head -0.1 1 0; length 0.1 }\n}\nvertices {\n");
+        // The other is a plate across it, a centimetre before it.
+        foreach (var (bone, half, high, z0, z1) in new[] { ("LeftHand", 0.03f, 0.03f, -0.1f, 0.04f), ("RightHand", 0.1f, 0.1f, 0.05f, 0.06f), ("Hips", 0.3f, 0.02f, -0.02f, 0.02f) })
+            foreach (var z in new[] { z1, z0 })
+                foreach (var (x, y) in new[] { (-half, -high), (half, -high), (half, high), (-half, high) })
+                    text.Append(FormattableString.Invariant($"    v {x} {y + (bone == "Hips" ? 0.5f : 1f)} {z} {{ w {bone} 1 }}\n"));
+        text.Append("}\nfaces {\n");
+        int[][] sides = [[0, 1, 2, 3], [7, 6, 5, 4], [4, 5, 1, 0], [3, 2, 6, 7], [1, 5, 6, 2], [4, 0, 3, 7]];
+        for (var box = 0; box < 3; box++) foreach (var side in sides) text.Append($"    f {string.Join(' ', side.Select(v => v + box * 8))} gradient=green\n");
+        _game.Write("assets/grip.mesh", text.Append("}\n").ToString());
+        var told = _game.Call("look", "grip", "shots=front close=bone:LeftHand; back close=bone:LeftHand; front close=bone:RightHand", "size=100").Text;
+        Assert.Contains("\"front bone:LeftHand\"", told[told.IndexOf("HIDDEN", StringComparison.Ordinal)..]);
+        Assert.DoesNotContain("\"back bone:LeftHand\"", told);
+        Assert.DoesNotContain("\"front bone:RightHand\"", told);
     }
 
     [PictureFact]

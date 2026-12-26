@@ -45,9 +45,12 @@ public static class Spot
         foreach (var ask in asks.Where(a => a.Close.Length > 0 && a.Far <= 0f))
             foreach (var row in rows)
             {
+                var strange = Strange(row.Model, ask.Close);
                 var moment = row.At(ask);
                 if (moment.Points.Length == 0) continue;
-                var toEye = new Stage { Lanes = [new Lane(row.Name, row.Yaw, [moment])], Views = [ask.View] }.From(ask.View).From[0].ToEye;
+                // The eye itself and not only its side: close by, a hand half way to it hides twice its size.
+                var from = new Stage { Lanes = [new Lane(row.Name, row.Yaw, [moment])], Views = [ask.View] }.From(ask.View).From[0];
+                var eye = from.Target + from.ToEye * from.Distance;
                 var (corners, order, faces) = (new List<Vector3>(), new List<int>(), new List<int>());
                 foreach (var (face, a, b, c) in Surface.Triangles(moment.Surfaces))
                 {
@@ -58,17 +61,44 @@ public static class Spot
                 var middle = moment.Points.Aggregate(Vector3.Zero, (s, p) => s + p) / moment.Points.Length;
                 var reach = moment.Points.Max(p => (p - middle).Length());
                 var (behind, asked) = (0, 0);
-                // From where the way to the eye leaves the place itself: what it hides of its own is no fault of the view.
+                // From where the way to the eye leaves the place itself: what it hides of its own is no fault of the view. Another
+                // limb is no part of it, however near: two hands on one handle.
                 for (var i = 0; i < moment.Points.Length; i += Math.Max(1, moment.Points.Length / 60), asked++)
                 {
-                    var off = moment.Points[i] - middle;
+                    var (point, off) = (moment.Points[i], moment.Points[i] - middle);
+                    var far = Vector3.Distance(eye, point);
+                    var toEye = (eye - point) / MathF.Max(far, 1e-4f);
                     var along = Vector3.Dot(off, toEye);
                     var out_ = -along + MathF.Sqrt(MathF.Max(along * along - off.LengthSquared() + reach * reach, 0f)) + 1e-3f;
-                    if (tree.Raycast(moment.Points[i] + toEye * out_, toEye, 100f, out _, out _)) behind++;
+                    if (out_ < far && tree.Raycast(point + toEye * out_, toEye, far - out_, out _, out _)
+                        || strange != null && tree.Raycast(eye, -toEye, far - 1e-3f, out _, out var first) && first >= 0 && first < strange.Length && strange[first]) behind++;
                 }
                 if (behind > asked * 0.7f) told.Add($"\"{$"{row.Name} {ask.Label}".Trim()}\"");
             }
         return told.Count > 0 ? $"\nHIDDEN, something else stands before it: {string.Join(", ", told)}; from another side, or `alone=true` draws nothing else" : "";
+    }
+
+    // The faces of other limbs than the place's: those whose bone neither carries one of its bones nor hangs from one. Null: it has no
+    // bones, or none lies there.
+    private static bool[]? Strange(Model? model, string close)
+    {
+        if (model is not { Rigged: true } || Faces(model.Whole, close) is not { } its) return null;
+        var bones = Bones(model.Whole);
+        var parents = model.Whole.Mesh.Bones.DistinctBy(b => b.Name).ToDictionary(b => b.Name, b => b.Parent, StringComparer.Ordinal);
+        var kin = new HashSet<string>(StringComparer.Ordinal) { "" };
+        var own = bones.Where((b, f) => b.Length > 0 && f < its.Faces.Length && its.Faces[f]).ToHashSet(StringComparer.Ordinal);
+        if (own.Count == 0) return null;
+        foreach (var bone in own) for (string? up = bone; up != null; up = parents.GetValueOrDefault(up)) kin.Add(up);
+        foreach (var bone in parents.Keys) for (string? up = bone; up != null; up = parents.GetValueOrDefault(up)) if (own.Contains(up)) { kin.Add(bone); break; }
+        return Array.ConvertAll(bones, b => !kin.Contains(b));
+    }
+
+    // The bone each face of the whole goes with most; what is held, with the one that holds it; "" with none.
+    public static string[] Bones(MeshWhole whole)
+    {
+        var bones = whole.Mesh.Faces.Select(f => f.Vertices.SelectMany(v => whole.Mesh.WeightsOf(v) ?? []).GroupBy(w => w.Bone).Select(g => (g.Key, Sum: g.Sum(w => w.Weight))).OrderByDescending(g => g.Sum).ThenBy(g => g.Key, StringComparer.Ordinal).FirstOrDefault().Key ?? "").ToArray();
+        for (var i = 0; i < whole.Props.Length; i++) Array.Fill(bones, whole.Holder.PropBindings[i].Bone ?? "", whole.Props[i].First, whole.Props[i].Count);
+        return bones;
     }
 
     // The pictures of `shots` that can be taken of every row. note: those that can't, and why. None: the first one's reason is the answer.

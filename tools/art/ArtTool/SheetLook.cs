@@ -18,7 +18,7 @@ public static class SheetLook
     [
         new("sheet", ParamKind.Text, "a concept sheet's picture (front, side, back; or a head): the mesh over it, both outlines, and what is unlike in cm, the largest first; `close=Head` for one part, larger. Without a mesh the sheet alone under a grid in metres, its corners and colours as numbers, to begin from; `close=1.45..1.85` a band of heights. Where its views lie: art.cfg [sheet]"),
         new("least", ParamKind.Number, "with `sheet`: differences from so many millimetres on are told (default 4, close 2)"),
-        SheetTones.Param, .. SheetTrace.Params,
+        SheetPart.Param, SheetTones.Param, .. SheetTrace.Params,
     ];
 
     private const int Told = 12, Numbered = 9;
@@ -35,6 +35,10 @@ public static class SheetLook
         var palettes = standing.Surfaces.Select(s => s.Texture).Distinct().ToDictionary(t => t, t => new Flat.Palette(t.Length == 0 ? null : studio.Game.Palette(Path.GetFileNameWithoutExtension(t))));
         Flat.Palette[] each = [.. standing.Surfaces.Select(s => palettes[s.Texture])];
         var closed = args.Text("close") ?? "";
+        var meant = args.Text("part")?.Trim() ?? "";
+        var headed = meant.Equals("head", StringComparison.OrdinalIgnoreCase);
+        if (meant.Length > 0 && !headed && !meant.Equals("all", StringComparison.OrdinalIgnoreCase))
+            closed = closed.Length == 0 ? meant : throw new ArtException("`part` and `close` both name faces: one of them");
         // A head that is a mesh of its own has no bone of that name: it is all head.
         if (closed.Equals("Head", StringComparison.OrdinalIgnoreCase) && !model.Rigged) closed = "";
         var band = SheetTrace.Band(closed);
@@ -48,6 +52,14 @@ public static class SheetLook
             part = f => its[f];
         }
         var fit = new SheetFit(sheet, studio.Game.Art, standing, each, part, layout);
+        // A sheet of a head means the head, whatever body it stands on.
+        var head = headed || fit.Bust && meant.Length == 0 && close == null ? SheetPart.Head(model) : null;
+        if (head != null)
+        {
+            var named_ = part;
+            part = f => head[f] && (named_ == null || named_(f));
+            if (!headed) fit.Words.Add("a sheet of a head: the head alone is compared, with the neck of its skin; `part=all` the collar and the chest as well");
+        }
         if (fit.Bust) part ??= _ => true;
         if (fit.Cut > float.MinValue)
         {
@@ -57,7 +69,7 @@ public static class SheetLook
         }
         var least = args.Number("least") is { } mm ? MathF.Max(mm, 0.5f) / 1000f : part == null ? 0.004f : 0.002f;
         var rects = part == null ? null : fit.Views.Select(v => RectOf(standing, v, part!)).ToArray();
-        var unlike = new SheetUnlike(sheet, fit, standing, each, least, part, rects, band);
+        var unlike = new SheetUnlike(sheet, fit, standing, each, least, part, rects, band, strict: head != null);
 
         var text = new List<string> { Look.Describe(model, name, false) };
         text.AddRange(fit.Words);
@@ -72,7 +84,7 @@ public static class SheetLook
             if (i < 3 && unlike.Step(u) is { } step) text.Add("   " + step);
         }
         if (unlike.All.Count > Told) text.Add($"and {unlike.All.Count - Told} smaller ones");
-        var corners = fit.Lost || !unlike.Compared ? [] : SheetNames.Of(standing, fit, unlike, part);
+        var corners = fit.Lost || !unlike.Compared ? [] : SheetNames.Of(standing, fit, unlike, part, head);
         text.AddRange(SheetNames.Said(corners, MathF.Min(least, 0.002f)));
         if (args.Flag("colours") && !fit.Lost) text.AddRange(SheetTones.Of(studio, sheet, fit, standing, part));
         text.Add("not compared: folds, light and shadow, borders between two tones that are nearly one, what a view hides (an arm before the side), " + (fit.Views.All(v => v.Name is "front" or "back") ? "how deep anything is (no side view), " : "") + (args.Flag("colours") ? "" : "and the colours themselves (`colours=true`)"));

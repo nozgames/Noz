@@ -42,6 +42,7 @@ public sealed class ShapeTests(TestGame game) : IClassFixture<TestGame>
         finally { File.Delete(cfg); }
 
         Assert.Contains("empty, with the palette paint of lit_a, island_normals=1, smooth_angle=180", game.Call("new", "lit_c", "from=lit_a", "without=body").Text);
+        Assert.Contains("empty, with the palette paint of lit_a", game.Call("new", "lit_e", "from=lit_a", "without=lit_a").Text);     // by its own name, as the guide has it
         Assert.Contains("1 plane made", game.Call("edit", "lit_c", "picture=0", "do=corners new a=0,0,0 b=1,0,0 c=0,1,0", "do=planes part=head p=a,b,c:red/0.5").Text);
         // On the bones of a body.
         Assert.Contains("its bones and clips", game.Call("new", "lit_d", "from=figure", "without=figure").Text);

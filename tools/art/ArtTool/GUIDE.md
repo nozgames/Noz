@@ -239,7 +239,7 @@ A head, or all of a character, from its concept sheet. The sheet leads: every lo
    z from the side at the same height. A painter's shading makes patches smaller than the planes you want: fewer, larger faces.
    What the sheet draws half turned: `view=left34` looks from the character's left, `front34` from the right.
 3. Make the form out of named corners and planes, all in one call (`guide form`); what is no plane form by `add`.
-4. `look zebra sheet=concept.png close=Head`, of a mesh that is only the head without `close`; `close=1.6..1.9` is a band of heights. *named corners* tells of each how far it is off, and gives one `corners ...` step that brings all of them
+4. `look zebra sheet=concept.png part=head`; a sheet of a head means that by itself, collar and chest only with `part=all`. `close=1.6..1.9` is a band of heights. *named corners* tells of each how far it is off, and gives one `corners ...` step that brings all of them
    to where the sheet has them: take it, look again. Once or twice, while *outline: half of it within* gets smaller, and leave out of it what the picture says is right:
    it is for a draft; a third time it bends ears and eyes after lines that are others'. A line that goes straight on says nothing along itself, such a corner stays where it is that way;
    what the sheet doesn't show is yours to judge. The numbered list has what no corner names, the largest first. When the outlines lie well, brows,

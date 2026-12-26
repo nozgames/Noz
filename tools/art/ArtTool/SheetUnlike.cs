@@ -54,12 +54,13 @@ public sealed class SheetUnlike
         public bool Said;                               // in a finding
         public bool End;                                // the sheet's line ends or bends away before it comes here
         public Vector2 To;                              // the way D is measured: the sheet's line faces there
+        public bool Other;                              // the sheet's line there is of another thing: hair before the skull
         public float D;                                 // the sheet is so far outside, below 0 inside; NaN: nothing there
     }
 
-    public SheetUnlike(SheetPicture sheet, SheetFit fit, Standing standing, IReadOnlyList<Flat.Palette> palettes, float least, Func<int, bool>? part, RectM[]? rects, (float Low, float High)? band = null)
+    public SheetUnlike(SheetPicture sheet, SheetFit fit, Standing standing, IReadOnlyList<Flat.Palette> palettes, float least, Func<int, bool>? part, RectM[]? rects, (float Low, float High)? band = null, bool strict = false)
     {
-        (_standing, _least, _part, _band) = (standing, least, part, band);
+        (_standing, _least, _part, _band, _strict, _sheet) = (standing, least, part, band, strict, sheet);
         _bust = fit.Bust;
         _bones = BonesOf(standing.Model.Whole.Mesh);
         var off = new List<float>();
@@ -87,6 +88,8 @@ public sealed class SheetUnlike
     }
 
     private readonly bool _bust;
+    private readonly bool _strict;                      // a border to what isn't of the part is not told either
+    private readonly SheetPicture _sheet;
     private readonly (float Low, float High)? _band;
 
     // A sheet of a head shows shoulders and a shirt the head is not made with: from what height on, downward, it is wider than
@@ -123,12 +126,13 @@ public sealed class SheetUnlike
         var near = new SheetFit.Near(theirs, 0.01f);
         var loops = view.Ours.Select(l => Points(view, l)).ToArray();
         Measure(near, loops);
+        Others(view, near, loops);
         // Two lines that face the same way: past the sheet's corner everything is nearest to that corner, which says nothing of the line.
         foreach (var p in loops.SelectMany(l => l)) if (!float.IsNaN(p.D) && !p.End && Vector2.Dot(p.To, p.N) > 0.9f) Measured.Add((view.Name, p.P, p.To, p.D));
         Poses(view, near, loops);
         foreach (var loop in loops)
         {
-            foreach (ref readonly var p in loop.AsSpan()) if (Told(p.Face) && p.P.Y >= low && p.P.Y <= high && loop.Length * Every >= SheetFit.LeastLoop) off.Add(float.IsNaN(p.D) ? Most : MathF.Abs(p.D));
+            foreach (ref readonly var p in loop.AsSpan()) if (Told(p.Face) && !p.Other && p.P.Y >= low && p.P.Y <= high && loop.Length * Every >= SheetFit.LeastLoop) off.Add(float.IsNaN(p.D) ? Most : MathF.Abs(p.D));
             if (loop.Length * Every < SheetFit.LeastLoop) continue;
             Pieces(view, near, loop);
             Runs(view, loop);
@@ -154,6 +158,30 @@ public sealed class SheetUnlike
 
     private static void Measure(SheetFit.Near near, Point[] loop, int from, int count) =>
         Parallel.For(0, count, k => { ref var p = ref loop[(from + k) % loop.Length]; p.D = Distance(near, p.P + p.By, p.N, out p.End, out p.To); });
+
+    // Alike is measured with alike: where the sheet's line is of another colour, and that colour is one the mesh has close by, the
+    // line is that one's. A curl's root is no higher crown.
+    private void Others(SheetView view, SheetFit.Near near, Point[][] loops)
+    {
+        const float Unlike_ = 25f, Round = 0.06f;
+        var inward = MathF.Max(0.003f, 2f / view.Px);
+        var its = loops.Select(l => l.Select(p => view.Flat.Near(view.Flat.ToPixel(p.P - p.N * inward)) is >= 0 and var at ? view.Flat.Lab[at] : new Vector3(float.NaN)).ToArray()).ToArray();
+        var all = loops.SelectMany((l, i) => l.Select((p, k) => (p.P, Lab: its[i][k])).Where((_, k) => k % 3 == 0)).Where(p => !float.IsNaN(p.Lab.X)).ToArray();
+        for (var l = 0; l < loops.Length; l++)
+        {
+            var (loop, labs) = (loops[l], its[l]);
+            Parallel.For(0, loop.Length, Skin.Quarter, k =>
+            {
+                ref var p = ref loop[k];
+                if (float.IsNaN(p.D) || MathF.Abs(p.D) < _least || float.IsNaN(labs[k].X) || near.Of(p.P, p.N, Most) is not { } there) return;
+                var lab = _sheet.LabAt(view.ToPixel(there.P - there.N * inward));
+                var own = Vector3.Distance(lab, labs[k]);
+                if (own < Unlike_) return;
+                foreach (var (at, other) in all)
+                    if (Vector2.DistanceSquared(at, there.P) < Round * Round && Vector3.Distance(lab, other) < own * 0.4f) { (p.Other, p.D) = (true, float.NaN); return; }
+            });
+        }
+    }
 
     private static float Distance(SheetFit.Near near, Vector2 at, Vector2 normal) => Distance(near, at, normal, out _, out _);
 
@@ -260,7 +288,7 @@ public sealed class SheetUnlike
             foreach (var (f, c) in new[] { (from, count), (from, count / 2), (from + count / 2, count - count / 2) })
             {
                 var points = Enumerable.Range(0, c).Select(k => loop[(f + k) % n]).ToArray();
-                if (points.Length < 8 || !points.Any(p => Told(p.Face))) continue;
+                if (points.Length < 8 || points.Count(p => Told(p.Face)) * 2 < points.Length) continue;
                 if (Shift(near, points, turn: false, default, out _) is not { } its || its.By.Length() < _least || its.Before < _least * 0.4f || its.After > its.Before * 0.3f) continue;
                 // A piece that moved has a side ahead and one behind, or sides that slid along; one that faces the shift alone is thicker or thinner.
                 var way = Vector2.Normalize(its.By);
@@ -311,8 +339,8 @@ public sealed class SheetUnlike
     {
         foreach (var (from, count) in Stretches(loop, _least, 0.012f, alike: true))
         {
-            var points = Enumerable.Range(0, count).Select(k => loop[(from + k) % loop.Length]).Where(p => !float.IsNaN(p.D)).ToArray();
-            if (points.Length < 3 || !points.Any(p => Told(p.Face))) continue;
+            var points = Enumerable.Range(0, count).Select(k => loop[(from + k) % loop.Length]).Where(p => !float.IsNaN(p.D) && Told(p.Face)).ToArray();
+            if (points.Length < 3) continue;
             var sizes = points.Select(p => MathF.Abs(p.D)).Order().ToArray();
             var size = sizes[(int)(sizes.Length * 0.85f)];
             var peak = points.MinBy(p => MathF.Abs(MathF.Abs(p.D) - size) + Vector2.Distance(p.P, points[points.Length / 2].P) * 0.05f);
@@ -366,7 +394,7 @@ public sealed class SheetUnlike
 
     // ---- inside ----
 
-    private sealed record Border(Vector2 P, Vector2 N, Vector3 Step, int Pixel);      // Step: from its own colour to the other's, as the sheet's pixels would show it
+    private sealed record Border(Vector2 P, Vector2 N, Vector3 Step, int Pixel, int Outer);      // Step: from its own colour to the other's, as the sheet's pixels would show it
 
     private void Inside(SheetPicture sheet, SheetView view, IReadOnlyList<Flat.Palette> palettes, RectM? rect)
     {
@@ -377,7 +405,8 @@ public sealed class SheetUnlike
         var patches = PatchesOf(flat, Beside / view.Px, 0.5f / view.Px);
         foreach (var (borders, area, size) in patches)
         {
-            if (!borders.Any(b => Told(flat.Face[b.Pixel]))) continue;
+            if (_strict) borders.RemoveAll(b => !Told(flat.Face[b.Pixel]) || b.Outer >= 0 && !Told(b.Outer));
+            if (!borders.Any(b => Told(flat.Face[b.Pixel])) || borders.Count < 6) continue;
             // Its limb's pose or a moved piece takes what is on it along.
             if (size < 0.12f && area < 0.006f) Small(sheet, view, flat, borders, size);
             else Edges(sheet, view, flat, borders);
@@ -443,7 +472,7 @@ public sealed class SheetUnlike
                     // What is finer than the sheet's pixels is not on it.
                     var shown = Mean(at + loop.N[i] * beside * flat.Px) - Mean(at - loop.N[i] * beside * flat.Px);
                     all_++;
-                    if (shown.Length() >= Seen * 0.8f && Vector3.Dot(shown, change) > 0f) borders.Add(new Border(flat.ToMetres(at), new Vector2(loop.N[i].X, -loop.N[i].Y), shown, inner));
+                    if (shown.Length() >= Seen * 0.8f && Vector3.Dot(shown, change) > 0f) borders.Add(new Border(flat.ToMetres(at), new Vector2(loop.N[i].X, -loop.N[i].Y), shown, inner, flat.Face[outer]));
                 }
             if (borders.Count >= 6 && borders.Count > all_ * 0.5f) all.Add((borders, count[id] / (flat.Px * flat.Px), MathF.Max(b.Width, b.Height) / flat.Px));
         }

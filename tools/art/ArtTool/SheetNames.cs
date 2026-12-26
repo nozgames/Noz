@@ -30,10 +30,12 @@ public static class SheetNames
     private const float Reach = 0.012f, Hidden = 0.006f;
     private const int Told = 24;
 
-    public static List<NamedCorner> Of(Standing standing, SheetFit fit, SheetUnlike unlike, Func<int, bool>? part)
+    public static List<NamedCorner> Of(Standing standing, SheetFit fit, SheetUnlike unlike, Func<int, bool>? part, bool[]? strict = null)
     {
         var whole = standing.Model.Whole;
         var inside = part == null ? null : Enumerable.Range(0, standing.Faces.Length).Where(part).SelectMany(f => standing.Faces[f].Vertices).ToHashSet();
+        // Where the head ends the collar begins: a corner of both is the collar's.
+        if (inside != null && strict != null) inside.ExceptWith(Enumerable.Range(0, strict.Length).Where(f => !strict[f]).SelectMany(f => standing.Faces[f].Vertices));
         var found = new List<NamedCorner>();
         void Take(MeshFile mesh, string name, int first, Func<Vector3, Vector3> inFile)
         {

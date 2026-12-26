@@ -214,6 +214,43 @@ public sealed class SheetTests(TestGame game) : IClassFixture<TestGame>
         Assert.All(held.Unlike.All, u => Assert.False(u.Place.StartsWith(','), u.Place));
     }
 
+    // The body under a head is another drawing's: its chest is not told of, nor its corners, unless it is asked for.
+    [Fact]
+    public void A_sheet_of_a_head_means_the_head_alone()
+    {
+        Bust(game);
+        game.Write("art.cfg", "[sheet bust]\nsize = 2080x400\npixels = 750\nfloor = 1405\nfront = 347.5\nleft = 1037.5\nback = 1727.5\n");
+        var doll = Doll();
+        doll.Add(new("Spine", new(-0.2f, 1.43f, -0.15f), new(0.2f, 1.5f, 0.15f), "red"));         // a collar the sheet has not
+        doll[Ear] = doll[Ear] with { Min = doll[Ear].Min - new Vector3(0, 0.02f, 0), Max = doll[Ear].Max - new Vector3(0, 0.02f, 0) };
+        game.Write("assets/bodied.mesh", Named(doll, (doll.Count - 1, "chest"), (Ear, "ear")));
+        SheetLook.Judged Of(params string[] more) => SheetLook.Judge(game.Studio, game.Studio.Model("bodied", game.Root), new Args(Args.FromWords(global::NoZ.Art.Look.Call, ["bodied", "sheet=bust.png", .. more]), game.Root), "bodied");
+        var meant = Of();
+        Assert.Contains("the head alone is compared", meant.Text);
+        Assert.Contains("sits 2.0 cm too low", meant.Unlike.All[0].What);
+        Assert.All(meant.Unlike.All, u => Assert.StartsWith("head", u.Place));
+        Assert.DoesNotContain(meant.Corners, c => c.Name.StartsWith("chest"));
+        Assert.Contains(meant.Corners, c => c.Name.StartsWith("ear"));
+        Assert.Contains(Of("part=all").Unlike.All, u => u.Place.StartsWith("belly") || u.Place.StartsWith("chest"));
+        // The same of a whole figure's sheet, when it is asked for.
+        var head = Of("part=head");
+        Assert.DoesNotContain("by itself", head.Text);
+        Assert.Equal(meant.Unlike.All.Count, head.Unlike.All.Count);
+    }
+
+    // The root of a tuft lies on the skull: where the sheet's line is the hair's, the skull is no lower for it.
+    [Fact]
+    public void A_line_of_another_colour_is_another_things()
+    {
+        var tuft = new Block("Head", new(-0.03f, 1.8f, -0.03f), new(0.03f, 1.9f, 0.03f), "red");
+        var root = new Block("Head", new(-0.08f, 1.8f, -0.08f), new(0.08f, 1.815f, 0.08f), "red");
+        var judged = Judge("tuft", [.. Doll(), tuft], [.. Doll(), tuft, root], more: "close=Head");
+        Assert.DoesNotContain(judged.Unlike.All, u => u.Place.Contains("green") && u.What.EndsWith("too low"));
+        // A skull that is lower by as much is.
+        judged = Judge("lower", With(1, b => b with { Max = b.Max - new Vector3(0, 0.015f, 0) }), Doll(), more: "close=Head");
+        Assert.Contains(judged.Unlike.All, u => u.What == "1.5 cm too low");
+    }
+
     // The block's corners a, b, c, d of its front face by name, as Mesh writes them; a right one's are the mirror of its left one's.
     private static string Named(List<Block> blocks, params (int Block, string Name)[] names)
     {
