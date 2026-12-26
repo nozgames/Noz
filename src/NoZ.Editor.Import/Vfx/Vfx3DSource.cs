@@ -34,6 +34,7 @@ public sealed class Vfx3DBurstSource
     public float Time;
     public int CountMin = 30, CountMax = 30;
     public bool CountRange;                 // written `a .. b` (Unity: Random Between Two Constants)
+    public bool CountByStrength;            // written `byStrength a .. b`: the play's strength picks (NoZ's)
     public int Cycles = 1;
     public float Interval = 0.01f, Probability = 1f;
     public int Line, Column;
@@ -104,6 +105,9 @@ public sealed class Vfx3DEmitterSource
         return m != null ? m.Enabled : module.OnUnlessSaid;
     }
 
+    // Whether it plays otherwise with another strength.
+    public bool ByStrength => Settings.Any(s => s.Value.ByStrength) || Bursts.Any(b => b.CountByStrength);
+
     // Texture names it uses (renderer and trail).
     public IEnumerable<string> TextureNames()
     {
@@ -124,6 +128,8 @@ public sealed class Vfx3DSource
 
     public float PreviewRadius = 2f;
     public readonly List<Vfx3DEmitterSource> Emitters = [];
+
+    public bool ByStrength => Emitters.Any(e => e.ByStrength);
 
     public static Vfx3DSource Default()
     {
@@ -409,14 +415,16 @@ public sealed class Vfx3DSource
                     if (Number(out var time)) { if (time < 0f) Vfx3DValues.Error(errors, child, "`time` can't be below 0"); burst.Time = time; }
                     break;
                 case "count":
+                    var by = v.Count == 4 && v[0].IsWord("byStrength");
+                    if (by) v = v.GetRange(1, 3);
                     if (v.Count == 1 && v[0].Kind == Vfx3DTokenKind.Number) burst.CountMin = burst.CountMax = (int)v[0].Number;
                     else if (v.Count == 3 && v[0].Kind == Vfx3DTokenKind.Number && v[1].Kind == Vfx3DTokenKind.Range && v[2].Kind == Vfx3DTokenKind.Number)
                     {
                         burst.CountMin = (int)v[0].Number;
                         burst.CountMax = (int)v[2].Number;
-                        burst.CountRange = true;
+                        (burst.CountRange, burst.CountByStrength) = (true, by);
                     }
-                    else { Vfx3DValues.Error(errors, child, "`count` takes a whole number or a range `a .. b`"); break; }
+                    else { Vfx3DValues.Error(errors, child, "`count` takes a whole number, a range `a .. b` or `byStrength a .. b`"); break; }
                     if (burst.CountMin < 0 || burst.CountMax < burst.CountMin) Vfx3DValues.Error(errors, child, "`count` must be 0 or more, low to high");
                     break;
                 case "cycles":
@@ -550,7 +558,7 @@ public sealed class Vfx3DSource
                 if (module.Word == Vfx3DVocabulary.Emission)
                     foreach (var b in emitter.Bursts)
                     {
-                        sb.Append("        burst { time ").Append(Vfx3DText.Number(b.Time)).Append("; count ").Append(b.CountMin);
+                        sb.Append("        burst { time ").Append(Vfx3DText.Number(b.Time)).Append(b.CountByStrength ? "; count byStrength " : "; count ").Append(b.CountMin);
                         if (b.CountRange || b.CountMax != b.CountMin) sb.Append(" .. ").Append(b.CountMax);
                         if (b.Cycles != 1) sb.Append("; cycles ").Append(b.Cycles == 0 ? "infinite" : b.Cycles.ToString());
                         if (b.Interval != 0.01f) sb.Append("; interval ").Append(Vfx3DText.Number(b.Interval));
@@ -642,7 +650,7 @@ public sealed class Vfx3DSource
                 e.Bursts[b] = new VfxBurst3D
                 {
                     Time = burst.Time, CountMin = burst.CountMin, CountMax = burst.CountMax,
-                    Cycles = burst.Cycles, Interval = burst.Interval, Probability = burst.Probability,
+                    Cycles = burst.Cycles, Interval = burst.Interval, Probability = burst.Probability, ByStrength = burst.CountByStrength ? 1 : 0,
                 };
             }
             e.PlaneCount = source.Planes.Count;
@@ -683,7 +691,7 @@ public sealed class Vfx3DSource
     {
         switch (value.Kind)
         {
-            case Vfx3DValueKind.Range: return VfxCurve3D.Range(value.A, value.B);
+            case Vfx3DValueKind.Range: return VfxCurve3D.Range(value.A, value.B) with { ByStrength = (byte)(value.ByStrength ? 1 : 0) };
             case Vfx3DValueKind.Curve:
             {
                 var curve = value.CurveA!;
@@ -694,7 +702,7 @@ public sealed class Vfx3DSource
             {
                 var a = Sample(value.CurveA!, table, withMultiplier: true);
                 var b = Sample(value.CurveB!, table, withMultiplier: true);
-                return new VfxCurve3D { Mode = VfxValueMode3D.TwoCurves, A = 1f, B = 1f, CurveA = a, CurveB = b };
+                return new VfxCurve3D { Mode = VfxValueMode3D.TwoCurves, ByStrength = (byte)(value.ByStrength ? 1 : 0), A = 1f, B = 1f, CurveA = a, CurveB = b };
             }
             default: return VfxCurve3D.Constant(value.A);
         }
@@ -715,7 +723,7 @@ public sealed class Vfx3DSource
         switch (value.Kind)
         {
             case Vfx3DValueKind.TwoColors:
-                return new VfxColor3D { Mode = VfxColorMode3D.TwoColors, A = value.ColorA, B = value.ColorB, GradientA = -1, GradientB = -1 };
+                return new VfxColor3D { Mode = VfxColorMode3D.TwoColors, ByStrength = (byte)(value.ByStrength ? 1 : 0), A = value.ColorA, B = value.ColorB, GradientA = -1, GradientB = -1 };
             case Vfx3DValueKind.Gradient:
             case Vfx3DValueKind.RandomColor:
                 return new VfxColor3D
@@ -726,7 +734,7 @@ public sealed class Vfx3DSource
             case Vfx3DValueKind.TwoGradients:
                 return new VfxColor3D
                 {
-                    Mode = VfxColorMode3D.TwoGradients, A = Vector4.One, B = Vector4.One,
+                    Mode = VfxColorMode3D.TwoGradients, ByStrength = (byte)(value.ByStrength ? 1 : 0), A = Vector4.One, B = Vector4.One,
                     GradientA = Sample(value.GradientA!, table), GradientB = Sample(value.GradientB!, table),
                 };
             default: return VfxColor3D.Solid(value.ColorA);

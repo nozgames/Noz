@@ -53,6 +53,7 @@ public sealed partial class VfxWorld3D : IDisposable
         public Vector3 StartSize;
         public Vector4 StartColor;
         public float Age, Lifetime, NoiseSize;
+        public float Strength;                      // its play's or burst's, 0..1
         public uint Seed, Id, Birth;
         public int Run;                             // -1: free
         public int Trail;                           // -1: none
@@ -82,6 +83,7 @@ public sealed partial class VfxWorld3D : IDisposable
         public BurstClock BurstNext;
         public BurstCount BurstDone;
         public int Particles, Trails;
+        public float Strength;                      // what `byStrength` picks by: the play's, the last burst's, its parent particle's
         public bool Emitting, Moved;
         public bool Started;                        // has emitted (its first frame's time-0 bursts are born at age 0)
         public uint Random;
@@ -118,7 +120,7 @@ public sealed partial class VfxWorld3D : IDisposable
         public int Head, Count;                     // ring of MaxTrailPoints
         public float Life;                          // seconds a point lives
         public Vector4 Color;                       // the particle's last color and size (orphans)
-        public float Size;
+        public float Size, Strength;
         public bool World;                          // points in world space (else the run's space)
     }
 
@@ -197,9 +199,12 @@ public sealed partial class VfxWorld3D : IDisposable
     // along its +Y. tint multiplies every particle's color. A scale in the transform spreads the
     // shapes and the speeds, never the particles (Unity's Shape scaling); sizeScale scales every
     // particle's size too, so transform scale s with sizeScale s is the whole effect at s.
-    public VfxHandle3D Play(Vfx3D? effect, in Matrix4x4 transform, Vector4 tint, float sizeScale = 1f) => Start(effect, transform, tint, held: false, sizeScale);
+    // strength, 0 to 1: what the file's `byStrength` values pick by, each in its own way.
+    public VfxHandle3D Play(Vfx3D? effect, in Matrix4x4 transform, Vector4 tint, float sizeScale = 1f, float strength = 1f) => Start(effect, transform, tint, held: false, sizeScale, strength);
 
-    private VfxHandle3D Start(Vfx3D? effect, in Matrix4x4 transform, Vector4 tint, bool held, float sizeScale = 1f)
+    private static float Share(float strength) => float.IsNaN(strength) ? 1f : Math.Clamp(strength, 0f, 1f);
+
+    private VfxHandle3D Start(Vfx3D? effect, in Matrix4x4 transform, Vector4 tint, bool held, float sizeScale = 1f, float strength = 1f)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         RetireReloadedEffects();
@@ -226,7 +231,7 @@ public sealed partial class VfxWorld3D : IDisposable
         {
             ref readonly var def = ref effect.Emitters[e];
             if (def.IsSubEmitter != 0) continue;
-            var run = StartRun(index, e, 0, Matrix4x4.CreateFromQuaternion(def.Rotation) * Matrix4x4.CreateTranslation(def.Position));
+            var run = StartRun(index, e, 0, Matrix4x4.CreateFromQuaternion(def.Rotation) * Matrix4x4.CreateTranslation(def.Position), Share(strength));
             if (run < 0) continue;
             UpdateRunFrame(ref _runs[run], 0f);
             prewarm |= !held && def.Prewarm != 0 && def.Looping != 0;
@@ -252,7 +257,7 @@ public sealed partial class VfxWorld3D : IDisposable
     // they start has the place and the tint of the burst they came from.
     public VfxHandle3D Hold(Vfx3D? effect) => Start(effect, Matrix4x4.Identity, Vector4.One, held: true);
 
-    public void Burst(VfxHandle3D handle, in Matrix4x4 transform, Vector4 tint)
+    public void Burst(VfxHandle3D handle, in Matrix4x4 transform, Vector4 tint, float strength = 1f)
     {
         if (!IsPlaying(handle) || !_instances[handle.Index].Held || !Finite(transform)) return;
         var effect = _instances[handle.Index].Effect!;
@@ -265,7 +270,7 @@ public sealed partial class VfxWorld3D : IDisposable
             var r = h;
             if (e.Has(VfxModules3D.SubEmitters))
             {
-                r = StartRun(handle.Index, _runs[h].Emitter, 0, _runs[h].Local);
+                r = StartRun(handle.Index, _runs[h].Emitter, 0, _runs[h].Local, Share(strength));
                 if (r < 0) { DroppedPlays++; continue; }
                 _runs[r].Emitting = false;
             }
@@ -273,14 +278,14 @@ public sealed partial class VfxWorld3D : IDisposable
             run.BurstTransform = transform;
             run.BurstTint = tint;
             run.InheritColor = tint;
+            run.Strength = Share(strength);
             run.Moved = false;          // it is put there, it doesn't move there: no velocity
             UpdateRunFrame(ref run, 0f);
             for (var b = 0; b < e.BurstCount; b++)
             {
                 ref readonly var burst = ref e.Bursts[b];
                 if (burst.Probability < 1f && VfxMath3D.NextFloat(ref run.Random) >= burst.Probability) continue;
-                var count = Math.Min(burst.CountMin + (int)(VfxMath3D.NextFloat(ref run.Random) * (burst.CountMax - burst.CountMin + 1)), burst.CountMax);
-                SpawnBurst(r, count, 0f);
+                SpawnBurst(r, burst.Count(VfxMath3D.NextFloat(ref run.Random), run.Strength), 0f);
             }
         }
     }
@@ -561,7 +566,7 @@ public sealed partial class VfxWorld3D : IDisposable
 
     // ---- runs ----
 
-    private int StartRun(int instance, int emitter, int depth, in Matrix4x4 local)
+    private int StartRun(int instance, int emitter, int depth, in Matrix4x4 local, float strength)
     {
         var index = -1;
         for (var i = 0; i < _runs.Length; i++)
@@ -581,10 +586,11 @@ public sealed partial class VfxWorld3D : IDisposable
         run.InheritColor = Vector4.One;
         run.InheritSize = 1f;
         run.InheritLifetime = 1f;
+        run.Strength = strength;
         run.BurstTransform = Matrix4x4.Identity;
         run.BurstTint = Vector4.One;
         var effect = _instances[instance].Effect!;
-        run.Delay = VfxMath3D.Evaluate(def.Curves[(int)VfxCurveId3D.StartDelay], effect.Curves, 0f, VfxMath3D.NextFloat(ref run.Random));
+        run.Delay = VfxMath3D.Evaluate(def.Curves[(int)VfxCurveId3D.StartDelay], effect.Curves, 0f, VfxMath3D.NextFloat(ref run.Random), run.Strength);
         for (var b = 0; b < def.BurstCount; b++) run.BurstNext[b] = def.Bursts[b].Time;
         _instances[instance].Runs++;
         RunCount++;

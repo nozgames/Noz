@@ -19,9 +19,9 @@ using System.Numerics;
 
 namespace NoZ.Editor.Graphics3D;
 
-public enum Vfx3DCurveMode { Constant, Curve, TwoConstants, TwoCurves }
+public enum Vfx3DCurveMode { Constant, Curve, TwoConstants, TwoCurves, ConstantsByStrength, CurvesByStrength }
 
-public enum Vfx3DColorMode { Color, Gradient, TwoColors, TwoGradients, RandomColor }
+public enum Vfx3DColorMode { Color, Gradient, TwoColors, TwoGradients, RandomColor, ColorsByStrength, GradientsByStrength }
 
 public enum Vfx3DCategory { Spawn, Motion, Size, Color, Rotation, Look }
 
@@ -78,7 +78,7 @@ public static class Vfx3DFields
 
     public static Vfx3DValue Clone(Vfx3DValue v) => new()
     {
-        Kind = v.Kind, A = v.A, B = v.B, Numbers = (float[])v.Numbers.Clone(), Text = v.Text, Bool = v.Bool, Index = v.Index,
+        Kind = v.Kind, ByStrength = v.ByStrength, A = v.A, B = v.B, Numbers = (float[])v.Numbers.Clone(), Text = v.Text, Bool = v.Bool, Index = v.Index,
         CurveA = Clone(v.CurveA), CurveB = Clone(v.CurveB), ColorA = v.ColorA, ColorB = v.ColorB,
         GradientA = Clone(v.GradientA), GradientB = Clone(v.GradientB),
     };
@@ -92,13 +92,13 @@ public static class Vfx3DFields
 
     // ---- a MinMaxCurve's form ----
 
-    public static readonly string[] CurveModeLabels = ["Constant", "Curve", "Random Between Two Constants", "Random Between Two Curves"];
+    public static readonly string[] CurveModeLabels = ["Constant", "Curve", "Random Between Two Constants", "Random Between Two Curves", "Two Constants by Strength", "Two Curves by Strength"];
 
     public static Vfx3DCurveMode CurveMode(Vfx3DValue v) => v.Kind switch
     {
-        Vfx3DValueKind.Range => Vfx3DCurveMode.TwoConstants,
+        Vfx3DValueKind.Range => v.ByStrength ? Vfx3DCurveMode.ConstantsByStrength : Vfx3DCurveMode.TwoConstants,
         Vfx3DValueKind.Curve => Vfx3DCurveMode.Curve,
-        Vfx3DValueKind.TwoCurves => Vfx3DCurveMode.TwoCurves,
+        Vfx3DValueKind.TwoCurves => v.ByStrength ? Vfx3DCurveMode.CurvesByStrength : Vfx3DCurveMode.TwoCurves,
         _ => Vfx3DCurveMode.Constant,
     };
 
@@ -108,6 +108,13 @@ public static class Vfx3DFields
     public static Vfx3DValue ToCurveMode(Vfx3DValue v, Vfx3DCurveMode mode)
     {
         if (CurveMode(v) == mode) return Clone(v);
+        // Who picks between the two, chance or the play's strength, is all that differs.
+        if (mode is Vfx3DCurveMode.ConstantsByStrength or Vfx3DCurveMode.CurvesByStrength)
+        {
+            var two = ToCurveMode(v, mode == Vfx3DCurveMode.ConstantsByStrength ? Vfx3DCurveMode.TwoConstants : Vfx3DCurveMode.TwoCurves);
+            two.ByStrength = true;
+            return two;
+        }
         var (low, high) = v.Kind switch
         {
             Vfx3DValueKind.Range => (v.A, v.B),
@@ -122,8 +129,8 @@ public static class Vfx3DFields
             case Vfx3DCurveMode.Curve:
                 return new Vfx3DValue { Kind = Vfx3DValueKind.Curve, CurveA = v.Kind == Vfx3DValueKind.TwoCurves ? Clone(v.CurveA) : Flat(low) };
             default:
-                var a = v.Kind == Vfx3DValueKind.Curve ? Clone(v.CurveA)! : Flat(low);
-                var b = v.Kind == Vfx3DValueKind.Curve ? Clone(v.CurveA)! : Flat(high);
+                var a = Clone(v.CurveA) ?? Flat(low);
+                var b = Clone(v.CurveB ?? v.CurveA) ?? Flat(high);
                 return new Vfx3DValue { Kind = Vfx3DValueKind.TwoCurves, CurveA = a, CurveB = b };
         }
     }
@@ -136,13 +143,13 @@ public static class Vfx3DFields
 
     // ---- a MinMaxGradient's form ----
 
-    public static readonly string[] ColorModeLabels = ["Color", "Gradient", "Random Between Two Colors", "Random Between Two Gradients", "Random Color"];
+    public static readonly string[] ColorModeLabels = ["Color", "Gradient", "Random Between Two Colors", "Random Between Two Gradients", "Random Color", "Two Colors by Strength", "Two Gradients by Strength"];
 
     public static Vfx3DColorMode ColorMode(Vfx3DValue v) => v.Kind switch
     {
         Vfx3DValueKind.Gradient => Vfx3DColorMode.Gradient,
-        Vfx3DValueKind.TwoColors => Vfx3DColorMode.TwoColors,
-        Vfx3DValueKind.TwoGradients => Vfx3DColorMode.TwoGradients,
+        Vfx3DValueKind.TwoColors => v.ByStrength ? Vfx3DColorMode.ColorsByStrength : Vfx3DColorMode.TwoColors,
+        Vfx3DValueKind.TwoGradients => v.ByStrength ? Vfx3DColorMode.GradientsByStrength : Vfx3DColorMode.TwoGradients,
         Vfx3DValueKind.RandomColor => Vfx3DColorMode.RandomColor,
         _ => Vfx3DColorMode.Color,
     };
@@ -150,6 +157,12 @@ public static class Vfx3DFields
     public static Vfx3DValue ToColorMode(Vfx3DValue v, Vfx3DColorMode mode)
     {
         if (ColorMode(v) == mode) return Clone(v);
+        if (mode is Vfx3DColorMode.ColorsByStrength or Vfx3DColorMode.GradientsByStrength)
+        {
+            var two = ToColorMode(v, mode == Vfx3DColorMode.ColorsByStrength ? Vfx3DColorMode.TwoColors : Vfx3DColorMode.TwoGradients);
+            two.ByStrength = true;
+            return two;
+        }
         var (a, b) = v.Kind switch
         {
             Vfx3DValueKind.TwoColors => (v.ColorA, v.ColorB),
@@ -164,7 +177,7 @@ public static class Vfx3DFields
             Vfx3DColorMode.TwoColors => new Vfx3DValue { Kind = Vfx3DValueKind.TwoColors, ColorA = a, ColorB = b },
             Vfx3DColorMode.Gradient => new Vfx3DValue { Kind = Vfx3DValueKind.Gradient, GradientA = g },
             Vfx3DColorMode.RandomColor => new Vfx3DValue { Kind = Vfx3DValueKind.RandomColor, GradientA = v.Kind == Vfx3DValueKind.TwoColors ? Two(a, b) : g },
-            _ => new Vfx3DValue { Kind = Vfx3DValueKind.TwoGradients, GradientA = g, GradientB = v.Kind == Vfx3DValueKind.TwoColors ? Solid(b) : Clone(g)! },
+            _ => new Vfx3DValue { Kind = Vfx3DValueKind.TwoGradients, GradientA = g, GradientB = v.Kind == Vfx3DValueKind.TwoColors ? Solid(b) : Clone(v.GradientB ?? g)! },
         };
     }
 

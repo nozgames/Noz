@@ -22,6 +22,7 @@ internal sealed partial class Vfx3DEditor
         public static partial WidgetId AddSub { get; }
         public static partial WidgetId AddPlane { get; }
         public static partial WidgetId PlaybackTime { get; }
+        public static partial WidgetId Strength { get; }
     }
 
     private const float LabelFlex = 0.4f, ValueFlex = 0.6f;
@@ -286,11 +287,12 @@ internal sealed partial class Vfx3DEditor
                     break;
                 }
                 case Vfx3DCurveMode.TwoConstants:
+                case Vfx3DCurveMode.ConstantsByStrength:
                 {
                     float a, b;
                     using (UI.BeginFlex()) a = Number(id, value.A, term);
                     using (UI.BeginFlex()) b = Number(id + 2, value.B, term);
-                    if (a != value.A || b != value.B) Set(emitter, term, new Vfx3DValue { Kind = Vfx3DValueKind.Range, A = a, B = b });
+                    if (a != value.A || b != value.B) Set(emitter, term, new Vfx3DValue { Kind = Vfx3DValueKind.Range, ByStrength = value.ByStrength, A = a, B = b });
                     break;
                 }
                 default:
@@ -327,14 +329,16 @@ internal sealed partial class Vfx3DEditor
                     }
                     break;
                 case Vfx3DColorMode.TwoColors:
+                case Vfx3DColorMode.ColorsByStrength:
                 {
                     Vector4 a, b;
                     using (UI.BeginFlex()) a = ColorSwatch(id, value.ColorA, additive: Additive(emitter, term.Place));
                     using (UI.BeginFlex()) b = ColorSwatch(id + 2, value.ColorB, additive: Additive(emitter, term.Place));
-                    if (a != value.ColorA || b != value.ColorB) Set(emitter, term, new Vfx3DValue { Kind = Vfx3DValueKind.TwoColors, ColorA = a, ColorB = b });
+                    if (a != value.ColorA || b != value.ColorB) Set(emitter, term, new Vfx3DValue { Kind = Vfx3DValueKind.TwoColors, ByStrength = value.ByStrength, ColorA = a, ColorB = b });
                     break;
                 }
                 case Vfx3DColorMode.TwoGradients:
+                case Vfx3DColorMode.GradientsByStrength:
                     using (UI.BeginFlex()) GradientThumbUI(id + 4, emitter, term, value, 0);
                     using (UI.BeginFlex()) GradientThumbUI(id + 5, emitter, term, value, 1);
                     break;
@@ -399,8 +403,9 @@ internal sealed partial class Vfx3DEditor
                 var countId = Vfx3DFields.FieldId(emitter, "burst", n, "count");
                 Property("Count", true, countId, () =>
                 {
-                    // Unity's: a constant, or Random Between Two Constants (the mode arrow).
+                    // Unity's: a constant, or Random Between Two Constants (the mode arrow); ours: between two by the play's strength.
                     var range = b.CountRange;
+                    var by = b.CountByStrength ? "byStrength " : "";
                     float min, max;
                     using (UI.BeginRow(EditorStyle.Control.Spacing))
                     {
@@ -409,11 +414,12 @@ internal sealed partial class Vfx3DEditor
                         else max = min;
                         UI.DropDown(countId + 8, () => [
                             PopupMenuItem.Item("Constant", () => Queue(t => Vfx3DTextEdit.SetBurstField(t, emitter, index, "count", $"{b.CountMin}")), isChecked: () => !range),
-                            PopupMenuItem.Item("Random Between Two Constants", () => Queue(t => Vfx3DTextEdit.SetBurstField(t, emitter, index, "count", $"{b.CountMin} .. {b.CountMax}")), isChecked: () => range),
+                            PopupMenuItem.Item("Random Between Two Constants", () => Queue(t => Vfx3DTextEdit.SetBurstField(t, emitter, index, "count", $"{b.CountMin} .. {b.CountMax}")), isChecked: () => range && !b.CountByStrength),
+                            PopupMenuItem.Item("Two Constants by Strength", () => Queue(t => Vfx3DTextEdit.SetBurstField(t, emitter, index, "count", $"byStrength {b.CountMin} .. {b.CountMax}")), isChecked: () => b.CountByStrength),
                         ], style: ModeDropDown);
                     }
                     if (min != b.CountMin || max != b.CountMax)
-                        Document.Apply(Vfx3DTextEdit.SetBurstField(Document.Text, emitter, index, "count", range ? $"{min:0} .. {max:0}" : $"{min:0}"));
+                        Document.Apply(Vfx3DTextEdit.SetBurstField(Document.Text, emitter, index, "count", range ? $"{by}{min:0} .. {max:0}" : $"{min:0}"));
                 }, null);
                 var cyclesId = Vfx3DFields.FieldId(emitter, "burst", n, "cycles");
                 Property("Cycles", b.Cycles != 1, cyclesId, () =>
@@ -638,6 +644,11 @@ internal sealed partial class Vfx3DEditor
                 var t = EditorInspector.FloatField(WidgetIds.PlaybackTime, _age, null, step: 0.01f, fineStep: 0.001f, min: 0f, max: MaxSeek, format: "0.000");
                 if (MathF.Abs(t - _age) > 0.0001f) Seek(t);
             }, null);
+            // What a game plays it with (Play's strength), where the file has something that goes by it.
+            if (Document.Source.ByStrength)
+                Property("Strength", _strength != 1f, WidgetIds.Strength, () =>
+                    SetStrength(EditorInspector.FloatField(WidgetIds.Strength, _strength, null, step: 0.05f, fineStep: 0.01f, min: 0f, max: 1f, format: "0.##")),
+                    () => SetStrength(1f));
             UI.Text($"Particles {_world.ParticleCount}   peak {_world.PeakParticles}", EditorStyle.Text.Secondary);
             UI.Text($"Emitters {_world.RunCount}   trails {_world.TrailCount}", EditorStyle.Text.Secondary);
             if (_world.Collisions > 0)

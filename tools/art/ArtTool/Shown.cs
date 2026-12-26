@@ -46,6 +46,19 @@ public abstract class Shown
         var moments = names.Where(Filmed.MeansAny).ToArray();
         var films = moments.Length > 0 ? studio.Cinema.Open(moments, args) : [];
         var size = films.Values.SelectMany(f => f).FirstOrDefault();
-        return [.. names.SelectMany(n => films.TryGetValue(n, out var filmed) ? filmed.Cast<Shown>() : [studio.Effect(n, args, size)])];
+        return [.. names.SelectMany(n => films.TryGetValue(n, out var filmed) ? filmed.Cast<Shown>() : Each(studio, n, args, size))];
+    }
+
+    // An effect once for each strength the call gives.
+    private static IEnumerable<Shown> Each(Studio studio, string name, Args args, Filmed? size)
+    {
+        var strengths = args.List("strength");
+        if (strengths.Length < 2) return [studio.Effect(name, args, size)];
+        return strengths.Select(s =>
+        {
+            var one = studio.Effect(name, args.With("strength", s), size);
+            one.Name += " at strength " + s;
+            return one;
+        });
     }
 }

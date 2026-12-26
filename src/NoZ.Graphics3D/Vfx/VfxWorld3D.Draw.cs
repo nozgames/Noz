@@ -293,7 +293,7 @@ public sealed partial class VfxWorld3D
     {
         if (e.Blend == VfxBlend3D.Additive) return true;
         if (e.Blend != VfxBlend3D.Alpha) return false;
-        var c = VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.StartColor], effect.Gradients, 0f, 0.5f);
+        var c = VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.StartColor], effect.Gradients, 0f, 0.5f, 1f);
         return MathF.Max(c.X, MathF.Max(c.Y, c.Z)) > 1f;
     }
 
@@ -704,12 +704,12 @@ public sealed partial class VfxWorld3D
     private static bool IsVector(in VfxEmitter3D e) => e.Silhouette != VfxSilhouette3D.Soft && e.Texture < 0 && e.RenderMode != VfxRenderMode3D.Mesh;
 
     // How much of a vector shape's middle is gone, along its radius (renderer hollow, over the particle's life).
-    private static float Hollow(ref Particle p, in VfxEmitter3D e, Vfx3D effect) => HollowAt(effect, e, p.Age / p.Lifetime, VfxMath3D.Random(p.Seed, SaltHollow));
+    private static float Hollow(ref Particle p, in VfxEmitter3D e, Vfx3D effect) => HollowAt(effect, e, p.Age / p.Lifetime, VfxMath3D.Random(p.Seed, SaltHollow), p.Strength);
 
     // The same at `t` of a life (0 to 1) for a particle that picks `pick`. 0 for what is never opened: a cross
     // (vfx3d.hlsl), a texture, a mesh, the soft spot. Of the shape's area 1 - hollow² is left.
-    public static float HollowAt(Vfx3D effect, in VfxEmitter3D e, float t, float pick) => !IsVector(e) || e.Silhouette == VfxSilhouette3D.Cross ? 0f
-        : Math.Clamp(VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.Hollow], effect.Curves, t, pick), 0f, 1f);
+    public static float HollowAt(Vfx3D effect, in VfxEmitter3D e, float t, float pick, float strength = 1f) => !IsVector(e) || e.Silhouette == VfxSilhouette3D.Cross ? 0f
+        : Math.Clamp(VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.Hollow], effect.Curves, t, pick, strength), 0f, 1f);
 
     // Texture Sheet Animation: the particle's frame as a uv rect (x, y, width, height).
     private static Vector4 SheetUv(ref Particle p, in VfxEmitter3D e, Vfx3D effect)
@@ -724,7 +724,7 @@ public sealed partial class VfxWorld3D
         }
         else frames = e.TilesX * e.TilesY;
 
-        var startFrame = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.StartFrame], effect.Curves, 0f, VfxMath3D.Random(p.Seed, SaltStartFrame));
+        var startFrame = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.StartFrame], effect.Curves, 0f, VfxMath3D.Random(p.Seed, SaltStartFrame), p.Strength);
         float frame;
         switch (e.SheetTimeMode)
         {
@@ -735,14 +735,14 @@ public sealed partial class VfxWorld3D
             {
                 var span = e.SheetSpeedRange.Y - e.SheetSpeedRange.X;
                 var t = MathF.Abs(span) > 1e-6f ? Math.Clamp((p.Total.Length() - e.SheetSpeedRange.X) / span, 0f, 1f) : 0f;
-                frame = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.FrameOverTime], effect.Curves, t, VfxMath3D.Random(p.Seed, SaltFrame)) * frames + startFrame;
+                frame = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.FrameOverTime], effect.Curves, t, VfxMath3D.Random(p.Seed, SaltFrame), p.Strength) * frames + startFrame;
                 break;
             }
             default:
             {
                 var t = p.Age / p.Lifetime * MathF.Max(e.SheetCycles, 0f);
                 t -= MathF.Floor(t);
-                frame = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.FrameOverTime], effect.Curves, t, VfxMath3D.Random(p.Seed, SaltFrame)) * frames + startFrame;
+                frame = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.FrameOverTime], effect.Curves, t, VfxMath3D.Random(p.Seed, SaltFrame), p.Strength) * frames + startFrame;
                 break;
             }
         }
@@ -802,7 +802,7 @@ public sealed partial class VfxWorld3D
             for (var i = 1; i < n; i++) along[i] /= total;
             if (e.TrailInheritParticleColor == 0) color = Vector4.One;
             if (e.TrailSizeAffectsWidth == 0) size = 1f;
-            AddStrip(points, along, n, color, size, e, effect, view, 0);
+            AddStrip(points, along, n, color, size, trail.Strength, e, effect, view, 0);
         }
     }
 
@@ -828,7 +828,7 @@ public sealed partial class VfxWorld3D
             for (var i = 1; i < n; i++) strip[i].W = total += Vector3.Distance(strip[i - 1].AsVector3(), strip[i].AsVector3());
             if (n < 2 || total <= 1e-5f) return 0;
             var size = e.TrailSizeAffectsWidth != 0 ? trail.Size : 1f;
-            for (var i = 0; i < n; i++) strip[i].W = size * VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.TrailWidth], effect.Curves, strip[i].W / total, 0.5f);
+            for (var i = 0; i < n; i++) strip[i].W = size * VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.TrailWidth], effect.Curves, strip[i].W / total, 0.5f, trail.Strength);
             return n;
         }
         return 0;
@@ -862,13 +862,13 @@ public sealed partial class VfxWorld3D
                 points[k] = ParticleWorld(ref p);
                 ages[k] = (start + k) / (float)(count - 1);
             }
-            AddStrip(points, ages, n, Vector4.One, 1f, e, effect, view, start, runIndex);
+            AddStrip(points, ages, n, Vector4.One, 1f, 1f, e, effect, view, start, runIndex);
             start += n - 1;
         }
     }
 
     // A camera-facing strip through points (newest first); u: 0..1 along the trail.
-    private void AddStrip(in PointBuffer points, in AgeBuffer u, int n, Vector4 color, float size, in VfxEmitter3D e, Vfx3D effect, in VfxView3D view,
+    private void AddStrip(in PointBuffer points, in AgeBuffer u, int n, Vector4 color, float size, float strength, in VfxEmitter3D e, Vfx3D effect, in VfxView3D view,
         int ribbonStart, int ribbonRun = -1)
     {
         if (_trailVertexCount + n * 2 > MaxTrailVertices || _trailIndexCount + (n - 1) * 6 > _trailIndices!.Length)
@@ -896,12 +896,13 @@ public sealed partial class VfxWorld3D
             {
                 ref var p = ref _particles[_sort[ribbonStart + i].Slot];
                 ref var run = ref _runs[ribbonRun];
+                strength = p.Strength;
                 pointColor = e.TrailInheritParticleColor != 0 ? ParticleColor(ref p, ref run, effect) : Vector4.One;
                 pointSize = e.TrailSizeAffectsWidth != 0 ? ParticleSize(ref p, ref run, effect).X : 1f;
             }
-            var width = pointSize * VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.TrailWidth], effect.Curves, t, 0.5f);
-            var c = pointColor * VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.TrailColorOverTrail], effect.Gradients, t, 0.5f)
-                    * VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.TrailColorOverLifetime], effect.Gradients, t, 0.5f);
+            var width = pointSize * VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.TrailWidth], effect.Curves, t, 0.5f, strength);
+            var c = pointColor * VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.TrailColorOverTrail], effect.Gradients, t, 0.5f, strength)
+                    * VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.TrailColorOverLifetime], effect.Gradients, t, 0.5f, strength);
             var uCoord = e.TrailTextureMode == VfxTrailTextureMode3D.Tile ? along : along / total;
             var normal = toCamera.LengthSquared() > 1e-12f ? Vector3.Normalize(toCamera) : -view.Forward;
             var offset = side * (width * 0.5f);

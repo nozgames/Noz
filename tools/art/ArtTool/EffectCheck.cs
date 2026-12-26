@@ -46,7 +46,7 @@ public static class EffectCheck
         // The game's moments in one start of it; a file that can't be read stops no other.
         if (names.Where(Filmed.Means).ToArray() is { Length: > 0 } moments) opened.AddRange(Shown.Open(studio, moments, args));
         foreach (var name in names.Where(n => !Filmed.Means(n)))
-            try { opened.Add(studio.Effect(name, args)); }
+            try { opened.AddRange(Shown.Open(studio, [name], args)); }
             catch (Exception e) when (several) { Missed(name, e); }
         several |= opened.Count > 1;
         foreach (var effect in opened)
@@ -111,7 +111,7 @@ public static class EffectCheck
     {
         if (effect.Approved is not { } commit) return [];
         Effect approved;
-        try { approved = studio.Effect($"{effect.File}@{commit}", args); }
+        try { approved = studio.Effect($"{effect.File}@{commit}", args.Has("strength") ? args.With("strength", FormattableString.Invariant($"{effect.Setting.Strength}")) : args); }
         catch (ArtException e) { judged.Unknown.Add($"how strong the approved one is: {e.Message.Split('\n')[0]}"); return []; }
         if (approved.Source.ToText() == effect.Source.ToText() || judged.Unseen) return [];
         var before = Strength.Films(studio, [approved], args.Text("light"));

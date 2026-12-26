@@ -60,6 +60,7 @@ inspector's value model `Vfx3DFields`, the document), `src/NoZ.Editor.Graphics3D
 | never before what one must follow (a player, a ball) | `renderer { yields #true }`, and the game says every frame what to keep clear: `VfxSystem3D.KeepClear(spheres)` |
 | a trail that never covers what it follows, for who looks along it | `renderer { yields #true; yieldLeast 0; yieldAge 0 0 }`, of meshes also `yieldCorners #true` |
 | larger for one play (for the one it happened to, say) | `VfxSystem3D.Play(effect, transform, tint, sizeScale)`; with the scale in the transform too, the whole effect |
+| soft for a soft hit and hard for a hard one, from one file | `Play(..., strength: s)` or `Burst(held, transform, tint, s)`, 0 to 1, and in the file for each value what it is at 0 and at 1: `hollow byStrength 0.9 .. 0.6`, `count byStrength 4 .. 12` ([Values](#values)) |
 | in a colour given when it plays | `tint` of `Play` or `Burst`; an emitter with `renderer { tinted #false }` keeps its own |
 | on a body that moves | `VfxSystem3D.SetTransform(handle, ...)` every frame; `simulationSpace local` for what goes along with it |
 | in a wall's plane | `VfxSystem3D.PlayFacing(effect, point, normal)`, and the emitter `rotation 90 0 0` with `renderer { renderAlignment local }`: +Y is the normal, the shape lies across it |
@@ -143,6 +144,10 @@ emitter "name" {
   a burst begins, `30` always there, `0 .. 360` every burst another way (over a sphere it turns it about +Y).
   Each burst is spread by itself; particles born of a rate have no burst and are born anywhere. Unity's `arcSpread` is something
   else (steps the angles snap to) and not supported.
+- **`byStrength`** (ours) is a value between two that the game picks and not chance: the strength it plays the effect with, 0 to 1
+  (unsaid 1; what is beyond is held to that). The file says for each value what a play of none and of all of it has, so one number of the game's can open a ring wider,
+  add shards and pale the colour, and what a strength means is changed in the file. A particle keeps the strength it was born with,
+  its sub-emitters take it over, and each `Burst` of a held effect has its own. An effect of a mesh's `effects` and one laid in a level play at 1.
 - Untextured particles draw a soft round dot (Unity's Default-Particle); untextured trails are
   soft across their width.
 - Our additions: `renderer { lit #true }` (lit by the level's sun, ambient and point lights;
@@ -185,6 +190,7 @@ Settings of kind **curve** (Unity's MinMaxCurve) take any of:
 | `a .. b` | Random Between Two Constants | `startSpeed 3 .. 8` |
 | `curve { ... }` | Curve | `size curve { key 0 0.5 outTangent=3; key 1 1.7 }` |
 | `randomBetween { curve { ... } curve { ... } }` | Random Between Two Curves | |
+| `byStrength a .. b`, `byStrength { curve { ... } curve { ... } }` | (ours) | between the two by the strength of the play, 0 the first and 1 the second: `hollow byStrength 0.9 .. 0.6` |
 
 A curve's lines are `key <time 0..1> <value>` (in time order) and `multiplier <n>` (unsaid 1,
 scales every value). Keys are smooth unless they say otherwise (Unity's Clamped Auto: a
@@ -204,6 +210,7 @@ Settings of kind **color** (Unity's MinMaxGradient) take any of:
 | `<color> .. <color>` | Random Between Two Colors | `startColor "#FFC080" .. "#FF6020"` |
 | `gradient { ... }` | Gradient | see below |
 | `randomBetween { gradient { ... } gradient { ... } }` | Random Between Two Gradients | |
+| `byStrength <color> .. <color>`, `byStrength { gradient { ... } gradient { ... } }` | (ours) | between the two by the strength of the play |
 | `randomColor { ... }` | Random Color | a color picked along the gradient |
 
 A gradient's lines are `key <time> <color>` and an optional `alpha { key <time> <alpha> }`
@@ -258,7 +265,7 @@ Written directly inside `emitter "name" { }`.
 | `rateOverTime` | Rate over Time | curve | `10` | particles per second; curves run over the cycle |
 | `rateOverDistance` | Rate over Distance | curve | `0` | particles per meter the emitter moves |
 
-Also: any number (up to 8) of `burst { time t; count n | a .. b; cycles n | infinite; interval s; probability p }` lines. Unsaid: `count 30`, `cycles 1`, `interval 0.01`, `probability 1`. `time` is seconds into the cycle; `cycles infinite` repeats every `interval` while the emitter runs. A `time 0` burst of an emitter without a `startDelay` is born at age 0 on the run's first frame, however long that frame is: a flash shorter than a slow frame (a 54 ms muzzle flash in a 60 ms frame) is still seen once, at its first frame, rather than born already dead; a later burst (a `time` past 0, or the second cycle) is aged by how far into the frame it fell.
+Also: any number (up to 8) of `burst { time t; count n | a .. b | byStrength a .. b; cycles n | infinite; interval s; probability p }` lines. Unsaid: `count 30`, `cycles 1`, `interval 0.01`, `probability 1`. `time` is seconds into the cycle; `cycles infinite` repeats every `interval` while the emitter runs. A `time 0` burst of an emitter without a `startDelay` is born at age 0 on the run's first frame, however long that frame is: a flash shorter than a slow frame (a 54 ms muzzle flash in a 60 ms frame) is still seen once, at its first frame, rather than born already dead; a later burst (a `time` past 0, or the second cycle) is aged by how far into the frame it fell.
 
 ### `shape` — Shape (on unless `enabled #false`)
 
@@ -520,10 +527,11 @@ VfxSystem3D.Init(GameAssets.Shaders.Vfx3d);                       // once, after
 var h = VfxSystem3D.Play(effect, position, rotation);             // or PlayFacing(effect, point, normal)
 VfxSystem3D.SetTransform(h, position, rotation);                  // attached: move it every frame
 var s = VfxSystem3D.Play(effect, Matrix4x4.CreateScale(k) * at, tint, sizeScale: k);   // the whole effect at k
+VfxSystem3D.Play(effect, at, tint, strength: 0.3f);               // a soft hit, where the file says `byStrength`; 0 to 1, unsaid 1
 VfxSystem3D.Stop(h);                                              // stop emitting; what's alive plays out, held particles end
 VfxSystem3D.Kill(h);                                              // gone now
 var held = VfxSystem3D.Hold(effect);                              // one play for many small bursts: emits only what Burst asks for
-VfxSystem3D.Burst(held, transform, tint);                         // its root emitters' bursts once, there
+VfxSystem3D.Burst(held, transform, tint, strength);               // its root emitters' bursts once, there; the strength may be left out
 VfxSystem3D.KeepClear(spheres);                                   // what `yields` makes room for, every frame
 VfxSystem3D.Update(dt);                                           // once a frame
 VfxSystem3D.Draw(VfxView3D.From(view, projection));               // after opaque geometry
@@ -724,10 +732,10 @@ while it is edited here is put together with the edits, setting by setting (`Vfx
   is dim and has no line in the file; editing it writes the line, its reset arrow removes the
   line. Numbers scrub (drag the arrows) or type; curve settings have Unity's mode menu
   (Constant, Curve, Random Between Two Constants, Random Between Two Curves), colors theirs
-  (Color, Gradient, Random Between Two Colors/Gradients, Random Color) and an HDR picker (hex,
+  (Color, Gradient, Random Between Two Colors/Gradients, Random Color), both also ours: two by Strength (`byStrength`), and an HDR picker (hex,
   channels, Intensity as a slider and a number: the colour times 2^intensity; Escape cancels,
   a click outside keeps). Emission lists its bursts (Count with Unity's Constant / Random
-  Between Two Constants arrow), Sub Emitters its lines, each with its own fields; Sub Emitters
+  Between Two Constants arrow, and ours by Strength), Sub Emitters its lines, each with its own fields; Sub Emitters
   `+` names an unused emitter, else makes one (a one-shot burst of 5, named first). Texture
   and mesh fields open the asset browser (type to search, thumbnails); the chosen texture shows
   beside the field. Choosing a flipbook does not set Texture Sheet Animation's tiles (Unity
@@ -768,7 +776,8 @@ while it is edited here is put together with the edits, setting by setting (`Vfx
   choice is the vfx editor's own, apart from the mesh views', and Material Preview until one is
   made. The effect's PREVIEW section has
   **Playback Time** (Unity's): type or scrub it and the preview pauses at that moment of the
-  play; and the counts of this play (particles, peak, emitters, and what was dropped). Every
+  play; **Strength**, of a file that says `byStrength`: what the preview plays it with, 0 to 1 (the view's, not the file's);
+  and the counts of this play (particles, peak, emitters, and what was dropped). Every
   edit restarts it at the age it had.
 - **In context** (NestedEditors.md): opened from a mesh (the mesh editor's EFFECTS Open,
   `mesheffects open`), the effect plays where the mesh binds it, on the mesh's pose (a clip
@@ -848,7 +857,7 @@ workspace collection: `docs/Workspace.md`), and the editor's `vfx ...` verbs:
 `restart`, `repeat`, `speed`, `texttoggle`, the view header's `grid`, `stand` and `world`, which fail as
 not drawn while folded into its overflow menu), `vfx hoverkey`,
 `vfx hoverhandle`, `vfx hovercolor`/`hoveralpha`, `vfx hovertrack`, `vfx at <s> [seed [metres duration]]`
-(Playback Time), `vfx frame <yaw> <pitch> <distance> <lift> [referenceRadius]`, `vfx world [0|1]` (Scene World),
+(Playback Time), `vfx strength <0..1>`, `vfx frame <yaw> <pitch> <distance> <lift> [referenceRadius]`, `vfx world [0|1]` (Scene World),
 `vfx stand floor|wall|muzzle`, `vfx text`,
 `vfx hoverline`, `vfx xform`, `vfx hide|show <emitter>` (its eye), `vfx fold|unfold <emitter>`,
 `vfx hovereye <emitter>` / `vfx hoverfold <emitter>` / `vfx hoverrow <emitter>` (its eye / its foldout arrow / its row's name, then `click`; `vfx choose` and `fold|unfold` never toggle the fold by themselves, only a real click on the row does), `vfx expect hidden|visible|folded|open <emitter>`,

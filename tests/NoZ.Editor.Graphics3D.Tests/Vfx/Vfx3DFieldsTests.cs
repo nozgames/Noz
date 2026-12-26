@@ -161,8 +161,32 @@ public class Vfx3DFieldsTests
         var twoGradients = Vfx3DFields.ToColorMode(gradient, Vfx3DColorMode.TwoGradients);
         Assert.Equal(red, twoGradients.GradientB!.Evaluate(1));
         Assert.Equal(red, Vfx3DFields.ToColorMode(twoGradients, Vfx3DColorMode.Color).ColorA);
-        Assert.Equal(5, Vfx3DFields.ColorModeLabels.Length);
+        Assert.Equal(Enum.GetValues<Vfx3DColorMode>().Length, Vfx3DFields.ColorModeLabels.Length);
+        Assert.Equal(Enum.GetValues<Vfx3DCurveMode>().Length, Vfx3DFields.CurveModeLabels.Length);
         Assert.Equal("Random Between Two Gradients", Vfx3DFields.ColorModeLabels[(int)Vfx3DColorMode.TwoGradients]);
+    }
+
+    // Who picks between the two is a mode of its own: into it and back both ends stay, whatever they are.
+    [Fact]
+    public void ByStrengthIsAModeOfItsOwn()
+    {
+        var chance = new Vfx3DValue { Kind = Vfx3DValueKind.Range, A = 1, B = 2 };
+        var range = Vfx3DFields.ToCurveMode(chance, Vfx3DCurveMode.ConstantsByStrength);
+        Assert.Equal((Vfx3DValueKind.Range, true, 1f, 2f), (range.Kind, range.ByStrength, range.A, range.B));
+        Assert.False(chance.ByStrength);
+        Assert.Equal(Vfx3DCurveMode.ConstantsByStrength, Vfx3DFields.CurveMode(Vfx3DFields.Clone(range)));
+        var curves = Vfx3DFields.ToCurveMode(range, Vfx3DCurveMode.CurvesByStrength);
+        Assert.Equal(Vfx3DCurveMode.CurvesByStrength, Vfx3DFields.CurveMode(curves));
+        var back = Vfx3DFields.ToCurveMode(curves, Vfx3DCurveMode.TwoCurves);
+        Assert.Equal((false, 1f, 2f), (back.ByStrength, back.CurveA!.Evaluate(0.5f), back.CurveB!.Evaluate(0.5f)));
+
+        var colors = new Vfx3DValue { Kind = Vfx3DValueKind.TwoColors, ColorA = Vector4.UnitX, ColorB = Vector4.UnitY };
+        var by = Vfx3DFields.ToColorMode(colors, Vfx3DColorMode.ColorsByStrength);
+        Assert.Equal((true, Vector4.UnitX, Vector4.UnitY), (by.ByStrength, by.ColorA, by.ColorB));
+        var gradients = Vfx3DFields.ToColorMode(by, Vfx3DColorMode.GradientsByStrength);
+        Assert.Equal(Vfx3DColorMode.GradientsByStrength, Vfx3DFields.ColorMode(gradients));
+        var chanced = Vfx3DFields.ToColorMode(gradients, Vfx3DColorMode.TwoGradients);
+        Assert.Equal((false, Vector4.UnitY), (chanced.ByStrength, chanced.GradientB!.Evaluate(0.5f)));
     }
 
     [Fact]
@@ -189,6 +213,7 @@ public class Vfx3DFieldsTests
         foreach (var word in new[] { "yieldLeast", "yieldAge", "yieldCorners" }) Assert.False(Vfx3DFields.IsShown(Emitter("renderer { renderMode mesh }"), Term(Vfx3DVocabulary.Renderer, word)));
         foreach (var word in new[] { "yieldLeast", "yieldAge", "yieldCorners" }) Assert.Equal(word != "yieldCorners", Vfx3DFields.IsShown(Emitter("renderer { yields #true }"), Term(Vfx3DVocabulary.Renderer, word)));
         Assert.True(Vfx3DFields.IsShown(Emitter("renderer { renderMode mesh; yields #true }"), Term(Vfx3DVocabulary.Renderer, "yieldCorners")));
+
 
         // How a burst lies on the arc: only where a shape has one, its jitter and start once it is spread.
         Assert.True(Vfx3DFields.IsShown(cone, Term(Vfx3DVocabulary.Shape, "arcMode")));

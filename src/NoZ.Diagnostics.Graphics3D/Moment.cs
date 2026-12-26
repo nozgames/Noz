@@ -21,6 +21,7 @@ public sealed record MomentPart(Vfx3D Effect, Matrix4x4 At)
     public float Every { get; init; }               // seconds: held, and bursts so often (VfxWorld3D.Hold); 0: played
     public float Size { get; init; } = 1f;          // Play's sizeScale
     public Vector4 Tint { get; init; } = Vector4.One;
+    public float Strength { get; init; } = 1f;      // Play's or Burst's
 }
 
 // One thing that happens in the game, with all it throws.

@@ -36,21 +36,22 @@ public static class VfxMath3D
         return Vector4.Lerp(table[first + i], table[first + i + 1], x - i);
     }
 
-    // t: where in its life (0..1); random: the particle's fixed random for this value.
-    public static float Evaluate(in VfxCurve3D c, float[] table, float t, float random) => c.Mode switch
+    // t: where in its life (0..1); random: the particle's fixed random for this value; strength: the play's, which picks
+    // between the two instead of the random where the file says `byStrength`.
+    public static float Evaluate(in VfxCurve3D c, float[] table, float t, float random, float strength = 1f) => c.Mode switch
     {
         VfxValueMode3D.Constant => c.A,
-        VfxValueMode3D.TwoConstants => c.A + (c.B - c.A) * random,
+        VfxValueMode3D.TwoConstants => c.A + (c.B - c.A) * (c.ByStrength != 0 ? strength : random),
         VfxValueMode3D.Curve => c.A * Sample(table, c.CurveA, t),
-        _ => c.A * (Sample(table, c.CurveA, t) + (Sample(table, c.CurveB, t) - Sample(table, c.CurveA, t)) * random),
+        _ => c.A * (Sample(table, c.CurveA, t) + (Sample(table, c.CurveB, t) - Sample(table, c.CurveA, t)) * (c.ByStrength != 0 ? strength : random)),
     };
 
-    public static Vector4 Evaluate(in VfxColor3D c, Vector4[] table, float t, float random) => c.Mode switch
+    public static Vector4 Evaluate(in VfxColor3D c, Vector4[] table, float t, float random, float strength = 1f) => c.Mode switch
     {
         VfxColorMode3D.Color => c.A,
-        VfxColorMode3D.TwoColors => Vector4.Lerp(c.A, c.B, random),
+        VfxColorMode3D.TwoColors => Vector4.Lerp(c.A, c.B, c.ByStrength != 0 ? strength : random),
         VfxColorMode3D.Gradient => Sample(table, c.GradientA, t),
-        VfxColorMode3D.TwoGradients => Vector4.Lerp(Sample(table, c.GradientA, t), Sample(table, c.GradientB, t), random),
+        VfxColorMode3D.TwoGradients => Vector4.Lerp(Sample(table, c.GradientA, t), Sample(table, c.GradientB, t), c.ByStrength != 0 ? strength : random),
         _ => Sample(table, c.GradientA, random),
     };
 

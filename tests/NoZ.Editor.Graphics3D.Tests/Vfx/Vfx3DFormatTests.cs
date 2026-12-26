@@ -206,6 +206,43 @@ public class Vfx3DFormatTests
     }
 
     [Fact]
+    public void WhatGoesByStrengthIsReadBakedAndWritten()
+    {
+        const string text = """
+            emitter "a" {
+                startSize byStrength 1 .. 3
+                startSpeed byStrength { curve { key 0 1; key 1 1 } curve { key 0 3; key 1 5 } }
+                startColor byStrength "#FF0000" .. 0 1 0
+                emission { burst { time 0; count byStrength 4 .. 12 } }
+                colorOverLifetime { color byStrength { gradient { key 0 "#FFFFFF" } gradient { key 0 "#000000" } } }
+                renderer { renderMode mesh; mesh "rock" }
+            }
+            """;
+        var source = Vfx3DSource.Parse(text);
+        Assert.True(source.ByStrength);
+        var baked = source.Bake();
+        var e = baked.Emitters[0];
+        float At(VfxCurveId3D id, float t, float strength) => VfxMath3D.Evaluate(e.Curves[(int)id], baked.Curves, t, 0.77f, strength);
+        Assert.Equal((1f, 2f, 3f), (At(VfxCurveId3D.StartSizeX, 0f, 0f), At(VfxCurveId3D.StartSizeX, 0f, 0.5f), At(VfxCurveId3D.StartSizeX, 0f, 1f)));
+        Assert.Equal((1f, 5f), (At(VfxCurveId3D.StartSpeed, 1f, 0f), At(VfxCurveId3D.StartSpeed, 1f, 1f)));
+        Assert.Equal(new Vector4(0f, 1f, 0f, 1f), VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.StartColor], baked.Gradients, 0f, 0.3f, 1f));
+        Assert.Equal(new Vector4(1f, 1f, 1f, 1f), VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.ColorOverLifetime], baked.Gradients, 0f, 0.3f, 0f));
+        Assert.Equal((4, 8, 12), (e.Bursts[0].Count(0.9f, 0f), e.Bursts[0].Count(0.9f, 0.5f), e.Bursts[0].Count(0.1f, 1f)));
+
+        // Written as it was read, and chance stays chance.
+        var written = source.ToText();
+        foreach (var line in new[] { "startSize byStrength 1 .. 3", "startSpeed byStrength {", "count byStrength 4 .. 12", "color byStrength {" }) Assert.Contains(line, written);
+        Assert.Equal(written, Vfx3DSource.Parse(written).ToText());
+        Assert.False(Vfx3DSource.Parse(text.Replace("byStrength {", "randomBetween {").Replace("byStrength ", "")).ByStrength);
+
+        Assert.Contains("byStrength", Single("emitter \"a\" { startSize byStrength 3 }").Message);
+        Assert.Contains("byStrength", Single("emitter \"a\" { startSize byStrength }").Message);
+        Assert.Contains("byStrength", Single("emitter \"a\" { startColor byStrength \"#FF0000\" }").Message);
+        Assert.Contains("two curves", Single("emitter \"a\" { startSize byStrength { curve { key 0 1 } } }").Message);
+        Assert.Contains("byStrength", Single("emitter \"a\" { emission { burst { count byStrength 3 } } }").Message);
+    }
+
+    [Fact]
     public void CurveTangents()
     {
         var curve = new Vfx3DCurve { Keys = [new() { Time = 0, Value = 0 }, new() { Time = 1, Value = 1 }] };

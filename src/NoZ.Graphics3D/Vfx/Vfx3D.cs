@@ -116,6 +116,7 @@ public enum VfxColorId3D { StartColor, ColorOverLifetime, ColorBySpeed, TrailCol
 public struct VfxCurve3D
 {
     public VfxValueMode3D Mode;
+    public byte ByStrength;             // of the two, the play's strength picks, not chance
     public float A, B;
     public int CurveA, CurveB;
 
@@ -131,6 +132,7 @@ public struct VfxCurve3D
 public struct VfxColor3D
 {
     public VfxColorMode3D Mode;
+    public byte ByStrength;             // as in VfxCurve3D
     public Vector4 A, B;
     public int GradientA, GradientB;
 
@@ -145,6 +147,10 @@ public struct VfxBurst3D
     public int Cycles;          // 0: every interval for as long as the emitter runs
     public float Interval;
     public float Probability;
+    public int ByStrength;      // the play's strength picks the count, not chance
+
+    public readonly int Count(float random, float strength) => ByStrength != 0 ? CountMin + (int)MathF.Round((CountMax - CountMin) * strength)
+        : Math.Min(CountMin + (int)(random * (CountMax - CountMin + 1)), CountMax);
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -283,7 +289,7 @@ public struct VfxEmitter3D
 public sealed class Vfx3D : Asset
 {
     public static readonly AssetType Type = AssetType.FromString("VFX3");
-    public const ushort Version = 9;
+    public const ushort Version = 10;
     public const int MaxEmitters = 32;
     public const int MaxBursts = 8;
     public const int MaxSubEmitters = 4;

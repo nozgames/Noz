@@ -2,7 +2,8 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 //  What an effect's emitters are made of, read from the asset: sizes and colours as they are drawn before
-//  light and grade. For a film's facts (MomentFacts.cs) and for tools that hold an effect to a style.
+//  light and grade. Least and most are over strengths 0 and 1 too (`byStrength`), a course over the life is that
+//  of strength 1. For a film's facts (MomentFacts.cs) and for tools that hold an effect to a style.
 //
 
 using System.Numerics;
@@ -18,7 +19,7 @@ public static class VfxFacts
     public static float Most(Vfx3D effect, in VfxCurve3D c)
     {
         var most = 0f;
-        for (var k = 0; k <= 8; k++) most = MathF.Max(most, MathF.Max(VfxMath3D.Evaluate(c, effect.Curves, k / 8f, 0f), VfxMath3D.Evaluate(c, effect.Curves, k / 8f, 1f)));
+        for (var k = 0; k <= 8; k++) most = MathF.Max(most, MathF.Max(VfxMath3D.Evaluate(c, effect.Curves, k / 8f, 0f, 0f), VfxMath3D.Evaluate(c, effect.Curves, k / 8f, 1f, 1f)));
         return most;
     }
 
@@ -47,7 +48,7 @@ public static class VfxFacts
     public static Sizes SizesOf(Vfx3D effect, in VfxEmitter3D e)
     {
         var along = e.StartSize3D != 0 ? VfxCurveId3D.StartSizeY : VfxCurveId3D.StartSizeX;
-        float Start(in VfxEmitter3D e, VfxCurveId3D id, float pick) => VfxMath3D.Evaluate(e.Curves[(int)id], effect.Curves, 0f, pick);
+        float Start(in VfxEmitter3D e, VfxCurveId3D id, float pick) => VfxMath3D.Evaluate(e.Curves[(int)id], effect.Curves, 0f, pick, pick);
         var most = 1e-6f;
         for (var k = 0; k <= 20; k++) most = MathF.Max(most, Over(effect, e, k / 20f));
         return new Sizes(Start(e, VfxCurveId3D.StartSizeX, 0f), Start(e, VfxCurveId3D.StartSizeX, 1f), Start(e, along, 0f), Start(e, along, 1f),
@@ -62,8 +63,8 @@ public static class VfxFacts
             for (var k = 0; k <= 10; k++)
             {
                 var t = k / 10f;
-                var c = VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.StartColor], effect.Gradients, 0f, pick);
-                if (e.Has(VfxModules3D.ColorOverLifetime)) c *= VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.ColorOverLifetime], effect.Gradients, trail ? 0f : t, pick);
+                var c = VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.StartColor], effect.Gradients, 0f, pick, pick);
+                if (e.Has(VfxModules3D.ColorOverLifetime)) c *= VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.ColorOverLifetime], effect.Gradients, trail ? 0f : t, pick, pick);
                 if (trail)
                 {
                     if (e.TrailInheritParticleColor == 0) c = Vector4.One;

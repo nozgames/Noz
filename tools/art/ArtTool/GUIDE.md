@@ -211,7 +211,7 @@ picture at that moment, in milliseconds; the first row is close when it is small
 `art.cfg` knows where each plays and from where it is seen. An effect that its owner names in its own `effects` plays there, turned and as
 large as the mesh says, as in the game; `at=`, `up=` and `turn=` in the call go before that. For one that is in neither, or to try: `owner=zebra:idle`, `at=0,1.2,0.4` on it
 (its front +Z), `up=0,0,1` where the effect's +Y goes, `seen=own,12,40/64` (its owner's eyes; 12 m; 40 m and 64 degrees down),
-`ground=#7FA05A`, `tint=#FFDE70`. What is laid by a moving thing needs `travel=8,0.5`: metres a second, seconds; another way than `up`,
+`ground=#7FA05A`, `tint=#FFDE70`, `strength=0.3` (`strength=0,1`: a row for each, of a file that says `byStrength`). What is laid by a moving thing needs `travel=8,0.5`: metres a second, seconds; another way than `up`,
 `travel=0,0,8,0.5` (left, up, ahead). A boost, a trail, dust: `travel=0,0,8,0.5,owner`, he goes along and the camera with him. Made with its front at -Z: `turn=180`. A camera with another lens: `seen=66/64 fov 34`. What holds goes into `[vfx <name>]`.
 
 A file shows an effect alone. The gun in the hand, several at once, what is still drawn in code and whether it comes at the right time, only

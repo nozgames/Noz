@@ -51,22 +51,22 @@ public static class VfxSystem3D
         return _world?.Play(effect, position, rotation) ?? default;
     }
 
-    public static VfxHandle3D Play(Vfx3D? effect, in Matrix4x4 transform, Vector4 tint, float sizeScale = 1f)
+    public static VfxHandle3D Play(Vfx3D? effect, in Matrix4x4 transform, Vector4 tint, float sizeScale = 1f, float strength = 1f)
     {
         FrameProfiler.Count(FrameCounter.Vfx);
-        return _world != null ? _world.Play(effect, transform, tint, sizeScale) : default;
+        return _world != null ? _world.Play(effect, transform, tint, sizeScale, strength) : default;
     }
 
     // Shapes point along the effect's +Y: up = the direction it sprays (a surface normal).
-    public static VfxHandle3D PlayFacing(Vfx3D? effect, Vector3 position, Vector3 up)
+    public static VfxHandle3D PlayFacing(Vfx3D? effect, Vector3 position, Vector3 up, float strength = 1f)
     {
         FrameProfiler.Count(FrameCounter.Vfx);
-        return _world?.Play(effect, position, VfxMath3D.FromUp(up)) ?? default;
+        return _world?.Play(effect, Matrix4x4.CreateFromQuaternion(VfxMath3D.FromUp(up)) * Matrix4x4.CreateTranslation(position), Vector4.One, 1f, strength) ?? default;
     }
 
     // One play for many small bursts (VfxWorld3D.Hold).
     public static VfxHandle3D Hold(Vfx3D? effect) => _world?.Hold(effect) ?? default;
-    public static void Burst(VfxHandle3D handle, in Matrix4x4 transform, Vector4 tint) => _world?.Burst(handle, transform, tint);
+    public static void Burst(VfxHandle3D handle, in Matrix4x4 transform, Vector4 tint, float strength = 1f) => _world?.Burst(handle, transform, tint, strength);
 
     public static bool IsPlaying(VfxHandle3D handle) => _world != null && _world.IsPlaying(handle);
     public static void SetTransform(VfxHandle3D handle, in Matrix4x4 transform) => _world?.SetTransform(handle, transform);

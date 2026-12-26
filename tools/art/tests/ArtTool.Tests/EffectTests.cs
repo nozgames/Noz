@@ -140,6 +140,27 @@ public sealed class EffectTests : IClassFixture<TestGame>
         Assert.True(Largest(along) / Largest(plain) is > 0.8f and < 1.25f, along + "\n" + plain);
     }
 
+    // One file soft and hard: a row for each strength, each measured by itself.
+    [PictureFact]
+    public void An_effect_is_seen_at_the_strength_it_is_played_with()
+    {
+        static float Largest(string line) => float.Parse(System.Text.RegularExpressions.Regex.Match(line, @"largest ([\d.]+) x its owner").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        _game.Write("assets/pop_by.vfx3d", Pop(1f, 0.5f).Replace("startSize 1", "startSize byStrength 0.4 .. 1.2"));
+        var both = Call("look", "pop_by", "strength=0,1", "seen=10");
+        Assert.False(both.Failed, both.Text);
+        var lines = both.Text.Split('\n');
+        Assert.StartsWith("pop_by at strength 0, 10 m: ", lines[0]);
+        Assert.StartsWith("pop_by at strength 1, 10 m: ", lines[1]);
+        Assert.InRange(Largest(lines[1]) / Largest(lines[0]), 7.5f, 9.5f);       // an area: three times as wide
+        var unsaid = Call("look", "pop_by", "seen=10").Text;
+        Assert.Equal(Largest(lines[1]), Largest(unsaid));
+        Assert.Contains("strength=0,1 shows both ends", unsaid);
+        Assert.InRange(Largest(Call("look", "pop_by", "strength=0.5", "seen=10").Text), Largest(lines[0]) * 1.5f, Largest(lines[1]) * 0.8f);
+        _game.Write("assets/pop.vfx3d", Pop(1f, 0.5f));
+        Assert.Contains("nothing in it goes by the strength", Call("look", "pop", "strength=0.5", "seen=10").Text);
+        Assert.Contains("is not 0 to 1", Call("look", "pop_by", "strength=2").Text);
+    }
+
     [PictureFact]
     public void What_is_wrong_is_said()
     {

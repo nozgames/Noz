@@ -25,6 +25,7 @@
 //      travel = 0,0,8,0.4              ... or whichever way: metres a second to its owner's left, up and ahead
 //      travel = 0,0,8,0.4,owner        its owner goes that way and the camera with him: a boost, a trail, dust
 //      tint = #FFDE70                  what the game colours it with
+//      strength = 0.5                  what the game plays it with, for a file that says `byStrength`; unsaid 1
 //
 
 using System.Globalization;
@@ -56,6 +57,7 @@ public sealed class Setting
         new("turn", ParamKind.Text, "an effect: degrees it is turned round that way, 180 for one made with its front at -Z"),
         new("travel", ParamKind.Text, "an effect: it moves along that way, metres a second and for how many seconds, as 8,0.5; another way as x,y,z,seconds: 0,0,8,0.5 is ahead. With `owner` after it, 0,0,8,0.5,owner, its owner goes too and the camera with him (a boost, dust): what it leaves in the world stays behind"),
         new("tint", ParamKind.Text, "an effect: the colour the game plays it with, as #FFDE70"),
+        new("strength", ParamKind.List, "an effect: the strength the game plays it with, 0 to 1, for a file that says `byStrength` (unsaid 1); several, `strength=0,1`: a row for each"),
     ];
 
     public readonly Seen[] From;
@@ -63,6 +65,7 @@ public sealed class Setting
     public readonly Vector3 At, Up, Travel;             // Travel: metres a second, for so long (For)
     public readonly bool Carried;                       // its owner and the camera go along
     public readonly Vector4 Tint = Vector4.One;
+    public readonly float Strength;
     public readonly Surface[] Owner;
     public readonly string OwnerName;
     public readonly Surface[] Ground;
@@ -72,6 +75,7 @@ public sealed class Setting
     public readonly string Group;
     public readonly GroupRow[] Rows;                    // the group's, in the guide
     public readonly bool Plain;
+    public readonly bool StrengthSaid;
     public readonly bool Placed;                        // it is known where on its owner it plays
     private readonly Vector3 _z;                        // where its +Z goes
     private readonly float _size = 1f;
@@ -152,6 +156,9 @@ public sealed class Setting
             For = n.Length is 2 or 4 ? n[^1] : 0.5f;
         }
         if (Said("tint", "") is { Length: > 0 } tint) Tint = ColourOf(tint) ?? throw new ArtException($"tint: `{tint}` is no colour as #FFDE70");
+        Strength = Number("strength", 1f);
+        if (Strength is not (>= 0f and <= 1f)) throw new ArtException($"strength: `{Said("strength", "")}` is not 0 to 1");
+        StrengthSaid = Said("strength", "").Length > 0;
 
         var box = Box.Empty;
         foreach (var p in Stage.PointsOf(Owner)) box = box.With(p);
@@ -263,6 +270,8 @@ public sealed class Effect : Shown, ISource
         Setting = new Setting(studio, Path.GetFileNameWithoutExtension(file), args, like);
         (Width, Height, Style, Group, Rows) = (Setting.Width, Setting.Height, Setting.Style, Setting.Group, Setting.Rows);
         Notes.AddRange(Setting.Notes);
+        if (Source.ByStrength && !Setting.StrengthSaid) Notes.Add("it goes by the strength it is played with (`byStrength`), here at 1: strength=0,1 shows both ends");
+        if (!Source.ByStrength && Setting.StrengthSaid) Notes.Add("nothing in it goes by the strength it is played with (`byStrength`)");
 
         Endless = Asset.Loops && Setting.For <= 0f;
         var world = _player.At(this, 0);
@@ -333,7 +342,7 @@ public sealed class Player : IDisposable
         {
             _world.Reset(Seed);
             (_playing, _step) = (effect, 0);
-            _handle = _world.Play(effect.Asset, effect.Setting.Place(0f), effect.Setting.Tint);
+            _handle = _world.Play(effect.Asset, effect.Setting.Place(0f), effect.Setting.Tint, strength: effect.Setting.Strength);
         }
         for (; _step < step; _step++)
         {

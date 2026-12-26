@@ -112,9 +112,9 @@ public sealed unsafe partial class VfxWorld3D
 
         var t = p.Age / p.Lifetime;
         var curves = effect.Curves;
-        var bounce = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.CollisionBounce], curves, t, VfxMath3D.Random(p.Seed, SaltBounce));
-        var dampen = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.CollisionDampen], curves, t, VfxMath3D.Random(p.Seed, SaltDampen));
-        var loss = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.CollisionLifetimeLoss], curves, t, VfxMath3D.Random(p.Seed, SaltLifetimeLoss));
+        var bounce = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.CollisionBounce], curves, t, VfxMath3D.Random(p.Seed, SaltBounce), p.Strength);
+        var dampen = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.CollisionDampen], curves, t, VfxMath3D.Random(p.Seed, SaltDampen), p.Strength);
+        var loss = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.CollisionLifetimeLoss], curves, t, VfxMath3D.Random(p.Seed, SaltLifetimeLoss), p.Strength);
         p.Velocity = Bounce(p.Velocity, normal, bounce, dampen);
         total = Bounce(total, normal, bounce, dampen);
         Collisions++;

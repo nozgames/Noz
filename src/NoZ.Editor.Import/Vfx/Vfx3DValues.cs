@@ -15,6 +15,10 @@
 //      }
 //      size randomBetween { curve { ... } curve { ... } }      Random Between Two Curves
 //
+//      hollow byStrength 0.9 .. 0.5          Between two by the strength the game plays the effect
+//      size byStrength { curve { ... } curve { ... } }         with (0 the first, 1 the second),
+//                                            not by chance; colors the same (NoZ's)
+//
 //      startColor "#FFC080"                  Color ("#RRGGBB", "#RRGGBBAA" or r g b [a] numbers,
 //                                            which may go above 1 for glow)
 //      startColor "#FFC080" .. "#FF6020"     Random Between Two Colors
@@ -169,6 +173,7 @@ public sealed class Vfx3DValue
     public float[] Numbers = [];
     public string Text = "";
     public bool Bool;
+    public bool ByStrength;             // of a Range and the Two kinds: the play's strength picks, not chance
     public int Index;                   // an enum word's option index
     public Vfx3DCurve? CurveA, CurveB;
     public Vector4 ColorA, ColorB;
@@ -188,7 +193,9 @@ public static class Vfx3DValues
     public static Vfx3DValue? ReadCurve(Vfx3DEntry entry, List<Vfx3DDiagnostic> errors)
     {
         var v = entry.Values;
-        var value = new Vfx3DValue { Line = entry.Line, Column = entry.Column };
+        var by = v.Count > 0 && v[0].IsWord("byStrength");
+        var value = new Vfx3DValue { Line = entry.Line, Column = entry.Column, ByStrength = by };
+        if (by && v.Count == 4) v = v.GetRange(1, 3);
         if (v.Count == 1 && v[0].Kind == Vfx3DTokenKind.Number && entry.Children == null)
         {
             value.Kind = Vfx3DValueKind.Number;
@@ -208,7 +215,7 @@ public static class Vfx3DValues
             value.CurveA = ReadKeys(entry, entry.Children, errors);
             return value.CurveA != null ? value : null;
         }
-        if (v.Count == 1 && v[0].IsWord("randomBetween") && entry.Children != null)
+        if (v.Count == 1 && (by || v[0].IsWord("randomBetween")) && entry.Children != null)
         {
             var multiplier = 1f;
             var curves = new List<Vfx3DCurve>();
@@ -216,9 +223,9 @@ public static class Vfx3DValues
             {
                 if (Is(child, "multiplier") && child.Values.Count == 1 && child.Values[0].Kind == Vfx3DTokenKind.Number) multiplier = child.Values[0].Number;
                 else if (Is(child, "curve") && child.Children != null && ReadKeys(child, child.Children, errors) is { } c) curves.Add(c);
-                else Error(errors, child, $"`{child.Name}`: randomBetween holds two `curve {{ ... }}` blocks (and an optional multiplier)");
+                else Error(errors, child, $"`{child.Name}`: {v[0].Text} holds two `curve {{ ... }}` blocks (and an optional multiplier)");
             }
-            if (curves.Count != 2) { Error(errors, entry, $"`{entry.Name} randomBetween` needs exactly two curves"); return null; }
+            if (curves.Count != 2) { Error(errors, entry, $"`{entry.Name} {v[0].Text}` needs exactly two curves"); return null; }
             curves[0].Multiplier *= multiplier;
             curves[1].Multiplier *= multiplier;
             value.Kind = Vfx3DValueKind.TwoCurves;
@@ -226,7 +233,7 @@ public static class Vfx3DValues
             value.CurveB = curves[1];
             return value;
         }
-        Error(errors, entry, $"`{entry.Name}` takes a number, a range `a .. b`, `curve {{ key <t> <v> ... }}` or `randomBetween {{ curve {{ }} curve {{ }} }}`, not `{Join(v)}`");
+        Error(errors, entry, $"`{entry.Name}` takes a number, a range `a .. b`, `curve {{ key <t> <v> ... }}` or `randomBetween {{ curve {{ }} curve {{ }} }}`, with `byStrength` before the range or instead of `randomBetween` where the play's strength picks, not `{Join(v)}`");
         return null;
     }
 
@@ -278,7 +285,9 @@ public static class Vfx3DValues
     public static Vfx3DValue? ReadColor(Vfx3DEntry entry, List<Vfx3DDiagnostic> errors)
     {
         var v = entry.Values;
-        var value = new Vfx3DValue { Line = entry.Line, Column = entry.Column };
+        var by = v.Count > 0 && v[0].IsWord("byStrength");
+        var value = new Vfx3DValue { Line = entry.Line, Column = entry.Column, ByStrength = by };
+        if (by && v.Count > 1 && v.Exists(t => t.Kind == Vfx3DTokenKind.Range)) v = v.GetRange(1, v.Count - 1);
         if (v.Count == 1 && entry.Children != null && (v[0].IsWord("gradient") || v[0].IsWord("randomColor")))
         {
             var g = ReadGradient(entry, entry.Children, errors);
@@ -287,13 +296,13 @@ public static class Vfx3DValues
             value.GradientA = g;
             return value;
         }
-        if (v.Count == 1 && v[0].IsWord("randomBetween") && entry.Children != null)
+        if (v.Count == 1 && (by || v[0].IsWord("randomBetween")) && entry.Children != null)
         {
             var gradients = new List<Vfx3DGradient>();
             foreach (var child in entry.Children)
                 if (Is(child, "gradient") && child.Children != null && ReadGradient(child, child.Children, errors) is { } g) gradients.Add(g);
-                else Error(errors, child, "a color's randomBetween holds two `gradient { ... }` blocks");
-            if (gradients.Count != 2) { Error(errors, entry, $"`{entry.Name} randomBetween` needs exactly two gradients"); return null; }
+                else Error(errors, child, $"a color's {v[0].Text} holds two `gradient {{ ... }}` blocks");
+            if (gradients.Count != 2) { Error(errors, entry, $"`{entry.Name} {v[0].Text}` needs exactly two gradients"); return null; }
             value.Kind = Vfx3DValueKind.TwoGradients;
             value.GradientA = gradients[0];
             value.GradientB = gradients[1];
@@ -316,7 +325,7 @@ public static class Vfx3DValues
             value.ColorA = value.ColorB = c;
             return value;
         }
-        Error(errors, entry, $"`{entry.Name}` takes a color (\"#RRGGBB\", \"#RRGGBBAA\" or r g b [a]), two colors `a .. b`, `gradient {{ ... }}`, `randomBetween {{ gradient {{ }} gradient {{ }} }}` or `randomColor {{ ... }}`, not `{Join(v)}`");
+        Error(errors, entry, $"`{entry.Name}` takes a color (\"#RRGGBB\", \"#RRGGBBAA\" or r g b [a]), two colors `a .. b`, `gradient {{ ... }}`, `randomBetween {{ gradient {{ }} gradient {{ }} }}` or `randomColor {{ ... }}`, with `byStrength` before two colors or instead of `randomBetween` where the play's strength picks, not `{Join(v)}`");
         return null;
     }
 
@@ -403,19 +412,19 @@ public static class Vfx3DValues
         switch (value.Kind)
         {
             case Vfx3DValueKind.Number: sb.Append(Vfx3DText.Number(value.A)); break;
-            case Vfx3DValueKind.Range: sb.Append(Vfx3DText.Number(value.A)).Append(" .. ").Append(Vfx3DText.Number(value.B)); break;
+            case Vfx3DValueKind.Range: sb.Append(value.ByStrength ? "byStrength " : "").Append(Vfx3DText.Number(value.A)).Append(" .. ").Append(Vfx3DText.Number(value.B)); break;
             case Vfx3DValueKind.Numbers: sb.Append(string.Join(" ", value.Numbers.Select(Vfx3DText.Number))); break;
             case Vfx3DValueKind.Bool: sb.Append(value.Bool ? "#true" : "#false"); break;
             case Vfx3DValueKind.Word: sb.Append(value.Text); break;
             case Vfx3DValueKind.Text: sb.Append(Vfx3DText.Quote(value.Text)); break;
             case Vfx3DValueKind.Color: sb.Append(Color(value.ColorA)); break;
-            case Vfx3DValueKind.TwoColors: sb.Append(Color(value.ColorA)).Append(" .. ").Append(Color(value.ColorB)); break;
+            case Vfx3DValueKind.TwoColors: sb.Append(value.ByStrength ? "byStrength " : "").Append(Color(value.ColorA)).Append(" .. ").Append(Color(value.ColorB)); break;
             case Vfx3DValueKind.Curve:
                 sb.Append("curve ");
                 WriteKeys(sb, value.CurveA!, indent);
                 break;
             case Vfx3DValueKind.TwoCurves:
-                sb.Append("randomBetween {\n");
+                sb.Append(value.ByStrength ? "byStrength {\n" : "randomBetween {\n");
                 sb.Append(indent).Append("    curve ");
                 WriteKeys(sb, value.CurveA!, indent + "    ");
                 sb.Append('\n').Append(indent).Append("    curve ");
@@ -428,7 +437,7 @@ public static class Vfx3DValues
                 WriteGradient(sb, value.GradientA!, indent);
                 break;
             case Vfx3DValueKind.TwoGradients:
-                sb.Append("randomBetween {\n");
+                sb.Append(value.ByStrength ? "byStrength {\n" : "randomBetween {\n");
                 sb.Append(indent).Append("    gradient ");
                 WriteGradient(sb, value.GradientA!, indent + "    ");
                 sb.Append('\n').Append(indent).Append("    gradient ");

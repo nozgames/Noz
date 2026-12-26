@@ -54,7 +54,7 @@ public sealed partial class VfxWorld3D
             if (emission)
             {
                 var rate = MathF.Max(0f, VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.RateOverTime], effect.Curves,
-                    (run.Time + step * 0.5f) / e.Duration, VfxMath3D.Random(run.Random, 1)));
+                    (run.Time + step * 0.5f) / e.Duration, VfxMath3D.Random(run.Random, 1), run.Strength));
                 run.RateCredit += rate * step;
                 var births = (int)Math.Min(Math.Floor(run.RateCredit), _particles.Length);
                 run.RateCredit -= births;
@@ -73,9 +73,7 @@ public sealed partial class VfxWorld3D
                         run.BurstDone[b]++;
                         run.BurstNext[b] += MathF.Max(burst.Interval, 0.001f);
                         if (burst.Probability < 1f && VfxMath3D.NextFloat(ref run.Random) >= burst.Probability) continue;
-                        var count = burst.CountMin + (int)(VfxMath3D.NextFloat(ref run.Random) * (burst.CountMax - burst.CountMin + 1));
-                        count = Math.Min(count, burst.CountMax);
-                        SpawnBurst(runIndex, count, age);
+                        SpawnBurst(runIndex, burst.Count(VfxMath3D.NextFloat(ref run.Random), run.Strength), age);
                     }
                 }
             }
@@ -94,7 +92,7 @@ public sealed partial class VfxWorld3D
         if (emission && run.Emitting)
         {
             var rateOverDistance = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.RateOverDistance], effect.Curves,
-                run.Time / e.Duration, VfxMath3D.Random(run.Random, 2));
+                run.Time / e.Duration, VfxMath3D.Random(run.Random, 2), run.Strength);
             if (rateOverDistance > 0f)
             {
                 var distance = Vector3.Distance(run.Origin, run.PreviousOrigin);
@@ -121,7 +119,7 @@ public sealed partial class VfxWorld3D
         {
             place.Count = Math.Min(count, e.MaxParticles - run.Particles);      // those beyond are dropped: they leave no gap
             place.Start = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.ArcStart], effect.Curves, Math.Clamp(run.Time / e.Duration, 0f, 1f),
-                VfxMath3D.Random(run.Random, SaltArcStart)) * (MathF.PI / 180f);
+                VfxMath3D.Random(run.Random, SaltArcStart), run.Strength) * (MathF.PI / 180f);
         }
         for (; place.Index < count; place.Index++) Spawn(runIndex, age, 1f, place);
     }
@@ -142,7 +140,7 @@ public sealed partial class VfxWorld3D
         var seed = VfxMath3D.Next(ref _random);
         var tn = Math.Clamp(run.Time / e.Duration, 0f, 1f);
         var curves = effect.Curves;
-        var lifetime = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.StartLifetime], curves, tn, VfxMath3D.Random(seed, SaltLifetime)) * run.InheritLifetime;
+        var lifetime = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.StartLifetime], curves, tn, VfxMath3D.Random(seed, SaltLifetime), run.Strength) * run.InheritLifetime;
         if (lifetime <= 1e-4f || age >= lifetime) return -1;
 
         // A freed slot may lie above the high-water mark (it shrinks past dead slots): raise it.
@@ -157,28 +155,29 @@ public sealed partial class VfxWorld3D
         p.Birth = ++_nextBirth;
         p.Lifetime = lifetime;
         p.NoiseSize = 1f;
+        p.Strength = run.Strength;
 
         VfxMath3D.Shape(e, place, ref _random, out var position, out var direction);
-        var speed = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.StartSpeed], curves, tn, VfxMath3D.Random(seed, SaltSpeed));
-        var sizeX = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.StartSizeX], curves, tn, VfxMath3D.Random(seed, SaltSizeX));
+        var speed = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.StartSpeed], curves, tn, VfxMath3D.Random(seed, SaltSpeed), run.Strength);
+        var sizeX = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.StartSizeX], curves, tn, VfxMath3D.Random(seed, SaltSizeX), run.Strength);
         p.StartSize = e.StartSize3D != 0
             ? new Vector3(sizeX,
-                VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.StartSizeY], curves, tn, VfxMath3D.Random(seed, SaltSizeY)),
-                VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.StartSizeZ], curves, tn, VfxMath3D.Random(seed, SaltSizeZ)))
+                VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.StartSizeY], curves, tn, VfxMath3D.Random(seed, SaltSizeY), run.Strength),
+                VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.StartSizeZ], curves, tn, VfxMath3D.Random(seed, SaltSizeZ), run.Strength))
             : new Vector3(sizeX);
         p.StartSize *= run.InheritSize * _instances[run.Instance].SizeScale;
         // A local mesh particle is drawn at the transform's scale already.
         if (e.ScalingMode == VfxScalingMode3D.Hierarchy && !(e.RenderMode == VfxRenderMode3D.Mesh && run.Space == VfxSpace3D.Local))
             p.StartSize *= MathF.Cbrt(MathF.Abs(run.World.GetDeterminant()));
-        var rotation = new Vector3(0f, 0f, VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.StartRotationZ], curves, tn, VfxMath3D.Random(seed, SaltRotZ)));
+        var rotation = new Vector3(0f, 0f, VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.StartRotationZ], curves, tn, VfxMath3D.Random(seed, SaltRotZ), run.Strength));
         if (e.StartRotation3D != 0)
         {
-            rotation.X = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.StartRotationX], curves, tn, VfxMath3D.Random(seed, SaltRotX));
-            rotation.Y = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.StartRotationY], curves, tn, VfxMath3D.Random(seed, SaltRotY));
+            rotation.X = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.StartRotationX], curves, tn, VfxMath3D.Random(seed, SaltRotX), run.Strength);
+            rotation.Y = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.StartRotationY], curves, tn, VfxMath3D.Random(seed, SaltRotY), run.Strength);
         }
         if (e.FlipRotation > 0f && VfxMath3D.Random(seed, SaltFlip) < e.FlipRotation) rotation = -rotation;
         p.Rotation = rotation * (MathF.PI / 180f) + run.InheritRotation;
-        p.StartColor = VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.StartColor], effect.Gradients, tn, VfxMath3D.Random(seed, SaltColor)) * (e.OwnColor != 0 && run.Depth == 0 ? Vector4.One : run.InheritColor);
+        p.StartColor = VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.StartColor], effect.Gradients, tn, VfxMath3D.Random(seed, SaltColor), run.Strength) * (e.OwnColor != 0 && run.Depth == 0 ? Vector4.One : run.InheritColor);
 
         var velocity = direction * speed;
         if (run.Space == VfxSpace3D.World)
@@ -193,7 +192,7 @@ public sealed partial class VfxWorld3D
         }
         if (e.Has(VfxModules3D.InheritVelocity) && e.InheritMode == VfxInheritMode3D.Initial)
         {
-            var inherit = run.Velocity * VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.InheritMultiplier], curves, 0f, VfxMath3D.Random(seed, SaltInherit));
+            var inherit = run.Velocity * VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.InheritMultiplier], curves, 0f, VfxMath3D.Random(seed, SaltInherit), run.Strength);
             p.Velocity += run.Space == VfxSpace3D.World ? inherit : Vector3.TransformNormal(inherit, run.Inverse);
         }
         p.Total = p.Velocity;
@@ -242,23 +241,23 @@ public sealed partial class VfxWorld3D
         var world = run.Space == VfxSpace3D.World;
         var from = p.Position;
 
-        var gravity = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.GravityModifier], curves, run.Time / e.Duration, VfxMath3D.Random(seed, SaltGravity));
+        var gravity = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.GravityModifier], curves, run.Time / e.Duration, VfxMath3D.Random(seed, SaltGravity), p.Strength);
         if (gravity != 0f) p.Velocity += run.GravityInSpace * (gravity * dt);
 
         if (e.Has(VfxModules3D.ForceOverLifetime))
         {
             var r = e.ForceRandomize != 0 ? VfxMath3D.NextFloat(ref _random) : VfxMath3D.Random(seed, SaltForce);
             var force = new Vector3(
-                VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.ForceX], curves, t, r),
-                VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.ForceY], curves, t, r),
-                VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.ForceZ], curves, t, r));
+                VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.ForceX], curves, t, r, p.Strength),
+                VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.ForceY], curves, t, r, p.Strength),
+                VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.ForceZ], curves, t, r, p.Strength));
             p.Velocity += ToSpace(force, e.ForceSpace, run) * dt;
         }
 
         if (e.Has(VfxModules3D.LimitVelocityOverLifetime))
         {
             var r = VfxMath3D.Random(seed, SaltLimit);
-            var drag = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.Drag], curves, t, VfxMath3D.Random(seed, SaltDrag));
+            var drag = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.Drag], curves, t, VfxMath3D.Random(seed, SaltDrag), p.Strength);
             if (drag > 0f)
             {
                 if (e.MultiplyBySize != 0) drag *= p.StartSize.X * p.StartSize.X;
@@ -269,14 +268,14 @@ public sealed partial class VfxWorld3D
             if (e.LimitSeparateAxes != 0)
             {
                 var v = FromSpaceToLimit(p.Velocity, e.LimitSpace, run);
-                v.X = Limit(v.X, VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.LimitX], curves, t, r), keep);
-                v.Y = Limit(v.Y, VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.LimitY], curves, t, r), keep);
-                v.Z = Limit(v.Z, VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.LimitZ], curves, t, r), keep);
+                v.X = Limit(v.X, VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.LimitX], curves, t, r, p.Strength), keep);
+                v.Y = Limit(v.Y, VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.LimitY], curves, t, r, p.Strength), keep);
+                v.Z = Limit(v.Z, VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.LimitZ], curves, t, r, p.Strength), keep);
                 p.Velocity = ToSpace(v, e.LimitSpace, run);
             }
             else
             {
-                var limit = MathF.Max(0f, VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.LimitSpeed], curves, t, r));
+                var limit = MathF.Max(0f, VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.LimitSpeed], curves, t, r, p.Strength));
                 var speed = p.Velocity.Length();
                 if (speed > limit && speed > 0f)
                     p.Velocity *= 1f + (limit / speed - 1f) * keep;
@@ -289,24 +288,24 @@ public sealed partial class VfxWorld3D
         {
             var r = VfxMath3D.Random(seed, SaltLinear);
             var linear = new Vector3(
-                VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.LinearX], curves, t, r),
-                VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.LinearY], curves, t, r),
-                VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.LinearZ], curves, t, r));
+                VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.LinearX], curves, t, r, p.Strength),
+                VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.LinearY], curves, t, r, p.Strength),
+                VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.LinearZ], curves, t, r, p.Strength));
             animated += ToSpace(linear, e.VelocitySpace, run);
 
             var ro = VfxMath3D.Random(seed, SaltOrbital);
             var orbital = new Vector3(
-                VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.OrbitalX], curves, t, ro),
-                VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.OrbitalY], curves, t, ro),
-                VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.OrbitalZ], curves, t, ro));
-            var radial = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.Radial], curves, t, VfxMath3D.Random(seed, SaltRadial));
+                VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.OrbitalX], curves, t, ro, p.Strength),
+                VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.OrbitalY], curves, t, ro, p.Strength),
+                VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.OrbitalZ], curves, t, ro, p.Strength));
+            var radial = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.Radial], curves, t, VfxMath3D.Random(seed, SaltRadial), p.Strength);
             if (orbital != Vector3.Zero || radial != 0f)
             {
                 // Orbits and radial speed are about the emitter's origin (+ offset), in its axes.
                 var offset = new Vector3(
-                    VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.OffsetX], curves, t, ro),
-                    VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.OffsetY], curves, t, ro),
-                    VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.OffsetZ], curves, t, ro));
+                    VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.OffsetX], curves, t, ro, p.Strength),
+                    VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.OffsetY], curves, t, ro, p.Strength),
+                    VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.OffsetZ], curves, t, ro, p.Strength));
                 var local = (world ? Vector3.Transform(p.Position, run.Inverse) : p.Position) - offset;
                 if (orbital != Vector3.Zero)
                 {
@@ -321,7 +320,7 @@ public sealed partial class VfxWorld3D
                     animated += world ? Vector3.TransformNormal(outward, run.World) : outward;
                 }
             }
-            speedModifier = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.SpeedModifier], curves, t, VfxMath3D.Random(seed, SaltSpeedMod));
+            speedModifier = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.SpeedModifier], curves, t, VfxMath3D.Random(seed, SaltSpeedMod), p.Strength);
         }
 
         var total = (p.Velocity + animated) * speedModifier;
@@ -329,26 +328,26 @@ public sealed partial class VfxWorld3D
         if (e.Has(VfxModules3D.Noise))
         {
             var r = VfxMath3D.Random(seed, SaltNoise);
-            var scroll = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.NoiseScrollSpeed], curves, t, r) * _time;
+            var scroll = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.NoiseScrollSpeed], curves, t, r, p.Strength) * _time;
             var frequency = MathF.Max(e.NoiseFrequency, 1e-4f);
             var n = VfxMath3D.Noise3(p.Position * frequency + new Vector3(scroll), e.NoiseOctaves, e.NoiseOctaveMultiplier, e.NoiseOctaveScale);
-            var sx = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.NoiseStrengthX], curves, t, r);
+            var sx = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.NoiseStrengthX], curves, t, r, p.Strength);
             var strength = e.NoiseSeparateAxes != 0
-                ? new Vector3(sx, VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.NoiseStrengthY], curves, t, r),
-                    VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.NoiseStrengthZ], curves, t, r))
+                ? new Vector3(sx, VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.NoiseStrengthY], curves, t, r, p.Strength),
+                    VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.NoiseStrengthZ], curves, t, r, p.Strength))
                 : new Vector3(sx);
             if (e.NoiseDamping != 0) strength /= frequency;
-            var amount = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.NoisePositionAmount], curves, t, r);
+            var amount = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.NoisePositionAmount], curves, t, r, p.Strength);
             total += n * strength * amount;
-            var rotationAmount = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.NoiseRotationAmount], curves, t, r);
+            var rotationAmount = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.NoiseRotationAmount], curves, t, r, p.Strength);
             if (rotationAmount != 0f) p.Rotation.Z += n.X * strength.X * rotationAmount * (MathF.PI / 180f) * 90f * dt;
-            var sizeAmount = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.NoiseSizeAmount], curves, t, r);
+            var sizeAmount = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.NoiseSizeAmount], curves, t, r, p.Strength);
             p.NoiseSize = MathF.Max(0f, 1f + n.Y * strength.Y * sizeAmount);
         }
 
         p.Position += total * dt;
         if (e.Has(VfxModules3D.InheritVelocity) && e.InheritMode == VfxInheritMode3D.Current && world)
-            p.Position += run.Velocity * (VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.InheritMultiplier], curves, t, VfxMath3D.Random(seed, SaltInherit)) * dt);
+            p.Position += run.Velocity * (VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.InheritMultiplier], curves, t, VfxMath3D.Random(seed, SaltInherit), p.Strength) * dt);
         if (e.Has(VfxModules3D.Collision) && !Collide(ref p, ref run, e, effect, from, ref total, dt))
         {
             p.Total = total;
@@ -359,10 +358,10 @@ public sealed partial class VfxWorld3D
         if (e.Has(VfxModules3D.RotationOverLifetime))
         {
             var r = VfxMath3D.Random(seed, SaltAngular);
-            var z = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.AngularZ], curves, t, r);
+            var z = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.AngularZ], curves, t, r, p.Strength);
             var angular = e.RotationSeparateAxes != 0
-                ? new Vector3(VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.AngularX], curves, t, r),
-                    VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.AngularY], curves, t, r), z)
+                ? new Vector3(VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.AngularX], curves, t, r, p.Strength),
+                    VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.AngularY], curves, t, r, p.Strength), z)
                 : new Vector3(0f, 0f, z);
             if (e.FlipRotation > 0f && VfxMath3D.Random(seed, SaltFlip) < e.FlipRotation) angular = -angular;
             p.Rotation += angular * (MathF.PI / 180f * dt);
@@ -432,7 +431,7 @@ public sealed partial class VfxWorld3D
         var rotation = EffectTransform(parentRun);
         rotation.Translation = Vector3.Zero;
         var local = Matrix4x4.CreateFromQuaternion(def.Rotation) * Matrix4x4.CreateTranslation(def.Position) * rotation;
-        var r = StartRun(instance, sub.Emitter, parentRun.Depth + 1, local);
+        var r = StartRun(instance, sub.Emitter, parentRun.Depth + 1, local, parent.Strength);
         if (r < 0) return;
         ref var run = ref _runs[r];
         var world = ParticleWorld(ref parent);
@@ -461,18 +460,18 @@ public sealed partial class VfxWorld3D
         if (e.Has(VfxModules3D.SizeOverLifetime))
         {
             var r = VfxMath3D.Random(p.Seed, SaltSize);
-            var x = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.SizeX], effect.Curves, t, r);
+            var x = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.SizeX], effect.Curves, t, r, p.Strength);
             size *= e.SizeSeparateAxes != 0
-                ? new Vector3(x, VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.SizeY], effect.Curves, t, r), VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.SizeZ], effect.Curves, t, r))
+                ? new Vector3(x, VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.SizeY], effect.Curves, t, r, p.Strength), VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.SizeZ], effect.Curves, t, r, p.Strength))
                 : new Vector3(x);
         }
         if (e.Has(VfxModules3D.SizeBySpeed))
         {
             var s = SpeedT(p, run, e.SizeSpeedRange);
             var r = VfxMath3D.Random(p.Seed, SaltSpeedSize);
-            var x = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.SpeedSizeX], effect.Curves, s, r);
+            var x = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.SpeedSizeX], effect.Curves, s, r, p.Strength);
             size *= e.SpeedSizeSeparateAxes != 0
-                ? new Vector3(x, VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.SpeedSizeY], effect.Curves, s, r), VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.SpeedSizeZ], effect.Curves, s, r))
+                ? new Vector3(x, VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.SpeedSizeY], effect.Curves, s, r, p.Strength), VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.SpeedSizeZ], effect.Curves, s, r, p.Strength))
                 : new Vector3(x);
         }
         return Vector3.Max(size, Vector3.Zero);
@@ -483,9 +482,9 @@ public sealed partial class VfxWorld3D
         ref readonly var e = ref effect.Emitters[run.Emitter];
         var color = p.StartColor;
         if (e.Has(VfxModules3D.ColorOverLifetime))
-            color *= VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.ColorOverLifetime], effect.Gradients, p.Age / p.Lifetime, VfxMath3D.Random(p.Seed, SaltColorLife));
+            color *= VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.ColorOverLifetime], effect.Gradients, p.Age / p.Lifetime, VfxMath3D.Random(p.Seed, SaltColorLife), p.Strength);
         if (e.Has(VfxModules3D.ColorBySpeed))
-            color *= VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.ColorBySpeed], effect.Gradients, SpeedT(p, run, e.ColorSpeedRange), VfxMath3D.Random(p.Seed, SaltColorSpeed));
+            color *= VfxMath3D.Evaluate(e.Colors[(int)VfxColorId3D.ColorBySpeed], effect.Gradients, SpeedT(p, run, e.ColorSpeedRange), VfxMath3D.Random(p.Seed, SaltColorSpeed), p.Strength);
         return e.OwnColor != 0 ? color : color * _instances[run.Instance].Tint;
     }
 
@@ -525,8 +524,9 @@ public sealed partial class VfxWorld3D
         trail.Run = p.Run;
         trail.Particle = slot;
         trail.ParticleId = p.Id;
+        trail.Strength = p.Strength;
         trail.World = run.Space == VfxSpace3D.World || e.TrailWorldSpace != 0;
-        var life = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.TrailLifetime], curves, 0f, VfxMath3D.Random(p.Seed, SaltTrailLife)) * p.Lifetime;
+        var life = VfxMath3D.Evaluate(e.Curves[(int)VfxCurveId3D.TrailLifetime], curves, 0f, VfxMath3D.Random(p.Seed, SaltTrailLife), p.Strength) * p.Lifetime;
         if (e.TrailSizeAffectsLifetime != 0) life *= p.StartSize.X;
         trail.Life = MathF.Max(life, 0.01f);
         p.Trail = index;

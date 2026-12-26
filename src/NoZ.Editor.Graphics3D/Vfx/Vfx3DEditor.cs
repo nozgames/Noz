@@ -243,6 +243,18 @@ internal sealed partial class Vfx3DEditor : View3DEditor
 
     private const float MaxSeek = 10f;
 
+    // The strength the preview plays with; the view's, not the file's.
+    private float _strength = 1f;
+
+    // Played again with it, up to where it was: paused it shows the same moment.
+    private void SetStrength(float strength)
+    {
+        if (strength == _strength) return;
+        _strength = strength;
+        if (_playing) Restart();
+        else Seek(_age);
+    }
+
     // The preview paused at a time of its play: played again from the start up to there.
     private void Seek(float time, uint? seed = null, float travel = 0f, float seconds = 1f)
     {
@@ -279,8 +291,8 @@ internal sealed partial class Vfx3DEditor : View3DEditor
         var radius = Document.Source.PreviewRadius;
         _playedInContext = Workspace.IsInContext(this);
         _handle = _effect == null ? default
-            : _playedInContext ? _world.Play(_effect, Workspace.NestedFrame(this), Vector4.One)
-            : _world.Play(_effect, Vfx3DPreviewScene.Origin(_stand, radius) + Vector3.UnitX * offset, Vfx3DPreviewScene.Rotation(_stand));
+            : _playedInContext ? _world.Play(_effect, Workspace.NestedFrame(this), Vector4.One, strength: _strength)
+            : _world.Play(_effect, Matrix4x4.CreateFromQuaternion(Vfx3DPreviewScene.Rotation(_stand)) * Matrix4x4.CreateTranslation(Vfx3DPreviewScene.Origin(_stand, radius) + Vector3.UnitX * offset), Vector4.One, strength: _strength);
         ApplyHiddenEmitters();
     }
 

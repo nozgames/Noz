@@ -28,6 +28,8 @@ arcJitter 0.3 }`, not one for each part of the circle; `arcStart 0 .. 360` turns
 one's own view as a share of the picture; strength is size and time together. The middle of one's own view stays clear, and so does whom one
 must follow: where the game keeps that clear, smoke says `yields #true` in its `renderer`; a trail behind a thing, seen along its way,
 says `yieldLeast 0; yieldAge 0 0` beside it, and `yieldCorners #true` if it is made of meshes: then none of it is ever before the thing.
+Soft and hard of one event are one file: `byStrength` says of each number what it is at strength 0 and at 1 (`hollow byStrength 0.9 .. 0.6`), and
+the game plays it with how hard it was; look at both ends.
 One event can need two effects, one's own view and the others'.
 
 Before starting, decide: what the player must learn from it, in which direction it goes, how long until it can happen again, which approved

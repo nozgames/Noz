@@ -354,10 +354,10 @@ internal sealed class MomentRun
                 if (p.Every > 0f)
                 {
                     if (!_started[i]) _playing[i] = world!.Hold(p.Effect);
-                    for (; live && _burst[i] <= since; _burst[i] += p.Every) world!.Burst(_playing[i], at, p.Tint);
+                    for (; live && _burst[i] <= since; _burst[i] += p.Every) world!.Burst(_playing[i], at, p.Tint, p.Strength);
                     if (!live) world!.Stop(_playing[i]);
                 }
-                else if (!_started[i]) _playing[i] = world!.Play(p.Effect, at, p.Tint, p.Size);
+                else if (!_started[i]) _playing[i] = world!.Play(p.Effect, at, p.Tint, p.Size, p.Strength);
                 else if (live) world!.SetTransform(_playing[i], at);
                 else world!.Stop(_playing[i]);
                 _started[i] = true;

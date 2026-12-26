@@ -59,6 +59,7 @@ turn = 180                  degrees round that way: one made with its front at -
 travel = 30,0.4             along that way: metres a second, seconds. Another way, x,y,z and seconds: 0,0,30,0.4 is ahead.
                             0,0,30,0.4,owner: its owner goes too and the camera with him, what is left in the world stays behind
 tint = #FFDE70              the colour the game plays it with
+strength = 0.5              the strength the game plays it with, where the file says `byStrength` (unsaid 1)
 
 [vfx moment:goal]           a moment of the game: its group, all else is the game's
 group = goal

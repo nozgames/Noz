@@ -20,6 +20,7 @@
 //    vfx new <name>                           a new effect (as New > Vfx3D) opened in the editor
 //    vfx hovertrack <0..1> alpha|color         the mouse onto a point of a gradient's key track
 //    vfx at <seconds> [seed [metres duration]]  repeatable play, optionally moving across the stand
+//    vfx strength <0..1>                      what the preview plays it with (Play's strength)
 //    vfx frame <yaw> <pitch> <distance> <lift> [referenceRadius]  camera in preview radii
 //    vfx restart | vfx speed <0..4> | vfx pause | vfx play | vfx grid 0|1 | vfx orbit <yaw> <pitch>
 //    vfx stand floor|wall|muzzle              the view header's stand menu
@@ -233,6 +234,10 @@ internal sealed partial class Vfx3DEditor
                     else return "give metres and a duration over 0 and at most 10 s";
                 }
                 else return "vfx at <seconds> [seed [metres duration]]";
+                return null;
+            case "strength":
+                if (a.Length != 1 || F(0) is not (>= 0f and <= 1f)) return "vfx strength <0..1>";
+                SetStrength(F(0));
                 return null;
             case "frame":
             {
