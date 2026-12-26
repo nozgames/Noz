@@ -185,6 +185,16 @@ public sealed class SteamTransport : INetTransport, IDisposable
         return true;
     }
 
+    // Those who asked us. Our own connection to a host is the client's to end.
+    public bool TryGetPeer(int index, out NetAddress peer)
+    {
+        peer = default;
+        if (_disposed || (uint)index >= (uint)_peers.Length) return false;
+        ref readonly var p = ref _peers[index];
+        if (p.State != PeerState.Free && p.Inbound) peer = NetAddress.Steam(p.SteamId);
+        return true;
+    }
+
     public void ClosePeer(in NetAddress peer, NetDisconnectReason reason)
     {
         if (_disposed || peer.Kind != NetAddressKind.Steam) return;

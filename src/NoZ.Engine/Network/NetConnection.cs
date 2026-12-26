@@ -193,6 +193,17 @@ public sealed class NetServer
     private const int MaxTransports = 4;
     private const int ChallengeShift = 16;          // a challenge is good for 65 to 131 s
     private const int DisconnectRepeat = 3;
+    private const int MaxPeers = 64;                // of one transport that are looked after
+    private const int NoSlotMs = 30000;             // a peer without a slot is closed after this: Steam alone may take 20 s to connect
+    private const int RefusedMs = 1000;             // and a refused one after this: it has read the refusal by then
+
+    // A transport's peer that has no slot.
+    private struct Waiting
+    {
+        public NetAddress Address;
+        public int CloseMs;
+        public NetDisconnectReason Reason;
+    }
 
     private struct Slot
     {
@@ -208,6 +219,7 @@ public sealed class NetServer
     private readonly Slot[] _slots;
     private readonly NetChannel[] _channels;
     private readonly byte[] _userInfo;
+    private readonly Waiting[] _waiting = new Waiting[MaxTransports * MaxPeers];
     private readonly NetEventQueue _events;
     private readonly byte[] _receive = new byte[NetConstants.MaxReceiveSize];
     private readonly byte[] _send = new byte[NetChannel.MaxMessageSize];
@@ -339,6 +351,7 @@ public sealed class NetServer
             while (transport.TryGetLost(out var lost, out var reason))
                 FreeLost(t, lost, reason);
             ReadPackets(t, transport, nowMs);
+            ClosePeersWithoutSlot(t, transport, nowMs);
         }
 
         for (var i = 0; i < _slots.Length; i++)
@@ -360,6 +373,32 @@ public sealed class NetServer
             else if (s.State == NetSlotState.Active && nowMs - channel.LastSentMs >= _config.KeepaliveMs)
                 SendKeepalive(channel, nowMs);
         }
+    }
+
+    // Whoever holds one of a transport's few connections has a slot, or is on the way to one, or makes room.
+    private void ClosePeersWithoutSlot(int t, INetTransport transport, int nowMs)
+    {
+        for (var i = 0; i < MaxPeers && transport.TryGetPeer(i, out var peer); i++)
+        {
+            ref var w = ref _waiting[t * MaxPeers + i];
+            if (!peer.IsValid || HasSlot(t, peer))
+                w = default;
+            else if (w.Address != peer)
+                w = new Waiting { Address = peer, CloseMs = nowMs + NoSlotMs, Reason = NetDisconnectReason.Timeout };
+            else if (nowMs - w.CloseMs >= 0)
+            {
+                transport.ClosePeer(peer, w.Reason);
+                w = default;
+            }
+        }
+    }
+
+    private bool HasSlot(int transport, in NetAddress peer)
+    {
+        for (var i = 0; i < _slots.Length; i++)
+            if (_slots[i].State != NetSlotState.Free && _slots[i].Transport == transport && _channels[i].Remote.EqualsIgnorePort(peer))
+                return true;
+        return false;
     }
 
     private void ReadPackets(int t, INetTransport transport, int nowMs)
@@ -436,7 +475,7 @@ public sealed class NetServer
                 if (body.Length < 4) return;
                 if (BinaryPrimitives.ReadUInt32LittleEndian(body) != _config.Protocol)
                 {
-                    SendReject(transport, from, NetDisconnectReason.BadProtocol);
+                    SendReject(transport, from, NetDisconnectReason.BadProtocol, nowMs);
                     return;
                 }
                 var challenge = Challenge(from, (uint)nowMs >> ChallengeShift);
@@ -474,13 +513,13 @@ public sealed class NetServer
 
         if (protocol != _config.Protocol)
         {
-            SendReject(transport, from, NetDisconnectReason.BadProtocol);
+            SendReject(transport, from, NetDisconnectReason.BadProtocol, nowMs);
             return;
         }
 
         if (!CheckChallenge(from, challenge, nowMs))
         {
-            SendReject(transport, from, NetDisconnectReason.BadChallenge);
+            SendReject(transport, from, NetDisconnectReason.BadChallenge, nowMs);
             return;
         }
 
@@ -502,7 +541,7 @@ public sealed class NetServer
             var refused = Admit(from, info, out var replaces);
             if (refused != NetDisconnectReason.None)
             {
-                SendReject(transport, from, refused);
+                SendReject(transport, from, refused, nowMs);
                 return;
             }
             // Nothing is sent to the old one: over Steam it is the same peer.
@@ -516,7 +555,7 @@ public sealed class NetServer
 
         if (slot < 0)
         {
-            SendReject(transport, from, NetDisconnectReason.ServerFull);
+            SendReject(transport, from, NetDisconnectReason.ServerFull, nowMs);
             return;
         }
 
@@ -544,12 +583,20 @@ public sealed class NetServer
     }
 
     // The reason, then our protocol: a client of another version can say which side is older.
-    private void SendReject(int transport, in NetAddress to, NetDisconnectReason reason)
+    private void SendReject(int transport, in NetAddress to, NetDisconnectReason reason, int nowMs)
     {
         var body = NetOobWriter.Begin(_oob, NetOob.Reject);
         body[0] = (byte)reason;
         BinaryPrimitives.WriteUInt32LittleEndian(body[1..], _config.Protocol);
         _transports[transport]!.Send(to, _oob.AsSpan(0, NetOobWriter.HeaderSize + 5));
+
+        // Its connection goes too, a little later: closed at once, the refusal would be lost with it. Asking again wins no time.
+        foreach (ref var w in _waiting.AsSpan(transport * MaxPeers, MaxPeers))
+        {
+            if (!w.Address.IsValid || !w.Address.EqualsIgnorePort(to) || nowMs + RefusedMs - w.CloseMs >= 0) continue;
+            w.CloseMs = nowMs + RefusedMs;
+            w.Reason = reason;
+        }
     }
 
     private void SendGamestate(int slot, int nowMs)
@@ -582,6 +629,8 @@ public sealed class NetServer
     // Every slot of this transport the lost peer held (one per qport).
     private void FreeLost(int transport, in NetAddress peer, NetDisconnectReason reason)
     {
+        foreach (ref var w in _waiting.AsSpan(transport * MaxPeers, MaxPeers))
+            if (w.Address.EqualsIgnorePort(peer)) w = default;          // its next connection begins anew
         for (var i = 0; i < _slots.Length; i++)
         {
             if (_slots[i].State == NetSlotState.Free || _slots[i].Transport != transport) continue;

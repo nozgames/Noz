@@ -325,6 +325,52 @@ public class SteamTransportTests
         Assert.Equal(0, s.Listen.ConnectedCount);
     }
 
+    // Connected over Steam and no more: it never asks for a slot, and doesn't hold a place forever.
+    [Fact]
+    public void APeerThatNeverJoins_MakesRoom()
+    {
+        var s = new Session();
+        Join(s.Net, FakeSteam.IdC);
+        s.Step();
+        s.Step(29_000);
+        Assert.Equal(1, s.Listen.ConnectedCount);
+        s.Step(2000);
+        Assert.Equal(0, s.Listen.ConnectedCount);
+    }
+
+    // It is refused, hears why and which version the host is, and stays connected all the same: the host ends that.
+    [Fact]
+    public void ARefusedPeer_HearsWhy_AndIsClosed()
+    {
+        var s = new Session();
+        var (_, transport) = Join(s.Net, FakeSteam.IdB);
+        var client = new NetClient(NetClientConfig.Default with { Protocol = 99 }, 1);
+        client.Connect(transport, NetAddress.Steam(FakeSteam.IdA), default, 0);
+        for (var i = 0; i < 100 && client.State != NetClientState.Disconnected; i++)
+        {
+            s.Step();
+            client.Poll(s.Now);
+        }
+        Assert.Equal(NetDisconnectReason.BadProtocol, client.DisconnectReason);
+        Assert.Equal(NetServerConfig.Default.Protocol, client.ServerProtocol);
+        Assert.Equal(1, s.Listen.ConnectedCount);
+        s.HostEndpoint.Calls.Clear();
+        s.Step(1100);
+        Assert.Equal(0, s.Listen.ConnectedCount);
+        Assert.Contains(s.HostEndpoint.Calls, c => c.EndsWith($" {SteamCodes.EndAppMin + (int)NetDisconnectReason.BadProtocol} linger", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void APlayer_StaysAsLongAsTheyPlay()
+    {
+        var s = new Session();
+        var client = s.Add(FakeSteam.IdB);
+        Assert.True(s.RunUntil(() => client.State == NetClientState.Active, 300));
+        for (var i = 0; i < 100; i++) s.Step(1000);
+        Assert.Equal(NetClientState.Active, client.State);
+        Assert.Equal(1, s.Listen.ConnectedCount);
+    }
+
     // Nobody answers a Steam address: the client waits SteamConnectTimeoutMs (20 s), not 10.
     [Fact]
     public void ConnectToNobody_GivesUpAfterTheSteamConnectTime()

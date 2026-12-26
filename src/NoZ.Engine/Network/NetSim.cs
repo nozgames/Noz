@@ -114,6 +114,7 @@ public sealed class NetSim : INetTransport
 
     // What the wrapped transport knows of its peers passes straight through, undelayed.
     public bool TryGetLost(out NetAddress peer, out NetDisconnectReason reason) => _inner.TryGetLost(out peer, out reason);
+    public bool TryGetPeer(int index, out NetAddress peer) => _inner.TryGetPeer(index, out peer);
     public void ClosePeer(in NetAddress peer, NetDisconnectReason reason) => _inner.ClosePeer(peer, reason);
 
     public int PendingOutgoing => Count(_out);

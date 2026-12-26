@@ -25,6 +25,14 @@ public interface INetTransport
         return false;
     }
 
+    // The peers a transport with connections holds, by number from 0: false past the last one, no address where there is
+    // none now. NetServer closes those that have no slot of its own for too long. A socket holds none: false.
+    bool TryGetPeer(int index, out NetAddress peer)
+    {
+        peer = default;
+        return false;
+    }
+
     // Done with this peer (dropped, timed out, left): a transport with connections closes its
     // own, telling the peer the reason. A socket has none to close: nothing.
     void ClosePeer(in NetAddress peer, NetDisconnectReason reason)

@@ -49,6 +49,8 @@ is allocated in a frame; a log line when a connection changes is the only text.
   so the other side learns why even if our goodbyes are lost. `Dispose` closes every connection
   first, then the listen socket, then the poll group: a listen socket closed first would cut every
   player off without a word.
+- **A peer without a slot**: `NetServer` looks at the peers (`TryGetPeer`) and closes one it refused after 1 s, when the refusal
+  has been read, and one that never became a player after 30 s. So nobody holds a place who doesn't play.
 - **Split packets**: each message sent is compared with the connection's `MTU_DataSize`; the count
   over it is `messagesSplit` in `query <inst> net` and `split` in the 30-s status lines.
 
