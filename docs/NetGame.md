@@ -37,7 +37,8 @@ every command since run on top of it. Everybody else is *behind* by the way back
 4. **All that isn't acknowledged is sent again**, in several messages when one can't hold it. None is left out to make
    room, only what is older than `MaxResendMs`. A game may send less often than it draws; the commands wait in the ring.
 5. **What happened goes into the entity** (`NetEvents`), not into a message of its own: it then comes with the snapshot
-   that shows it, and a lost one takes nothing with it. Keep it there for 300 ms or so, then all of them are over at once. Only what must arrive however late
+   that shows it, and a lost one takes nothing with it. The example has two fields for it, the newest and the one before;
+   where more happens at once have four, as `NetEvents` counts them. Keep it there for 300 ms or so, then all of them are over at once. Only what must arrive however late
    (a name, the end of the match) is a reliable command.
 6. **A jump leaves a mark, in both states.** Who is put somewhere else carries the server's time of the last jump, in the
    entity (`Jumped` compares it) and in the own player's state in the head (the game compares it before it draws a wrong

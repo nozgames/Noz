@@ -39,6 +39,8 @@ public struct Thing
 
 public struct Net : INetCmd<Cmd>, INetSnapshot<Head, Thing>
 {
+    public const int EventBits = 10;        // its own, not NetEvents.Bits: the hashes in LayoutTests are of the messages
+
     public static NetFieldTable CmdFields { get; } = MakeCmd();
     public static NetFieldTable EntityFields { get; } = MakeThing();
     private static readonly NetFieldTable s_head = MakeHead();
@@ -71,7 +73,7 @@ public struct Net : INetCmd<Cmd>, INetSnapshot<Head, Thing>
             NetField.Of(ref t, ref t.Yaw, NetFieldKind.Angle, 16),
             NetField.Of(ref t, ref t.Kind, NetFieldKind.UInt, 4),
             NetField.Of(ref t, ref t.JumpTime, NetFieldKind.Int, 32),
-            NetField.Of(ref t, ref t.Event, NetFieldKind.UInt, NetEvents.Bits));
+            NetField.Of(ref t, ref t.Event, NetFieldKind.UInt, EventBits));
     }
 
     public static ref int Time(ref Cmd cmd) => ref cmd.Time;
@@ -220,7 +222,7 @@ public sealed class Session
         t.Y += 0.01f;
         t.Yaw = _random.Range(0, 31) * 11.25f;        // one that 16 bits hold
         if (_random.Range(0, 40) == 0) t.JumpTime = Now;
-        if (_random.Range(0, 10) == 0) t.Event = NetEvents.Next(t.Event, 3);
+        if (_random.Range(0, 10) == 0) t.Event = NetEvents.Next(t.Event, 3) & (1 << Net.EventBits) - 1;
     }
 
     private void Tick()

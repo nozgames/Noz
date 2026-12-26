@@ -14,7 +14,7 @@ public class SmallTests
     [Fact]
     public void EventsAreCounted()
     {
-        const int kept = 3;
+        const int kept = 4;
         var ev = 0;
         var before = ev;
         ev = NetEvents.Next(ev, 7);
@@ -29,6 +29,24 @@ public class SmallTests
         Assert.Equal(kept, NetEvents.Since(NetEvents.NeverSeen, ev, kept));
         Assert.True(ev < 1 << NetEvents.Bits);
         Assert.Equal((8, -5), NetEvents.Unpacked(NetEvents.Packed(ev, -5)));
+    }
+
+    // From any count on, four at once are four, and more are as many as there are fields.
+    [Fact]
+    public void FourEventsAtOnce()
+    {
+        var before = 0;
+        for (var start = 0; start < 10; start++)
+        {
+            var ev = before;
+            for (var n = 1; n <= 7; n++)
+            {
+                ev = NetEvents.Next(ev, 5);
+                Assert.Equal(Math.Min(n, 4), NetEvents.Since(before, ev, kept: 4));
+                Assert.True(ev < 1 << NetEvents.Bits);
+            }
+            before = NetEvents.Next(before, 9);
+        }
     }
 
     // ------------------------------------------------------------------ NetStrings
