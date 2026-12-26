@@ -31,14 +31,21 @@ public sealed partial class Steps
         var at = new List<List<int>>();
         var place = Blame.Weld(Mesh, at);
         var (changed, told) = (new Dictionary<int, MeshWeight[]?>(), new List<string>());
-        foreach (var joint in joints) told.Add(Across(words, joint, shares, place, at, joint == bone ? only : null, changed));
+        // Two hips reach over the middle into one another's leg: each has its own side, and both what lies on the middle.
+        var middle = MeshMiddle.Of(Mesh.Vertices);
+        foreach (var joint in joints)
+        {
+            var side = Bones.Find(b => b.Name == joint)!.Head.X - middle;
+            told.Add(Across(words, joint, shares, place, at, joint == bone ? only : null, words.On("both") && MathF.Abs(side) > OnMiddle ? v => (Mesh.Vertices[v].X - middle) * MathF.Sign(side) >= -OnMiddle : _ => true, changed));
+        }
+        if (words.On("both")) foreach (var p in changed.Keys.Where(p => MathF.Abs(Mesh.Vertices[at[p][0]].X - middle) <= OnMiddle).ToArray()) changed[p] = Halved(changed[p]);
         Mesh = Mesh.WithWeights(changed.SelectMany(c => at[c.Key].Select(v => (v, c.Value))).ToDictionary(c => c.v, c => c.Value));
         var its = changed.Keys.SelectMany(p => at[p]).ToHashSet();
         _last = Numbers([.. Mesh.Faces.Select(f => f.Vertices.Any(its.Contains))]);
         Said.Add(string.Join("; ", told));
     }
 
-    private string Across(Words words, string joint, float[] shares, int[] place, List<List<int>> at, HashSet<int>? only, Dictionary<int, MeshWeight[]?> changed)
+    private string Across(Words words, string joint, float[] shares, int[] place, List<List<int>> at, HashSet<int>? only, Func<int, bool> beside, Dictionary<int, MeshWeight[]?> changed)
     {
         var bone = Bones.Find(b => b.Name == joint)!;
         var name = MeshWhole.LastOf(joint);
@@ -99,7 +106,7 @@ public sealed partial class Steps
         {
             var here = Mesh.Vertices[at[p][0]];
             var own = Mesh.WeightsOf(at[p][0]) ?? [];
-            if (only != null && !at[p].Exists(only.Contains) || own.Length == 0) continue;
+            if (only != null && !at[p].Exists(only.Contains) || own.Length == 0 || !beside(at[p][0])) continue;
             var (its, d) = (own.Where(w => w.Bone == joint).Sum(w => w.Weight), Along(here));
             var both = its + own.Where(w => w.Bone == up.Name).Sum(w => w.Weight);
             var row = exact.TryGetValue(p, out var share);

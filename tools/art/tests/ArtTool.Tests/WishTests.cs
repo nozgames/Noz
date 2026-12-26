@@ -315,4 +315,116 @@ public sealed class WishTests(TestGame game) : IClassFixture<TestGame>
         Assert.Contains("6 quads made 12, 2 rows out of each", said.Text);
         Assert.Equal([0.1f, 0.3f, 0.5f], Now("strip").Vertices.Skip(32).Select(v => MathF.Round(v.Y, 3)).Distinct().Order());
     }
+
+    private static float On(MeshFile mesh, int v, string bone) => mesh.WeightsOf(v)!.Where(w => w.Bone == bone).Sum(w => w.Weight);
+
+    [Fact]
+    public void So_much_of_a_bone_is_taken_off_as_share_says()
+    {
+        Tube("some", [(0f, 0.1f), (0.1f, 0.1f)], weights: _ => " { w LeftArm 0.5; w Spine 0.5 }", bones: Arms);
+        Assert.Contains("30 % of their share taken off LeftArm", Edit("some", "weights all without=LeftArm share=0.3").Text);
+        Assert.All(Enumerable.Range(0, 16), v => Assert.Equal(0.35f, On(Now("some"), v, "LeftArm"), 2));
+    }
+
+    [Fact]
+    public void A_share_rises_evenly_between_two_places()
+    {
+        // Cloth and its lining, weighted otherwise: alike afterwards. The last row hangs on that bone alone, and has nothing to go back to but its parent.
+        Tube("skirt", [.. Enumerable.Range(0, 6).Select(i => (i * 0.1f, 0.2f)), .. Enumerable.Range(0, 6).Select(i => (i * 0.1f, 0.19f))],
+            weights: y => y is > 0.15f and < 0.35f ? " { w LeftArm 0.8; w Spine 0.2 }" : y > 0.45f ? " { w LeftArm 1 }" : " { w Spine 1 }", bones: Arms);
+        var said = Edit("skirt", "weights all to=LeftArm between=0,0.5,0:0,0,0");
+        Assert.False(said.Failed, said.Text);
+        Assert.Contains("rising evenly: 0, 0.2, 0.4, 0.6, 0.8, 1", said.Text);
+        var mesh = Now("skirt");
+        for (var v = 0; v < mesh.Vertices.Count; v++)
+        {
+            Assert.Equal(1f - mesh.Vertices[v].Y * 2f, On(mesh, v, "LeftArm"), 2);
+            Assert.Equal(mesh.Vertices[v].Y * 2f, On(mesh, v, "Spine"), 2);
+        }
+        Assert.Contains("between= goes with to=", Edit("skirt", "weights all smooth=2 between=0,0,0:0,1,0").Text);
+        Assert.Contains("two places", Edit("skirt", "weights all to=LeftArm between=0,0,0").Text);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Both_feet_are_tucked(bool one)
+    {
+        // Two ankles, open above, each in a boot of its own a little wider; one: a sheet from the one to the other makes them one piece.
+        var (points, faces, n) = (new StringBuilder(), new StringBuilder(), 0);
+        void Ring(float x, float wide, float low, float high, string ink)
+        {
+            foreach (var y in new[] { low, high })
+                for (var k = 0; k < 8; k++) points.Append(FormattableString.Invariant($"    v {x + MathF.Sin(k * MathF.Tau / 8) * wide:0.#####} {y} {MathF.Cos(k * MathF.Tau / 8) * wide:0.#####}\n"));
+            for (var k = 0; k < 8; k++) faces.Append($"    f {n + k} {n + (k + 1) % 8} {n + 8 + (k + 1) % 8} {n + 8 + k} gradient={ink}\n");
+            n += 16;
+        }
+        foreach (var x in new[] { 0.2f, -0.2f }) Ring(x, 0.1f, 0.1f, 0.4f, "red");
+        foreach (var x in new[] { 0.2f, -0.2f }) Ring(x, 0.095f, 0f, 0.15f, "green");
+        if (one) faces.Append("    f 14 26 10 gradient=red\n");
+        game.Write("assets/feet.mesh", $"version 2\npalette paint\nvertices {{\n{points}}}\nfaces part=body {{\n{faces}}}\n");
+        var said = Edit("feet", "tuck red behind green by=0.002");
+        Assert.False(said.Failed, said.Text);
+        var mesh = Now("feet");
+        foreach (var (first, x) in new[] { (0, 0.2f), (16, -0.2f) })
+            Assert.All(Enumerable.Range(first, 8), v => Assert.InRange(new Vector2(mesh.Vertices[v].X - x, mesh.Vertices[v].Z).Length(), 0.08f, 0.0945f));
+        Assert.Contains("2 open edges", said.Text);
+    }
+
+    [Fact]
+    public void Who_colours_all_of_a_plane_by_a_few_faces_is_told()
+    {
+        Tube("inks", [(0f, 0.1f), (0.1f, 0.1f)]);
+        Assert.Contains("! `plane faces:0 to=side_1 gradient=green`: a plane is one colour, so the 4 faces side_1 had before changed theirs too: faces:4-7", Edit("inks", "plane faces:0 to=side_1 gradient=green").Text);
+        Assert.DoesNotContain("one colour, so", Edit("inks", "plane faces:1 to=side_9 gradient=green", "plane faces:2 to=side_1").Text);
+    }
+
+    [Fact]
+    public void Nothing_loose_stops_no_other_step()
+    {
+        game.Write("assets/tidy.mesh", TestGame.Box());
+        var said = Edit("tidy", "delete loose", "colour all tone=0.3");
+        Assert.False(said.Failed, said.Text);
+        Assert.Contains("NOTHING TO DO for `delete loose`", said.Text);
+        Assert.All(Now("tidy").Faces, f => Assert.Equal(0.3f, f.Tone, 2));
+    }
+
+    [Fact]
+    public void What_lies_on_the_middle_hangs_on_both_sides()
+    {
+        game.Write("assets/flap.mesh", $"version 2\npalette paint\n{Arms}vertices {{\n    v 0 0 0 {{ w Spine 1 }}\n    v 0.3 0 0 {{ w Spine 1 }}\n    v 0 0.2 0 {{ w Spine 1 }}\n    v -0.3 0 0 {{ w Spine 1 }}\n}}\nfaces part=body {{\n    f 0 1 2 gradient=red\n    f 0 2 3 gradient=red\n}}\n");
+        Assert.False(Edit("flap", "weights all to=LeftArm between=0,0.2,0:0,0,0 both=on").Failed);
+        var mesh = Now("flap");
+        Assert.Equal((0.5f, 0.5f), (On(mesh, 0, "LeftArm"), On(mesh, 0, "RightArm")));
+        Assert.Equal((1f, 1f), (On(mesh, 1, "LeftArm"), On(mesh, 3, "RightArm")));
+        Assert.Equal(1f, On(mesh, 2, "Spine"));
+    }
+
+    [Theory]
+    [InlineData(1, "wall=side top=top", 3)]             // a ring that cancels out
+    [InlineData(1, "", 0)]                              // one with what it stands on and what it bears
+    [InlineData(0, "wall=side top=top", 0)]             // not lit by islands at all
+    public void Walls_that_cancel_out_are_parted(int lit, string named, int parted)
+    {
+        var name = $"peg{lit}{named.Length}";
+        game.Write($"assets/{name}.mesh", $"version 2\npalette paint\nsmooth_angle 180\nisland_normals {lit}\nvertices {{\n    v 0 0 0\n    v 0 0 0.1\n    v 0.1 0 0\n}}\nfaces part=body {{\n    f 0 1 2 gradient=red\n}}\n");
+        var said = Edit(name, $"extrude all by=0.05 {named}".TrimEnd());
+        Assert.False(said.Failed, said.Text);
+        var mesh = Now(name);
+        Assert.Equal(4, mesh.FaceCount);
+        Assert.Equal(parted, mesh.SharpEdges.Count(e => MathF.Abs(mesh.Vertices[e.A].Y - mesh.Vertices[e.B].Y) > 0.01f));
+        Assert.Equal(parted > 0, said.Text.Contains("3 edges between the walls made sharp", StringComparison.Ordinal));
+        if (parted == 0) return;
+        var leaks = new Leaks(mesh);
+        Assert.Equal(4, leaks.Count);
+        Assert.Equal(mesh.Faces.ToList().FindIndex(f => f.Plane == "top"), int.Parse(System.Text.RegularExpressions.Regex.Match(said.Text, @"last is faces:(\d+)\n").Groups[1].Value));
+    }
+
+    [Fact]
+    public void Of_the_middle_the_bones_of_both_sides_are_taken_off()
+    {
+        game.Write("assets/navel.mesh", $"version 2\npalette paint\n{Arms}vertices {{\n    v 0 0 0 {{ w LeftArm 0.4; w RightArm 0.4; w Spine 0.2 }}\n    v 0.3 0 0 {{ w LeftArm 0.5; w Spine 0.5 }}\n    v 0 0.2 0 {{ w Spine 1 }}\n    v -0.3 0 0 {{ w RightArm 0.5; w Spine 0.5 }}\n}}\nfaces part=body {{\n    f 0 1 2 gradient=red\n    f 0 2 3 gradient=red\n}}\n");
+        Assert.False(Edit("navel", "weights all without=LeftArm both=on").Failed);
+        Assert.All(Enumerable.Range(0, 4), v => Assert.Equal(1f, On(Now("navel"), v, "Spine"), 3));
+    }
 }

@@ -21,7 +21,7 @@ public sealed partial class LeakMend
 
     private readonly HashSet<int> _noGrid = [];         // islands parted by whole faces, for want of rows
 
-    private LeakMend(MeshFile mesh)
+    public LeakMend(MeshFile mesh)
     {
         (_mesh, File, Ours) = (mesh, "", true);
         _faces = [.. mesh.Faces];
@@ -30,11 +30,13 @@ public sealed partial class LeakMend
         _middle = MeshMiddle.Of(mesh.Vertices);
     }
 
-    private float OffAll() => Enumerable.Range(0, _leaks.Count).Where(i => _leaks.Strength[i] >= 0.5f).Sum(i => Off(_leaks, _areas, _leaks.Islands[i], out _));
+    // m2 of all that is lit as one and looks off its light.
+    public float OffAll() => Enumerable.Range(0, _leaks.Count).Where(i => _leaks.Strength[i] >= 0.5f).Sum(i => Off(_leaks, _areas, _leaks.Islands[i], out _));
 
     private sealed record Try(string Step, LeakMend Mend, float Off, Vector3 Rest);
 
     private HashSet<string> _taken = [];                // the planes' names of the whole mesh
+    public void Without(IEnumerable<string> names) => _taken.UnionWith(names);     // handed out to other steps
 
     // One part after the other cut off by a line, until what is left is even. "": no line does it.
     private string Lines(int island, float share)
@@ -49,7 +51,7 @@ public sealed partial class LeakMend
         var corners = near.SelectMany(f => _faces[f].Vertices).ToHashSet();
         var (part, n) = (_mesh.Copy(), 0);
         part.Groups = [.. _mesh.Groups.Select(g => { var group = g.CloneShallow(); group.Faces = [.. g.Faces.Where(f => near.Contains(n++) | f.Vertices.Any(corners.Contains))]; return group; })];
-        var small = new LeakMend(part) { _taken = _faces.Select(f => f.Plane).ToHashSet(StringComparer.Ordinal) };
+        var small = new LeakMend(part) { _taken = _faces.Select(f => f.Plane).Concat(_taken).ToHashSet(StringComparer.Ordinal) };
         var (place, all) = (Choice.Middle(_mesh, _faces[its.MaxBy(f => _areas[f].Length())]), OffAll());
         if (small.LinesOf(place, before, share) is not { Length: > 0 } step) return "";
         var work = new Steps(_mesh.Copy(), null);

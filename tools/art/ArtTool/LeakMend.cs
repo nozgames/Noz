@@ -29,6 +29,8 @@ public sealed partial class LeakMend
     public int[]? Made { get; private set; }            // what the last step sought makes of it: a number a face of the island, the same for those that stay one
     public bool Seam { get; private set; }              // of the last step sought: only a border down the middle of the body would part it
 
+    public string Why { get; private set; } = "";       // of the last step sought: it evens the light, but would look worse than the leak
+
     public LeakMend(Model model, int face)
     {
         var held = model.Whole.PropOf(face);
@@ -297,7 +299,7 @@ public sealed partial class LeakMend
     // "" where none was found that does it.
     public string Step(LeakKind kind, int island)
     {
-        (Seam, Made) = (false, null);
+        (Seam, Why, Made) = (false, "", null);
         if (!Ours) return "";
         var its = _leaks.Islands[island];
         var before = Off(_leaks, _areas, its, out var noWay);
@@ -305,7 +307,7 @@ public sealed partial class LeakMend
         foreach (var step in Tried())
             if (step.Length > 0 && (step.StartsWith("cut ", StringComparison.Ordinal) || Mends(step))) return step;
         // Nothing but the two sides of the middle: that is for a person to say.
-        if (kind != LeakKind.Stops && its.Length > 1 && _leaks.Edges.Any(e => e.Value.Count == 2 && _leaks.Of[e.Value[0]] == island && _leaks.Of[e.Value[1]] == island && OnMiddle(e.Key, e.Value))) Seam = true;
+        if (Why.Length == 0 && kind != LeakKind.Stops && its.Length > 1 && _leaks.Edges.Any(e => e.Value.Count == 2 && _leaks.Of[e.Value[0]] == island && _leaks.Of[e.Value[1]] == island && OnMiddle(e.Key, e.Value))) Seam = true;
         return "";
 
         IEnumerable<string> Tried()
@@ -323,7 +325,7 @@ public sealed partial class LeakMend
             if (_noGrid.Contains(island) && Lines(island, noWay ? 0.05f : 0.2f) is { Length: > 0 } drawn) { yield return drawn; yield break; }
             if (planes[0].Length == 0) { yield return "sharp edges=" + EdgeLines.Write(Between(island, part)); yield break; }
             // In one plane a mark is taken out again by the next `plane`: the parts need names of their own.
-            var taken = _faces.Select(f => f.Plane).ToHashSet(StringComparer.Ordinal);
+            var taken = _faces.Select(f => f.Plane).Concat(_taken).ToHashSet(StringComparer.Ordinal);
             var right = part.Max() == 1 && MathF.Abs(_middle) < 1e-3f && its.Where((_, i) => part[i] == 1).All(f => Choice.Middle(_mesh, _faces[f]).X < 0f);
             if (part.Max() == 1 && MathF.Abs(_middle) < 1e-3f && $"{planes[0]}{(right ? "_r" : "_l")}" is var side && !taken.Contains(side)) yield return $"plane plane:{planes[0]} {(right ? "x<0" : "x>0")} to={side}";
             var n = 1;
@@ -348,11 +350,63 @@ public sealed partial class LeakMend
                 if (!_leaks.Stops.Any(e => _leaks.Of[_leaks.Edges[e][0]] == island && OnMiddle(e, _leaks.Edges[e]))
                     && _leaks.Edges.Any(e => e.Value.Count == 2 && _leaks.Of[e.Value[0]] == island && _leaks.Of[e.Value[1]] == island && made.Of[e.Value[0]] != made.Of[e.Value[1]] && OnMiddle(e.Key, e.Value))) return false;
                 if (kind != LeakKind.Stops && !(planes.Length > 1 ? islands.All(i => made.Islands[i].Select(f => _faces[f].Plane).Distinct().Count() == 1) : Off(made, its) <= before * (noWay ? 0.05f : 0.2f))) return false;
-                Made = [.. its.Select(f => made.Of[f])];
+                if (kind != LeakKind.Stops && planes.Length == 1 && !Looks(island, made)) return false;
+                (Why, Made) = ("",  [.. its.Select(f => made.Of[f])]);
                 return true;
             }
             catch (ArtException) { return false; }
         }
+    }
+
+    // ---- what the eye would see of it ----
+
+    private const float StepsMost = 1.06f;              // so much longer than the same line made smooth a border steps
+    private const float LeastWide = 0.0022f;            // of the body's height: a plane narrower than that is a hairline
+    private const int LeastSteps = 5;                   // edges
+
+    // The new borders inside an island: none in steps, and no strip so narrow that it is a line of another tone.
+    private bool Looks(int island, Leaks made)
+    {
+        var borders = new Dictionary<(int, int), List<(int A, int B)>>();
+        var round = new Dictionary<int, float>();
+        foreach (var (e, sides) in _leaks.Edges)
+        {
+            if (!sides.Exists(f => _leaks.Of[f] == island)) continue;
+            var length = Vector3.Distance(_mesh.Vertices[e.A], _mesh.Vertices[e.B]);
+            var its = sides.Where(f => _leaks.Of[f] == island).Select(f => made.Of[f]).Distinct().Order().ToArray();
+            if (its.Length == 1 && sides.Count == 2 && sides.TrueForAll(f => _leaks.Of[f] == island)) continue;
+            foreach (var i in its) round[i] = round.GetValueOrDefault(i) + length;
+            if (its.Length != 2) continue;
+            if (borders.TryGetValue((its[0], its[1]), out var there)) there.Add(e); else borders[(its[0], its[1])] = [e];
+        }
+        var height = _mesh.Vertices.Max(v => v.Y) - _mesh.Vertices.Min(v => v.Y);
+        foreach (var (i, length) in round)
+        {
+            var wide = 2f * made.Islands[i].Sum(f => _areas[f].Length()) / MathF.Max(length, 1e-9f);
+            if (wide < height * LeastWide) { Why = FormattableString.Invariant($"the step that parts it leaves a strip {wide * 1000f:0.#} mm wide, a line of another tone: `weld` that strip away, or it stays"); return false; }
+        }
+        foreach (var edges in borders.Values)
+        {
+            var (goes, smooth) = Stepped(edges);
+            if (edges.Count < LeastSteps || goes < smooth * StepsMost) continue;
+            Why = "whole faces part it only in steps, and no straight line was found: it wants a `cut`";
+            return false;
+        }
+        return true;
+    }
+
+    // How long a border is, and how long once its steps are smoothed out; its ends and forks stay.
+    private (float Goes, float Smooth) Stepped(List<(int A, int B)> edges)
+    {
+        var next = new Dictionary<int, List<int>>();
+        foreach (var (a, b) in edges)
+            foreach (var (from, to) in new[] { (a, b), (b, a) }) if (next.TryGetValue(from, out var there)) there.Add(to); else next[from] = [to];
+        var at = next.Keys.ToDictionary(v => v, v => _mesh.Vertices[v]);
+        float Long() => edges.Sum(e => Vector3.Distance(at[e.A], at[e.B]));
+        var goes = Long();
+        for (var n = 0; n < 4; n++)
+            at = at.ToDictionary(p => p.Key, p => next[p.Key] is [var a, var b] ? p.Value * 0.5f + (at[a] + at[b]) * 0.25f : p.Value);
+        return (goes, MathF.Max(Long(), 1e-9f));
     }
 
     // The sharp edges that stop in an island, taken on to where they part it.

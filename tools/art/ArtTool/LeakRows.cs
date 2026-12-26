@@ -139,6 +139,7 @@ public sealed partial class LeakRows
         var shown = all ? Told : [.. Told.Except(runs.Skip(RunsTold)).Take(most)];
         var text = new StringBuilder($"not one even tone: {(rest > 0 ? $"{Steps.Of(rest, "planes")}{(_model.Rigged ? " at rest" : "")}" : "")}{(rest > 0 && runs.Length > 0 ? ", " : "")}{(runs.Length > 0 ? $"{Steps.Of(runs.Length, "planes")} in its clips" : "")} (look {_model.Name} leaks=true shows them)\n");
         foreach (var leak in shown) text.Append("~ ").Append(Describe(leak)).Append('\n');
+        if (_together.Values.Any(t => t.Count > 1)) text.Append("these steps are tried together: all of a mesh in one `edit`, as they stand\n");
         if (Told.Count > shown.Count) text.Append($"and {Told.Count - shown.Count} more, less seen (all=true)\n");
         return text.ToString();
     }
@@ -383,7 +384,9 @@ public sealed partial class LeakRows
     }
 
     // What it is, where, and the step that mends it, once it is asked for.
-    public string Describe(Leak leak)
+    public string Describe(Leak leak) => _said.TryGetValue(leak, out var said) ? said : _said[leak] = Say(leak);
+
+    private string Say(Leak leak)
     {
         var mend = new LeakMend(_model, leak.Faces[0]);
         var island = mend.Ours ? mend.Leaks.Of[mend.Own(leak.Faces)[0]] : -1;
@@ -398,10 +401,15 @@ public sealed partial class LeakRows
         text.Append(FormattableString.Invariant($", {leak.Area * 1e4f:0} cm2, {leak.Pixels:0} px{(leak.Clip.Length > 0 ? $", in {leak.Clip} frame {leak.Frame:0}" : "")}; near:{leak.At.X:0.###},{leak.At.Y:0.###},{leak.At.Z:0.###},{MathF.Max(MathF.Sqrt(leak.Area) * 1.2f, 0.05f):0.##}; {Check.Listed(leak.Faces)}"));
         if (leak.Kind == LeakKind.Runs) return text.Append($"\n   by its weights, no edge helps: {Pulled(leak.Island)}").ToString();
         var name = Path.GetFileNameWithoutExtension(mend.File);
+        var others = _together.TryGetValue(mend.File, out var its) ? its : _together[mend.File] = new Together(mend);
+        mend.Without(others.Names);
         (leak.Step, leak.Mesh) = (mend.Step(leak.Kind, island), name);
+        var held = leak.Step.Length > 0 && !others.Takes(leak.Step);
+        if (held) leak.Step = "";
         leak.Seam = mend.Seam;
         if (mend.Seam) return text.Append("\n   it would need a border down the middle, where both sides are alike: is it wanted there? Else a `cut` beside it, or it stays").ToString();
-        text.Append(leak.Step.Length > 0 ? $"\n   to part it: edit {name} do=\"{leak.Step}\"" : mend.Ours ? "\n   no line along its edges parts it into even planes: it wants a `cut`" : $"\n   its faces are {name}'s: check {name} says the step");
+        if (held) return text.Append(others.Count > 0 ? "\n   its step doesn't go with those told before it: do these, then `check` again" : "\n   the step that parts it leaves the whole worse: it wants a `cut`").ToString();
+        text.Append(leak.Step.Length > 0 ? $"\n   to part it: edit {name} do=\"{leak.Step}\"" : mend.Why.Length > 0 ? $"\n   {mend.Why}" : mend.Ours ? "\n   no line along its edges parts it into even planes: it wants a `cut`" : $"\n   its faces are {name}'s: check {name} says the step");
         return text.ToString();
     }
 

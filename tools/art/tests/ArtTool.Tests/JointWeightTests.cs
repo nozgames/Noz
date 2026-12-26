@@ -186,4 +186,41 @@ public sealed class JointWeightTests(TestGame game) : IClassFixture<TestGame>
         Assert.False(none.Failed, none.Text);
         Assert.Contains("have no twin", none.Text);
     }
+
+    // Two legs down from the hips that touch on the middle of the body: what lies there is of both.
+    [Theory]
+    [InlineData("weights joint=LeftUpLeg rows=.2,.5,.8 both=on")]
+    [InlineData("weights x>-0.001 to=LeftUpLeg at=LeftUpLeg by=0:.5,20:1 both=on")]
+    [InlineData("weights x>-0.001 to=LeftUpLeg between=0,1.1,0:0,0.8,0 both=on")]
+    [InlineData("weights x>-0.001 to=LeftUpLeg share=0.5 both=on")]
+    public void What_lies_on_the_middle_is_of_both_sides(string step)
+    {
+        var name = $"jointed_{_next++}";
+        var (points, faces, count) = (new StringBuilder(), new StringBuilder(), 0);
+        foreach (var x in new[] { 0.1f, -0.1f })
+        {
+            for (var row = 0; row <= 20; row++)
+                for (var s = 0; s < 8; s++)
+                    points.Append(FormattableString.Invariant($"    v {x + 0.1f * MathF.Sin(s * MathF.Tau / 8):0.####} {1.2f - row * 0.03f:0.####} {0.1f * MathF.Cos(s * MathF.Tau / 8):0.####} {{ w Hips 1 }}\n"));
+            for (var row = 0; row < 20; row++)
+                for (var s = 0; s < 8; s++) faces.Append($"    f {count + row * 8 + s} {count + row * 8 + 8 + s} {count + row * 8 + 8 + (s + 1) % 8} {count + row * 8 + (s + 1) % 8} gradient=green\n");
+            count += 21 * 8;
+        }
+        const string Down = "rot 180 0 0; length 0.4";
+        game.Write($"assets/{name}.mesh", $"version 1\npalette paint\nbones {{\n    bone Hips {{ head 0 1.2 0; {Down} }}\n    bone LeftUpLeg parent=Hips {{ head 0.1 0.9 0; {Down} }}\n    bone RightUpLeg parent=Hips {{ head -0.1 0.9 0; {Down} }}\n}}\nvertices {{\n{points}}}\nfaces part=figure {{\n{faces}}}\n");
+        var (mesh, _) = Done(name, step);
+        int[] middle = [.. Enumerable.Range(0, mesh.Vertices.Count).Where(v => MathF.Abs(mesh.Vertices[v].X) < 1e-3f)];
+        Assert.Equal(42, middle.Length);
+        Assert.All(middle, v => Assert.Equal(On(mesh, v, "LeftUpLeg"), On(mesh, v, "RightUpLeg"), 0.0015f));
+        Assert.Contains(middle, v => On(mesh, v, "LeftUpLeg") > 0.2f);
+        Assert.All(Enumerable.Range(0, count / 2), v => Assert.Equal(0f, mesh.Vertices[v].X > 0.01f ? On(mesh, v, "RightUpLeg") : 0f));
+    }
+
+    [Fact]
+    public void Two_ways_to_say_a_share_are_refused()
+    {
+        var answer = game.Call("edit", Body(), "picture=0", "do=weights all to=LeftArm between=0,1,0:0,2,0 at=LeftArm by=0:1,10:0");
+        Assert.True(answer.Failed);
+        Assert.Contains("between= and by=", answer.Text);
+    }
 }

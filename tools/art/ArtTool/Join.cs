@@ -161,7 +161,7 @@ public sealed partial class Steps
     }
 
     // Laid under another surface from inside: each vertex to the place nearest to it there, and so far behind. Of faces it is
-    // their open edge, the one that lies nearest.
+    // their open edge, of each piece of them the one that lies nearest, and its like on the other side of the body.
     private void Tuck(Words words)
     {
         var split = words.What.FindIndex(w => w.Equals("behind", StringComparison.OrdinalIgnoreCase));
@@ -188,7 +188,7 @@ public sealed partial class Steps
         {
             var rims = Rim.Of(Mesh).Where(r => r.Faces.Count(f => faces[f]) * 2 > r.Faces.Length).ToArray();
             if (rims.Length == 0) throw new ArtException($"`{words.Text}`: these faces have no open edge to tuck; name points, as `tuck points near:... behind ..`");
-            vertices = [.. rims.MinBy(r => r.Vertices.Average(v => Choice.Nearest(Mesh, all, Mesh.Vertices[v], f => onto[f] && !faces[f]).Distance))!.Vertices.Distinct()];
+            vertices = [.. Nearest(rims)];
         }
         var its = vertices.ToHashSet();
         // A vertex is laid behind none of the faces it is a corner of.
@@ -208,6 +208,25 @@ public sealed partial class Steps
         // What goes along with soft= goes as far as the vertex it is nearest to, not onto the surface itself.
         var went = vertices.ToDictionary(v => v, v => (how == null ? Behind(v, Mesh.Vertices[v]) : Vector3.Transform(Behind(v, seen.Vertices[v]), how[v])) - Mesh.Vertices[v]);
         Place(words, faces, vertices, (v, p) => p + (went.TryGetValue(v, out var way) ? way : went[vertices.MinBy(o => Vector3.DistanceSquared(Mesh.Vertices[o], p))]), FormattableString.Invariant($"laid {by * 1000f:0.#} mm behind {string.Join(' ', there)}, from {far * 1000f:0.#} mm off at most{(how != null ? $", as {words["clip"]} has it" : "")}"));
+
+        // Two feet are two pieces, or one with a leg between them: each has an edge of its own that is meant. One much farther off than
+        // the nearest of all isn't, and is told.
+        IEnumerable<int> Nearest(Rim[] rims)
+        {
+            var piece = Pieces(faces);
+            var middle = MeshMiddle.Of(Mesh.Vertices);
+            var its = rims.Select(r => (Rim: r, Piece: piece[r.Faces.First(f => faces[f])], Off: r.Vertices.Average(v => Choice.Nearest(Mesh, all, Mesh.Vertices[v], f => onto[f] && !faces[f]).Distance),
+                Middle: r.Vertices.Aggregate(Vector3.Zero, (s, v) => s + Mesh.Vertices[v]) / r.Vertices.Length)).ToArray();
+            var least = its.Min(r => r.Off);
+            var best = its.GroupBy(r => r.Piece).Select(g => g.MinBy(r => r.Off)).ToArray();
+            var meant = best.Where(r => r.Off <= MathF.Max(least * 3f, 0.05f)).ToList();
+            foreach (var one in meant.ToArray())
+                meant.AddRange(its.Where(r => !meant.Contains(r) && r.Off <= MathF.Max(one.Off * 1.5f, 0.005f) && Vector3.Distance(r.Middle, one.Middle with { X = 2f * middle - one.Middle.X }) < 0.02f));
+            if (meant.Count > 1) _besides += $"; {meant.Count} open edges, one of each piece or side";
+            var far = best.Except(meant).ToArray();
+            if (far.Length > 0) Doubts.Add($"`{words.Text}`: {Steps.Of(far.Length, "pieces")} of these lie much farther off and stay: {string.Join("; ", far.Take(3).Select(r => FormattableString.Invariant($"near:{r.Middle.X:0.###},{r.Middle.Y:0.###},{r.Middle.Z:0.###},0.05, {r.Off * 100f:0.#} cm")))}: a step of their own, or `move` them there");
+            return meant.SelectMany(r => r.Rim.Vertices).Distinct();
+        }
 
         // Before the surface by so much at most, and over it, not beside its hem. What stands well before it at rest already lies outside,
         // below the hem, and doesn't come through.
@@ -251,13 +270,13 @@ public sealed partial class Steps
 
     private float SizeOf(Rim rim) => rim.Vertices.Aggregate(Box.Empty, (box, v) => box.With(Mesh.Vertices[v])).Size.Length();
 
-    // Which piece each face is of: all that hangs together by a vertex.
-    private int[] Pieces()
+    // Which piece each face is of: all that hangs together by a vertex. of: these faces alone.
+    private int[] Pieces(bool[]? of = null)
     {
         var root = Enumerable.Range(0, Mesh.Vertices.Count).ToArray();
         int Root(int v) { while (root[v] != v) v = root[v] = root[root[v]]; return v; }
         var faces = Mesh.Faces.ToArray();
-        foreach (var face in faces.Where(f => MeshFile.IsFaceUsable(f, root.Length))) foreach (var v in face.Vertices) root[Root(v)] = Root(face.Vertices[0]);
+        foreach (var face in faces.Where((f, i) => (of == null || of[i]) && MeshFile.IsFaceUsable(f, root.Length))) foreach (var v in face.Vertices) root[Root(v)] = Root(face.Vertices[0]);
         return [.. faces.Select(f => MeshFile.IsFaceUsable(f, root.Length) ? Root(f.Vertices[0]) : -1)];
     }
 

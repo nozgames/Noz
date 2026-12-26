@@ -529,4 +529,74 @@ public sealed class LeakTests : IDisposable
             return n;
         }
     }
+
+    // Every step a check tells, in one call.
+    private string[] Together(string mesh, string said)
+    {
+        string[] steps = [.. Regex.Matches(said, "edit " + mesh + " do=\"([^\"]+)\"").Select(m => m.Groups[1].Value)];
+        Assert.NotEmpty(steps);
+        var done = game.Call("edit", [mesh, "picture=false", .. steps.Select(s => "do=" + s)]);
+        Assert.False(done.Failed, done.Text);
+        return steps;
+    }
+
+    [Fact]
+    public void Steps_told_together_are_done_together()
+    {
+        // Two roofs of one plane, each a leak of its own: the parts of both need names, and not the same ones.
+        var one = Roof(2f, left: " plane=roof", right: " plane=roof");
+        var points = Regex.Replace(string.Concat(Regex.Matches(one, @"    v [^\n]+\n")), @"v (\S+)", m => FormattableString.Invariant($"v {float.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) + 5f}"));
+        var faces = Regex.Replace(string.Concat(Regex.Matches(one, @"    f [^\n]+\n")), @"(?<= )\d+(?= )", m => $"{int.Parse(m.Value) + 9}");
+        game.Write("assets/roofs.mesh", one.Replace("}\nfaces", points + "}\nfaces", StringComparison.Ordinal).TrimEnd()[..^1] + faces + "}\n");
+        var said = Check("roofs", "all=true");
+        Assert.Contains("these steps are tried together", said);
+        var names = Together("roofs", said).SelectMany(s => Regex.Matches(s, @"to=(\S+)").Select(m => m.Groups[1].Value)).ToArray();
+        Assert.True(names.Length >= 2, said);
+        Assert.Equal(names.Length, names.Distinct().Count());
+        Assert.DoesNotContain("\n~ ", Check("roofs", "all=true"));
+    }
+
+    [Fact]
+    public void No_step_leaves_a_hairline()
+    {
+        // A rim 3 cm wide whose lower edge goes 3 mm down: even by itself, that edge would be a dark line along it.
+        var text = new StringBuilder("version 1\npalette paint\nsmooth_angle 180\nisland_normals 1\nvertices {\n");
+        for (var k = 0; k < 5; k++) text.Append(FormattableString.Invariant($"    v {k * 0.25f} 1 0\n    v {k * 0.25f} 1 0.03\n    v {k * 0.25f} 0.997 0.03\n"));
+        text.Append("    v 2 0 0\n    v 3 0 0\n    v 3 2 0\n    v 2 2 0\n}\nfaces part=rim {\n");
+        for (var k = 0; k < 4; k++)
+            for (var r = 0; r < 2; r++) text.Append($"    f {k * 3 + r} {k * 3 + r + 1} {k * 3 + r + 4} {k * 3 + r + 3} gradient=green plane=rim\n");
+        game.Write("assets/rim.mesh", text.Append("    f 15 16 17 18 gradient=green plane=wall\n}\n").ToString());
+        var said = Check("rim", "all=true");
+        Assert.Contains("mm wide, a line of another tone", said);
+        Assert.DoesNotContain("to part it", said);
+    }
+
+    [Fact]
+    public void No_step_leaves_a_border_in_steps()
+    {
+        // A flat top with a rim like a saw's and a slope round it: no straight line goes round, and along whole faces it would be teeth.
+        const int Round = 32;
+        var text = new StringBuilder("version 1\npalette paint\nsmooth_angle 180\nisland_normals 1\nvertices {\n    v 0 1 0\n");
+        foreach (var ring in new[] { 0, 1 })
+            for (var k = 0; k < Round; k++)
+            {
+                var ((sin, cos), far) = (MathF.SinCos(k * MathF.Tau / Round), ring == 1 ? 1f : k % 2 == 0 ? 0.5f : 0.65f);
+                text.Append(FormattableString.Invariant($"    v {sin * far:0.####} {1 - ring} {cos * far:0.####}\n"));
+            }
+        text.Append("}\nfaces part=top {\n");
+        for (var k = 0; k < Round; k++)
+        {
+            var next = (k + 1) % Round;
+            text.Append($"    f 0 {1 + k} {1 + next} gradient=green plane=top\n    f {1 + k} {1 + Round + k} {1 + Round + next} {1 + next} gradient=green plane=top\n");
+        }
+        game.Write("assets/saw.mesh", text.Append("}\n").ToString());
+        var said = Check("saw", "all=true");
+        Assert.Contains("whole faces part it only in steps", said);
+        // Nothing was asked for, so `check since=` excuses no parting there.
+        var mend = new LeakMend(game.Studio.Model("saw", game.Root).Source);
+        Assert.Equal("", mend.Step(LeakKind.Bent, mend.Leaks.Of[0]));
+        Assert.NotEqual("", mend.Why);
+        Assert.Null(mend.Made);
+        Assert.DoesNotContain("to part it", said);
+    }
 }
