@@ -102,7 +102,7 @@ public static class Shell
         _ = NtQueryInformationProcess(process.Handle, CommandLine, 0, 0, out var size);
         if (size <= 0) return "";
         var into = Marshal.AllocHGlobal(size);
-        try { return NtQueryInformationProcess(process.Handle, CommandLine, into, size, out _) == 0 ? Marshal.PtrToStringUni(Marshal.ReadIntPtr(into, nint.Size), Marshal.ReadInt16(into) / 2) : ""; }
+        try { return NtQueryInformationProcess(process.Handle, CommandLine, into, size, out _) == 0 ? Marshal.PtrToStringUni(Marshal.ReadIntPtr(into, nint.Size), (ushort)Marshal.ReadInt16(into) / 2) : ""; }
         finally { Marshal.FreeHGlobal(into); }
     }
 }
