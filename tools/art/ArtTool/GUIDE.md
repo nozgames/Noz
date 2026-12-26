@@ -386,6 +386,7 @@ sixty corners and sixty planes as well as six. `both=on` makes the other side: g
   how a head is brought into form: ten corners in one call and not ten calls. One alone: `move corner:brow by=0,0.004,0 both=on`.
 - `on=surface`: a corner given as x,y lies on the surface there as seen from the front, `lift=0.006` before it: brows and mouths on a face. What hangs on the corners the step
   moves is no surface for them. It is weighted as what lies under it.
+- a name that is there already is made anew: its old faces go, the answer names it, and says with `!` when they lay elsewhere.
 - `planes add=on neck=a,b,c` beside the faces that plane has, in its colour, not in their place.
 - other planes than before on the same corners: `delete plane:mouth*`, then `planes`, in one call: a corner that no plane has at the end of it is gone.
 - `brow` means the left one, `brow.R` the right, `corner:lid*` all that begin so. `look zebra close=corner:brow numbers=true` shows the names.

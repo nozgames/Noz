@@ -409,6 +409,15 @@ public sealed partial class Steps
             var side = Side(plane.Corners.Average(v => edit.Position(v).X));
             foreach (var f in Enumerable.Range(0, all.Length).Where(f => edit.IsFaceLive(f) && all[f].Plane == plane.Name && (both || Side(Choice.Middle(Mesh, all[f]).X) == side))) { edit.RemoveFace(f); gone.Add(f); }
         }
+        // The old ones of a name, and whether the new ones are somewhere else: then it was perhaps meant for another plane.
+        string[] replaced = [.. gone.Select(f => all[f].Plane).Distinct()];
+        foreach (var name in replaced)
+        {
+            var old = gone.Where(f => all[f].Plane == name).ToArray();
+            var corners = old.SelectMany(f => all[f].Vertices).ToHashSet();
+            if (!planes.Where(p => p.Name == name).SelectMany(p => p.Corners).Any(corners.Contains))
+                Doubts.Add($"`{Short(words)}`: there was a plane {name} elsewhere, and its {Of(old.Length, "faces")} are gone now ({Where.Of(Mesh, [.. corners])}): `undo`, then another name, or add=on for both");
+        }
         var sheet = gone.Count > 0 ? Backed(edit, all, parts, gone) : [];
         foreach (var f in sheet) edit.RemoveFace(f);
         if (like < 0 && part == null) like = gone.Count > 0 ? gone[0] : planes.SelectMany(p => p.Corners).SelectMany(edit.VertexFaces).DefaultIfEmpty(-1).First();
@@ -417,7 +426,7 @@ public sealed partial class Steps
         foreach (var plane in planes) foreach (var v in plane.Corners) _loose.Remove(edit.Name(v));
         var open = Open(edit, made.Faces);
         var names = planes.Select(p => p.Name).Distinct().Count();
-        var said = $"{Of(planes.Count, "planes")} made{(both || names == planes.Count ? "" : $" of {Of(names, "names")}")}{(gone.Count > 0 ? $" in the place of {Of(gone.Count, "faces")}" : "")}{(sheet.Length > 0 ? $", and of the {Of(sheet.Length, "faces")} of their thickness: `thicken` again" : "")}";
+        var said = $"{Of(planes.Count, "planes")} made{(both || names == planes.Count ? "" : $" of {Of(names, "names")}")}{(gone.Count > 0 ? $" in the place of {Of(gone.Count, "faces")}; there before and replaced: {Look.Few(replaced, 12)} (add=on keeps the old faces)" : "")}{(sheet.Length > 0 ? $", and of the {Of(sheet.Length, "faces")} of their thickness: `thicken` again" : "")}";
         if (made.Bent.Count > 0) said += $"; not flat: {Look.Few([.. made.Bent.OrderByDescending(b => MathF.Round(b.By, 4)).ThenBy(b => edit.Name(b.Corner).EndsWith(MeshCorners.Right, StringComparison.Ordinal)).DistinctBy(b => b.Plane).Select(b => FormattableString.Invariant($"{b.Plane} by {b.By * 1000f:0.#} mm at {MeshForm.Called(edit, b.Corner)}"))], 10)}";
         said += made.Split;
         string[] named = [.. planes.SelectMany(p => p.Corners).Distinct().Select(edit.Name)];

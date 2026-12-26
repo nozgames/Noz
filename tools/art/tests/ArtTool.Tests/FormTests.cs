@@ -102,6 +102,11 @@ public sealed class FormTests(TestGame game) : IClassFixture<TestGame>
         Assert.DoesNotContain(mesh.SharpEdges, e => e.A == brow && e.B == neck || e.A == neck && e.B == brow);
         // Named again later, all of them go.
         Assert.Contains("2 planes made in the place of 4 faces", Done(name, "planes both=on side=brow,ear,neck,jaw:red/0.3").Said);
+        Assert.Contains("there before and replaced: side", Done(name, "planes both=on side=brow,ear,neck,jaw:red/0.4").Said);
+        Assert.DoesNotContain("! ", Edit(name, "planes both=on side=brow,ear,neck,jaw:red/0.3").Text);
+        // Of the same name and somewhere else: perhaps another one was meant.
+        Assert.Contains("there was a plane side elsewhere", Edit(name, "corners new both=on p=0.5,2,0 q=0.6,2,0 r=0.5,2.1,0", "planes both=on side=p,q,r:red/0.3").Text);
+        game.Call("edit", name, "undo=1", "picture=0");
         var two = Edit(name, "planes both=on side=brow,ear,neck:red/0.6 side=brow,neck,jaw:red/0.5");
         Assert.Contains("plane side is given two colours, red/0.6 and red/0.5", two.Text);
     }
