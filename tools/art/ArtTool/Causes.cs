@@ -36,8 +36,12 @@ public static class Causes
     public static (string Says, string Step) Of(Studio studio, Model model, Finding found, IReadOnlyList<(string Clip, float Frame)> poses, IReadOnlyList<MeshBacks.Sight> sights)
     {
         if (!May(model, found) || !File.Exists(model.File)) return None;
-        return found.What == Under.What ? Lies(studio, model, found, sights) : found.What == Faults.Hole ? Hole(studio, model, found, poses, sights) : Uneven(studio, model, found, poses, sights);
+        // The tries take longer than all the rest of a `check` that was asked before: what came of them stays with the mesh, until a step is taken back.
+        var key = FormattableString.Invariant($"why {found.What} {found.Clip} {found.Frame:R} {found.At.X:R} {found.At.Y:R} {found.At.Z:R} {found.Area:R} {string.Join(',', found.Faces)} {string.Join(',', found.By)} {string.Join(',', poses.Select(p => FormattableString.Invariant($"{p.Clip} {p.Frame:R}")))} {KeptOf.Sights(sights)} {studio.Drafts.Of(model.File).UndoneKey}");
+        return KeptOf.Get(model, key, () => new Known(found.What == Under.What ? Lies(studio, model, found, sights) : found.What == Faults.Hole ? Hole(studio, model, found, poses, sights) : Uneven(studio, model, found, poses, sights))).Its;
     }
+
+    private sealed record Known((string Says, string Step) Its);
 
     private static float HeightOf(MeshFile mesh) => MathF.Max(mesh.Vertices.Aggregate(Box.Empty, (box, p) => box.With(p)).Size.Y, 1e-3f);
 
