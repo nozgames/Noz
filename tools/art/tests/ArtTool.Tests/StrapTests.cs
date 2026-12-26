@@ -55,6 +55,36 @@ public sealed class StrapTests(TestGame game) : IClassFixture<TestGame>
     }
 
     [Fact]
+    public void An_end_that_stops_before_a_stiff_piece_goes_on_into_it_and_hangs_on_its_bone()
+    {
+        string[] names = [Body("strap_h"), Body("strap_i")];
+        var body = Of(names[0]);
+        var front = body.Vertices.Where(v => MathF.Abs(v.X) < 0.1f && v.Y is > 1.05f and < 1.35f).Max(v => v.Z);
+        var buckle = FormattableString.Invariant($"tube along=0,1.38,{front}:0,1.48,{front} rows=0.1x0.1,0.1x0.1 sides=4 ends=closed on=Spine2 to=buckle part=buckle gradient=green");
+        var band = $"band {Along(body)} wide=0.03 off=0.01 over=not:part:buckle to=strap gradient=red part=strap";
+        var answer = Do(names[0], buckle, band);
+        Assert.False(answer.Failed, answer.Text);
+        Assert.Contains("its end hangs on buckle, so there on Spine2", answer.Text);
+        Assert.Contains("laid on till it is in it", answer.Text);
+        Assert.DoesNotContain("its start hangs", answer.Text);
+        var mesh = Of(names[0]);
+        var high = On(mesh, "strap").Max(v => mesh.Vertices[v].Y);
+        Assert.InRange(high, 1.38f, 1.41f);
+        Assert.All(On(mesh, "strap").Where(v => mesh.Vertices[v].Y > high - 0.004f), v => Assert.True(mesh.WeightsOf(v)!.Single(w => w.Bone.EndsWith("Spine2", StringComparison.Ordinal)).Weight > 0.98f));
+        // Closed all round.
+        MeshFace[] faces = [.. mesh.Faces];
+        Assert.DoesNotContain(Rim.Of(mesh), r => r.Faces.Any(f => faces[f].Plane.StartsWith("strap", StringComparison.Ordinal)));
+        Assert.Contains(faces, f => f.Plane == "strap_1_under");
+
+        // As it was asked for: no farther than the path, as the skin, and open.
+        answer = Do(names[1], buckle, band + " hang=off ends=open");
+        Assert.DoesNotContain("hangs on", answer.Text);
+        Assert.Contains("open at its ends and underneath", answer.Text);
+        var short_ = Of(names[1]);
+        Assert.True(On(short_, "strap").Max(v => short_.Vertices[v].Y) < 1.375f);
+    }
+
+    [Fact]
     public void Both_sides_are_mirror_images()
     {
         var name = Body("strap_b");

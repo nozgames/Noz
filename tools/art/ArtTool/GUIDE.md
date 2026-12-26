@@ -427,6 +427,7 @@ More rows on one that is there: `rows plane:lock by=2 round=on`.
 **A band** round a limb, a wrap or a strap: `band LeftForeArm@0.85 wide=0.06 to=wrap gradient=cloth both=on`, `off=` over the skin and what is worn there, moving as that does.
 **A strap** that lies flat on the body along a path, a backpack's, a sash: `along=` the places it goes by, six or seven for one over the shoulder and under the arm (`look zebra what=x,y,z`). They need
 not lie on the surface: it follows that from one to the next, its outside `off=` over it, weighted as what lies under each corner. `over=not:part:pack` lies on the body only, and so runs into the pack.
+An end near a stiff piece, all of one bone, goes on into it, takes that bone and less of it over `fade=0.1` metres (`hang=off`: as the skin); so the pack first, then its straps. It is closed underneath.
 
     edit zebra do="band along=0.06,1.42,-0.12:0.08,1.5,-0.07:0.09,1.52,0.02:0.09,1.42,0.14:0.09,1.31,0.16:0.11,1.23,0.03:0.06,1.21,-0.09 wide=0.034 off=0.014 over=not:part:pack to=strap gradient=cloth part=pack both=on"
 
@@ -447,7 +448,8 @@ Over a joint the way it bends is tried in the test poses and the best is taken; 
 A jersey or trousers out of `corners` and `planes` hang on whatever lay beside them. Take them from an approved body, the one built most
 like it: `from=` finds the nearest surface there that faces the same way, however far beside it the cloth lies; bodies with longer arms are laid onto each other bone
 by bone. With `like=` only those faces of the other one answer, named as its own parts, planes, gradients or bones are (`+` between words): always say it, a jersey's
-collar else takes a beard for its like and a sleeve the trunk beside it. Piece by piece is surest.
+collar else takes a beard for its like and a sleeve the trunk beside it. Piece by piece is surest. Of a garment that is named with its lining the outside is
+weighted so, and the lining as its own outside, in the one step (`lining=off`: each by itself).
 
     edit zebra do="weights plane:sleeve* from=lion like=bone:LeftArm,RightArm+not:bone:LeftHand,RightHand" do="weights plane:front*,back* from=lion like=bone:Spine+not:bone:Neck,LeftArm,RightArm"
     edit zebra do="weights part:trousers from=lion like=bone:LeftUpLeg,RightUpLeg,Hips+not:bone:Spine,LeftFoot,RightFoot"
@@ -489,7 +491,7 @@ hard: `smooth=7` round it after it. For a shoulder that doesn't go with its coll
 
 **All that `weights` takes.** In brackets what may be left out; `both=on` does the other side as well.
 
-- `weights <what>` one of `even=on` all round a limb with the shares most of that ring has (`ring:LeftArm@0.8` a row, a sleeve's planes, `points near:`), so that a border or a hem bends in one line, `smooth=3` toward their neighbours so many times (`[only=Spine,Spine1]` or `[not=Head]` what these hold alone; a cloth's inner side goes as its outer one, `[layers=apart]` each by itself), `without=LeftArm,Cap_L` those bones taken out and the rest made whole, `mirror=on` as their twins on the other side (what has none stays), `from=mesh [like=<its faces>] [within=0.05] [limb=on]` (`from=zebra@HEAD`: as it was) as an approved one is weighted there, of these faces only, no farther than so many metres (with `from=`, `like=` or `to=` also `[fade=0.08]`: on over the surface beside them, less and less), `like=<faces of this mesh>`
+- `weights <what>` one of `even=on` all round a limb with the shares most of that ring has (`ring:LeftArm@0.8` a row, a sleeve's planes, `points near:`), so that a border or a hem bends in one line, `smooth=3` toward their neighbours so many times (`[only=Spine,Spine1]` or `[not=Head]` what these hold alone; a cloth's inner side goes as its outer one, `[layers=apart]` each by itself), `without=LeftArm,Cap_L` those bones taken out and the rest made whole, `mirror=on` as their twins on the other side (what has none stays), `from=mesh [like=<its faces>] [within=0.05] [limb=on] [lining=off]` (`from=zebra@HEAD`: as it was) as an approved one is weighted there, of these faces only, no farther than so many metres (with `from=`, `like=` or `to=` also `[fade=0.08]`: on over the surface beside them, less and less), `like=<faces of this mesh>`
   as a lining is as its cloth, each corner only from its own limb (what finds none keeps its weights and is told; `limb=off` the nearest of any), `fade=Spine,Spine1,Spine2 [over=0.05] [centre=on]` metres from each bone onto the next (from the next one's joint on; `centre=on` half and half there, as an elbow or a knee folds), `to=Head`, `to=Head:0.7,LeftEar:0.3`, `[between=x,y,z:x,y,z]` its share rising evenly from none at the one place to whole at the other (a skirt that folds inside out: cloth, lining and what is under them in one step); `[share=0..1]` only so far, of `without=` too;
   `spread=LeftArm,Cap_L reach=0.16` with what hangs from them, evenly over the surface: into what lies round so far from where they go over today, never over a gap (an armpit), layers alike; `[reach=0.16,down:0,front:0.2]` another way another reach,
   `[whole=0.06]` whole again so far back on their own side (or `<faces>`), `[gives=Spine1,Spine2]` only these give; `spread=LeftShoulder:0.6 whole=<faces>` so much there and less from there on.
@@ -623,7 +625,7 @@ In an option `+` stands for the space, between names of one kind for "or": `like
 - `add <corner> <corner> <corner>.. [gradient=] [tone=] [part=] [turn=keep]` as told and not as its neighbours face, `[diagonal=1-3|2-4]`
 - `corners [new] [on=Bone|surface] [lift=0.006] name=x,y,z ..`, with `new` a name that is there is refused; or `corners head.form` and `planes head.form`, out of a file; `planes [part=] [gradient=]` for all that name none, `[add=on]` beside the plane's faces, `name=corner,corner,corner:gradient/tone ..`, a corner also a vertex there is, `v12`
 - `tube along=x,y,z:x,y,z|LeftArm,LeftForeArm rows=0.1x0.08,0.09,0 to=name gradient= [sides=6] [tone=] [ends=open|closed|start|end] [on=Bone] [turn=degrees] [part=]`
-- `band <bone>@0..1 wide=0.06 to=name gradient= [off=0.006] [turns=1] [step=0.04] [sides=8] [tone=] [part=]` round a limb, `step` from turn to turn; `band along=x,y,z:x,y,z wide=0.034 [off=0.01] [step=0.03] [over=<faces>] [ends=open]` flat on the body by these places, `step` from row to row
+- `band <bone>@0..1 wide=0.06 to=name gradient= [off=0.006] [turns=1] [step=0.04] [sides=8] [tone=] [part=]` round a limb, `step` from turn to turn; `band along=x,y,z:x,y,z wide=0.034 [off=0.01] [step=0.03] [over=<faces>] [ends=open] [hang=off] [fade=0.1]` flat on the body by these places, `step` from row to row
 - `profile <faces> x=0.9:0.14,1.1:0.17 [z=..]` so wide from the middle at each height, on one curve
 - `rows <tube> [by=2] [round=on]` so many rows out of each, on a curve
 - `hem <its outside> longer=10 wider=3 [even=on] [from=0..0.95]` a sleeve, a trouser leg, a skirt in centimetres along the limb and off it: `guide garment`

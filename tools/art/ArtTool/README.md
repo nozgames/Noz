@@ -313,6 +313,7 @@ none of this is named in the answer.
 - `Scraps.cs` two more of them: a plane that lies in single faces among others, and a gap of a few millimetres where two parts meet.
 - `Teeth.cs` a border that goes in teeth or waves in a bend since an edit of the weights, for `edit` and `rig since=` and `edit try=`, ranked by what the game's camera shows of it (`Sighted.cs`); `Even.cs` the step for it, the same shares all round a limb.
 - `Causes.cs` why a cloth folds inside out and which open edge lets one see in, each with a step that was tried: for `ready`, and `check why=true`. `Brings.cs` what such a step breaks elsewhere: one that does is not printed; nor is one that was undone (`Draft.WasUndone`).
+- `StrapEnds.cs` the stiff piece an end of `band along=` hangs on, whose bone it takes and into which it goes on; `Lined.cs` `weights from=` of a garment with its lining, the outside first and the lining as that.
 - `Strangers.cs` `check since=` another mesh that has nothing in common with it.
 - `Folds.cs` an elbow or a knee that folds beside its joint, by its weights, for `ready`'s part `creases`.
 - `Reach.cs` `rig drag=`: the shares of an arm and its collar bone on the trunk by distance from the joint, as a table.

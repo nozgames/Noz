@@ -3,11 +3,12 @@
 //
 //  A band laid flat on a body along a drawn path: a backpack's strap, a sash, a holster's belt.
 //
-//      band along=0.06,1.42,-0.12:0.08,1.52,-0.04:0.09,1.48,0.09 wide=0.034 [off=0.012] [step=0.03] [over=<faces>] [ends=closed|open] to=strap gradient=cloth [both=on]
+//      band along=0.06,1.42,-0.12:0.08,1.52,-0.04:0.09,1.48,0.09 wide=0.034 [off=0.012] [step=0.03] [over=<faces>] [ends=closed|open] [hang=on|off] [fade=0.1] to=strap gradient=cloth [both=on]
 //
 //  The places are only where it goes by: each is laid on the surface, and between two it follows that by itself. Flat across, its outside lies `off` over
 //  what is under its two edges and is lifted where that stands out between them; its edges go down into the skin. Each corner is weighted as the skin right
-//  under it. A plane ends where the path turns, so each is one even tone.
+//  under it. A plane ends where the path turns, so each is one even tone. It is closed underneath, for a pose lifts it off the skin. An end that hangs on a stiff piece
+//  takes that one's bone and fades from it over `fade` (StrapEnds.cs).
 //
 
 using System.Numerics;
@@ -32,6 +33,9 @@ public sealed partial class Steps
         if (wide is < 0.002f or > 1f || off is < 0.0005f or > 0.2f) throw new ArtException($"`{words.Text}`: wide= and off= are in metres, 0.034 and 0.012 for a strap");
         if (step is < 0.003f or > 0.5f) throw new ArtException($"`{words.Text}`: step= is metres from row to row, 0.03");
         var closed = OneOf(words, "ends", "closed", "open") != "open";
+        var fade = words.Number("fade") ?? 0.1f;
+        if (fade is < 0f or > 1f) throw new ArtException($"`{words.Text}`: fade={words["fade"]} is metres from the end that hangs on a part, 0.1");
+        var hangs = words["hang"] == null || words.On("hang");
         var given = words["along"]!.Split(':').Select(p => Three(p) ?? throw new ArtException($"`{words.Text}`: along={p} is not x,y,z")).ToArray();
         if (given.Length < 2) throw new ArtException($"`{words.Text}`: a path has two places at least, along=x,y,z:x,y,z");
 
@@ -105,6 +109,13 @@ public sealed partial class Steps
         {
             at = [.. Enumerable.Range(0, count).Select(i => i == 0 || i == count - 1 ? at[i] : Vector3.Lerp(at[i], (at[i - 1] + at[i + 1]) * 0.5f, path[i].Told ? 0.25f : 0.5f) is var p && Under(p, out_[i]) is { } on ? on.At : at[i])];
         }
+        // An end that stops before the piece it runs at goes on into it.
+        var ends = hangs ? Hangs(all, own, at[count / 2], (at[0], Vector3.Normalize(at[0] - at[1])), (at[^1], Vector3.Normalize(at[^1] - at[^2]))) : new HangsOn?[2];
+        var (first, last) = (ends[0]?.To, ends[1]?.To);
+        if (first is { } before) (at, out_, count) = ([before, .. at], [out_[0], .. out_], count + 1);
+        if (last is { } after) (at, out_, count) = ([.. at, after], [.. out_, out_[^1]], count + 1);
+        // The row past an end, and the one it goes on from.
+        (int Row, int From)[] past = [.. first != null ? [(0, 1)] : Array.Empty<(int, int)>(), .. last != null ? [(count - 1, count - 2)] : Array.Empty<(int, int)>()];
         var (along, side) = (new Vector3[count], new Vector3[count]);
         for (var i = 0; i < count; i++)
         {
@@ -132,6 +143,7 @@ public sealed partial class Steps
         for (var again = 0; again < 4; again++)
             for (var i = 0; i + 1 < count; i++)
             {
+                if (past.Any(p => p.Row == i || p.Row == i + 1)) continue;
                 var less = 0f;
                 for (var u = 0; u < Fine; u++)
                     for (var v = 0; v < Fine; v++)
@@ -145,6 +157,7 @@ public sealed partial class Steps
                 if (less < 1e-5f) continue;
                 for (var e = 0; e < 2; e++) { top[i, e] += less; top[i + 1, e] += less; }
             }
+        foreach (var (row, of) in past) for (var e = 0; e < 2; e++) (skin[row, e], top[row, e]) = (skin[of, e], top[of, e]);
         Vector3 Top(int i, int e) => at[i] + side[i] * (wide * (e - 0.5f)) + out_[i] * top[i, e];
 
         var rows = Enumerable.Range(0, count).Select(i => Enumerable.Range(0, 2).Select(e =>
@@ -153,6 +166,21 @@ public sealed partial class Steps
             var held = Under(low, out_[i]) is { } on && Vector3.Distance(on.At, low) < Wall ? WeightsAt(all[on.Face], on.At) : Choice.Nearest(Mesh, all, low, f => ground[f]) is { Face: >= 0 } near ? WeightsAt(all[near.Face], low) : null;
             return (Low: low, High: Top(i, e), Held: held);
         }).ToArray()).ToArray();
+
+        // At an end that hangs on another piece its bone alone, and evenly less of it along the strap.
+        for (var n = 0; n < 2; n++)
+        {
+            if (ends[n] is not { } hung) continue;
+            var far = 0f;
+            for (var k = 0; k < count; k++)
+            {
+                var i = n == 0 ? k : count - 1 - k;
+                if (k > 0) far += Vector3.Distance(at[i], at[n == 0 ? i - 1 : i + 1]);
+                if (k > 0 && far >= fade) break;
+                var t = fade > 0f ? 1f - far / fade : 1f;
+                for (var e = 0; e < 2; e++) rows[i][e].Held = MeshFile.LerpWeights(rows[i][e].Held, [new MeshWeight(hung.Bone, 1f)], t * t * (3f - 2f * t));
+            }
+        }
 
         // Where it has turned so far, a new plane begins.
         var plane = new int[count - 1];
@@ -175,7 +203,8 @@ public sealed partial class Steps
         if (words.On("both")) faces.AddRange(Make(p => p with { X = 2f * middleX - p.X }, Turned));
         var length = Enumerable.Range(1, count - 1).Sum(i => Vector3.Distance(at[i - 1], at[i]));
         var most = Enumerable.Range(0, count).Max(i => MathF.Max(top[i, 0] - skin[i, 0], top[i, 1] - skin[i, 1]));
-        Commit(edit, faces, FormattableString.Invariant($"a band of {Of(count, "rows")} along {length * 100f:0.#} cm on the surface{(words.On("both") ? ", and its twin" : "")}: {Of(faces.Count, "faces")}, {off * 1000f:0.#} mm over what is under its edges{(into.Count > 0 ? $"; into what stands there near {string.Join(" and ", into.Order().Where(i => !into.Contains(i - 1)).Take(3).Select(i => FormattableString.Invariant($"{at[i].X:0.###},{at[i].Y:0.###},{at[i].Z:0.###}")))} (over=not:part:pack: only on the body)" : "")}{(most > off + 0.001f ? $", up to {most * 1000f:0.#} where that stands out between them" : "")}; planes {Look.Few([.. faces.Select(edit.FacePlane).Distinct()], 8)}"));
+        string End(int n) => ends[n] is not { } hung ? "" : FormattableString.Invariant($"; its {(n == 0 ? "start" : "end")} hangs on {hung.Name}, so there on {MeshWhole.LastOf(hung.Bone)} and less of it over {fade * 100f:0.#} cm (fade=, hang=off){(hung.To != null ? ", and was laid on till it is in it" : hung.Gap > 0f ? $", {hung.Gap * 100f:0.#} cm short of it and beside it: a place more in along=" : "")}");
+        Commit(edit, faces, FormattableString.Invariant($"a band of {Of(count, "rows")} along {length * 100f:0.#} cm on the surface{(words.On("both") ? ", and its twin" : "")}: {Of(faces.Count, "faces")}, {off * 1000f:0.#} mm over what is under its edges{(into.Count > 0 ? $"; into what stands there near {string.Join(" and ", into.Order().Where(i => !into.Contains(i - 1)).Take(3).Select(i => FormattableString.Invariant($"{at[i].X:0.###},{at[i].Y:0.###},{at[i].Z:0.###}")))} (over=not:part:pack: only on the body)" : "")}{(most > off + 0.001f ? $", up to {most * 1000f:0.#} where that stands out between them" : "")}{End(0)}{End(1)}{(closed ? "" : "; open at its ends and underneath, which a pose may show")}; planes {Look.Few([.. faces.Select(edit.FacePlane).Distinct()], 8)}"));
         if (part != null && like < 0) IntoPart(words, part, faces.Count);
 
         int[] Make(Func<Vector3, Vector3> set, Func<MeshWeight[]?, MeshWeight[]?> held)
@@ -193,6 +222,7 @@ public sealed partial class Steps
                 Quad($"{name}_{n}", a[1], b[1], b[2], a[2], up);
                 Quad($"{name}_{n}_{(inner == 0 ? "in" : "out")}", a[0], b[0], b[1], a[1], -across);
                 Quad($"{name}_{n}_{(inner == 0 ? "out" : "in")}", a[2], b[2], b[3], a[3], across);
+                if (closed) Quad($"{name}_{n}_under", a[3], b[3], b[0], a[0], -up);
             }
             if (closed)
             {

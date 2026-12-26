@@ -129,7 +129,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         ["tube"] = new("along=x,y,z:x,y,z|Bone,Bone rows=0.1x0.08,0.09 to=name gradient=: a sleeve, a lock; sides=4 a box",
             ["along", "rows", "sides", "ends", "to", "gradient", "tone", "on", "part", "turn", "both"], (s, w) => s.Tube(w)),
         ["band"] = new("<bone>@0.85 | along=x,y,z:x,y,z wide=0.06 to=name gradient= [off=0.006]: round a limb, or flat along a path",
-            ["along", "over", "ends", "wide", "off", "turns", "step", "sides", "to", "gradient", "tone", "part", "both"], (s, w) => s.Band(w)),
+            ["along", "over", "ends", "hang", "fade", "wide", "off", "turns", "step", "sides", "to", "gradient", "tone", "part", "both"], (s, w) => s.Band(w)),
         ["profile"] = new("<faces> x=height:half,height:half.. [z=..]: a trunk or a leg brought onto an outline, on one curve",
             ["x", "z", "both"], (s, w) => s.Profile(w)),
         ["rows"] = new("<tube> [by=2] [round=on]: so many rows of quads out of each, on a curve through those there",
@@ -141,7 +141,7 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
         ["thicken"] = new("<faces> by=0.01 [rim=0.03] [wall=] [back=]: a sheet gets a back and walls, or only so deep",
             ["by", "rim", "wall", "back", "gradient", "tone", "both"], (s, w) => s.Thicken(w)),
         ["weights"] = new("<what> smooth= | even=on | mirror= | from= | like= | to=bone [by=] | fade= | spread= | without= | joint= rows=",
-            ["smooth", "even", "layers", "only", "not", "mirror", "from", "to", "between", "like", "limb", "within", "fade", "over", "centre", "spread", "reach", "whole", "gives", "without", "share", "joint", "rows", "at", "by", "both"], (s, w) => { if (w["joint"] != null) s.WeighJoint(w); else s.Weigh(w); }),
+            ["smooth", "even", "layers", "only", "not", "mirror", "from", "to", "between", "like", "limb", "lining", "within", "fade", "over", "centre", "spread", "reach", "whole", "gives", "without", "share", "joint", "rows", "at", "by", "both"], (s, w) => { if (w["joint"] != null) s.WeighJoint(w); else s.Weigh(w); }),
         ["bone"] = new("name on=Head at=x,y,z to=x,y,z: a bone of its own for what swings",
             ["on", "at", "to", "both"], (s, w) => s.Bone(w)),
         ["swing"] = new("bone <Name*> rate= damp= most= [past=+thigh_l] [firm=on] | body <name> on=Bone to=x,y,z radius=: how it swings",
@@ -1280,6 +1280,8 @@ public sealed partial class Steps(MeshFile mesh, MeshPalette? palette, List<Mesh
     {
         var faces = Faces(words, out var vertices);
         if (Bones.Count == 0) throw new ArtException($"`{words.Text}`: it has no bones");
+        if (words["lining"] != null && words["from"] == null) throw new ArtException($"`{words.Text}`: lining=off goes with from=");
+        if (WeighLined(words, faces)) return;
         var spread = words["spread"];
         var (smooth, from, like, to, fade, mirror, share) = (words.Number("smooth"), words["from"], words["like"], words["to"], words["fade"], words.On("mirror"), Math.Clamp(words.Number("share") ?? 1f, 0f, 1f));
         // A number is no bone: how far these weights go on over the surface, less with the way.

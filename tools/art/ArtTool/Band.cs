@@ -25,7 +25,7 @@ public sealed partial class Steps
     private void Band(Words words)
     {
         if (words["along"] != null) { Strap(words); return; }
-        if ((words["over"] ?? words["ends"]) != null) throw new ArtException($"`{words.Text}`: over= and ends= go with along=, a band on the body along a path");
+        if ((words["over"] ?? words["ends"] ?? words["hang"] ?? words["fade"]) != null) throw new ArtException($"`{words.Text}`: over=, ends=, hang= and fade= go with along=, a band on the body along a path");
         if (words.What is not [var where]) throw new ArtException($"`{words.Text}`: band <bone>@<0..1> wide=0.06 to=name gradient=: LeftForeArm@0.85; or along=x,y,z:x,y,z, flat on the body by these places");
         var at = where.IndexOf('@');
         var share = 0.5f;
@@ -136,7 +136,7 @@ public sealed partial class Steps
             Vector3 Mirrored(Vector3 p) => p with { X = across - p.X };
             faces.AddRange(Make([.. made.Select(m => new BandCut(Mirrored(m.LowIn), Mirrored(m.Low), Mirrored(m.High), Mirrored(m.HighIn), Turned(m.LowHeld), Turned(m.HighHeld)))], Mirrored(start), axis with { X = -axis.X }));
         }
-        Commit(edit, faces, FormattableString.Invariant($"a band of {Of(turns, "turns")} and {sides} sides round {MeshWhole.LastOf(bone.Name)}{(words.On("both") ? ", and its twin" : "")}: {Of(faces.Count, "faces")}, {off * 100f:0.##} cm over the skin and up to {(low.Concat(high).Max() - off) * 200f:0.#} cm across; planes {Look.Few([.. faces.Select(edit.FacePlane).Distinct()], 8)}"));
+        Commit(edit, faces, FormattableString.Invariant($"a band of {Of(turns, "turns")} and {sides} sides round {MeshWhole.LastOf(bone.Name)}{(words.On("both") ? ", and its twin" : "")}: {Of(faces.Count, "faces")}, {off * 100f:0.##} cm over the skin and up to {(low.Concat(high).Max() - off) * 200f:0.#} cm across; open underneath, its edges in the skin; planes {Look.Few([.. faces.Select(edit.FacePlane).Distinct()], 8)}"));
         if (part != null && like < 0) IntoPart(words, part, faces.Count);
 
         int[] Make(BandCut[] its, Vector3 middle, Vector3 axis)
