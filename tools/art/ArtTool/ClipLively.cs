@@ -31,6 +31,8 @@ public sealed partial class ClipWork
     private void Liven(string step, string verb, List<string> plain, Func<string, string?> take)
     {
         if (End < 4) throw new ArtException($"{verb}: too short");
+        // Hips and spine before the arms, which keep their time: only `follow` does that.
+        var trunk = verb == "follow" && plain.Remove("trunk");
         var chain = plain.Find(Parts.Contains);
         var side = verb == "uneven" ? plain.Find(w => w is "left" or "right") : null;
         plain.Remove(chain!);
@@ -56,6 +58,7 @@ public sealed partial class ClipWork
         var was = Made(verb);
         switch (verb)
         {
+            case "follow" when trunk && chain == null: Sooner([.. body.Joints("hips"), .. body.Joints("spine")], Within(by ?? 2f * Fps / 30f, 0f, 0.35f * Fps)); break;
             case "follow": Follow(body, joints, chain, Within(by ?? (chain == null ? 1f : 2f) * MathF.Sqrt(mass) * Fps / 30f, 0f, 0.35f * Fps)); break;
             case "settle": Settle(body, joints, chain, where, Within(by ?? 0.15f / MathF.Max(MathF.Sqrt(mass), 0.7f), 0f, 1f), mass); break;
             case "windup":
@@ -175,6 +178,12 @@ public sealed partial class ClipWork
         Lead(joints.Select(j => (j, (last - order[j]) * by)).Where(x => x.Item2 > 0.01f));
         Said.Add(FormattableString.Invariant($"{chain ?? "the whole body"}: each joint {by / Fps:0.000} s ({by:0.#} frames) after the one before it; the outermost keeps its time, {Short(joints.MinBy(j => order[j]))} is {(last - order.Values.Min()) * by:0.#} frames sooner than it was"));
         if (_struck) Said.Add("follow after a `hit` takes the force out of it, he stops before it lands: leave it out, the pose has its joints come one after the other already, or `follow` before the pose");
+    }
+
+    private void Sooner(int[] trunk, float by)
+    {
+        Lead(trunk.Distinct().Select(j => (j, by)));
+        Said.Add(FormattableString.Invariant($"hips and spine {by / Fps:0.000} s ({by:0.#} frames) sooner than they were, the arms at their time"));
     }
 
     private void Settle(PoseBody body, int[] joints, string? chain, string? where, float by, float mass)

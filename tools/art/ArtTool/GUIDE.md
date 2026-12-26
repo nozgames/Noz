@@ -174,9 +174,9 @@ without a verdict: "back rounded, head pushed ahead". Then put it beside the use
 an old man is a matter of taste: asked for a verdict at once, one finds a reason why it fits. A clip can be clean here and slide in the
 game: blends, turning and speed are not in it, but in a take of it (`zebra:moment:chase`). `check` can't say whether it is good, only that nothing is broken and what is unlike.
 
-Four things nobody measures, so look for them:
+Four things to look for:
 
-- a blow or a throw: the hips turn before the hand gets there, not with it or after it (`curves=true` has the frames);
+- a blow or a throw: the hips turn before the hand gets there, not with it or after it: `check` says so (*order*) where a marker `hit` or `release` names the blow, or the hand holds something; `curves=true` has the frames;
 - after a blow: the body goes on with it for a moment, and doesn't stop dead where it hit;
 - a raised arm: from the front the shoulder isn't hidden behind the head;
 - a raised arm: the elbow isn't locked straight.
@@ -746,7 +746,7 @@ frame of what changed (`frame=10,12,14,16`), for the sheet shows only a few mome
     clip zebra:cheer do="follow; settle arm_r; uneven"
     clip zebra:kick do="windup leg_r contact; sharpen contact"
 
-`follow` joints arrive one after the other; `windup [chain] [moment]` back before it goes; `settle [chain] [moment]` past its mark and back; `sharpen` and
+`follow` joints arrive one after the other, `follow trunk by=2` hips and chest that many frames before the arms (a blow whose hand is as soon as the body: *order*); `windup [chain] [moment]` back before it goes; `settle [chain] [moment]` past its mark and back; `sharpen` and
 `soften <moment>` quicker or slower round it (`length=free`: the whole may change); `push` the poses further out, `by=0.8` held back; `uneven` one arm later
 than the other; `breathe [12..40]` where he stands still. Chains: hips, spine, neck, arm_l, arm_r, leg_l, leg_r, none is the whole body. `by=` is how much: frames for
 `follow` (1) and `uneven` (2), a share of the way for `windup` and `settle` (0.15) and `sharpen` (0.4); a motion that is quick already takes half of it. Feet that stand and

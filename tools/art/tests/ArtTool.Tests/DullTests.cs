@@ -120,6 +120,20 @@ public sealed class DullTests : IClassFixture<TestGame>
         finally { File.Delete(path); }
     }
 
+    // The chest turns with the arm, and four frames before it.
+    [Fact]
+    public void A_blow_that_the_chest_does_not_lead_is_told_with_the_frames_and_the_step()
+    {
+        static float Swing(float f, float from) => Math.Clamp((f - from) / 12f, 0f, 1f) is var t ? t * t * (3f - 2f * t) : 0f;
+        foreach (var (name, sooner) in new[] { ("chop_flat", 0f), ("chop_led", 4f) })
+            _game.Write($"assets/mime/{name}.anim", MotionTests.Clip($"fps=30 end={End}",
+                ("Spine", Turn(f => 60f * Swing(f, 20f - sooner))), ("RightArm", Keys(f => -130f * Swing(f, 20f)))).Replace($"end={End}\n", $"end={End}\nmarkers {{\n    marker hit 26\n}}\n", StringComparison.Ordinal));
+        var flat = Check("mime:assets/mime/chop_flat.anim");
+        Assert.Contains("the blow has hips, chest and hand fastest in one frame: the hips hardly turn, the chest at 26", flat);
+        Assert.Contains("follow trunk by=", flat);
+        Assert.DoesNotContain("the blow has hips, chest and hand", Check("mime:assets/mime/chop_led.anim"), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Follow_is_no_step_for_a_clip_that_hits()
     {

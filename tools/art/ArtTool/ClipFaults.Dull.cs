@@ -36,7 +36,7 @@ public sealed record Dull(string Kind, string What, string People, float Value, 
     // One of those does it as well, or a little less.
     public bool As(IEnumerable<Dull> others) => others.Any(o => o.Kind == Kind && !Past(Less ? o.Value * 0.9f - 0.01f : o.Value * 1.1f + 0.01f));
     private bool Past(float limit) => Less ? Value < limit : Value > limit;
-    public string Figure => FormattableString.Invariant($"{(Kind == "clock" ? Value * 360f : Kind is "fall" or "crouch" or "statue" ? Value : Value * 100f):0.##} {(Kind == "clock" ? "deg" : Kind is "fall" or "crouch" ? "x" : Kind == "statue" ? "s" : "%")}");
+    public string Figure => FormattableString.Invariant($"{(Kind == "clock" ? Value * 360f : Kind is "fall" or "crouch" or "statue" ? Value : Kind == "order" ? Value * 1000f : Value * 100f):0.##} {(Kind == "clock" ? "deg" : Kind is "fall" or "crouch" ? "x" : Kind == "statue" ? "s" : Kind == "order" ? "ms" : "%")}");
     // Named only when `clip` has it.
     public string Mend => Step.Length > 0 && System.Text.RegularExpressions.Regex.IsMatch(ClipWork.About, $@"\b{Step.Split(' ')[0]}\b") ? Step : "";
 }
@@ -62,7 +62,7 @@ public static partial class ClipFaults
         return kinds.FirstOrDefault(k => !DullKinds.Contains(k)) is { } none ? throw new ArtException($"art.cfg [motion] dull: `{none}` is none of {string.Join(", ", DullKinds)}") : kinds;
     }
 
-    private static readonly string[] DullKinds = ["still", "stops", "together", "beat", "alike", "windup", "settle", "hit", "clock", "fall", "arc", "about", "over", "landing", "support", "thrust", "hips", "crouch", "statue", "beside"];
+    private static readonly string[] DullKinds = ["still", "stops", "together", "beat", "alike", "windup", "settle", "hit", "clock", "fall", "arc", "about", "over", "landing", "support", "thrust", "hips", "crouch", "statue", "beside", "order"];
 
     // Its bones are those of a person: only then the measures of what is lifeless mean anything.
     public static bool IsPerson(Motion motion) => new[] { 0, LeftArm, LeftHand, RightArm, RightHand }.All(k => motion.Joint(Links[k].Name) >= 0);
@@ -122,6 +122,7 @@ public static partial class ClipFaults
         Hands();
         Struck();
         Turning();
+        Orders(game, motion, found);
         Weights(game, motion, found, out unseen);
         Forces(game, motion, found);
         return found;

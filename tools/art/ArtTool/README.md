@@ -139,7 +139,7 @@ limits = neck.back 120 (a long neck)      how far its joints may go instead of w
                             one it is refused. The names: `pose check <mesh> --limits 1`; and people.arm, people.leg, people.trunk, how far from the nearest recorded pose
 strained = fault            a joint past what is usual is a fault, for clips made now: `[motion zebra:cheer]`. Unsaid it is advice
 dull = still, stops         what looks lifeless or weightless on purpose: still, stops, together, beat, alike, windup, settle, hit, clock, fall, arc, about, over, landing,
-                            support, thrust, hips, crouch, statue, beside
+                            support, thrust, hips, crouch, statue, beside, order
 apart = 12, contact         the game plays what lies before and after these frames or markers apart and blends over: no jump there is a pop
 hit = contact               which frames or markers are blows, beside the markers hit, strike and blow: a hand must not have stopped before it lands there
 length = 1.2                what the game gives a clip, for `ready zebra:cheer`: the seconds,
