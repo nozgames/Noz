@@ -65,27 +65,54 @@ One line for the whole PC, whatever project the work is from. What an agent has 
 
 1. `turn <program> <arguments>` for whatever is heavy: test suites, builds of several projects, sweeps, films. `src/noz/tools/eng/turn` in Git
    Bash, `turn.cmd` in cmd and PowerShell. It waits, first come first served, and its exit code is the program's.
-2. What takes under five minutes, a build of one project: `turn --short <program> <arguments>`. It has a narrow place of its own and never stands
+2. What takes under five minutes, a build of one project: `turn --short <program> <arguments>`. It has places of its own and never stands
    behind a suite; after five minutes it is ended. Where only the project itself has changed since its last build, `dotnet build <project>
    --no-restore --no-dependencies` skips the look at all it stands on, and the others in that line come sooner.
 3. A turn ends after 20 minutes, with all it started: exit code 124 and a sentence (`--max <minutes>`). Longer work: several turns, one after the other.
 4. What the program leaves running ends with it (servers, a game). What must stay is started outside.
 5. `turn status` says who runs and who waits, the next one first: a folder's second job stands behind every other
    folder's first, its third behind their second, and one that is ended while it waits costs its folder nothing; `--as <name>`, or `TURN_AS` in the environment, says who you are.
+   It also says whether somebody is at the PC, the free memory, and how long the jobs begun in the last hour waited: the middle one and the longest.
    Killing the turn, its shell or its program is safe at any time: nothing stays, and the line goes on. A turn inside a turn runs straight through.
 
 The arguments arrive as they were typed; only from PowerShell a quote inside a word is written `\"`, as for every `.cmd`. Other exit codes: 127 there
 is no such program, 2 wrong use, 125 it could not run or whoever asked is gone. A build in a turn does without the compiler's and MSBuild's servers.
 
-`%LOCALAPPDATA%\noz\turn.env` is the PC's own, every line of it optional: `PLACES=` (2, on fewer than 12 cores 1), `CORES=` a place and
-`SHORTCORES=` for the short one (all together half of the PC, of it for the short one 4, on fewer than 24 cores 2), `MAX=` and `SHORTMAX=` minutes (20, 5), `PRIORITY=`
-(`BelowNormal`, or `Idle`, `Normal`), and for one line with a script that has the same kind of mutexes `NAME=` (theirs without the 0 and 1) and
-`INSIDE=` (the variable it sets in a turn).
+**How much of the PC:** half while somebody is there, all but two cores once nobody has touched key or mouse for ten minutes. Every turn looks once a
+second, also at `turn.env`: when somebody comes, what runs has fewer cores and a lower priority at once and none is ended, and no job starts
+until fewer run than half the PC has places for; when they leave, what runs may take more. (A program that counted the cores as it began keeps as many
+threads.) A game played with a controller only is neither key nor mouse: then `AWAY=100000`. A session without a screen (a service, ssh) counts as somebody there.
+
+**Memory:** while less than 8 GB are free no job starts beside another; the turn says so and waits. When none runs, one starts all the same: else
+the line would stand for as long as something else fills the memory.
+
+`%LOCALAPPDATA%\noz\turn.env` is the PC's own, every line of it optional. The numbers are those of a PC with 24 cores; fewer cores, fewer places.
+
+| | somebody there | nobody | |
+|---|---|---|---|
+| `PLACES=` | 2 | 3 | for what is not short |
+| `CORES=` | 4 | 5 | a place |
+| `SHORTPLACES=` | 2 | 3 | |
+| `SHORTCORES=` | 4 | 7 | of all short places together, which share them |
+| `PRIORITY=` | `BelowNormal` | `Normal` | or `Idle` |
+
+A line written there holds for both; `AWAYPLACES=`, `AWAYCORES=` and so on hold while nobody is there and go before it. Also: `AWAY=` minutes until nobody
+is there (10; 0: always so), `SPARE=` cores that stay free then (2, under 12 cores 1), `MEMORY=` GB (8, or an eighth of the PC's where that is less; 0: never
+waits), `MAX=` and `SHORTMAX=` minutes (20, 5), and for one line with a script that has the same kind of mutexes `NAME=` (theirs without the 0
+and 1) and `INSIDE=` (the variable it sets in a turn). Such a script goes before the turns that wait. `NAME`, `INSIDE` and the minutes are read once, as a turn begins.
+
+`%LOCALAPPDATA%\noz\turn\jobs.txt` has a line for each job that had a place, for a week, with tabs between: when it began, project, `short` or nothing, place,
+seconds it waited, seconds it ran, exit code. One whose turn was killed has none.
+
+**A game with an older `turn.cs`** stands in the same line: same order, same rounds, same places `0`, `1` and `short`. What it does not do: it reads
+`turn.env` once, as it comes, and has half of the PC whoever is there, and keeps those cores and that priority to its end; it knows no second short place, looks at no
+memory, starts beyond the half when a place is free, and leaves no line in `jobs.txt`. A newer turn behind it takes a place the older one does not know rather than wait
+for it. `turn status` marks it.
 
 For a program that shows the line: `turn status --json`, or the files in `%LOCALAPPDATA%\noz\turn\`, one a job, `<ticket>.waiting.json` or
 `.running.json` (both for a moment as its turn begins: the running one counts). Each is whole when it appears, never changes (`round` is the one it came with, `status --json` has the one it is in now), and the system deletes
 it when its process ends. So whoever reads one has to share it for deletion (.NET: `FileShare.ReadWrite | FileShare.Delete`; Node does; Python's
-`open` can't: `turn status --json`). After a power cut one may stand there whose process, `pid` and `born`, is gone; the next turn deletes it. `rounds.txt` and `waits.txt` are the turns' own.
+`open` can't: `turn status --json`). After a power cut one may stand there whose process, `pid` and `born`, is gone; the next turn deletes it. `rounds.txt` and `waits.txt` are the turns' own. A place is `0`, `1` and on, or `short`, `short1` and on.
 
 `turn.cmd` compiles `turn.cs` once, with the compiler that is part of Windows, into `%LOCALAPPDATA%\noz\turn\bin`: nothing to build or install.
 

@@ -5,9 +5,10 @@
 //  compiler that every Windows has (C# 5), once, and hands on its arguments as they were typed.
 //
 //  A job in the line is a file, %LOCALAPPDATA%\noz\turn\<ticket>.waiting.json or .running.json, which the system deletes when this
-//  process ends, however it ends. Whoever is first (InOrder) waits for the places, which are mutexes: free again, too,
-//  whatever happened to their owner. The program runs in a job object, so what it starts keeps its cores and priority, and ends
-//  with it, with this process, or at the limit.
+//  process ends, however it ends. Whoever is first (InOrder) takes a place, which is a mutex: free again, too,
+//  whatever happened to its owner. The program runs in a job object, so what it starts keeps to its cores and priority, and ends
+//  with it, with this process, or at the limit. How many places and cores there are hangs on whether somebody is at the PC (Share):
+//  every turn looks for itself, once a second, and gives its job's cores back when somebody comes.
 //
 
 using System;
@@ -32,9 +33,16 @@ static class Turn
     static readonly string Line = Path.Combine(Home, "turn");
     static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
 
-    // This PC's own: turn.env.
-    static string _name = "NoZTurn", _inside = "NOZ_TURN", _priority = "BelowNormal";
-    static int _places, _cores, _shortCores;
+    // This PC's own: turn.env. The first two lines and the minutes are what they were when this turn began, the rest is looked at again (Look).
+    static string _name = "NoZTurn", _inside = "NOZ_TURN";
+    static Dictionary<string, string> _said = new Dictionary<string, string>();
+    static DateTime _saidAt;
+    static string _priority;
+    static uint _class;             // the same, as the system has it
+    static int _places, _cores, _shortPlaces, _shortCores;       // (the cores of all short places together)
+    static double _memory;          // GB that have to be free for one more
+    static double _idle, _away;     // minutes since somebody touched the PC, and after how many nobody is there
+    static bool _nobody;
     static double _shortMax = 5;     // a tool's test project with all it stands on, on two cores: ended half way it is built twice
     static int[] _all;              // the cores there are, for this process
     static double _max = 20;
@@ -43,7 +51,13 @@ static class Turn
     {
         try
         {
-            ReadSettings();
+            var mine = (ulong)Process.GetCurrentProcess().ProcessorAffinity.ToInt64();
+            _all = Enumerable.Range(0, 64).Where(c => (mine >> c & 1) != 0).ToArray();
+            Look(true);
+            _name = Said("NAME") ?? _name;
+            _inside = Said("INSIDE") ?? _inside;
+            _max = Said("MAX", _max);
+            _shortMax = Said("SHORTMAX", _shortMax);
             return Run(Environment.CommandLine);
         }
         catch (Exception e)
@@ -79,7 +93,7 @@ static class Turn
             else if (word != null && word.StartsWith("-")) { Say("no option " + word); return Usage; }
             if (string.IsNullOrEmpty(word))
             {
-                Console.Error.WriteLine("turn [--as <name>] [--max <minutes, " + Number(_max) + ">] <program> <arguments>\nturn --short <program> <arguments>      " + Number(_shortMax) + " minutes at most, on a place of its own\nturn status [--json]");
+                Console.Error.WriteLine("turn [--as <name>] [--max <minutes, " + Number(_max) + ">] <program> <arguments>\nturn --short <program> <arguments>      " + Number(_shortMax) + " minutes at most, on places of their own\nturn status [--json]");
                 return Usage;
             }
             if (small && max > _shortMax) { Say("--short is " + Number(_shortMax) + " minutes at most"); return Usage; }
@@ -101,29 +115,96 @@ static class Turn
         return word.ToString();
     }
 
+    // What turn.env says, and whether somebody is at the PC. A line that can't be read ends a turn that begins, and changes nothing for one in the line.
+    static void Look(bool first)
+    {
+        var was = _said;
+        for (var again = 0; ; again++)
+        {
+            try { ReadSettings(); break; }
+            catch (IOException) { if (first && again == 40) throw; }                       // somebody writes it just now
+            catch (UnauthorizedAccessException) { if (first && again == 40) throw; }
+            if (!first) break;
+            Thread.Sleep(50);
+        }
+        try { Share(); }
+        catch (Exception) { if (first) throw; _said = was; }
+    }
+
     static void ReadSettings()
     {
         var file = Path.Combine(Home, "turn.env");
+        var at = File.GetLastWriteTimeUtc(file);
+        if (at == _saidAt || !File.Exists(file)) return;
         var said = new Dictionary<string, string>();
-        if (File.Exists(file))
-            foreach (var line in File.ReadAllLines(file))
+        using (var reader = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)))
+            for (string line; (line = reader.ReadLine()) != null; )
             {
                 var m = Regex.Match(line, @"^([A-Z]+)=(.*\S)\s*$");
                 if (m.Success) said[m.Groups[1].Value] = m.Groups[2].Value;
             }
-        var mine = (ulong)Process.GetCurrentProcess().ProcessorAffinity.ToInt64();
-        _all = Enumerable.Range(0, 64).Where(c => (mine >> c & 1) != 0).ToArray();
+        _said = said;
+        _saidAt = at;
+    }
+
+    static string Said(string name) { string value; return _said.TryGetValue(name, out value) ? value : null; }
+    static double Said(string name, double otherwise)
+    {
+        double value;
+        if (Said(name) == null) return otherwise;
+        if (!double.TryParse(Said(name), NumberStyles.Float, CultureInfo.InvariantCulture, out value)) throw new Exception("turn.env: " + name + " is a number");
+        return value;
+    }
+    // While nobody is there AWAY<name> goes before <name>.
+    static int Said(string name, int otherwise, int most) { return Math.Max(1, Math.Min(most, (int)Said(_nobody && Said("AWAY" + name) != null ? "AWAY" + name : name, (double)otherwise))); }
+
+    // How much of the PC the line has: half of it, and all but a few cores while nobody is there. The short places share theirs, the others have as many each.
+    static void Share()
+    {
         var all = _all.Length;
-        string value;
-        if (said.TryGetValue("NAME", out value)) _name = value;
-        if (said.TryGetValue("INSIDE", out value)) _inside = value;
-        if (said.TryGetValue("PRIORITY", out value)) _priority = value;
-        if (said.TryGetValue("MAX", out value)) _max = double.Parse(value, CultureInfo.InvariantCulture);
-        if (said.TryGetValue("SHORTMAX", out value)) _shortMax = double.Parse(value, CultureInfo.InvariantCulture);
-        // Half of the PC stays free: the other half is the short place's and what the places share.
-        _places = said.TryGetValue("PLACES", out value) ? Math.Max(1, Math.Min(32, int.Parse(value))) : all >= 12 ? 2 : 1;
-        _shortCores = said.TryGetValue("SHORTCORES", out value) ? Math.Max(1, int.Parse(value)) : all >= 24 ? 4 : all >= 12 ? 2 : 1;
-        _cores = said.TryGetValue("CORES", out value) ? Math.Max(1, int.Parse(value)) : Math.Max(1, (all / 2 - _shortCores) / _places);
+        _idle = Idle();
+        _away = Said("AWAY", 10.0);
+        _nobody = _idle >= _away;
+        _memory = Said("MEMORY", Math.Min(8, Math.Round(Memory().Total / Gigabyte / 8)));
+        var share = _nobody ? Math.Max(1, all - (int)Said("SPARE", all >= 12 ? 2.0 : 1)) : all / 2;
+        _places = Said("PLACES", all < 12 ? 1 : _nobody && all >= 24 ? 3 : 2, 32);
+        _shortPlaces = Said("SHORTPLACES", all >= 24 ? _nobody ? 3 : 2 : all >= 12 && _nobody ? 2 : 1, 32);
+        _shortCores = Said("SHORTCORES", _nobody ? share / 3 : all >= 24 ? 4 : all >= 12 ? 2 : 1, 64);
+        _cores = Said("CORES", (share - _shortCores) / _places, 64);
+        _priority = (_nobody ? Said("AWAYPRIORITY") : null) ?? Said("PRIORITY") ?? (_nobody ? "Normal" : "BelowNormal");
+        switch (_priority.ToLowerInvariant())
+        {
+            case "idle": _class = 0x40; break;
+            case "belownormal": _class = 0x4000; break;
+            case "normal": _class = 0x20; break;
+            default: throw new Exception("turn.env: PRIORITY is Idle, BelowNormal or Normal");
+        }
+    }
+
+    // One that began on a place there is no more of shares the cores of another, so all of them keep to the line's.
+    static ulong Cores(bool small, int place)
+    {
+        int first = small ? _places * _cores : place % _places * _cores, count = small ? _shortCores : _cores;
+        ulong cores = 0;
+        for (var c = first; c < first + count; c++) cores |= 1UL << _all[c % _all.Length];
+        return cores;
+    }
+
+    // Minutes since the last key or mouse. A session without a screen (a service, ssh) has neither and can't know: somebody is there.
+    static double Idle()
+    {
+        var last = new Native.LastInput { Size = 8 };
+        if (Process.GetCurrentProcess().SessionId == 0 || !Native.GetLastInputInfo(ref last)) return 0;
+        return unchecked((uint)Environment.TickCount - last.Time) / 60000.0;
+    }
+
+    const double Gigabyte = 1 << 30;
+    static Native.MemoryStatus Memory()
+    {
+        var memory = new Native.MemoryStatus();
+        memory.Length = Marshal.SizeOf(memory);
+        if (!Native.GlobalMemoryStatusEx(ref memory)) throw new Win32Exception();
+        return memory;
     }
 
     // ---- the line ----
@@ -157,52 +238,130 @@ static class Turn
             entry = new Entry(job, "waiting");
         });
 
-        var names = small ? new[] { "short" } : Places();
-        var places = names.Select(p => (WaitHandle)new Mutex(false, @"Global\" + _name + p)).Concat(new[] { parent }).ToArray();
-        // Until nobody is before it, then for a place. That is one long wait, as scripts with the same mutexes and no files have theirs.
-        var told = false;
+        // Until nobody is before it and there is a place, the memory and the cores for one more.
+        var told = new HashSet<string>();
+        var held = new Dictionary<string, Mutex>();
+        string place = null;
+        Entry running = null;
         while (true)
         {
-            var before = 0;
+            string kind = "next", why = "next in the line";
             Alone(rounds =>
             {
                 Wait its;
                 if (rounds.Waits.TryGetValue(ticket.ToString(), out its)) job["round"] = its.Round;
-                before = InOrder(rounds.All, small).FindIndex(e => e.Ticket == ticket);
-                if (before <= 0) rounds.Now[small ? 1 : 0] = (int)job["round"];      // who comes now is behind this one
+                var line = InOrder(rounds.All, small);
+                var before = Math.Max(0, line.FindIndex(e => e.Ticket == ticket));
+                if (before == 0) rounds.Now[small ? 1 : 0] = (int)job["round"];      // who comes now is behind this one
+                else
+                {
+                    kind = "line";
+                    why = before + " before this" + (small ? "" : " (turn status; what takes under " + Number(_shortMax) + " min: turn --short)");
+                    if (line.Take(before).Any(e => !e.Older)) return;
+                }
+                var free = Memory().Free / Gigabyte;
+                if (free < _memory && rounds.All.Any(e => e.Running))
+                {
+                    kind = "memory";
+                    why = string.Format(CultureInfo.InvariantCulture, "only {0:0.0} GB of memory are free, and beside others a job starts from {1:0.#} (MEMORY= in turn.env)", free, _memory);
+                    return;
+                }
+                place = TakePlace(rounds.All, small, before > 0, held);
+                if (place == null) return;
+                job["place"] = place;
+                job["started"] = Time(DateTime.Now);
+                rounds.Waits.Remove(ticket.ToString());     // its round is used, however it ends
+                running = new Entry(job, "running");
+                entry.Close();
             });
-            if (before <= 0) break;
-            if (!told) Say("waiting, " + before + " before this" + (small ? "" : " (turn status; what takes under " + Number(_shortMax) + " min: turn --short)"));
-            told = true;
-            if (parent.WaitOne(250)) return Broken;
+            if (place != null) break;
+            if ((kind != "next" || told.Count == 0) && told.Add(kind)) Say("waiting, " + why);
+            if (parent.WaitOne(250)) return Broken;        // whoever asked is gone
+            Look(false);
         }
-        var place = Any(places, told ? 0 : 50);
-        if (place < 0)
-        {
-            if (!told) Say("waiting, next in the line");
-            place = Any(places, Timeout.Infinite);
-        }
-        if (place == names.Length) return Broken;       // whoever asked is gone
-
-        job["place"] = names[place];
-        job["started"] = Time(DateTime.Now);
-        Entry running = null;
-        Alone(rounds =>
-        {
-            rounds.Waits.Remove(ticket.ToString());     // its round is used, however it ends
-            running = new Entry(job, "running");
-            entry.Close();
-        });
-        Say(string.Format(CultureInfo.InvariantCulture, "place {0} after {1:0} s, for {2} min at most", names[place], (DateTime.Now - asked).TotalSeconds, Number(_max)));
-        try { return Job(path, command, small ? _places * _cores : place * _cores, small ? _shortCores : _cores, ticket, parent); }
+        var began = DateTime.Now;
+        Say(string.Format(CultureInfo.InvariantCulture, "place {0} after {1:0} s, for {2} min at most", place, (began - asked).TotalSeconds, Number(_max)));
+        var code = Broken;
+        try { return code = Job(path, command, small, small ? 0 : int.Parse(place), ticket, parent); }
         finally
         {
+            try { Alone(rounds => Record(began, (string)job["project"], small, place, began - asked, DateTime.Now - began, code)); }
+            catch (IOException) { } catch (UnauthorizedAccessException) { }
             running.Close();
-            ((Mutex)places[place]).ReleaseMutex();
+            held[place].ReleaseMutex();
         }
     }
 
-    static int Job(string path, string command, int first, int count, int ticket, WaitHandle parent)
+    // A place, if no more run than there are places now: some may still be at work on one that is no more. An older turn.cs knows the first few
+    // only, so one behind it may have another meanwhile, and whoever can choose leaves it those.
+    static string TakePlace(List<Seen> all, bool small, bool behindOlder, Dictionary<string, Mutex> held)
+    {
+        var names = Places(small);
+        var known = small ? 1 : (int)Said("PLACES", _all.Length >= 12 ? 2.0 : 1);
+        var running = all.Where(e => e.Running && e.Short == small).Select(e => (string)e.Job["place"]).ToArray();
+        var count = running.Length;
+        string got = null;
+        for (var i = names.Length - 1; i >= 0; i--)
+        {
+            Mutex mutex;
+            if (running.Contains(names[i])) continue;
+            if (!held.TryGetValue(names[i], out mutex)) held[names[i]] = mutex = new Mutex(false, @"Global\" + _name + names[i]);
+            var mine = false;
+            try { mine = mutex.WaitOne(0); } catch (AbandonedMutexException) { mine = true; }       // its owner was killed
+            if (!mine) count++;         // a script without a file here
+            else if (got == null && (!behindOlder || i >= known)) got = names[i];
+            else mutex.ReleaseMutex();
+        }
+        if (got == null || count < names.Length) return got;
+        held[got].ReleaseMutex();
+        return null;
+    }
+
+    // ---- what was ----
+
+    // A line for each job that had a place, for a week.
+    const string RecordHead = "began\tproject\tshort\tplace\twaited s\tran s\texit";
+    static string RecordFile { get { return Path.Combine(Line, "jobs.txt"); } }
+
+    static void Record(DateTime began, string project, bool small, string place, TimeSpan waited, TimeSpan ran, int exit)
+    {
+        var line = string.Format(CultureInfo.InvariantCulture, "{0}\t{1}\t{2}\t{3}\t{4:0}\t{5:0}\t{6}", Time(began), project, small ? "short" : "", place, waited.TotalSeconds, ran.TotalSeconds, exit);
+        var was = File.Exists(RecordFile) ? File.ReadAllLines(RecordFile) : new string[0];
+        DateTime at;
+        var first = was.Skip(1).FirstOrDefault();
+        // (Written anew once a day, not with every job.)
+        if (first == null || !Began(first, out at) || at < DateTime.Now.AddDays(-8))
+            Write(RecordFile, RecordHead + "\r\n" + string.Concat(was.Where(l => Began(l, out at) && at > DateTime.Now.AddDays(-7)).Concat(new[] { line }).Select(l => l + "\r\n")));
+        else File.AppendAllText(RecordFile, line + "\r\n");
+    }
+
+    static bool Began(string line, out DateTime at) { return DateTime.TryParse(line.Split('\t')[0], CultureInfo.InvariantCulture, DateTimeStyles.None, out at); }
+
+    // How long those waited that began in the last hour, in minutes and in order.
+    static double[] LastHour(List<Seen> all, bool small)
+    {
+        var from = DateTime.Now.AddHours(-1);
+        var waited = all.Where(e => e.Running && e.Short == small && When(e, "started") > from).Select(e => (When(e, "started") - When(e, "asked")).TotalMinutes).ToList();
+        try
+        {
+            using (var reader = new StreamReader(new FileStream(RecordFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)))
+                for (string line; (line = reader.ReadLine()) != null; )
+                {
+                    var its = line.Split('\t');
+                    DateTime at;
+                    double seconds;
+                    if (its.Length == 7 && (its[2] == "short") == small && Began(line, out at) && at > from && double.TryParse(its[4], NumberStyles.Float, CultureInfo.InvariantCulture, out seconds)) waited.Add(seconds / 60);
+                }
+        }
+        catch (IOException) { }
+        return waited.OrderBy(w => w).ToArray();
+    }
+
+    static DateTime When(Seen seen, string what) { return DateTime.Parse((string)seen.Job[what], CultureInfo.InvariantCulture); }
+
+    // ---- the job ----
+
+    static int Job(string path, string command, bool small, int place, int ticket, WaitHandle parent)
     {
         Environment.SetEnvironmentVariable("NOZ_TURN", ticket.ToString());
         Environment.SetEnvironmentVariable(_inside, ticket.ToString());
@@ -210,9 +369,7 @@ static class Turn
         Environment.SetEnvironmentVariable("UseSharedCompilation", "false");
         Environment.SetEnvironmentVariable("MSBUILDDISABLENODEREUSE", "1");
 
-        ulong cores = 0;
-        for (var c = first; c < first + count; c++) cores |= 1UL << _all[c % _all.Length];
-        var limits = new Native.Limits { LimitFlags = 0x2000 | 0x10 | 0x20, Affinity = (UIntPtr)cores, PriorityClass = Priority() };      // kill on close, cores, priority
+        var limits = new Native.Limits { LimitFlags = 0x2000 | 0x10 | 0x20, Affinity = (UIntPtr)Cores(small, place), PriorityClass = _class };      // kill on close, cores, priority
         var group = Native.CreateJobObject(IntPtr.Zero, null);
         if (!Native.SetInformationJobObject(group, 9, ref limits, Marshal.SizeOf(limits))) throw new Win32Exception();
         var info = Start(path, command, 0x4);       // suspended: it does nothing before it is in the group
@@ -224,7 +381,21 @@ static class Turn
         }
         Native.ResumeThread(info.hThread);
 
-        var ended = WaitHandle.WaitAny(new WaitHandle[] { new Held(info.hProcess), parent }, TimeSpan.FromMinutes(_max));
+        var over = new WaitHandle[] { new Held(info.hProcess), parent };
+        int ended;
+        for (var left = _max * 60000; ; )
+        {
+            var watch = Stopwatch.StartNew();
+            ended = WaitHandle.WaitAny(over, (int)Math.Min(1000, left));
+            left -= Math.Max(1, Math.Min(5000, watch.ElapsedMilliseconds));       // (a PC that slept meanwhile takes nothing from the job)
+            if (ended != WaitHandle.WaitTimeout || left <= 0) break;
+            // Somebody came, or left: what runs has fewer cores at once, or more.
+            Look(false);
+            var now = limits;
+            now.Affinity = (UIntPtr)Cores(small, place);
+            now.PriorityClass = _class;
+            if ((now.Affinity != limits.Affinity || now.PriorityClass != limits.PriorityClass) && Native.SetInformationJobObject(group, 9, ref now, Marshal.SizeOf(now))) limits = now;
+        }
         var code = ended == 0 ? ExitCode(info.hProcess) : ended == 1 ? Broken : TooLong;
         if (ended == WaitHandle.WaitTimeout) Say("ended after " + Number(_max) + " min, the most a turn may take (--max). Split the work into several turns.");
         // What it left behind ends too, and only then the place is free.
@@ -238,7 +409,8 @@ static class Turn
         return code;
     }
 
-    static string[] Places() { return Enumerable.Range(0, _places).Select(p => p.ToString()).ToArray(); }
+    // (An older turn.cs has one short place, "short".)
+    static string[] Places(bool small) { return Enumerable.Range(0, small ? _shortPlaces : _places).Select(p => !small ? p.ToString() : p == 0 ? "short" : "short" + p).ToArray(); }
 
     // Who waits, the next one first: by rounds, and in a round as they came.
     static List<Seen> InOrder(List<Seen> all, bool small)
@@ -344,12 +516,6 @@ static class Turn
 
     static void Take(Mutex mutex) { try { mutex.WaitOne(); } catch (AbandonedMutexException) { } }
 
-    static int Any(WaitHandle[] of, int time)
-    {
-        try { var got = WaitHandle.WaitAny(of, time); return got == WaitHandle.WaitTimeout ? -1 : got; }
-        catch (AbandonedMutexException e) { return e.MutexIndex; }       // its owner was killed
-    }
-
     static Dictionary<string, object> Describe(bool small, string command, string by, DateTime asked)
     {
         var folder = Environment.CurrentDirectory;
@@ -363,7 +529,7 @@ static class Turn
         return new Dictionary<string, object>
         {
             { "ticket", 0 }, { "round", 0 }, { "state", "" }, { "place", null }, { "short", small }, { "as", by }, { "session", session }, { "project", project }, { "folder", folder }, { "command", command },
-            { "asked", Time(asked) }, { "started", null }, { "maxMinutes", _max }, { "pid", pid }, { "born", Born(pid).ToString() },
+            { "asked", Time(asked) }, { "started", null }, { "maxMinutes", _max }, { "pid", pid }, { "born", Born(pid).ToString() }, { "version", 2 },
         };
     }
 
@@ -390,7 +556,7 @@ static class Turn
         public void Close() { _held.Close(); }
     }
 
-    sealed class Seen { public int Ticket; public bool Running, Short; public Dictionary<string, object> Job; }
+    sealed class Seen { public int Ticket; public bool Running, Short, Older; public Dictionary<string, object> Job; }
 
     // Everybody in the line who is alive.
     static List<Seen> Entries()
@@ -409,7 +575,7 @@ static class Turn
             catch (UnauthorizedAccessException) { continue; }        // just deleted
             var born = Born((int)job["pid"]);
             if (born == 0 || born > 0 && born.ToString() != (string)job["born"]) { Delete(file); continue; }
-            var seen = new Seen { Ticket = (int)job["ticket"], Running = (string)job["state"] == "running", Short = (bool)job["short"], Job = job };
+            var seen = new Seen { Ticket = (int)job["ticket"], Running = (string)job["state"] == "running", Short = (bool)job["short"], Older = !job.ContainsKey("version"), Job = job };
             Seen other;
             if (!all.TryGetValue(seen.Ticket, out other) || seen.Running) all[seen.Ticket] = seen;       // both for a moment, as its turn begins
         }
@@ -428,12 +594,15 @@ static class Turn
         var all = Overlay(Entries(), ReadWaits());
         var places = new List<Dictionary<string, object>>();
         var text = new StringBuilder();
-        var names = Places().Concat(new[] { "short" }).ToArray();
+        var names = Places(false).Concat(Places(true)).ToArray();
+        var memory = Memory().Free / Gigabyte;
+        text.Append(string.Format(CultureInfo.InvariantCulture, "{0} for {1:0.0} min: {2} cores of {3}, {4}\n", _nobody ? "nobody at the PC" : "somebody at the PC, no key or mouse", _idle, Math.Min(_all.Length, _places * _cores + _shortCores), _all.Length, _priority));
+        text.Append(string.Format(CultureInfo.InvariantCulture, "memory: {0:0.0} GB free{1}\n", memory, memory < _memory ? ", under " + Number(_memory) + ": no job starts beside another" : ""));
         foreach (var p in names)
         {
             var on = all.FirstOrDefault(e => e.Running && (string)e.Job["place"] == p);
             var free = on == null && Free(p);
-            places.Add(new Dictionary<string, object> { { "place", p }, { "cores", p == "short" ? _shortCores : _cores }, { "free", free }, { "ticket", on == null ? null : (object)on.Ticket } });
+            places.Add(new Dictionary<string, object> { { "place", p }, { "cores", p.StartsWith("short") ? _shortCores : _cores }, { "free", free }, { "ticket", on == null ? null : (object)on.Ticket } });
             text.Append("place " + p + ": " + (on != null ? About(on, "started") : free ? "free" : "taken by a script that keeps no file here") + "\n");
         }
         // On a place this PC no longer has.
@@ -442,12 +611,15 @@ static class Turn
         for (var i = 0; i < waiting.Count; i++) text.Append("waiting " + (i + 1) + ": " + About(waiting[i], "asked") + "\n");
         for (var i = 0; i < small.Count; i++) text.Append("waiting for short " + (i + 1) + ": " + About(small[i], "asked") + "\n");
         if (waiting.Count + small.Count > 1) text.Append("First come, first served; a folder's second job stands behind every other folder's first.\n");
+        double[] big = LastHour(all, false), little = LastHour(all, true);
+        text.Append("begun in the last hour: " + Waited(big) + "; short: " + Waited(little) + "\n");
         if (json)
         {
             Console.OutputEncoding = new UTF8Encoding(false);
             Console.WriteLine(Json.Serialize(new Dictionary<string, object>
             {
-                { "places", places }, { "priority", _priority },
+                { "places", places }, { "priority", _priority }, { "nobody", _nobody }, { "idleMinutes", _idle }, { "memoryFree", memory }, { "memoryNeeded", _memory },
+                { "lastHour", Hour(big) }, { "lastHourShort", Hour(little) },
                 { "running", all.Where(e => e.Running).Select(e => e.Job).ToArray() }, { "waiting", waiting.Concat(small).Select(e => e.Job).ToArray() },
             }));
         }
@@ -455,13 +627,17 @@ static class Turn
         return 0;
     }
 
+    static double Middle(double[] of) { return of.Length == 0 ? 0 : (of[(of.Length - 1) / 2] + of[of.Length / 2]) / 2; }
+    static string Waited(double[] of) { return of.Length == 0 ? "none" : string.Format(CultureInfo.InvariantCulture, "{0}, the middle one waited {1:0.0} min, the longest {2:0.0}", of.Length, Middle(of), of.Last()); }
+    static Dictionary<string, object> Hour(double[] of) { return new Dictionary<string, object> { { "jobs", of.Length }, { "middleMinutes", Middle(of) }, { "longestMinutes", of.LastOrDefault() } }; }
+
     static string About(Seen seen, string since)
     {
         var job = seen.Job;
-        var time = DateTime.Parse((string)job[since], CultureInfo.InvariantCulture);
+        var time = When(seen, since);
         var who = string.Join(", ", new[] { (string)job["as"], (string)job["session"] }.Where(w => w.Length > 0));
         return string.Format(CultureInfo.InvariantCulture, "#{0} since {1:HH:mm:ss} ({2:0.0} min{3})  {4}  {5}{6}", seen.Ticket, time, (DateTime.Now - time).TotalMinutes,
-            seen.Running ? " of " + Number(Convert.ToDouble(job["maxMinutes"])) : "", job["project"], job["command"], who.Length > 0 ? "  [" + who + "]" : "");
+            seen.Running ? " of " + Number(Convert.ToDouble(job["maxMinutes"])) : "", job["project"], job["command"], (who.Length > 0 ? "  [" + who + "]" : "") + (seen.Older ? "  (an older turn.cs)" : ""));
     }
 
     static bool Free(string place)
@@ -537,17 +713,6 @@ static class Turn
         return info;
     }
 
-    static uint Priority()
-    {
-        switch (_priority.ToLowerInvariant())
-        {
-            case "idle": return 0x40;
-            case "belownormal": return 0x4000;
-            case "normal": return 0x20;
-            default: throw new Exception("turn.env: PRIORITY is Idle, BelowNormal or Normal");
-        }
-    }
-
     static int ExitCode(IntPtr process)
     {
         uint code;
@@ -617,6 +782,15 @@ static class Turn
         [StructLayout(LayoutKind.Sequential)]
         public struct Accounting { public long User, Kernel, PeriodUser, PeriodKernel; public uint PageFaults, TotalProcesses, ActiveProcesses, TerminatedProcesses; }
 
+        [StructLayout(LayoutKind.Sequential)]
+        public struct LastInput { public int Size; public uint Time; }
+
+        // MEMORYSTATUSEX
+        [StructLayout(LayoutKind.Sequential)]
+        public struct MemoryStatus { public int Length, Load; public ulong Total, Free, TotalPage, FreePage, TotalVirtual, FreeVirtual, FreeExtended; }
+
+        [DllImport("user32")] public static extern bool GetLastInputInfo(ref LastInput last);
+        [DllImport("kernel32", SetLastError = true)] public static extern bool GlobalMemoryStatusEx(ref MemoryStatus memory);
         [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
         public static extern bool CreateProcess(string path, StringBuilder command, IntPtr a, IntPtr b, bool inherit, uint flags, IntPtr environment, string folder, ref StartupInfo startup, out ProcessInformation info);
         [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
