@@ -60,6 +60,17 @@ public unsafe partial class D3D12GraphicsDriver
         _ => "unknown",
     };
 
+    // A pipeline thread found the device gone (PipelineAhead): what the driver does about it, it does on
+    // its own thread, at the next frame.
+    private int _lossAhead;
+
+    private void TakeLossAhead()
+    {
+        var hr = Interlocked.Exchange(ref _lossAhead, 0);
+        if (hr != 0) MarkDeviceLost("CreateGraphicsPipelineState, ahead", hr);
+    }
+
+    // On the driver's thread only.
     private void MarkDeviceLost(string where, int hr)
     {
         if (_deviceLost)
@@ -163,6 +174,7 @@ public unsafe partial class D3D12GraphicsDriver
         FailReadbacks();
 
         _ahead?.Drop(null, static pso => Release(pso));
+        _lossAhead = 0;     // of the device that goes: nothing is made ahead on it any more
         for (var i = 0; i < _shaders.Length; i++)
         {
             var info = _shaders[i];

@@ -327,11 +327,12 @@ public unsafe partial class D3D12GraphicsDriver
             DepthFormat = desc.Target.Depth ? DepthFormat : FormatUnknown,
         };
         if (info.Psos.ContainsKey(key)) return;
-        (_ahead ??= new((i, k) => CreatePipeline(i, k))).Ask(info, key);
+        (_ahead ??= new((i, k) => CreatePipeline(i, k, ahead: true))).Ask(info, key);
     }
 
-    // On the driver's thread or one of PipelineAhead's (the device is free-threaded).
-    private nint CreatePipeline(ShaderInfo info, in PsoKey key)
+    // On the driver's thread or, ahead, one of PipelineAhead's (the device is free-threaded, what the driver
+    // knows of it is not).
+    private nint CreatePipeline(ShaderInfo info, in PsoKey key, bool ahead = false)
     {
         var instanced = key.InstanceLayout.Stride != 0;
         var vs = instanced && info.VSInstanced != null ? info.VSInstanced : info.VS;
@@ -399,10 +400,11 @@ public unsafe partial class D3D12GraphicsDriver
             {
                 if (IsDeviceLostError(hr) || _deviceLost)
                 {
-                    MarkDeviceLost("CreateGraphicsPipelineState", hr);
+                    if (ahead) Volatile.Write(ref _lossAhead, hr);
+                    else MarkDeviceLost("CreateGraphicsPipelineState", hr);
                     return 0;
                 }
-                DrainInfoQueue();
+                if (!ahead) DrainInfoQueue();       // (else at the frame's end)
                 Log.Error($"D3D12: pipeline for shader '{info.Name}' ({key.BlendMode}, {key.Samples}x) failed (0x{hr:X8})");
                 return 0;
             }

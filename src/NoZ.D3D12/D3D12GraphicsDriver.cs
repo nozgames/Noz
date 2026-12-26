@@ -382,14 +382,10 @@ public unsafe partial class D3D12GraphicsDriver : IGraphicsDriver
 
         var hr = ResizeBuffers(_swapChain, BackBufferCount, (uint)width, (uint)height, SwapChainFormat,
             _tearingSupported ? SwapChainFlagAllowTearing : 0);
-        if (IsDeviceLostError(hr))
-        {
-            MarkDeviceLost("ResizeBuffers", hr);
-            return;
-        }
         if (hr < 0)
         {
-            Log.Error($"D3D12: ResizeBuffers failed (0x{hr:X8})");
+            // Whatever the reason: the back buffers are let go, and there is nothing to draw to.
+            MarkDeviceLost("ResizeBuffers", hr);
             return;
         }
 
@@ -461,6 +457,7 @@ public unsafe partial class D3D12GraphicsDriver : IGraphicsDriver
     {
         if (_device == 0 && !_deviceLost)
             return false;
+        TakeLossAhead();
         if (_deviceLost && !TryRecover())
             return false;
 
