@@ -147,7 +147,7 @@ public static class SheetLook
             var under = Cut(sheet, view, rect, px, shots[i].Width, shots[i].Height);
             ours.Add(new Cell($"{view.Name}: the mesh", shots[i]));
             theirs.Add(new Cell($"{view.Name}: the sheet", Of(under)));
-            over.Add(new Cell(view.Name, Of(Both(judged, view, rect, px, shots[i].Image!, under))));
+            over.Add(new Cell(view.Name, Of(Both(judged, view, rect, px, shots[i].Image!, under), shots[i])));
         }
         var answer = new Answer { Text = judged.Text + "\nblue: the mesh's outline, magenta: the sheet's; the numbers are the list's" + (judged.Corners.Any(c => c.Known) ? "; yellow: from a named corner to where the sheet has it" : "") };
         List<List<Cell>> all = part == null ? [over] : [over, theirs, ours];
@@ -162,7 +162,8 @@ public static class SheetLook
         return answer;
     }
 
-    private static Shot Of(Image<Rgba32> image) => new() { Surfaces = [], Width = image.Width, Height = image.Height, Image = image };
+    // like: what stands in it, seen as there.
+    private static Shot Of(Image<Rgba32> image, Shot? like = null) => new() { Surfaces = like?.Surfaces ?? [], From = like?.From ?? default, Zoom = like?.Zoom ?? 1f, Width = image.Width, Height = image.Height, Image = image };
 
     // The two over each other with both outlines, the numbers of the list and the way of each named corner.
     private static Image<Rgba32> Both(Judged judged, SheetView view, RectM rect, float px, Image<Rgba32> mesh, Image<Rgba32> under, bool words = true)

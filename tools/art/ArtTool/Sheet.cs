@@ -92,21 +92,29 @@ public static class Sheet
         using var strip = under?.Invoke(width);
         var sheet = new Image<Rgba32>(Math.Max(width, strip?.Width ?? 0), height + (strip?.Height ?? 0), Ground);
         if (strip != null) sheet.Mutate(s => s.DrawImage(strip, new Point(0, height), 1f));
+        foreach (var (cell, box, foot) in Laid(rows))
+        {
+            sheet.Mutate(s => s.DrawImage(cell.Shot.Image!, new Point(box.X, box.Y), 1f));
+            Label(sheet, box.X, box.Y - (cell.Above ? Band : 0), cell.Shot.Width, cell.Label);
+            if (cell.Note.Length > 0) Label(sheet, box.X, foot - Band, width - box.X, cell.Note);
+        }
+        return sheet;
+    }
+
+    // Where each cell's picture lies in it, and where its row ends.
+    public static IEnumerable<(Cell Cell, RectInt Box, int Foot)> Laid(IReadOnlyList<IReadOnlyList<Cell>> rows)
+    {
         var y = Gap;
         foreach (var row in rows)
         {
             var x = Gap;
             foreach (var cell in row)
             {
-                var at = new Point(x, y + (cell.Above ? Band : 0));
-                sheet.Mutate(s => s.DrawImage(cell.Shot.Image!, at, 1f));
-                Label(sheet, x, y, cell.Shot.Width, cell.Label);
-                if (cell.Note.Length > 0) Label(sheet, x, y + High(row) - Band, width - x, cell.Note);
+                yield return (cell, new RectInt(x, y + (cell.Above ? Band : 0), cell.Shot.Width, cell.Shot.Height), y + High(row));
                 x += cell.Shot.Width + Gap;
             }
             y += High(row) + Gap;
         }
-        return sheet;
     }
 
     private static int High(IReadOnlyList<Cell> row) => row.Max(c => c.Shot.Height + (c.Above ? Band : 0)) + (row.Any(c => c.Note.Length > 0) ? Band : 0);

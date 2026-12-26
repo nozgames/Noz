@@ -23,6 +23,7 @@ public sealed record Surface(string Name, MeshVertex3D[] Vertices, uint[] Indice
     public int[]? Corners;                              // each drawn vertex's number in the model's whole; null: not known
     public Leaks? Leaks;                                // drawn by how even its planes are lit (LeakSight.cs)
     public Shares? Shares;                              // drawn by how much hangs on a bone (Shares.cs)
+    public Model? Model;                                // whose faces and corners these are; null: nobody's that was asked for
 
     // The triangles of all that have a face in the model.
     public static IEnumerable<(int Face, MeshVertex3D A, MeshVertex3D B, MeshVertex3D C)> Triangles(IEnumerable<Surface> surfaces)
@@ -184,10 +185,10 @@ public sealed class Model
     }
 
     // The same in a state: joints or props hidden, others at its place (State).
-    public Model In(string[] without, IReadOnlyList<(Model Model, string[]? Joints)> others)
+    public Model In(string[] without, IReadOnlyList<(Model Model, string[]? Joints)> others, bool[]? gone = null)
     {
         var model = (Model)MemberwiseClone();
-        try { model.Whole = new MeshWhole(Whole, without, [.. others.Select(o => new MeshWhole.Other(o.Model.Name, o.Model.Whole, o.Joints))]); }
+        try { model.Whole = new MeshWhole(Whole, without, [.. others.Select(o => new MeshWhole.Other(o.Model.Name, o.Model.Whole, o.Joints))], gone); }
         catch (ArgumentException e) { throw new ArtException(e.Message); }
         model._others = [.. _others, .. others.Select(o => o.Model)];
         return model;
@@ -274,7 +275,9 @@ public sealed class Model
     {
         surfaces = InState(surfaces);
         if (_dress != null) surfaces = Dress.In(surfaces, _dress, n => _game.Palette(n));
-        return _leaks != null ? LeakSight.Show(_leaks, surfaces) : _shares != null ? _shares.Show(surfaces) : surfaces;
+        if (_leaks != null) surfaces = LeakSight.Show(_leaks, surfaces);
+        else if (_shares != null) surfaces = _shares.Show(surfaces);
+        return surfaces.ConvertAll(s => s with { Model = this });
     }
 
     // Shown as it is made: nothing hidden, put on or laid over it.

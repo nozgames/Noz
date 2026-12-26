@@ -17,7 +17,8 @@ public static class Poses
         "What the tool knows of a skeleton: the test poses `rig`, `check` and `ready` bend it into besides its clips, its feet, hips and head, how far its joints go, and what nobody has said yet. A person's comes with the tool. For a rig of the game's own `draft=<file.anim>` writes the first test poses, each joint and each limb both ways as far as its limits or its clips go: look at them, correct them with `clip`, and name them once in art.cfg for all with that skeleton.",
         [
             new("mesh", ParamKind.Text, "the rigged mesh, by name or file", Main: true, Needed: true),
-            new("draft", ParamKind.Text, "the .anim to write the first draft to, from the game's folder: not there yet"), Studio.Parent,
+            new("draft", ParamKind.Text, "the .anim to write the first draft to, from the game's folder: not there yet"),
+            JointPlaces.Param, Studio.Parent,
         ], Run);
 
     private static Answer Run(Studio studio, Args args)
@@ -25,14 +26,15 @@ public static class Poses
         var model = studio.Model(args.Text("mesh")!, args.From, args);
         if (!model.Rigged) throw new ArtException($"`{model.Name}` has no bones");
         var its = Skeleton.Of(studio.Game, model);
-        return args.Text("draft") is { Length: > 0 } draft ? Drafted(studio, model, its, draft) : new Answer { Text = Known(studio.Game, model, its) };
+        return args.Text("draft") is { Length: > 0 } draft ? Drafted(studio, model, its, draft) : new Answer { Text = Known(studio.Game, model, its, args.List("joints")) };
     }
 
-    private static string Known(Game game, Model model, Skeleton its)
+    private static string Known(Game game, Model model, Skeleton its, string[] asked)
     {
         var (mesh, text) = (model.Skeleton, new StringBuilder());
         string Name(int joint) => joint >= 0 ? mesh.JointNames[joint] : "none";
         text.Append($"{model.Name}: {its.Said}; hips {Name(its.Hips)}, head {Name(its.Head)}, feet {(its.Feet.Length > 0 ? string.Join(", ", its.Feet.Select(f => Name(f.Joint))) : "none")}\n");
+        text.Append(JointPlaces.Said(model, asked)).Append('\n');
         if (StiffParts.Of(game, model) is { } parts) return text.Append(parts.Says).ToString();
         var take = TestPoses.Of(game, model);
         if (take == null) text.Append($"test poses: NONE, so it is judged only as its clips bend it. A first draft: poses {model.Name} draft=<file.anim>\n");

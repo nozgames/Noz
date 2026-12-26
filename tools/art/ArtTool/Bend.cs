@@ -92,6 +92,17 @@ public static class Bend
         return axis.Length() < 0.1f ? Vector3.Zero : Vector3.Normalize(axis);
     }
 
+    // One shot of it: a way that isn't said is ahead.
+    public static Moment MomentOf(Model model, string text, string close, Args args)
+    {
+        var turns = Of(text);
+        if (turns.Length == 0) throw new ArtException("bend: which bone? LeftEar:30");
+        var surfaces = model.Pose(Pose(model, [.. turns.Select(t => t.Way.Length == 0 ? t with { Way = "ahead" } : t)]), !args.Has("props") || args.Flag("props"));
+        var its = close.Length > 0 ? new Choice(model.Whole, close) : null;
+        var points = its == null ? Stage.PointsOf(surfaces) : Stage.PointsOf(surfaces, its);
+        return new Moment("", its != null && args.Flag("alone") ? Stage.Only(surfaces, its) : surfaces, points);
+    }
+
     public static Lane LaneOf(Model model, string text, Args args, bool[]? marked) => LaneOf(model, [.. Poses(text).Select(p => (p.Label, Pose(model, p.Turns)))], args, marked);
 
     public static Lane LaneOf(Model model, List<(string Label, JointPose[] Pose)> poses, Args args, bool[]? marked)

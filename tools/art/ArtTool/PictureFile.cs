@@ -2,7 +2,7 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 //  look mesh=0066, look mesh=concept.png: a picture that is there already, one of these calls' by its number, or a file; whole, or a
-//  part of it as large as it can be shown.
+//  part of it as large as it can be shown; with `at` what lies under a pixel of it (AtPixel.cs).
 //
 
 using SixLabors.ImageSharp;
@@ -23,6 +23,11 @@ public static class PictureFile
         foreach (var name in names)
         {
             var file = Of(studio, name, args.From);
+            if (args.Lines("at") is { Length: > 0 } places)
+            {
+                answer.Text += (answer.Text.Length > 0 ? "\n" : "") + AtPixel.Said(file, name, places);
+                continue;
+            }
             using var image = Image.Load<Rgba32>(file);
             var said = $"{studio.Game.Short(file)}: {image.Width} x {image.Height}";
             if (args.Text("close") is { Length: > 0 } close)

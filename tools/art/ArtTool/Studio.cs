@@ -342,7 +342,9 @@ public sealed class Studio(Game game) : IDisposable
         // A film's pictures are there: the engine isn't started for them.
         if (rows.Any(r => r.Any(c => c.Shot.Image == null))) foreach (var lit in rows.SelectMany(r => r).Select(c => c.Shot).GroupBy(s => s.Light)) Take([.. lit], lit.Key ?? args.Text("light"));
         using var sheet = Art.Sheet.Compose(rows, under);
-        return Save(sheet, name, args);
+        var path = Save(sheet, name, args);
+        AtPixel.Keep(path, rows);
+        return path;
     }
 
     public string Save(Image<Rgba32> image, string name, Args args)

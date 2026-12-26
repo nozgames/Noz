@@ -16,7 +16,7 @@ editor at any time: nothing of theirs is lost.
 One call does several: `look zebra,zebra_b shots="front; run:4 left"` a row a version and a picture a shot, `edit` many steps, `edit zebra do=".." try="smooth=4|7|15"` a row a value with nothing written.
 `list` says which meshes there are, and what is not saved, imported or committed yet. What the game says once and for all stands in its art.cfg:
 `config` shows and writes it. `edit`, `new` and `clip` take `then=`: a look and a check in the same answer. A picture once more, or a part of it:
-`look 0066 close=200,100,400,300`, by its number or its file.
+`look 0066 close=200,100,400,300`, by its number or its file. What is that there: `look 0066 at=420,310`, pixels of the picture: the face, its plane and bones, the place at rest, what lies behind.
 
 `brief`, `look`, `poses`, `check`, `rig` and `compare` may be sent several at a time: they are worked out side by side, and the first three wait for none of the others. Each shows what every call sent before it did.
 
@@ -24,12 +24,13 @@ One call does several: `look zebra,zebra_b shots="front; run:4 left"` a row a ve
 
 - what does it look like: `look zebra`: four sides and, with bones, the face
 - one place of it: `look zebra close=Head`, `close=jacket`, `close=near:0,1.7,0.1,0.1`
+- where its joints lie, in numbers: `poses zebra`, fingers with `joints=LeftHand*`; without what is in the way: `look zebra without=part:cape,LeftHand`
 - in motion: `poses:15` is a frame of the test poses, which every mesh with bones has. `run`, `jump` stand for clips yours has: `list zebra`
 - what colours there are: `list colours`, or `list colours:*leather*`
 - several places at once, each close by itself: `look zebra shots="front; right; front34 close=Head; left close=near:0.2,0.4,0,0.1"`; moments
   of several clips the same way, `clip=run:4@left,throw:14@left`, or in `shots` with a place: `run:4,9 left close=LeftHand`, a take of the game out of
   a film's folder `moment:chase@films/a:30 front close=LeftHand`,
-  a place `run:4 back close=near:0.2,1.4,0,0.1`. One sheet and one
+  a place `run:4 back close=near:0.2,1.4,0,0.1`, a bone turned `bend=LeftArm:90:up front close=LeftArm`. One sheet and one
   call: ask for all you want to see. In `compare` the version before stands above it. `front 12m` is as small as the game shows it from there.
   What this game looks at each time has one word, `look zebra shots=card`: art.cfg's `[shots card]`
 - in another team's colours: `look zebra dress=own,blue`, by art.cfg's `[dress blue]`; with `shots` too
@@ -718,7 +719,7 @@ It goes through every clip by itself, where `check zebra` looks at the eight pos
   (the branch the mesh was changed on); two names in one checkout it can't tell apart. Have it looked at by somebody who didn't make it
 - many rows of one kind: `ready zebra mend=light` (or `quads`, one row by its name, `light.bent:3`, several with commas) does the steps they name as one draft, `edit zebra undo=1` takes all of it
   back. It says what was open before and after and what got worse; a step that doesn't mend its row is put back and the row named. Look at it: `compare zebra`
-- of a job on one place: `ready zebra rows=shoulder,LeftArm`: only the rows with such a word in their names, the others counted
+- of a job on one place: `ready zebra rows=shoulder,LeftArm`: only the rows with such a word in their name or text, the others counted
 - a plain `ready` changes nothing in the sources; what it worked out stays in the tool's own folder, and the next run is quick. `zebra.ready` beside the mesh (a clip's:
   `run.zebra.ready`) is written by `accept=`, `seen=` and, at the end of a job, `ready zebra keep=on`: a line a thing, commit it with the mesh. Where it is there, a plain run
   writes it only when a file it goes by has changed or a row is open, seen or accepted that was not, or the reverse: not for a step of the tool alone, by which `kept=true` stays as it was. Two branches' files merge line by line

@@ -39,7 +39,7 @@ public static class Cameras
 // place or only some joints of them (`worn:torn_deck+torn_back`).
 public static class State
 {
-    public static readonly Param Without = new("without", ParamKind.List, "joints or props that are not there, with what hangs on them, by name (`*` at the end): a plate shot off"),
+    public static readonly Param Without = new("without", ParamKind.List, "joints or props that are not there, with what hangs on them, by name (`*` at the end): a plate shot off; or parts, planes and any faces as in `close`: part:mitt,plane:brow"),
         With = new("with", ParamKind.List, "other meshes drawn at the same place (a cart's horse), or only some joints of one: worn:torn_deck+torn_back");
 
     // revision: the others as they were then too; one that was not there yet is left out.
@@ -58,6 +58,14 @@ public static class State
                 catch (ArtException) { continue; }
             others.Add((other, joints));
         }
-        return model.In(without, others);
+        // A joint or a prop as the game hides it, else faces.
+        bool[]? gone = null;
+        foreach (var name in without.Where(n => !model.Whole.Has(n)))
+        {
+            gone ??= new bool[model.Whole.Mesh.FaceCount];
+            for (var (its, f) = (new Choice(model.Whole, name).Faces, 0); f < its.Length; f++) gone[f] |= its[f];
+        }
+        if (gone != null && !gone.Contains(false)) throw new ArtException("without: that is all of it");
+        return model.In([.. without.Where(model.Whole.Has)], others, gone);
     }
 }

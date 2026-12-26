@@ -69,8 +69,8 @@ public sealed class MeshWhole
     }
 
     // In a state. without: joints or props that are hidden, with what hangs on them. Throws ArgumentException
-    // when a name fits nothing.
-    public MeshWhole(MeshWhole whole, IReadOnlyList<string> without, IReadOnlyList<Other> others)
+    // when a name fits nothing. gone: faces that are hidden besides.
+    public MeshWhole(MeshWhole whole, IReadOnlyList<string> without, IReadOnlyList<Other> others, IReadOnlyList<bool>? gone = null)
     {
         (Holder, Props) = (whole.Holder, whole.Props);
         var vertices = new List<Vector3>(whole.Mesh.Vertices);
@@ -83,6 +83,7 @@ public sealed class MeshWhole
             var its = whole.Named(name) ?? throw new ArgumentException($"nothing here is called `{name}`: {whole.Names()}");
             for (var f = 0; f < its.Length; f++) hidden[f] |= its[f];
         }
+        for (var f = 0; f < (gone?.Count ?? 0); f++) hidden[f] |= gone![f];
         var pieces = new List<Piece>();
         foreach (var other in others)
         {
@@ -95,7 +96,7 @@ public sealed class MeshWhole
                 for (var f = 0; f < its.Length; f++) there[f] |= its[f];
             }
             pieces.Add(new Piece(other.Name, mesh.File, hidden.Count, mesh.FaceCount));
-            hidden.AddRange(there.Select((t, f) => !t || other.Whole.Hidden is { } gone && gone[f]));
+            hidden.AddRange(there.Select((t, f) => !t || other.Whole.Hidden is { } its && its[f]));
             vertices.AddRange(mesh.Vertices);
             for (var v = 0; v < mesh.Vertices.Count; v++) weights.Add(mesh.WeightsOf(v));
             foreach (var group in mesh.Groups) groups.Add(Moved(mesh, group, first));
@@ -178,6 +179,9 @@ public sealed class MeshWhole
     public static string LastOf(string bone) => bone[(bone.LastIndexOfAny([':', '/']) + 1)..];
 
     // A bone's faces, else a prop's.
+    // A joint's or a prop's of that name.
+    public bool Has(string name) => Named(name) != null;
+
     private bool[]? Named(string name)
     {
         if (OfBone(Mesh, name) is { } its) return its;

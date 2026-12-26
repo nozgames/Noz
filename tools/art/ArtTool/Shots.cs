@@ -16,13 +16,13 @@ using System.Text.RegularExpressions;
 namespace NoZ.Art;
 
 // One of them. Clip: empty at rest. Close: a Choice's words, empty for the whole.
-public sealed partial record Ask(View View, string Clip, float Frame, string Close, string Light = "", float Far = 0f, float? Sun = null)
+public sealed partial record Ask(View View, string Clip, float Frame, string Close, string Light = "", float Far = 0f, float? Sun = null, string Bend = "")
 {
-    public static readonly Param Param = new("shots", ParamKind.Text, "pictures one by one on one sheet, `;` between them: each a view, `clip:frame`, or both, `12m` as small as the game shows it from there, its own `light=`, and last its own `close=`: `front; front34 close=Head; run:4 left; throw:14,18 left close=LeftHand; run:4 back close=near:0.2,1.4,0,0.1`; a take is a clip too, `moment:chase:30`, out of a film's folder `moment:chase@films/a:30`. The same words as in `view`, `clip` and `close`; several meshes, or before and after, stand under each other");
+    public static readonly Param Param = new("shots", ParamKind.Text, "pictures one by one on one sheet, `;` between them: each a view, `clip:frame`, or both, `12m` as small as the game shows it from there, its own `light=` or `bend=LeftArm:90:ahead` (a bone turned at rest), and last its own `close=`: `front; front34 close=Head; run:4 left; throw:14,18 left close=LeftHand; run:4 back close=near:0.2,1.4,0,0.1`; a take is a clip too, `moment:chase:30`, out of a film's folder `moment:chase@films/a:30`. The same words as in `view`, `clip` and `close`; several meshes, or before and after, stand under each other");
 
     private const int Most = 40;
 
-    public string Label => string.Join(' ', new[] { Clip.Length > 0 ? FormattableString.Invariant($"{Clip} {Frame:0.#}") : "", Far > 0f ? FormattableString.Invariant($"{Far:0.#}m") : "", View.Name, Close, Light, Sun is { } side ? Suns.Called(side) : "" }.Where(t => t.Length > 0));
+    public string Label => string.Join(' ', new[] { Clip.Length > 0 ? FormattableString.Invariant($"{Clip} {Frame:0.#}") : "", Bend.Length > 0 ? "bend " + Bend : "", Far > 0f ? FormattableString.Invariant($"{Far:0.#}m") : "", View.Name, Close, Light, Sun is { } side ? Suns.Called(side) : "" }.Where(t => t.Length > 0));
 
     [GeneratedRegex(@"^(.+):(\d+(?:\.\d+)?(?:,\d+(?:\.\d+)?)*)(?:@([^@]+))?$")]
     private static partial Regex AtFrame();
@@ -36,6 +36,9 @@ public sealed partial record Ask(View View, string Clip, float Frame, string Clo
 
     [GeneratedRegex(@"(?:^|\s)light=(\S+)")]
     private static partial Regex LightIn();
+
+    [GeneratedRegex(@"(?:^|\s)bend=(\S+)")]
+    private static partial Regex BendIn();
 
     [GeneratedRegex(@"^(\d+(?:\.\d+)?)m$")]
     private static partial Regex FromAfar();
@@ -54,16 +57,18 @@ public sealed partial record Ask(View View, string Clip, float Frame, string Clo
             [var one] => View.Parse(one.Replace('/', ',')),
             _ => throw new ArtException("several views and `shots`: name each view in `shots`"),
         };
-        var close = args.Text("close") ?? "";
-        Ask[] all = [.. args.Lines(Param.Name).Concat(inClips ? clips : []).SelectMany(text => One(text, view, close))];
+        var (close, bend) = (args.Text("close") ?? "", args.Text("bend") ?? "");
+        Ask[] all = [.. args.Lines(Param.Name).Concat(inClips ? clips : []).SelectMany(text => One(text, view, close, bend))];
         return all.Length > 0 ? all : throw new ArtException($"shots: {Param.About}");
     }
 
-    private static Ask[] One(string text, View view, string close)
+    private static Ask[] One(string text, View view, string close, string bend)
     {
         var (clip, frames, far) = ("", new[] { 0f }, 0f);
         var light = "";
         if (LightIn().Match(text) is { Success: true } lit) (light, text) = (lit.Groups[1].Value, text.Remove(lit.Index, lit.Length));
+        var own = BendIn().Match(text) is { Success: true } bent ? bent : null;
+        if (own != null) (bend, text) = (own.Groups[1].Value, text.Remove(own.Index, own.Length));
         if (CloseOn().Match(text) is { Success: true } on) (text, close) = (text[..on.Index], text[(on.Index + on.Length)..].Trim());
         else if (text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Choice.Spelt).ToLookup(w => Choice.IsPlace(w) && (w.Contains(',') || !AtFrame().IsMatch(w))) is var words && words[true].Any())
             (text, close) = (string.Join(' ', words[false]), string.Join(' ', words[true]));         // near:0.2,1,0,0.1 is no clip at four frames, inside:6 is one of that name
@@ -81,7 +86,9 @@ public sealed partial record Ask(View View, string Clip, float Frame, string Clo
             try { view = View.Parse(name.TrimStart('@').Replace('/', ',')); }
             catch (ArtException e) { throw new ArtException($"shots: `{word}` is no clip:frame, and {e.Message}. A shot is `cheer:30 front close=head`, or `cheer:30 back close=near:0.2,1.4,0,0.1` for a place"); }
         }
-        return [.. frames.Select(f => new Ask(view, clip, f, close, light, far))];
+        // `bend` of the call is that of its shots at rest.
+        if (clip.Length > 0 && own != null) throw new ArtException($"shots: `{clip}` and `bend` in one shot: a bone is turned at rest, or a clip is shown");
+        return [.. frames.Select(f => new Ask(view, clip, f, close, light, far, Bend: clip.Length > 0 ? "" : bend))];
     }
 
     private static bool IsView(string name)
@@ -99,6 +106,7 @@ public sealed partial record Ask(View View, string Clip, float Frame, string Clo
             var motions = new Dictionary<string, Motion>(StringComparer.OrdinalIgnoreCase);
             return new Row(name, model.Yaw, ask =>
             {
+                if (ask.Bend.Length > 0) return Art.Bend.MomentOf(model, ask.Bend, ask.Close, args);
                 if (ask.Clip.Length == 0) return Stage.MomentOf(model, ask.Close, args);
                 if (!motions.TryGetValue(ask.Clip, out var motion)) motions[ask.Clip] = motion = clip?.Invoke(ask.Clip) ?? Motion.Of(studio, model, ask.Clip, args);
                 motion.Close = ask.Close.Length > 0 ? new Choice(motion.Model.Whole, ask.Close) : null;

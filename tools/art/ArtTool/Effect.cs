@@ -51,7 +51,7 @@ public sealed class Setting
         new("seen", ParamKind.List, "an effect: from where, `own` (the owner's eyes) or metres/degrees down/degrees round as 12 or 40/64, with a lens of its own as `40/64 fov 34` (default: art.cfg [vfx])"),
         new("owner", ParamKind.Text, "an effect: whose it is, a mesh or `zebra:idle`, `none`"),
         new("ground", ParamKind.Text, "an effect: what it plays on, a colour as #7FA05A, a mesh, or an object of the level by its name"),
-        new("at", ParamKind.Text, "an effect: where on its owner it plays, x,y,z in metres, front +Z (default: where its owner's `effects` have it, else art.cfg)"),
+        new("at", ParamKind.Text, "an effect: where on its owner it plays, x,y,z in metres, front +Z (default: where its owner's `effects` have it, else art.cfg). In `look` of a picture this tool made, `mesh=0066`: pixels in it, x,y, more with `;`: which face lies there, its plane, bones and place at rest, and what lies behind it"),
         new("up", ParamKind.Text, "an effect: where its +Y goes, x,y,z: 0,0,1 for a shot forward"),
         new("turn", ParamKind.Text, "an effect: degrees it is turned round that way, 180 for one made with its front at -Z"),
         new("travel", ParamKind.Text, "an effect: it moves along that way, metres a second and for how many seconds, as 8,0.5; another way as x,y,z,seconds: 0,0,8,0.5 is ahead. With `owner` after it, 0,0,8,0.5,owner, its owner goes too and the camera with him (a boost, dust): what it leaves in the world stays behind"),

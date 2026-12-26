@@ -19,7 +19,7 @@ public sealed class Numbers
     public static readonly Param Param = new("numbers", ParamKind.Text, "true, `vertices` or `faces`: the numbers of what is `close` or in `mark`, on the picture (faces yellow, open edges blue) and as a list, with the open edges' vertices in order");
     public static readonly Param What = new("what", ParamKind.Text, "x,y,z (more with `;`): which face lies there, its number, corners, colour and weights, and what the place is called; the picture goes close to it");
 
-    private const int MostVertices = 200, MostFaces = 200, MostRims = 8;
+    private const int MostVertices = 600, MostFaces = 200, MostRims = 8;
     private static readonly Rgba32 Dark = new(20, 20, 24), Light = new(255, 255, 255), Yellow = new(255, 222, 90), Open = new(0, 225, 255), Line = new(30, 30, 36);
 
     private readonly bool _vertices, _faces;
@@ -80,24 +80,25 @@ public sealed class Numbers
 
     // ---- as a list ----
 
-    public string Describe()
+    // full: however many there are.
+    public string Describe(bool full = false)
     {
-        var text = new StringBuilder();
+        var (text, mostVertices, mostFaces) = (new StringBuilder(), full ? int.MaxValue : MostVertices, full ? int.MaxValue : MostFaces);
         if (_rims.Count == 0) text.Append("no open edge there\n");
         foreach (var rim in _rims.OrderBy(r => r.Vertices.Length).Take(MostRims))
             text.Append($"open edge, {(rim.Closed ? "goes round" : "ends")}, {Steps.Of(rim.Vertices.Length, "vertices")} in order: {rim.Listed()} ({Where.Of(_mesh, rim.Vertices)}{Seam(rim)})\n");
         if (_rims.Count > MostRims) text.Append($"and {_rims.Count - MostRims} longer ones\n");
-        if (_loose.Length > 0) text.Append($"in no face, blue: {string.Join("  ", _loose.Take(MostVertices).Select(v => FormattableString.Invariant($"{v} {_mesh.Vertices[v].X:0.####},{_mesh.Vertices[v].Y:0.####},{_mesh.Vertices[v].Z:0.####}")))}{(_loose.Length > MostVertices ? $" and {_loose.Length - MostVertices} more" : "")}\n");
+        if (_loose.Length > 0) text.Append($"in no face, blue: {string.Join("  ", _loose.Take(mostVertices).Select(v => FormattableString.Invariant($"{v} {_mesh.Vertices[v].X:0.####},{_mesh.Vertices[v].Y:0.####},{_mesh.Vertices[v].Z:0.####}")))}{(_loose.Length > mostVertices ? $" and {_loose.Length - mostVertices} more" : "")}\n");
         if (_vertices && _corners.Count > 0)
         {
-            text.Append($"vertices: {string.Join("  ", _corners.Order().Take(MostVertices).Select(v => FormattableString.Invariant($"{v}{(_mesh.NameOf(v) is { Length: > 0 } name ? $" {name}" : "")} {_mesh.Vertices[v].X:0.####},{_mesh.Vertices[v].Y:0.####},{_mesh.Vertices[v].Z:0.####}")))}");
-            text.Append(_corners.Count > MostVertices ? $" and {_corners.Count - MostVertices} more: name less\n" : "\n");
+            text.Append($"vertices: {string.Join("  ", _corners.Order().Take(mostVertices).Select(v => FormattableString.Invariant($"{v}{(_mesh.NameOf(v) is { Length: > 0 } name ? $" {name}" : "")} {_mesh.Vertices[v].X:0.####},{_mesh.Vertices[v].Y:0.####},{_mesh.Vertices[v].Z:0.####}")))}");
+            text.Append(_corners.Count > mostVertices ? $" and {_corners.Count - mostVertices} more: name less, or `full=true`\n" : "\n");
         }
         if (_faces && _chosen.Contains(true))
         {
             var faces = Enumerable.Range(0, _chosen.Length).Where(f => _chosen[f]).ToArray();
-            text.Append($"faces: {string.Join("  ", faces.Take(MostFaces).Select(f => FormattableString.Invariant($"{f} ({string.Join(' ', _all[f].Vertices)}, {_all[f].Gradient} {_all[f].CornerTone(0):0.##})")))}");
-            text.Append(faces.Length > MostFaces ? $" and {faces.Length - MostFaces} more: name less\n" : "\n");
+            text.Append($"faces: {string.Join("  ", faces.Take(mostFaces).Select(f => FormattableString.Invariant($"{f} ({string.Join(' ', _all[f].Vertices)}, {_all[f].Gradient} {_all[f].CornerTone(0):0.##})")))}");
+            text.Append(faces.Length > mostFaces ? $" and {faces.Length - mostFaces} more: name less, or `full=true`\n" : "\n");
         }
         return text.ToString().TrimEnd();
     }
@@ -115,19 +116,27 @@ public sealed class Numbers
     {
         var (mesh, whole) = (model.Whole.Mesh, model.Whole);
         var faces = mesh.Faces.ToArray();
-        var parts = mesh.Groups.SelectMany(g => g.Faces.Select(_ => g.Part ?? "")).ToArray();
         var near = Choice.Nearest(mesh, faces, at, f => !whole.IsHidden(f));
-        if (near.Face < 0) return "no face";
-        var (face, prop) = (faces[near.Face], whole.PropOf(near.Face));
+        return near.Face < 0 ? "no face" : Of(model, near.Face, at, FormattableString.Invariant($", {near.Distance * 1000f:0.#} mm off"));
+    }
+
+    // All there is to say of a face of the whole, and of a place on it at rest.
+    public static string Of(Model model, int which, Vector3? place, string off = "")
+    {
+        var (mesh, whole) = (model.Whole.Mesh, model.Whole);
+        var faces = mesh.Faces.ToArray();
+        var parts = mesh.Groups.SelectMany(g => g.Faces.Select(_ => g.Part ?? "")).ToArray();
+        var (face, prop) = (faces[which], whole.PropOf(which));
+        var at = place ?? mesh.Vertices[face.Vertices[0]];
         var first = prop?.First ?? 0;
-        var words = new List<string> { FormattableString.Invariant($"{at.X:0.###},{at.Y:0.###},{at.Z:0.###}: {Where.Of(mesh, NearestCorners(face))}; face {near.Face - first}{(prop != null ? $" of prop {prop.Value.Name}" : "")}, {near.Distance * 1000f:0.#} mm off") };
-        if (parts[near.Face].Length > 0) words.Add("part " + parts[near.Face]);
+        var words = new List<string> { FormattableString.Invariant($"{at.X:0.###},{at.Y:0.###},{at.Z:0.###}: {Where.Of(mesh, NearestCorners(face))}; face {which - first}{(prop != null ? $" of prop {prop.Value.Name}" : "")}{off}") };
+        if (parts[which].Length > 0) words.Add("part " + parts[which]);
         words.Add(FormattableString.Invariant($"{face.Gradient} {face.CornerTone(0):0.##}"));
         if (face.Plane.Length > 0) words.Add("plane " + face.Plane);
         words.Add("faces " + Choice.Facing(Choice.Normal(mesh, face)));
         if (prop != null) return string.Join(", ", words);
         words.Add("corners " + string.Join("  ", face.Vertices.Select(v => FormattableString.Invariant($"{v} {mesh.Vertices[v].X:0.####},{mesh.Vertices[v].Y:0.####},{mesh.Vertices[v].Z:0.####}{Weights(v)}"))));
-        var touching = Enumerable.Range(0, whole.Own).Where(f => f != near.Face && faces[f].Vertices.Count(face.Vertices.Contains) > 1).ToArray();
+        var touching = Enumerable.Range(0, whole.Own).Where(f => f != which && faces[f].Vertices.Count(face.Vertices.Contains) > 1).ToArray();
         if (touching.Length > 0) words.Add("beside it " + Check.Listed(touching));
         return string.Join(", ", words);
 
