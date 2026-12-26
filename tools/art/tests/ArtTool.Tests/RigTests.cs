@@ -995,6 +995,32 @@ public sealed class RigTests : IClassFixture<TestGame>
         Has("hung as what lies beside them: LeftHand 1", said);
     }
 
+    // Limbs of twelve sides: the band has eight, and none of its flats cuts into them.
+    [Theory]
+    [InlineData("", 24)]
+    [InlineData(" turns=2 step=0.03", 50)]
+    public void A_band_lies_close_round_a_limb_and_goes_with_it(string more, int faces)
+    {
+        _game.Write("assets/bare.mesh", Tubes(clips: ""));
+        var before = _game.Studio.Model("bare", _game.Root).Source;
+        var said = _game.Call("edit", "bare", $"do=band LeftForeArm@0.5 wide=0.05 off=0.005 to=wrap gradient=red both=on{more}", "picture=false");
+        Assert.False(said.Failed, said.Text);
+        var mesh = _game.Studio.Model("bare", _game.Root).Source;
+        MeshFace[] made = [.. mesh.Faces.Where(f => f.Plane.StartsWith("wrap_", StringComparison.Ordinal))];
+        Assert.Equal(faces * 2, made.Length);
+        Assert.Equal(before.Faces.Count() + made.Length, mesh.Faces.Count());
+        Assert.All(made.SelectMany(f => f.Vertices).Distinct(), v => Assert.NotEmpty(mesh.WeightsOf(v)!));
+        Assert.All(made.Where(f => char.IsAsciiDigit(f.Plane[^1])), f =>
+        {
+            var (middle, normal) = (Choice.Middle(mesh, f), Choice.Normal(mesh, f));
+            var out_ = middle - new Vector3(middle.X > 0f ? 0.2f : -0.2f, middle.Y, 0f);
+            Assert.True(Vector3.Dot(out_, normal) > 0f, f.Plane);
+            Assert.InRange(out_.Length(), 0.03f, 0.075f);
+        });
+        Assert.DoesNotContain(Under.What, _game.Call("check", "bare", "picture=false").Text);
+        Assert.Contains("is it past the limb's end", _game.Call("edit", "bare", "do=band LeftHand@1 wide=0.9 to=far gradient=red", "picture=false").Text);
+    }
+
     [Fact]
     public void Skin_of_a_finger_is_not_to_be_smoothed()
     {

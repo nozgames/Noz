@@ -421,6 +421,8 @@ it is weighted from one to the next, `on=Head` hangs all of it on one, else it i
 
 More rows on one that is there: `rows plane:lock by=2 round=on`.
 
+**A band** round a limb, a wrap or a strap: `band LeftForeArm@0.85 wide=0.06 to=wrap gradient=cloth both=on`, `off=` over the skin and what is worn there, moving as that does.
+
 **A cloth** over a body that is there: `off=` metres off those faces, with their weights and so moving as they do, `edge=` its thickness, with a lining inside.
 It is the part `vest`; where the skin has planes it has them too (`vest_chest`), its lining is the plane `vest_lining`. Then `delete` the skin nobody sees any more.
 
@@ -606,6 +608,7 @@ In an option `+` stands for the space, between names of one kind for "or": `like
 - `add <corner> <corner> <corner>.. [gradient=] [tone=] [part=] [turn=keep]` as told and not as its neighbours face, `[diagonal=1-3|2-4]`
 - `corners [new] [on=Bone|surface] [lift=0.006] name=x,y,z ..`, with `new` a name that is there is refused; or `corners head.form` and `planes head.form`, out of a file; `planes [part=] [gradient=]` for all that name none, `[add=on]` beside the plane's faces, `name=corner,corner,corner:gradient/tone ..`, a corner also a vertex there is, `v12`
 - `tube along=x,y,z:x,y,z|LeftArm,LeftForeArm rows=0.1x0.08,0.09,0 to=name gradient= [sides=6] [tone=] [ends=open|closed|start|end] [on=Bone] [turn=degrees] [part=]`
+- `band <bone>@0..1 wide=0.06 to=name gradient= [off=0.006] [turns=1] [step=0.04] [sides=8] [tone=] [part=]` round a limb, `step` from turn to turn
 - `profile <faces> x=0.9:0.14,1.1:0.17 [z=..]` so wide from the middle at each height, on one curve
 - `rows <tube> [by=2] [round=on]` so many rows out of each, on a curve
 - `cloth <faces> off=0.015 to=name [edge=0.008] [gradient=] [tone=] [lining=dark/0.2] [part=]`
