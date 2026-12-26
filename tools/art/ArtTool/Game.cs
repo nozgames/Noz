@@ -73,6 +73,12 @@ public sealed class Game
         }
     }
 
+    public bool Switch(string group, string key)
+    {
+        try { return MeshConvert.Project.Switch(Art, group, key, false); }
+        catch (FormatException e) { throw new ArtException($"art.cfg [{group}] {key}: {e.Message}"); }
+    }
+
     private PropertySet? _art;
     private string _artMark = "";
 

@@ -170,9 +170,17 @@ public sealed class Project
     // The keys of a group that are entries, not a comment's line.
     public IEnumerable<string> Keys(string group) => _set.GetKeys(group).Where(k => !k.StartsWith('#') && !k.StartsWith("//", StringComparison.Ordinal));
 
-    private bool Yes(string group, string key, bool otherwise) => Text(group, key) switch
+    private bool Yes(string group, string key, bool otherwise)
     {
-        "" => otherwise, "true" or "1" => true, "false" or "0" => false, var other => throw Bad(group, key, $"true or false, not {other}"),
+        try { return Switch(_set, group, key, otherwise); }
+        catch (FormatException e) { throw Bad(group, key, e.Message); }
+    }
+
+    // Every switch in art.cfg: on, true, yes and 1, or off, false, no and 0. A FormatException names any other word.
+    public static bool Switch(PropertySet set, string group, string key, bool otherwise) => set.GetString(group, key, "").Trim().ToLowerInvariant() switch
+    {
+        "" => otherwise, "on" or "true" or "yes" or "1" => true, "off" or "false" or "no" or "0" => false,
+        _ => throw new FormatException($"on or off, not {set.GetString(group, key, "").Trim()}"),
     };
 
     public float Number(string group, string key, float otherwise) => Text(group, key) is { Length: > 0 } text ? Float(group, key, text) : otherwise;

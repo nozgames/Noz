@@ -342,7 +342,7 @@ public sealed class Photographer(Host host, Game game)
             Shapes3D.Lighting = lighting;
             Shapes3D.Gloss = game.Art.GetFloat("look", "gloss", 0f);
             Shapes3D.Rim = rim;
-            Shapes3D.RimEven = game.Art.GetBool("look", "rim_even", false);
+            Shapes3D.RimEven = game.Switch("look", "rim_even");
             Shapes3D.ShadeReach = game.Art.GetFloat("look", "shade_reach", 0f);
             Shapes3D.Begin(view * projection);
             Submit(shot, stand);
@@ -387,7 +387,7 @@ public sealed class Photographer(Host host, Game game)
             Shapes3D.Lighting = Shapes3D.EnvironmentLighting();       // the level's light alone
             Shapes3D.Gloss = bare ? 0f : game.Art.GetFloat("look", "gloss", 0f);
             Shapes3D.Rim = bare ? 0f : game.Art.GetFloat("look", "rim", 1f);
-            Shapes3D.RimEven = game.Art.GetBool("look", "rim_even", false);
+            Shapes3D.RimEven = game.Switch("look", "rim_even");
             Shapes3D.Begin(view * projection);
             Submit(shot, Matrix4x4.Identity);
             Shapes3D.End();
@@ -424,7 +424,7 @@ public sealed class Photographer(Host host, Game game)
             Shapes3D.Lighting = Shapes3D.EnvironmentLighting();
             Shapes3D.Gloss = game.Art.GetFloat("look", "gloss", 0f);
             Shapes3D.Rim = game.Art.GetFloat("look", "rim", 1f);
-            Shapes3D.RimEven = game.Art.GetBool("look", "rim_even", false);
+            Shapes3D.RimEven = game.Switch("look", "rim_even");
             Shapes3D.Begin(view * projection);
             Glow3D.Begin();
             for (var i = 0; i < shot.Surfaces.Count; i++)

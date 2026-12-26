@@ -38,7 +38,7 @@ shade_reach = 1.2           what it sets Shapes3D.ShadeReach to for them
 own_skin = 0.05             ... and Shadows3D.OwnSkin, metres (default: the engine's)
 gloss = 1                   what the game sets Shapes3D.Gloss to
 rim = 1                     ... and Shapes3D.Rim for its characters
-rim_even = true             ... and Shapes3D.RimEven, off when nothing is said
+rim_even = on               ... and Shapes3D.RimEven, off when nothing is said. Every switch in here takes on, true, yes and 1, or off, false, no and 0
 fov = 60                    its camera's, from top to bottom, for what is seen from afar: `shots=front 12m`
 front = -z                  where its things look at rest: +z (the default), -z, +x or -x
 

@@ -67,7 +67,7 @@ public sealed class Skeleton
 
         var guessed = new List<string>();
         Poses = Told("poses");
-        Stiff = Told("stiff") switch { "" or "off" => false, "on" => true, var other => throw new ArtException($"art.cfg [{Named}] stiff: `{other}` is neither on nor off") };
+        Stiff = Named.Length > 0 && game.Switch(Named, "stiff");
         Head = Told("head") is { Length: > 0 } head ? Bone("head", head) : J("head");
         Chest = J("spine2", "spine1", "chest", "spine");
         Hips = Told("hips") is { Length: > 0 } hips ? Bone("hips", hips) : J("hips", "pelvis");

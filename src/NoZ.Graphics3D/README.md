@@ -746,7 +746,7 @@ lamps and its shadow off its own skin (`Shadows3D.OwnSkin`). Its constant is `en
 `Shapes3D.RimEven` (off) takes the way to the camera for the whole draw from the middle of what is drawn. Pixel by pixel, a plane that has one normal but bends a little
 (`island_normals`) shows the rim as lines running over it when it is seen almost edge on; from one point it is one tone and lights up as a whole. The world has no rim
 and is as it was. Seen from near, a limb far from the body's middle has its rim some degrees early or late; `RimWidth` a little wider hides that. `lit3d` draws
-(no texture) stay pixel by pixel. The art tool: art.cfg `[look] rim_even = true`.
+(no texture) stay pixel by pixel. The art tool: art.cfg `[look] rim_even = on`.
 
 Above 1, up to 2, `Shapes3D.Rim` adds a pale edge whichever way the light comes: the draw's lit colour moved `Environment3D.RimPale` (0.4) toward white, by as much as
 the value is over 1. It reaches further in on a far body (`RIM_PALE_*`), whose edge would be thinner than a pixel. For a body before a dark or busy ground.
