@@ -208,6 +208,11 @@ public interface IGraphicsDriver
     // read timestamps back set FrameProfiler.GpuTiming and report each frame with ReportGpu.
     void GpuMark(int section) { }
 
+    // The frame begun on this thread is handed to the render thread, which calls TakeFrame before it
+    // draws and ends it (GraphicsConfig.RenderThread). For what belongs to one thread.
+    void HandOverFrame() { }
+    void TakeFrame() { }
+
     // After the last pass of a replay of the frame's batches: the scene (or internal render texture)
     // pass is not resumed from here on, so its multisampled samples and depth are not needed
     // past its resolve.

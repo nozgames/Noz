@@ -130,6 +130,7 @@ public static unsafe partial class Graphics
         _batchStates.Clear();
         ClearUniformOverrides();
 
+        _driver.HandOverFrame();
         _renderIdle.Reset();
         _renderBusy = true;
         _renderGo.Set();
@@ -148,6 +149,7 @@ public static unsafe partial class Graphics
             try
             {
                 FrameProfiler.DriverFrame = _renderProfileFrame;
+                _driver.TakeFrame();
                 Replay(_renderBatches.AsSpan(), _renderBatchStates.AsSpan(), _renderRtPasses, _renderRtPassCount, _renderClearColor, 0,
                     _renderUniformOverrides.AsReadonlySpan(), _renderUniformOverrideBytes.AsReadonlySpan());
                 FrameProfiler.AddDriver(DriverStage.Record, Stopwatch.GetTimestamp() - started);

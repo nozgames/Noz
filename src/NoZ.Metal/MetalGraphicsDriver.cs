@@ -250,6 +250,19 @@ public unsafe partial class MetalGraphicsDriver : IGraphicsDriver
         return true;
     }
 
+    // An autorelease pool is the thread's that made it. What the frame goes on with (its command buffer, the
+    // encoder, the drawable) is kept and in none.
+    public void HandOverFrame() => PopFramePool();
+
+    public void TakeFrame() => _framePool = Metal.PoolPush();
+
+    private void PopFramePool()
+    {
+        if (_framePool == 0) return;
+        Metal.PoolPop(_framePool);
+        _framePool = 0;
+    }
+
     public void EndFrame()
     {
         if (_frameCb == 0)
@@ -283,11 +296,7 @@ public unsafe partial class MetalGraphicsDriver : IGraphicsDriver
         _uniformEpoch++;
         CompleteReadbacks(force: false);
 
-        if (_framePool != 0)
-        {
-            Metal.PoolPop(_framePool);
-            _framePool = 0;
-        }
+        PopFramePool();
     }
 
     // Whatever encoder is still open as the frame ends: a pass ended for good, or (not expected)
