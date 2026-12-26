@@ -95,7 +95,8 @@ public static partial class Try
         Side([.. made.SelectMany(one => ((Action[])[.. Asked(studio, one.Model!, poses, args, one.Is),
             () => { if (one.Model!.Whole.Drawn > 0 && now.Whole.Drawn > 0) one.Moments = Faults.Anew(studio, one.Model, now, Anew, Cameras.For(one.Model, Cameras.Of(studio.Game, args)), sights); },
             () => { if (now.Rigged && one.Model!.Rigged && new Difference(now, one.Model).Weighted > 0) one.Says = Rig.Caved(studio, now, one.Model); },
-            () => one.Borders = Ragged(studio, now, one.Model!, args)]).Select(act => For(one, act)))]);
+            // Against what the values begin from: what an undone call tore is no better for having been torn already.
+            () => one.Borders = Ragged(studio, start, one.Model!, args)]).Select(act => For(one, act)))]);
         Side([.. made.Where(o => o.Why.Length == 0).Select(one => For(one, () =>
         {
             one.New = Broken(studio, now, today, one.Model!, one.Is, one.Moments, sights, args);
@@ -219,12 +220,12 @@ public static partial class Try
     private static string Spoilt(One one) => one.Borders.Count > 0 ? $", {Steps.Of(one.Borders.Count, "borders")} spoiled" : "";
 
     // What no sum past a limit tells: a border that was a clean line and is none.
-    private static List<string> Ragged(Studio studio, Model now, Model made, Args args)
+    private static List<string> Ragged(Studio studio, Model start, Model made, Args args)
     {
-        var difference = new Difference(now, made);
+        var difference = new Difference(start, made);
         List<string> found = [];
-        if (difference.Shape) found.AddRange(RoughBorders.New(made.Body, now.Body).Where(r => r.Kind is RoughKind.Stairs or RoughKind.Tooth or RoughKind.Off or RoughKind.Notch).Select(r => r.Says));
-        if (difference.Weighted > 0 && now.Rigged && made.Rigged) found.AddRange(Teeth.Seen(studio, now, made, Cameras.For(made, Cameras.Of(studio.Game, args))));
+        if (difference.Shape) found.AddRange(RoughBorders.New(made.Body, start.Body).Where(r => r.Kind is RoughKind.Stairs or RoughKind.Tooth or RoughKind.Off or RoughKind.Notch).Select(r => r.Says));
+        if (difference.Weighted > 0 && start.Rigged && made.Rigged) found.AddRange(Teeth.Seen(studio, start, made, Cameras.For(made, Cameras.Of(studio.Game, args))));
         return found;
     }
 
