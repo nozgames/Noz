@@ -1371,9 +1371,31 @@ public static class Project
         }
     }
 
+    private static (DateTime Written, long Length) TargetState(string path)
+    {
+        if (File.Exists(path)) return (File.GetLastWriteTimeUtc(path), FileLength(path));
+        return Directory.Exists(path) ? (GetExportTargetWriteTime(path), 0) : default;
+    }
+
+    // Half an asset is newer than its source and would count as made. One the export had not touched
+    // yet is the last good one and stays.
+    private static void DeleteHalfWritten(string target, (DateTime, long) before)
+    {
+        try
+        {
+            if (TargetState(target) != before) DeleteExportTarget(target);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning($"Half written and can't be deleted: {target}: {e.Message}");
+        }
+    }
+
     private static void Export(Document doc, Action<string, PropertySet>? prepared = null)
     {
         var exportStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+        string? writing = null;
+        (DateTime, long) before = default;
         try
         {
             if (!File.Exists(doc.Path))
@@ -1395,8 +1417,11 @@ public static class Project
             Directory.CreateDirectory(GetDirectory(targetDir));
 
             (ImportLock ?? _frameLock)?.Writing(targetDir);
+            before = TargetState(targetDir);
+            writing = targetDir;
             if (prepared != null) prepared(targetDir, meta);
             else doc.Export(targetDir, meta);
+            writing = null;
 
             Log.Info($"Exported {DocumentKind(doc)}/{doc.Name}");
             _report?.Exports.Add((DocumentKind(doc), doc.Name, System.Diagnostics.Stopwatch.GetElapsedTime(exportStarted).TotalMilliseconds));
@@ -1423,6 +1448,7 @@ public static class Project
         }
         catch (Exception ex)
         {
+            if (writing != null) DeleteHalfWritten(writing, before);
             if (prepared != null && ex is IOException or UnauthorizedAccessException) throw;
             if (_report != null) _report.ExportFailures++;
             Log.Error($"Failed to export '{doc.Name}': {ex.Message}");

@@ -366,6 +366,61 @@ public class ImportStampTests : IDisposable
         Assert.Equal(ProjectImport.Outcome.UpToDate, Import());
     }
 
+    private sealed class HalfDocument : Document
+    {
+        public static bool Fails, Writes;
+
+        public static void Register()
+        {
+            ImportStampTests.Register();
+            DocumentDef<HalfDocument>.Register(new DocumentDef
+            {
+                Type = AssetType.FromString("HALF"), Name = "Half", Extensions = [".half"], Factory = _ => new HalfDocument(),
+            });
+        }
+
+        public override void Export(string outputPath, PropertySet meta)
+        {
+            if (Fails && !Writes) throw new InvalidDataException("before it wrote");
+            using var stream = File.Create(outputPath);
+            stream.Write(new byte[12]);
+            if (Fails) throw new InvalidDataException("in the middle");
+            stream.Write(new byte[12]);
+        }
+    }
+
+    // An export that fails in the middle leaves no asset that looks made; one that fails before it
+    // wrote anything leaves the last good one. Either is tried again by the next import.
+    [Fact]
+    public void AFailedExportIsNotDone()
+    {
+        ImportReport Run()
+        {
+            ProjectImport.Run(_folder, LoadConfig(), HalfDocument.Register, new ImportOptions(), out var report);
+            return report!;
+        }
+        var made = Path.Combine(Output, "half", "thing");
+        WriteAsset("thing.half", "1");
+        (HalfDocument.Fails, HalfDocument.Writes) = (false, true);
+        Run();
+        Assert.Equal(24, new FileInfo(made).Length);
+
+        Touch(Asset("thing.half"));
+        (HalfDocument.Fails, HalfDocument.Writes) = (true, false);
+        var failed = Run();
+        Assert.Equal((1, 1), (failed.ExportFailures, failed.StillStale));
+        Assert.Equal(24, new FileInfo(made).Length);
+
+        HalfDocument.Writes = true;
+        failed = Run();
+        Assert.Equal((1, 1), (failed.ExportFailures, failed.StillStale));
+        Assert.False(File.Exists(made));
+
+        HalfDocument.Fails = false;
+        Assert.Contains("half/thing", Exported(Run()));
+        Assert.Equal(24, new FileInfo(made).Length);
+    }
+
     // A source dated in the future stays newer than its export: the full check would export it
     // again every time, so no stamp says otherwise.
     [Fact]
