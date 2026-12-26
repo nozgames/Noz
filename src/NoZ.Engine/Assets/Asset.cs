@@ -2,6 +2,7 @@
 //  NoZ - Copyright(c) 2026 NoZ Games, LLC
 //
 
+using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 
@@ -76,7 +77,12 @@ public class Asset : IDisposable {
                 return;
             }
             using var reader = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
-            Load(reader);
+            try { Load(reader); }
+            catch (Exception e) when (IsDamage(e))
+            {
+                Log.Error($"Damaged asset: {type}/{name}: {e.Message}");
+                return;
+            }
         }
 
         _registry[(type, name)] = this;
@@ -125,11 +131,15 @@ public class Asset : IDisposable {
         Asset? asset;
         using (stream)
         {
-            if (ValidateAssetHeader(stream, type))
-                asset = def.Load(stream, name);
-            else
+            if (!ValidateAssetHeader(stream, type))
             {
                 Log.Error($"Invalid asset header: {type}/{name}");
+                return null;
+            }
+            try { asset = def.Load(stream, name); }
+            catch (Exception e) when (IsDamage(e))
+            {
+                Log.Error($"Damaged asset: {type}/{name}: {e.Message}");
                 return null;
             }
         }
@@ -219,21 +229,18 @@ public class Asset : IDisposable {
 
     private protected static bool ValidateAssetHeader(Stream stream, AssetType expectedType)
     {
-        using var reader = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
+        Span<byte> header = stackalloc byte[12];
+        if (stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) < header.Length) return false;
+        if (BinaryPrimitives.ReadUInt32LittleEndian(header) != Constants.AssetSignature) return false;
+        if (new AssetType(BinaryPrimitives.ReadUInt32LittleEndian(header[4..])) != expectedType) return false;
 
-        var sig = reader.ReadUInt32();
-        if (sig != Constants.AssetSignature)
-            return false;
-
-        var type = new AssetType(reader.ReadUInt32());
-        if (type != expectedType)
-            return false;
-
-        reader.ReadUInt16(); // version
-        reader.ReadUInt16(); // flags
-
-        return true;
+        // An older one a type's own Load still reads, or not; a newer one nobody here knows. (Then the flags.)
+        var version = BinaryPrimitives.ReadUInt16LittleEndian(header[8..]);
+        return GetDef(expectedType) is not { Version: > 0 } def || version <= def.Version;
     }
+
+    // Half a file, or numbers in it that can't be: refused as a wrong header is.
+    private static bool IsDamage(Exception e) => e is InvalidDataException or EndOfStreamException;
 
     public static ushort ReadAssetVersion(string path)
     {
@@ -302,7 +309,13 @@ public class Asset : IDisposable {
             return null;
         }
 
-        var asset = def.Load(stream, name);
+        Asset? asset;
+        try { asset = def.Load(stream, name); }
+        catch (Exception e) when (IsDamage(e))
+        {
+            Log.Error($"Damaged asset: {type}/{name}: {e.Message}");
+            return null;
+        }
 
         if (useRegistry && asset != null)
             _registry[(type, name)] = asset;
@@ -349,6 +362,15 @@ public class Asset : IDisposable {
 
 public static class AssetExtensions
 {
+    // A number of things that follow, each at least so many bytes long.
+    internal static int CheckCount(this BinaryReader reader, int count, int bytesEach)
+    {
+        var stream = reader.BaseStream;
+        if (count < 0 || stream.CanSeek && (long)count * bytesEach > stream.Length - stream.Position)
+            throw new InvalidDataException($"Damaged asset: {count} things said, more than the file holds.");
+        return count;
+    }
+
     // As many bytes as the file says; fewer left, or a number that can't be, is a damaged file.
     internal static byte[] ReadExactly(this BinaryReader reader, long count)
     {

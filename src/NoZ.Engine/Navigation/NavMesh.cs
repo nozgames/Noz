@@ -437,8 +437,8 @@ public unsafe struct NavMesh
             for (var p = 0; p < mesh.PolyCount; p++)
             {
                 ref var poly = ref mesh.Polys[p];
-                if (poly.VertexCount is < 3 or > MaxPolyVertices || poly.FirstVertex < 0 || poly.FirstVertex + poly.VertexCount > mesh.VertexCount ||
-                    poly.FirstLink < 0 || poly.LinkCount < 0 || poly.FirstLink + poly.LinkCount > mesh.LinkCount)
+                if (poly.VertexCount is < 3 or > MaxPolyVertices || poly.FirstVertex < 0 || (long)poly.FirstVertex + poly.VertexCount > mesh.VertexCount ||
+                    poly.FirstLink < 0 || poly.LinkCount < 0 || (long)poly.FirstLink + poly.LinkCount > mesh.LinkCount)
                     throw new InvalidDataException($"Navigation polygon {p} is out of range.");
             }
             mesh.DropLinkCount = reader.ReadInt32();
@@ -454,7 +454,9 @@ public unsafe struct NavMesh
             mesh.GridStart = (int*)NativeMemory.Alloc((nuint)(squares + 1), sizeof(int));
             for (var s = 0; s <= squares; s++) mesh.GridStart[s] = reader.ReadInt32();
             mesh.GridEntries = ReadCount(reader);
-            if (mesh.GridStart[squares] != mesh.GridEntries) throw new InvalidDataException("Navigation grid doesn't add up.");
+            if (mesh.GridStart[0] != 0 || mesh.GridStart[squares] != mesh.GridEntries) throw new InvalidDataException("Navigation grid doesn't add up.");
+            for (var s = 0; s < squares; s++)
+                if (mesh.GridStart[s + 1] < mesh.GridStart[s]) throw new InvalidDataException("Navigation grid runs backwards.");
             mesh.GridPolys = (int*)NativeMemory.Alloc((nuint)Math.Max(1, mesh.GridEntries), sizeof(int));
             for (var e = 0; e < mesh.GridEntries; e++)
             {

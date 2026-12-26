@@ -26,19 +26,19 @@ public class Sound : Asset
 
     protected override void Load(BinaryReader reader)
     {
-        SampleRate = reader.ReadInt32();
-        Channels = reader.ReadInt32();
-        BitsPerSample = reader.ReadInt32();
-        DataSize = reader.ReadInt32();
+        // Read whole before the sound there is goes (Reload).
+        var (rate, channels, bits, size) = (reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32());
+        var (volumeMin, volumeMax) = (reader.ReadSingle(), reader.ReadSingle());
+        var (pitchMin, pitchMax) = (reader.ReadSingle(), reader.ReadSingle());
+        var pcmData = reader.ReadExactly(size);
 
-        VolumeMin = reader.ReadSingle();
-        VolumeMax = reader.ReadSingle();
-        PitchMin = reader.ReadSingle();
-        PitchMax = reader.ReadSingle();
-
-        var pcmData = reader.ReadBytes(DataSize);
+        (SampleRate, Channels, BitsPerSample, DataSize) = (rate, channels, bits, size);
+        (VolumeMin, VolumeMax, PitchMin, PitchMax) = (volumeMin, volumeMax, pitchMin, pitchMax);
+        if (PlatformHandle != 0) Audio.Driver.DestroySound(PlatformHandle);
         PlatformHandle = Audio.Driver.CreateSound(pcmData, SampleRate, Channels, BitsPerSample);
     }
+
+    public override void Reload() => Reload(dispose: false);
 
     private static Asset Load(Stream stream, string name)
     {

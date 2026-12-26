@@ -38,7 +38,7 @@ public class AssetBundle : Asset
     public override void PostLoad()
     {
         for (var i = 0; i < Entries.Length; i++)
-            Entries[i].Asset.PostLoad();
+            Entries[i].Asset?.PostLoad();       // null: refused as it was read
     }
 
     private static Asset? Load(Stream stream, string name)
@@ -46,7 +46,7 @@ public class AssetBundle : Asset
         using var reader = new BinaryReader(stream);
         var bundle = new AssetBundle(name);
 
-        var entryCount = reader.ReadInt32();
+        var entryCount = reader.CheckCount(reader.ReadInt32(), 9);
         bundle.Entries = new BundleEntry[entryCount];
 
         for (var i = 0; i < entryCount; i++)
@@ -54,7 +54,7 @@ public class AssetBundle : Asset
             var entryName = reader.ReadString();
             var assetType = new AssetType(reader.ReadUInt32());
             var dataSize = reader.ReadInt32();
-            var data = reader.ReadBytes(dataSize);
+            var data = reader.ReadExactly(dataSize);
 
             using var assetStream = new MemoryStream(data);
             var scopedName = $"{name}/{entryName}";

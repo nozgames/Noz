@@ -43,19 +43,16 @@ public class Atlas : Asset
 
     protected override void Load(BinaryReader reader)
     {
-        Format = (TextureFormat)reader.ReadByte();
-        Filter = (TextureFilter)reader.ReadByte();
-        Clamp = (TextureClamp)reader.ReadByte();
-        Width = (int)reader.ReadUInt32();
-        Height = (int)reader.ReadUInt32();
-        LayerCount = reader.ReadUInt16();
+        var format = (TextureFormat)reader.ReadByte();
+        var filter = (TextureFilter)reader.ReadByte();
+        var clamp = (TextureClamp)reader.ReadByte();
+        long width = reader.ReadUInt32(), height = reader.ReadUInt32();
+        if (width > Texture.MaxSize || height > Texture.MaxSize) throw new InvalidDataException($"Damaged asset: an atlas of {width} x {height}.");
+        var layerData = new byte[reader.ReadUInt16()][];
+        for (int i = 0; i < layerData.Length; i++)
+            layerData[i] = reader.ReadExactly(width * height * GetBytesPerPixel(format));
 
-        var bytesPerPixel = GetBytesPerPixel(Format);
-        var layerSize = Width * Height * bytesPerPixel;
-        var layerData = new byte[LayerCount][];
-        for (int i = 0; i < LayerCount; i++)
-            layerData[i] = reader.ReadBytes(layerSize);
-
+        (Format, Filter, Clamp, Width, Height, LayerCount) = (format, filter, clamp, (int)width, (int)height, layerData.Length);
         if (Native != nuint.Zero)
         {
             Graphics.Driver.DestroyTexture(Native);
@@ -70,7 +67,7 @@ public class Atlas : Asset
         for (int i = 0; i < entryCount; i++)
         {
             var nameLength = reader.ReadUInt16();
-            var nameBytes = reader.ReadBytes(nameLength);
+            var nameBytes = reader.ReadExactly(nameLength);
             var name = Encoding.UTF8.GetString(nameBytes);
 
             var layer = reader.ReadUInt16();
@@ -85,7 +82,7 @@ public class Atlas : Asset
             totalFrames += frameCount;
         }
 
-        _frames = new Frame[totalFrames];
+        _frames = new Frame[reader.CheckCount(totalFrames, 20)];
         for (int i = 0; i < totalFrames; i++)
         {
             var ul = reader.ReadSingle();

@@ -22,7 +22,7 @@ public class Bin : Asset
     protected override void Load(BinaryReader reader)
     {
         var size = reader.ReadInt32();
-        Data = reader.ReadBytes(size);
+        Data = reader.ReadExactly(size);
     }
 
     private static Asset Load(Stream stream, string name)
