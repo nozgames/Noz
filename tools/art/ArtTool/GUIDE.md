@@ -891,7 +891,7 @@ The name before the dot is the part that asked. How rows are closed: `guide read
   through the left thigh in run, frames 23 to 34, 4 cm deep*, from 2 cm on, a picture from the side it lies on, and with `why=true` the step that was tried on a copy: a body on that limb, the row that stays
   out of it, firm, thicker, more way to go. In its clips alone: the game's blends, dashes and knocks take it up to twice as deep. `check zebra pushed=0,0,-20` has him at that speed at once, metres a
   second along the mesh's axes, as each clip begins, `drawn=1` turns the rows with `drawn` as the game does, a take has it all. The bones swing by the mesh's own numbers, its `swing` (docs/MeshFormat.md, "Swing"), at 60 frames a second as in the game. Bones named so without numbers are seen
-  as if they stood still, and it says so: write the game's into the mesh, `swing bone ..`, and let the game take them from there (`SwingRig.Authored`)
+  as if they stood still, and it says so: write the game's into the mesh, `swing bone ..` (`SwingRig.Authored`). `since=`: a row that only one of the two has goes for both, and is named
 - a plane that *faces no way as a whole*: the walls round a small drawn-out triangle, a cap's rim, however small: their ways cancel out and each has two tones. The step marks the edges between them
 - `light.round`: it has no `island_normals` where the approved ones have, so nobody asked whether its planes are even. `check` says so in its first line
 - `tool.<part>`: the tool itself failed there, which says nothing of the mesh. Nobody can accept it and it is asked again at each run; the trace is in `.noz/art/log.txt`, for whoever

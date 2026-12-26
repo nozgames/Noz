@@ -129,6 +129,32 @@ public sealed class SwingTests : IClassFixture<TestGame>
         Assert.DoesNotContain("`swing` block", _game.Call("check", mesh, "since=" + mesh).Text);
     }
 
+    // Two that swing, and one of them has no row in one of the meshes: that one alone is lent, with the body it stays out of.
+    [Fact]
+    public void ASingleRowThatOnlyOneOfTwoHasIsLentToTheOther()
+    {
+        const string body = "    body thigh_l LeftUpLeg radius=0.05 { to 0 -0.4 0 }\n", tail = "    bone Swing_Tail rate=1.5 damp=0.5 most=40\n", cloth = "    bone Swing_Cloth rate=1.6 damp=0.5 follows=0.3 most=80";
+        string Tailed(string rows) => Clothed("swing {\n" + rows + "}\n").Replace("}\nclips {", "    bone Swing_Tail parent=Hips { head 0 0.95 -0.11; rot 180 0 0; length 0.2 }\n}\nclips {");
+        _game.Write("assets/both.mesh", Tailed(tail + cloth + "\n"));
+        _game.Write("assets/bodied.mesh", Tailed(body + tail + cloth + " past=\"thigh_l\"\n"));
+        _game.Write("assets/tail.mesh", Tailed(tail));
+        _game.Write("assets/bodies.mesh", Tailed(body));
+
+        var made = _game.Call("check", "both", "since=tail").Text;
+        Assert.Contains("the older one's `swing` has no row for Swing_Cloth: ", made);
+        Assert.DoesNotContain("goes through the left thigh", made);
+        Assert.Contains("its `swing` has no row any more for Swing_Cloth, ", _game.Call("check", "tail", "since=both").Text);
+
+        var (lent, whole) = (Since.Hung(_game.Studio, _game.Studio.Model("tail", _game.Root), _game.Studio.Model("bodied", _game.Root)), _game.Studio.Model("bodied", _game.Root));
+        Assert.Equal(["Swing_Tail", "Swing_Cloth"], lent.Source.Swing!.Bones.Select(b => b.Bone));
+        Assert.Equal("thigh_l", lent.Source.Swing.Bodies.Single().Name);
+        Assert.Same(whole, Since.Hung(_game.Studio, whole, _game.Studio.Model("tail", _game.Root)));
+
+        // The bodies stand, and nothing is left that stays out of them.
+        Assert.Contains("its `swing` has bodies but no bone row any more (Swing_Tail, Swing_Cloth)", _game.Call("check", "bodies", "since=both").Text);
+        Assert.DoesNotContain("no bone row", _game.Call("check", "both", "since=bodied").Text);
+    }
+
     [Fact]
     public void OneThatDoesntSayHowItSwingsIsToldSo()
     {

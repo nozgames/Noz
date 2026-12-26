@@ -248,7 +248,7 @@ public sealed class Model
     }
 
     public bool Trial;                                  // a copy on which a step is tried (Tried)
-    public bool Lent;                                   // its `swing` is another mesh's (Since.Hung)
+    public LentRows? Lent;                              // the rows of its `swing` that are another mesh's (Since.Hung); null: none
 
     // The same in another version's clips, as they are for that one.
     public Model Playing(Model newer)

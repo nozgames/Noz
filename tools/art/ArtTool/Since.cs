@@ -13,6 +13,9 @@ using NoZ.Editor.Graphics3D;
 
 namespace NoZ.Art;
 
+// Block: it had no `swing` at all. All: no row of its own, though it may have bodies.
+public sealed record LentRows(string[] Rows, bool Block, bool All);
+
 public static partial class Since
 {
     [GeneratedRegex(@"^(.+):(\d+(?:\.\d+)?(?:,\d+(?:\.\d+)?)*)$")]
@@ -35,27 +38,60 @@ public static partial class Since
         return Playing.GetOrCreateValue(older).GetValue(model, m => Hung(studio, older, m).Playing(m));
     }
 
-    // A mesh that doesn't say how its cloth swings, as one that does says it: seen with its cloth at rest and the other's swinging, whatever the cloth does
-    // is a fault of the one alone. The same when it says it itself, or when its bones are others.
+    // A bone both have, that swings in the other and that no row of this one's `swing` names, swings as the other says it, here too: seen with its cloth
+    // at rest and the other's swinging, whatever the cloth does is a fault of the one alone. Row by row; the bodies a row stays out of come along where
+    // there are none of that name. The same when each says it itself, or when what it is lent is nothing in it.
     public static Model Hung(Studio studio, Model model, Model other)
     {
-        if (model.Source.Swing is { IsEmpty: false } || other.Source.Swing is not { IsEmpty: false } swing || !model.Rigged) return model;
+        if (other.Source.Swing is not { Bones.Count: > 0 } theirs || !model.Rigged || !other.Rigged) return model;
+        var own = model.Source.Swing;
+        string[] names = model.Skeleton.JointNames;
+        string[] still = [.. names.Where(n => own?.Bones.Exists(b => b.Fits(n)) != true && theirs.Bones.Exists(b => b.Fits(n)) && Array.IndexOf(other.Skeleton.JointNames, n) >= 0)];
+        if (still.Length == 0) return model;
         try
         {
             return Swinging.GetOrCreateValue(model).GetValue(other, _ =>
             {
-                var hung = studio.Copy(model.File, model.Source.WithSwing(swing).Write());
-                hung.Lent = true;
+                var file = model.Source.OwnSwing;
+                var with = new MeshSwing { Bodies = [.. file?.Bodies ?? []], Bones = [.. file?.Bones ?? []] };
+                var lent = new List<string>();
+                foreach (var row in theirs.Bones)
+                {
+                    string[] its = [.. still.Where(n => theirs.Bones.Find(b => b.Fits(n)) == row)];
+                    if (its.Length == 0) continue;
+                    lent.Add(row.Bone);
+                    // As it is written, unless it would take a bone that has a row, or that the other hasn't.
+                    foreach (var bone in names.Where(row.Fits).All(n => still.Contains(n) || model.Source.Parent == null && own?.Bones.Exists(b => b.Fits(n)) == true) ? [row.Bone] : its)
+                    {
+                        var mine = row.Clone();
+                        (mine.Bone, mine.File) = (bone, null);
+                        with.Bones.Add(mine);
+                    }
+                    foreach (var name in row.Past)
+                        if (own?.Bodies.Exists(b => b.Name == name) != true && !with.Bodies.Exists(b => b.Name == name) && theirs.Bodies.Find(b => b.Name == name) is { } body)
+                        {
+                            var mine = body.Clone();
+                            mine.File = null;
+                            with.Bodies.Add(mine);
+                        }
+                }
+                var hung = studio.Copy(model.File, model.Source.WithSwing(with).Write());
+                hung.Lent = new([.. lent], own is not { IsEmpty: false }, own is not { Bones.Count: > 0 });
                 return hung;
             });
         }
         catch (ArtException) { return model; }
     }
 
-    // What to say of it, "" for nothing: which of the two has the other's.
+    // What to say of it, "" for nothing: which of the two has the other's rows, and which.
     public static string Lent(Model model, Model older) =>
-        model.Lent ? "its `swing` block is missing, so the cloth of both swings by that of the older one (`swing bone ..` writes one)\n"
-        : older.Lent ? "the older one has no `swing` block: the cloth of both swings by this mesh's\n" : "";
+        (model.Lent is not { } lost ? ""
+            : lost.Block ? "its `swing` block is missing, so the cloth of both swings by that of the older one (`swing bone ..` writes one)\n"
+            : lost.All ? $"its `swing` has bodies but no bone row any more ({Look.Few(lost.Rows)}), so nothing swings: here the cloth of both swings by the older one's (`swing bone ..` writes one)\n"
+            : $"its `swing` has no row any more for {Look.Few(lost.Rows)}, so that doesn't swing: here it does in both, by the older one's (`swing bone ..` writes one)\n")
+        + (older.Lent is not { } made ? ""
+            : made.Block ? "the older one has no `swing` block: the cloth of both swings by this mesh's\n"
+            : $"the older one's `swing` has no row for {Look.Few(made.Rows)}: that swings in both by this mesh's\n");
 
     // The poses a call names; null: it names none, or only how many.
     public static List<(string Clip, float Frame)>? Poses(Model model, Args args)

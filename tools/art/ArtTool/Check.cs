@@ -98,7 +98,7 @@ public static class Check
             // Of a state the whole, of one that git doesn't have yet the mesh it began as.
             var other = asked is { Length: > 0 } than ? (than == "whole" ? "the whole mesh" : Since.IsMesh(studio, than) ? Path.GetFileNameWithoutExtension(than) : null) : null;
             var past = asked is not { Length: > 0 } ? null : asked == "whole" ? studio.Model(name, args.From, args) : State.Of(studio, Since.Of(studio, model, asked, args.From), args, other != null ? null : asked);
-            if (past != null && asked != "whole" && Since.Hung(studio, model, past) is { Lent: true } hung) (model, past) = (State.Of(studio, hung, args), State.Of(studio, Since.Of(studio, hung, asked!, args.From), args, other != null ? null : asked));
+            if (past != null && asked != "whole" && Since.Hung(studio, model, past) is { Lent: not null } hung) (model, past) = (State.Of(studio, hung, args), State.Of(studio, Since.Of(studio, hung, asked!, args.From), args, other != null ? null : asked));
             // Its parts don't wait for each other. One left out here is only slower: each is asked for again where it is told. The longest first: who asks stays at it.
             if (!several)
                 Together.Ahead($"check {model.Name}",
@@ -175,7 +175,7 @@ public static class Check
             if (form != null && several) unformed.Add(name);
             if (shown.Count == 0 && unlike.Count == 0 && lacks.Count == 0 && several && uneven.Told.Count == 0 && rough.Told.Count == 0 && raised.Count == 0 && ends.Count == 0 && twists.Count == 0 && unread.Length == 0 && changed is not { Joined.Count: > 0 } and not { Parted.Count: > 0 })
             {
-                good.Add((name, string.Join("; ", new[] { not.Length > 0 ? $"NOT LOOKED AT: {string.Join(", ", not)} (`check` one alone{(poses.Count == 0 ? ", or poses=8" : "")})" : "", kept, stood }.Where(s => s.Length > 0))));
+                good.Add((name, string.Join("; ", new[] { not.Length > 0 ? $"NOT LOOKED AT: {string.Join(", ", not)} (`check` one alone{(poses.Count == 0 ? ", or poses=8" : "")})" : "", kept, stood, past != null ? Since.Lent(model, past).TrimEnd().Replace("\n", "; ") : "" }.Where(s => s.Length > 0))));
                 return;
             }
             // The first line is the verdict on all below it: "nothing broken" stands before nothing that one sees.
