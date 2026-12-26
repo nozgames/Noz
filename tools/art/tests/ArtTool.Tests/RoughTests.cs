@@ -168,14 +168,14 @@ public sealed class RoughTests(TestGame game) : IClassFixture<TestGame>
     {
         var clean = Sheet((x, y) => By(y, 5));
         var name = Sheet((x, y) => By(y, x < 6 ? 5 : 6));
-        var steps = Ready.Columns(Mesh(clean), Mesh(name))!;
+        var steps = NoZ.Art.Ready.Columns(Mesh(clean), Mesh(name))!;
         Assert.NotEmpty(steps);
         foreach (var step in steps) Do(name, step);
         Assert.Empty(Of(name));
         // What was there before the step is nobody's to mend, and a clean one needs nothing.
         var stairs = Sheet((x, y) => By(y, x < 6 ? 5 : 6));
-        Assert.Empty(Ready.Columns(Mesh(stairs), Mesh(stairs))!);
-        Assert.Empty(Ready.Columns(Mesh(clean), Mesh(Sheet((x, y) => By(y, 6))))!);
+        Assert.Empty(NoZ.Art.Ready.Columns(Mesh(stairs), Mesh(stairs))!);
+        Assert.Empty(NoZ.Art.Ready.Columns(Mesh(clean), Mesh(Sheet((x, y) => By(y, 6))))!);
     }
 
     [Fact]
