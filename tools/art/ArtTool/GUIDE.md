@@ -806,6 +806,9 @@ The name before the dot is the part that asked. How rows are closed: `guide read
 - `twist`: each joint by itself turned about its length and bent both ways, a third further than its clips do it, in `check` too: *pinched to 38 % of its width*, or the share of
   the skin round it that is stretched, squashed or wrung too far, told where it is a fifth more than on the worst of the approved bodies bent the same way. The poses
   are a clip of their own: `look zebra clip=twists`. `twist.look` is all joints near in one picture. `check` tries its steps with `why=true`, `check changed=true` leaves the test out
+- `ends`: feet, ankles, toes and hands, in `check` too. *A splinter*: a plane like a needle from the joint out over the foot. *No corner at its joint*: planes of the shin run on into
+  the foot, so nothing shows where the ankle is; the step makes what lies below the joint planes of their own. *Toes .. pieces of their own*: stuck into the foot with a slit round each:
+  no fault by itself, to be looked at, and it names the approved ones that have them so; no step. `ends.look`: a foot and a hand near, at rest and where the clips bend them furthest
 - a plane that *faces no way as a whole*: the walls round a small drawn-out triangle, a cap's rim, however small: their ways cancel out and each has two tones. The step marks the edges between them
 - `light.round`: it has no `island_normals` where the approved ones have, so nobody asked whether its planes are even. `check` says so in its first line
 - `tool.<part>`: the tool itself failed there, which says nothing of the mesh. Nobody can accept it and it is asked again at each run; the trace is in `.noz/art/log.txt`, for whoever

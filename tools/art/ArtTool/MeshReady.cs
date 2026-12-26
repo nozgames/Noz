@@ -30,7 +30,7 @@ public static class MeshReady
     // Call by call: the parts that ask it, or why it is asked nothing here.
     public static readonly Dictionary<string, string> Asks = new(StringComparer.Ordinal)
     {
-        ["check"] = "broken, faces, needs, light, smears, unlike, clips, creases, patches, borders, raised, twist", ["clips"] = "- finds clips", ["rig"] = "rig", ["poses"] = "skeleton", ["look"] = "look", ["edit"] = "quads", ["ready"] = "clips",
+        ["check"] = "broken, faces, needs, light, smears, unlike, clips, creases, patches, borders, raised, twist, ends", ["clips"] = "- finds clips", ["rig"] = "rig", ["poses"] = "skeleton", ["look"] = "look", ["edit"] = "quads", ["ready"] = "clips",
         ["compare"] = "- what somebody changed is theirs to know: `compare` before `save`", ["stands"] = "- needs the game running: a row of the game's own (art.cfg [ready mesh])",
         ["unused"] = "- about the game's files, not one mesh", ["guide"] = "- words", ["brief"] = "- words", ["config"] = "- what the game says of itself", ["list"] = "- names", ["new"] = "- makes one", ["clip"] = "- makes clips", ["save"] = "- files", ["import"] = "- files",
     };
@@ -42,6 +42,7 @@ public static class MeshReady
         new("faces", Ready.Mesh, "the same of the meshes that belong to it (art.cfg [needs] meshes), as it wears them", w => [.. Body(w), "art.cfg#needs", "art.cfg#camera", .. Needs.Meshes(w.Studio.Game, w.Subject.Name).Select(m => w.Studio.Game.Mesh(m))], Faces, Rule: 5),
         new("rig", Ready.Mesh, "where its rig breaks in its clips and in test poses", Moved, Rig.Rows, Rule: 9),
         new("twist", Ready.Mesh, "each joint turned about its length and bent, a third further than its clips do it: what caves in, pinches or shears", Moved, Twists.Rows),
+        new("ends", Ready.Mesh, "feet, ankles, toes and hands near: splinters, a shin that runs on into the foot, toes stuck on", Moved, Ends.Rows),
         new("creases", Ready.Mesh, "whether an elbow or a knee folds at its joint, and the crease drawn there where it folds", w => [.. Body(w), "art.cfg#skeleton"], Creased, Rule: 2),
         new("patches", Ready.Mesh, "faces that lie among another plane than the one whose name they have", w => [w.Subject.Model.File], Patched, Rule: 2),
         new("borders", Ready.Mesh, "borders that go in stairs, have a tooth or a point off their line; planes in scraps, slits", Body, w => [new RoughRows(w.Subject.Model, w.Than()).Row()], Rule: 2),
