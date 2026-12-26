@@ -23,9 +23,19 @@ public sealed record Loose(int[] Vertices, HashSet<int> Faces, Vector3 At, float
     public string Step(string mesh) => FormattableString.Invariant($"edit {mesh} do=\"weld vertices:{string.Join(',', Vertices)} within=0.001 weights=mean\"");
 
     // The largest gap first.
-    public static Loose[] Of(Studio studio, Model model, IReadOnlyList<MeshBacks.Sight> sights) => KeptOf.Get(model, "loose " + KeptOf.Sights(sights), () => Find(studio, model, sights));
+    public static Loose[] Of(Studio studio, Model model, IReadOnlyList<MeshBacks.Sight> sights) => Of(model, sights, model.Rigged ? Takes(studio, model) : []);
 
-    private static Loose[] Find(Studio studio, Model model, IReadOnlyList<MeshBacks.Sight> sights)
+    private static Loose[] Of(Model model, IReadOnlyList<MeshBacks.Sight> sights, List<(string Name, Take Take)> takes) =>
+        KeptOf.Get(model, $"loose {string.Join(',', takes.Select(t => $"{t.Name}={TakeKey.Of(t.Take)}"))} {KeptOf.Sights(sights)}", () => Find(model, sights, takes));
+
+    private static List<(string Name, Take Take)> Takes(Studio studio, Model model)
+    {
+        List<(string Name, Take Take)> takes = [.. model.Readable(out _).Select(c => (c, model.Take(c)))];     // `rig` tells of the others
+        if (TestPoses.Of(studio.Game, model) is { } test) takes.Add((TestPoses.Called, test));
+        return takes;
+    }
+
+    private static Loose[] Find(Model model, IReadOnlyList<MeshBacks.Sight> sights, List<(string Name, Take Take)> takes)
     {
         var mesh = model.Source;
         if (!model.Rigged || mesh.Vertices.Count == 0) return [];
@@ -36,12 +46,6 @@ public sealed record Loose(int[] Vertices, HashSet<int> Faces, Vector3 At, float
         var joints = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var j = 0; j < model.Skeleton.JointNames.Length; j++) joints.TryAdd(model.Skeleton.JointNames[j], j);
         var hangs = pairs.SelectMany(p => new[] { p.A, p.B }).Distinct().ToDictionary(v => v, v => (mesh.WeightsOf(v) ?? []).Where(w => joints.ContainsKey(w.Bone)).Select(w => (Joint: joints[w.Bone], w.Weight)).ToArray());
-
-        var takes = new List<(string Name, Take Take)>();
-        foreach (var clip in model.Played)
-            try { takes.Add((clip, model.Take(clip))); }
-            catch (Exception e) when (e is ArtException or InvalidDataException or IOException or KdlException) { }     // `rig` says so
-        if (TestPoses.Of(studio.Game, model) is { } test) takes.Add((TestPoses.Called, test));
 
         if (takes.Count == 0) return [];                // nothing moves it
 

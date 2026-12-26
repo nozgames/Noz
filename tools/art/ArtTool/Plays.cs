@@ -76,7 +76,7 @@ public static class Plays
     {
         lock (_clips) if (_clips.TryGetValue(file, out var known) && known.Stamp == Stamp(known.Stamp.Split('|').Where((_, i) => i % 2 == 0))) return known.Clips;
         var (files, absent) = (new List<string> { file }, new List<string>());
-        string[] clips = [];
+        string[] clips;
         try
         {
             var mesh = MeshFile.Load(file);
@@ -89,7 +89,7 @@ public static class Plays
             }
             clips = [.. MeshFile.Resolve(mesh).Clips.Select(c => c.Name)];
         }
-        catch (Exception e) when (e is KdlException or InvalidDataException or IOException) { }
+        catch (Exception e) when (e is KdlException or InvalidDataException or IOException) { return []; }      // read again at the next call
         lock (_clips) _clips[file] = (Stamp(files.Concat(absent)), clips);
         return clips;
     }

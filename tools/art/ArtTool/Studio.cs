@@ -21,6 +21,7 @@ public sealed class Studio(Game game) : IDisposable
 {
     private const int KeptModels = 24;
     private const int KeptPictures = 400;
+    private static readonly TimeSpan Tick = TimeSpan.FromMilliseconds(16);      // of the clock that files are dated by
 
     public readonly Game Game = game;
     public readonly Drafts Drafts = new(game);
@@ -216,8 +217,8 @@ public sealed class Studio(Game game) : IDisposable
     {
         // By what is in it, wherever that stands: a draft that was saved is the same mesh, and all that is known of it stays.
         if (text == null && revision.Length == 0 && File.Exists(path)) text = File.ReadAllText(path);
-        var key = path + "|" + (text == null ? "" : Hash(text)) + "|" + revision + "|" + parent;
         NoZ.Art.Model.Front = Game.Front;
+        var key = FormattableString.Invariant($"{path}|{(text == null ? "" : Hash(text))}|{revision}|{parent}|{NoZ.Art.Model.Front}");
         lock (_making[(uint)key.GetHashCode() % _making.Length]) return Made(key, path, text, revision, then, parent);
     }
 
@@ -227,7 +228,7 @@ public sealed class Studio(Game game) : IDisposable
         lock (_models) known = _models.Find(m => m.Key == key);
         if (known.Model != null)
         {
-            var same = known.Stamp == Stamp(known.Model, text != null) && known.Model.Turns?.Said == Turns.SaidIn(Game.Art);
+            var same = !known.Model.Mixed && known.Stamp == Stamp(known.Model, text != null) && known.Model.Turns?.Said == Turns.SaidIn(Game.Art);
             lock (_models)
             {
                 _models.RemoveAll(m => m.Key == key);
@@ -238,8 +239,11 @@ public sealed class Studio(Game game) : IDisposable
         // A clip that is a draft is shown as that; `@file` and a revision have none.
         if (revision.Length == 0) then ??= Drafts.Now;
         Game.Use();
+        var began = DateTime.UtcNow - Tick;
         var model = Read(path, text, then, parent, revision.Length == 0);
         var stamp = Stamp(model, text != null);
+        // The stamp would be the new file's and the mesh the old one's: it is made anew for the next who asks.
+        if (revision.Length == 0 && model.Files.Any(f => File.GetLastWriteTimeUtc(f) >= began && !f.Equals(model.File, StringComparison.OrdinalIgnoreCase))) return model;
         lock (_models)
         {
             _models.Add((key, stamp, model));

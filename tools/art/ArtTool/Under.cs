@@ -84,7 +84,7 @@ public static partial class Under
     {
         if (!model.Rigged) return [];
         var plays = newer ?? model;
-        List<(string, Take)> takes = [.. (only is { Length: > 0 } ? only : [.. plays.Played]).Select(c => plays.Listed(c)).OfType<MeshClipRef>().Select(c => (c.Name, model.Take(plays.Read(c))))];
+        List<(string, Take)> takes = [.. (only is { Length: > 0 } ? only : plays.Readable(out _)).Select(c => plays.Listed(c)).OfType<MeshClipRef>().Select(c => (c.Name, model.Take(plays.Read(c))))];
         if (still) takes.Clear();
         else if (takes.Count == 0 && only is not { Length: > 0 } && TestPoses.Of(game, model) is { } test) takes.Add((TestPoses.Called, test));
         return Of(model, takes, sights, rest: true);

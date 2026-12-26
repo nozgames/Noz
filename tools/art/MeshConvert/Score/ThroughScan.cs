@@ -666,8 +666,8 @@ public static class ThroughScan
         public void BuildBody()
         {
             if (_region != null) return;
-            var built = new TriSurface[regions.Tris.Length];
-            _regionBox = new (Vector3, Vector3)[built.Length];
+            // The frame at rest is every clip's, and they are gone through side by side: nobody may see it half filled.
+            var (built, boxes) = (new TriSurface[regions.Tris.Length], new (Vector3, Vector3)[regions.Tris.Length]);
             for (var k = 0; k < built.Length; k++)
             {
                 var list = regions.Tris[k];
@@ -675,8 +675,9 @@ public static class ThroughScan
                 Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
                 foreach (var t in list)
                     foreach (var v in (int[])[tris[t].A, tris[t].B, tris[t].C]) { lo = Vector3.Min(lo, P[v]); hi = Vector3.Max(hi, P[v]); }
-                _regionBox[k] = (lo, hi);
+                boxes[k] = (lo, hi);
             }
+            _regionBox = boxes;
             _region = built;
         }
 
@@ -738,18 +739,20 @@ public static class ThroughScan
 
         public (Vector3 Min, Vector3 Max) Box(int s)
         {
-            if (_box == null)
+            var its = _box;
+            if (its == null)
             {
-                _box = new (Vector3, Vector3)[surfaces.Count];
+                its = new (Vector3, Vector3)[surfaces.Count];
                 for (var k = 0; k < surfaces.Count; k++)
                 {
                     Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
                     for (var t = surfaces[k].Lo; t < surfaces[k].Hi; t++)
                         foreach (var v in (int[])[tris[t].A, tris[t].B, tris[t].C]) { lo = Vector3.Min(lo, P[v]); hi = Vector3.Max(hi, P[v]); }
-                    _box[k] = (lo, hi);
+                    its[k] = (lo, hi);
                 }
+                _box = its;
             }
-            return _box[s];
+            return its[s];
         }
     }
 

@@ -165,7 +165,7 @@ public sealed partial class LeakRows
     {
         var found = new List<Leak>();
         if (!Any) return found;
-        Take[] takes = _model.Rigged ? [.. (clips ?? [.. _model.Played]).Select(_model.Take)] : [];
+        Take[] takes = _model.Rigged ? [.. (clips ?? _model.Readable(out _)).Select(_model.Take)] : [];
         // Whoever asks marks what it is told: each has its own.
         return [.. KeptOf.Get(_model, $"light {string.Join(',', takes.Select(t => $"{t.Reference.Name}={TakeKey.Of(t)}"))} {KeptOf.Sights(_sights)}", () =>
         {

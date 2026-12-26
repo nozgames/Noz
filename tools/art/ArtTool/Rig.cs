@@ -404,8 +404,15 @@ public static class Rig
     {
         var known = Known.GetOrCreateValue(model);
         var test = clips.Length == 0 ? TestPoses.Of(studio.Game, model) : null;
-        var key = string.Join("|", poses ?? []) + "||" + string.Join("|", args.List(Cameras.Param.Name)) + "||" + (clips.Length > 0 ? "" : string.Join("|", model.Played)) + "||" + string.Join("|", clips.Select(c => model.Listed(c) != null ? c : Clips.Find(studio, model, c, args.From, out _, args).Reference.Path is var path ? $"{path} {MeshConvert.FileMark.Of(path)}" : "")) + "||" + (test == null ? "" : test.Reference.Path + MeshConvert.FileMark.Of(test.Reference.Path)) + "||" + string.Join("|", studio.Game.Art.GetKeys("camera").Select(k => studio.Game.Art.GetString("camera", k, "")));
-        lock (known) return known.TryGetValue(key, out var its) ? its : known[key] = new Breaks(model, clips, Cameras.For(model, Cameras.Of(studio.Game, args)), poses?.Select(p => new Played(p.Clip, p.Frame)), c => Clips.Find(studio, model, c, args.From, out _, args), test, poses != null);
+        var sights = Cameras.For(model, Cameras.Of(studio.Game, args));
+        var key = string.Join("|", poses ?? []) + "||" + KeptOf.Sights(sights) + "||" + (clips.Length > 0 ? "" : string.Join("|", model.Played)) + "||" + string.Join("|", clips.Select(c => model.Listed(c) != null ? c : Clips.Find(studio, model, c, args.From, out _, args).Reference.Path is var path ? $"{path} {MeshConvert.FileMark.Of(path)}" : "")) + "||" + (test == null ? "" : test.Reference.Path + MeshConvert.FileMark.Of(test.Reference.Path)) + "||" + string.Join("|", studio.Game.Art.GetKeys("camera").Select(k => studio.Game.Art.GetString("camera", k, "")));
+        lock (known)
+        {
+            if (known.TryGetValue(key, out var its)) return its;
+            its = new Breaks(model, clips, sights, poses?.Select(p => new Played(p.Clip, p.Frame)), c => Clips.Find(studio, model, c, args.From, out _, args), test, poses != null);
+            if (its.Failed.Count == 0) known[key] = its;            // a clip that can't be read is tried again
+            return its;
+        }
     }
 
     private static void Missed(StringBuilder text, Breaks breaks, string when = "")

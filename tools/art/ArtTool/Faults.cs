@@ -147,7 +147,7 @@ public static class Faults
     // looked over from a few sides, small. looked: how many. only: of these clips alone.
     public static List<(string Clip, float Frame)> Poses(Model model, int count, IReadOnlyList<MeshBacks.Sight> sights, out int looked, string[]? only = null)
     {
-        string[] clips = only ?? [.. model.Played];
+        string[] clips = only ?? model.Readable(out _);          // whoever asks tells of the others
         var known = Known.GetOrCreateValue(model).Poses;
         var key = $"{count}|{string.Join('|', clips)}||{string.Join('|', sights)}";
         lock (known)
@@ -161,7 +161,7 @@ public static class Faults
     // Every clip by itself, five moments each or more: so many poses that each place that shows is in one of them, where it shows most.
     public static List<(string Clip, float Frame)> Every(Model model, IReadOnlyList<MeshBacks.Sight> sights, out Scanning scan)
     {
-        string[] clips = [.. model.Played];
+        var clips = model.Readable(out _);
         return Scan(model, Most, sights, clips, Math.Max(Scanned, clips.Length * OfEach), out scan, LeastNew);
     }
 
@@ -560,7 +560,7 @@ public static class Faults
             found.Add(new Finding { What = BentFace, Firm = true, Note = FormattableString.Invariant($"a corner {Difference.Length(off)} off its plane, {Difference.Length(across)} across"), Area = Choice.Area(mesh, faces[f]).Length() * 0.5f, Faces = [f], At = Choice.Middle(mesh, faces[f]) });
 
         foreach (var said in refused.Where(r => !r.Bent).Select(r => $"{r.At.Where(model.File)} {r.Says}".Trim()).Concat(model.Diagnostics.Where(d => !refused.Exists(r => r.At == d) && !d.Message.StartsWith(MeshImporter.NotPlanar, StringComparison.Ordinal)).Select(d => $"{d.Where(model.File)} {d.Message}".Trim())).Distinct())
-            found.Add(new Finding { What = "the importer: " + said, Firm = true });
+            found.Add(new Finding { What = "the importer: " + model.Homely(said), Firm = true });
 
         // A prop's are its own file's to take away.
         if (Loose(mesh) is > 0 and var loose)

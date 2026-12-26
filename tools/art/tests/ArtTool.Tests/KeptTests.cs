@@ -49,6 +49,9 @@ public sealed class KeptTests(ITestOutputHelper output)
         ("the clip back", g => Change(g, SpeedBody.Name + "/move01.anim", "bone RightLeg_was_left", "bone LeftLeg")),
         ("the mesh from outside", g => Change(g, SpeedBody.Name + ".mesh", "gradient=red", "gradient=green")),
         ("art.cfg", g => g.Write("art.cfg", "[camera]\nplay = pitch 10..40 distance 6 fov 50\n")),
+        ("a clip gone", g => File.Move(FileOf(g, SpeedBody.Name + "/move01.anim"), FileOf(g, "away.txt"))),
+        ("and there again", g => File.Move(FileOf(g, "away.txt"), FileOf(g, SpeedBody.Name + "/move01.anim"))),
+        ("the front", g => g.Write("art.cfg", "[camera]\nplay = pitch 10..40 distance 6 fov 50\n\n[look]\nfront = -z\n")),
     ];
 
     private static void Did(Answer answer) => Assert.False(answer.Failed, answer.Text);

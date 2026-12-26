@@ -58,7 +58,7 @@ public static class Check
         var several = names.Length > 1;
         if (several && args.Has(Studio.As.Name)) throw new ArtException("`as` is for one mesh at a time");
         var (text, good, still) = (new StringBuilder(), new List<string>(), false);
-        var (missed, broken, over) = (0, 0, 0);
+        var (missed, broken, over, blind) = (0, 0, 0, 0);
         var left = new StringBuilder();
         var pictured = new List<(Model Model, Finding Finding, string Label)>();
         var all = args.Flag("all");
@@ -85,6 +85,9 @@ public static class Check
             var sights = Cameras.For(model, cameras);
             var poses = PosesOf(studio, model, args, several, sights, out over);
             if (over > 0) left.Append(Plays.Note(studio.Game, model));
+            string[] unread = [];
+            if (!args.Has("clip") && (!several || args.Has("poses"))) model.Readable(out unread);
+            blind += unread.Length;
             var found = Faults.Find(model, poses, sights);
             found = Sorted([.. found, .. Under.In(studio.Game, model, sights, Since.Clips(model, args), still: poses.Count == 0)]);
             // Of a state the whole, of one that git doesn't have yet the mesh it began as.
@@ -124,14 +127,15 @@ public static class Check
             var where = poses.Count > 0 ? $"at rest and in {poses.Count} poses of {poses.Select(p => p.Clip).Distinct().Count()}{(over > 0 ? $" of its {Steps.Of(model.Played.Count(), "clips")}, those that show most (every clip by itself: `ready {model.Name}`)" : " clips")}" : model.Clips.Any() ? "at rest only" : "";
             var idle = several || args.Has("since") ? 0 : Wires.Idle(model.Source);
             var unlike = args.Has("since") ? [] : Approved.Unlike(Measures.Of(model), [.. near.Select(n => Measures.Of(studio.Model(n, args.From)))]);
-            if (shown.Count == 0 && unlike.Count == 0 && lacks.Count == 0 && several && uneven.Told.Count == 0 && rough.Told.Count == 0 && changed is not { Joined.Count: > 0 } and not { Parted.Count: > 0 }) { good.Add(name); still |= poses.Count == 0 && model.Clips.Any(); return; }
+            if (shown.Count == 0 && unlike.Count == 0 && lacks.Count == 0 && several && uneven.Told.Count == 0 && rough.Told.Count == 0 && unread.Length == 0 && changed is not { Joined.Count: > 0 } and not { Parted.Count: > 0 }) { good.Add(name); still |= poses.Count == 0 && model.Clips.Any(); return; }
             // The first line is the verdict on all below it: "nothing broken" stands before nothing that one sees.
             var places = faults == 0 ? "" : faults == 1 ? "broken in 1 place" : $"broken in {faults} places";
-            string[] first = [.. held ? light : [], .. faults > 0 ? new[] { places } : [], .. held ? [] : light, .. lacks.Count > 0 ? new[] { $"the game needs {Steps.Of(lacks.Count, "things")} it has not" } : [], .. unlike.Count > 0 ? new[] { $"unlike the approved ones in {Steps.Of(unlike.Count, "things")}" } : []];
+            string[] first = [.. unread.Length > 0 ? new[] { $"{Steps.Of(unread.Length, "clips")} can't be read" } : [], .. held ? light : [], .. faults > 0 ? new[] { places } : [], .. held ? [] : light, .. lacks.Count > 0 ? new[] { $"the game needs {Steps.Of(lacks.Count, "things")} it has not" } : [], .. unlike.Count > 0 ? new[] { $"unlike the approved ones in {Steps.Of(unlike.Count, "things")}" } : []];
             text.Append($"{name}: {(held && light.Length > 0 ? "worse than before: " : "")}{(first.Length == 0 ? "nothing broken" : string.Join("; ", first) + (faults == 0 ? "; no other fault" : ""))}{(before > 0 ? $" {(other != null ? $"that {other} doesn't have" : "that wasn't before")} ({before} {(other != null ? "it has too" : "there already")})" : "")}{(model.Found.Length > 0 ? $" (from the game's folders: {Look.Few(model.Found, 6)})" : "")}");
             if (where.Length > 0 && !several) text.Append($", {where}");
             if (cameras.Length > 0 && !several) text.Append($", as the game's camera sees it ({string.Join(", ", cameras.Select(c => c.Name.Length > 0 ? c.Name : "the one named"))}; px on a screen 1080 high)");
             text.Append('\n');
+            if (unread.Length > 0) text.Append($"NOT LOOKED AT: {string.Join("; ", unread.Take(4))}{(unread.Length > 4 ? $"; and {unread.Length - 4} more" : "")}\n");
             if (lacks.Count > 0) text.Append($"the game needs of it what it has not (art.cfg [needs]): {string.Join("; ", lacks)}\n");
             var (most, ours) = (all ? int.MaxValue : several ? ToldOfMany : Told, model.Source.Vertices.Count);
             if (held) text.Append(changed?.Describe(model.Name, ours, most, true)).Append(uneven.Describe(most, all));
@@ -158,7 +162,7 @@ public static class Check
         Plays.Once(text, left);
         // How the whole of it stands: this is one part of what there is to ask.
         if (!several && missed == 0 && !names[0].Contains('@') && !args.Has("since") && studio.Game.Source(Path.GetFileNameWithoutExtension(names[0]), MeshFile.Extension) != null) text.Append(Ready.Stands(studio, studio.Model(names[0], args.From))).Append('\n');
-        var answer = new Answer { Text = text.ToString().TrimEnd(), Failed = missed == names.Length, Code = missed > 0 ? 2 : broken > 0 ? 1 : 0 };
+        var answer = new Answer { Text = text.ToString().TrimEnd(), Failed = missed == names.Length, Code = missed > 0 || blind > 0 ? 2 : broken > 0 ? 1 : 0 };
         if (args.Flag("picture") && pictured.Count > 0) studio.Sheet(answer, Rows(pictured, args), (several ? "several" : pictured[0].Model.Name) + "_check", args);
         return answer;
     }

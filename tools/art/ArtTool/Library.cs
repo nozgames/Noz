@@ -169,9 +169,12 @@ public sealed class Library(Game game)
     private readonly record struct Measured(LibraryClip Clip, string Stamp, Facts? Facts, string Error = "", bool New = false);
 
     private Dictionary<string, Kept>? _kept;
+    private readonly object _measuring = new();         // two calls beside each other write into the same
 
     // What each clip is, or why that can't be said; measured once until a file of it changes.
-    public Dictionary<string, (Facts? Facts, string Error)> Measure(IReadOnlyCollection<LibraryClip> clips)
+    public Dictionary<string, (Facts? Facts, string Error)> Measure(IReadOnlyCollection<LibraryClip> clips) { lock (_measuring) return Measured_(clips); }
+
+    private Dictionary<string, (Facts? Facts, string Error)> Measured_(IReadOnlyCollection<LibraryClip> clips)
     {
         var file = System.IO.Path.Combine(game.Work, "facts.json");
         if (_kept == null)

@@ -180,6 +180,8 @@ public sealed class Model
             _still = _options.Apply(imported);
             if (!_options.Texture) _still.Texture = "";
         }
+        // A revision's never change.
+        if (drafts != null) _stood = new Stood(Source.Clips.SelectMany(c => Source.ClipFiles(Read(c))).Distinct().ToDictionary(f => f, MeshConvert.FileMark.Of));
         _faces = [.. faces];
         if (corners.Count == (_still?.Vertices.Length ?? _rest!.Vertices.Length)) _corners = [.. corners];
     }
@@ -339,6 +341,35 @@ public sealed class Model
         catch { _clips.TryRemove(new(key, its)); throw; }
     }
 
+    // Its clips' files as they were when it was made. The next call sees that one was written since; but what this one has made of it by
+    // then goes by the clip's name, and would come back with the file as it was: a mesh that is Mixed is made anew.
+    private sealed class Stood(Dictionary<string, string> marks)
+    {
+        public volatile bool Mixed;
+        public void See(string file) { if (marks.TryGetValue(file, out var mark) && mark != MeshConvert.FileMark.Of(file)) Mixed = true; }
+    }
+
+    private readonly Stood? _stood;
+    public bool Mixed => _stood?.Mixed == true;
+
+    // A message without this PC's folders: a row of `ready` is known by its words, in every checkout.
+    public string Homely(string said) => said.Replace(_game.Root + Path.DirectorySeparatorChar, "", StringComparison.OrdinalIgnoreCase).Replace('\\', '/');
+
+    // Of the clips it plays those that can be read; and what is wrong with the others, for the call to say.
+    public string[] Readable(out string[] unread)
+    {
+        string[] clips = [.. Played];
+        unread = [];
+        if (!Rigged) return clips;
+        Bake(clips);
+        var (good, bad) = (new List<string>(), new List<string>());
+        foreach (var clip in clips)
+            try { Take(clip); good.Add(clip); }
+            catch (ArtException e) { bad.Add(Homely(e.Message)); }
+        unread = [.. bad];
+        return [.. good];
+    }
+
     // Many of its clips at once, side by side, before one after the other is asked for. What is wrong with one is told then.
     public void Bake(IEnumerable<string> clips)
     {
@@ -356,9 +387,10 @@ public sealed class Model
         try
         {
             var (clip, anim) = Sampled(reference);
+            foreach (var file in Source.ClipFiles(reference)) _stood?.See(file);
             return new Take(clip != null ? _rest!.Playing(clip) : Bake([reference], null, anim.Travels ? anim.Fps : 0f), anim, reference, anim.Travels ? null : Turns);     // a take is each frame as it was drawn
         }
-        catch (Exception e) when (e is KdlException or IOException or InvalidDataException) { throw new ArtException($"clip `{reference.Name}`: {e.Message}"); }
+        catch (Exception e) when (e is KdlException or IOException or InvalidDataException or UnauthorizedAccessException) { throw new ArtException($"clip `{reference.Name}`: {e.Message}"); }
     }
 
     // The clip on these bones, once for all meshes that have them: no face or weight goes into it. Null, with a prop's own clip beside it or a
@@ -368,11 +400,13 @@ public sealed class Model
         if (Source.PropBindings.Any(p => p.Clip != null) || _options.Height > 0f) return (null, Source.LoadClip(reference));
         var bones = LazyInitializer.EnsureInitialized(ref _bones, () => BonesOf(Source));
         var key = new KeyOf().Add(bones.Key).Add(reference.Name).Add(_options.AnimationRate);
-        foreach (var file in Source.ClipFiles(reference)) key.Add(file).Add(MeshConvert.FileMark.Of(file));
+        var files = Source.ClipFiles(reference).Select(f => (Path: f, Mark: MeshConvert.FileMark.Of(f))).ToArray();
+        foreach (var (path, mark) in files) key.Add(path).Add(mark);
         var kept = NoZ.Art.Kept.Get("clip", key.Done, () =>
         {
             using var spent = Spent.On(Spent.Clip);
             var anim = Source.LoadClip(reference);
+            if (Array.Find(files, f => MeshConvert.FileMark.Of(f.Path) != f.Mark).Path is { } written) throw new IOException($"{Path.GetFileName(written)} was written while it was read: ask again");
             return new Baking(RigImporter.BakeClip(bones.Rig, anim, reference.Name, MathF.Max(_options.AnimationRate, anim.Travels ? anim.Fps : 0f), []), anim);
         }, b => b.Clip.Samples.Length * 40L * 2);
         return (kept.Clip, kept.File);
@@ -414,6 +448,8 @@ public sealed class Model
         {
             yield return File;
             yield return File + ".meta";
+            if (_game.MetaOf(File) is var meta && meta != File + ".meta") yield return meta;
+            foreach (var item in Source.ItemPaths) { yield return item; yield return item + ".meta"; }
             if (Source.ParentPath is { } parent) { yield return parent; yield return parent + ".meta"; }
             foreach (var clip in Source.AllClipFiles()) yield return clip;
             foreach (var file in _absent) yield return file;

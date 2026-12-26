@@ -45,7 +45,7 @@ public static class TestPoses
     {
         if (!model.Rigged) return new("", null, []);
         var its = Skeleton.Of(game, model);
-        var key = its.Poses.Length > 0 ? $"{its.Poses} {FileMark.Of(Path.GetFullPath(Path.Combine(game.Root, its.Poses)))}" : its.Person ? "" : "limits " + string.Join(' ', Enumerable.Range(0, model.Skeleton.JointCount).Select(its.LimitOf));
+        var key = its.Poses.Length > 0 ? $"{its.Poses} {FileMark.Of(Path.GetFullPath(Path.Combine(game.Root, its.Poses)))}" : its.Person ? "" : $"limits {its.Stiff || model.Played.Any()} " + string.Join(' ', Enumerable.Range(0, model.Skeleton.JointCount).Select(its.LimitOf));
         lock (Known)
         {
             if (Known.TryGetValue(model, out var known) && known.Key == key) return known;
