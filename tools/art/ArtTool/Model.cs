@@ -305,6 +305,17 @@ public sealed class Model
         return model;
     }
 
+    // A jointed figure in its place (Jointed.cs).
+    public bool Figured { get; private set; }
+    public Model InFigure()
+    {
+        if (Figured) return this;
+        if (!Rigged) throw new ArtException($"as=figure: `{Name}` has no bones to make a figure from");
+        var model = (Model)MemberwiseClone();
+        (model.Figured, model._like) = (true, null);
+        return model;
+    }
+
     // The same in the colours of another team (Dress.cs), with all it holds.
     public Model Dressed(Func<string, string>? to)
     {
@@ -580,8 +591,11 @@ public sealed class Model
         var skin = new Matrix4x4[pose.Length];
         mesh.ComputeSkin(pose, world, skin);
 
-        var surfaces = new List<Surface> { new(Name, Skin(mesh.Vertices, skin), mesh.Indices, mesh.Texture ?? "", _faces) { Corners = _corners } };
-        if (!props) return Shown(surfaces);
+        var surfaces = Figured ? Jointed.Of(mesh, _faces, Yaw, skin) : [new(Name, Skin(mesh.Vertices, skin), mesh.Indices, mesh.Texture ?? "", _faces) { Corners = _corners }];
+        // A weapon that is skin of his own.
+        if (Figured && Jointed.Armed(mesh) is { Length: > 0 } armed)
+            surfaces.Add(new(Name, Skin(mesh.Vertices, skin), [.. armed.SelectMany(t => mesh.Indices.AsSpan(t * 3, 3).ToArray())], mesh.Texture ?? "", [.. armed.Select(t => _faces[t])]));
+        if (!props) return Figured ? surfaces : Shown(surfaces);
         var first = Source.Vertices.Count;              // of the prop's vertices in the whole
         for (var i = 0; i < mesh.Props.Length; i++)
         {
@@ -590,6 +604,7 @@ public sealed class Model
             var corners = held._corners is { } own ? Array.ConvertAll(own, v => v + first) : null;
             first += Source.PropBindings[i].Mesh.Vertices.Count;
             var faces = Array.ConvertAll(held._faces, f => f < 0 ? f : f + Whole.Props[i].First);
+            if (Figured && !Jointed.Holds(mesh, prop.Joint, prop.Name, Held)) continue;
             if (held._rest != null)
             {
                 var propSkin = new Matrix4x4[prop.JointCount];
@@ -598,7 +613,7 @@ public sealed class Model
             }
             else surfaces.Add(new Surface(prop.Name, Moved(held._still!.Vertices, mesh.PropMatrix(i, world)), held._still.Indices, held._still.Texture, faces) { Corners = corners });
         }
-        return Shown(surfaces);
+        return Figured ? surfaces : Shown(surfaces);
     }
 
     public static MeshVertex3D[] Moved(MeshVertex3D[] source, in Matrix4x4 m)

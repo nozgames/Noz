@@ -28,7 +28,7 @@ public static class Flipbook
     public static readonly Param Param = new("film", ParamKind.Flag, "with `clip`: a film to play in a browser, up to four clips side by side at full and at quarter speed with the paths of hands, hips and head, and a sheet with a dot on these paths for every thirtieth of a second (wide apart is fast); `frame=20,65`: of these frames alone");
 
     public static readonly Param Captions = new("captions", ParamKind.List, "with `film`: what stands over each clip in place of its name, in their order: captions=\"as it was;hips lead\"");
-    public static readonly Param Meet = new("meet", ParamKind.Text, "with `film`: the moment all clips reach together, a marker that each has (meet=contact) or a frame of each (meet=14,18); the earlier ones wait on their first picture. Without it they begin together");
+    public static readonly Param Meet = new("meet", ParamKind.Text, "with `film`, `curves` or two clips on a sheet: the moment all clips reach together, a marker that each has (meet=contact) or a frame of each (meet=14,18); the earlier ones wait on their first picture. Without it they begin together");
 
     private const float Rate = 30f;
     private const int Most = 480, Kept = 20;                        // pictures of a film; films in the folder
@@ -78,6 +78,18 @@ public static class Flipbook
                 : m.Course.Marks.Where(k => k.Name.Equals(word, StringComparison.OrdinalIgnoreCase)).Select(k => (float?)k.Time).FirstOrDefault() ?? throw new ArtException($"meet: {names[i]} has no marker `{word}`{(m.Course.Marks.Count > 0 ? $"; it has {string.Join(", ", m.Course.Marks.Select(k => k.Name))}" : "")}: a frame of each says it too, meet=14,18");
             return time >= spans[i].From && time <= spans[i].To ? time - spans[i].From : throw new ArtException($"meet: {word} is not in what is shown of {names[i]}");
         })];
+    }
+
+    // Of stills: the moments of the first, with the one they meet in, and those of each other clip that are as far from its own.
+    public static Pick[][] InStep(Motion[] motions, string[] names, Pick[] first, Args args)
+    {
+        var met = Met(motions, names, [.. motions.Select(m => (0f, m.Course.Length))], args)!;
+        if (!args.Has("frame") && !Array.Exists(first, p => MathF.Abs(p.Time - met[0]) < 0.5f / motions[0].Course.Rate))
+        {
+            var near = Enumerable.Range(0, first.Length).MinBy(i => MathF.Abs(first[i].Time - met[0]));
+            first = [.. first.Where((_, i) => i != near).Append(new Pick(met[0], "met", 0f)).OrderBy(p => p.Time)];
+        }
+        return [first, .. motions[1..].Select((m, i) => first.Select(p => p with { Time = Math.Clamp(p.Time - met[0] + met[i + 1], 0f, m.Course.Length) }).ToArray())];
     }
 
     // ---- the sheet ----

@@ -101,6 +101,7 @@ public sealed class Studio(Game game) : IDisposable
     public Model Model(string which, string from, Args? args = null)
     {
         var model = Plain(which, from, args);
+        if (args != null && Jointed.Asked(args)) return (args.Has(Held.Param.Name) ? Held.In(this, model, Held.Of(Game, model, "", args), from) : model).InFigure();
         if (args?.Text(As.Name) is { Length: > 0 } other) model = model.As(Plain(other, from, null));
         return args?.Has(Held.Param.Name) == true ? Held.In(this, model, Held.Of(Game, model, "", args), from) : model;
     }

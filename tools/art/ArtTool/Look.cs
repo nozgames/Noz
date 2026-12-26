@@ -24,7 +24,7 @@ public static class Look
             new("mark", ParamKind.Text, "faces to paint magenta, named as in `close`"),
             new("together", ParamKind.Flag, "several meshes at one place, as the game draws a thing of parts, not side by side"),
             new("props", ParamKind.Flag, "false: without what it holds or wears as a prop"),
-            Flipbook.Param, Flipbook.Captions, Flipbook.Meet, CurveSheet.Param, CurveSheet.Side,
+            Flipbook.Param, Flipbook.Captions, Flipbook.Meet, CurveSheet.Param, CurveSheet.Side, Jointed.Param,
             Planes.Param,
             Islands.Param,
             Wires.Param,
@@ -195,8 +195,10 @@ public static class Look
             Flipbook.Make(studio, film, motions, called, string.Join("_", models.Take(2).Select(m => m.Name)), args);
             return film;
         }
-        var picks = motions.Select(m => Stage.Frames(m, args) is { } asked ? asked : m.Choose(several ? 6 : 8)).ToArray();
-        var lanes = motions.Select((m, i) => Stage.LaneOf(m, !several ? "" : models.Length == 1 ? pairs[i].Clip : clips.Length == 1 ? pairs[i].Mesh : $"{pairs[i].Mesh} {pairs[i].Clip}", picks[i]) with { Marked = args.Text("mark") is { Length: > 0 } mark ? new Choice(m.Model.Whole, mark).Faces : null }).ToArray();
+        if (!several && args.Has(Flipbook.Meet.Name)) throw new ArtException("`meet` is for two clips or more: clip=mine,run meet=contact");
+        var picks = args.Has(Flipbook.Meet.Name) ? Flipbook.InStep(motions, [.. pairs.Select(p => p.Clip)], Stage.Frames(motions[0], args) ?? motions[0].Choose(6), args)
+            : motions.Select(m => Stage.Frames(m, args) is { } asked ? asked : m.Choose(several ? 6 : 8)).ToArray();
+        var lanes = motions.Select((m, i) => Stage.LaneOf(m, !several ? "" : models.Length == 1 ? Path.IsPathRooted(pairs[i].Clip) ? Path.GetFileName(pairs[i].Clip) : pairs[i].Clip : clips.Length == 1 ? pairs[i].Mesh : $"{pairs[i].Mesh} {pairs[i].Clip}", picks[i]) with { Marked = args.Text("mark") is { Length: > 0 } mark ? new Choice(m.Model.Whole, mark).Faces : null }).ToArray();
         var beside = args.Text("neighbour") is { Length: > 0 } named ? Beside(studio, models[0], named, args) : null;
         if (beside != null && !args.Has("close") && !args.Has("frame")) lanes = [.. lanes.Select((l, i) => l with { Moments = [.. l.Moments, With(motions[i], beside, picks[i], l.Yaw)] })];
         var stage = new Stage { Lanes = lanes, Views = ViewsOf(args, motions[0], picks.Max(p => p.Length)), Clay = args.Flag("clay"), Height = Stage.HeightOf(args, 620) };

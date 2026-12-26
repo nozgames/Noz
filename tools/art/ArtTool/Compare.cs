@@ -17,7 +17,7 @@ public static class Compare
             new("mesh", ParamKind.Text, "the mesh or the effect as it is now, by name or file (or `name@revision`)", Main: true, Needed: true),
             new("with", ParamKind.Text, "a git revision (HEAD, HEAD~3, a hash), `file` (as on disk, under unsaved edits), or another mesh's name or file; with `clip` also another clip, named as there. Default HEAD. Of a moment: `before` (the default), a folder with a film, another moment, an effect's file"),
             .. Stage.Params, Ask.Param, .. Setting.Params, Cinema.Build,
-            Flipbook.Param, Flipbook.Captions, Flipbook.Meet, new("words", ParamKind.Flag, "no picture"), Studio.Parent, Studio.Set, Held.Param,
+            Flipbook.Param, Flipbook.Captions, Flipbook.Meet, new("words", ParamKind.Flag, "no picture"), Studio.Parent, Studio.Set, Held.Param, Jointed.Param,
         ], Run);
 
     public static Answer Run(Studio studio, Args args)
@@ -133,12 +133,14 @@ public static class Compare
         if (close && change.Turned is var (_, when, label))
         {
             var near = Enumerable.Range(0, picks.Length).MinBy(i => MathF.Abs(picks[i].Time - when));
-            Pick[] others = picks.Length >= 6 || MathF.Abs(picks[near].Time - when) < 0.5f / now.Course.Rate ? [.. picks.Where((_, i) => i != near)] : picks;
-            picks = [.. others.Append(new Pick(when, label, 0f)).OrderBy(p => p.Time)];
+            Pick[] rest = picks.Length >= 6 || MathF.Abs(picks[near].Time - when) < 0.5f / now.Course.Rate ? [.. picks.Where((_, i) => i != near)] : picks;
+            picks = [.. rest.Append(new Pick(when, label, 0f)).OrderBy(p => p.Time)];
         }
         close &= change.Hidden && args.Text("close") is not { Length: > 0 };
+        Pick[] others = [.. picks.Select(p => p with { Time = Moments.InStep(now.Course, then.Course, p.Time) })];
+        if (args.Has(Flipbook.Meet.Name)) (others, picks) = Flipbook.InStep([now, then], [clip, with], picks, args.With(Flipbook.Meet.Name, string.Join(',', args.List(Flipbook.Meet.Name).Reverse()))) is var met ? (met[1], met[0]) : default;
         now.Trace(picks);
-        var same = then.Trace([.. picks.Select(p => p with { Time = Moments.InStep(now.Course, then.Course, p.Time) })]);
+        var same = then.Trace(others);
         var lanes = new[] { Stage.LaneOf(then, "before", same), Stage.LaneOf(now, "after", picks) };
         string[] words = [MotionWords.Line(now, then) + " (in brackets: before)"];
         var stage = new Stage { Lanes = lanes, Views = Look.ViewsOf(args), Clay = args.Flag("clay"), Height = Stage.HeightOf(args, 760), Below = Timeline.HighOf([then.Course, now.Course], words) + (close ? Near + Sheet.Band : 0) };

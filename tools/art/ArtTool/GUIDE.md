@@ -134,6 +134,7 @@ folders: `look D:/try/zebra.mesh` finds the parent, props and clips it names in 
 - does a blow or a throw go through the body: `look zebra clip=chop curves=true`: angle and speed of hips, chest, shoulder, elbow, wrist and tip over the frames, the
   frame each is fastest at and their order in words. In recorded throws that steps on, hips first, the tip last; three or more *in one frame* is an arm swung like a stick.
   A white diamond is a corner: a dead stop or a start at once. `side=left` the other arm, `frame=10,40` a stretch, `curves=rows` the numbers
+- skin and clothes in the way: `as=figure` with any of these: a jointed figure of his own bones' lengths, left blue, right orange, dark where he looks, pale palms, what he holds. Two clips in step on a sheet: `look zebra clip=chop,chop2 meet=contact as=figure`
 - which clip is there for a motion: `clips catch high on=zebra`: of this PC's clip library and the game's own the best dozen on one sheet, each
   with its measures. Measures can be asked for: `clips run loop speed>4`, `clips turn>70`, `clips getting up`. The user says which is right:
   show the sheet, and look at one whole before you take it

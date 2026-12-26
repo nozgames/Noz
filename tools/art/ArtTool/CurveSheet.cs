@@ -9,16 +9,17 @@
 using System.Text;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
+using SixLabors.ImageSharp.Processing;
 
 namespace NoZ.Art;
 
 public static class CurveSheet
 {
-    public static readonly Param Param = new("curves", ParamKind.Text, "true, with `clip`: its curves over the time, no picture of him: angle and speed of hips, chest, shoulder, elbow, wrist and of the tip of what the hand holds, the frame each is fastest at and in which order, corners (a dead stop, a start at once), markers, and when each foot stands; `rows`: the numbers of every frame as text too. `with=` a second clip or a recording over it, `meet=` in step, `frame=10,40` a stretch");
+    public static readonly Param Param = new("curves", ParamKind.Text, "true, with `clip`: its curves over the time, no picture of him: angle and speed of hips, chest, shoulder, elbow, wrist and of the tip of what the hand holds, the frame each is fastest at and in which order, corners (a dead stop, a start at once), markers, and when each foot stands; `rows`: the numbers of every frame as text too. `with=` a second clip or a recording over it, `meet=` in step, `frame=10,40` a stretch, `as=figure` small figures under them, each at its frame");
     public static readonly Param Side = new("side", ParamKind.Text, "with `curves`: left or right, whose arm (default: the faster one's)");
 
     private const int Wide = 1560, Names = 300, Edge = 16, Line = 20, AngleHigh = 104, SpeedHigh = 72, Gap = 12, Scale = 2;
-    private const int MostRows = 61;
+    private const int MostRows = 61, FigureHigh = 170;
     private static readonly Rgba32 Ground = new(0x20, 0x22, 0x25), Ink = new(0xF0, 0xF0, 0xF0), Soft = new(0xB4, 0xB6, 0xBA), Grid = new(0x33, 0x36, 0x3B), Zero = new(0x55, 0x58, 0x5E);
     private static readonly Rgba32[] Inks = [new(0x39, 0x87, 0xE5), new(0xD9, 0x59, 0x26)];
 
@@ -30,7 +31,7 @@ public static class CurveSheet
 
     public static Answer Run(Studio studio, Args args, Model model, string name)
     {
-        foreach (var other in new[] { "film", "close", "bend", "sheet", "numbers", "neighbour", "shots", "clay", "light", "view" }) if (args.Has(other)) throw new ArtException($"`{other}` does not go with `curves`, which has no picture of him");
+        foreach (var other in new[] { "film", "close", "bend", "sheet", "numbers", "neighbour", "shots", "clay", "light", "view" }) if (args.Has(other) && !(other == "view" && Jointed.Asked(args))) throw new ArtException($"`{other}` does not go with `curves`, which has no picture of him; `as=figure` puts small figures under them");
         string[] clips = [.. args.List("clip"), .. args.List("with")];
         if (args.List("clip").Length == 0) throw new ArtException("`curves` needs a `clip`");
         if (clips.Length > 2) throw new ArtException($"{clips.Length} clips over each other are too many to read: two at most, `clip=` and `with=`");
@@ -63,7 +64,8 @@ public static class CurveSheet
         if (laid.Count > 1) text.Append(Unlike(laid[0], laid[1], from, to)).Append('\n');
         if (rows) foreach (var one in laid) text.Append(Table(one, args.Flag("full"), from, to, first.Fps));
         answer.Text = text.ToString().TrimEnd();
-        using var image = Draw(laid, from, to);
+        using var curves = Draw(laid, from, to);
+        using var image = Jointed.Asked(args) ? Stood(studio, args, laid, from, to, curves) : curves.Clone();
         answer.Pictures.Add(studio.Save(image, $"{model.Name}_{string.Join("_", called.Select(c => Path.GetFileNameWithoutExtension(string.Concat(c.Split(':', '@', '~')))))}_curves", args));
         return answer;
     }
@@ -238,6 +240,63 @@ public static class CurveSheet
                     Letters.Fill(image, X(stands.From), bar + 3, Math.Max(X(stands.To) - X(stands.From), 2), Line - 7, laid.Count > 1 ? Inks[index] : Soft);
             bar += Line;
         }
+        return image;
+    }
+
+    // Under them, at its frame each, the jointed figure: where the parts are fastest and at the markers first, then wherever there is room; a second
+    // clip's in the same moments under those.
+    private static Image<Rgba32> Stood(Studio studio, Args args, List<Laid> laid, float from, float to, Image<Rgba32> curves)
+    {
+        var fps = laid[0].Curves.Fps;
+        var one = laid[0].Curves;
+        float X(float frame) => Names + (frame - from) / (to - from) * (Wide - Names - Edge);
+        float? Time(Laid l, float frame) => (frame - l.Late) / fps is var time && time > -1e-3f && time < l.Curves.Motion.Course.Length + 1e-3f ? Math.Clamp(time, 0f, l.Curves.Motion.Course.Length) : null;
+        var peaks = one.Rows.Where(r => r.Moves).Reverse().Select(r => r.Peak);
+        var marks = one.Motion.Course.Marks.Select(m => m.Time * fps);
+        Lane Stands(Laid l, IEnumerable<float> frames) => new(l.Name, l.Curves.Motion.Yaw, [.. frames.Select(f => Time(l, f)).OfType<float>().Select(t => ((ISource)l.Curves.Motion).At(t, ""))]);
+        // One camera for all of them, so that both clips' are of one size.
+        var view = Stage.ViewsOf(args, "front34")[..1];
+        var ends = Enumerable.Range(0, 9).Select(i => from + (to - from) * i / 8f).ToArray();
+        var stage = new Stage { Lanes = [.. laid.Select(l => Stands(l, ends))], Views = view };
+        var cameras = stage.From(view[0]).From;
+        var wide = Math.Clamp((int)(FigureHigh * stage.Lanes.Select((l, i) => cameras[i].AspectOf(l.Points)).Max()), 40, 400);
+        float Left(float frame) => Math.Clamp(X(frame) - wide / 2, 0f, Wide - wide);
+        var at = new List<float>();
+        foreach (var f in peaks.Concat(marks).Append(from).Append(to).Select(f => MathF.Round(f)))
+            if (f >= from && f <= to && at.TrueForAll(o => MathF.Abs(Left(o) - Left(f)) >= wide + 2)) at.Add(f);
+        at.Sort();
+        foreach (var (a, b) in at.Zip(at.Skip(1)).ToArray())
+            for (var (more, i) = ((int)((Left(b) - Left(a)) / (wide + 6)), 1); i < more; i++)
+                if (MathF.Round(a + (b - a) * i / more) is var f && at.TrueForAll(o => MathF.Abs(Left(o) - Left(f)) >= wide + 2)) at.Add(f);
+
+        var shots = new List<(Shot Shot, int X, int Row)>();
+        for (var i = 0; i < laid.Count; i++)
+            foreach (var f in at)
+            {
+                if (Time(laid[i], f) is not { } time) continue;
+                var moment = ((ISource)laid[i].Curves.Motion).At(time, "");
+                shots.Add((new Shot { Surfaces = moment.Surfaces, Points = moment.Points, From = cameras[i] with { Target = cameras[i].Target + moment.Shift }, Width = wide, Height = FigureHigh, Front = laid[i].Curves.Motion.Yaw }, (int)Left(f), i));
+            }
+        studio.Take([.. shots.Select(s => s.Shot)], null);
+        var row = FigureHigh + Line;
+        var image = new Image<Rgba32>(Wide, curves.Height + laid.Count * row, Ground);
+        image.Mutate(m =>
+        {
+            m.DrawImage(curves, new Point(0, 0), 1f);
+            foreach (var (shot, x, i) in shots) using (shot.Image) m.DrawImage(shot.Image!, new Point(x, curves.Height + i * row), 1f);
+        });
+        for (var i = 0; i < laid.Count; i++)
+        {
+            Letters.Draw(image, 30, curves.Height + i * row + 4, Fit(laid[i].Name, Names - wide / 2 - 36), Scale, Ink);
+            Letters.Fill(image, 6, curves.Height + i * row + 9, 18, 4, Inks[i]);
+        }
+        for (var i = 0; i < laid.Count; i++)
+            foreach (var f in at)
+            {
+                if (Time(laid[i], f) == null) continue;
+                Letters.Fill(image, (int)X(f), curves.Height + i * row - 3, 2, 6, Ink);
+                Middle(image, (int)X(f), curves.Height + i * row + FigureHigh + 2, i == 0 ? $"{f:0}" : $"{f:0} ({laid[i].Curves.Call((f - laid[i].Late) / fps * laid[i].Curves.Fps)})", Soft);
+            }
         return image;
     }
 

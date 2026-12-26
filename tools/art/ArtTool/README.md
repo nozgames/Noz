@@ -301,6 +301,7 @@ none of this is named in the answer.
   `IslandKeep.cs` the same after a step that puts faces together; `EdgeLines.cs` edges by their vertices' numbers.
 - `Flipbook.cs` `film=true` of look and compare: the page that plays clips (`Flipbook.html`) and the sheet with the spacing on their paths.
 - `ClipCurves.cs` how a motion goes through the body, hips, chest, shoulder, elbow, wrist and the tip of what the hand holds: angle, speed, the frame each is fastest at in the same blow, their order, corners. The one place where that is worked out; `CurveSheet.cs` is its picture and words, `curves=` of `look`.
+- `Jointed.cs` `as=figure`: a jointed figure in place of the skin, made at rest from any skeleton, a stiff solid a bone; `Model.InFigure` poses it wherever a mesh is posed, so sheets, films, `compare` and curves have it.
 - `Plays.cs` which mesh plays which clip (`[plays]` above).
 - `ClipWords.cs` a clip written out as poses in words (`words=`).
 - `ClipWeight.cs` the step `weight`; `BodyMiddle.cs` where the body's middle is, what each part weighs and where that sits (`[weight]`, `[mass]` above).
