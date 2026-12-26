@@ -15,5 +15,6 @@ build it, `docs/Overview.md` describes the systems, and each folder's README its
 - Delete what is dead. A doc that a change makes wrong is changed in the same commit.
 - `NoZ.Editor.Import` and `NoZ.Editor.MeshTools` reference no editor, and no engine or game project
   references them (`ProjectReferencesTests`).
-- Every test project passes before a commit; a fix leaves its check behind.
+- What is pushed builds. The test projects run after that, all of them on `main` as it then stands, and what they find is mended
+  before anything new. Before a commit: the build and the tests of what it changes, never whole suites. A fix leaves its check behind.
 - Heavy work (test suites, large builds, sweeps) goes through `tools/eng/turn`, one line for the whole PC (`tools/eng/README.md`).
