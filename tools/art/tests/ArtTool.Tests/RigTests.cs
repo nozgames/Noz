@@ -566,7 +566,8 @@ public sealed class RigTests : IClassFixture<TestGame>
         var row = said.Split('\n').First(l => l.Contains(Under.What, StringComparison.Ordinal));
         Assert.Matches("in slide frame (1[6-9]|2[0-4])", row);
         Has("(joint LeftArm, figure, green)", row);
-        Has("to try: edit bare do=\"weights faces:", said);
+        // The bulge is of one piece with the arm: hung on the sleeve's bone it would tear out of it, and that is said instead of the step.
+        Assert.Matches("no step: `weights faces:[-0-9,]+ .*` takes corners apart that went together", said);
     }
 
     // At rest: a chest through a pocket's corner, of one piece in one colour with it, and a small one in another colour. A pocket whose rim is sunk into
